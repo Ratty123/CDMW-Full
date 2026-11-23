@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
+pub mod height_normal;
 pub mod noise;
 pub mod stack;
 pub mod tile;
 
+pub use height_normal::HeightToNormal;
 pub use noise::{fbm_3d, value_noise_3d};
 pub use stack::{
     BakedMeshMaps, BlendMode, ChannelId, Layer, LayerKind, MaskGenerator, NoiseParams,

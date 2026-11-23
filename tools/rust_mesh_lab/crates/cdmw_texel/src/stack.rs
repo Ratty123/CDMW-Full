@@ -1,6 +1,9 @@
 //! Layered multi-channel PBR stack, CoW history, and multi-core tile compositor.
 
 use crate::TexelError;
+use crate::height_normal::{
+    HeightToNormal, apply_height_to_normal_tiles, tiles_with_neighbours, widen_dirty_rects,
+};
 use crate::noise::fbm_3d;
 use crate::tile::{
     DirtyTileRect, Mask16TileImage, Rgba16TileImage, TILE_PIXELS, TILE_SIZE, f32_to_u16, u8_to_u16,
@@ -173,6 +176,8 @@ pub struct TextureSetStack {
     pub base_channels: BTreeMap<ChannelId, Rgba16TileImage>,
     pub source_material_rgba8: Option<Vec<u8>>,
     pub layers: Vec<Layer>,
+    /// Turn painted height into normal detail over the Normal channel (None: off).
+    pub height_to_normal: Option<HeightToNormal>,
 }
 
 impl TextureSetStack {
@@ -184,6 +189,7 @@ impl TextureSetStack {
             base_channels: BTreeMap::new(),
             source_material_rgba8: None,
             layers: Vec::new(),
+            height_to_normal: None,
         })
     }
 
@@ -265,7 +271,70 @@ impl TextureSetStack {
                 }
             }
         }
+        if self.height_to_normal.is_some() && present.contains(&ChannelId::Height) {
+            present.insert(ChannelId::Normal);
+        }
         present.into_iter().collect()
+    }
+
+    /// Whether any visible layer (or the base) holds height for normal synthesis.
+    #[must_use]
+    pub fn paints_height(&self) -> bool {
+        self.base_channels.contains_key(&ChannelId::Height)
+            || self.layers.iter().any(|layer| {
+                layer.visible
+                    && match &layer.kind {
+                        LayerKind::Fill { values, .. } => values.contains_key(&ChannelId::Height),
+                        LayerKind::Paint { channels } => channels.contains_key(&ChannelId::Height),
+                    }
+            })
+    }
+
+    fn synthesizes_normal(&self) -> bool {
+        self.height_to_normal.is_some() && self.paints_height()
+    }
+
+    /// The tiles a change in `rects` recomposes: with height-to-normal on, a height
+    /// change also moves the normals one texel into the neighbouring tiles.
+    #[must_use]
+    pub fn widen_dirty_tiles(&self, rects: &[DirtyTileRect]) -> Vec<DirtyTileRect> {
+        if self.synthesizes_normal() {
+            widen_dirty_rects(rects, self.width, self.height)
+        } else {
+            rects.to_vec()
+        }
+    }
+
+    fn apply_height_to_normal(
+        &self,
+        out: &mut BTreeMap<ChannelId, Rgba16TileImage>,
+        coords: &[(u32, u32)],
+        baked: Option<&BakedMeshMaps>,
+        max_threads: usize,
+    ) -> Result<(), TexelError> {
+        let Some(params) = self.height_to_normal else {
+            return Ok(());
+        };
+        if !self.paints_height() {
+            return Ok(());
+        }
+        let Some((tiles_x, tiles_y)) = out
+            .get(&ChannelId::Normal)
+            .map(|normal| (normal.tiles_x(), normal.tiles_y()))
+        else {
+            return Ok(());
+        };
+        // Height for the tiles and a one-tile apron, so Sobel reads across tile edges.
+        let apron = tiles_with_neighbours(coords, tiles_x, tiles_y);
+        let height_map =
+            self.compose_tiles_with_threads(&[ChannelId::Height], Some(&apron), baked, max_threads)?;
+        if let (Some(height), Some(normal)) = (
+            height_map.get(&ChannelId::Height),
+            out.get_mut(&ChannelId::Normal),
+        ) {
+            apply_height_to_normal_tiles(height, normal, coords, params);
+        }
+        Ok(())
     }
 
     pub fn compose_all(
@@ -343,6 +412,7 @@ impl TextureSetStack {
                 }
             }
         }
+        self.apply_height_to_normal(&mut out, &coords, baked, max_threads)?;
         Ok(out)
     }
 
@@ -362,7 +432,8 @@ impl TextureSetStack {
                 )?);
             }
         }
-        let coords: Vec<(u32, u32)> = dirty_tiles.iter().map(|r| (r.tx, r.ty)).collect();
+        let widened = self.widen_dirty_tiles(dirty_tiles);
+        let coords: Vec<(u32, u32)> = widened.iter().map(|r| (r.tx, r.ty)).collect();
         if coords.is_empty() {
             return Ok(());
         }

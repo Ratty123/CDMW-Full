@@ -215,6 +215,11 @@ pub(super) struct PbrPaintView {
     pub paint_roughness: bool,
     pub paint_metalness: bool,
     pub paint_normal: bool,
+    /// Paint the Height channel (bumps), which height-to-normal turns into normal detail.
+    pub paint_height: bool,
+    pub brush_height: f32,
+    pub height_to_normal: bool,
+    pub height_strength: f32,
     pub paint_emissive: bool,
     pub paint_opacity: bool,
     pub world_radius: f32,
@@ -297,6 +302,10 @@ impl Default for PbrPaintView {
             paint_roughness: true,
             paint_metalness: true,
             paint_normal: false,
+            paint_height: false,
+            brush_height: 1.0,
+            height_to_normal: true,
+            height_strength: cdmw_texel::HeightToNormal::default().strength,
             paint_emissive: false,
             paint_opacity: false,
             world_radius: 0.15,
@@ -458,6 +467,10 @@ impl PbrPaintView {
                     ChannelId::Normal,
                     [n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0],
                 );
+            }
+            if self.paint_height {
+                let h = self.brush_height.clamp(0.0, 1.0);
+                channels.insert(ChannelId::Height, [h, h, h, 1.0]);
             }
             if self.paint_emissive {
                 channels.insert(
@@ -1544,6 +1557,7 @@ impl LabApplication {
         self.cdmw_pbr_paint.bake_rx = None;
         self.cdmw_pbr_paint.session = Some(session);
         self.cdmw_pbr_paint.active = true;
+        self.apply_pbr_height_to_normal();
         let mode_note = if paint_mode != PbrPaintMode::FullPbr {
             format!(" · {}", paint_mode.label())
         } else if baked_from_layers && layered_bypassed {
@@ -1654,6 +1668,34 @@ impl LabApplication {
         if let Err(err) = bridge.publish_pbr_paint_session(payload) {
             self.cdmw_pbr_paint.last_message = format!("Could not tell CDMW about the paint session: {err}");
         }
+    }
+
+    /// The height-to-normal setting the brush controls ask for.
+    fn wanted_height_to_normal(&self) -> Option<cdmw_texel::HeightToNormal> {
+        let p = &self.cdmw_pbr_paint;
+        (p.height_to_normal && p.paint_mode == PbrPaintMode::FullPbr).then(|| {
+            cdmw_texel::HeightToNormal {
+                strength: p.height_strength.clamp(0.5, 32.0),
+                // Materials whose shader reads normal Y inverted store green the other way.
+                invert_green: p.session_normal_y_inverted,
+            }
+        })
+    }
+
+    /// Give the paint session the height-to-normal setting and show the result.
+    pub(super) fn apply_pbr_height_to_normal(&mut self) {
+        let wanted = self.wanted_height_to_normal();
+        let Some(session) = &mut self.cdmw_pbr_paint.session else {
+            return;
+        };
+        if session.height_to_normal() == wanted {
+            return;
+        }
+        if let Err(err) = session.set_height_to_normal(wanted) {
+            self.cdmw_pbr_paint.last_message = format!("Height to Normal failed: {err}");
+            return;
+        }
+        self.sync_pbr_paint_to_renderer();
     }
 
     fn start_pbr_mesh_bake(&mut self) {
@@ -3360,6 +3402,41 @@ impl LabApplication {
                         .prefix("Y "),
                 );
             });
+            ui.horizontal(|ui| {
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_height,
+                    crate::localization::tr("Height"),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Paint bumps: 1 raises, 0 sinks, 0.5 is flat.",
+                ));
+                ui.add(egui::Slider::new(
+                    &mut self.cdmw_pbr_paint.brush_height,
+                    0.0..=1.0,
+                ));
+            });
+            let mut height_settled = false;
+            ui.horizontal(|ui| {
+                let toggle = ui
+                    .checkbox(
+                        &mut self.cdmw_pbr_paint.height_to_normal,
+                        crate::localization::tr("Height to Normal"),
+                    )
+                    .on_hover_text(crate::localization::tr(
+                        "Turn painted height into normal detail (DirectX, green down) over the part's normal map. Unpainted texels keep the original normals.",
+                    ));
+                let strength = ui.add(
+                    egui::Slider::new(&mut self.cdmw_pbr_paint.height_strength, 0.5..=32.0)
+                        .logarithmic(true)
+                        .text(crate::localization::tr("Bump")),
+                );
+                height_settled = toggle.changed()
+                    || strength.drag_stopped()
+                    || (strength.changed() && !strength.dragged());
+            });
+            if height_settled {
+                self.apply_pbr_height_to_normal();
+            }
             ui.horizontal(|ui| {
                 ui.checkbox(&mut self.cdmw_pbr_paint.paint_emissive, "Emissive");
                 ui.color_edit_button_srgb(&mut self.cdmw_pbr_paint.brush_emissive);

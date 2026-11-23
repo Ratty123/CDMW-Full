@@ -519,11 +519,34 @@ impl PaintSession {
     }
 
     fn mark_dirty_rects(&mut self, rects: &[DirtyTileRect]) {
+        // Height-to-normal also changes the normals one texel into neighbouring tiles.
+        let widened = self.stack.widen_dirty_tiles(rects);
         if let Some(set) = &mut self.pending_dirty_tiles {
-            for r in rects {
+            for r in &widened {
                 set.insert((r.tx, r.ty));
             }
         }
+    }
+
+    /// Turn painted height into DirectX normal detail over the Normal channel, or stop.
+    /// The choice belongs to the session, not to one history step: undo keeps it.
+    pub fn set_height_to_normal(
+        &mut self,
+        params: Option<cdmw_texel::HeightToNormal>,
+    ) -> Result<(), PaintError> {
+        if self.stack.height_to_normal == params {
+            return Ok(());
+        }
+        self.stack.height_to_normal = params;
+        self.cached_composite = self.stack.compose_all(self.baked.as_ref())?;
+        self.mark_full_dirty();
+        self.revision += 1;
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn height_to_normal(&self) -> Option<cdmw_texel::HeightToNormal> {
+        self.stack.height_to_normal
     }
 
     fn mark_full_dirty(&mut self) {
@@ -882,8 +905,9 @@ impl PaintSession {
     fn apply_restored_stack(
         &mut self,
         prev: &TextureSetStack,
-        target: TextureSetStack,
+        mut target: TextureSetStack,
     ) -> Result<Vec<DirtyTileRect>, PaintError> {
+        target.height_to_normal = self.stack.height_to_normal;
         let channels = target.active_channels();
         if let Some(dirty) = diff_single_paint_layer_tiles(prev, &target) {
             if !dirty.is_empty() {

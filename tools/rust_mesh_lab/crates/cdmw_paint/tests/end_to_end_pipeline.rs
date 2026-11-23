@@ -1217,3 +1217,60 @@ fn tiny_brush_radius_still_stamps_direct_ray_hit_texel() {
     let comp = session.cached_composite()[&ChannelId::BaseColor].get_pixel(32, 32);
     assert!(u16_to_f32(comp[0]) > 0.85);
 }
+
+#[test]
+fn painted_height_becomes_normal_detail_and_survives_undo() {
+    let snapshot = make_disjoint_seam_snapshot();
+    let normal = [128_u8, 128, 255, 255].repeat(256 * 256);
+    let stack = TextureSetStack::from_crimson_desert_maps(256, 256, None, Some(&normal), None)
+        .expect("stack");
+    let base_px = stack.base_channels[&ChannelId::Normal].get_pixel(10, 10);
+    let mut session = PaintSession::new(snapshot, stack, false).expect("session");
+    session
+        .add_paint_layer("bump".to_owned(), "Bump".to_owned(), BTreeMap::new(), 1.0)
+        .expect("layer");
+    session
+        .set_height_to_normal(Some(cdmw_texel::HeightToNormal::default()))
+        .expect("height to normal");
+    let _ = session.take_dirty_tiles();
+
+    let brush = PaintBrush {
+        world_radius: 0.2,
+        uv_radius_px: 10.0,
+        hardness: 0.3,
+        opacity: 1.0,
+        flow: 1.0,
+        spacing: 0.25,
+        backface_cull: false,
+        occlusion_cull: false,
+        channels: BTreeMap::from([(ChannelId::Height, [1.0, 1.0, 1.0, 1.0])]),
+        target_layer_id: "bump".to_owned(),
+        paint_mask: false,
+        erase: false,
+        symmetry_x: false,
+    };
+    // Centred on the edge between tiles 0 and 1 (texel 64 of 256).
+    let out = session.stroke_2d(&brush, &[[0.25, 0.375]]).expect("stroke");
+    assert!(out.texels_touched > 0);
+    let dirty = session.take_dirty_tiles().expect("dirty tiles");
+    assert!(dirty.len() >= out.dirty_tiles.len());
+
+    let comp = &session.cached_composite()[&ChannelId::Normal];
+    assert_eq!(comp.get_pixel(200, 200), base_px, "unpainted texels keep the base normal");
+    let changed = (40..90)
+        .flat_map(|x| (70..120).map(move |y| (x, y)))
+        .filter(|&(x, y)| comp.get_pixel(x, y) != base_px)
+        .count();
+    assert!(changed > 50, "the bump tilts the normals around it ({changed})");
+    let export = session.export_packed_maps(0).expect("export");
+    assert!(export.normal_rgba8.is_some());
+
+    session.undo().expect("undo");
+    assert!(session.height_to_normal().is_some(), "undo keeps the session setting");
+    let comp = &session.cached_composite()[&ChannelId::Normal];
+    for (x, y) in [(64, 96), (60, 90), (70, 100)] {
+        assert_eq!(comp.get_pixel(x, y), base_px, "undo restores ({x}, {y})");
+    }
+    session.set_height_to_normal(None).expect("off");
+    assert!(session.height_to_normal().is_none());
+}
