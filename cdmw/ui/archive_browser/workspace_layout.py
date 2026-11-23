@@ -68,6 +68,10 @@ class ArchiveWorkspaceLayoutMixin:
         from cdmw.ui.archive_browser.speed_tuning_actions import install_speed_tuning_command
 
         install_speed_tuning_command(self)
+        # Atmosphere & Weather (experimental), in Prefabs & World.
+        from cdmw.ui.archive_browser.atmosphere_actions import install_atmosphere_command
+
+        install_atmosphere_command(self)
 
 
 __all__ = ["ArchiveWorkspaceLayoutMixin"]

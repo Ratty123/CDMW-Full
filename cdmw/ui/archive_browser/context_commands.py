@@ -107,6 +107,14 @@ def _editable_chart(browser, entry) -> str:
     return "" if is_editable_action_chart_path(entry.path) else "This action chart cannot be edited."
 
 
+def _atmosphere(_browser, entry) -> str:
+    from cdmw.domain.atmosphere.catalog import is_atmosphere_path
+
+    if is_atmosphere_path(getattr(entry, "path", "")):
+        return ""
+    return "Offered for the environment presets, default.xml and lightpreset.xml."
+
+
 def _audio_export(browser, entry) -> str:
     from cdmw.domain.archives.constants import ARCHIVE_AUDIO_EXPORT_EXTENSIONS, ARCHIVE_AUDIO_PATCH_EXTENSIONS
 
@@ -184,6 +192,8 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._export_current_archive_prefab_edit_json()),
     ContextCommand("prefab_edit_import_json", "Import Prefab Edit JSON...", "edit", _only(".prefab"),
                    lambda b, e: b._import_current_archive_prefab_edit_json()),
+    ContextCommand("atmosphere_studio", "Open in Atmosphere & Weather...", "edit", _atmosphere,
+                   lambda b, e: b._open_current_archive_atmosphere()),
     ContextCommand("add_bones", "Add Bones...", "edit", _only(".pab"),
                    lambda b, e: b._open_current_archive_pab_bone_editor()),
     ContextCommand("skeleton_edit_export_json", "Export Skeleton Edit JSON...", "output", _only(".pab"),

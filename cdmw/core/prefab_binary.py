@@ -307,6 +307,53 @@ class PrefabPointer:
 
 
 @dataclass(frozen=True, slots=True)
+class PrefabPointeeMember:
+    """One member of a pointee read by its stated type, with the bytes it took.
+
+    ``start`` and ``end`` are absolute. A selected member's span holds its
+    value (an inline number, a string, or a nested pointer record with its
+    pointee); an unselected one is usually empty, or the single empty-list
+    byte an unselected list leaves.
+    """
+
+    index: int
+    name: str
+    selected: bool
+    start: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True)
+class PrefabPointeeLayout:
+    """A pointee the walk read by its stated type, and where its parts are.
+
+    Everything an editor needs to set or clear one member's presence bit and
+    splice that member's bytes: the header (``u16 width`` at
+    ``header_offset``, the mask at ``mask_offset``), the pointee's first byte
+    after the pointer record (``start``, the ``u16 z`` field), each member's
+    span in declaration order, and the trailing length field. All offsets are
+    absolute. Recorded by the walk, not searched for.
+    """
+
+    site: int
+    type_name: str
+    type_index: int
+    header_offset: int
+    mask_width: int
+    mask_offset: int
+    mask: int
+    start: int
+    length_field: int
+    members: tuple[PrefabPointeeMember, ...]
+
+    def member(self, name: str) -> PrefabPointeeMember | None:
+        for item in self.members:
+            if item.name == name:
+                return item
+        return None
+
+
+@dataclass(frozen=True, slots=True)
 class PrefabDocument:
     """A decoded prefab."""
 
@@ -344,6 +391,19 @@ class PrefabDocument:
     #: Which reading produced this document (``READING_*``). Object offsets and
     #: element spans depend on it; string and value offsets do not.
     reading: str = ""
+    #: Every pointee read by its stated type, in the order the walk finished
+    #: them (inner pointees before the pointee that holds them).
+    pointee_layouts: tuple[PrefabPointeeLayout, ...] = ()
+
+    def owner_layout(self, offset: int) -> PrefabPointeeLayout | None:
+        """The innermost stated pointee whose bytes hold ``offset``, if any."""
+        best: PrefabPointeeLayout | None = None
+        for layout in self.pointee_layouts:
+            if layout.start <= offset < layout.length_field and (
+                best is None or layout.start >= best.start
+            ):
+                best = layout
+        return best
 
     @property
     def walk_progress(self) -> float:
@@ -606,6 +666,8 @@ class _BlobCursor:
         "group_lists",
         "name_start",
         "departed",
+        "pointee_layouts",
+        "header_span",
     )
 
     def __init__(
@@ -649,6 +711,10 @@ class _BlobCursor:
         # an editor that has to search for it instead can land on a string's
         # own length prefix by coincidence.
         self.pointee_fields: dict[int, int] = {}
+        # Stated pointees as read (PrefabPointeeLayout), and the header of the
+        # last one _pointee_header accepted: (absolute width offset, width).
+        self.pointee_layouts: list[PrefabPointeeLayout] = []
+        self.header_span: tuple[int, int] = (-1, 0)
         self.stopped_at = -1
         # Collections in the order they were read, with their element spans.
         self.collections: list[PrefabCollection] = []
@@ -775,6 +841,7 @@ def _pointee_header(cursor: _BlobCursor, flags: int) -> tuple[int, int] | None:
     mask = int.from_bytes(blob[at + 2 : at + 2 + width], "little")
     type_index = _type_at(blob, at + 2 + width)
     cursor.pos = owner_at
+    cursor.header_span = (cursor.base + at, width)
     return mask, type_index
 
 
@@ -854,13 +921,18 @@ def _read_pointer(
         raise PrefabBinaryError(f"unexpected pointee header at 0x{start:x}")
     if pointee_type is not None:
         mask = stated[0]
+        header_at, header_width = cursor.header_span
+        spans: list[PrefabPointeeMember] = []
         # A pointee holding nothing but one string is what the path reading
         # took for a path, and recorded as a resource (a DecalComponent's
         # _decalInfo with only _textureFilename set, a .dds). Keep it one.
         lone_string = mask.bit_count() == 1 and pointee_type.members[mask.bit_length() - 1].flags == KIND_STRING
         for index, member in enumerate(pointee_type.members):
+            member_at = cursor.base + cursor.pos
             if not (mask >> index) & 1:
                 _skip_unselected(cursor, member)
+                spans.append(PrefabPointeeMember(index, member.name, False, member_at, cursor.base + cursor.pos))
+                continue
             elif member.flags == KIND_STRING and (member.type_name == _PATH_TEXT or lone_string):
                 # A path, recorded as the path reading records one: a
                 # ResourceReferencePath_SkinnedMesh carries _isFacialBlendShape
@@ -871,6 +943,7 @@ def _read_pointer(
                 into.ordered.append((member_name, recovered))
             else:
                 _read_member(cursor, member, into, group_reader, pointee_type.type_name)
+            spans.append(PrefabPointeeMember(index, member.name, True, member_at, cursor.base + cursor.pos))
         # Groups nested inside close with their own length fields, which the
         # walk leaves unread. Each names its own pointee, so none can be
         # mistaken for this one's.
@@ -888,6 +961,18 @@ def _read_pointer(
                 f"{pointee_type.type_name} pointee length {declared} != {actual}"
             )
         cursor.pointee_fields[site] = field_at
+        cursor.pointee_layouts.append(PrefabPointeeLayout(
+            site=site,
+            type_name=pointee_type.type_name,
+            type_index=stated[1],
+            header_offset=header_at,
+            mask_width=header_width,
+            mask_offset=header_at + 2,
+            mask=mask,
+            start=cursor.base + start,
+            length_field=field_at,
+            members=tuple(spans),
+        ))
         return
     # A populated pointee carries a length-prefixed path. The trailing length
     # equals the bytes consumed since ``start``, which disambiguates an empty
@@ -1901,4 +1986,5 @@ def _read_prefab(
             else READING_STATED_LAYOUTS if stated_layouts
             else READING_EARLIER
         ),
+        pointee_layouts=tuple(cursor.pointee_layouts),
     ), cursor.departed

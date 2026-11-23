@@ -17,6 +17,7 @@ from cdmw.domain.archives.constants import (
     ARCHIVE_AUDIO_PATCH_EXTENSIONS,
     ARCHIVE_MESH_EXTENSIONS,
 )
+from cdmw.domain.atmosphere.catalog import is_atmosphere_path
 from cdmw.services.action_chart_edit_service import is_editable_action_chart_path
 from cdmw.services.material_sidecar_service import is_material_sidecar_entry
 from cdmw.models import ArchiveEntry
@@ -562,6 +563,15 @@ class ArchiveBrowserActionMixin:
                 export_prefab_edit_json_action.triggered.connect(lambda _checked=False: self._export_current_archive_prefab_edit_json())
                 import_prefab_edit_json_action = menu.addAction(menu_icons["data"], "Import Prefab Edit JSON...")
                 import_prefab_edit_json_action.triggered.connect(lambda _checked=False: self._import_current_archive_prefab_edit_json())
+
+        if is_atmosphere_path(entry.path):
+            _add_menu_section("data", "Prefabs & World")
+            atmosphere_action = menu.addAction(menu_icons["data"], "Open in Atmosphere & Weather...")
+            atmosphere_action.setToolTip(
+                "Edit this environment preset's weather, sky, ocean, post-processing or light values "
+                "and export a DMM mod. Experimental: untested in game."
+            )
+            atmosphere_action.triggered.connect(lambda _checked=False: self._open_current_archive_atmosphere())
 
         if entry.extension == ".pab":
             _add_menu_section("data", "Structured Data")

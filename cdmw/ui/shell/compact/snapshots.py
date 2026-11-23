@@ -21,6 +21,7 @@ _TOOL_CONTAINER_ATTRIBUTES = {
     "saved_work": "saved_work_tab",
     "placement_studio": "placement_studio_tab",
     "speed_prefabs": "speed_prefabs_tab",
+    "prefabs_world": "prefabs_world_tab",
     "mod_management": "mod_management_tab",
     "format_explorer": "format_explorer_tab",
     "translation_studio": "translation_studio_tab",
@@ -380,6 +381,14 @@ def _speed_prefabs_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     return _snapshot(key, label) if label else _snapshot(key)
 
 
+def _prefabs_world_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
+    workspace = created_tool_widget(_attribute(owner, "prefabs_world_tab"))
+    page = _attribute(workspace, "atmosphere")
+    edits = _attribute(page, "edits")
+    count = edits.count() if edits is not None and hasattr(edits, "count") else 0
+    return _snapshot(key, f"{count:,} edited") if count else _snapshot(key)
+
+
 _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] = {
     "archive_browser": _archive_snapshot,
     "model_library": _model_library_snapshot,
@@ -389,6 +398,7 @@ _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] =
     "saved_work": lambda owner, key: _table_snapshot(owner, key, "items"),
     "placement_studio": _placement_snapshot,
     "speed_prefabs": _speed_prefabs_snapshot,
+    "prefabs_world": _prefabs_world_snapshot,
     "textures": _textures_snapshot,
     "mod_management": lambda owner, key: _snapshot(key),
     "format_explorer": lambda owner, key: _table_snapshot(owner, key, "formats"),
