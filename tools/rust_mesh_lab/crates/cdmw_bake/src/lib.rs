@@ -6,7 +6,11 @@ pub mod uv_gbuffer;
 
 pub use baker::{BakeConfig, bake_mesh_maps, baked_curvature_at};
 pub use bvh::{MeshBvh, MeshTriangle, RayHit};
-pub use uv_gbuffer::{TexelSpatialIndex, UvGBuffer, UvSurfaceSample, UvTexelSample};
+pub use uv_gbuffer::{
+    TexelSpatialIndex, UV_OVERLAP_EMPTY_RGBA, UV_OVERLAP_MIRRORED_RGBA, UV_OVERLAP_SINGLE_RGBA,
+    UV_OVERLAP_STACKED_RGBA, UV_WINDING_FRONT, UV_WINDING_MIRRORED, UvGBuffer, UvMaterialOverlap,
+    UvOverlapStats, UvSurfaceSample, UvTexelSample,
+};
 
 use cdmw_texel::TexelError;
 use thiserror::Error;

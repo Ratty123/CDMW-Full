@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -29,7 +30,15 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.textures.texture_set import SUPPORTED_BLEND_MODES
 from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
-from cdmw.ui.texture_workflow.pbr_studio.state import PBR_STUDIO_CHANNELS, PbrStudioState
+from cdmw.ui.texture_workflow.pbr_studio.state import (
+    PBR_STUDIO_CHANNELS,
+    PbrStudioState,
+    compute_layout_overlap,
+    overlap_warning_text,
+)
+
+#: How often the widget looks for a finished UV overlap count (ms).
+OVERLAP_POLL_MS = 60
 
 
 class PbrStudioWidget(QWidget):
@@ -41,6 +50,14 @@ class PbrStudioWidget(QWidget):
         self.state = PbrStudioState()
         self._syncing_ui = False
         self._last_uv: Optional[tuple[float, float]] = None
+        # The UV overlap count is pure NumPy and slow on dense meshes: one worker thread
+        # computes it, and a timer picks up the result for the layout it was asked for.
+        self._overlap_executor: Optional[ThreadPoolExecutor] = None
+        self._overlap_future: Optional[Future] = None
+        self._overlap_future_key = None
+        self._overlap_timer = QTimer(self)
+        self._overlap_timer.setInterval(OVERLAP_POLL_MS)
+        self._overlap_timer.timeout.connect(self._collect_uv_overlap)
         self.setObjectName("PbrStudioWidget")
 
         root = QVBoxLayout(self)
@@ -49,10 +66,16 @@ class PbrStudioWidget(QWidget):
         root.addLayout(self._build_toolbar())
         root.addWidget(self._build_main_splitter(), stretch=1)
 
+        self.overlap_warning_label = QLabel()
+        self.overlap_warning_label.setObjectName("pbr_studio_overlap_warning")
+        self.overlap_warning_label.setWordWrap(True)
+        self.overlap_warning_label.setVisible(False)
+        root.addWidget(self.overlap_warning_label)
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
         self._sync_all_views()
+        self._request_uv_overlap()
 
     def _build_toolbar(self) -> QHBoxLayout:
         bar = QHBoxLayout()
@@ -127,6 +150,15 @@ class PbrStudioWidget(QWidget):
         self.uv_wireframe_check.setChecked(self.state.show_uv_wireframe)
         self.uv_wireframe_check.toggled.connect(self._on_uv_wireframe_toggled)
         view_form.addRow(self.uv_wireframe_check)
+
+        self.uv_overlap_check = QCheckBox("Show UV Overlap")
+        self.uv_overlap_check.setObjectName("pbr_studio_uv_overlap_check")
+        self.uv_overlap_check.setToolTip(
+            "Tint texels that overlapping UVs share: orange where triangles stack, magenta where a mirrored island shares them."
+        )
+        self.uv_overlap_check.setChecked(self.state.show_uv_overlap)
+        self.uv_overlap_check.toggled.connect(self._on_uv_overlap_toggled)
+        view_form.addRow(self.uv_overlap_check)
 
         self.dilation_spin = QSpinBox()
         self.dilation_spin.setRange(0, 64)
@@ -334,6 +366,75 @@ class PbrStudioWidget(QWidget):
         self.state.show_uv_wireframe = bool(checked)
         self._refresh_canvas()
 
+    def _on_uv_overlap_toggled(self, checked: bool) -> None:
+        self.state.show_uv_overlap = bool(checked)
+        self._refresh_canvas()
+
+    def _request_uv_overlap(self) -> None:
+        """Count the current layout's UV overlap on the worker thread."""
+        key, width, height, uvs, faces = self.state.uv_overlap_inputs()
+        if self.state.current_uv_overlap() is not None or self._overlap_future_key == key:
+            return
+        if self._overlap_future is not None:
+            self._overlap_future.cancel()
+        self._refresh_overlap_warning()
+        if not uvs or not faces:
+            self._overlap_future = None
+            self._overlap_future_key = None
+            self.state.set_uv_overlap(key, None)
+            return
+        if self._overlap_executor is None:
+            self._overlap_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pbr-uv-overlap")
+        self._overlap_future = self._overlap_executor.submit(compute_layout_overlap, width, height, uvs, faces)
+        self._overlap_future_key = key
+        self._overlap_timer.start()
+
+    def _collect_uv_overlap(self) -> None:
+        future = self._overlap_future
+        if future is None:
+            self._overlap_timer.stop()
+            return
+        if not future.done():
+            return
+        self._overlap_timer.stop()
+        key = self._overlap_future_key
+        self._overlap_future = None
+        self._overlap_future_key = None
+        if future.cancelled():
+            return
+        try:
+            result = future.result()
+        except Exception as exc:  # A bad layout must not take PBR Studio down.
+            self._refresh_status(f"Could not count UV overlap: {exc}")
+            return
+        if self.state.set_uv_overlap(key, result):
+            self._refresh_overlap_warning()
+            if self.state.show_uv_overlap:
+                self._refresh_canvas()
+        else:
+            # The layout changed while the worker ran: count the new one.
+            self._request_uv_overlap()
+
+    def _refresh_overlap_warning(self) -> None:
+        text = overlap_warning_text(self.state.current_uv_overlap())
+        self.overlap_warning_label.setText(text)
+        self.overlap_warning_label.setVisible(bool(text))
+
+    def shutdown_uv_overlap(self) -> None:
+        """Stop the overlap worker (it finishes the layout it is counting)."""
+        self._overlap_timer.stop()
+        if self._overlap_future is not None:
+            self._overlap_future.cancel()
+        self._overlap_future = None
+        self._overlap_future_key = None
+        if self._overlap_executor is not None:
+            self._overlap_executor.shutdown(wait=False, cancel_futures=True)
+            self._overlap_executor = None
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self.shutdown_uv_overlap()
+        super().closeEvent(event)
+
     def _on_dilation_changed(self, value: int) -> None:
         self.state.seam_dilation_px = int(value)
 
@@ -437,6 +538,7 @@ class PbrStudioWidget(QWidget):
     def _handle_load_demo(self) -> None:
         self.state.load_demo()
         self._sync_all_views()
+        self._request_uv_overlap()
         self._refresh_status("Loaded demo PBR texture set")
 
     def _open_map_dialog(self, role: str) -> None:
@@ -452,6 +554,7 @@ class PbrStudioWidget(QWidget):
             kwargs = {f"{role}_path": Path(selected)}
             self.state.load_packed_maps(**kwargs)
             self._sync_all_views()
+            self._request_uv_overlap()
             self._refresh_status(f"Loaded {role}: {Path(selected).name}")
         except Exception as exc:
             QMessageBox.warning(self, "PBR Studio", f"Could not load {role} texture: {exc}")
@@ -468,6 +571,7 @@ class PbrStudioWidget(QWidget):
         try:
             tri_count = self.state.load_mesh_uv_file(Path(selected))
             self._refresh_canvas()
+            self._request_uv_overlap()
             self._refresh_status(f"Loaded UV layout ({tri_count} tris)")
         except Exception as exc:
             QMessageBox.warning(self, "PBR Studio", f"Could not load UV mesh: {exc}")

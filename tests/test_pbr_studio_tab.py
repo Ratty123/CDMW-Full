@@ -156,3 +156,67 @@ def test_obj_uv_loader_and_textures_workspace_pbr_studio_tab(tmp_path: Path, mon
         window.close()
         window.deleteLater()
         app.processEvents()
+
+
+def test_pbr_studio_counts_uv_overlap_off_the_ui_thread_and_warns(tmp_path: Path) -> None:
+    import time
+
+    app = _qt_app()
+    obj_path = tmp_path / "mirrored.obj"
+    # Two quads on the same UVs, the second wound the other way: a mirrored island.
+    obj_path.write_text(
+        "\n".join(
+            [
+                "v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0",
+                "v 3 0 0", "v 4 0 0", "v 4 1 0", "v 3 1 0",
+                "vt 0.1 0.1", "vt 0.9 0.1", "vt 0.9 0.9", "vt 0.1 0.9",
+                "f 1/1 2/2 3/3 4/4",
+                "f 5/1 8/4 7/3 6/2",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    widget = PbrStudioWidget()
+
+    def wait_for_overlap():
+        deadline = time.monotonic() + 20.0
+        while widget._overlap_future is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        app.processEvents()
+
+    try:
+        wait_for_overlap()
+        demo = widget.state.current_uv_overlap()
+        assert demo is not None and not demo.has_overlap
+        assert widget.overlap_warning_label.isHidden()
+
+        widget.state.load_mesh_uv_file(obj_path)
+        assert widget.state.current_uv_overlap() is None
+        widget._request_uv_overlap()
+        assert widget._overlap_future is not None
+        wait_for_overlap()
+        result = widget.state.current_uv_overlap()
+        assert result is not None and result.has_overlap
+        assert result.mirrored_texels == result.overlap_texels > 0
+        assert not widget.overlap_warning_label.isHidden()
+        assert widget.overlap_warning_label.text().startswith("Warning:")
+        assert "mirrored island" in widget.overlap_warning_label.text()
+
+        widget.state.view_channel = "base_color"
+        widget.state.show_uv_wireframe = False
+        plain = widget.state.render_channel_rgba8()
+        widget.uv_overlap_check.setChecked(True)
+        tinted = widget.state.render_channel_rgba8()
+        changed = np.any(tinted != plain, axis=2)
+        assert np.array_equal(changed, result.mirrored_mask)
+
+        # A result for an older layout is dropped rather than shown on the new one.
+        old_key = widget.state.uv_overlap_key()
+        widget.state.load_demo()
+        assert widget.state.set_uv_overlap(old_key, result) is False
+        assert widget.state.current_uv_overlap() is None
+    finally:
+        widget.shutdown_uv_overlap()
+        widget.deleteLater()
+        app.processEvents()

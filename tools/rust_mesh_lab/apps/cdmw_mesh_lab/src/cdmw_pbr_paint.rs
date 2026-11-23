@@ -38,10 +38,11 @@ pub(super) enum PbrViewChannel {
     BakedCurvature,
     WorldNormal,
     Position,
+    UvOverlap,
 }
 
 impl PbrViewChannel {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::PbrResult,
         Self::BaseColor,
         Self::Roughness,
@@ -50,6 +51,7 @@ impl PbrViewChannel {
         Self::BakedCurvature,
         Self::WorldNormal,
         Self::Position,
+        Self::UvOverlap,
     ];
 
     fn label(self) -> &'static str {
@@ -62,6 +64,7 @@ impl PbrViewChannel {
             Self::BakedCurvature => "Baked Curvature",
             Self::WorldNormal => "World Normal",
             Self::Position => "Position",
+            Self::UvOverlap => "UV Overlap",
         }
     }
 }
@@ -186,6 +189,10 @@ pub(super) struct PbrPaintView {
     pub active: bool,
     pub show_2d_uv_window: bool,
     pub show_uv_wireframe: bool,
+    /// Tint texels that overlapping or mirrored UVs share in the 2D UV canvas.
+    pub show_uv_overlap: bool,
+    /// Why painting this part may land on more than one surface (shown before painting).
+    pub overlap_warning: Option<PbrOverlapWarning>,
     pub resolution: u32,
     pub target_material: u32,
     pub paint_mode: PbrPaintMode,
@@ -248,6 +255,7 @@ pub(super) struct PbrPaintView {
     uv_preview_revision: u64,
     uv_preview_channel: PbrViewChannel,
     uv_preview_wireframe: bool,
+    uv_preview_overlap: bool,
     uv_wireframe_rgba: Vec<u8>,
     last_live_sync: Option<Instant>,
     stroke_in_flight: bool,
@@ -265,6 +273,8 @@ impl Default for PbrPaintView {
             active: false,
             show_2d_uv_window: false,
             show_uv_wireframe: true,
+            show_uv_overlap: false,
+            overlap_warning: None,
             resolution: 512,
             target_material: 0,
             paint_mode: PbrPaintMode::FullPbr,
@@ -327,6 +337,7 @@ impl Default for PbrPaintView {
             uv_preview_revision: 0,
             uv_preview_channel: PbrViewChannel::PbrResult,
             uv_preview_wireframe: true,
+            uv_preview_overlap: false,
             uv_wireframe_rgba: Vec::new(),
             last_live_sync: None,
             stroke_in_flight: false,
@@ -374,6 +385,7 @@ impl PbrPaintView {
         self.uv_preview_texture = None;
         self.uv_preview_revision = 0;
         self.uv_wireframe_rgba.clear();
+        self.overlap_warning = None;
         self.stroke_in_flight = false;
         self.stroke_stamps_total = 0;
         self.stroke_texels_total = 0;
@@ -895,6 +907,68 @@ fn resolve_eye_cover_source<'a>(
         ));
     }
     None
+}
+
+/// What the painter says before the first stroke when the part's UVs overlap.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PbrOverlapWarning {
+    pub text: String,
+    /// The mode writes a whole texture (full PBR) or a cutout/eye mask, where a shared
+    /// texel always changes every surface that uses it.
+    pub blocks_clean_paint: bool,
+}
+
+pub(super) fn pbr_overlap_warning(
+    stats: &cdmw_bake::UvOverlapStats,
+    mode: PbrPaintMode,
+) -> Option<PbrOverlapWarning> {
+    if !stats.has_overlap() {
+        return None;
+    }
+    let percent = stats.overlap_fraction() * 100.0;
+    let shared = if stats.mirrored_texels > 0 {
+        format!(
+            "{percent:.1}% of this part's texels are shared by overlapping UVs ({} by a mirrored island)",
+            stats.mirrored_texels
+        )
+    } else {
+        format!("{percent:.1}% of this part's texels are shared by overlapping UVs")
+    };
+    let blocks_clean_paint = matches!(
+        mode,
+        PbrPaintMode::FullPbr | PbrPaintMode::CutoutAlphaMask | PbrPaintMode::EyeCoverMask
+    );
+    let text = if blocks_clean_paint {
+        format!("Warning: {shared}. A stroke there paints every surface that uses them.")
+    } else {
+        format!("{shared}. A stroke there paints every surface that uses them.")
+    };
+    Some(PbrOverlapWarning {
+        text,
+        blocks_clean_paint,
+    })
+}
+
+/// Blend the overlap colours over a UV-space RGBA8 image of the G-buffer's size.
+pub(super) fn tint_uv_overlap_rgba8(rgba: &mut [u8], gbuffer: &UvGBuffer) {
+    if rgba.len() != gbuffer.overlap_counts.len() * 4 {
+        return;
+    }
+    for (idx, px) in rgba.chunks_exact_mut(4).enumerate() {
+        if gbuffer.overlap_counts[idx] < 2 {
+            continue;
+        }
+        let mirrored = gbuffer.overlap_windings[idx]
+            == cdmw_bake::UV_WINDING_FRONT | cdmw_bake::UV_WINDING_MIRRORED;
+        let tint = if mirrored {
+            cdmw_bake::UV_OVERLAP_MIRRORED_RGBA
+        } else {
+            cdmw_bake::UV_OVERLAP_STACKED_RGBA
+        };
+        for c in 0..3 {
+            px[c] = (f32::from(px[c]) * 0.4 + f32::from(tint[c]) * 0.6).round() as u8;
+        }
+    }
 }
 
 fn is_paint_mode_available(
@@ -1438,6 +1512,8 @@ impl LabApplication {
         self.cdmw_pbr_paint.world_radius = (diag * 0.04).max(1e-3);
         self.cdmw_pbr_paint.uv_wireframe_rgba =
             rasterize_uv_wireframe_rgba8(&filtered, res, res, v_flip);
+        let overlap_stats = session.uv_gbuffer().overlap.clone();
+        self.cdmw_pbr_paint.overlap_warning = pbr_overlap_warning(&overlap_stats, paint_mode);
         self.cdmw_pbr_paint.base_color_source = base_sha;
         self.cdmw_pbr_paint.material_source = mat_sha;
         self.cdmw_pbr_paint.normal_source = norm_sha;
@@ -1477,6 +1553,7 @@ impl LabApplication {
         } else {
             String::new()
         };
+        self.publish_pbr_paint_session(&overlap_stats);
         self.cdmw_pbr_paint.last_message = if let Some(err) = bind_warning {
             format!("{part_label} warning: {err}")
         } else if covered == 0 {
@@ -1505,6 +1582,77 @@ impl LabApplication {
         self.status = self.cdmw_pbr_paint.last_message.clone();
         if let Some(window) = &self.window {
             window.request_redraw();
+        }
+    }
+
+    /// Tell CDMW which textures this 3D paint session writes and how its UVs overlap, so
+    /// it can check, before the first stroke, whether other game files share them.
+    fn publish_pbr_paint_session(&mut self, overlap: &cdmw_bake::UvOverlapStats) {
+        let Some(bridge) = self.cdmw_bridge.as_ref() else {
+            return;
+        };
+        let p = &self.cdmw_pbr_paint;
+        let mut textures: Vec<(String, &'static str)> = Vec::new();
+        match p.paint_mode {
+            PbrPaintMode::FullPbr => {
+                for (sha, role) in [
+                    (&p.orig_base_color_sha, "base_color"),
+                    (&p.orig_material_sha, "material"),
+                    (&p.orig_normal_sha, "normal"),
+                ] {
+                    if let Some(sha) = sha {
+                        textures.push((sha.clone(), role));
+                    }
+                }
+            }
+            PbrPaintMode::LiveVer2DetailMask => {
+                textures.extend(p.orig_detail_mask_sha.clone().map(|s| (s, "detail_mask")));
+            }
+            PbrPaintMode::LiveDyeLayerMask => {
+                textures.extend(p.orig_layer_mask_sha.clone().map(|s| (s, "layer_mask")));
+            }
+            PbrPaintMode::LiveVer2Overlay => {
+                textures.extend(p.orig_overlay_sha.clone().map(|s| (s, "overlay")));
+            }
+            PbrPaintMode::CutoutAlphaMask => {
+                textures.extend(p.orig_base_color_sha.clone().map(|s| (s, "base_color")));
+            }
+            PbrPaintMode::EyeCoverMask => {
+                let lod = self.active_lod_index;
+                let target_mat = p.target_material;
+                let layer_set = self
+                    .cdmw_material_layers
+                    .iter()
+                    .find(|s| s.lod_index == lod && s.material_index == target_mat);
+                if let Some((sha, _, role, _)) = resolve_eye_cover_source(
+                    &self.cdmw_texture_resources,
+                    &self.cdmw_layer_texture_edits,
+                    layer_set,
+                    lod,
+                    target_mat,
+                ) {
+                    textures.push((sha, role));
+                }
+            }
+        }
+        let payload = serde_json::json!({
+            "part_index": p.target_material,
+            "part_name": p.session_part_name,
+            "material_name": p.session_material_name,
+            "paint_mode": p.paint_mode.label(),
+            "textures": textures
+                .iter()
+                .map(|(sha, role)| serde_json::json!({"source_sha256": sha, "role": role}))
+                .collect::<Vec<_>>(),
+            "uv_overlap": {
+                "claimed_texels": overlap.claimed_texels,
+                "overlap_texels": overlap.overlap_texels,
+                "mirrored_texels": overlap.mirrored_texels,
+                "overlap_fraction": overlap.overlap_fraction(),
+            },
+        });
+        if let Err(err) = bridge.publish_pbr_paint_session(payload) {
+            self.cdmw_pbr_paint.last_message = format!("Could not tell CDMW about the paint session: {err}");
         }
     }
 
@@ -1794,6 +1942,9 @@ impl LabApplication {
                         session.baked().map(|b| b.world_normal.to_rgba8())
                     }
                     PbrViewChannel::Position => session.baked().map(|b| b.position.to_rgba8()),
+                    PbrViewChannel::UvOverlap => {
+                        Some(session.uv_gbuffer().overlap_highlight_rgba8())
+                    }
                 };
                 UploadMode::FullWritable {
                     base: display_rgba,
@@ -1819,6 +1970,7 @@ impl LabApplication {
                 }
                 PbrViewChannel::WorldNormal => session.baked().map(|b| b.world_normal.to_rgba8()),
                 PbrViewChannel::Position => session.baked().map(|b| b.position.to_rgba8()),
+                PbrViewChannel::UvOverlap => Some(session.uv_gbuffer().overlap_highlight_rgba8()),
             };
             let mat = if view == PbrViewChannel::PbrResult {
                 match (
@@ -2628,10 +2780,12 @@ impl LabApplication {
             let rev = session.revision();
             let view = self.cdmw_pbr_paint.view_channel;
             let wf = self.cdmw_pbr_paint.show_uv_wireframe;
+            let show_overlap = self.cdmw_pbr_paint.show_uv_overlap;
             if self.cdmw_pbr_paint.uv_preview_texture.is_none()
                 || self.cdmw_pbr_paint.uv_preview_revision != rev
                 || self.cdmw_pbr_paint.uv_preview_channel != view
                 || self.cdmw_pbr_paint.uv_preview_wireframe != wf
+                || self.cdmw_pbr_paint.uv_preview_overlap != show_overlap
             {
                 let w = session.stack().width as usize;
                 let h = session.stack().height as usize;
@@ -2658,7 +2812,11 @@ impl LabApplication {
                     PbrViewChannel::Position => session
                         .baked()
                         .map_or_else(|| vec![0; w * h * 4], |b| b.position.to_rgba8()),
+                    PbrViewChannel::UvOverlap => session.uv_gbuffer().overlap_highlight_rgba8(),
                 };
+                if show_overlap {
+                    tint_uv_overlap_rgba8(&mut rgba, session.uv_gbuffer());
+                }
                 if wf && self.cdmw_pbr_paint.uv_wireframe_rgba.len() == rgba.len() {
                     for (dst, wf_px) in rgba
                         .chunks_exact_mut(4)
@@ -2683,6 +2841,7 @@ impl LabApplication {
                 self.cdmw_pbr_paint.uv_preview_revision = rev;
                 self.cdmw_pbr_paint.uv_preview_channel = view;
                 self.cdmw_pbr_paint.uv_preview_wireframe = wf;
+                self.cdmw_pbr_paint.uv_preview_overlap = show_overlap;
             }
         }
 
@@ -2697,6 +2856,13 @@ impl LabApplication {
                         &mut self.cdmw_pbr_paint.show_uv_wireframe,
                         crate::localization::tr("UV Wireframe"),
                     );
+                    ui.checkbox(
+                        &mut self.cdmw_pbr_paint.show_uv_overlap,
+                        crate::localization::tr("UV Overlap"),
+                    )
+                    .on_hover_text(crate::localization::tr(
+                        "Tint texels that overlapping UVs share: orange where triangles stack, magenta where a mirrored island shares them.",
+                    ));
                     ui.label(crate::localization::tr("Drag on canvas to paint UVs"));
                 });
                 if let Some(tex) = &self.cdmw_pbr_paint.uv_preview_texture {
@@ -3034,6 +3200,38 @@ impl LabApplication {
                 "Starts a non-destructive 16-bit PBR layer stack or live BlackSpace shader mask.",
             ));
             return;
+        }
+
+        if let Some(warning) = self.cdmw_pbr_paint.overlap_warning.clone() {
+            let colour = if warning.blocks_clean_paint {
+                Color32::from_rgb(255, 170, 90)
+            } else {
+                Color32::from_rgb(220, 200, 140)
+            };
+            ui.label(egui::RichText::new(&warning.text).color(colour))
+                .on_hover_text(crate::localization::tr(
+                    "Overlapping or mirrored UVs share texels: a stroke on one surface also lands on every surface that uses the same texels.",
+                ));
+            ui.horizontal_wrapped(|ui| {
+                if self.cdmw_pbr_paint.paint_mode == PbrPaintMode::FullPbr
+                    && ui
+                        .button(crate::localization::tr("Show UV Overlap"))
+                        .clicked()
+                {
+                    self.cdmw_pbr_paint.view_channel = PbrViewChannel::UvOverlap;
+                    if let Some(session) = &mut self.cdmw_pbr_paint.session {
+                        session.mark_all_dirty();
+                    }
+                    self.sync_pbr_paint_to_renderer();
+                }
+                if ui
+                    .button(crate::localization::tr("Overlap in 2D Canvas"))
+                    .clicked()
+                {
+                    self.cdmw_pbr_paint.show_2d_uv_window = true;
+                    self.cdmw_pbr_paint.show_uv_overlap = true;
+                }
+            });
         }
 
         if self.cdmw_pbr_paint.paint_mode == PbrPaintMode::FullPbr {
@@ -3927,5 +4125,76 @@ mod tests {
                 .is_file()
         );
         Ok(())
+    }
+
+    fn mirrored_quads_snapshot() -> DrawSnapshot {
+        let lo = 2.5 / 16.0;
+        let hi = 13.5 / 16.0;
+        let quad = [[lo, lo], [hi, lo], [hi, hi], [lo, hi]];
+        DrawSnapshot {
+            mesh_identity: 11,
+            draw_revision: 1,
+            topology_generation: 1,
+            positions: vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [3.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [4.0, 1.0, 0.0],
+                [3.0, 1.0, 0.0],
+            ],
+            normals: vec![[0.0, 0.0, 1.0]; 8],
+            uvs: quad.iter().chain(quad.iter()).copied().collect(),
+            shader_masks: Vec::new(),
+            tangents: Vec::new(),
+            // The second quad is wound the other way in UV space: a mirrored island.
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6],
+            triangle_materials: vec![0; 4],
+            selected_vertices: Vec::new(),
+            fingerprint: "mirrored-quads".to_owned(),
+        }
+    }
+
+    #[test]
+    fn overlap_warning_names_shared_texels_before_painting() {
+        let bvh = MeshBvh::build(&mirrored_quads_snapshot()).expect("bvh");
+        let gbuffer = UvGBuffer::build(&bvh, 16, 16, false).expect("gbuffer");
+        let warning =
+            pbr_overlap_warning(&gbuffer.overlap, PbrPaintMode::FullPbr).expect("overlap warning");
+        assert!(warning.blocks_clean_paint);
+        assert!(warning.text.starts_with("Warning: 100.0%"), "{}", warning.text);
+        assert!(warning.text.contains("121 by a mirrored island"), "{}", warning.text);
+        for mode in [PbrPaintMode::CutoutAlphaMask, PbrPaintMode::EyeCoverMask] {
+            assert!(pbr_overlap_warning(&gbuffer.overlap, mode).is_some_and(|w| w.blocks_clean_paint));
+        }
+        let mild = pbr_overlap_warning(&gbuffer.overlap, PbrPaintMode::LiveVer2Overlay)
+            .expect("informational warning");
+        assert!(!mild.blocks_clean_paint);
+        assert!(!mild.text.starts_with("Warning"));
+        assert_eq!(
+            pbr_overlap_warning(&cdmw_bake::UvOverlapStats::default(), PbrPaintMode::FullPbr),
+            None
+        );
+    }
+
+    #[test]
+    fn overlap_tint_and_view_channel_mark_only_shared_texels() {
+        let bvh = MeshBvh::build(&mirrored_quads_snapshot()).expect("bvh");
+        let gbuffer = UvGBuffer::build(&bvh, 16, 16, false).expect("gbuffer");
+        let mut rgba = vec![100_u8; 16 * 16 * 4];
+        tint_uv_overlap_rgba8(&mut rgba, &gbuffer);
+        let mask = gbuffer.overlap_mask();
+        for (idx, px) in rgba.chunks_exact(4).enumerate() {
+            assert_eq!(px[..3] != [100, 100, 100], mask[idx], "texel {idx}");
+            assert_eq!(px[3], 100);
+        }
+        // A buffer of the wrong size is left alone.
+        let mut wrong = vec![7_u8; 8];
+        tint_uv_overlap_rgba8(&mut wrong, &gbuffer);
+        assert_eq!(wrong, vec![7_u8; 8]);
+        assert!(PbrViewChannel::ALL.contains(&PbrViewChannel::UvOverlap));
+        assert_eq!(PbrViewChannel::UvOverlap.label(), "UV Overlap");
     }
 }

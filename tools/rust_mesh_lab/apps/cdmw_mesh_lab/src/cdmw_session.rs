@@ -2137,10 +2137,19 @@ impl CdmwBridge {
         self.send_message(live_textures_message(&self.manifest, shown))
     }
 
+    /// Tell CDMW which textures a 3D paint session writes and how its UVs overlap.
+    pub fn publish_pbr_paint_session(&self, payload: Value) -> Result<(), SessionError> {
+        self.publish_pbr_paint_event("pbr_paint_session", payload)
+    }
+
     /// Send 3D PBR Paint / Mask results back to CDMW for live Undo sync and Build Mod.
     pub fn publish_pbr_paint_apply(&self, payload: Value) -> Result<(), SessionError> {
+        self.publish_pbr_paint_event("pbr_paint_apply", payload)
+    }
+
+    fn publish_pbr_paint_event(&self, event: &str, payload: Value) -> Result<(), SessionError> {
         let mut msg = json!({
-            "event": "pbr_paint_apply",
+            "event": event,
             "protocol": PROTOCOL,
             "session_id": self.manifest.session_id,
             "process_generation": self.manifest.process_generation,

@@ -406,3 +406,68 @@ def test_mod_export_dialog_dmm_mods_button_populates_folder(tmp_path: Path, monk
         dialog.deleteLater()
         parent.deleteLater()
         app.processEvents()
+
+
+def test_pbr_paint_session_warns_about_overlap_and_searches_texture_users() -> None:
+    from cdmw.ui.mesh_editor.shared_texture_check import SharedTextureResult
+
+    messages: list[tuple[str, bool]] = []
+    searched: list[str] = []
+    results: dict[str, SharedTextureResult] = {}
+    sha = "cd" * 32
+    other_sha = "ef" * 32
+
+    class _Check:
+        def search_texture_users(self, game_path: str) -> None:
+            searched.append(game_path)
+
+        def texture_users_found(self, game_path: str):
+            return results.get(game_path)
+
+    check = _Check()
+    host = SimpleNamespace(
+        status_message_requested=SimpleNamespace(emit=lambda text, warn: messages.append((text, warn))),
+        _live_texture_updates=SimpleNamespace(sources={
+            sha: LiveTextureSource(game_path="character/texture/coat_d.dds", original=None, users=(), role="BaseColor"),
+        }),
+        _restored_live_texture_source=lambda _sha: None,
+        _shared_texture_check=lambda: check,
+        _texture_tools_panel=lambda: None,
+    )
+    host._show_pbr_paint_sharing = lambda path, result: MeshEditorRustProcessMixin._show_pbr_paint_sharing(
+        host, path, result)
+    host._show_shared_texture_result = lambda path: MeshEditorRustProcessMixin._show_shared_texture_result(
+        host, path)
+
+    MeshEditorRustProcessMixin._handle_rust_pbr_paint_session(host, {
+        "part_name": "Coat_Part",
+        "paint_mode": "Full PBR",
+        "textures": [{"source_sha256": sha, "role": "base_color"},
+                     {"source_sha256": other_sha, "role": "material"}],
+        "uv_overlap": {"claimed_texels": 200, "overlap_texels": 50, "mirrored_texels": 50,
+                       "overlap_fraction": 0.25},
+    })
+    assert searched == ["character/texture/coat_d.dds"]
+    assert len(messages) == 1
+    assert messages[0][1] is True
+    assert "25.0%" in messages[0][0] and "mirrored island" in messages[0][0]
+
+    # The search finishes and finds another model using the texture: the painter is told once.
+    results["character/texture/coat_d.dds"] = SharedTextureResult(
+        game_path="character/texture/coat_d.dds", finished=True,
+        other_files=("character/model/other/cd_phw_02_coat.pac",))
+    MeshEditorRustProcessMixin._show_shared_texture_result(host, "character/texture/coat_d.dds")
+    MeshEditorRustProcessMixin._show_shared_texture_result(host, "character/texture/coat_d.dds")
+    assert len(messages) == 2
+    assert "Coat_Part (coat_d.dds)" in messages[1][0]
+    assert "cd_phw_02_coat.pac" in messages[1][0]
+
+    # A session on a part without overlap or known textures says nothing and watches nothing.
+    MeshEditorRustProcessMixin._handle_rust_pbr_paint_session(host, {
+        "part_name": "Liner_Part", "textures": [],
+        "uv_overlap": {"claimed_texels": 10, "overlap_texels": 0, "mirrored_texels": 0, "overlap_fraction": 0.0},
+    })
+    assert len(messages) == 2
+    assert host._pbr_paint_sharing_paths == {}
+    MeshEditorRustProcessMixin._show_shared_texture_result(host, "character/texture/coat_d.dds")
+    assert len(messages) == 2

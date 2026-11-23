@@ -561,6 +561,9 @@ class MeshEditorRustProcessMixin:
         if event == "pbr_paint_apply":
             self._handle_rust_pbr_paint_apply(payload)
             return
+        if event == "pbr_paint_session":
+            self._handle_rust_pbr_paint_session(payload)
+            return
         if event == "preview_settings_changed":
             from cdmw.ui.preview.preview_settings_hub import preview_settings_hub
 
@@ -864,6 +867,65 @@ class MeshEditorRustProcessMixin:
         show = getattr(tools, "set_sharing_text", None)
         if callable(show) and result is not None:
             show(game_path, result.sharing_notice)
+        self._show_pbr_paint_sharing(game_path, result)
+
+    def _handle_rust_pbr_paint_session(self, payload: Mapping[str, object]) -> None:
+        """A 3D paint session started: warn about shared UVs and look for other users of
+        the textures it writes, before the first stroke lands on them."""
+
+        status_signal = getattr(self, "status_message_requested", None)
+        part = str(payload.get("part_name", "") or payload.get("material_name", "") or "this part")
+        overlap = payload.get("uv_overlap")
+        if isinstance(overlap, Mapping) and int(overlap.get("overlap_texels", 0) or 0) > 0:
+            percent = float(overlap.get("overlap_fraction", 0.0) or 0.0) * 100.0
+            mirrored = int(overlap.get("mirrored_texels", 0) or 0)
+            detail = f", {mirrored} of them by a mirrored island" if mirrored else ""
+            message = (f"3D Paint on {part}: {percent:.1f}% of its texels are shared by overlapping "
+                       f"UVs{detail}. A stroke there paints every surface that uses them.")
+            if status_signal is not None:
+                status_signal.emit(message, True)
+        live = getattr(self, "_live_texture_updates", None)
+        sources = getattr(live, "sources", {}) if live is not None else {}
+        watched: dict[str, str] = {}
+        for item in tuple(payload.get("textures", ()) or ()):
+            if not isinstance(item, Mapping):
+                continue
+            sha = str(item.get("source_sha256", "") or "").lower()
+            if not sha:
+                continue
+            source = sources.get(sha)
+            if source is None and callable(getattr(self, "_restored_live_texture_source", None)):
+                source = self._restored_live_texture_source(sha)
+            game_path = str(getattr(source, "game_path", "") or "")
+            if game_path:
+                watched[game_path] = part
+        # A new session replaces the textures the previous one watched.
+        self._pbr_paint_sharing_paths = watched
+        self._pbr_paint_sharing_shown = {}
+        if not watched:
+            return
+        check = self._shared_texture_check()
+        for game_path in watched:
+            check.search_texture_users(game_path)
+            self._show_shared_texture_result(game_path)
+
+    def _show_pbr_paint_sharing(self, game_path: str, result) -> None:
+        """Say in the status bar when a texture the 3D painter writes is used elsewhere."""
+
+        watched = getattr(self, "_pbr_paint_sharing_paths", None) or {}
+        if game_path not in watched or result is None or not result.other_files:
+            return
+        notice = result.sharing_notice
+        shown = getattr(self, "_pbr_paint_sharing_shown", None)
+        if not isinstance(shown, dict):
+            shown = self._pbr_paint_sharing_shown = {}
+        if not notice or shown.get(game_path) == notice:
+            return
+        shown[game_path] = notice
+        status_signal = getattr(self, "status_message_requested", None)
+        if status_signal is not None:
+            name = Path(game_path.replace("\\", "/")).name
+            status_signal.emit(f"3D Paint on {watched[game_path]} ({name}): {notice}", True)
 
     def _live_texture_draft_root(self) -> Path | None:
         """The document's draft folder, once it exists on disk (a planned draft is not yet)."""

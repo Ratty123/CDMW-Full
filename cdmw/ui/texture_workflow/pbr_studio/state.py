@@ -22,10 +22,37 @@ from cdmw.domain.textures.texture_set import (
     unpack_packed_maps_to_texture_set,
 )
 from cdmw.domain.textures.uv_wireframe_and_dilation import (
+    UvOverlapResult,
+    blend_uv_overlap_tint,
+    compute_uv_overlap,
     dilate_uv_seams,
     rasterize_uv_coverage_mask,
     rasterize_uv_wireframe,
 )
+
+#: (width, height, UV layout revision): which layout an overlap result belongs to.
+UvOverlapKey = Tuple[int, int, int]
+
+
+def compute_layout_overlap(
+    width: int, height: int, uvs: Sequence[Tuple[float, float]], faces: Sequence[Tuple[int, int, int]]
+) -> Optional[UvOverlapResult]:
+    """The overlap of one UV layout; pure, so it can run on a worker thread."""
+    if not uvs or not faces:
+        return None
+    return compute_uv_overlap(
+        width, height, np.asarray(uvs, dtype=np.float32), np.asarray(faces, dtype=np.int64)
+    )
+
+
+def overlap_warning_text(result: Optional[UvOverlapResult]) -> str:
+    """What PBR Studio says before painting when the UV layout shares texels ("" when not)."""
+    if result is None or not result.has_overlap:
+        return ""
+    percent = result.overlap_fraction * 100.0
+    mirrored = (f" ({result.mirrored_texels} by a mirrored island)" if result.mirrored_texels else "")
+    return (f"Warning: {percent:.1f}% of the texels are shared by overlapping UVs{mirrored}. "
+            "A stroke there paints every surface that uses them.")
 
 PBR_STUDIO_CHANNELS: Tuple[Tuple[str, str], ...] = (
     ("pbr_preview", "PBR Preview"),
@@ -412,6 +439,10 @@ class PbrStudioState:
         self.brush = PbrStudioBrush()
         self.view_channel: str = "pbr_preview"
         self.show_uv_wireframe: bool = True
+        self.show_uv_overlap: bool = False
+        self.uv_layout_revision: int = 0
+        self.uv_overlap: Optional[UvOverlapResult] = None
+        self._uv_overlap_key: Optional[UvOverlapKey] = None
         self.seam_dilation_px: int = 8
         self.mesh_path: Optional[Path] = None
         self.source_paths: Dict[str, Path] = {}
@@ -437,6 +468,7 @@ class PbrStudioState:
         self.redo_stack.clear()
         self._wireframe_key = None
         self._wireframe_cache = None
+        self._new_uv_layout()
 
     def load_packed_maps(
         self,
@@ -483,6 +515,7 @@ class PbrStudioState:
         self.redo_stack.clear()
         self._wireframe_key = None
         self._wireframe_cache = None
+        self._new_uv_layout()
 
     def load_mesh_uv_file(self, path: Path | str) -> int:
         uvs, faces = load_mesh_uvs(path)
@@ -491,7 +524,32 @@ class PbrStudioState:
         self.mesh_path = Path(path).expanduser().resolve()
         self._wireframe_key = None
         self._wireframe_cache = None
+        self._new_uv_layout()
         return len(faces)
+
+    def _new_uv_layout(self) -> None:
+        self.uv_layout_revision += 1
+        self.uv_overlap = None
+        self._uv_overlap_key = None
+
+    def uv_overlap_key(self) -> UvOverlapKey:
+        return (self.document.width, self.document.height, self.uv_layout_revision)
+
+    def uv_overlap_inputs(self) -> Tuple[UvOverlapKey, int, int, List[Tuple[float, float]], List[Tuple[int, int, int]]]:
+        """A snapshot of what ``compute_layout_overlap`` needs, safe to hand to a worker."""
+        return (self.uv_overlap_key(), self.document.width, self.document.height,
+                list(self.uvs), list(self.faces))
+
+    def set_uv_overlap(self, key: UvOverlapKey, result: Optional[UvOverlapResult]) -> bool:
+        """Keep a worker's result unless the layout changed while it ran."""
+        if key != self.uv_overlap_key():
+            return False
+        self.uv_overlap = result
+        self._uv_overlap_key = key
+        return True
+
+    def current_uv_overlap(self) -> Optional[UvOverlapResult]:
+        return self.uv_overlap if self._uv_overlap_key == self.uv_overlap_key() else None
 
     def push_undo(self) -> None:
         self.undo_stack.append(_clone_document(self.document))
@@ -707,6 +765,9 @@ class PbrStudioState:
             alpha = wf[..., 3:4].astype(np.float32) / np.float32(255.0)
             blended = out[..., :3].astype(np.float32) * (1.0 - alpha) + wf[..., :3].astype(np.float32) * alpha
             out[..., :3] = np.clip(np.round(blended), 0, 255).astype(np.uint8)
+        overlap = self.current_uv_overlap()
+        if self.show_uv_overlap and overlap is not None:
+            out = blend_uv_overlap_tint(out, overlap)
         return out
 
     def export_packed_set(
