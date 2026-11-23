@@ -334,7 +334,7 @@ impl LabApplication {
             island_faces: None,
         });
         let target = self.cdmw_hovered_part.as_ref().or(host_target.as_ref()).filter(|_| {
-            self.cdmw_mode()
+            (self.cdmw_mode() || self.cdmw_hovered_part.is_some())
                 && !self.hair.active()
                 && self.cdmw_jiggle.preview.scene.is_none()
                 && !self.cdmw_morph_comparison_active()
@@ -382,7 +382,7 @@ impl LabApplication {
         }
     }
 
-    pub(super) fn cdmw_part_name_atoms<'a>(
+    pub(crate) fn cdmw_part_name_atoms<'a>(
         &self,
         part: u32,
         label: impl egui::IntoAtoms<'a>,

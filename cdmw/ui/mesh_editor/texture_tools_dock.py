@@ -519,6 +519,45 @@ class MeshEditorTextureTools(QDockWidget):
                                    int(getattr(editor, "history_index", 0) or 0)):
             self.history_moved.emit()
 
+    def sync_external_texture_edit(
+        self,
+        session_id: str,
+        source_sha256: str,
+        rgba: object,
+        *,
+        label: str = "3D Paint Stroke",
+    ) -> bool:
+        """Apply a 3D viewport brush result to the open Texture Editor tab without bouncing back."""
+
+        editor = self.editor
+        if editor is None or not source_sha256:
+            return False
+        wanted_sha = str(source_sha256).lower()
+        target = None
+        if self.target is not None and (
+            (not session_id or self.target.session_id == session_id)
+            and self.target.source_sha256.lower() == wanted_sha
+        ):
+            target = self.target
+        else:
+            target = next(
+                (
+                    candidate for candidate in self._targets.values()
+                    if (not session_id or candidate.session_id == session_id)
+                    and candidate.source_sha256.lower() == wanted_sha
+                ),
+                None,
+            )
+            if target is not None:
+                self.open_target(target)
+        if target is None:
+            return False
+        apply_fn = getattr(self.editor, "apply_external_rgba_update", None)
+        if not callable(apply_fn) or not apply_fn(rgba, label=label):
+            return False
+        self.observe_history(target)
+        return True
+
     def _step(self, step: str) -> None:
         """Undo or Redo pressed here: the shared history's next step (mesh or texture),
         or this texture's own when the dock is not joined to one."""

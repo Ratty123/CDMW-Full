@@ -19,6 +19,9 @@ mod cdmw_history;
 mod cdmw_host_controls;
 mod cdmw_jiggle;
 mod cdmw_live_textures;
+mod cdmw_pbr_paint;
+mod cdmw_pbr_paint_apply;
+mod cdmw_pbr_paint_layers;
 mod cdmw_preview;
 mod cdmw_references;
 mod cdmw_rig;
@@ -2669,6 +2672,7 @@ struct LabApplication {
     cdmw_collision: cdmw_collision_volumes::CollisionView,
     cdmw_jiggle: cdmw_jiggle::JiggleView,
     cdmw_history: cdmw_history::HistoryView,
+    cdmw_pbr_paint: cdmw_pbr_paint::PbrPaintView,
     source_label: String,
     status: String,
     history: History,
@@ -2946,6 +2950,7 @@ impl LabApplication {
             cdmw_collision: cdmw_collision_volumes::CollisionView::default(),
             cdmw_jiggle: cdmw_jiggle::JiggleView::default(),
             cdmw_history: cdmw_history::HistoryView::default(),
+            cdmw_pbr_paint: cdmw_pbr_paint::PbrPaintView::default(),
             source_label: "No asset loaded".to_owned(),
             status,
             history: History::new(HISTORY_BUDGET_BYTES),
@@ -5531,6 +5536,15 @@ impl LabApplication {
                 gpu_errors.push(format!("skeleton overlay upload failed: {error}"));
             }
         }
+        if !reuse_materials {
+            self.cdmw_pbr_paint.reset();
+            if let Some(renderer) = &mut self.renderer {
+                let _ = renderer.clear_material_layers_bypass();
+            }
+            if !self.cdmw_mode() {
+                self.cdmw_texture_resources = textures;
+            }
+        }
         if self.cdmw_mode() && renderer_available {
             self.record_cdmw_texture_uploads(
                 texture_resource_count,
@@ -5605,6 +5619,7 @@ impl LabApplication {
         if self.cdmw_mode() {
             return self.draw_cdmw_ui(root_ui);
         }
+        self.cdmw_hovered_part = None;
         let mut actions = Vec::new();
         egui::Panel::top("notice").show(root_ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -5851,6 +5866,12 @@ impl LabApplication {
                         actions.push(UiAction::LoadSelectedArchiveEntry);
                     }
                 }
+                ui.separator();
+                egui::CollapsingHeader::new(crate::localization::tr("3D PBR Paint (Experimental)"))
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        self.draw_cdmw_pbr_paint_section(ui);
+                    });
                 ui.separator();
                 ui.label(RichText::new(crate::localization::tr("Viewport")).strong());
                 crate::localization::combo("Preview mode")
@@ -6259,6 +6280,7 @@ impl LabApplication {
             let response = ui.allocate_rect(rectangle, egui::Sense::click_and_drag());
             self.handle_viewport_input(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);
+            self.draw_pbr_paint_viewport_overlay(ui, rectangle);
             ui.painter().text(
                 rectangle.left_top() + egui::vec2(12.0, 12.0),
                 egui::Align2::LEFT_TOP,
@@ -6271,6 +6293,7 @@ impl LabApplication {
                 Color32::from_gray(180),
             );
         });
+        self.draw_pbr_2d_uv_window(root_ui.ctx());
         actions
     }
 
@@ -7586,12 +7609,16 @@ impl LabApplication {
 
         let geometry_before = self.mesh.as_ref().map(|mesh| mesh.geometry_revision);
         let edit_gesture_before = self.edit_gesture.is_some();
+        self.cdmw_pbr_paint.alt_eyedropper = ui.input(|input| input.modifiers.alt);
         let pointer_events = self.pointer_events.drain().collect::<Vec<_>>();
         for event in pointer_events {
             if self.handle_weapon_pointer(&event, rectangle) {
                 continue;
             }
             if self.handle_jiggle_pointer(&event, rectangle) {
+                continue;
+            }
+            if self.handle_pbr_paint_pointer(&event, rectangle) {
                 continue;
             }
             match event {
@@ -9470,7 +9497,10 @@ impl ApplicationHandler for LabApplication {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.poll_pending_session(event_loop);
-        let changed = self.poll_loader() | self.poll_cdmw() | self.send_waiting_cdmw_finish();
+        let changed = self.poll_loader()
+            | self.poll_cdmw()
+            | self.send_waiting_cdmw_finish()
+            | self.poll_pbr_paint();
         if self.gpu_recovery.take_due(Instant::now())
             && let Some(window) = self.window.clone()
         {

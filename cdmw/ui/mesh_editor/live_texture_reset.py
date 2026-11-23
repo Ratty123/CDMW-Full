@@ -24,6 +24,9 @@ def start_texture_edits_afresh(tab) -> None:
     keeper = getattr(owner, "_live_texture_keeping", None)
     if keeper is not None:
         keeper.forget()
+    owner._baked_pbr_overrides = {}
+    if owner is not tab:
+        tab._baked_pbr_overrides = {}
     owner._shared_edit_history = None  # a new history per document session (B item 4)
     close_texture_editor_panel(tab)
 

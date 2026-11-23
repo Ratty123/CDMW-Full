@@ -156,6 +156,11 @@ class MeshEditorStatePresentationMixin:
             and ui_state.output_policy in {MeshOutputPolicy.EXACT_GAME_ASSET.value, MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value}
         )
         rebuild_allowed = self._standalone_rebuild_allowed()
+        live = getattr(self, "_live_texture_updates", None)
+        has_live_or_pbr_edits = bool(
+            (live is not None and live.edited_textures())
+            or getattr(self, "_baked_pbr_overrides", None)
+        )
         for button_name in (
             "standalone_run_validation_report_button",
             "standalone_replace_from_archive_button",
@@ -178,11 +183,10 @@ class MeshEditorStatePresentationMixin:
                 "standalone_export_mesh_file_button",
                 "standalone_build_mod_button",
             }:
-                enabled = enabled and rebuild_allowed
-                if button_name == "standalone_export_mesh_file_button":
-                    enabled = enabled and not self._standalone_replacement_companions_required()
-                if button_name != "standalone_export_mesh_file_button":
-                    enabled = enabled and has_archive_target
+                if button_name == "standalone_build_mod_button":
+                    enabled = enabled and (rebuild_allowed or has_live_or_pbr_edits) and has_archive_target
+                else:
+                    enabled = enabled and rebuild_allowed and not self._standalone_replacement_companions_required()
             elif ui_state.output_policy == MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value and button_name in {
                 "standalone_export_editable_package_button", "standalone_import_edited_package_button",
             }:

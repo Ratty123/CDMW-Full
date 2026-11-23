@@ -2326,6 +2326,7 @@ impl LabApplication {
             self.draw_cdmw_compact_settings(root_ui, &mut actions);
         }
         self.draw_cdmw_viewport(root_ui);
+        self.draw_pbr_2d_uv_window(root_ui.ctx());
         self.escape_to_orbit(&root_ui.ctx().clone(), escape_free, &mut actions);
         let vertex_parameters_visible = !self.hair.active()
             && if tools_expanded {
@@ -5723,6 +5724,20 @@ impl LabApplication {
                         ui.add_space(6.0);
                         egui::Frame::group(ui.style()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
+                            let pbr = cdmw_section(
+                                ui,
+                                "cdmw-pbr-paint",
+                                "3D PBR Paint (Experimental)",
+                                None,
+                                |ui| {
+                                    self.draw_cdmw_pbr_paint_section(ui);
+                                },
+                            );
+                            *open |= pbr.openness > 0.0;
+                        });
+                        ui.add_space(6.0);
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
                             let history = cdmw_section(ui, "cdmw-history", "Action History", None, |ui| {
                                 self.draw_cdmw_history(ui, actions);
                             });
@@ -5755,7 +5770,7 @@ impl LabApplication {
                 rows.push(group + cdmw_collapsed_header_width(ui, title));
             }
         }
-        for title in ["Geometry Layers", "Action History"] {
+        for title in ["Geometry Layers", "3D PBR Paint (Experimental)", "Action History"] {
             rows.push(group + cdmw_collapsed_header_width(ui, title));
         }
         if !self.cdmw_reference_pieces.is_empty() {
@@ -6923,11 +6938,12 @@ impl LabApplication {
             let authoring = state_bool(&self.cdmw_state, "authoring_enabled");
             let busy = self.cdmw_busy();
             let edit_allowed = !busy && (self.viewport_tool == ViewportTool::Select || authoring);
-            if edit_allowed || busy {
+            if edit_allowed || busy || self.cdmw_pbr_paint.is_painting_active() {
                 self.handle_viewport_input(ui, rectangle, &response);
             }
             self.highlight_cdmw_part_names_from_viewport(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);
+            self.draw_pbr_paint_viewport_overlay(ui, rectangle);
             self.paint_rig_overlay(ui, rectangle);
             self.paint_hair_guides(ui, rectangle);
             let mode = if self.cdmw_orbit_mode {

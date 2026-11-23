@@ -103,7 +103,13 @@ class TextureJobUiMixin:
         self.mode_buttons = {}
         self.mode_button_group = QButtonGroup(self)
         self.mode_button_group.setExclusive(True)
-        for key, label in (("edit", "Edit"), ("replace", "Replace"), ("recolor", "Recolor"), ("upscale", "Upscale")):
+        for key, label in (
+            ("edit", "Edit"),
+            ("replace", "Replace"),
+            ("recolor", "Recolor"),
+            ("upscale", "Upscale"),
+            ("pbr_studio", "PBR Studio"),
+        ):
             button = QPushButton()
             button.setText(label)
             button.setCheckable(True)
@@ -193,9 +199,15 @@ class TextureJobUiMixin:
         # the Upscale or Edit page wider than the window (the shell's tool stack does the same).
         from cdmw.ui.display_scaling import CurrentToolStack
 
+        self.pbr_studio_container = QWidget()
+        pbr_layout = QVBoxLayout(self.pbr_studio_container)
+        pbr_layout.setContentsMargins(0, 0, 0, 0)
+        self._pbr_studio_widget = None
+
         self.texture_pages = CurrentToolStack()
         self.texture_pages.addWidget(self.job_splitter)
         self.texture_pages.addWidget(matcher)
+        self.texture_pages.addWidget(self.pbr_studio_container)
         layout.addWidget(self.texture_pages, stretch=1)
         editor.when_created(self._install_texture_editor)
         recolor.when_created(self._install_recolor_controls)
@@ -238,6 +250,15 @@ class TextureJobUiMixin:
         self._recolor_controls = recolor
         self.set_texture_mode(self.job.mode)
 
+    def ensure_pbr_studio_widget(self):
+        if self._pbr_studio_widget is None:
+            from cdmw.ui.texture_workflow.pbr_studio import PbrStudioWidget
+
+            widget = PbrStudioWidget(shell=self.shell, parent=self.pbr_studio_container)
+            self.pbr_studio_container.layout().addWidget(widget)
+            self._pbr_studio_widget = widget
+        return self._pbr_studio_widget
+
     def set_texture_mode(self, mode: str, *, activate: bool = True) -> None:
         mode = normalize_texture_mode(mode)
         self._synchronize_texture_job()
@@ -249,12 +270,21 @@ class TextureJobUiMixin:
         for key, button in self.mode_buttons.items():
             button.setChecked(key == mode)
         for button in (self.add_texture_button, self.add_mod_button, self.review_export_button):
-            button.setVisible(mode != "replace")
-        self.texture_pages.setCurrentWidget(self.matcher_container if mode == "replace" else self.job_splitter)
+            button.setVisible(mode not in ("replace", "pbr_studio"))
+        page = (
+            self.matcher_container
+            if mode == "replace"
+            else (self.pbr_studio_container if mode == "pbr_studio" else self.job_splitter)
+        )
+        self.texture_pages.setCurrentWidget(page)
         if mode == "replace":
             if activate:
                 self.matcher_container.when_created(lambda _matcher: self.prepare_replacement_review())
                 self.matcher_container.request_widget()
+            return
+        if mode == "pbr_studio":
+            if activate:
+                self.ensure_pbr_studio_widget()
             return
         if mode != "upscale":
             self._fit_upscale_sidebar()  # back beside the preview if Upscale had stacked it

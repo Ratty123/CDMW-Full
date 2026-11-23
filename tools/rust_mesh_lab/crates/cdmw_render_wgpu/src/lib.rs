@@ -28,6 +28,7 @@ mod material_layers;
 pub mod texture_cache;
 mod texture_upload;
 pub mod texture_view;
+pub mod tile_upload;
 pub use lighting_depth::LightingDepthSettings;
 pub use lighting_depth::verify_lighting_depth_compatibility;
 pub use material_layers::{
@@ -47,7 +48,7 @@ use cdmw_texture::{
 };
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet, hash_map::DefaultHasher};
+use std::collections::{BTreeMap, BTreeSet, HashSet, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -3378,6 +3379,7 @@ pub struct KeptScene {
     material_factors: Vec<MaterialFactorOwnership>,
     active_material_bindings: BTreeMap<u32, GpuMaterialBinding>,
     material_layers: BTreeMap<(usize, u32), Arc<material_layers::GpuLayers>>,
+    bypassed_material_layers: BTreeSet<(usize, u32)>,
     effects: Vec<GpuEffectTexture>,
     effect_batches: Vec<GpuEffectBatch>,
     effect_meshes: effect_mesh::Resources,
@@ -3499,6 +3501,7 @@ pub struct WindowRenderer {
     material_sampler: wgpu::Sampler,
     material_textures: Vec<GpuMaterialTexture>,
     material_layers: BTreeMap<(usize, u32), Arc<material_layers::GpuLayers>>,
+    bypassed_material_layers: BTreeSet<(usize, u32)>,
     material_factors: Vec<MaterialFactorOwnership>,
     active_material_bindings: BTreeMap<u32, GpuMaterialBinding>,
     material_revision: u64,
@@ -3778,6 +3781,7 @@ impl WindowRenderer {
             material_factors: std::mem::take(&mut self.material_factors),
             active_material_bindings: std::mem::take(&mut self.active_material_bindings),
             material_layers: std::mem::take(&mut self.material_layers),
+            bypassed_material_layers: std::mem::take(&mut self.bypassed_material_layers),
             effects: self.effect_textures.split_off(1),
             effect_batches: std::mem::take(&mut self.effect_batches),
             effect_meshes: std::mem::take(&mut self.effect_mesh.resources),
@@ -3796,6 +3800,7 @@ impl WindowRenderer {
         self.active_material_bindings = kept.active_material_bindings;
         self.material_revision = self.material_revision.wrapping_add(1);
         self.material_layers = kept.material_layers;
+        self.bypassed_material_layers = kept.bypassed_material_layers;
         self.effect_textures.truncate(1);
         self.effect_textures.extend(kept.effects);
         self.effect_batches = kept.effect_batches;
@@ -3819,6 +3824,7 @@ impl WindowRenderer {
         let bindings = std::mem::take(&mut self.active_material_bindings);
         self.material_revision = self.material_revision.wrapping_add(1);
         let layers = std::mem::take(&mut self.material_layers);
+        let bypassed = std::mem::take(&mut self.bypassed_material_layers);
         let staged = self.staged_texture.take();
         let retained = std::mem::take(&mut self.retained_upload_textures);
         let effects = self.effect_textures.split_off(1);
@@ -3838,6 +3844,7 @@ impl WindowRenderer {
             self.active_material_bindings = bindings;
             self.material_revision = self.material_revision.wrapping_add(1);
             self.material_layers = layers;
+            self.bypassed_material_layers = bypassed;
             self.staged_texture = staged;
             self.retained_upload_textures = retained;
             self.effect_textures.truncate(1);
@@ -4187,6 +4194,7 @@ impl WindowRenderer {
             material_sampler,
             material_textures: Vec::new(),
             material_layers: BTreeMap::new(),
+            bypassed_material_layers: BTreeSet::new(),
             material_factors: Vec::new(),
             active_material_bindings: BTreeMap::new(),
             material_revision: 0,
@@ -4943,7 +4951,21 @@ impl WindowRenderer {
         }
         self.active_material_bindings = active
             .into_iter()
-            .map(|(material, indices)| {
+            .map(|(material, mut indices)| {
+                let mut factor = factors.get(&material).copied().unwrap_or_default();
+                let layers_entry = self.material_layers.get(&(lod_index, material));
+                let bypassed = self.bypassed_material_layers.contains(&(lod_index, material));
+                if bypassed && let Some(layers) = layers_entry && !layers.colour_only {
+                    factor.texture_tint = None;
+                    factor.base_tint_strength = None;
+                    factor.roughness = None;
+                    factor.metalness = None;
+                    if indices.surface.is_some() {
+                        indices.roughness = None;
+                        indices.metalness = None;
+                        indices.glossiness = None;
+                    }
+                }
                 let mut binding = create_material_bind_group(
                     &self.device,
                     &self.texture_bind_group_layout,
@@ -4951,9 +4973,9 @@ impl WindowRenderer {
                     &self.default_material_textures,
                     &self.material_textures,
                     indices,
-                    factors.get(&material).copied().unwrap_or_default(),
+                    factor,
                 );
-                if let Some(layers) = self.material_layers.get(&(lod_index, material)) {
+                if !bypassed && let Some(layers) = layers_entry {
                     material_layers::apply(&self.queue, &mut binding, layers);
                 }
                 (material, binding)
@@ -5020,6 +5042,137 @@ impl WindowRenderer {
         Ok(())
     }
 
+    pub fn set_material_layers_bypass(
+        &mut self,
+        lod_index: usize,
+        material_index: u32,
+        bypass: bool,
+    ) -> Result<(), RenderError> {
+        let changed = if bypass {
+            self.bypassed_material_layers
+                .insert((lod_index, material_index))
+        } else {
+            self.bypassed_material_layers
+                .remove(&(lod_index, material_index))
+        };
+        if changed && let Some(active_lod) = self.active_material_lod {
+            self.set_material_lod(active_lod)?;
+        }
+        Ok(())
+    }
+
+    pub fn clear_material_layers_bypass(&mut self) -> Result<(), RenderError> {
+        if self.bypassed_material_layers.is_empty() {
+            return Ok(());
+        }
+        self.bypassed_material_layers.clear();
+        if let Some(active_lod) = self.active_material_lod {
+            self.set_material_lod(active_lod)?;
+        }
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn material_flips_v(&self, lod_index: usize, material_index: u32) -> bool {
+        resolve_material_factors(
+            self.material_factors
+                .iter()
+                .map(|owned| (owned.factors, owned.material_indices_by_lod.as_slice())),
+            lod_index,
+        )
+        .ok()
+        .and_then(|factors| factors.get(&material_index).copied())
+        .is_some_and(|factor| factor.texture_flip_vertical == Some(true))
+    }
+
+    #[must_use]
+    pub fn material_normal_y_inverted(&self, lod_index: usize, material_index: u32) -> bool {
+        resolve_material_factors(
+            self.material_factors
+                .iter()
+                .map(|owned| (owned.factors, owned.material_indices_by_lod.as_slice())),
+            lod_index,
+        )
+        .ok()
+        .and_then(|factors| factors.get(&material_index).copied())
+        .is_some_and(|factor| factor.normal_y_inverted == Some(true))
+    }
+
+    pub fn ensure_material_texture_slot(
+        &mut self,
+        lod_index: usize,
+        material_index: u32,
+        lod_count: usize,
+        role: TextureRole,
+        bytes: &[u8],
+        sha256: &str,
+    ) -> Result<usize, RenderError> {
+        let mut ownerships: Vec<(usize, &mut Vec<Vec<u32>>)> = self
+            .material_textures
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, tex)| tex.role == role)
+            .map(|(idx, tex)| (idx, &mut tex.material_indices_by_lod))
+            .collect();
+        if let Some(reuse_idx) =
+            detach_material_slot_ownership(&mut ownerships, lod_index, material_index)
+        {
+            self.replace_material_texture(reuse_idx, bytes)?;
+            return Ok(reuse_idx);
+        }
+        let by_lod = dedicated_material_ownership(lod_count, lod_index, material_index);
+        let uploaded = self.cached_dds_texture(bytes, role, Some(sha256))?;
+        let new_idx = self.material_textures.len();
+        self.material_textures.push(GpuMaterialTexture {
+            texture: uploaded.texture,
+            view_format: uploaded.view_format,
+            role,
+            single_channel: uploaded.single_channel,
+            material_indices_by_lod: by_lod,
+        });
+        let target_lod = self.active_material_lod.unwrap_or(lod_index);
+        self.set_material_lod(target_lod)?;
+        Ok(new_idx)
+    }
+
+    pub fn ensure_writable_rgba8_material_slot(
+        &mut self,
+        lod_index: usize,
+        material_index: u32,
+        lod_count: usize,
+        role: TextureRole,
+        width: u32,
+        height: u32,
+        initial_rgba8: &[u8],
+    ) -> Result<usize, RenderError> {
+        let slot = insert_writable_rgba8_material_slot(
+            &self.device,
+            &self.queue,
+            &mut self.material_textures,
+            lod_index,
+            material_index,
+            lod_count,
+            role,
+            width,
+            height,
+            initial_rgba8,
+        )?;
+        let target_lod = self.active_material_lod.unwrap_or(lod_index);
+        self.set_material_lod(target_lod)?;
+        Ok(slot)
+    }
+
+    pub fn upload_material_texture_tiles(
+        &mut self,
+        index: usize,
+        tiles: &[tile_upload::DirtyTilePixelRect],
+    ) -> Result<tile_upload::DirtyTileUploadStats, RenderError> {
+        let gpu_tex = self.material_textures.get(index).ok_or_else(|| {
+            RenderError::Texture(format!("no material texture {index} to update"))
+        })?;
+        write_material_texture_tiles(&self.queue, gpu_tex, tiles)
+    }
+
     /// Whether the shader combines this material's layers itself.
     #[must_use]
     pub fn material_layers_bound(&self, lod_index: usize, material_index: u32) -> bool {
@@ -5029,6 +5182,7 @@ impl WindowRenderer {
     pub fn reset_texture(&mut self) {
         self.material_textures.clear();
         self.material_layers.clear();
+        self.bypassed_material_layers.clear();
         self.reset_material_factors();
     }
 
@@ -10779,6 +10933,148 @@ fn mesh_bounds(positions: &[[f32; 3]]) -> Option<(Vec3, Vec3)> {
     }))
 }
 
+fn dedicated_material_ownership(
+    lod_count: usize,
+    lod_index: usize,
+    material_index: u32,
+) -> Vec<Vec<u32>> {
+    let mut by_lod = vec![Vec::new(); lod_count.max(lod_index + 1)];
+    by_lod[lod_index].push(material_index);
+    by_lod
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_writable_rgba8_material_slot(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    material_textures: &mut Vec<GpuMaterialTexture>,
+    lod_index: usize,
+    material_index: u32,
+    lod_count: usize,
+    role: TextureRole,
+    width: u32,
+    height: u32,
+    initial_rgba8: &[u8],
+) -> Result<usize, RenderError> {
+    let srgb = matches!(role, TextureRole::BaseColor | TextureRole::Emissive);
+    let mut dirty_tex = tile_upload::DirtyTileGpuTexture::new(device, width, height, srgb)?;
+    dirty_tex.upload_full(queue, initial_rgba8)?;
+    let tex_arc = Arc::clone(dirty_tex.texture());
+    let view_format = dirty_tex.format();
+
+    let mut ownerships: Vec<(usize, &mut Vec<Vec<u32>>)> = material_textures
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, tex)| tex.role == role)
+        .map(|(idx, tex)| (idx, &mut tex.material_indices_by_lod))
+        .collect();
+    if let Some(reuse_idx) =
+        detach_material_slot_ownership(&mut ownerships, lod_index, material_index)
+    {
+        let texture = &mut material_textures[reuse_idx];
+        texture.texture = tex_arc;
+        texture.view_format = view_format;
+        texture.single_channel = false;
+        return Ok(reuse_idx);
+    }
+    let by_lod = dedicated_material_ownership(lod_count, lod_index, material_index);
+    let new_idx = material_textures.len();
+    material_textures.push(GpuMaterialTexture {
+        texture: tex_arc,
+        view_format,
+        role,
+        single_channel: false,
+        material_indices_by_lod: by_lod,
+    });
+    Ok(new_idx)
+}
+
+fn write_material_texture_tiles(
+    queue: &wgpu::Queue,
+    gpu_tex: &GpuMaterialTexture,
+    tiles: &[tile_upload::DirtyTilePixelRect],
+) -> Result<tile_upload::DirtyTileUploadStats, RenderError> {
+    if !matches!(
+        gpu_tex.view_format,
+        wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb
+    ) {
+        return Err(RenderError::Texture(format!(
+            "material texture format {:?} is not writable RGBA8",
+            gpu_tex.view_format
+        )));
+    }
+    let width = gpu_tex.texture.width();
+    let height = gpu_tex.texture.height();
+    for tile in tiles {
+        tile.validate_for_surface(width, height)?;
+    }
+    let mut stats = tile_upload::DirtyTileUploadStats::default();
+    for tile in tiles {
+        let bytes_per_row = tile
+            .width
+            .checked_mul(4)
+            .ok_or(RenderError::ResourceLimit)?;
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &gpu_tex.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: tile.x,
+                    y: tile.y,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &tile.rgba8,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(tile.height),
+            },
+            wgpu::Extent3d {
+                width: tile.width,
+                height: tile.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        stats.tiles_uploaded += 1;
+        stats.bytes_uploaded += tile.rgba8.len() as u64;
+    }
+    Ok(stats)
+}
+
+fn detach_material_slot_ownership(
+    entries: &mut [(usize, &mut Vec<Vec<u32>>)],
+    lod_index: usize,
+    material_index: u32,
+) -> Option<usize> {
+    let matching: Vec<usize> = entries
+        .iter()
+        .filter(|(_, ownership)| {
+            ownership
+                .get(lod_index)
+                .is_some_and(|mats| mats.contains(&material_index))
+        })
+        .map(|(idx, _)| *idx)
+        .collect();
+    if matching.len() == 1 {
+        let candidate_idx = matching[0];
+        if let Some((_, ownership)) = entries.iter().find(|(idx, _)| *idx == candidate_idx)
+            && ownership
+                .iter()
+                .all(|mats| mats.iter().all(|&m| m == material_index))
+        {
+            return Some(candidate_idx);
+        }
+    }
+    for (_, ownership) in entries.iter_mut() {
+        if let Some(mats) = ownership.get_mut(lod_index) {
+            mats.retain(|&m| m != material_index);
+        }
+    }
+    None
+}
+
 fn resolve_material_bindings<'a>(
     material_indices_by_texture: impl IntoIterator<Item = (TextureRole, &'a [Vec<u32>])>,
     lod_index: usize,
@@ -15338,5 +15634,79 @@ mod tests {
         assert!(source.contains("fn studio_env_radiance("));
         assert!(source.contains("fn studio_env_irradiance("));
         assert!(SHADER.contains("fn fs_cutout("));
+    }
+
+    #[test]
+    fn detach_material_slot_ownership_deduplicates_shared_and_reuses_dedicated_slots() {
+        let mut shared_entry = vec![vec![0_u32, 1_u32]];
+        let mut separate_entry = vec![vec![2_u32]];
+        {
+            let mut entries = vec![(0_usize, &mut shared_entry), (1_usize, &mut separate_entry)];
+            assert_eq!(detach_material_slot_ownership(&mut entries, 0, 0), None);
+        }
+        assert_eq!(shared_entry[0], vec![1_u32]);
+        assert_eq!(separate_entry[0], vec![2_u32]);
+
+        let mut dedicated = dedicated_material_ownership(1, 0, 0);
+        assert_eq!(dedicated, vec![vec![0_u32]]);
+        let mut with_dedicated = vec![
+            (0_usize, &mut shared_entry),
+            (1_usize, &mut separate_entry),
+            (2_usize, &mut dedicated),
+        ];
+        assert_eq!(detach_material_slot_ownership(&mut with_dedicated, 0, 0), Some(2));
+        let owned: Vec<(TextureRole, &[Vec<u32>])> = with_dedicated
+            .iter()
+            .map(|(_, mats)| (TextureRole::BaseColor, mats.as_slice()))
+            .collect();
+        let resolved = resolve_material_bindings(owned, 0).expect("no duplicate role conflict");
+        assert_eq!(resolved[&0].base_color, Some(2));
+        assert_eq!(resolved[&1].base_color, Some(0));
+        assert_eq!(resolved[&2].base_color, Some(1));
+    }
+
+    #[test]
+    fn writable_rgba8_slot_and_dirty_tile_upload_update_only_target_tile() -> Result<(), RenderError>
+    {
+        let gpu = tile_upload::tests::block_on_safe(material_capture_device())?;
+        let w = 128_u32;
+        let h = 128_u32;
+        let initial = [40_u8, 80, 120, 255].repeat((w * h) as usize);
+        let mut slots = Vec::new();
+        let idx = insert_writable_rgba8_material_slot(
+            &gpu.device,
+            &gpu.queue,
+            &mut slots,
+            0,
+            0,
+            1,
+            TextureRole::Material,
+            w,
+            h,
+            &initial,
+        )?;
+        assert_eq!(idx, 0);
+        assert_eq!(slots[0].view_format, wgpu::TextureFormat::Rgba8Unorm);
+
+        let tile = tile_upload::DirtyTilePixelRect {
+            x: 64,
+            y: 64,
+            width: 64,
+            height: 64,
+            rgba8: [210_u8, 55, 190, 255].repeat(64 * 64),
+        };
+        let stats = write_material_texture_tiles(&gpu.queue, &slots[idx], &[tile])?;
+        assert_eq!(stats.tiles_uploaded, 1);
+        assert_eq!(stats.bytes_uploaded, 64 * 64 * 4);
+        gpu.queue.submit([]);
+
+        let readback =
+            tile_upload::readback_wgpu_texture_rgba8(&gpu.device, &gpu.queue, &slots[idx].texture, w, h)?;
+        // Untouched top-left texel (0, 0) stays initial.
+        assert_eq!(&readback[0..4], &[40, 80, 120, 255]);
+        // Updated bottom-right texel (64, 64) reflects dirty tile.
+        let hit = ((64 * w + 64) * 4) as usize;
+        assert_eq!(&readback[hit..hit + 4], &[210, 55, 190, 255]);
+        Ok(())
     }
 }

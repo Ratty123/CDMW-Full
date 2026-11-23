@@ -98,6 +98,16 @@ class MeshModExportDialog(QDialog):
         self.output_browse = QPushButton("Browse...", self)
         self.output_browse.clicked.connect(self._browse)
         folder_row.addWidget(self.output_browse)
+        self.dmm_mods_button: QPushButton | None = None
+        # Hair mode has its own Send to DMM choice; other mods get a folder shortcut.
+        dmm_mods = None if self._hair_mode else self._detect_dmm_mods_folder()
+        if dmm_mods is not None:
+            btn = QPushButton("DMM Mods", self)
+            btn.setObjectName("mesh_mod_dmm_mods_button")
+            btn.setToolTip(f"Set output folder to DMM mods folder ({dmm_mods})")
+            btn.clicked.connect(lambda _checked=False, path=str(dmm_mods): self.output_parent.setText(path))
+            folder_row.addWidget(btn)
+            self.dmm_mods_button = btn
         self.version = QLineEdit("1.0", self)
         self.author = QLineEdit(self)
         self.description = QLineEdit(description, self)
@@ -336,6 +346,16 @@ class MeshModExportDialog(QDialog):
         )
         if path:
             self.custom_icon_path.setText(path)
+
+    @staticmethod
+    def _detect_dmm_mods_folder() -> Path | None:
+        try:
+            from cdmw.services.dmm_send import dmm_mods_folder, find_dmm
+
+            install = find_dmm()
+            return dmm_mods_folder(install) if install is not None else None
+        except (OSError, ValueError):
+            return None
 
     def _refresh_destination(self) -> None:
         send_direct = self.send_to_dmm_enabled()

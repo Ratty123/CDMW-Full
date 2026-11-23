@@ -1,0 +1,16 @@
+[package]
+name = "cdmw_texel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cdmw_evidence = { path = "../cdmw_evidence" }
+cdmw_texture = { path = "../cdmw_texture" }
+glam.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

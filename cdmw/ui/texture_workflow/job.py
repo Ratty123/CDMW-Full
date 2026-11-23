@@ -19,13 +19,14 @@ from cdmw.ui.texture_workflow.editor_session import (
 )
 
 
-TEXTURE_MODES = ("edit", "replace", "recolor", "upscale")
+TEXTURE_MODES = ("edit", "replace", "recolor", "upscale", "pbr_studio")
 TEXTURE_MODE_SETTING = "ui/textures_mode"
 TEXTURE_TOOL_ALIASES = {
     "texture_editor": "edit",
     "recolor_variants": "recolor",
     "texture_workflow": "upscale",
     "replace_assistant": "replace",
+    "pbr_studio": "pbr_studio",
 }
 
 

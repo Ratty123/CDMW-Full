@@ -90,6 +90,44 @@ class TextureEditorHistoryUiMixin:
         )
         self._refresh_history_list()
 
+    def apply_external_rgba_update(
+        self,
+        rgba: np.ndarray,
+        *,
+        label: str = "3D Paint Stroke",
+    ) -> bool:
+        """Commit an external RGBA update (e.g. 3D viewport brush) into Undo history without echo."""
+
+        if self.document is None:
+            return False
+        target_id = str(getattr(self.document, "active_layer_id", "") or "")
+        if target_id not in self.layer_pixels:
+            if not self.layer_pixels:
+                return False
+            target_id = next(iter(self.layer_pixels))
+        arr = np.asarray(rgba, dtype=np.uint8)
+        if arr.ndim != 3 or arr.shape[2] != 4:
+            return False
+        width = int(getattr(self.document, "width", arr.shape[1]) or arr.shape[1])
+        height = int(getattr(self.document, "height", arr.shape[0]) or arr.shape[0])
+        if (arr.shape[0], arr.shape[1]) != (height, width):
+            from PIL import Image
+
+            resized = Image.fromarray(arr, mode="RGBA").resize((width, height), Image.Resampling.LANCZOS)
+            arr = np.asarray(resized, dtype=np.uint8)
+        self.layer_pixels[target_id] = arr.copy()
+        self._invalidate_layer_thumbnail(target_id)
+        self._invalidate_composite_cache(None)
+        self._push_history(label)
+        refresh_views = getattr(self, "_refresh_editor_views", None)
+        if callable(refresh_views):
+            refresh_views(canvas=True, history=True, status=True, tool_visibility=False)
+        else:
+            refresh_ui = getattr(self, "_refresh_ui", None)
+            if callable(refresh_ui):
+                refresh_ui()
+        return True
+
     def _apply_history_record(self, record: Dict[str, object], *, direction: str) -> None:
         state = texture_editor_history_record_application_state(
             record,

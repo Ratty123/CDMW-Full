@@ -73,6 +73,8 @@ def has_pending_edit(tab: object) -> bool:
     keeper = getattr(tab, "_live_texture_keeping", None)
     if keeper is not None and keeper.unkept_count() > 0:
         return True  # texture edits not kept in the draft yet (step 8, item 3)
+    if bool(getattr(tab, "_baked_pbr_overrides", None)):
+        return True
     if unfinished_editor_steps(tab) > 0 or _preparing_over_recovery(tab):
         return True
     session = getattr(tab, "standalone_rust_authoring_session", None)
@@ -96,6 +98,8 @@ def has_unfinished_changes(tab: object) -> bool:
         return True
     keeper = getattr(tab, "_live_texture_keeping", None)
     if keeper is not None and keeper.unkept_count() > 0:
+        return True
+    if bool(getattr(tab, "_baked_pbr_overrides", None)):
         return True
     if _preparing_over_recovery(tab):
         return True

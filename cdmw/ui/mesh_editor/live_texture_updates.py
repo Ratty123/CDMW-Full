@@ -152,7 +152,8 @@ class LiveTextureUpdates(QObject):
         #: What Build Mod needs about each opened texture, by source hash (stays after Finish).
         self.sources: dict[str, object] = {}
 
-    def push(self, source_sha256: str, image: QImage, *, changed: bool = True) -> int:
+    def push(self, source_sha256: str, image: QImage, *, changed: bool = True,
+             send_to_renderer: bool = True) -> int:
         """Show ``image`` in place of the texture loaded with ``source_sha256``; the
         returned revision is the one its acknowledgement names. ``changed`` is False
         when the edit was undone back to the texture as it was opened."""
@@ -161,9 +162,13 @@ class LiveTextureUpdates(QObject):
         state = self._textures.setdefault(key, _Texture(written={}))
         state.revision += 1
         state.edits += 1
-        state.pending = image.copy()
-        state.latest = state.pending
+        copy = image.copy()
+        state.latest = copy
         state.changed = bool(changed)
+        if not send_to_renderer:
+            state.pending = None
+            return state.revision
+        state.pending = copy
         if not state.in_flight:
             self._start(key, state)
         return state.revision

@@ -334,7 +334,8 @@ pub fn eye_uvs(uv: [f32; 2], p0: [f32; 4], p1: [f32; 4]) -> ([f32; 2], [f32; 2],
     let r = ((2.0 * uvp[0].abs() - 1.0).powi(2) + (2.0 * uvp[1].abs() - 1.0).powi(2)).sqrt();
     let pupil = p0[0] / 255.0;
     let pw = if r < 0.5 {
-        let stretch = (2.0 * (p0[1] / 255.0 + 0.05 + (p0[2] - p0[1]).abs() / 255.0 * pupil)).clamp(0.0, 1.0);
+        let stretch =
+            (2.0 * (p0[1] / 255.0 + 0.05 + (p0[2] - p0[1]).abs() / 255.0 * pupil)).clamp(0.0, 1.0);
         (2.0 * r).powf(1.0 - 2.0 * stretch)
     } else {
         1.0
@@ -1038,8 +1039,14 @@ fn decode_set_view_state(value: &Value) -> Result<ViewStateChange, SessionError>
         exposure: number("exposure", 0.5, 2.0)?,
         light_rotation: number("light_rotation", -180.0, 180.0)?,
     };
-    if change.show_parts.iter().any(|part| change.hide_parts.contains(part)) {
-        return Err(bad("a part to be in show_parts or hide_parts, not both".to_owned()));
+    if change
+        .show_parts
+        .iter()
+        .any(|part| change.hide_parts.contains(part))
+    {
+        return Err(bad(
+            "a part to be in show_parts or hide_parts, not both".to_owned()
+        ));
     }
     Ok(change)
 }
@@ -1096,7 +1103,10 @@ pub const HOST_OUTPUT_COMMANDS_CAPABILITY: &str = "host_output_commands_v1";
 /// failure; CDMW shows the text after the prefix.
 #[must_use]
 pub fn protocol_failure_reason(message: &str) -> String {
-    format!("protocol failure: {}", message.split_whitespace().collect::<Vec<_>>().join(" "))
+    format!(
+        "protocol failure: {}",
+        message.split_whitespace().collect::<Vec<_>>().join(" ")
+    )
 }
 
 /// The commands the editor's own buttons send after their file dialog, or the vertex
@@ -1492,8 +1502,10 @@ impl CdmwBridge {
         incoming_rx: Receiver<Incoming>,
         resident_textures: &HashMap<String, Arc<[u8]>>,
     ) -> Result<(Self, MeshDocument), SessionError> {
-        let package =
-            LoadedCdmwSessionPackage::load_with_resident_textures(manifest_path, resident_textures)?;
+        let package = LoadedCdmwSessionPackage::load_with_resident_textures(
+            manifest_path,
+            resident_textures,
+        )?;
         let LoadedCdmwSessionPackage {
             root,
             manifest,
@@ -2123,6 +2135,27 @@ impl CdmwBridge {
         shown: &BTreeMap<String, BTreeSet<u32>>,
     ) -> Result<(), SessionError> {
         self.send_message(live_textures_message(&self.manifest, shown))
+    }
+
+    /// Send 3D PBR Paint / Mask results back to CDMW for live Undo sync and Build Mod.
+    pub fn publish_pbr_paint_apply(&self, payload: Value) -> Result<(), SessionError> {
+        let mut msg = json!({
+            "event": "pbr_paint_apply",
+            "protocol": PROTOCOL,
+            "session_id": self.manifest.session_id,
+            "process_generation": self.manifest.process_generation,
+        });
+        if let (Some(dst), Some(src)) = (msg.as_object_mut(), payload.as_object()) {
+            for (key, value) in src {
+                dst.insert(key.clone(), value.clone());
+            }
+        }
+        self.send_message(msg)
+    }
+
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     fn decode_texture_update(&self, value: &Value) -> Result<HostEvent, SessionError> {
@@ -3843,19 +3876,22 @@ fn decode_preview_core_document(
     } else {
         let worker_count = geometry.batches.len().min(4);
         let next_index = std::sync::atomic::AtomicUsize::new(0);
-        let results: Vec<Mutex<Option<Result<Submesh, SessionError>>>> = (0..geometry.batches.len())
-            .map(|_| Mutex::new(None))
-            .collect();
+        let results: Vec<Mutex<Option<Result<Submesh, SessionError>>>> =
+            (0..geometry.batches.len())
+                .map(|_| Mutex::new(None))
+                .collect();
         thread::scope(|scope| {
             for _ in 0..worker_count {
-                scope.spawn(|| loop {
-                    let idx = next_index.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if idx >= geometry.batches.len() {
-                        break;
-                    }
-                    let decoded = decode_batch(&geometry.batches[idx]);
-                    if let Ok(mut slot) = results[idx].lock() {
-                        *slot = Some(decoded);
+                scope.spawn(|| {
+                    loop {
+                        let idx = next_index.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if idx >= geometry.batches.len() {
+                            break;
+                        }
+                        let decoded = decode_batch(&geometry.batches[idx]);
+                        if let Ok(mut slot) = results[idx].lock() {
+                            *slot = Some(decoded);
+                        }
                     }
                 });
             }
@@ -4099,7 +4135,8 @@ fn read_binary_reference_with_resident(
     reference: &FileReference,
     resident_textures: &HashMap<String, Arc<[u8]>>,
 ) -> Result<Arc<[u8]>, SessionError> {
-    if let Some(resident) = try_reuse_resident_binary_reference(root, reference, resident_textures)? {
+    if let Some(resident) = try_reuse_resident_binary_reference(root, reference, resident_textures)?
+    {
         return Ok(resident);
     }
     read_binary_reference(root, reference).map(Arc::from)
@@ -4693,7 +4730,11 @@ pub(crate) fn validate_live_texture_edits_directory(directory: &Path) -> Result<
         count += 1;
         let name = entry.file_name().to_string_lossy().into_owned();
         let file_type = entry.file_type()?;
-        if count > 512 || !file_type.is_file() || file_type.is_symlink() || !live_texture_edit_name(&name) {
+        if count > 512
+            || !file_type.is_file()
+            || file_type.is_symlink()
+            || !live_texture_edit_name(&name)
+        {
             return Err(SessionError::InvalidManifest(format!(
                 "unexpected texture edit entry {name}"
             )));
@@ -4711,7 +4752,9 @@ fn live_texture_edit_name(name: &str) -> bool {
     };
     matches!(extension, "dds" | "partial")
         && key.len() == 16
-        && key.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         && !revision.is_empty()
         && revision.len() <= 9
         && revision.bytes().all(|byte| byte.is_ascii_digit())
@@ -6748,10 +6791,18 @@ pub(crate) mod tests {
             preview_core_material_graph: None,
         });
         let none = HashMap::new();
-        let loaded = prefetch_texture_sources(&package.root, &with_piece, &|| false, &none, true).unwrap();
-        assert!(loaded.contains_key(&piece_key), "a package load reads the piece's textures");
-        let reload = prefetch_texture_sources(&package.root, &with_piece, &|| false, &none, false).unwrap();
-        assert!(!reload.contains_key(&piece_key), "a material reload leaves them alone");
+        let loaded =
+            prefetch_texture_sources(&package.root, &with_piece, &|| false, &none, true).unwrap();
+        assert!(
+            loaded.contains_key(&piece_key),
+            "a package load reads the piece's textures"
+        );
+        let reload =
+            prefetch_texture_sources(&package.root, &with_piece, &|| false, &none, false).unwrap();
+        assert!(
+            !reload.contains_key(&piece_key),
+            "a material reload leaves them alone"
+        );
         read_updated_materials(&package.root, &with_piece, package.document())
             .expect("the reload still builds the main document's materials");
     }
@@ -7164,7 +7215,8 @@ pub(crate) mod tests {
         fs::create_dir(&edits).expect("texture edits directory");
         fs::write(edits.join("4092a553b170619f-r3.dds"), b"DDS ").expect("kept edit");
         fs::write(edits.join("4092a553b170619f-r4.partial"), b"DDS ").expect("edit being written");
-        LoadedCdmwSessionPackage::load(&manifest_path).expect("a session with kept texture edits loads");
+        LoadedCdmwSessionPackage::load(&manifest_path)
+            .expect("a session with kept texture edits loads");
         fs::write(edits.join("notes.txt"), b"x").expect("stray file");
         assert!(LoadedCdmwSessionPackage::load(&manifest_path).is_err());
         fs::remove_dir_all(&edits).expect("remove texture edits");
@@ -7474,7 +7526,9 @@ pub(crate) mod tests {
         let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "session", 3, 7);
         let messages = bridge.capture_messages_for_test();
         let error = "Preview Core material resource conservation\ndoes not match";
-        bridge.cancel(&protocol_failure_reason(error)).expect("cancel");
+        bridge
+            .cancel(&protocol_failure_reason(error))
+            .expect("cancel");
         let message = messages
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("cancel message");
@@ -7487,7 +7541,10 @@ pub(crate) mod tests {
         let message = messages
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("long cancel message");
-        assert_eq!(message["reason"].as_str().map(str::len), Some(MAX_CANCEL_REASON_CHARS));
+        assert_eq!(
+            message["reason"].as_str().map(str::len),
+            Some(MAX_CANCEL_REASON_CHARS)
+        );
     }
 
     #[test]
@@ -7508,13 +7565,27 @@ pub(crate) mod tests {
         ));
         assert!(matches!(
             bridge.decode_host_event(base.clone()),
-            HostEvent::SetCamera { yaw: None, pitch: None, distance: None, target: None, frame: false }
+            HostEvent::SetCamera {
+                yaw: None,
+                pitch: None,
+                distance: None,
+                target: None,
+                frame: false
+            }
         ));
-        for (key, bad) in [("distance", json!(0.0)), ("distance", json!(-1.0)), ("yaw", json!("left")),
-                           ("target", json!([1.0, 2.0])), ("target", json!([1.0, "x", 2.0]))] {
+        for (key, bad) in [
+            ("distance", json!(0.0)),
+            ("distance", json!(-1.0)),
+            ("yaw", json!("left")),
+            ("target", json!([1.0, 2.0])),
+            ("target", json!([1.0, "x", 2.0])),
+        ] {
             let mut value = base.clone();
             value[key] = bad;
-            assert!(matches!(bridge.decode_host_event(value), HostEvent::Fatal(_)), "{key}");
+            assert!(
+                matches!(bridge.decode_host_event(value), HostEvent::Fatal(_)),
+                "{key}"
+            );
         }
     }
 
@@ -7552,21 +7623,35 @@ pub(crate) mod tests {
             bridge.decode_host_event(base.clone()),
             HostEvent::SetViewState(change) if change == ViewStateChange::default()
         ));
-        for (key, bad) in [("selection_shape", json!("circle")), ("brush_radius", json!(2.0)),
-                           ("brush_strength", json!(1.5)), ("wire_width", json!("thick")),
-                           ("colours", json!({"wire": "blue"})), ("colours", json!({"floor": "#000000"})),
-                           ("hide_parts", json!([-1])), ("selection_xray", json!("yes")),
-                           ("reset", json!("everything")), ("lighting_preset", json!("icon_studio")),
-                           ("wetness", json!(1.5)), ("exposure", json!(0.1)),
-                           ("light_rotation", json!(270.0))] {
+        for (key, bad) in [
+            ("selection_shape", json!("circle")),
+            ("brush_radius", json!(2.0)),
+            ("brush_strength", json!(1.5)),
+            ("wire_width", json!("thick")),
+            ("colours", json!({"wire": "blue"})),
+            ("colours", json!({"floor": "#000000"})),
+            ("hide_parts", json!([-1])),
+            ("selection_xray", json!("yes")),
+            ("reset", json!("everything")),
+            ("lighting_preset", json!("icon_studio")),
+            ("wetness", json!(1.5)),
+            ("exposure", json!(0.1)),
+            ("light_rotation", json!(270.0)),
+        ] {
             let mut value = base.clone();
             value[key] = bad;
-            assert!(matches!(bridge.decode_host_event(value), HostEvent::Fatal(_)), "{key}");
+            assert!(
+                matches!(bridge.decode_host_event(value), HostEvent::Fatal(_)),
+                "{key}"
+            );
         }
         let mut value = base;
         value["show_parts"] = json!([1]);
         value["hide_parts"] = json!([1]);
-        assert!(matches!(bridge.decode_host_event(value), HostEvent::Fatal(_)));
+        assert!(matches!(
+            bridge.decode_host_event(value),
+            HostEvent::Fatal(_)
+        ));
     }
 
     #[test]
@@ -7638,12 +7723,7 @@ pub(crate) mod tests {
         }
         // Any other command (session setup, saving), or arguments that are not an
         // object: refused.
-        for name in [
-            "finish",
-            "save",
-            "morph_import_preset_dialog",
-            "",
-        ] {
+        for name in ["finish", "save", "morph_import_preset_dialog", ""] {
             value["command"] = json!(name);
             assert!(matches!(
                 bridge.decode_host_event(value.clone()),
@@ -7958,11 +8038,9 @@ pub(crate) mod tests {
         let resident_arc = Arc::clone(&first.textures[0].bytes);
         let resident = HashMap::from([(sha_upper, Arc::clone(&resident_arc))]);
 
-        let reused = LoadedCdmwSessionPackage::load_with_resident_textures(
-            &manifest_path,
-            &resident,
-        )
-        .expect("resident reuse load");
+        let reused =
+            LoadedCdmwSessionPackage::load_with_resident_textures(&manifest_path, &resident)
+                .expect("resident reuse load");
         assert_eq!(reused.textures.len(), 1);
         assert!(
             Arc::ptr_eq(&resident_arc, &reused.textures[0].bytes),
@@ -7994,7 +8072,10 @@ mod live_texture_edit_directory_tests {
 
     #[test]
     fn live_texture_edit_names_are_exact() {
-        for good in ["4092a553b170619f-r3.dds", "0123456789abcdef-r123456789.partial"] {
+        for good in [
+            "4092a553b170619f-r3.dds",
+            "0123456789abcdef-r123456789.partial",
+        ] {
             assert!(live_texture_edit_name(good), "{good}");
         }
         for bad in [

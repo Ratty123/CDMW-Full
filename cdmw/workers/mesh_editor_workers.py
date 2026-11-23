@@ -470,6 +470,7 @@ class MeshDirectOutputWorker(QObject):
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
         texture_outputs: tuple = (),
+        baked_pbr_plan: object | None = None,
         texture_work_root: Path | str | None = None,
         textures_only: bool = False,
         hair_export_mode: str = "add_additive",
@@ -507,12 +508,14 @@ class MeshDirectOutputWorker(QObject):
         # Step 8: textures edited from the Mesh Editor's Textures panel, already planned
         # (cdmw.services.mesh_live_texture_output); encoded here, off the UI thread.
         self.texture_outputs = tuple(texture_outputs)
-        if self.texture_outputs and (self.kind not in {"loose_mod", "overlay_package"} or texture_work_root is None):
+        self.baked_pbr_plan = baked_pbr_plan
+        has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
+        if (self.texture_outputs or has_baked_pbr) and (self.kind not in {"loose_mod", "overlay_package"} or texture_work_root is None):
             raise ValueError("Edited textures are written only by Build Mod.")
         self.texture_work_root = Path(texture_work_root) if texture_work_root is not None else None
         #: Only the edited textures: the mesh was not changed and is not written.
         self.textures_only = bool(textures_only)
-        if self.textures_only and not self.texture_outputs:
+        if self.textures_only and not (self.texture_outputs or has_baked_pbr):
             raise ValueError("A texture-only mod needs edited textures.")
         if self.keep_layers and self.kind not in {"loose_mod", "overlay_package"}:
             raise ValueError("Layers underneath apply only to Build Mod outputs.")
@@ -809,6 +812,7 @@ class MeshDirectOutputWorker(QObject):
                         raise ValueError(f"{texture.entry.path} is already part of this mod; the edited texture "
                                          "cannot change it as well.")
                     requests.append(texture)
+            baked_metadata = self._merge_baked_pbr_outputs(requests, additions)
             if not requests and not additions:
                 if editing_set:
                     raise ValueError("The included item set files have no changes to write")
@@ -819,11 +823,14 @@ class MeshDirectOutputWorker(QObject):
             if self.stop_event.is_set():
                 raise RunCancelled("Mesh output cancelled")
             metadata = self._metadata(snapshot, report)
-            if self.texture_outputs:
+            if self.texture_outputs or baked_metadata:
                 from cdmw.services.mesh_live_texture_output import live_texture_metadata
 
                 payload = json.loads(metadata)
-                payload["textures"] = live_texture_metadata(self.texture_outputs)
+                if self.texture_outputs:
+                    payload["textures"] = live_texture_metadata(self.texture_outputs)
+                if baked_metadata:
+                    payload["baked_pbr_materials"] = baked_metadata
                 metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
             if layers is not None:
                 payload = json.loads(metadata)
@@ -862,30 +869,78 @@ class MeshDirectOutputWorker(QObject):
                 replacement_baselines.cleanup()
             self.archive_material_sources = ()
             self.texture_outputs = ()
+            self.baked_pbr_plan = None
             self.finished.emit()
 
+    def _merge_baked_pbr_outputs(self, requests: list, additions: list) -> list[dict[str, object]]:
+        plan = self.baked_pbr_plan
+        if plan is None or not getattr(plan, "outputs", ()):
+            return []
+        from cdmw.services.mesh_pbr_paint_output import encode_baked_pbr_material_outputs
+
+        baked_patches, baked_additions = encode_baked_pbr_material_outputs(
+            plan,
+            self.texture_work_root,
+            stop_event=self.stop_event,
+        )
+        for patch in baked_patches:
+            norm = str(patch.entry.path).replace("\\", "/").casefold()
+            replaced = False
+            for idx, existing in enumerate(requests):
+                if str(existing.entry.path).replace("\\", "/").casefold() == norm:
+                    requests[idx] = patch
+                    replaced = True
+                    break
+            if not replaced:
+                requests.append(patch)
+        additions.extend(baked_additions)
+        return [
+            {
+                "part": out.wrapper_submesh_name,
+                "base_path": out.base_path,
+                "material_path": out.material_path,
+                "normal_path": out.normal_path,
+                "emissive_path": out.emissive_path,
+                "base_format": out.base_format,
+                "mip_count": out.mip_count,
+            }
+            for out in plan.outputs
+        ]
+
     def _write_textures_only(self) -> MeshDirectOutputResult:
-        """Build Mod with only the edited textures (step 8); the mesh stays as the game has it."""
+        """Build Mod with only the edited textures / baked PBR materials (step 8); the mesh stays as the game has it."""
 
         from cdmw.services.mesh_live_texture_output import encode_live_texture_outputs, live_texture_metadata
 
         self.progress_changed.emit(self.request_id, 20, "Writing the edited textures...")
-        requests = encode_live_texture_outputs(self.texture_outputs, self.texture_work_root,
-                                               stop_event=self.stop_event)
+        requests = list(
+            encode_live_texture_outputs(self.texture_outputs, self.texture_work_root, stop_event=self.stop_event)
+            if self.texture_outputs else ()
+        )
+        additions: list = []
+        baked_metadata = self._merge_baked_pbr_outputs(requests, additions)
         _raise_export_cancelled(self.stop_event)
         payload = {
             "format": "cdmw_mesh_editor_output_v1",
             "source_path": str(getattr(self.entry, "path", "") or ""),
             "manager_profile": self.manager_profile,
             "contents": ["edited_textures"],
-            "textures": live_texture_metadata(self.texture_outputs),
+            "textures": live_texture_metadata(self.texture_outputs) if self.texture_outputs else [],
         }
+        if baked_metadata:
+            payload["baked_pbr_materials"] = baked_metadata
         metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
         self.progress_changed.emit(self.request_id, 80, "Writing the mod folder...")
         if self.kind == "loose_mod":
-            result = self._write_loose_mod(tuple(requests), metadata, None)
+            result = (
+                self._write_loose_mod(tuple(requests), metadata, None, additions=tuple(additions))
+                if additions else self._write_loose_mod(tuple(requests), metadata, None)
+            )
         elif self.kind == "overlay_package":
-            result = self._write_overlay_package(tuple(requests), metadata, None)
+            result = (
+                self._write_overlay_package(tuple(requests), metadata, None, additions=tuple(additions))
+                if additions else self._write_overlay_package(tuple(requests), metadata, None)
+            )
         else:
             raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
         self.progress_changed.emit(self.request_id, 100, "Mesh-only output is ready.")
@@ -1065,7 +1120,7 @@ class MeshDirectOutputWorker(QObject):
                 assets.append(MeshLooseModAsset(entry_path=relative.as_posix(), package_group=package_group,
                                                format=mesh_format, note="Replacement companion"))
                 files.append(MeshLooseModFile(path=relative.as_posix(), package_group=package_group,
-                                             format=mesh_format, note="Replacement companion"))
+                                             format=mesh_format, note="Replacement companion", is_new=True))
                 target = staging / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write_bytes(target, addition.payload_data)

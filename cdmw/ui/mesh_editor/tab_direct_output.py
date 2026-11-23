@@ -126,12 +126,15 @@ class MeshEditorDirectOutputMixin:
             return
         textures_only = False
         if not self._standalone_export_validation_ok():
-            # Edited textures alone still make a mod (step 8): with no mesh change
-            # there is nothing to validate, and the mesh is left as it is.
+            # Edited textures or baked PBR materials alone still make a mod (step 8): with
+            # no mesh change there is nothing to validate, and the mesh stays as it is.
             from cdmw.ui.mesh_editor.live_edit.end_edit_prompt import unfinished_editor_steps
 
             plan = self._live_texture_plan() if hasattr(self, "_live_texture_plan") else None
-            textures_only = bool(plan is not None and plan.outputs and not unfinished_editor_steps(self))
+            baked_check = self._baked_pbr_plan(entry) if hasattr(self, "_baked_pbr_plan") else None
+            has_texture_outputs = bool(plan is not None and plan.outputs)
+            has_baked_outputs = bool(baked_check is not None and (baked_check.outputs or baked_check.blocked))
+            textures_only = bool((has_texture_outputs or has_baked_outputs) and not unfinished_editor_steps(self))
             if not textures_only:
                 self.status_message_requested.emit("Run validation successfully before building a mesh mod.", True)
                 _tab.QMessageBox.warning(self, "Build Mod", "Run validation successfully before building a mesh mod.")
@@ -233,6 +236,19 @@ class MeshEditorDirectOutputMixin:
                         if bodies and texture_plan_with_body is not None else texture_plan_with_body)
         if self._edited_textures_blocked(texture_plan):
             return
+        baked_plan_with_body = self._baked_pbr_plan(named, include_body=True) if hasattr(self, "_baked_pbr_plan") else None
+        baked_plan = (self._baked_pbr_plan(named, include_body=False)
+                      if bodies and baked_plan_with_body is not None else baked_plan_with_body)
+        if self._baked_pbr_blocked(baked_plan):
+            return
+        combined_plan_lines = (
+            (texture_plan.plan_lines if texture_plan is not None else ())
+            + (baked_plan.plan_lines if baked_plan is not None else ())
+        )
+        combined_plan_lines_with_body = (
+            (texture_plan_with_body.plan_lines if texture_plan_with_body is not None else ())
+            + (baked_plan_with_body.plan_lines if baked_plan_with_body is not None else ())
+        )
         stem = Path(str(named.basename or "mesh")).stem or "mesh"
         from cdmw.services.archive_extraction_service import find_available_output_path
         # Read through the module so a replaced MeshModExportDialog (AI tools and
@@ -246,9 +262,8 @@ class MeshEditorDirectOutputMixin:
             output_choice=str(self.settings.value("mesh_editor/last_mod_output_choice", "") or ""),
             manager_profile=str(self.settings.value("mesh_editor/last_mod_manager_profile", "dmm") or "dmm"),
             body_files=tuple(item.basename for item in bodies),
-            texture_plan=texture_plan.plan_lines if texture_plan is not None else (),
-            texture_plan_with_body=(texture_plan_with_body.plan_lines
-                                    if bodies and texture_plan_with_body is not None else None),
+            texture_plan=combined_plan_lines,
+            texture_plan_with_body=(combined_plan_lines_with_body if bodies and combined_plan_lines_with_body else None),
         )
         try:
             if dialog.exec() != dialog.DialogCode.Accepted:
@@ -278,7 +293,13 @@ class MeshEditorDirectOutputMixin:
             texture_plan = texture_plan_with_body
             if self._edited_textures_blocked(texture_plan):
                 return
-        if textures_only and not (texture_plan is not None and texture_plan.outputs):
+            baked_plan = baked_plan_with_body
+            if self._baked_pbr_blocked(baked_plan):
+                return
+        if textures_only and not (
+            (texture_plan is not None and texture_plan.outputs)
+            or (baked_plan is not None and baked_plan.outputs)
+        ):
             message = "No part in this mod uses the edited textures, so there is nothing to build."
             self.status_message_requested.emit(message, True)
             _tab.QMessageBox.warning(self, "Build Mod", message)
@@ -303,8 +324,17 @@ class MeshEditorDirectOutputMixin:
             include_refit_body=include_body,
             keep_layers=keep_layers,
             texture_outputs=texture_plan.outputs if texture_plan is not None else (),
+            baked_pbr_plan=baked_plan,
             textures_only=textures_only,
         )
+
+    def _baked_pbr_blocked(self, baked_plan) -> bool:
+        if baked_plan is None or not getattr(baked_plan, "blocked", ()):
+            return False
+        message = "Baked PBR material conversion cannot proceed:\n\n" + "\n".join(baked_plan.plan_lines)
+        self.status_message_requested.emit(message, True)
+        _tab.QMessageBox.warning(self, "Build Mod", message)
+        return True
 
     def _edited_textures_blocked(self, texture_plan) -> bool:
         """Stop Build Mod, saying why, when an edited texture the mod holds cannot be written."""
@@ -362,6 +392,7 @@ class MeshEditorDirectOutputMixin:
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
         texture_outputs: tuple = (),
+        baked_pbr_plan: object | None = None,
         textures_only: bool = False,
         hair_export_mode: str = "add_additive",
         hair_target_stem: str = "",
@@ -386,13 +417,16 @@ class MeshEditorDirectOutputMixin:
             extra["hair_custom_icon_path"] = hair_custom_icon_path
         if send_to_dmm_mods is not None:
             extra["send_to_dmm_mods"] = send_to_dmm_mods
-        if texture_outputs:
+        has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
+        if texture_outputs or has_baked_pbr:
             from cdmw.app.app_folder import workspace_temp_folder
 
             # The editor session's folder is gone after Finish; encode in workspace\temp.
             extra["texture_outputs"] = tuple(texture_outputs)
             extra["texture_work_root"] = workspace_temp_folder() / "mesh-texture-output"
             extra["textures_only"] = bool(textures_only)
+        if has_baked_pbr:
+            extra["baked_pbr_plan"] = baked_pbr_plan
         if kind != "archive_result":
             from cdmw.services.mesh_archive_results import RESULT_NOTES
             dependencies = getattr(self, "archive_session_dependencies", None)
