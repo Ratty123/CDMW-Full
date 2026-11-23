@@ -11,7 +11,9 @@ use crate::cdmw_pbr_paint_apply::{
 };
 use crate::cdmw_ui::PartHoverTarget;
 use cdmw_bake::{BakeConfig, MeshBvh, UvGBuffer, bake_mesh_maps};
-use cdmw_paint::{PaintBrush, PaintCamera, PaintSession};
+use cdmw_paint::{
+    MOUSE_PRESSURE, PaintBrush, PaintCamera, PaintSession, PenPressureCurve, normalize_pen_pressure,
+};
 use cdmw_render_wgpu::tile_upload::DirtyTilePixelRect;
 use cdmw_render_wgpu::{DETAIL_MASK_SLOT, OVERLAY_SLOT};
 use cdmw_texel::{
@@ -227,6 +229,11 @@ pub(super) struct PbrPaintView {
     pub hardness: f32,
     pub opacity: f32,
     pub flow: f32,
+    /// Pen pressure of the stroke's latest pointer sample (`MOUSE_PRESSURE` for a mouse).
+    pub pen_pressure: f32,
+    /// Whether the current stroke has had a pen sample with pressure.
+    pub pen_seen: bool,
+    pub pressure_curve: PenPressureCurve,
     pub backface_cull: bool,
     pub occlusion_cull: bool,
     pub active_layer_id: String,
@@ -313,6 +320,9 @@ impl Default for PbrPaintView {
             hardness: 0.8,
             opacity: 1.0,
             flow: 1.0,
+            pen_pressure: MOUSE_PRESSURE,
+            pen_seen: false,
+            pressure_curve: PenPressureCurve::default(),
             backface_cull: false,
             occlusion_cull: true,
             active_layer_id: "paint_1".to_owned(),
@@ -502,6 +512,26 @@ impl PbrPaintView {
             paint_mask,
             erase,
             symmetry_x: self.symmetry_x,
+        }
+    }
+
+    /// The brush at the stroke's current pen pressure.
+    fn pressure_brush(&self) -> PaintBrush {
+        self.current_brush()
+            .with_pressure(self.pen_pressure, &self.pressure_curve)
+    }
+
+    /// Take the pen pressure from this frame's pointer samples. winit reads it with
+    /// `GetPointerPenInfo` on `WM_POINTERDOWN`/`WM_POINTERUPDATE` and egui hands it on as a
+    /// touch force; a mouse sends none, so a stroke starts at `MOUSE_PRESSURE`.
+    pub(super) fn take_pen_pressure(&mut self, events: &[egui::Event], stroke_starts: bool) {
+        if stroke_starts {
+            self.pen_pressure = MOUSE_PRESSURE;
+            self.pen_seen = false;
+        }
+        if let Some(force) = latest_pen_force(events) {
+            self.pen_pressure = normalize_pen_pressure(force);
+            self.pen_seen = force.is_some();
         }
     }
 
@@ -920,6 +950,19 @@ fn resolve_eye_cover_source<'a>(
         ));
     }
     None
+}
+
+/// The force of the latest pen or touch sample still in contact this frame: `Some(None)`
+/// for a touch without pressure, `None` when the frame had no such sample.
+pub(super) fn latest_pen_force(events: &[egui::Event]) -> Option<Option<f32>> {
+    events.iter().rev().find_map(|event| match event {
+        egui::Event::Touch { phase, force, .. }
+            if matches!(phase, egui::TouchPhase::Start | egui::TouchPhase::Move) =>
+        {
+            Some(*force)
+        }
+        _ => None,
+    })
 }
 
 /// What the painter says before the first stroke when the part's UVs overlap.
@@ -2638,7 +2681,9 @@ impl LabApplication {
                 }
 
                 self.ensure_active_paint_layer();
-                let brush = self.cdmw_pbr_paint.current_brush();
+                let events = self.egui_context.input(|input| input.events.clone());
+                self.cdmw_pbr_paint.take_pen_pressure(&events, true);
+                let brush = self.cdmw_pbr_paint.pressure_brush();
                 let target_mat = self.cdmw_pbr_paint.target_material;
                 let target_label = self.part_short_label(target_mat);
                 self.cdmw_pbr_paint.stroke_stamps_total = 0;
@@ -2703,7 +2748,9 @@ impl LabApplication {
                 }
                 let rel = [point.x - rectangle.left(), point.y - rectangle.top()];
                 let paint_cam = orbit_camera_to_paint_camera(&self.camera, rectangle);
-                let brush = self.cdmw_pbr_paint.current_brush();
+                let events = self.egui_context.input(|input| input.events.clone());
+                self.cdmw_pbr_paint.take_pen_pressure(&events, false);
+                let brush = self.cdmw_pbr_paint.pressure_brush();
                 let mut touched = false;
                 if let Some(session) = &mut self.cdmw_pbr_paint.session {
                     match session.continue_live_stroke_3d(&paint_cam, &brush, rel) {
@@ -2733,7 +2780,7 @@ impl LabApplication {
                 }
                 let rel = [point.x - rectangle.left(), point.y - rectangle.top()];
                 let paint_cam = orbit_camera_to_paint_camera(&self.camera, rectangle);
-                let brush = self.cdmw_pbr_paint.current_brush();
+                let brush = self.cdmw_pbr_paint.pressure_brush();
                 if let Some(session) = &mut self.cdmw_pbr_paint.session
                     && let Ok(out) = session.continue_live_stroke_3d(&paint_cam, &brush, rel)
                 {
@@ -2926,7 +2973,9 @@ impl LabApplication {
                         self.ensure_active_paint_layer();
                         let u = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
                         let v = ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
-                        let brush = self.cdmw_pbr_paint.current_brush();
+                        let events = ui.input(|input| input.events.clone());
+                        self.cdmw_pbr_paint.take_pen_pressure(&events, true);
+                        let brush = self.cdmw_pbr_paint.pressure_brush();
                         if let Some(session) = &mut self.cdmw_pbr_paint.session {
                             session.begin_live_stroke();
                             let _ = session.continue_live_stroke_2d(&brush, [u, v]);
@@ -2939,7 +2988,9 @@ impl LabApplication {
                     {
                         let u = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
                         let v = ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
-                        let brush = self.cdmw_pbr_paint.current_brush();
+                        let events = ui.input(|input| input.events.clone());
+                        self.cdmw_pbr_paint.take_pen_pressure(&events, false);
+                        let brush = self.cdmw_pbr_paint.pressure_brush();
                         if let Some(session) = &mut self.cdmw_pbr_paint.session
                             && let Ok(out) = session.continue_live_stroke_2d(&brush, [u, v])
                             && out.texels_touched > 0
@@ -3461,6 +3512,23 @@ impl LabApplication {
         ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.hardness, 0.0..=1.0).text("Hardness"));
         ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.opacity, 0.0..=1.0).text("Opacity"));
         ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.flow, 0.05..=1.0).text("Flow"));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::localization::tr("Pen pressure"))
+                .on_hover_text(crate::localization::tr(
+                    "A tablet pen's pressure shapes each stamp. A mouse always paints at full pressure.",
+                ));
+            ui.checkbox(
+                &mut self.cdmw_pbr_paint.pressure_curve.opacity,
+                crate::localization::tr("Opacity"),
+            );
+            ui.checkbox(
+                &mut self.cdmw_pbr_paint.pressure_curve.size,
+                crate::localization::tr("Size"),
+            );
+            if self.cdmw_pbr_paint.stroke_in_flight && self.cdmw_pbr_paint.pen_seen {
+                ui.small(format!("{:.0}%", self.cdmw_pbr_paint.pen_pressure * 100.0));
+            }
+        });
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.cdmw_pbr_paint.backface_cull, "Backface Cull");
             ui.checkbox(&mut self.cdmw_pbr_paint.occlusion_cull, "Occlusion Cull");
@@ -4273,5 +4341,47 @@ mod tests {
         assert_eq!(wrong, vec![7_u8; 8]);
         assert!(PbrViewChannel::ALL.contains(&PbrViewChannel::UvOverlap));
         assert_eq!(PbrViewChannel::UvOverlap.label(), "UV Overlap");
+    }
+
+    fn touch(phase: egui::TouchPhase, force: Option<f32>) -> egui::Event {
+        egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(7),
+            phase,
+            pos: egui::pos2(10.0, 10.0),
+            force,
+        }
+    }
+
+    #[test]
+    fn pen_pressure_comes_from_touch_force_and_a_mouse_paints_at_full_pressure() {
+        let mut view = PbrPaintView::default();
+        let base = view.current_brush();
+        // A mouse stroke: no touch samples at all.
+        view.take_pen_pressure(&[egui::Event::PointerMoved(egui::pos2(1.0, 1.0))], true);
+        assert_eq!(view.pen_pressure, MOUSE_PRESSURE);
+        assert!(!view.pen_seen);
+        assert_eq!(view.pressure_brush(), base);
+        // A pen stroke: the latest in-contact sample wins.
+        view.take_pen_pressure(
+            &[
+                touch(egui::TouchPhase::Start, Some(0.9)),
+                touch(egui::TouchPhase::Move, Some(0.3)),
+            ],
+            true,
+        );
+        assert!((view.pen_pressure - 0.3).abs() < 1e-6);
+        assert!(view.pen_seen);
+        assert!((view.pressure_brush().opacity - base.opacity * 0.3).abs() < 1e-6);
+        // A frame without samples keeps the stroke's pressure; lifting the pen is no sample.
+        view.take_pen_pressure(&[touch(egui::TouchPhase::End, Some(0.0))], false);
+        assert!((view.pen_pressure - 0.3).abs() < 1e-6);
+        // A touch without pressure paints at full pressure.
+        view.take_pen_pressure(&[touch(egui::TouchPhase::Move, None)], false);
+        assert_eq!(view.pen_pressure, MOUSE_PRESSURE);
+        // A new stroke starts from the mouse value again.
+        view.take_pen_pressure(&[], true);
+        assert_eq!(view.pen_pressure, MOUSE_PRESSURE);
+        assert_eq!(latest_pen_force(&[]), None);
     }
 }

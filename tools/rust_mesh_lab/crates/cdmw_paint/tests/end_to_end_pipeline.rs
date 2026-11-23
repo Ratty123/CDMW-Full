@@ -1274,3 +1274,75 @@ fn painted_height_becomes_normal_detail_and_survives_undo() {
     session.set_height_to_normal(None).expect("off");
     assert!(session.height_to_normal().is_none());
 }
+
+#[test]
+fn pen_pressure_scales_opacity_and_size_and_mouse_paints_as_before() {
+    use cdmw_paint::{MOUSE_PRESSURE, PenPressureCurve, normalize_pen_pressure};
+
+    assert_eq!(normalize_pen_pressure(None), MOUSE_PRESSURE);
+    assert_eq!(normalize_pen_pressure(Some(f32::NAN)), MOUSE_PRESSURE);
+    assert_eq!(normalize_pen_pressure(Some(1.7)), 1.0);
+    assert_eq!(normalize_pen_pressure(Some(-0.2)), 0.0);
+    assert_eq!(normalize_pen_pressure(Some(0.25)), 0.25);
+
+    let brush = PaintBrush {
+        world_radius: 0.2,
+        uv_radius_px: 12.0,
+        hardness: 1.0,
+        opacity: 0.8,
+        flow: 1.0,
+        spacing: 0.25,
+        backface_cull: false,
+        occlusion_cull: false,
+        channels: BTreeMap::from([(ChannelId::BaseColor, [1.0, 0.0, 0.0, 1.0])]),
+        target_layer_id: "paint_0".to_owned(),
+        paint_mask: false,
+        erase: false,
+        symmetry_x: false,
+    };
+    let curve = PenPressureCurve::default();
+    assert_eq!(brush.with_pressure(MOUSE_PRESSURE, &curve), brush);
+    let half = brush.with_pressure(0.5, &curve);
+    assert!((half.opacity - 0.4).abs() < 1e-6);
+    assert_eq!(half.uv_radius_px, brush.uv_radius_px, "size follows pressure only when asked");
+    let sized = brush.with_pressure(
+        0.0,
+        &PenPressureCurve {
+            opacity: false,
+            size: true,
+            min_size: 0.25,
+        },
+    );
+    assert_eq!(sized.opacity, brush.opacity);
+    assert!((sized.uv_radius_px - 3.0).abs() < 1e-5);
+    assert!((sized.world_radius - 0.05).abs() < 1e-6);
+
+    // Painted through a session: light pressure leaves a fainter, and with the size
+    // curve a smaller, stamp; full pressure matches the brush without pressure.
+    let paint = |b: &PaintBrush| {
+        let stack = TextureSetStack::new(256, 256).expect("stack");
+        let mut session =
+            PaintSession::new(make_disjoint_seam_snapshot(), stack, false).expect("session");
+        session
+            .add_paint_layer("paint_0".to_owned(), "Paint".to_owned(), BTreeMap::new(), 1.0)
+            .expect("layer");
+        let out = session.stroke_2d(b, &[[0.5, 0.5]]).expect("stroke");
+        let px = session.cached_composite()[&ChannelId::BaseColor].get_pixel(128, 128);
+        (out.texels_touched, u16_to_f32(px[3]))
+    };
+    let (full_texels, full_alpha) = paint(&brush);
+    let (mouse_texels, mouse_alpha) = paint(&brush.with_pressure(normalize_pen_pressure(None), &curve));
+    assert_eq!((full_texels, full_alpha), (mouse_texels, mouse_alpha));
+    let (light_texels, light_alpha) = paint(&brush.with_pressure(0.25, &curve));
+    assert_eq!(light_texels, full_texels);
+    assert!(light_alpha < full_alpha * 0.5, "{light_alpha} vs {full_alpha}");
+    let (small_texels, _) = paint(&brush.with_pressure(
+        0.25,
+        &PenPressureCurve {
+            opacity: true,
+            size: true,
+            min_size: 0.2,
+        },
+    ));
+    assert!(small_texels < full_texels / 2, "{small_texels} vs {full_texels}");
+}

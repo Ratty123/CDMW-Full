@@ -31,6 +31,62 @@ pub struct PaintBrush {
     pub symmetry_x: bool,
 }
 
+/// The pressure a mouse (or a pen that reports none) paints with: the brush as set.
+pub const MOUSE_PRESSURE: f32 = 1.0;
+
+/// How pen pressure shapes a stamp, as the 2D Texture Editor does: pressure scales the
+/// stamp's opacity, and can also shrink it towards `min_size` of its radius.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PenPressureCurve {
+    pub opacity: bool,
+    pub size: bool,
+    /// Radius fraction at zero pressure when `size` is on (0..=1).
+    pub min_size: f32,
+}
+
+impl Default for PenPressureCurve {
+    fn default() -> Self {
+        Self {
+            opacity: true,
+            size: false,
+            min_size: 0.2,
+        }
+    }
+}
+
+/// A pointer sample's pressure in 0..=1: the pen's normalised force, or
+/// `MOUSE_PRESSURE` when the pointer reports none or a value that is not a number.
+#[must_use]
+pub fn normalize_pen_pressure(force: Option<f32>) -> f32 {
+    match force {
+        Some(value) if value.is_finite() => value.clamp(0.0, 1.0),
+        _ => MOUSE_PRESSURE,
+    }
+}
+
+impl PaintBrush {
+    /// This brush at one pen pressure. Full pressure (and so a mouse) returns the brush
+    /// unchanged, so strokes without a pen paint exactly as before.
+    #[must_use]
+    pub fn with_pressure(&self, pressure: f32, curve: &PenPressureCurve) -> Self {
+        let pressure = normalize_pen_pressure(Some(pressure));
+        let mut brush = self.clone();
+        if pressure >= MOUSE_PRESSURE {
+            return brush;
+        }
+        if curve.opacity {
+            brush.opacity = (self.opacity * pressure).clamp(0.0, 1.0);
+        }
+        if curve.size {
+            let min_size = curve.min_size.clamp(0.0, 1.0);
+            let scale = min_size + (1.0 - min_size) * pressure;
+            brush.world_radius = (self.world_radius * scale).max(1e-6);
+            brush.uv_radius_px = (self.uv_radius_px * scale).max(0.5);
+        }
+        brush
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StrokeOutcome {
     pub stamps_applied: usize,
