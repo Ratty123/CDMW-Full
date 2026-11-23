@@ -5727,7 +5727,7 @@ impl LabApplication {
                             let pbr = cdmw_section(
                                 ui,
                                 "cdmw-pbr-paint",
-                                "3D PBR Paint (Experimental)",
+                                "3D PBR Paint (experimental)",
                                 None,
                                 |ui| {
                                     self.draw_cdmw_pbr_paint_section(ui);
@@ -5770,7 +5770,7 @@ impl LabApplication {
                 rows.push(group + cdmw_collapsed_header_width(ui, title));
             }
         }
-        for title in ["Geometry Layers", "3D PBR Paint (Experimental)", "Action History"] {
+        for title in ["Geometry Layers", "3D PBR Paint (experimental)", "Action History"] {
             rows.push(group + cdmw_collapsed_header_width(ui, title));
         }
         if !self.cdmw_reference_pieces.is_empty() {
