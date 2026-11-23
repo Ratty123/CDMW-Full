@@ -453,6 +453,10 @@
     "browse.speed_tuning": {
       "tool": "app.run_command",
       "class": "read"
+    },
+    "browse.ui_hud_studio": {
+      "tool": "app.run_command",
+      "class": "read"
     }
   },
   "command_patterns": [
@@ -4377,6 +4381,28 @@
     {
       "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<scale>",
       "tool": "speed.prefab_export"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/ui_hud_actions.py|Open in UI & HUD Studio (Experimental)...",
+      "command": "browse.ui_hud_studio"
+    },
+    {
+      "key": "menu:cdmw/ui/ui_hud_studio/workspace.py|<f'{preset.label} (experimental)'>",
+      "gap": "generic_only",
+      "item": 30,
+      "milestone": "P13 MCP gap plan item 30: UI & HUD Studio ui_hud_* tools (slice 3)"
+    },
+    {
+      "key": "menu:cdmw/ui/ui_hud_studio/workspace.py|Empty recipe",
+      "gap": "generic_only",
+      "item": 30,
+      "milestone": "P13 MCP gap plan item 30: UI & HUD Studio ui_hud_* tools (slice 3)"
+    },
+    {
+      "key": "rail_page:ui_hud_studio",
+      "gap": "generic_only",
+      "item": 30,
+      "milestone": "P13 MCP gap plan item 30: UI & HUD Studio ui_hud_* tools (slice 3)"
     }
   ]
 }

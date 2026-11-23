@@ -25,6 +25,7 @@ COMPACT_TOOL_SPECS = (
     CompactToolSpec("placement_studio", "Placement & Animations", "Authoring", "person"),
     CompactToolSpec("speed_prefabs", "Speed & Prefabs", "Authoring", "speed"),
     CompactToolSpec("textures", "Textures", "Authoring", "brush"),
+    CompactToolSpec("ui_hud_studio", "UI & HUD Studio", "Authoring", "image"),
     CompactToolSpec("mod_management", "Mod Management", "Utilities", "package"),
     CompactToolSpec("format_explorer", "Inspect File Formats", "Utilities", "document"),
     CompactToolSpec("translation_studio", "Edit Translations", "Utilities", "globe"),

@@ -91,6 +91,7 @@ _LAZY_TOOL_UI_MODULES: dict[str, tuple[str, ...]] = {
     "texture_editor": ("cdmw.ui.texture_editor_tab",),
     "mod_management": ("cdmw.ui.tools.mod_management",),
     "placement_studio": ("tools.placement_studio.tab", "tools.placement_studio.window"),
+    "ui_hud_studio": ("cdmw.ui.ui_hud_studio.workspace",),
     "format_explorer": ("tools.format_explorer.tab",),
     "translation_studio": ("tools.translation_studio.tab",),
     "research": ("cdmw.ui.research",),
@@ -553,6 +554,32 @@ class ShellToolTabsMixin:
 
         return self.archive.create_speed_workspace()
 
+    def _create_ui_hud_studio_tab(self) -> QWidget:
+        """UI & HUD Studio (experimental): HUD stylesheet deltas, DMM HUD merges, fonts and atlases.
+
+        Opening it indexes only the game's UI files on its own worker; nothing is decoded
+        on the UI thread and the game archives are only read.
+        """
+
+        from cdmw.services.dmm_send import DMM_FOLDER_SETTING
+        from cdmw.ui.ui_hud_studio.workspace import UiHudStudioWorkspace
+
+        archive = getattr(self, "archive", None)
+
+        def _game_root() -> str:
+            edit = getattr(archive, "archive_package_root_edit", None)
+            return str(edit.text() if edit is not None else "").strip()
+
+        def _dmm_folder() -> str:
+            return str(self.settings.value(DMM_FOLDER_SETTING, "") or "")
+
+        tab = UiHudStudioWorkspace(game_root=_game_root, dmm_folder=_dmm_folder)
+        textures = getattr(self, "textures", None)
+        opener = getattr(textures, "_open_source_in_texture_editor", None)
+        if callable(opener):
+            tab.open_in_texture_editor_requested.connect(opener)
+        return tab
+
     def _create_format_explorer_tab(self) -> QWidget:
         """What every game file format can and cannot do, and which tool does it.
 
@@ -897,6 +924,11 @@ class ShellToolTabsMixin:
             "speed_prefabs",
             self._create_speed_prefabs_tab,
         )
+        self.ui_hud_studio_tab = self._add_lazy_shell_tool(
+            "UI & HUD Studio",
+            "ui_hud_studio",
+            self._create_ui_hud_studio_tab,
+        )
         self.format_explorer_tab = self._add_lazy_shell_tool(
             "Format Explorer",
             "format_explorer",
@@ -929,6 +961,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Placement & Animations")
         self._register_detachable_tool("speed_prefabs", self.speed_prefabs_tab, "Speed & Prefabs")
+        self._register_detachable_tool("ui_hud_studio", self.ui_hud_studio_tab, "UI & HUD Studio")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(
             "format_explorer",

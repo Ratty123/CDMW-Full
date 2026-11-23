@@ -597,6 +597,10 @@ class ArchiveBrowserActionMixin:
             find_chart_action.setToolTip("Pick a character and weapon slot to open the chart it uses.")
             find_chart_action.triggered.connect(lambda _checked=False: self._open_action_chart_finder())
 
+        from cdmw.ui.archive_browser.ui_hud_actions import add_ui_hud_menu_action
+
+        add_ui_hud_menu_action(menu, menu_icons["data"], entry, self.shell, _add_menu_section)
+
         if entry.extension == ".paseq":
             edit_decal_action = menu.addAction(menu_icons["data"], "Edit Skinned Decal...")
             edit_decal_action.triggered.connect(
