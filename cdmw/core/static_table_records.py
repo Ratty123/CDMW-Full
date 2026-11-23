@@ -41,17 +41,48 @@ class StaticTableError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class FieldRule:
-    """A fixed-width top-level field that may be rewritten in place."""
+    """A fixed-width field or nested member that may be rewritten in place.
 
-    kind: str  # "uint", "bool" or "float32"
+    `kind` is "uint", "int" (two's complement), "bool", "float32", or "raw" for an
+    experimental value whose number type the schema does not name (a 4-byte read may be
+    an integer, a float or a hash). `sentinels` are stored values that stand for "none"
+    or "no limit"; bulk arithmetic leaves them alone.
+    """
+
+    kind: str
     width: int
     minimum: float
     maximum: float
     note: str
+    sentinels: tuple = ()
+    experimental: bool = False
 
 
-def _uint(width, minimum, maximum, note):
-    return FieldRule("uint", width, minimum, maximum, note)
+def _uint(width, minimum, maximum, note, sentinels=()):
+    return FieldRule("uint", width, minimum, maximum, note, tuple(sentinels))
+
+
+def _int(width, minimum, maximum, note):
+    return FieldRule("int", width, minimum, maximum, note)
+
+
+def _float(minimum, maximum, note, sentinels=()):
+    return FieldRule("float32", 4, minimum, maximum, note, tuple(sentinels))
+
+
+def _bool(note):
+    return FieldRule("bool", 1, 0, 1, note)
+
+
+def typed_value(rule: FieldRule, raw: int):
+    """The stored little-endian integer `raw` read the way `rule` says the value is typed."""
+
+    raw = int(raw)
+    if rule.kind == "float32":
+        return struct.unpack("<f", raw.to_bytes(4, "little"))[0]
+    if rule.kind == "int":
+        return int.from_bytes(raw.to_bytes(rule.width, "little"), "little", signed=True)
+    return raw
 
 
 # Widths are the serializer's reads, proven on every decoded shipped row
@@ -71,8 +102,10 @@ EDITABLE_FIELDS: Mapping[str, Mapping[str, FieldRule]] = MappingProxyType({
         "_increasePrice": _uint(8, 0, 1_000_000_000_000, "Bounty increase per offence (shipped 30-1,500)."),
     }),
     "mercenaryinfo": MappingProxyType({
-        "_defaultLimitHireCount": _uint(4, 0, 0xFFFFFFFF, "Default hire limit; 4294967295 on uncapped rows."),
-        "_maxLimitHireCount": _uint(4, 0, 0xFFFFFFFF, "Hire limit ceiling; 4294967295 on every shipped row."),
+        "_defaultLimitHireCount": _uint(4, 0, 0xFFFFFFFF, "Default hire limit; 4294967295 on uncapped rows.",
+                                        (0xFFFFFFFF,)),
+        "_maxLimitHireCount": _uint(4, 0, 0xFFFFFFFF, "Hire limit ceiling; 4294967295 on every shipped row.",
+                                    (0xFFFFFFFF,)),
         "_defaultLimitSummonCount": _uint(4, 0, 0xFFFFFFFF, "Default summon limit (shipped 1-50)."),
     }),
     "characterinfo": MappingProxyType({
@@ -85,6 +118,32 @@ EDITABLE_FIELDS: Mapping[str, Mapping[str, FieldRule]] = MappingProxyType({
     # Speed Tuning (experimental). 4 bytes on all 14,218 shipped rows (checked 2026-11-20).
     "gimmickinfo": MappingProxyType({
         "_pushObjectSpeedRate": FieldRule("float32", 4, 0.01, 100.0, "Speed rate of a pushed object (shipped 0.6-1)."),
+    }),
+    # Curated Gameplay Whitelist, second pass (1.0.0.3732 base and DLC, read 2026-11-24). The
+    # shipped ranges come from every decoded row; the number type is the serializer's read.
+    "iteminfo": MappingProxyType({
+        "_maxStackCount": _uint(8, 1, 9_000_000_000_000_000_000,
+                                "Largest stack (shipped 1 to 9,000,000,000,000,000,000, the no-limit value).",
+                                (9_000_000_000_000_000_000,)),
+        "_maxEndurance": _uint(2, 1, 65535, "Durability (shipped 1-65,535; 65,535 looks like no wear).", (65535,)),
+    }),
+    "storeinfo": MappingProxyType({
+        "_sellPercents": _uint(8, 0, 1_000_000, "Raw sell share in millionths (shipped 0-1,000,000)."),
+    }),
+    "buffinfo": MappingProxyType({
+        "_maxLevel": _uint(4, 0, 1000, "Highest buff level (shipped 0-85)."),
+    }),
+    "statusinfo": MappingProxyType({
+        "_isFullRecoverWhenRevived": _bool("Refill this status on revive."),
+        "_isResetOnRevive": _bool("Reset this status on revive."),
+        "_decreaseOnItemBroken": _bool("Lower this status when an item breaks."),
+    }),
+    "vehicleinfo": MappingProxyType({
+        "_removeFogRadius": _float(0.0, 10_000.0, "Fog-clearing radius around the vehicle (shipped 0-200)."),
+        "_checkDistanceToGround": _float(0.0, 1000.0, "Ground distance check (shipped 0-30)."),
+    }),
+    "houseinfo": MappingProxyType({
+        "_overridePlacementLimit": _uint(4, 0, 100_000, "Placement limit override; 0 keeps the default (shipped 0-1,500)."),
     }),
 })
 
@@ -109,13 +168,232 @@ EDITABLE_MEMBERS: Mapping[str, Mapping[tuple[str, str], FieldRule]] = MappingPro
     "aimovespeedinfo": MappingProxyType({
         ("AIMoveSpeedData", "_targetMoveSpeed"): FieldRule("float32", 4, 0.01, 500.0, "AI move speed (shipped 0.15-50)."),
         ("AIMoveSpeedData", "_minMoveSpeed"): FieldRule("float32", 4, 0.01, 500.0, "AI minimum move speed (shipped 0.1-40)."),
-        ("AIMoveSpeedData", "_maxRotationSpeed"): FieldRule("float32", 4, 0.0, 3600.0, "AI turn speed (shipped 90-360; -1 on a few entries)."),
+        ("AIMoveSpeedData", "_maxRotationSpeed"): FieldRule("float32", 4, 0.0, 3600.0, "AI turn speed (shipped 90-360; -1 on a few entries).",
+                                                            (-1.0,)),
+    }),
+    # Curated Gameplay Whitelist, second pass (1.0.0.3732, read 2026-11-24). GraphData and
+    # UseResourceStat values are signed: buffs store resource costs such as -10,000.
+    "iteminfo": MappingProxyType({
+        ("ItemInfo_SharpnessData", "_maxSharpness"): _uint(2, 1, 10_000, "Highest sharpness (shipped 25-100)."),
+    }),
+    "storeinfo": MappingProxyType({
+        ("StockData", "_minPricePercent"): _uint(8, 0, 1_000_000_000, "Raw lowest price share of a stock line (shipped 10,000-200,000,000)."),
+        ("StockData", "_maxPricePercent"): _uint(8, 0, 1_000_000_000, "Raw highest price share of a stock line (shipped 10,000-200,000,000)."),
+        ("StockData", "_maxRefillCount"): _uint(4, 1, 0xFFFFFFFF, "Restock limit; 4294967295 on uncapped lines.", (0xFFFFFFFF,)),
+    }),
+    "buffinfo": MappingProxyType({
+        ("GraphData", "_minValue"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw value at the lowest level (shipped -10,000 to 0)."),
+        ("GraphData", "_maxValue"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw value at the highest level (shipped -10,000 to 0)."),
+        ("UseResourceStat", "_varyStatAmount"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw resource change; negative costs (shipped -10,000 to -5,000)."),
+    }),
+    "skill": MappingProxyType({
+        ("GraphData", "_minValue"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw value at the lowest level (shipped 0-10,000,000)."),
+        ("GraphData", "_maxValue"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw value at the highest level (shipped 0-30,000,000)."),
+        ("GraphData", "_valuePerLevel"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw change per level (shipped 0-1,000,000)."),
+        ("UseResourceStat", "_varyStatAmount"): _int(8, -1_000_000_000_000, 1_000_000_000_000, "Raw resource change; negative costs (shipped -1,000 to 0)."),
+    }),
+    "statchangeinfo": MappingProxyType({
+        ("StatChangeRangeData", "_maxStatRate"): _float(0.0, 100.0, "Highest stat rate of a range (shipped 0.333-1)."),
+    }),
+    "skilltreeinfo": MappingProxyType({
+        ("SkillNode", "_skillLevel"): _uint(4, 0, 1000, "Skill level a node gives (shipped 0-1)."),
+    }),
+    "mercenaryinfo": MappingProxyType({
+        ("MercenaryExpandSlotData", "_expandSlotCount"): _uint(8, 0, 1000, "Extra slots an expansion adds (shipped 5-20)."),
+    }),
+    "royalsupply": MappingProxyType({
+        ("RoyalSupplyRandomData", "_count"): _uint(8, 0, 1_000_000_000, "Quantity of a royal supply entry (shipped 100-500)."),
     }),
 })
 
 
 def editable_kinds() -> frozenset[str]:
     return frozenset(EDITABLE_FIELDS) | frozenset(EDITABLE_MEMBERS)
+
+
+# --------------------------------------------------------------------------- experimental scalars
+
+#: Never editable, whatever rules a caller passes: the row's identity.
+ALWAYS_LOCKED = frozenset({"_key", "_stringKey"})
+# "Advanced: All Proven Fixed-Width Scalars (Experimental)" refuses, besides keys, every
+# name that reads as a reference, an identifier, a count, an index or an enum/discriminant.
+# A re-decode cannot catch a changed reference or a count another field depends on (shop
+# stock counts, stock indexes), so such names stay locked even though they are plain reads.
+_LOCKED_SUFFIXES = (
+    "key", "keyraw", "hash", "info", "infowrapper", "wrapper", "path", "name", "string", "message", "id",
+    "texture", "condition", "tag", "index", "count", "type", "flag", "symno", "list", "item", "skill",
+    "group", "character", "npc", "faction", "stage", "mission", "quest", "buff", "status", "gimmick",
+    "effect", "store", "knowledge", "region", "socket", "prefab", "parent", "child", "sequencer", "no", "actor",
+)
+_LOCKED_PARTS = ("info", "key", "[", "xxx", "enchantlevel")
+_BOOL_PREFIXES = ("_is", "_use", "_has", "_can", "_enable", "_disable", "_check", "_allow", "_need", "_apply",
+                  "_show", "_must", "_ignore", "_skip", "_block")
+
+
+def scalar_locked(name: str) -> bool:
+    """True when the experimental scalar rules must leave `name` alone (see `_LOCKED_SUFFIXES`).
+
+    A switch-like name (`_isMoveableInventory`, `_useWagonRoad`) reads as a yes/no about the
+    row, not a reference, so only the key and reference parts lock it.
+    """
+
+    text = str(name or "")
+    folded = text.casefold().lstrip("_")
+    if text in ALWAYS_LOCKED or not folded:
+        return True
+    if any(part in folded for part in _LOCKED_PARTS):
+        return True
+    if text.startswith(_BOOL_PREFIXES):
+        return False
+    return folded.endswith(_LOCKED_SUFFIXES) or any(folded.endswith(table) for table in DECODED_TABLES)
+
+
+def _experimental_rule(name: str, width: int) -> FieldRule:
+    if width == 1 and str(name).startswith(_BOOL_PREFIXES):
+        return FieldRule("bool", 1, 0, 1, "Experimental: a one-byte switch (0 or 1).", (), True)
+    if width == 4:
+        return FieldRule("raw", 4, 0, 0xFFFFFFFF,
+                         "Experimental: a 4-byte value whose number type is unknown; only Set is allowed.", (), True)
+    return FieldRule("uint", width, 0, (1 << (8 * width)) - 1,
+                     f"Experimental: an unsigned {width * 8}-bit value; its meaning is unknown.", (), True)
+
+
+def _programs(kind):
+    """The table root's programs: the schema's, plus the later generations `compact_static` reads."""
+
+    from cdmw.core import compact_static
+
+    if kind == "iteminfo":
+        return tuple(program for _label, program in compact_static.ITEMINFO_GENERATIONS)
+    if kind == "gimmickinfo":
+        return (compact_static._GIMMICKINFO_BASE, compact_static._GIMMICKINFO_3663)
+    if kind == "dropsetinfo":
+        return (compact_static._DROPSET_BASE, compact_static._DROPSET_3663)
+    return (READERS[TABLE_READERS[kind]],)
+
+
+def _program_ops(program):
+    op = program
+    while op[0] == "call" or (op[0] == "seq" and len(op) == 2 and op[1][0] == "call"):
+        op = READERS[op[1]] if op[0] == "call" else READERS[op[1][1]]
+    return op[1:] if op[0] == "seq" else (op,)
+
+
+_MEMBER_SHAPES: dict = {}
+
+
+def _shape_token(shape):
+    """A hashable stand-in: plain reads compare by value, anything else by identity."""
+    return shape if shape[0] == "raw" else (shape[0], id(shape))
+
+
+def _member_shapes():
+    """Every (owner, member) in the schema with the set of its resolved shapes."""
+
+    if _MEMBER_SHAPES:
+        return _MEMBER_SHAPES
+    found: dict[tuple[str, str], set] = _MEMBER_SHAPES
+    for op in READERS:
+        stack = [op]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, tuple):
+                if node and node[0] == "field":
+                    shape = node[3]
+                    while shape[0] == "call" or (shape[0] == "seq" and len(shape) == 2):
+                        shape = READERS[shape[1]] if shape[0] == "call" else shape[1]
+                    found.setdefault((node[1], node[2]), set()).add(_shape_token(shape))
+                stack.extend(x for x in node[1:] if isinstance(x, (tuple, MappingProxyType, dict)))
+            elif isinstance(node, (dict, MappingProxyType)):
+                stack.extend(node.values())
+    return found
+
+
+def _reachable_members(kind):
+    """(owner, member) pairs nested anywhere under the table root, top-level fields excluded."""
+
+    seen_readers: set[int] = set()
+    found: set[tuple[str, str]] = set()
+    stack: list = []
+    for program in _programs(kind):
+        for op in _program_ops(program):
+            stack.append(op[3] if op[0] == "field" else op)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (dict, MappingProxyType)):
+            stack.extend(node.values())
+            continue
+        if not isinstance(node, tuple) or not node:
+            continue
+        code = node[0]
+        if code in ("call", "optional"):
+            if node[1] not in seen_readers:
+                seen_readers.add(node[1])
+                stack.append(READERS[node[1]])
+            continue
+        if code == "field":
+            found.add((node[1], node[2]))
+            stack.append(node[3])
+            continue
+        stack.extend(child for child in node[1:] if isinstance(child, (tuple, dict, MappingProxyType)))
+    return found
+
+
+_SCALAR_CACHE: dict[str, tuple] = {}
+
+
+def proven_scalar_rules(kind: str) -> tuple[Mapping[str, FieldRule], Mapping[tuple[str, str], FieldRule]]:
+    """Experimental rules for every fixed-width scalar the closed schema proves in `kind`.
+
+    Only a read the schema itself names as `("raw", 1|2|4|8)` qualifies; a span's size
+    alone does not (an empty list count or an empty text is four bytes too). Keys, string
+    keys, list counts, variant tags and presence flags are never plain reads of a field, and
+    reference-, count-, index- and type-like names are refused by `scalar_locked`. The
+    curated `EDITABLE_FIELDS`/`EDITABLE_MEMBERS` rules replace these where both exist.
+    """
+
+    if kind not in DECODED_TABLES:
+        raise StaticTableError(f"{kind} has no closed record schema.")
+    cached = _SCALAR_CACHE.get(kind)
+    if cached is not None:
+        return cached
+    shapes: dict[str, set] = {}
+    for program in _programs(kind):
+        parts: dict[str, list] = {}
+        for op in _program_ops(program):
+            if op[0] == "field":
+                parts.setdefault(op[2], []).append(_resolved_shape(op[3]))
+        for name, reads in parts.items():
+            shapes.setdefault(name, set()).add(tuple(_shape_token(read) for read in reads))
+    fields = {}
+    for name, reads in shapes.items():
+        if len(reads) != 1 or scalar_locked(name):
+            continue
+        (only,) = reads
+        if len(only) == 1 and only[0][0] == "raw" and only[0][1] in (1, 2, 4, 8):
+            fields[name] = _experimental_rule(name, only[0][1])
+    fields.update(EDITABLE_FIELDS.get(kind, {}))
+    member_shapes = _member_shapes()
+    members = {}
+    for owner, name in _reachable_members(kind):
+        known = member_shapes.get((owner, name), set())
+        if len(known) != 1 or scalar_locked(name):
+            continue
+        (shape,) = known
+        if shape[0] == "raw" and shape[1] in (1, 2, 4, 8):
+            members[(owner, name)] = _experimental_rule(name, shape[1])
+    members.update(EDITABLE_MEMBERS.get(kind, {}))
+    result = (MappingProxyType(fields), MappingProxyType(members))
+    _SCALAR_CACHE[kind] = result
+    return result
+
+
+def table_rules(kind: str, *, experimental: bool = False):
+    """(field rules, member rules) for `kind`: the curated whitelist, or the experimental set."""
+
+    if experimental:
+        return proven_scalar_rules(kind)
+    return EDITABLE_FIELDS.get(kind, MappingProxyType({})), EDITABLE_MEMBERS.get(kind, MappingProxyType({}))
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,7 +546,11 @@ def _field_value(parts, data):
     return "nested", len(data)
 
 
-def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4) -> StaticRecord:
+def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4,
+                  member_rules: Mapping | None = None) -> StaticRecord:
+    """One row's fields; `members` lists the nested values `member_rules` (default: the
+    curated `EDITABLE_MEMBERS`) can edit."""
+
     if kind not in DECODED_TABLES:
         raise StaticTableError(f"{kind} has no closed record schema.")
     layout = read_compact_layout(raw, kind)
@@ -279,7 +561,7 @@ def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4) 
         fields.append(StaticField(name, shape_name, start + span.start, start + span.end, value))
     fields.sort(key=lambda field: field.start)
     name = _text(layout.data("_stringKey")) if "_stringKey" in layout.fields else ""
-    rules = EDITABLE_MEMBERS.get(kind, {})
+    rules = EDITABLE_MEMBERS.get(kind, {}) if member_rules is None else member_rules
     members = tuple(
         StaticMember(m.owner, tuple(m.path) + (m.name,), start + m.span.start, start + m.span.end,
                      int.from_bytes(raw[m.span.start:m.span.end], "little"), rules[(m.owner, m.name)])
@@ -287,7 +569,8 @@ def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4) 
     return StaticRecord(layout.integer("_key", width=key_width), name, start, start + len(raw), tuple(fields), members)
 
 
-def decode_static_table(kind: str, header: bytes, body: bytes) -> StaticTable:
+def decode_static_table(kind: str, header: bytes, body: bytes, *,
+                        member_rules: Mapping | None = None) -> StaticTable:
     """Decode every row; rows the closed schema refuses are reported, not guessed."""
 
     if kind not in DECODED_TABLES:
@@ -297,7 +580,8 @@ def decode_static_table(kind: str, header: bytes, body: bytes) -> StaticTable:
     spans = table.row_spans(len(body))
     for directory, start, end in spans:
         try:
-            record = decode_record(kind, body[start:end], start=start, key_width=table.key_width)
+            record = decode_record(kind, body[start:end], start=start, key_width=table.key_width,
+                                   member_rules=member_rules)
             # Composite-key tables keep only the leading u32 in row_id.
             if record.key != int.from_bytes(directory.key or directory.row_id.to_bytes(table.key_width, "little"), "little"):
                 raise RecordError("The row's inline key differs from its directory key.")
@@ -320,13 +604,16 @@ def _encode(rule: FieldRule, value) -> tuple[bytes, object]:
         raise StaticTableError(f"{value!r} is not an integer.")
     if not rule.minimum <= value <= rule.maximum:
         raise StaticTableError(f"{value} is outside {int(rule.minimum)}-{int(rule.maximum)}.")
-    return value.to_bytes(rule.width, "little"), value
+    try:
+        return value.to_bytes(rule.width, "little", signed=rule.kind == "int"), value
+    except OverflowError as exc:
+        raise StaticTableError(f"{value} does not fit in {rule.width} bytes.") from exc
 
 
 def _current(rule: FieldRule, data: bytes):
     if rule.kind == "float32":
         return struct.unpack("<f", data)[0]
-    return int.from_bytes(data, "little")
+    return int.from_bytes(data, "little", signed=rule.kind == "int")
 
 
 def _member_target(kind, layout, target, member_rules, key):
@@ -347,15 +634,26 @@ def apply_field_edits(
     header: bytes,
     body: bytes,
     edits: Mapping[tuple[int, str], object],
+    *,
+    field_rules: Mapping[str, FieldRule] | None = None,
+    member_rules: Mapping[tuple[str, str], FieldRule] | None = None,
 ) -> StaticTableEdit:
-    """Rewrite whitelisted fixed-width fields in place and prove nothing else moved."""
+    """Rewrite whitelisted fixed-width fields in place and prove nothing else moved.
 
-    rules = EDITABLE_FIELDS.get(kind, {})
-    member_rules = EDITABLE_MEMBERS.get(kind, {})
+    `field_rules`/`member_rules` replace the curated whitelist, for example with
+    `proven_scalar_rules(kind)`; `ALWAYS_LOCKED` names stay refused either way.
+    """
+
+    rules = EDITABLE_FIELDS.get(kind, {}) if field_rules is None else field_rules
+    member_rules = EDITABLE_MEMBERS.get(kind, {}) if member_rules is None else member_rules
     if not rules and not member_rules:
         raise StaticTableError(f"{kind} has no editable fields.")
     if not edits:
         raise StaticTableError("No edits were requested.")
+    for (_key, field) in edits:
+        name = field if isinstance(field, str) else (field[-1] if field else "")
+        if name in ALWAYS_LOCKED:
+            raise StaticTableError(f"{kind}.{name} identifies the row and cannot be edited.")
     table = parse_pabgh_table(bytes(header), payload=bytes(body))
     spans, keys, ambiguous = {}, {}, set()
     for directory, start, end in table.row_spans(len(body)):
@@ -404,12 +702,17 @@ def apply_field_edits(
 
 
 __all__ = [
+    "ALWAYS_LOCKED",
     "DECODED_TABLES",
     "EDITABLE_FIELDS",
     "EDITABLE_MEMBERS",
     "StaticMember",
     "editable_kinds",
     "FieldRule",
+    "proven_scalar_rules",
+    "scalar_locked",
+    "table_rules",
+    "typed_value",
     "LEGACY_TABLE_STEMS",
     "StaticField",
     "StaticFieldChange",

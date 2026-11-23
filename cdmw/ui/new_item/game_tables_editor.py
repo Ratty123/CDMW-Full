@@ -52,6 +52,15 @@ def table_names(*, include_speed: bool = True) -> dict[str, str]:
         "wantedinfo": translate_active_ui_text("Bounties"),
         "aimovespeedinfo": translate_active_ui_text("AI movement speeds (experimental)"),
         "gimmickinfo": translate_active_ui_text("Gimmicks (experimental)"),
+        "iteminfo": translate_active_ui_text("Items"),
+        "storeinfo": translate_active_ui_text("Shops"),
+        "buffinfo": translate_active_ui_text("Buffs"),
+        "statusinfo": translate_active_ui_text("Status values"),
+        "statchangeinfo": translate_active_ui_text("Stat changes"),
+        "skilltreeinfo": translate_active_ui_text("Skill trees"),
+        "vehicleinfo": translate_active_ui_text("Vehicles and mounts"),
+        "royalsupply": translate_active_ui_text("Royal supply"),
+        "houseinfo": translate_active_ui_text("Houses"),
     }
     if not include_speed:
         for kind in SPEED_TABLES:
@@ -83,6 +92,25 @@ def _field_names() -> dict[str, str]:
         "_targetMoveSpeed": translate_active_ui_text("move speed"),
         "_minMoveSpeed": translate_active_ui_text("minimum move speed"),
         "_maxRotationSpeed": translate_active_ui_text("turn speed"),
+        "_maxStackCount": translate_active_ui_text("Maximum stack"),
+        "_maxEndurance": translate_active_ui_text("Durability"),
+        "_sellPercents": translate_active_ui_text("Sell share (raw)"),
+        "_isFullRecoverWhenRevived": translate_active_ui_text("Refilled on revive"),
+        "_isResetOnRevive": translate_active_ui_text("Reset on revive"),
+        "_decreaseOnItemBroken": translate_active_ui_text("Lowered when an item breaks"),
+        "_removeFogRadius": translate_active_ui_text("Fog clearing radius"),
+        "_checkDistanceToGround": translate_active_ui_text("Ground check distance"),
+        "_overridePlacementLimit": translate_active_ui_text("Placement limit override"),
+        "_maxSharpness": translate_active_ui_text("maximum sharpness"),
+        "_minPricePercent": translate_active_ui_text("lowest price share (raw)"),
+        "_maxPricePercent": translate_active_ui_text("highest price share (raw)"),
+        "_maxRefillCount": translate_active_ui_text("restock limit"),
+        "_valuePerLevel": translate_active_ui_text("change per level (raw)"),
+        "_varyStatAmount": translate_active_ui_text("resource change (raw)"),
+        "_maxStatRate": translate_active_ui_text("highest stat rate"),
+        "_skillLevel": translate_active_ui_text("skill level"),
+        "_expandSlotCount": translate_active_ui_text("extra slots"),
+        "_count": translate_active_ui_text("quantity"),
     }
 
 
@@ -92,6 +120,14 @@ def _group_names() -> dict[str, str]:
         "CharacterEquipmentData": translate_active_ui_text("Equipment"),
         "CharacterLevelData": translate_active_ui_text("Level"),
         "AIMoveSpeedData": translate_active_ui_text("Speed entry"),
+        "ItemInfo_SharpnessData": translate_active_ui_text("Sharpness"),
+        "StockData": translate_active_ui_text("Stock line"),
+        "GraphData": translate_active_ui_text("Level curve"),
+        "UseResourceStat": translate_active_ui_text("Resource use"),
+        "StatChangeRangeData": translate_active_ui_text("Range"),
+        "SkillNode": translate_active_ui_text("Node"),
+        "MercenaryExpandSlotData": translate_active_ui_text("Slot expansion"),
+        "RoyalSupplyRandomData": translate_active_ui_text("Supply entry"),
     }
 
 
