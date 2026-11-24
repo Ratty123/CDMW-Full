@@ -408,6 +408,10 @@ class UiHudStudioWorkspace(QWidget):
         if recipe is None or (recipe.empty and not recipe.tweaks):
             return
         self.recipe = recipe
+        for page in self.pages():
+            on_recipe = getattr(page, "on_recipe_replaced", None)
+            if callable(on_recipe):
+                on_recipe()
         self.banner.setText(f"Recovered {len(recipe.css)} stylesheet edit(s) and {len(recipe.replacements)} "
                             "replacement(s) from your last session.")
         self.banner.show()

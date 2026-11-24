@@ -3,8 +3,8 @@
 `build_hud_files` turns a `HudRecipe` into finished game files: every CSS delta is
 applied to the *current* shipped stylesheet (`cdmw.core.ui_css_patch`, which verifies
 each patched file), each font or cursor replacement is read from its local file,
-checked against its recorded SHA-256 and parsed as a font or animated cursor, and
-`.uibinary` DOM edits go through the fail-closed codec when the recipe has any.
+checked against its recorded SHA-256 and parsed as a font or animated cursor. Layout
+(`.uibinary`) edits are refused until the layout format is decoded.
 
 `export_hud_mod` writes those files under their exact game paths in a DMM loose mod
 folder (``<mod>/ui/xml/...css``) with ``manifest.json`` (holding the recipe under
@@ -153,7 +153,7 @@ def build_hud_files(
         build.files[item.target] = data
     if recipe.dom:
         if dom_builder is None:
-            from cdmw.services.ui_hud_dom_service import build_dom_files as dom_builder
+            raise HudExportError("Layout (.uibinary) edits cannot be exported by this CDMW yet.")
         for path, data in dom_builder(recipe, index).items():
             _check_stop(stop_event)
             build.base[path] = sha256(index.read(path))
@@ -253,7 +253,7 @@ def export_hud_mod(
             if stage.joinpath(*normalize_game_path(path).split("/")).read_bytes() != data:
                 raise HudExportError(f"{path} did not read back as written.")
         manifest = {
-            "format": "v1", "schema_version": 1, "kind": "loose_file_mod", "name": title, "title": title,
+            "format": "v1", "schema_version": 1, "kind": "loose_mod", "name": title, "title": title,
             "game": "Crimson Desert", "version": str(version or "1.0"), "author": str(author or ""),
             "description": description, "generator": GENERATOR, "files_dir": ".", "manager_targets": ["dmm"],
             "structure": "loose", "file_count": len(build.files), "overrides": sorted(build.files),

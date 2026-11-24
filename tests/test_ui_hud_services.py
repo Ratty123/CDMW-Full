@@ -297,3 +297,8 @@ def test_ui_index_prefers_the_dlc_copy_of_a_path():
     for order in ((base, dlc), (dlc, base)):
         index = index_from_entries(Path("C:/game"), [*order, other])
         assert index.entries == {"ui/xml/gamecommon.css": dlc}
+
+
+def test_layout_edits_are_refused_until_the_codec_exists(index):
+    with pytest.raises(RecipeError, match="layout"):
+        HudRecipe.from_data({"format": "cdmw.ui_hud_edits", "version": 1, "dom": [{"file": "ui/bin__/x.uibinary"}]})

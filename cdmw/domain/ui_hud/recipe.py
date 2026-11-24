@@ -6,7 +6,8 @@ A recipe never holds game file bytes. It holds:
 - `replacements`: whole-file swaps of a font (`ui/fonts/*.ttf`) or animated cursor
   (`*.ani`), each pointing at a local file by path with its SHA-256 so a moved or
   changed file is noticed instead of shipped;
-- `dom`: `.uibinary` DOM edits (`cdmw.domain.ui_hud.dom_edits`), when present.
+- `dom`: reserved for `.uibinary` layout edits. This version refuses a recipe that has any,
+  because the layout format is not decoded yet (see the studio README).
 
 The same JSON is stored under ``ui_hud_edits`` in an exported mod's ``manifest.json``,
 together with ``base`` (the SHA-256 of each game file the export was built from), so
@@ -143,14 +144,10 @@ class HudRecipe:
             css_edits = tuple(CssEdit.from_data(item) for item in css)
         except ValueError as exc:
             raise RecipeError(str(exc)) from exc
-        dom_edits: tuple = ()
         if dom:
-            from cdmw.domain.ui_hud.dom_edits import DomEdit
-
-            try:
-                dom_edits = tuple(DomEdit.from_data(item) for item in dom)
-            except ValueError as exc:
-                raise RecipeError(str(exc)) from exc
+            # .uibinary layout edits need the fail-closed layout codec, which this CDMW does not have.
+            raise RecipeError("this recipe holds layout (.uibinary) edits, which this CDMW cannot apply yet")
+        dom_edits: tuple = ()
         base = data.get("base") or {}
         if not isinstance(base, Mapping) or not all(isinstance(k, str) and isinstance(v, str) for k, v in base.items()):
             raise RecipeError("a recipe's base is a map of game path to SHA-256")

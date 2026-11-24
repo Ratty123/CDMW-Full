@@ -184,6 +184,9 @@ def test_recipe_files_and_draft_recovery(studio, tmp_path):
     try:
         assert again.recipe.css == studio.recipe.css
         assert not again.banner.isHidden() and "Recovered" in again.banner.text()
+        # The recovered draft shows on every page, not just in the banner.
+        assert again.edits_page.table.rowCount() == len(studio.recipe.css)
+        assert again.quick_tweaks.rows["crosshair"].hidden.isChecked()
     finally:
         again.shutdown()
         again.deleteLater()
