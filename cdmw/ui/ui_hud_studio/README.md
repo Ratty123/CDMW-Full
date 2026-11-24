@@ -18,6 +18,9 @@ one DMM loose mod. Plan: `docs/plans/active/visual-ui-hud-studio.md` (local).
 | UI-only archive index | `cdmw/services/ui_hud_index.py` |
 | DMM HUD Mod Merger | `cdmw/services/ui_hud_dmm_merge.py` |
 | Font, cursor, atlas checks | `cdmw/services/ui_hud_resources.py` |
+| Approximate HUD layout (canvas math) | `cdmw/domain/ui_hud/layout_engine.py` |
+| HUD Canvas page, sprite/font loader | `cdmw/ui/ui_hud_studio/hud_canvas.py`, `cdmw/workers/ui_hud_canvas_assets.py` |
+| `ui_hud_*` MCP tools | `cdmw/mcp/ui_hud_tools.py` |
 | Background work | `cdmw/workers/ui_hud_workers.py` |
 | Pages | `cdmw/ui/ui_hud_studio/*_page.py`, shell in `workspace.py` |
 | Browse Archives jump, palette command | `cdmw/ui/archive_browser/ui_hud_actions.py` |
@@ -51,6 +54,22 @@ one DMM loose mod. Plan: `docs/plans/active/visual-ui-hud-studio.md` (local).
   refused. Each edit keeps the shipped element's anchor; if a patch moves elements the
   export refuses it instead of editing the wrong one. `patch_layout` requires the shipped
   file to re-encode identically and every edit to read back from the written file.
+- **Undo/Redo.** Every recipe change from any page, the canvas or an MCP tool is one step
+  (Ctrl+Z / Ctrl+Y or the header buttons, 200 steps).
+- **HUD Canvas** ("Approximate Layout Preview") draws the seven Quick-Tweak components for
+  16:9, 16:10, 21:9 and 32:9 on a 1080-line logical screen, inside a full-screen,
+  `.ui-view-max-size` or `.ui-view-max-size-21-9` frame read from `gamecommon.css` plus the
+  recipe. It models absolute edges, px/% sizes with min/max, margins, `translate-x/-y` and
+  `transform: translate()`, `scale-x/-y` about `transform-origin`, opacity and
+  `display: none`; `auto` sizes get a placeholder. Dragging writes the Quick-Tweak state
+  (`dx`/`dy`, corner handles `scale`) once on release, so the sliders and the canvas agree.
+  Sprites come lazily from the studio worker: each component's first usable
+  `textureid(...)` sprite in its own rules or in rules for classes its elements carry in
+  the compiled layout, decoded once per atlas texture with the DirectXTex helper (plain
+  boxes without it). Five of seven components get a sprite on the 2026-11-24 files.
+- **MCP.** `ui_hud_state` and `ui_hud_layout` read; `ui_hud_edit` changes only the
+  recipe (one Undo step, asks as an edit); `ui_hud_export` and `ui_hud_save_recipe` are
+  output tools limited to the folder or new file named.
 - **Rebase** rebuilds a reopened mod on the current files and lists files whose hash moved
   and selectors the patch removed (`created_rule`/`missing` outcomes).
 - **Merger** diffs each chosen mod's stylesheets against the shipped ones; agreeing or
@@ -69,7 +88,9 @@ Corpus round-trips, synthetic merges and headless Qt tests are source and file-f
 evidence only. Nothing here proves that the game loads a loose stylesheet, a replaced
 font or cursor, or an edited layout, or how it renders them. Each layout ships as a
 `_game` and a `_component_game` copy, and templates are copied into the layouts that use
-them; which copy the game loads is unknown, so a layout edit may have no effect in game. Every edit is labelled
+them; which copy the game loads is unknown, so a layout edit may have no effect in game.
+The HUD Canvas is approximate: it ignores the rest of the cascade, the C++ runtime's
+visibility states, `@material-param` shaders and real text metrics. Every edit is labelled
 experimental and untested in game until a controlled live check says otherwise.
 
 ## Tests
@@ -79,7 +100,9 @@ experimental and untested in game until a controlled live check says otherwise.
   drafts, fonts, cursors, atlases, DMM merger.
 - `tests/test_ui_hud_layouts.py`: layout codec round trips, refusals (every truncation,
   unknown values, bad flags and counts, depth), layout edits, conflicts and export.
+- `tests/test_ui_hud_layout_engine.py`: viewports, frames, boxes, anchors, flex.
 - `tests/test_ui_hud_studio_widget.py`: headless tab, lazy registration, worker
-  stale/cancel behaviour, the Layouts page.
+  stale/cancel behaviour, the Layouts page, canvas drag/scale/undo, sprite loading.
+- `tests/test_mcp_ui_hud_tools.py`: the `ui_hud_*` tools through the real tool table.
 - `tests/test_ui_hud_real_game.py` (`-m real_game`): every shipped stylesheet, layout,
-  atlas, font and cursor, read-only.
+  atlas, font and cursor, and the canvas boxes and sprite choice, read-only.

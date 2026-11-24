@@ -171,6 +171,8 @@ class QuickTweaksPage(QWidget):
         self.message.setWordWrap(True)
         outer.addWidget(self.message)
         self.on_recipe_replaced()
+        # The HUD Canvas writes the same tweak states; keep the controls showing them.
+        studio.recipe_changed.connect(self.on_recipe_replaced)
 
     # --- studio hooks -------------------------------------------------------------
 

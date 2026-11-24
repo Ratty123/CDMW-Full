@@ -4,7 +4,8 @@ The workspace owns one `HudRecipe`, the declarative list of edits every page add
 and the background runner every page uses. Opening the tab starts a worker that
 indexes only the game's UI files and parses the stylesheets Quick-Tweaks needs; pages
 show a waiting note until it finishes. Every change is saved as a local draft after a
-short pause, so edits survive a restart.
+short pause, so edits survive a restart. Every recipe change is one Undo step
+(Ctrl+Z / Ctrl+Y, or the header buttons), shared by every page.
 
 Nothing here writes to the game or to DMM's folder except an explicit export the user
 starts, which `cdmw.services.ui_hud_export` writes as a new mod folder. Strings are
@@ -18,7 +19,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -47,6 +49,7 @@ from cdmw.workers.ui_hud_workers import UiHudTaskRunner
 TOOL_KEY = "ui_hud_studio"
 TOOL_LABEL = "UI & HUD Studio"
 DRAFT_DELAY_MS = 800
+HISTORY_LIMIT = 200
 
 
 class UiHudStudioWorkspace(QWidget):
@@ -75,6 +78,8 @@ class UiHudStudioWorkspace(QWidget):
         self.index = None
         self.documents: dict[str, CssDocument] = {}
         self.recipe = HudRecipe()
+        self._undo: list[HudRecipe] = []
+        self._redo: list[HudRecipe] = []
         self.opened_mod: Optional[Path] = None
         self._callbacks: dict[str, tuple[int, Callable, Optional[Callable]]] = {}
         self._closing = False
@@ -129,6 +134,19 @@ class UiHudStudioWorkspace(QWidget):
         menu.addAction("Empty recipe").triggered.connect(self.clear_recipe)
         self.start_from_button.setMenu(menu)
         header.addWidget(self.start_from_button)
+        self.undo_button = QPushButton("Undo")
+        self.undo_button.setObjectName("uiHudUndo")
+        self.undo_button.clicked.connect(self.undo)
+        self.redo_button = QPushButton("Redo")
+        self.redo_button.setObjectName("uiHudRedo")
+        self.redo_button.clicked.connect(self.redo)
+        for button in (self.undo_button, self.redo_button):
+            button.setEnabled(False)
+            header.addWidget(button)
+        for sequence, slot in ((QKeySequence.StandardKey.Undo, self.undo), (QKeySequence.StandardKey.Redo, self.redo)):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(slot)
         for label, slot, name in (
             ("Open recipe...", self.open_recipe_dialog, "uiHudOpenRecipe"),
             ("Save recipe...", self.save_recipe_dialog, "uiHudSaveRecipe"),
@@ -320,14 +338,43 @@ class UiHudStudioWorkspace(QWidget):
     # --- recipe ------------------------------------------------------------------------
 
     def set_recipe(self, recipe: HudRecipe, *, note: str = "") -> None:
+        self._commit(recipe, replaced=True)
+        if note:
+            self.set_status(note)
+
+    def _commit(self, recipe: HudRecipe, *, replaced: bool = False, record: bool = True) -> None:
+        """The one place the recipe changes: records an Undo step, tells the pages, saves a draft."""
+
+        if record and recipe != self.recipe:
+            self._undo.append(self.recipe)
+            del self._undo[:-HISTORY_LIMIT]
+            self._redo.clear()
         self.recipe = recipe
+        if replaced:
+            self._notify_replaced()
+        self._changed()
+
+    def _notify_replaced(self) -> None:
         for page in self.pages():
             on_recipe = getattr(page, "on_recipe_replaced", None)
             if callable(on_recipe):
                 on_recipe()
-        self._changed()
-        if note:
-            self.set_status(note)
+
+    def undo(self) -> bool:
+        if not self._undo:
+            return False
+        self._redo.append(self.recipe)
+        self._commit(self._undo.pop(), replaced=True, record=False)
+        self.set_status("Undid the last change.")
+        return True
+
+    def redo(self) -> bool:
+        if not self._redo:
+            return False
+        self._undo.append(self.recipe)
+        self._commit(self._redo.pop(), replaced=True, record=False)
+        self.set_status("Redid the change.")
+        return True
 
     def replace_css(self, keys: set, edits: Iterable[CssEdit], *, tweak_key: str = "",
                     tweak_data: Optional[dict] = None) -> None:
@@ -342,32 +389,29 @@ class UiHudStudioWorkspace(QWidget):
             else:
                 tweaks.pop(tweak_key, None)
             recipe = replace(recipe, tweaks=tweaks)
-        self.recipe = recipe
-        self._changed()
+        self._commit(recipe)
 
     def add_css(self, edits: Iterable[CssEdit]) -> None:
-        self.recipe = self.recipe.with_css(list(self.recipe.css) + list(edits))
-        self._changed()
+        self._commit(self.recipe.with_css(list(self.recipe.css) + list(edits)))
 
     def remove_css(self, edits: Iterable[CssEdit]) -> None:
         drop = {edit.key for edit in edits}
-        self.recipe = self.recipe.with_css([edit for edit in self.recipe.css if edit.key not in drop])
-        self._changed()
+        self._commit(self.recipe.with_css([edit for edit in self.recipe.css if edit.key not in drop]))
 
     def add_dom(self, edits) -> None:
-        self.recipe = self.recipe.with_dom(list(self.recipe.dom) + list(edits))
-        self._changed()
+        self._commit(self.recipe.with_dom(list(self.recipe.dom) + list(edits)))
 
     def remove_dom(self, edits) -> None:
         drop = {edit.edit_key for edit in edits}
-        self.recipe = self.recipe.with_dom([edit for edit in self.recipe.dom if edit.edit_key not in drop])
-        self._changed()
+        self._commit(self.recipe.with_dom([edit for edit in self.recipe.dom if edit.edit_key not in drop]))
 
     def update_recipe(self, recipe: HudRecipe) -> None:
-        self.recipe = recipe
-        self._changed()
+        self._commit(recipe)
 
     def _changed(self) -> None:
+        if isValid(self.undo_button):
+            self.undo_button.setEnabled(bool(self._undo))
+            self.redo_button.setEnabled(bool(self._redo))
         self.recipe_changed.emit()
         if not self._closing:
             self._draft_timer.start()
@@ -378,23 +422,26 @@ class UiHudStudioWorkspace(QWidget):
         self.discard_draft_button.hide()
         self.set_recipe(HudRecipe(), note="Started an empty recipe.")
 
-    def start_from(self, preset_id: str) -> None:
+    def start_from(self, preset_id: str, *, confirm: bool = True) -> bool:
+        """Replace the recipe with a preset (one Undo step); asks first when edits exist and `confirm`."""
+
         from cdmw.domain.ui_hud.quick_tweaks import preset_by_id
 
         preset = preset_by_id(preset_id)
         if preset is None:
-            return
+            return False
         if self.index is None:
             self.set_status("Wait until the game's UI files are read, then choose a starting point.", error=True)
-            return
-        if not self.recipe.empty and not self._confirm(
+            return False
+        if confirm and not self.recipe.empty and not self._confirm(
                 "Start from a preset", f"Replace your current edits with \"{preset.label}\"?"):
-            return
+            return False
         edits = preset_edits(preset, self.document)
         recipe = HudRecipe(css=tuple(edits), title=preset.label, description=preset.description, preset=preset.id,
                            tweaks=preset_tweak_data(preset))
         self.opened_mod = None
         self.set_recipe(recipe, note=f"Started from \"{preset.label}\" (experimental, untested in game).")
+        return True
 
     def _confirm(self, title: str, text: str) -> bool:
         answer = QMessageBox.question(self, title, text, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
@@ -417,10 +464,7 @@ class UiHudStudioWorkspace(QWidget):
         if recipe is None or (recipe.empty and not recipe.tweaks):
             return
         self.recipe = recipe
-        for page in self.pages():
-            on_recipe = getattr(page, "on_recipe_replaced", None)
-            if callable(on_recipe):
-                on_recipe()
+        self._notify_replaced()
         self.banner.setText(f"Recovered {len(recipe.css)} stylesheet edit(s), {len(recipe.dom)} layout edit(s) and "
                             f"{len(recipe.replacements)} replacement(s) from your last session.")
         self.banner.show()

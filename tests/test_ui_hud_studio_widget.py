@@ -309,3 +309,102 @@ def test_layouts_page_decodes_off_thread_and_records_settled_edits(studio):
     page.tree.setCurrentItem(page.tree.findItems("#TestHudLabel", match, 0)[0])
     page.undo_element()
     assert studio.recipe.dom == ()
+
+
+def _mouse(view, kind, point):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+
+    buttons = Qt.MouseButton.NoButton if kind == QEvent.Type.MouseButtonRelease else Qt.MouseButton.LeftButton
+    event = QMouseEvent(kind, QPointF(point), QPointF(point), Qt.MouseButton.LeftButton, buttons,
+                        Qt.KeyboardModifier.NoModifier)
+    {QEvent.Type.MouseButtonPress: view.mousePressEvent, QEvent.Type.MouseMove: view.mouseMoveEvent,
+     QEvent.Type.MouseButtonRelease: view.mouseReleaseEvent}[kind](event)
+
+
+def _drag(view, start, end):
+    from PySide6.QtCore import QEvent
+
+    _mouse(view, QEvent.Type.MouseButtonPress, start)
+    _mouse(view, QEvent.Type.MouseMove, end)
+    _mouse(view, QEvent.Type.MouseButtonRelease, end)
+
+
+def test_hud_canvas_drag_and_scale_write_tweak_deltas_with_undo(studio):
+    from PySide6.QtCore import QPointF
+
+    page = studio.extra_pages["canvas"]
+    assert page.badge.text() == "Approximate Layout Preview"
+    page.view.resize(960, 540)
+    page.viewport.setCurrentIndex(page.viewport.findData("16:9"))
+    view = page.view
+    box = view.layout_data.box("minimap")
+    assert box is not None and len(view.layout_data.boxes) == 7
+    start = view.to_widget(box.rect).topRight() + QPointF(-6, 6)   # clear of the gauges drawn over it
+    scale = view._mapping()[0]
+    _drag(view, start, start + QPointF(60, -30))
+    assert view.selected_id == "minimap"
+    dx, dy = round(60 / scale), round(-30 / scale)
+    assert studio.recipe.tweaks["minimap"] == {"dx": dx, "dy": dy}
+    values = {(e.path[0], e.property): e.value for e in studio.recipe.css}
+    assert values[(".minimap-hud", "left")] == f"{50 + dx}px" and values[(".minimap-hud", "bottom")] == f"{35 - dy}px"
+    assert studio.quick_tweaks.rows["minimap"].dx.value() == dx        # the sliders follow the canvas
+    moved = view.layout_data.box("minimap").rect
+    assert round(moved.x - box.rect.x) == dx
+    corner = view.to_widget(moved).bottomRight()
+    _drag(view, corner, corner + QPointF(40, 40))
+    assert studio.recipe.tweaks["minimap"]["scale"] > 1.0
+    assert (".minimap-hud", "scale-x") in {(e.path[0], e.property) for e in studio.recipe.css}
+    assert studio.undo() and "scale" not in studio.recipe.tweaks.get("minimap", {})
+    assert studio.undo() and "minimap" not in studio.recipe.tweaks and not studio.recipe.css
+    assert studio.quick_tweaks.rows["minimap"].dx.value() == 0
+    assert studio.redo() and studio.recipe.tweaks["minimap"]["dx"] == dx and studio.redo_button.isEnabled()
+    page.viewport.setCurrentIndex(page.viewport.findData("32:9"))
+    assert view.layout_data.frame.viewport.id == "32:9" and view.layout_data.frame.rect.w == 3000
+    page.mode.setCurrentIndex(page.mode.findData("crosshair"))
+    assert [b.id for b in view.layout_data.boxes] == ["crosshair"]
+    _mouse(view, __import__("PySide6.QtCore", fromlist=["QEvent"]).QEvent.Type.MouseButtonPress, QPointF(1, 1))
+    assert view.selected_id == ""
+
+
+def test_canvas_assets_decode_once_crop_and_cancel(studio):
+    import numpy as np
+
+    from cdmw.core.ui_css_patch import parse_css_bytes
+    from cdmw.domain.ui_hud.quick_tweaks import TWEAK_TARGETS
+    from cdmw.workers.ui_hud_canvas_assets import load_canvas_assets
+    from tests.ui_hud_fixtures import _css
+
+    minimap = target_by_id("minimap")
+    quest = target_by_id("quest")
+    sheet = parse_css_bytes(_css(".minimap-hud { left: 1px; }\n.minimap-hud .frame { background-image: "
+                                 "textureid(cd_icon_a); }\n#QuestHudWrap .x { mask-image: textureid(CD_ICON_B); }\n"))
+    documents = {minimap.file: sheet}
+    calls = []
+
+    def decode(data, name, stop):
+        calls.append(name)
+        return np.full((128, 128, 4), 200, np.uint8)
+
+    assets = load_canvas_assets(studio.index, [minimap, quest], documents, threading.Event(), decode=decode)
+    # cd_icon_b (10 x 12) is under the 16 px minimum, so the quest tracker keeps a plain box.
+    assert assets.names == {"minimap": "cd_icon_a"} and not assets.cancelled
+    assert assets.sprites["minimap"].shape == (70, 70, 4)
+    assert calls == ["ui/texture/cd_test_00.dds"]
+    assert assets.font.startswith(b"\x00\x01\x00\x00")
+    stop = threading.Event()
+
+    def cancelling(data, name, stop_event):
+        stop.set()
+        return np.zeros((128, 128, 4), np.uint8)
+
+    assert load_canvas_assets(studio.index, [minimap], documents, stop, decode=cancelling).cancelled
+    # Through the page: the worker result becomes QImages on the GUI thread, once.
+    page = studio.extra_pages["canvas"]
+    studio.documents[minimap.file] = sheet
+    page.request_assets(decode=decode)
+    assert wait_for(lambda: "minimap" in page.view.images), page.info.text()
+    assert page.view.images["minimap"].width() == 70 and page.sprite_names["minimap"] == "cd_icon_a"
+    assert page.view.layout_data.box("minimap").sprite == "cd_icon_a"
+    page.request_assets(decode=decode)                              # already loaded: no second request
+    assert len(calls) == 2 and len(TWEAK_TARGETS) == 7
