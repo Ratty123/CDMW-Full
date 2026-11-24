@@ -371,6 +371,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdmw_bake"
+version = "0.1.0"
+dependencies = [
+ "cdmw_mesh",
+ "cdmw_texel",
+ "glam",
+ "serde",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "cdmw_evidence"
 version = "0.1.0"
 dependencies = [
@@ -422,11 +433,14 @@ dependencies = [
  "anyhow",
  "cdmw_archive",
  "cdmw_asset_graph",
+ "cdmw_bake",
  "cdmw_formats",
  "cdmw_interaction",
  "cdmw_mesh",
  "cdmw_oracle",
+ "cdmw_paint",
  "cdmw_render_wgpu",
+ "cdmw_texel",
  "cdmw_texture",
  "cdmw_win32_embed",
  "crossbeam-channel",
@@ -463,6 +477,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdmw_paint"
+version = "0.1.0"
+dependencies = [
+ "cdmw_bake",
+ "cdmw_evidence",
+ "cdmw_mesh",
+ "cdmw_render_wgpu",
+ "cdmw_texel",
+ "cdmw_texture",
+ "glam",
+ "pollster",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "cdmw_render_wgpu"
 version = "0.1.0"
 dependencies = [
@@ -487,6 +518,19 @@ dependencies = [
  "cdmw_interaction",
  "cdmw_mesh",
  "glam",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "cdmw_texel"
+version = "0.1.0"
+dependencies = [
+ "cdmw_evidence",
+ "cdmw_texture",
+ "glam",
+ "lz4_flex",
  "serde",
  "serde_json",
  "thiserror 2.0.20",

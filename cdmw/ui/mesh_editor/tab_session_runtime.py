@@ -495,7 +495,10 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         start_texture_edits_afresh(self)
         draft_root = self._live_texture_draft_root()
         if draft_root is not None:
+            from cdmw.services.mesh_pbr_paint_output import restore_baked_pbr_overrides
+
             self._live_texture_keeper().restore(draft_root)
+            self._baked_pbr_overrides = restore_baked_pbr_overrides(draft_root)
         if result.resumed_manifest_path is not None:
             self.status_message_requested.emit(
                 f"Mesh Editor resumed draft for {entry.basename}.",

@@ -43,6 +43,8 @@ STATE_NAMES = (
     "_rust_last_crash_at", "_rust_last_crash_session",
     "_rust_follows_keymap", "_rust_keymap_echo", "_shared_preview_settings_connected",
     "_live_texture_document_id", "_live_texture_updates", "_live_texture_keeping", "_shared_texture_checking",
+    "_baked_pbr_overrides", "_pbr_paint_sharing_paths", "_pbr_paint_sharing_shown",
+    "_pbr_paint_edit_keeping", "_pbr_paint_edit_info", "_pbr_paint_session_info", "_pbr_paint_last_apply",
     "_engine_window_refused_session",
     "mesh_editor_backend",
     "standalone_export_validation_revision", "standalone_last_export_validation_report",

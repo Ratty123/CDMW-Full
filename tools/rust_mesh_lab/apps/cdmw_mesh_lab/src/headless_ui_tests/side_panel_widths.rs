@@ -35,13 +35,14 @@ const LEFT_TOOLS: [&str; 16] = [
     "Jiggle",
     "Rig & Weights",
 ];
-const RIGHT_HEADERS: [&str; 7] = [
+const RIGHT_HEADERS: [&str; 8] = [
     "Inspector",
     "Parts",
     "Translucency (experimental)",
     "Glow (experimental)",
     "Shader experiments",
     "Geometry Layers",
+    "3D PBR Paint (experimental)",
     "Action History",
 ];
 const LANGUAGES: [&str; 13] = [

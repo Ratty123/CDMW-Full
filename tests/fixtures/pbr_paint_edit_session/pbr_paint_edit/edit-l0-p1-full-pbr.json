@@ -1,0 +1,111 @@
+{
+  "schema": "cdmw_pbr_paint_part_edit_v1",
+  "key": "l0-p1-full-pbr",
+  "identity": {
+    "lod": 0,
+    "part_index": 1,
+    "part_name": "Gauntlet",
+    "material_name": "cd_gauntlet_01",
+    "paint_mode": "full-pbr",
+    "mask_channel": null,
+    "resolution": 128,
+    "v_flip": false,
+    "uv_layout_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "base_sha256": {
+      "base_color": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "sources": {}
+  },
+  "active_layer_id": "fill_2",
+  "layer_counter": 2,
+  "layers": {
+    "schema": "cdmw_pbr_paint_layers_v1",
+    "width": 128,
+    "height": 128,
+    "tile_size": 64,
+    "height_to_normal": null,
+    "layers": [
+      {
+        "id": "paint_1",
+        "name": "Paint 1",
+        "visible": true,
+        "opacity": 0.8,
+        "channel_blends": {
+          "base_color": "normal"
+        },
+        "mask_enabled": true,
+        "mask": {
+          "kind": "paint_mask",
+          "image": {
+            "components": 1,
+            "default_pixel": [
+              65535
+            ],
+            "tiles": [
+              {
+                "tx": 0,
+                "ty": 0,
+                "sha256": "7c0dec087b0eb5d898e533882dce9d8d1aa18259dc54c80e088d4df883ce36a6"
+              }
+            ]
+          }
+        },
+        "content": {
+          "kind": "paint",
+          "channels": {
+            "base_color": {
+              "components": 4,
+              "default_pixel": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "tiles": [
+                {
+                  "tx": 0,
+                  "ty": 0,
+                  "sha256": "2f8fc8232683d209137352303bddd0afff62367d2a1319249877bf4e2171ba2b"
+                },
+                {
+                  "tx": 1,
+                  "ty": 1,
+                  "sha256": "eae38233bea7f4caa4eae303a0bbf85265fe74691a4f3db587311c00dc3c0287"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "fill_2",
+        "name": "Edge Wear",
+        "visible": true,
+        "opacity": 1.0,
+        "channel_blends": {},
+        "mask_enabled": true,
+        "mask": {
+          "kind": "curvature_edge_wear",
+          "intensity": 1.0,
+          "contrast": 1.5,
+          "invert": false
+        },
+        "content": {
+          "kind": "fill",
+          "values": {
+            "roughness": [
+              0.2,
+              0.2,
+              0.2,
+              1.0
+            ]
+          },
+          "projection": {
+            "mode": "uv"
+          },
+          "noise": null
+        }
+      }
+    ]
+  }
+}

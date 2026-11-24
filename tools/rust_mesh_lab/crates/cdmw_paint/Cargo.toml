@@ -1,0 +1,24 @@
+[package]
+name = "cdmw_paint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cdmw_bake = { path = "../cdmw_bake" }
+cdmw_evidence = { path = "../cdmw_evidence" }
+cdmw_mesh = { path = "../cdmw_mesh" }
+cdmw_texel = { path = "../cdmw_texel" }
+cdmw_texture = { path = "../cdmw_texture" }
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+cdmw_render_wgpu = { path = "../cdmw_render_wgpu" }
+pollster.workspace = true
+
+[lints]
+workspace = true

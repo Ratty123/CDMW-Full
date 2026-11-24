@@ -901,6 +901,58 @@ overlay. **Convert to ordinary
 mesh** is an explicit undoable action under Advanced. Once the host accepts the
 conversion, Undo and Finish are available without waiting for another edit.
 
+### 3D PBR Paint layers (experimental)
+
+The helper paints a part's non-destructive layer stack (`cdmw_texel`, `cdmw_paint`)
+and keeps it in its session folder, which `mesh_rust_authoring._validate_owned_session_tree`
+and the helper's initial-file guard accept only with the names it writes:
+
+- `pbr_paint_edit/edit-<key>.json`: schema `cdmw_pbr_paint_part_edit_v1`. It holds the
+  part's identity (LOD, part, paint mode, mask channel, resolution, UV direction, UV
+  layout hash, the SHA-256 of each base channel's pixels) and the layer stack
+  (`cdmw_pbr_paint_layers_v1`: settings, masks, and the tiles each image allocated).
+  `<key>` is `l<lod>-p<part>-<mode>[-c<channel>]`.
+- `pbr_paint_edit/tiles/<sha256>.t16`: one LZ4-compressed 64x64 tile of 16-bit pixels,
+  named by the SHA-256 of its pixels. Tiles no stroke allocated are not written.
+- `pbr_paint_cache/<key>-<mesh>.bkm`: the baked AO, Curvature, World Normal and Position
+  maps for that part's geometry and bake settings.
+- `pbr_paint_apply/r<n>_<name>.png`: Apply to Mesh's hand-off files.
+
+A save runs on a worker after the layers stop changing (`SAVE_DELAY`, 600 ms) and on
+End, a part switch or a new start: new tiles first, then the part file by an atomic
+rename, then tiles no part names are removed. The helper then sends
+`pbr_paint_edit_saved`. `PbrPaintEditKeeper` (`pbr_paint_edit_keeping.py`) copies the
+folder into the document's draft with `mesh_pbr_paint_edit.keep_session_edit`, the cache
+into the draft's `.cdmw-local/pbr_paint_cache/`, and touches the draft manifest so crash
+recovery offers a draft whose only change was paint. Before the first Finish there is no
+draft: the Texture Editor panel says the layers are not kept yet, and
+`end_edit_prompt.has_pending_edit` asks before closing. When the editor of a reopened
+draft is ready, `seed` gives the new session folder the draft's parts (never over a part
+the session already saved) and cache.
+
+`start_pbr_paint_session` restores a kept part when its identity matches. It adopts the
+kept resolution and refuses another part or mode, a flipped UV direction, or changed base
+pixels (`RestoreRefusal`). Changed base pixels cover a mask texture that already holds
+the paint through the draft's texture edits, so the layers are not painted twice. A
+refused edit stays on disk until the user paints that part again. A changed UV layout
+restores the layers with a warning. Smart masks that need the baked maps install them
+from the cache, or bake again when it is missing.
+
+The draft's `pbr_paint_edit/` is the `pbr_paint_edit` component: relative POSIX paths,
+`component.json` as its index, ready for a `.cdmwproj` project. `.cdmw-local/` is
+machine-local and regenerable; `_copy_draft` (Duplicate, built-mod freezes) skips it,
+and `portable_component_files` never lists it. The UV G-buffer is rebuilt from the mesh
+at every session start and is not kept. `pbr_paint_edit_hooks` exposes the component
+and the baked Plain PBR texture files by role, for Live Link and the Blender Bridge to
+attach to; nothing there sends or converts anything.
+
+The AI tools `mesh_pbr_paint_state`, `mesh_pbr_paint_layers` and `mesh_uv_overlap`
+(`cdmw/mcp/mesh_pbr_paint_tools.py`) read this state and never paint, bake or save.
+
+Tests: `tests/test_mesh_pbr_paint_edit.py` (with the helper-written fixture in
+`tests/fixtures/pbr_paint_edit_session`), `tests/test_mcp_pbr_paint_tools.py`, and the
+helper's `cdmw_pbr_paint_persist` and `cdmw_pbr_paint` tests.
+
 ### Drafts and geometry ownership
 
 Hair state v2 records stable locks, geometry ownership and retained source vertices.

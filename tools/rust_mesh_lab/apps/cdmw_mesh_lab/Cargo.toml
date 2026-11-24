@@ -9,11 +9,14 @@ license.workspace = true
 anyhow.workspace = true
 cdmw_archive = { path = "../../crates/cdmw_archive" }
 cdmw_asset_graph = { path = "../../crates/cdmw_asset_graph" }
+cdmw_bake = { path = "../../crates/cdmw_bake" }
 cdmw_formats = { path = "../../crates/cdmw_formats" }
 cdmw_interaction = { path = "../../crates/cdmw_interaction" }
 cdmw_mesh = { path = "../../crates/cdmw_mesh" }
 cdmw_oracle = { path = "../../crates/cdmw_oracle" }
+cdmw_paint = { path = "../../crates/cdmw_paint" }
 cdmw_render_wgpu = { path = "../../crates/cdmw_render_wgpu" }
+cdmw_texel = { path = "../../crates/cdmw_texel" }
 cdmw_texture = { path = "../../crates/cdmw_texture" }
 cdmw_win32_embed = { path = "../../crates/cdmw_win32_embed" }
 crossbeam-channel.workspace = true

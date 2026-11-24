@@ -148,6 +148,7 @@ impl MaterialLayerSet {
 
 pub(super) struct GpuLayers {
     pub bind_group: wgpu::BindGroup,
+    pub colour_only: bool,
     _uniform: wgpu::Buffer,
     _textures: Vec<Arc<wgpu::Texture>>,
 }
@@ -310,6 +311,7 @@ pub(super) fn binding_with_layout(
             layout,
             entries: &entries,
         }),
+        colour_only: (uniform.control[3] & LAYER_CONTROL_COLOUR_ONLY) != 0,
         _uniform: buffer,
         _textures: uploaded
             .iter()

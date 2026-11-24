@@ -7,6 +7,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **3D PBR Paint (experimental)** in the Mesh Editor: paint colour, roughness, metalness, normal, height, emissive and opacity straight onto a part in editable layers, with fill layers and Edge Wear, Cavity Grime and Top Dust masks from baked mesh maps. Height to Normal turns painted height into normal detail, a tablet pen's pressure shapes each stamp, and PNG decals and stencils stamp onto the faces the camera sees. Mask modes paint one channel of a Detail, Dye, Cutout Alpha or EyeCover mask. Overlapping or mirrored UVs are warned about before the first stroke and can be shown on the model and in the 2D UV canvas; PBR Studio shows them too. Apply to Mesh puts the result on the model in one Undo step, and a layered part is built as a Plain PBR material. The layers are kept in the draft and come back when you continue it; baked mesh maps are a local cache, baked again when missing. AI apps (experimental) can read the paint state, kept layers and each part's UV overlap with `mesh_pbr_paint_state`, `mesh_pbr_paint_layers` and `mesh_uv_overlap`. Checked only in CDMW: Plain PBR materials and painted Cutout Alpha and EyeCover masks have not been checked in game.
+
 ## [0.12.0-alpha.7] - 2026-11-24
 
 ### Highlights

@@ -51,6 +51,8 @@ from cdmw.models import TextureEditorSourceBinding
 from cdmw.ui.layout_utils import scaled_px
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.mesh_editor.live_texture_keeping import KEPT_TEXT
+from cdmw.ui.mesh_editor.pbr_paint_edit_keeping import KEPT_TEXT as PBR_KEPT_TEXT
+from cdmw.ui.mesh_editor.pbr_paint_edit_keeping import RESTORED_TEXT as PBR_RESTORED_TEXT
 from cdmw.ui.mesh_editor.shared_texture_check import CHECKING_TEXT
 
 LAUNCH_ORIGIN = "mesh_editor"
@@ -327,6 +329,12 @@ class MeshEditorTextureTools(QDockWidget):
         self.kept_label.setObjectName("HintLabel")
         self.kept_label.setVisible(False)
         status.addWidget(self.kept_label)
+        # Whether 3D PBR Paint's layers are kept in the draft yet; not kept stands out.
+        self.pbr_kept_text = ""
+        self.pbr_kept_label = ElidedLabel(self.status_bar)
+        self.pbr_kept_label.setObjectName("HintLabel")
+        self.pbr_kept_label.setVisible(False)
+        status.addWidget(self.pbr_kept_label)
         # Which other game files use the opened texture (step 8, item 5).
         self.sharing_label = ElidedLabel(self.status_bar)
         self.sharing_label.setObjectName("HintLabel")
@@ -426,10 +434,13 @@ class MeshEditorTextureTools(QDockWidget):
         self.warning_marker.setPixmap(icon.pixmap(QSize(side, side)))
 
     def _show_status(self) -> None:
+        pbr_kept = getattr(self, "pbr_kept_text", "")
         self.kept_label.setVisible(bool(self.kept_text))
+        self.pbr_kept_label.setVisible(bool(pbr_kept))
         self.sharing_label.setVisible(bool(self.sharing_text))
         self.mesh_selection_label.setVisible(bool(self.mesh_selection_text))
-        self.status_bar.setVisible(bool(self.kept_text or self.sharing_text or self.mesh_selection_text))
+        self.status_bar.setVisible(bool(self.kept_text or pbr_kept or self.sharing_text
+                                        or self.mesh_selection_text))
 
     def select_from_mesh(self) -> bool:
         """Select From Mesh Selection: the faces selected in the 3D view, as pixels of this
@@ -479,6 +490,16 @@ class MeshEditorTextureTools(QDockWidget):
         _restyle(self.kept_label, "WarningText" if self.kept_text and self.kept_text != KEPT_TEXT else "HintLabel")
         self._show_status()
 
+    def set_pbr_paint_kept_text(self, text: str) -> None:
+        """Say whether this document's 3D PBR Paint layers are kept in its draft ("" hides
+        it). Layers not kept yet stand out: closing asks about them first."""
+
+        self.pbr_kept_text = str(text or "")
+        self.pbr_kept_label.setText(self.pbr_kept_text)
+        _restyle(self.pbr_kept_label, "HintLabel" if self.pbr_kept_text in ("", PBR_KEPT_TEXT, PBR_RESTORED_TEXT)
+                 else "WarningText")
+        self._show_status()
+
     def forget_session(self, session_id: str) -> None:
         """A document went away; its textures no longer reach a model."""
 
@@ -518,6 +539,45 @@ class MeshEditorTextureTools(QDockWidget):
                                    getattr(editor, "history_snapshots", ()) or (),
                                    int(getattr(editor, "history_index", 0) or 0)):
             self.history_moved.emit()
+
+    def sync_external_texture_edit(
+        self,
+        session_id: str,
+        source_sha256: str,
+        rgba: object,
+        *,
+        label: str = "3D Paint Stroke",
+    ) -> bool:
+        """Apply a 3D viewport brush result to the open Texture Editor tab without bouncing back."""
+
+        editor = self.editor
+        if editor is None or not source_sha256:
+            return False
+        wanted_sha = str(source_sha256).lower()
+        target = None
+        if self.target is not None and (
+            (not session_id or self.target.session_id == session_id)
+            and self.target.source_sha256.lower() == wanted_sha
+        ):
+            target = self.target
+        else:
+            target = next(
+                (
+                    candidate for candidate in self._targets.values()
+                    if (not session_id or candidate.session_id == session_id)
+                    and candidate.source_sha256.lower() == wanted_sha
+                ),
+                None,
+            )
+            if target is not None:
+                self.open_target(target)
+        if target is None:
+            return False
+        apply_fn = getattr(self.editor, "apply_external_rgba_update", None)
+        if not callable(apply_fn) or not apply_fn(rgba, label=label):
+            return False
+        self.observe_history(target)
+        return True
 
     def _step(self, step: str) -> None:
         """Undo or Redo pressed here: the shared history's next step (mesh or texture),

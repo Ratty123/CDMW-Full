@@ -807,6 +807,27 @@
       "tool": "mesh.geometry"
     },
     {
+      "id": "mesh.pbr_paint_state",
+      "area": "Mesh Editor",
+      "what": "3D PBR Paint: the paint session, whether its layers are kept in the draft, baked Plain PBR materials and the pbr_paint_edit component",
+      "class": "read",
+      "tool": "mesh.pbr_paint_state"
+    },
+    {
+      "id": "mesh.pbr_paint_layers",
+      "area": "Mesh Editor",
+      "what": "3D PBR Paint: the kept layer stacks part by part (layers, channels, masks, sparse tiles)",
+      "class": "read",
+      "tool": "mesh.pbr_paint_layers"
+    },
+    {
+      "id": "mesh.uv_overlap",
+      "area": "Mesh Editor",
+      "what": "UV overlap and mirrored islands of each part, as 3D PBR Paint counts them",
+      "class": "read",
+      "tool": "mesh.uv_overlap"
+    },
+    {
       "id": "mesh.open",
       "area": "Mesh Editor",
       "what": "Open an archive mesh, a worn set (Open set in Mesh Editor) or the Scene panel's ticked parts in the Mesh Editor",

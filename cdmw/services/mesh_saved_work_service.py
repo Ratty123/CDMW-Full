@@ -33,6 +33,8 @@ from cdmw.services.atomic_file_service import atomic_write_text
 
 WORKSPACE_MANIFEST_NAME = "modify_original_workspace.json"
 WORKSPACE_MANIFEST_FORMAT = "cdmw_modify_original_workspace_v1"
+#: A draft's machine-local caches (``mesh_pbr_paint_edit.LOCAL_DIRNAME``): never copied.
+LOCAL_CACHE_DIRNAME = ".cdmw-local"
 DRAFT_ORIGIN = "mesh_editor_session"
 DRAFT_MODE = "persistent_app_draft"
 BUILT_MOD_DRAFT_MODE = "built_mod_draft"
@@ -848,6 +850,8 @@ def _copy_draft(source_workspace: Path, target_workspace: Path, stop_event) -> N
         if (relative.parts and project_dir.name == relative.parts[0] and len(relative.parts) > 1
                 and relative.parts[1].startswith("generation-") and relative.parts[1] not in keep):
             continue
+        if relative.parts and relative.parts[0] == LOCAL_CACHE_DIRNAME:
+            continue  # machine-local, regenerable caches (baked mesh maps) stay behind
         target = target_workspace / relative
         if path.is_dir():
             target.mkdir(parents=True, exist_ok=True)

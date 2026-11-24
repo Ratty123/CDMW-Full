@@ -1,0 +1,16 @@
+[package]
+name = "cdmw_bake"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cdmw_mesh = { path = "../cdmw_mesh" }
+cdmw_texel = { path = "../cdmw_texel" }
+glam.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

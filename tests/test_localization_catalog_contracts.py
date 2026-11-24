@@ -1893,3 +1893,25 @@ def test_first_run_checklist_uses_reviewed_mode_and_navigation_terms() -> None:
     assert UiLocalizer(
         language_dir=Path("__unused__"), language_code="zh-Hans"
     ).translate("Game / Package") == "游戏 / 包"
+
+
+def test_russian_is_not_built_in_a_saved_choice_opens_in_english_and_a_file_still_imports(tmp_path) -> None:
+    """Russian left the built-in languages (Alpha.8): an earlier choice of it opens English,
+    and a Russian language file can still be imported as a custom language."""
+
+    from cdmw.domain.localization import BUILTIN_LANGUAGE_CODES
+    from cdmw.ui.localization import write_language_file
+
+    assert "ru" not in BUILTIN_LANGUAGE_CODES
+    assert not (Path(localization_module.__file__).parents[1] / "resources" / "localization" / "ru.json").exists()
+    saved = UiLocalizer(language_dir=tmp_path / "languages", language_code="ru")
+    assert saved.language_code == "en" and saved.translate("Mesh Editor") == "Mesh Editor"
+
+    source = tmp_path / "russian.json"
+    write_language_file(source, language_code="ru", language_name="Русский",
+                        translations={"Mesh Editor": "Редактор сетки"})
+    imported = UiLocalizer(language_dir=tmp_path / "languages", language_code="en")
+    code, name, _path = imported.import_language_file(source)
+    assert (code, name, imported.language_code) == ("ru", "Русский", "ru")
+    assert imported.translate("Mesh Editor") == "Редактор сетки"
+    assert ("ru", "Русский") in imported.available_languages()
