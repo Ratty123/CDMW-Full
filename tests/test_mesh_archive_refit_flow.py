@@ -17,6 +17,15 @@ from tests.test_mesh_rust_editor_selection import _tab, _dispose
 from tests.test_replace_from_archive_dialog import _Catalogue, _entry, _context, _session
 
 
+@pytest.fixture(autouse=True)
+def _game_archive_body_source(monkeypatch):
+    """Load body first asks for its source; these tests choose the game archives."""
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodyChoice
+
+    monkeypatch.setattr("cdmw.ui.mesh_editor.refit_body_source_dialog.choose_refit_body_source",
+                        lambda *args, **kwargs: RefitBodyChoice("archive"))
+
+
 @pytest.mark.parametrize("role", ["body", "armor"])
 @pytest.mark.parametrize("detached", [False, True])
 def test_archive_refit_picker_uses_the_shell_archive_workspace(role, detached):
@@ -109,10 +118,17 @@ def test_refit_picker_uses_continued_session_dependencies_without_browser_regist
         lookups.append(args)
         return dependencies
     monkeypatch.setattr("cdmw.ui.mesh_editor.archive_refit_flow.archive_workflow_dependency_context", browser_lookup)
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodyChoice
+
+    sources = []
+    # The other body sources sit in the picker's dropdown; this stub would answer one.
+    monkeypatch.setattr("cdmw.ui.mesh_editor.refit_body_source_dialog.choose_refit_body_source",
+                        lambda *args, **kwargs: sources.append(kwargs) or RefitBodyChoice("archive"))
     try:
         with patch.object(ReplaceFromArchivePickerDialog, "exec", choose):
             chosen, _chosen_dependencies = ArchiveRefitPickerController(owner).choose(target, "body")
-        assert chosen is selected and len(opened) == 1
+        # The archive body path opens the picker directly: no source step first.
+        assert chosen is selected and len(opened) == 1 and sources == []
         assert bool(lookups) is not matching
     finally:
         owner.deleteLater()
@@ -307,3 +323,91 @@ def test_cancel_after_archive_session_open_disposes_unpublished_native_session()
     assert closed == [("cancelled-refit-load", True)]
     assert finished == [True]
     app.processEvents()
+
+
+def _picker_owner():
+    owner = QWidget()
+    catalogue = _Catalogue()
+    catalogue.current_session = _session()
+    target = _entry("body.pac", 1)
+    owner.archive = SimpleNamespace(
+        archive_catalogue_service=catalogue, archive_entries=(target,),
+        archive_entries_by_normalized_path={target.path: (target,)},
+        archive_entries_by_basename={target.basename: (target,)})
+    return owner, catalogue, target
+
+
+@pytest.mark.parametrize("source", ["dmm", "local"])
+def test_the_body_pickers_dropdown_opens_the_chosen_other_source(monkeypatch, source):
+    from cdmw.ui.mesh_editor.archive_refit_flow import ArchiveRefitPickerController
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodyChoice
+
+    app = QApplication.instance() or QApplication([])
+    owner, _catalogue, target = _picker_owner()
+    asked = []
+    staged = SimpleNamespace(entry=_entry("dmm-body.pac", 9), companions=())
+    monkeypatch.setattr("cdmw.ui.mesh_editor.refit_body_source_dialog.choose_refit_body_source",
+                        lambda *a, **k: asked.append(k) or RefitBodyChoice("staged", staged))
+    monkeypatch.setattr("cdmw.ui.mesh_editor.archive_refit_flow.merged_body_dependencies",
+                        lambda dependencies, chosen: ("merged", chosen.entry))
+    shown = []
+
+    def choose(picker):
+        shown.append(picker.other_body_button.isVisibleTo(picker))
+        names = {action.objectName(): action for action in picker.other_body_button.menu().actions()}
+        names[f"refit_body_source_menu_{source}"].trigger()
+        return picker.result()
+
+    try:
+        with patch.object(ReplaceFromArchivePickerDialog, "exec", choose):
+            entry, merged = ArchiveRefitPickerController(owner).choose(target, "body")
+        assert shown == [True] and entry is staged.entry and merged == ("merged", staged.entry)
+        assert asked[0]["initial_source"] == source and asked[0]["allow_archive"] is False
+        assert asked[0]["browse_now"] is (source == "local")
+    finally:
+        owner.deleteLater()
+        app.processEvents()
+
+
+def test_only_the_body_picker_has_the_dropdown(monkeypatch):
+    from cdmw.ui.mesh_editor.archive_refit_flow import ArchiveRefitPickerController
+
+    app = QApplication.instance() or QApplication([])
+    owner, _catalogue, target = _picker_owner()
+    seen = []
+
+    def choose(picker):
+        seen.append(hasattr(picker, "other_body_button"))
+        return QDialog.Rejected
+
+    try:
+        with patch.object(ReplaceFromArchivePickerDialog, "exec", choose):
+            with pytest.raises(ValueError, match="Archive selection cancelled"):
+                ArchiveRefitPickerController(owner).choose(target, "armor")
+            with pytest.raises(ValueError, match="Archive selection cancelled"):
+                ArchiveRefitPickerController(owner).choose(target, "body")  # Cancel is still Cancel
+        assert seen == [False, True]
+    finally:
+        owner.deleteLater()
+        app.processEvents()
+
+
+def test_without_the_catalogue_load_body_offers_the_other_sources(monkeypatch):
+    from cdmw.ui.mesh_editor.archive_refit_flow import ArchiveRefitPickerController
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodyChoice
+
+    app = QApplication.instance() or QApplication([])
+    owner, catalogue, target = _picker_owner()
+    catalogue.current_session = None
+    asked = []
+    monkeypatch.setattr("cdmw.ui.mesh_editor.refit_body_source_dialog.choose_refit_body_source",
+                        lambda *a, **k: asked.append(k) or RefitBodyChoice("archive"))
+    try:
+        with pytest.raises(ValueError, match="Body selection cancelled"):
+            ArchiveRefitPickerController(owner).choose(target, "body")
+        assert asked[0]["allow_archive"] is False
+        with pytest.raises(ValueError, match="Load the game archive catalogue"):
+            ArchiveRefitPickerController(owner).choose(target, "armor")
+    finally:
+        owner.deleteLater()
+        app.processEvents()

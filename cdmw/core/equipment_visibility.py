@@ -155,6 +155,73 @@ def shrink_rule_receivers(data: bytes, tag: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(name for name in names if _IDENTIFIER.fullmatch(name)))
 
 
+def shrink_rules(data: bytes):
+    """Every shipped ``<ShrinkTag>`` with its receivers and depth bias, in descriptor order."""
+    from cdmw.domain.mesh.body_hiding import ShrinkTagRule
+
+    roots = _nodes(data)
+    _container, rules = _rules(roots)
+    bias = {}
+    for setting in (n for n in roots if n.name == "GlobalSetting"):
+        for section in (n for n in setting.children if n.name == "ShrinkDepthBias"):
+            for node in section.children:
+                try:
+                    bias[node.name] = float(node.text.strip())
+                except ValueError:
+                    continue
+    result = []
+    for name, node in rules.items():
+        names = (receiver.text.strip() for receiver in _walk(node.children) if receiver.name == "Shrink")
+        receivers = tuple(dict.fromkeys(value for value in names if _IDENTIFIER.fullmatch(value)))
+        result.append(ShrinkTagRule(name, receivers, bias.get(name)))
+    return tuple(result)
+
+
+def author_custom_shrink_rule(data: bytes, source_tag: str, new_tag: str,
+                              add: tuple[str, ...] = (), remove: tuple[str, ...] = ()) -> bytes:
+    """Clone ``source_tag`` as ``new_tag``, cutting ``add`` and no longer cutting ``remove``.
+
+    Every other byte stays as shipped, except that rules cutting ``source_tag`` as a
+    receiver also cut ``new_tag`` (as :func:`clone_shrink_rules` does), so other
+    equipment still hides this outfit's layer. Refuses unknown or duplicate names.
+    """
+    if not _IDENTIFIER.fullmatch(new_tag) or not _IDENTIFIER.fullmatch(source_tag):
+        raise ValueError("Shrink tags must be identifiers.")
+    if any(not _IDENTIFIER.fullmatch(name) for name in (*add, *remove)) or set(add) & set(remove):
+        raise ValueError("Shrink receivers must be distinct layer names.")
+    current = {rule.name: rule for rule in shrink_rules(data)}
+    if source_tag not in current:
+        raise ValueError(f"The descriptor has no {source_tag} shrink rule.")
+    receivers = set(current[source_tag].receivers)
+    if set(remove) - receivers:
+        raise ValueError(f"{source_tag} does not cut {', '.join(sorted(set(remove) - receivers))}.")
+    if set(add) & receivers:
+        raise ValueError(f"{source_tag} already cuts {', '.join(sorted(set(add) & receivers))}.")
+    known_layers = receivers.union(*(rule.receivers for rule in current.values())) | set(current)
+    if set(add) - known_layers:
+        raise ValueError(f"Unknown layers: {', '.join(sorted(set(add) - known_layers))}.")
+    result = clone_shrink_rules(data, (VisibilityProfile(
+        source_tag, new_tag, BodyVisibilityChoice(keep_receivers=frozenset(remove))),))
+    if add:
+        roots = _nodes(result)
+        _container, rules = _rules(roots)
+        node = rules[new_tag]
+        newline = b"\r\n" if b"\r\n" in result else b"\n"
+        existing = [child for child in _walk(node.children) if child.name == "Shrink"]
+        indent = _indent(result, existing[-1]) if existing else b"\t\t"
+        fragment = b"".join(newline + indent + b"<Shrink>" + name.encode() + b"</Shrink>" for name in add)
+        edit = ((existing[-1].end, existing[-1].end, fragment) if existing
+                else _append(node, fragment + newline + b"\t"))
+        result = _patch(result, [edit])
+    check = {rule.name: rule for rule in shrink_rules(result)}
+    wanted = [name for name in current[source_tag].receivers if name not in set(remove)] + list(add)
+    if list(check[new_tag].receivers) != wanted or any(
+            tuple(n for n in check[name].receivers if n != new_tag) != rule.receivers
+            for name, rule in current.items()):
+        raise ValueError("The custom shrink rule did not read back as authored.")
+    return result
+
+
 @dataclass(frozen=True)
 class VisibilityProfile:
     source_tag: str

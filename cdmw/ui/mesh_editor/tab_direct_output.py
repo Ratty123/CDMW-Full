@@ -264,7 +264,23 @@ class MeshEditorDirectOutputMixin:
             body_files=tuple(item.basename for item in bodies),
             texture_plan=combined_plan_lines,
             texture_plan_with_body=(combined_plan_lines_with_body if bodies and combined_plan_lines_with_body else None),
+            **({"refit_panels": refit_panels} if (refit_panels := self._refit_output_panels(controller, session_id, entry, bodies)) else {}),
         )
+        jiggle_transfer = body_hiding = jiggle_history = None
+        send_to_new_item = False
+        port_strict = None
+        from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        editing_set = is_item_set(getattr(controller.mesh_service._session(session_id), "archive_refit_context", None))
+        if bodies and (editing_set or all(is_reference_body_entry(item) for item in bodies)):
+            # A DMM or local body is a read-only reference: Build Mod never ships it.
+            dialog.include_body.setChecked(False)
+            dialog.include_body.setEnabled(False)
+            dialog.include_body_hint.setText(dialog.tr(
+                "The body drives the fit and is never written into the mod (a body loaded into a worn set, "
+                "or one from a DMM mod or a local file)."))
         try:
             if dialog.exec() != dialog.DialogCode.Accepted:
                 return
@@ -275,8 +291,22 @@ class MeshEditorDirectOutputMixin:
             open_folder = dialog.open_folder.isChecked()
             include_body = dialog.include_body.isChecked()
             keep_layers = dialog.kept_layers()
+            if getattr(dialog, "jiggle_panel", None) is not None:
+                jiggle_transfer = dialog.jiggle_transfer_settings()
+                jiggle_history = dialog.jiggle_history()
+                body_hiding = dialog.body_hiding_choice()
+                send_to_new_item = dialog.send_to_new_item()
+                port_strict = dialog.port_strict_palette()
         finally:
             dialog.deleteLater()
+        if jiggle_history is not None:
+            self._keep_refit_output_settings(controller, session_id, jiggle_history, body_hiding)
+        if port_strict is not None:
+            self._keep_port_strictness(controller, session_id, port_strict)
+        self._pending_port_new_item = None
+        if send_to_new_item and refit_panels and refit_panels.get("cross_body"):
+            port = refit_panels["cross_body"]
+            self._pending_port_new_item = (str(named.path), port["wearer"])
         current_target = self._current_target_entry()
         if (
             self.standalone_controller is not controller
@@ -326,7 +356,130 @@ class MeshEditorDirectOutputMixin:
             texture_outputs=texture_plan.outputs if texture_plan is not None else (),
             baked_pbr_plan=baked_plan,
             textures_only=textures_only,
+            **({"jiggle_transfer": jiggle_transfer} if jiggle_transfer is not None else {}),
+            **({"body_hiding": body_hiding} if body_hiding is not None else {}),
         )
+
+    def _refit_output_panels(self, controller, session_id, entry, bodies):
+        """Build Mod panels for a Morph & Refit outfit with a Fit body; None otherwise."""
+        if not bodies:
+            return None
+        import copy
+
+        from cdmw.services.mesh_refit_extensions import session_extension
+        from cdmw.services.mesh_service_morph_jiggle import session_history
+        from cdmw.domain.mesh.body_hiding import BODY_HIDING_KEY, BodyHidingChoice
+
+        from cdmw.services.mesh_archive_refit import archive_refit_body_assets
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        service = controller.mesh_service
+        try:
+            session = service._session(session_id)
+            state = service.cached_morph_state(session_id)
+            context = getattr(session, "archive_refit_context", None)
+            garments = set(getattr(getattr(state, "refit", None), "garment_submesh_indices", ()) or ())
+            # Only a Morph & Refit outfit or worn set with one Fit body and bound garments.
+            if context is None or not garments or len(archive_refit_body_assets(context, state)) != 1:
+                return None
+            history = copy.deepcopy(session_history(service, session_id))
+            names = tuple(dict.fromkeys(part.name for index, part in enumerate(session.working_mesh.submeshes)
+                                        if index in garments))
+            record = session_extension(service, session_id, BODY_HIDING_KEY)
+            hiding = BodyHidingChoice.from_dict(record) if record else None
+        except (AttributeError, KeyError, ValueError):
+            return None
+        game_entry = entry
+
+        def load_descriptor(stop_event):
+            from cdmw.core.archive_extraction import read_archive_entry_data
+            from cdmw.core.equipment_visibility import SHRINK_PATH
+            from cdmw.domain.archives.filters import archive_entry_game_root
+            from cdmw.services.mesh_layer_visibility import mounted_entries
+
+            key = SHRINK_PATH.casefold()
+            found = mounted_entries(archive_entry_game_root(game_entry), lambda path: path == key,
+                                    stop_event=stop_event)
+            if key not in found:
+                raise ValueError(f"The mounted game has no {SHRINK_PATH}.")
+            return read_archive_entry_data(found[key], stop_event)[0]
+
+        panels = {"jiggle_history": history, "part_names": names, "load_descriptor": load_descriptor,
+                  "body_hiding": hiding}
+        from cdmw.services.mesh_refit_cross_body import port_wearer, session_cross_body
+        from cdmw.ui.mesh_editor.port_outfit_dialog import rig_label
+
+        try:
+            cross = session_cross_body(context)
+        except ValueError:
+            cross = None
+        if cross is not None:
+            wearer = port_wearer(cross.target_rig)
+            panels["cross_body"] = {
+                "summary": self.tr("Cross-body port ({source} to {target}): weights stay on bones the body's "
+                                   "skeleton has. Build Mod replaces the outfit's own file, so whoever wears it "
+                                   "gets the ported shape; for a separate item, send it to Create New Item.").format(
+                    source=rig_label(cross.source_rig), target=rig_label(cross.target_rig)),
+                "strict": cross.strict_palette, "wearer": wearer, "wearer_label": rig_label(cross.target_rig).split(" (")[0] if wearer else ""}
+        return panels
+
+    def _open_port_in_new_item(self, result) -> None:
+        """Send to Create New Item: the built outfit PAC, wearable by the port's target body."""
+        pending, self._pending_port_new_item = getattr(self, "_pending_port_new_item", None), None
+        if pending is None or not result.output_path:
+            return
+        model_path, wearer = pending
+        model = Path(result.output_path) / model_path
+        window = self.window()
+        owner = getattr(window, "owner", window)
+        opener = getattr(owner, "open_new_item_studio", None)
+        if not model.is_file():
+            # An archive-group package keeps the PAC inside its archive; Create New Item opens a loose file.
+            self.status_message_requested.emit(
+                f"The ported outfit was built, but this mod has no loose copy of {model.name} to open in Create "
+                "New Item. Build it as a DMM loose mod to send it.", True)
+            return
+        if not callable(opener):
+            self.status_message_requested.emit(
+                "The ported outfit was built, but Create New Item could not be opened from here.", True)
+            return
+        from cdmw.services.mesh_port_handoff import offer_port_handoff
+
+        offer_port_handoff(str(model), wearer)
+        opener(model_path=model)
+
+    def _keep_port_strictness(self, controller, session_id, strict: bool) -> None:
+        from dataclasses import replace as replace_settings
+
+        from cdmw.domain.mesh.cross_body import CROSS_BODY_KEY
+        from cdmw.services.mesh_refit_cross_body import session_cross_body
+        from cdmw.services.mesh_refit_extensions import set_session_extension
+
+        service = controller.mesh_service
+        try:
+            settings = session_cross_body(service._session(session_id).archive_refit_context)
+            if settings is not None and settings.strict_palette != strict:
+                set_session_extension(service, session_id, CROSS_BODY_KEY,
+                                      replace_settings(settings, strict_palette=bool(strict)).to_dict())
+        except (AttributeError, KeyError, ValueError) as exc:
+            self.status_message_requested.emit(f"The port's palette check was not changed: {exc}", True)
+
+    def _keep_refit_output_settings(self, controller, session_id, history, body_hiding) -> None:
+        """Keep the accepted Build Mod settings on the session, so drafts carry them."""
+        from cdmw.domain.mesh.body_hiding import BODY_HIDING_KEY
+        from cdmw.domain.mesh.jiggle_transfer import JIGGLE_TRANSFER_KEY
+        from cdmw.services.mesh_refit_extensions import set_session_extension
+
+        service = controller.mesh_service
+        try:
+            session = service._session(session_id)
+            session.jiggle_transfer_history = history
+            set_session_extension(service, session_id, JIGGLE_TRANSFER_KEY,
+                                  None if history.current is None else history.current.to_dict())
+            set_session_extension(service, session_id, BODY_HIDING_KEY,
+                                  None if body_hiding is None else body_hiding.to_dict())
+        except (AttributeError, KeyError, ValueError) as exc:
+            self.status_message_requested.emit(f"Morph & Refit output settings were not kept: {exc}", True)
 
     def _baked_pbr_blocked(self, baked_plan) -> bool:
         if baked_plan is None or not getattr(baked_plan, "blocked", ()):
@@ -398,6 +551,8 @@ class MeshEditorDirectOutputMixin:
         hair_target_stem: str = "",
         hair_custom_icon_path: Path | None = None,
         send_to_dmm_mods: Path | None = None,
+        jiggle_transfer: object | None = None,
+        body_hiding: object | None = None,
     ) -> bool:
         controller = self.standalone_controller
         if controller is None or not controller.active_session_id:
@@ -417,6 +572,10 @@ class MeshEditorDirectOutputMixin:
             extra["hair_custom_icon_path"] = hair_custom_icon_path
         if send_to_dmm_mods is not None:
             extra["send_to_dmm_mods"] = send_to_dmm_mods
+        if jiggle_transfer is not None:
+            extra["jiggle_transfer"] = jiggle_transfer
+        if body_hiding is not None:
+            extra["body_hiding"] = body_hiding
         has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
         if texture_outputs or has_baked_pbr:
             from cdmw.app.app_folder import workspace_temp_folder
@@ -540,6 +699,7 @@ class MeshEditorDirectOutputMixin:
             f"Mesh Editor {result.kind.replace('_', ' ')} output ready: {output}",
             False,
         )
+        self._open_port_in_new_item(result)
         if result.saved_work_record is not None:
             self.status_message_requested.emit(
                 "The mod and its editing state are saved. Continue Earlier Work reopens them.", False,

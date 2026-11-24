@@ -1338,6 +1338,76 @@
       "tool": "mesh.sculpt"
     },
     {
+      "id": "mesh.refit_body_sources",
+      "area": "Mesh Editor",
+      "what": "List DMM body mods Morph & Refit can load as a body (read only)",
+      "class": "read",
+      "tool": "mesh.refit_body_sources"
+    },
+    {
+      "id": "mesh.refit_shrink_tags",
+      "area": "Mesh Editor",
+      "what": "List the shipped shrink tags with the layers each hides",
+      "class": "read",
+      "tool": "mesh.refit_shrink_tags"
+    },
+    {
+      "id": "mesh.refit_bone_match",
+      "area": "Mesh Editor",
+      "what": "Compare two character rigs: bone matches, folds and proportions",
+      "class": "read",
+      "tool": "mesh.refit_bone_match"
+    },
+    {
+      "id": "mesh.refit_settings",
+      "area": "Mesh Editor",
+      "what": "Read the session's jiggle transfer, body hiding and cross-body port settings",
+      "class": "read",
+      "tool": "mesh.refit_settings"
+    },
+    {
+      "id": "mesh.refit_set_settings",
+      "area": "Mesh Editor",
+      "what": "Set or clear jiggle transfer, body hiding and the cross-body port",
+      "class": "edit",
+      "tool": "mesh.refit_set_settings"
+    },
+    {
+      "id": "mesh.refit_highlight_shrink_band",
+      "area": "Mesh Editor",
+      "what": "Select the body area a shrink tag roughly covers",
+      "class": "edit",
+      "tool": "mesh.refit_highlight_shrink_band"
+    },
+    {
+      "id": "mesh.refit_batch_start",
+      "area": "Mesh Editor",
+      "what": "Batch refit several outfits to one body and bundle a DMM pack",
+      "class": "output",
+      "tool": "mesh.refit_batch_start"
+    },
+    {
+      "id": "mesh.refit_batch_status",
+      "area": "Mesh Editor",
+      "what": "Read the batch refit's per-outfit results",
+      "class": "read",
+      "tool": "mesh.refit_batch_status"
+    },
+    {
+      "id": "mesh.refit_batch_cancel",
+      "area": "Mesh Editor",
+      "what": "Cancel the running batch refit",
+      "class": "edit",
+      "tool": "mesh.refit_batch_cancel"
+    },
+    {
+      "id": "mesh.refit_open_flagged",
+      "area": "Mesh Editor",
+      "what": "Open an outfit the batch flagged in the Mesh Editor",
+      "class": "edit",
+      "tool": "mesh.refit_open_flagged"
+    },
+    {
       "id": "mesh.overlays",
       "area": "Mesh Editor",
       "what": "View aids: deformation heatmap, weight colours, frame bone or influence, select influenced vertices, selection highlight, material inspection light and veil screen",
@@ -3125,6 +3195,16 @@
       "tool": "item_icons.change"
     },
     {
+      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|DMM Body Mod...",
+      "tool": "mesh.refit_body_sources"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|Local .pac File...",
+      "gap": "generic_only",
+      "item": 8,
+      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+    },
+    {
       "key": "menu:cdmw/ui/mesh_editor/textures_panel.py|<f'{texture_role_label(row.role)}: {row.file_name}'>",
       "gap": "generic_only",
       "item": 8,
@@ -3512,6 +3592,14 @@
     {
       "key": "dialog:cdmw/ui/character_finder/dialog.py|CharacterFinderDialog",
       "tool": "characters.finder"
+    },
+    {
+      "key": "dialog:cdmw/ui/mesh_editor/port_outfit_dialog.py|PortOutfitDialog",
+      "tool": "mesh.refit_set_settings"
+    },
+    {
+      "key": "dialog:cdmw/ui/mesh_editor/refit_body_source_dialog.py|RefitBodySourceDialog",
+      "tool": "mesh.refit_body_sources"
     },
     {
       "key": "dialog:cdmw/ui/npc_finder/dialog.py|NpcFinderDialog",

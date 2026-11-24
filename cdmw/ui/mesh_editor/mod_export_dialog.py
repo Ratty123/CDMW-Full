@@ -44,6 +44,7 @@ class MeshModExportDialog(QDialog):
         hair_stem: str = "",
         hair_character: str = "",
         dmm_install: Path | str | None = None,
+        refit_panels: dict | None = None,
     ) -> None:
         super().__init__(parent)
         self._hair_mode = bool(hair_mode)
@@ -219,6 +220,49 @@ class MeshModExportDialog(QDialog):
             self.keep_layers.hide()
             self.layers.hide()
             self.layers_hint.hide()
+        # Morph & Refit outfits: experimental jiggle transfer and shipped-tag body hiding.
+        self.jiggle_panel = None
+        self.body_hiding_panel = None
+        if refit_panels is not None and not self._hair_mode:
+            from cdmw.ui.mesh_editor.body_hiding_panel import BodyHidingPanel
+            from cdmw.ui.mesh_editor.refit_jiggle_panel import RefitJiggleTransferPanel
+
+            self.jiggle_panel = RefitJiggleTransferPanel(
+                self, history=refit_panels.get("jiggle_history"),
+                part_names=tuple(refit_panels.get("part_names", ()) or ()))
+            self.body_hiding_panel = BodyHidingPanel(
+                self, load_descriptor=refit_panels.get("load_descriptor"),
+                choice=refit_panels.get("body_hiding"))
+            layout.addWidget(self.jiggle_panel)
+            layout.addWidget(self.body_hiding_panel)
+            port = refit_panels.get("cross_body")
+            if port:
+                self.port_summary = QLabel(str(port.get("summary", "")), self)
+                self.port_summary.setObjectName("mesh_refit_port_build_summary")
+                self.port_summary.setWordWrap(True)
+                layout.addWidget(self.port_summary)
+                self.port_strict = QCheckBox(self.tr("Refuse bones the body's skeleton lacks (recommended)"), self)
+                self.port_strict.setObjectName("mesh_refit_port_build_strict")
+                self.port_strict.setChecked(bool(port.get("strict", True)))
+                self.port_strict.setToolTip(self.tr(
+                    "Off: palette slots for bones the body lacks stay in the file, unused. The game's handling of "
+                    "them is unproven; the build names them."))
+                layout.addWidget(self.port_strict)
+                wearer = str(port.get("wearer_label", "") or "")
+                if wearer:
+                    self.port_new_item = QCheckBox(self.tr(
+                        "Then open the outfit in Create New Item, wearable by {name}").format(name=wearer), self)
+                    self.port_new_item.setObjectName("mesh_refit_port_new_item")
+                    layout.addWidget(self.port_new_item)
+                glb = QLabel(self.tr("For Blender touch-up, Finish Edit Mesh also offers a Free Edit / GLB package."), self)
+                glb.setWordWrap(True)
+                layout.addWidget(glb)
+            self.jiggle_panel.enabled_box.toggled.connect(self._refresh_destination)
+            self.jiggle_panel.region.currentIndexChanged.connect(self._refresh_destination)
+            self.jiggle_panel.parts.itemChanged.connect(self._refresh_destination)
+            self.body_hiding_panel.enabled_box.toggled.connect(self._refresh_refit_exclusion)
+            self.keep_layers.toggled.connect(self._refresh_refit_exclusion)
+            self.body_hiding_panel.custom.toggled.connect(self._refresh_destination)
 
         self.send_to_dmm = QCheckBox("Send directly to DMM mods folder", self)
         self.send_to_dmm.setObjectName("hair_send_to_dmm")
@@ -295,6 +339,36 @@ class MeshModExportDialog(QDialog):
         return tuple(self.layers.item(row).data(Qt.ItemDataRole.UserRole) for row in range(self.layers.count())
                      if self.layers.item(row).checkState() == Qt.CheckState.Checked)
 
+    def jiggle_transfer_settings(self):
+        return None if self.jiggle_panel is None else self.jiggle_panel.settings()
+
+    def port_strict_palette(self):
+        box = getattr(self, "port_strict", None)
+        return None if box is None else box.isChecked()
+
+    def send_to_new_item(self) -> bool:
+        box = getattr(self, "port_new_item", None)
+        return bool(box is not None and box.isChecked())
+
+    def jiggle_history(self):
+        return None if self.jiggle_panel is None else self.jiggle_panel.history
+
+    def body_hiding_choice(self):
+        return None if self.body_hiding_panel is None else self.body_hiding_panel.choice()
+
+    def _refresh_refit_exclusion(self, *_args) -> None:
+        # Both change the same prefab shrink tags; only one may be on.
+        hiding = self.body_hiding_panel is not None and self.body_hiding_panel.enabled_box.isChecked()
+        self.keep_layers.setEnabled(not hiding)
+        if self.body_hiding_panel is not None:
+            self.body_hiding_panel.enabled_box.setEnabled(not self.keep_layers.isChecked())
+        self._refresh_destination()
+
+    def done(self, result: int) -> None:
+        if self.body_hiding_panel is not None:
+            self.body_hiding_panel.close_panel()
+        super().done(result)
+
     def _mark_stem_edited(self) -> None:
         self._stem_manually_edited = True
 
@@ -357,6 +431,16 @@ class MeshModExportDialog(QDialog):
         except (OSError, ValueError):
             return None
 
+    def _refit_panels_valid(self) -> bool:
+        try:
+            if getattr(self, "jiggle_panel", None) is not None and not self.jiggle_panel.valid():
+                return False
+            if getattr(self, "body_hiding_panel", None) is not None:
+                self.body_hiding_panel.choice()
+        except ValueError:
+            return False
+        return True
+
     def _refresh_destination(self) -> None:
         send_direct = self.send_to_dmm_enabled()
         self.output_parent.setEnabled(not send_direct)
@@ -368,6 +452,7 @@ class MeshModExportDialog(QDialog):
             self.mod_name.text().strip()
             and (send_direct or (folder and Path(folder).is_absolute()))
             and (layers is None or not layers.isChecked() or self.kept_layers())
+            and self._refit_panels_valid()
         )
         error_text = ""
         if valid and self._hair_mode and self.hair_export_choice() != "hair_replace_loose":

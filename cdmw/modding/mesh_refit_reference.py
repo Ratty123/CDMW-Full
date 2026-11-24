@@ -22,7 +22,7 @@ viewport shows.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 import numpy as np
 
@@ -61,14 +61,17 @@ def bind_matrices(skeleton: object) -> np.ndarray:
 
 
 def retarget_transforms(
-    palette: Sequence[int], source_skeleton: object, target_skeleton: object
+    palette: Sequence[int], source_skeleton: object, target_skeleton: object,
+    name_map: Mapping[str, str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, tuple[str, ...]]:
     """Per-palette-slot transforms from the source bind pose into the target's.
 
     ``palette`` maps influence slots to source skeleton bone indices, as
     ``resolve_pac_bone_palette`` returns it. Also returns, per slot, the target
     bone each slot now follows (-1 when none), which places target-side
-    appearance transforms.
+    appearance transforms. ``name_map`` (source name -> target name, from a
+    cross-body port's alias solver) lets differently spelt bones match; without
+    it only identical names do, as before.
     """
     source_bones = tuple(getattr(source_skeleton, "bones", ()) or ())
     target_bones = tuple(getattr(target_skeleton, "bones", ()) or ())
@@ -77,6 +80,10 @@ def retarget_transforms(
     target_by_name: dict[str, int] = {}
     for index, bone in enumerate(target_bones):
         target_by_name.setdefault(str(bone.name), index)
+    if name_map:
+        for source_name, target_name in name_map.items():
+            if target_name in target_by_name:
+                target_by_name.setdefault(str(source_name), target_by_name[target_name])
     transforms = np.tile(np.eye(4), (len(palette), 1, 1))
     target_palette = np.full(len(palette), -1, dtype=np.int64)
     substituted: list[str] = []
@@ -99,6 +106,8 @@ def retarget_transforms(
         shared = str(source_bones[current].name)
         if shared != name:
             substituted.append(f"{name}->{shared}")
+        elif name_map and name_map.get(name, name) != name:
+            substituted.append(f"{name}=>{name_map[name]}")
         target_palette[slot] = target_by_name[shared]
         transforms[slot] = np.linalg.inv(source_binds[current]) @ target_binds[target_by_name[shared]]
     return transforms, target_palette, tuple(substituted)
@@ -165,6 +174,7 @@ def retarget_reference_body(
     label: str = "",
     source_appearance: Sequence[Sequence[float]] | None = None,
     target_appearance: Sequence[Sequence[float]] | None = None,
+    name_map: Mapping[str, str] | None = None,
 ) -> RefitReferenceBody:
     """Concatenate a body's Parts and retarget them into the target bind pose.
 
@@ -172,7 +182,7 @@ def retarget_reference_body(
     of the garment's and the driver's skeletons, when the session shows those
     Parts in a character appearance.
     """
-    transforms, target_palette, substituted = retarget_transforms(palette, source_skeleton, target_skeleton)
+    transforms, target_palette, substituted = retarget_transforms(palette, source_skeleton, target_skeleton, name_map)
     source_pose = appearance_transforms(palette, source_appearance) if source_appearance is not None else None
     target_pose = appearance_transforms(target_palette, target_appearance) if target_appearance is not None else None
     sources, fitted, faces = [], [], []

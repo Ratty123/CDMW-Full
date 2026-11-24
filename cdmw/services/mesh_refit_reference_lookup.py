@@ -37,6 +37,8 @@ class RefitReferenceLookup:
     # With a reference: the body's skin weights for the garments, or why they keep their own.
     weights: RefitWeightTransfer | None = None
     weights_reason: str = ""
+    # A cross-body port's bone match and proportion summary (None without one).
+    cross_body: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -250,14 +252,16 @@ def find_refit_reference_body(
         dependencies = _dependencies(context)
     if dependencies is None:
         return RefitReferenceLookup(None, "the game archive index is not available")
+    cross = context.refit_extension("cross_body") if callable(getattr(context, "refit_extension", None)) else None
     # A refusal from a smaller archive set must not outlive it.
     key = (context.context_id, id(dependencies), tuple(_normalized(asset.entry.path) for asset in garments),
-           _normalized(drivers[0].entry.path), tuple(garment_indices), tuple(driver_indices))
+           _normalized(drivers[0].entry.path), tuple(garment_indices), tuple(driver_indices),
+           repr(sorted((cross or {}).items())))
     with _CACHE_LOCK:
         if key in _CACHE:
             _CACHE.move_to_end(key)
             return _CACHE[key]
-    lookup = _find(garments, drivers[0], dependencies, _reader(read_entry))
+    lookup = _find(garments, drivers[0], dependencies, _reader(read_entry), cross)
     with _CACHE_LOCK:
         _CACHE[key] = lookup
         while len(_CACHE) > _CACHE_LIMIT:
@@ -265,7 +269,7 @@ def find_refit_reference_body(
     return lookup
 
 
-def _find(garments, driver, dependencies, read) -> RefitReferenceLookup:
+def _find(garments, driver, dependencies, read, cross=None) -> RefitReferenceLookup:
     sources = [_skeleton(asset, dependencies, read) for asset in garments]
     failure = next((item for item in sources if isinstance(item, str)), None)
     if failure:
@@ -280,7 +284,12 @@ def _find(garments, driver, dependencies, read) -> RefitReferenceLookup:
     target = _skeleton(driver, dependencies, read)
     if isinstance(target, str):
         return RefitReferenceLookup(None, target)
-    body_path = _nude_body_path(source.path, dependencies)
+    name_map, summary = None, None
+    if cross:
+        from cdmw.services.mesh_refit_cross_body import cross_body_match
+
+        name_map, summary = cross_body_match(source.skeleton, target.skeleton)
+    body_path = _normalized((cross or {}).get("source_body", "")) or _nude_body_path(source.path, dependencies)
     if not body_path:
         return RefitReferenceLookup(None, f"no nude body was found for {source.path}")
     if body_path == _normalized(driver.entry.path) and source.path == target.path:
@@ -300,12 +309,13 @@ def _find(garments, driver, dependencies, read) -> RefitReferenceLookup:
             nude, palette, source.skeleton, target.skeleton, label=body_path,
             source_appearance=_appearance(garments[0], source.skeleton),
             target_appearance=_appearance(driver, target.skeleton),
+            name_map=name_map,
         )
     except ValueError as exc:
         return RefitReferenceLookup(None, f"{body_path}: {exc}")
     weights, weights_reason = build_refit_weight_transfer(
-        target.skeleton, source.skeleton, driver, garments, read, reference=(nude, palette))
-    return RefitReferenceLookup(reference, weights=weights, weights_reason=weights_reason)
+        target.skeleton, source.skeleton, driver, garments, read, reference=(nude, palette), name_map=name_map)
+    return RefitReferenceLookup(reference, weights=weights, weights_reason=weights_reason, cross_body=summary)
 
 
 def clear_refit_reference_cache() -> None:
