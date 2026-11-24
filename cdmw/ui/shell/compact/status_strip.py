@@ -108,6 +108,12 @@ class CompactBottomStatusStrip(QFrame):
         self.activity_button.toggled.connect(self.drawer_requested.emit)
         layout.addWidget(self.activity_button)
 
+    def add_status_widget(self, widget: QWidget) -> None:
+        """A shell chip (Live Link) beside the Activity button; the strip takes it from the menu corner."""
+
+        layout = self.layout()
+        layout.insertWidget(layout.indexOf(self.activity_button), widget)
+
     def set_active_tool(self, tool_key: str) -> None:
         self._active_tool_key = str(tool_key or "")
         self._refresh_tool_status_hosts()

@@ -407,6 +407,8 @@ class NewItemModelControllerMixin:
         if installed_model is not None:
             return self.start_installed_reference(installed_model)
         chosen = Path(path)
+        # Live Link's Preview in Live Edit sends this file (cdmw/ui/live_link/studio_previews.py).
+        self.last_model_import_path = chosen
         if self.snapshot is None or self.draft.template_key is None:
             self.status_message.emit("Choose a template first; the model is placed over its mesh.", True)
             return False

@@ -90,6 +90,10 @@ class ArchiveControlsPanelMixin:
             "Open Mod Management > Mounted in DMM to inspect files DMM mounts, check overlaps, toggle DMM vs. vanilla previews, or open modded meshes and textures."
         )
         self.archive_dmm_mods_button.clicked.connect(self._show_archive_dmm_mods_dialog)
+        # Live Link: hidden unless Crimson Live Edit is connected.
+        from cdmw.ui.live_link.pick_button import PickFromGameButton
+
+        self.archive_live_link_pick_button = PickFromGameButton("browse", shell=getattr(self, "shell", None))
         self.archive_clear_asset_scope_button = QPushButton("Clear Scope")
         self.archive_clear_asset_scope_button.setToolTip("Clear the active Item Finder scope and return to normal archive filters.")
         self.archive_clear_asset_scope_button.setVisible(False)
@@ -146,6 +150,7 @@ class ArchiveControlsPanelMixin:
         if self.archive_action_chart_button is not None:
             archive_scan_actions_row.addWidget(self.archive_action_chart_button)
         archive_scan_actions_row.addWidget(self.archive_dmm_mods_button)
+        archive_scan_actions_row.addWidget(self.archive_live_link_pick_button)
         archive_scan_actions_row.addWidget(self.archive_clear_asset_scope_button)
         archive_scan_actions_row.addStretch(1)
         archive_search_layout.addLayout(archive_scan_actions_row)

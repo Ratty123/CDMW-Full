@@ -585,6 +585,14 @@ class TextureEditorTab(
         toolbar_layout.addLayout(grid_row)
         zoom_row.setContentsMargins(0, 0, 0, 0)
         zoom_row.setSpacing(6)
+        # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
+        from cdmw.ui.live_link.pick_button import PickFromGameButton
+
+        self.live_link_pick_button = PickFromGameButton("texture")
+        from cdmw.ui.live_link.preview import PreviewInLiveEditButton
+        from cdmw.ui.live_link.studio_previews import texture_spec
+
+        self.live_link_preview_button = PreviewInLiveEditButton(lambda: texture_spec(self), op="import")
         self.zoom_out_button = QPushButton("-")
         self.zoom_fit_button = QPushButton("Fit")
         self.zoom_100_button = QPushButton("100%")
@@ -648,6 +656,8 @@ class TextureEditorTab(
         grid_row.addWidget(self.grid_opacity_spin)
         grid_row.addStretch(1)
         zoom_row.addStretch(1)
+        zoom_row.addWidget(self.live_link_pick_button)
+        zoom_row.addWidget(self.live_link_preview_button)
         canvas_layout.addWidget(self.canvas_toolbar)
         self.canvas = TextureEditorCanvas()
         self.canvas_scroll = QScrollArea()

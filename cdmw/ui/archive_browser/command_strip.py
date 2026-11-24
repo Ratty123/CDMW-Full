@@ -98,6 +98,9 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     dmm_mods = getattr(archive, "archive_dmm_mods_button", None)
     if isinstance(dmm_mods, QWidget):
         buttons = (*buttons, dmm_mods)
+    pick_from_game = getattr(archive, "archive_live_link_pick_button", None)
+    if isinstance(pick_from_game, QWidget):
+        buttons = (*buttons, pick_from_game)
     for button in buttons:
         button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         layout.addWidget(button)

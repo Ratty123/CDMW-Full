@@ -2014,6 +2014,34 @@
       "tool": "app.dmm_mounted_mods"
     },
     {
+      "id": "live_link.status",
+      "area": "Live Link",
+      "what": "Read whether Crimson Live Edit is installed, turned on and connected, its state (ready, busy, paused, lease held), game build, character, the previews it takes and DMM's runtime mount (experimental)",
+      "class": "read",
+      "tool": "live_link.status"
+    },
+    {
+      "id": "live_link.gear",
+      "area": "Live Link",
+      "what": "Read the items Crimson Live Edit reports (focused item with its model path, equipped gear) and the focused item's live edits (experimental)",
+      "class": "read",
+      "tool": "live_link.gear"
+    },
+    {
+      "id": "live_link.preview",
+      "area": "Live Link",
+      "what": "Preview in Live Edit: send one Tier-1 preview (model, original, material, placement, draw, stow, move speed, effect, clear, test field) to the running game through Live Edit's ordinary admission, sent once and never replayed (experimental)",
+      "class": "edit",
+      "tool": "live_link.preview"
+    },
+    {
+      "id": "live_link.clear",
+      "area": "Live Link",
+      "what": "Clear Live Preview: put the item in the running game back through Crimson Live Edit (experimental)",
+      "class": "edit",
+      "tool": "live_link.clear"
+    },
+    {
       "id": "app.dmm_added_files",
       "area": "Browse Archives",
       "what": "Files DMM adds: find the files DMM's mounted mods add that the game lacks, list them, open a mesh in the Mesh Editor (experimental)",
@@ -4840,6 +4868,57 @@
     {
       "key": "rail_page:audio_studio",
       "tool": "audio.state"
+    },
+    {
+      "key": "dialog:cdmw/ui/live_link/drawer.py|LiveLinkDrawer",
+      "tool": "live_link.status"
+    },
+    {
+      "key": "dialog:cdmw/ui/live_link/setup_dialog.py|LiveLinkSetupDialog",
+      "gap": "user_only",
+      "reason": "Writes LiveLink and CdmwDirectory into the game folder's CrimsonLiveEdit.ini after the user confirms; a tool never writes into the game folder."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/pick_button.py|<label>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Pick from Game is navigation; live_link.gear names the item and its model path, and the studios' own tools open it."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/pick_button.py|Nothing equipped in Live Edit",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: a disabled placeholder entry with no action."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Live Link...",
+      "tool": "live_link.status"
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/preview.py|<text>",
+      "tool": "live_link.preview"
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/preview.py|Clear Live Preview",
+      "tool": "live_link.clear"
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/drawer.py|<text>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Promote Live Edits writes a promotion record into the user's own Drafts & Mods folder or copies a previewed mod; it stays a user action, and live_link.gear reads the same live edits."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/drawer.py|<text.replace('&', '&&')>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: applying a promoted Live Edit record works each studio's own controls (Create New Item, Placement & Animations, Speed & Prefabs, the Mesh Editor), which their own AI tools already reach; live_link.gear reads the same live edits."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/drawer.py|Open Promoted Record...",
+      "gap": "user_only",
+      "reason": "Opens a file chooser for a record in the user's own Drafts & Mods folder; a tool reads files with its own paths instead."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/drawer.py|Use Live Edit's Current Edits Again",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: switches the drawer back from an opened promoted record to the live state; live_link.gear always reads the live state."
     }
   ]
 }

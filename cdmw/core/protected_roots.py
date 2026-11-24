@@ -23,8 +23,10 @@ Child processes inherit the session's roots through :data:`ROOTS_ENVIRONMENT`;
 ``cdmw.app.bootstrap`` adopts them before any helper mode starts.
 
 The only callers that may write inside a game folder hold
-:func:`game_folder_write_permit`: Browse Archives' Restore Backup... and Remove What
-an Older CDMW Installed.... The permit lives in a context variable, so it covers the
+:func:`game_folder_write_permit`: Browse Archives' Restore Backup..., Remove What
+an Older CDMW Installed... and Live Link Setup, which after the user confirms rewrites
+the two keys ``LiveLink`` and ``CdmwDirectory`` of ``bin64/CrimsonLiveEdit.ini`` and
+nothing else (``cdmw.services.live_link_service``). The permit lives in a context variable, so it covers the
 worker thread that opens it and nothing else. No permit allows deleting, clearing
 or replacing a game folder itself or a folder that holds one.
 """
@@ -43,7 +45,7 @@ from typing import Iterator
 from cdmw.domain.output_paths import GAME_INDEX
 
 #: Who may hold the permit, by the name the user sees.
-PERMIT_HOLDERS = frozenset({"Restore Backup", "Remove What an Older CDMW Installed"})
+PERMIT_HOLDERS = frozenset({"Restore Backup", "Remove What an Older CDMW Installed", "Live Link Setup"})
 #: Beside ``meta/0.papgt``, any of these marks a game installation rather than a mod. The
 #: archive worker's export rule lists the same three.
 INSTALLATION_MARKS = (Path("bin64") / "CrimsonDesert.exe", Path("CrimsonDesert.exe"), Path("0000") / "0.pamt")

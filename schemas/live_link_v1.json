@@ -1,0 +1,991 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdmw:schema:live_link:v1",
+  "title": "live_link_v1",
+  "description": "Live Link v1: the declarative local file mailbox between CDMW and Crimson Live Edit. Crimson Live Edit writes status.json, responses/<id>.json and handoff/<id>.json; CDMW writes cdmw.json and inbox/<id>.json (atomically, .pending then renamed) and stages preview payloads (GLB, DDS, PAC) under staging/. Documents are strict UTF-8 JSON (no byte-order mark, duplicated key, NaN or Infinity) of at most x-max-bytes. cdmw/domain/live_link/protocol.py and Crimson Live Edit's src/asi/live_link/live_link_protocol.hpp are the runtime validators; they also enforce freshness (a status older than 3 s is stale), the session token and epoch, command deadlines, the game build, and that staged files lie in the staging folder within the game's 150-character plain-ASCII path limit. A command is never replayed automatically.",
+  "x-max-bytes": {
+    "status": 262144,
+    "client": 4096,
+    "command": 65536,
+    "response": 16384,
+    "handoff": 65536
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/status"
+    },
+    {
+      "$ref": "#/$defs/client"
+    },
+    {
+      "$ref": "#/$defs/command"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/handoff"
+    }
+  ],
+  "$defs": {
+    "op": {
+      "enum": [
+        "import",
+        "original",
+        "material",
+        "placement",
+        "draw",
+        "stow",
+        "speed_live",
+        "effect_apply",
+        "clear",
+        "test_field"
+      ]
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^(?:|[0-9a-f]{16,128})$"
+    },
+    "game_path": {
+      "type": "string",
+      "maxLength": 260,
+      "pattern": "^(?!/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\\\:\\u0000-\\u001f]*$"
+    },
+    "resource_path": {
+      "type": "string",
+      "maxLength": 150,
+      "pattern": "^[A-Za-z]:[\\\\/][ !#-%(-;=?-~]*$"
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot",
+        "item_key",
+        "name",
+        "archive_path",
+        "source_hash"
+      ],
+      "properties": {
+        "slot": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "item_key": {
+          "type": "string",
+          "pattern": "^(?:|0|[1-9][0-9]{0,19})$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "archive_path": {
+          "$ref": "#/$defs/game_path"
+        },
+        "source_hash": {
+          "$ref": "#/$defs/hash"
+        }
+      }
+    },
+    "tweak_value": {
+      "anyOf": [
+        {
+          "type": [
+            "null",
+            "boolean",
+            "string"
+          ]
+        },
+        {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 512,
+          "additionalProperties": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          },
+          "description": "Only tweaks.speed.factors: the applied move speeds, clip -> factor."
+        }
+      ]
+    },
+    "tweak": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "$ref": "#/$defs/tweak_value"
+          }
+        }
+      ]
+    },
+    "tweaks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "placement": {
+          "$ref": "#/$defs/tweak"
+        },
+        "material": {
+          "$ref": "#/$defs/tweak"
+        },
+        "transparency": {
+          "$ref": "#/$defs/tweak"
+        },
+        "effect": {
+          "$ref": "#/$defs/tweak"
+        },
+        "speed": {
+          "$ref": "#/$defs/tweak"
+        },
+        "carry": {
+          "$ref": "#/$defs/tweak"
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "kind",
+        "protocol",
+        "token",
+        "session_epoch",
+        "pid",
+        "tick",
+        "written_unix_ms",
+        "heartbeat_ms",
+        "build",
+        "state",
+        "character",
+        "equipped",
+        "focused",
+        "tweaks",
+        "ops"
+      ],
+      "properties": {
+        "format": {
+          "const": "live_link_v1"
+        },
+        "kind": {
+          "const": "status"
+        },
+        "protocol": {
+          "const": 1
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "session_epoch": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,19})$"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "tick": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "written_unix_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "heartbeat_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 5000
+        },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exe",
+            "exe_size",
+            "paver",
+            "mod_version",
+            "mod_build"
+          ],
+          "properties": {
+            "exe": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "exe_size": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "paver": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{2}){0,64}$"
+            },
+            "mod_version": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "mod_build": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ready",
+            "paused",
+            "busy",
+            "lease_held",
+            "fatal",
+            "reason"
+          ],
+          "properties": {
+            "ready": {
+              "type": "boolean"
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "lease_held": {
+              "type": "boolean"
+            },
+            "fatal": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        },
+        "character": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "equipped": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "focused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/item"
+            }
+          ]
+        },
+        "tweaks": {
+          "$ref": "#/$defs/tweaks"
+        },
+        "ops": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/op"
+          }
+        }
+      }
+    },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "kind",
+        "pid",
+        "written_unix_ms",
+        "app",
+        "app_version",
+        "accepts_handoff"
+      ],
+      "properties": {
+        "format": {
+          "const": "live_link_v1"
+        },
+        "kind": {
+          "const": "client"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "written_unix_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "app": {
+          "const": "CDMW"
+        },
+        "app_version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "accepts_handoff": {
+          "type": "boolean"
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "kind",
+        "id",
+        "token",
+        "session_epoch",
+        "op",
+        "deadline_tick",
+        "source_hash",
+        "build",
+        "args"
+      ],
+      "properties": {
+        "format": {
+          "const": "live_link_v1"
+        },
+        "kind": {
+          "const": "command"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "session_epoch": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,19})$"
+        },
+        "op": {
+          "$ref": "#/$defs/op"
+        },
+        "deadline_tick": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "source_hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "paver",
+            "exe_size"
+          ],
+          "properties": {
+            "paver": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{2}){0,64}$"
+            },
+            "exe_size": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "args": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "import"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_import"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "original"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_original"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "material"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_material"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "placement"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_placement"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "draw"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_draw"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "stow"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_stow"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "speed_live"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_speed_live"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "effect_apply"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_effect_apply"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "clear"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_clear"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "test_field"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/args_test_field"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "kind",
+        "id",
+        "token",
+        "tick",
+        "accepted",
+        "code",
+        "reason",
+        "automatic_replay"
+      ],
+      "properties": {
+        "format": {
+          "const": "live_link_v1"
+        },
+        "kind": {
+          "const": "response"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "tick": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "refused",
+            "busy",
+            "paused",
+            "lease_held",
+            "not_ready",
+            "fatal",
+            "expired",
+            "token_mismatch",
+            "session_mismatch",
+            "unknown_op",
+            "build_mismatch",
+            "path_refused",
+            "invalid",
+            "failed"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "automatic_replay": {
+          "const": false
+        }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "kind",
+        "id",
+        "token",
+        "session_epoch",
+        "written_unix_ms",
+        "item",
+        "tweaks",
+        "target"
+      ],
+      "properties": {
+        "format": {
+          "const": "live_link_v1"
+        },
+        "kind": {
+          "const": "handoff"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "session_epoch": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,19})$"
+        },
+        "written_unix_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "item": {
+          "$ref": "#/$defs/item"
+        },
+        "tweaks": {
+          "$ref": "#/$defs/tweaks"
+        },
+        "target": {
+          "enum": [
+            "auto",
+            "browse",
+            "mesh",
+            "texture",
+            "refit",
+            "placement",
+            "new_item"
+          ]
+        }
+      }
+    },
+    "args_import": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/resource_path"
+        },
+        "kind": {
+          "enum": [
+            "model",
+            "mod"
+          ]
+        }
+      }
+    },
+    "args_original": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance"
+      ],
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "args_material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "emissive_enabled": {
+          "type": "boolean"
+        },
+        "emissive_multiplier": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "emissive_color_override": {
+          "type": "boolean"
+        },
+        "emissive_tint": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "smoothness": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "metallic": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "surface_override": {
+          "type": "boolean"
+        },
+        "part_smoothness": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "part_metallic": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "part_emission": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "part_emission_color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "part_emission_strength": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "transparency": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "part_coverage": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "part_color_reduction": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        },
+        "part_surface_detail": {
+          "type": "number",
+          "minimum": -1000000.0,
+          "maximum": 1000000.0
+        }
+      },
+      "minProperties": 1
+    },
+    "args_placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile"
+      ],
+      "properties": {
+        "profile": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "position": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "degrees": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "args_draw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "weapon"
+      ],
+      "properties": {
+        "weapon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "args_stow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "weapon"
+      ],
+      "properties": {
+        "weapon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "args_speed_live": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "factors",
+        "rate_factor"
+      ],
+      "properties": {
+        "path": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/game_path"
+            },
+            {
+              "minLength": 1
+            }
+          ]
+        },
+        "factors": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 512,
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 10
+          },
+          "description": "Animation clip game path -> move speed factor, as Live Edit's speed helper takes them."
+        },
+        "rate_factor": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "args_effect_apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stem",
+        "layer_id"
+      ],
+      "properties": {
+        "stem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "layer_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "args_clear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "args_test_field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "back": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
