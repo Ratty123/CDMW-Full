@@ -19,7 +19,8 @@ bytes are all refused with `UiBinaryError`. Nothing is guessed or skipped.
 
 Override dialect: an override record is ``str selector, u8 type`` followed by one more
 u8 in most files (dialect ``"N"``, 342 shipped files) and not in others (``"O"``, 14
-template ``_game`` files). Nothing in a file announces which, and no package or file
+``_game`` files: 13 compiled from templates and ``bossrushpanel_game``). Nothing in a
+file announces which, and no package or file
 family separates them. With the reserved node byte held at zero, every shipped file
 that has an override record parses under exactly one dialect; files without one read
 the same either way. The decoder tries ``"N"`` first and records the dialect that

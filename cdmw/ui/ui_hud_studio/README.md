@@ -46,8 +46,9 @@ one DMM loose mod. Plan: `docs/plans/active/visual-ui-hud-studio.md` (local).
   and re-encodes each byte for byte from one grammar definition that both reads and writes.
   It refuses truncation, trailing bytes, unknown node/action/literal/token/override values,
   counts past the end of the file, invalid UTF-8 and nesting past 200 levels. Override
-  records come in two dialects (an extra byte in 342 files, none in 14 template `_game`
-  files); nothing in a file says which, so the decoder records the one that parsed.
+  records come in two dialects (an extra byte in 342 files, none in 14 `_game` files: 13
+  compiled from templates and `bossrushpanel_game`); nothing in a file says which, so the
+  decoder records the one that parsed.
 - **Layout edits** change only an element's sorted class list, a plain attribute, its id
   or a plain text entry (`LayoutEdit`, stored under `dom` in the recipe). `$...$`
   expressions, events, actions, LocalString keys and override records (kind 9) are

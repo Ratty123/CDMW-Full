@@ -226,7 +226,7 @@ class QuickTweaksPage(QWidget):
         if document.find(row.target.path) is None:
             self.message.setText(f"{row.target.selector} is no longer in {row.target.file}; a new rule is added.")
         edits = tweak_edits(row.target, state, document)
-        self.studio.replace_css(managed_keys(row.target), edits, tweak_key=row.target.id,
+        self.studio.replace_css(managed_keys(row.target), edits, tweak_key=row.target.id, coalesce=True,
                                 tweak_data=None if state.is_default else state.to_data())
 
     def text_state(self) -> TextTweak:
@@ -244,14 +244,14 @@ class QuickTweaksPage(QWidget):
         except ValueError as exc:
             self.message.setText(str(exc))
             return
-        self.studio.replace_css(text_keys(document), edits, tweak_key="text",
+        self.studio.replace_css(text_keys(document), edits, tweak_key="text", coalesce=True,
                                 tweak_data=None if tweak.is_default else tweak.to_data())
 
     def apply_safe_zone(self, *_args) -> None:
         if not self._ready():
             return
         choice = str(self.safe_zone.currentData() or "shipped")
-        self.studio.replace_css(safe_zone_keys(), safe_zone_edits(choice), tweak_key="safe_zone",
+        self.studio.replace_css(safe_zone_keys(), safe_zone_edits(choice), tweak_key="safe_zone", coalesce=True,
                                 tweak_data=None if choice == "shipped" else {"choice": choice})
 
     def reset_all(self) -> None:

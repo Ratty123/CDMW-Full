@@ -408,3 +408,14 @@ def test_canvas_assets_decode_once_crop_and_cancel(studio):
     assert page.view.layout_data.box("minimap").sprite == "cd_icon_a"
     page.request_assets(decode=decode)                              # already loaded: no second request
     assert len(calls) == 2 and len(TWEAK_TARGETS) == 7
+
+
+def test_a_slider_drag_is_one_undo_step(studio):
+    row = studio.quick_tweaks.rows["boss"]
+    for value in range(95, 40, -5):                  # eleven ticks of one drag
+        row.opacity.setValue(value)
+    assert studio.recipe.tweaks["boss"]["opacity"] == 0.45
+    assert studio.undo() and "boss" not in studio.recipe.tweaks and not studio.undo_button.isEnabled()
+    assert studio.redo() and studio.recipe.tweaks["boss"]["opacity"] == 0.45
+    row.opacity.setValue(30)                         # a new change after a redo is its own step
+    assert studio.undo() and studio.recipe.tweaks["boss"]["opacity"] == 0.45

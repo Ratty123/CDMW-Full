@@ -15,6 +15,7 @@ plain English literals; the shell's localizer translates them where catalogues e
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -50,6 +51,8 @@ TOOL_KEY = "ui_hud_studio"
 TOOL_LABEL = "UI & HUD Studio"
 DRAFT_DELAY_MS = 800
 HISTORY_LIMIT = 200
+#: Slider and spinbox ticks on one control within this window are one Undo step.
+COALESCE_S = 1.5
 
 
 class UiHudStudioWorkspace(QWidget):
@@ -80,6 +83,7 @@ class UiHudStudioWorkspace(QWidget):
         self.recipe = HudRecipe()
         self._undo: list[HudRecipe] = []
         self._redo: list[HudRecipe] = []
+        self._coalesce: tuple[str, float] = ("", 0.0)
         self.opened_mod: Optional[Path] = None
         self._callbacks: dict[str, tuple[int, Callable, Optional[Callable]]] = {}
         self._closing = False
@@ -195,18 +199,11 @@ class UiHudStudioWorkspace(QWidget):
         layout.addWidget(self.status)
 
     def _add_optional_pages(self) -> None:
-        """Pages of later slices (layouts, canvas) that may be absent in older builds."""
+        from cdmw.ui.ui_hud_studio.dom_page import DomTreePage
+        from cdmw.ui.ui_hud_studio.hud_canvas import HudCanvasPage
 
-        import importlib
-        import importlib.util
-
-        for module_name, class_name, title, key in (
-            ("cdmw.ui.ui_hud_studio.dom_page", "DomTreePage", "Layouts (.uibinary)", "dom"),
-            ("cdmw.ui.ui_hud_studio.hud_canvas", "HudCanvasPage", "HUD Canvas", "canvas"),
-        ):
-            if importlib.util.find_spec(module_name) is None:
-                continue
-            page = getattr(importlib.import_module(module_name), class_name)(self)
+        for page, title, key in ((DomTreePage(self), "Layouts (.uibinary)", "dom"),
+                                 (HudCanvasPage(self), "HUD Canvas", "canvas")):
             self.extra_pages[key] = page
             self.tabs.addTab(page, title)
 
@@ -342,10 +339,17 @@ class UiHudStudioWorkspace(QWidget):
         if note:
             self.set_status(note)
 
-    def _commit(self, recipe: HudRecipe, *, replaced: bool = False, record: bool = True) -> None:
-        """The one place the recipe changes: records an Undo step, tells the pages, saves a draft."""
+    def _commit(self, recipe: HudRecipe, *, replaced: bool = False, record: bool = True,
+                coalesce: str = "") -> None:
+        """The one place the recipe changes: records an Undo step, tells the pages, saves a draft.
 
-        if record and recipe != self.recipe:
+        Commits with the same `coalesce` key within `COALESCE_S` seconds of each other (a slider
+        being dragged) extend the last Undo step instead of adding one per tick."""
+
+        now = time.monotonic()
+        merge = bool(coalesce) and self._coalesce[0] == coalesce and now - self._coalesce[1] < COALESCE_S             and bool(self._undo) and not self._redo
+        self._coalesce = (coalesce, now) if coalesce else ("", 0.0)
+        if record and recipe != self.recipe and not merge:
             self._undo.append(self.recipe)
             del self._undo[:-HISTORY_LIMIT]
             self._redo.clear()
@@ -377,7 +381,7 @@ class UiHudStudioWorkspace(QWidget):
         return True
 
     def replace_css(self, keys: set, edits: Iterable[CssEdit], *, tweak_key: str = "",
-                    tweak_data: Optional[dict] = None) -> None:
+                    tweak_data: Optional[dict] = None, coalesce: bool = False) -> None:
         """Drop the recipe's edits whose (file, path, property) is in `keys`, then add `edits`."""
 
         kept = [edit for edit in self.recipe.css if (edit.file, edit.path, edit.property) not in keys]
@@ -389,7 +393,7 @@ class UiHudStudioWorkspace(QWidget):
             else:
                 tweaks.pop(tweak_key, None)
             recipe = replace(recipe, tweaks=tweaks)
-        self._commit(recipe)
+        self._commit(recipe, coalesce=f"tweak:{tweak_key}" if coalesce and tweak_key else "")
 
     def add_css(self, edits: Iterable[CssEdit]) -> None:
         self._commit(self.recipe.with_css(list(self.recipe.css) + list(edits)))
