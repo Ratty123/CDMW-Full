@@ -302,7 +302,7 @@ class BridgeSession:
 def _tested_versions() -> list[str]:
     path = Path(__file__).with_name("tested_versions.json")
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return []
     return [str(row.get("version")) for row in payload.get("versions", ()) if isinstance(row, dict)]

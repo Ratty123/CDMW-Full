@@ -47,8 +47,9 @@ class BlenderBridgeHub:
     def _advertise(self) -> None:
         from cdmw.blender_addon.cdmw_blender_bridge.core import registry
 
+        self.link.registry_extra = {"kind": "hub", "targets": self.targets()}
         registry.register_link(self.link.bridge_root, link_id=self.link.link_id, asset_label=self.link.asset_label,
-                               cdmw_pid=self.link.cdmw_pid, kind="hub", targets=self.targets())
+                               cdmw_pid=self.link.cdmw_pid, **self.link.registry_extra)
 
     def targets(self) -> list[str]:
         extra = list(self.list_targets()) if self.list_targets is not None else []

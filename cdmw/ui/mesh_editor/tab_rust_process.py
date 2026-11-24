@@ -714,7 +714,10 @@ class MeshEditorRustProcessMixin:
         self.standalone_rust_highlight_part_supported = RUST_HOST_HIGHLIGHT_PART_CAPABILITY in capability_set
         from cdmw.ui.mesh_editor.blender_bridge_flow import ensure_hub
 
-        ensure_hub(self)
+        try:
+            ensure_hub(self)
+        except Exception as exc:  # noqa: BLE001 - the optional hub must not stop the editor opening
+            self.status_message_requested.emit(f"Blender Bridge hub unavailable: {exc}", True)
         session = self.standalone_rust_authoring_session
         if session is not None and (
             session.hair_start_mode

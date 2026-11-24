@@ -305,6 +305,8 @@ class CDMW_PT_bridge(bpy.types.Panel):
         send = layout.column(align=True)
         send.operator("cdmw.bridge_check", text=tr("Check")).route = "edit"
         send.operator("cdmw.bridge_send", text=tr("Send to CDMW")).route = "edit"
+        with_textures = send.operator("cdmw.bridge_send", text=tr("Send to CDMW with modified textures"))
+        with_textures.route, with_textures.include_textures = "edit", True
         send.operator("cdmw.bridge_send", text=tr("Send as Replacement")).route = "replacement"
         layout.operator("cdmw.bridge_disconnect", text=tr("Disconnect"))
 

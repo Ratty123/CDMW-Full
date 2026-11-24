@@ -55,6 +55,8 @@ class BlenderBridgeController:
         self.version_note = ""
         self.pending_cloth_drop = False
         self.handoff_seq: int | None = None
+        #: Work the UI thread does after an Apply (Docked Textures, Live Edit); taken once.
+        self.after_apply: dict[str, Any] | None = None
         #: skeleton -> PoseSet; None sends Rest only (no clips known).
         self.pose_source = None
         self.asset_id = "asset"
@@ -163,7 +165,7 @@ class BlenderBridgeController:
 
     @staticmethod
     def _part_facts(authoring, working, session) -> list[dict[str, Any]]:
-        from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, is_item_set
+        from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, ORIGIN_ATTRIBUTE, is_item_set
 
         facts = pac_part_facts(working, getattr(session, "original_data", None))
         context = session.archive_refit_context
@@ -177,8 +179,9 @@ class BlenderBridgeController:
                 if asset is None or index >= len(facts):
                     continue
                 piece_facts = pac_part_facts(asset.source.mesh, getattr(asset.source, "original_data", None))
-                source_index = min(index, len(piece_facts) - 1) if piece_facts else -1
-                if source_index >= 0:
+                origin = str(getattr(part, ORIGIN_ATTRIBUTE, ""))
+                source_index = int(origin.rsplit(":", 1)[1]) if origin.startswith(owner + ":") else -1
+                if 0 <= source_index < len(piece_facts):
                     facts[index].update(piece_facts[source_index])
                 facts[index]["piece"] = f"piece{order[owner]}"
                 facts[index]["piece_stem"] = Path(str(getattr(asset.entry, "path", "") or f"piece{order[owner]}")).stem
@@ -218,6 +221,12 @@ class BlenderBridgeController:
             message = link.return_waiting if link is not None else None
             if link is None or message is None:
                 raise BlenderBridgeError("Blender has not sent anything to review.")
+            dirty = message["body"].get("dirty_pieces")
+            if message["body"].get("route") == "edit" and isinstance(dirty, list) and not dirty and len(
+                    {str(p.get("piece")) for p in link.package.get("parts", ())}) > 1:
+                link.send_result("discarded", seq=int(message["seq"]), reasons=["No piece changed in Blender."])
+                self.message = "Blender sent the set back unchanged; nothing to apply."
+                return {"blender_bridge": self.state(), "outcome": "discarded"}
         try:
             staged = stage_return(link.root, link.private_root, message, link.package)
         except ReturnRefused as exc:
@@ -292,6 +301,8 @@ class BlenderBridgeController:
             result["blender_bridge_textures"] = [
                 {"key": key, "path": str(path)} for key, path in sorted(staged.textures.items())]
             result["blender_bridge_live_edit"] = bool(args.get("live_edit")) and bool((review or {}).get("live_link"))
+            self.after_apply = {"textures": result["blender_bridge_textures"],
+                                "live_edit": result["blender_bridge_live_edit"]}
             result["blender_bridge"] = self.state()
             return result
 
@@ -326,6 +337,11 @@ class BlenderBridgeController:
             link.mailbox.send("texture_update", {"files": refs})
             self.message = f"Sent {len(refs)} texture(s) to Blender."
             return {"blender_bridge": self.state(), "sent": len(refs)}
+
+    def take_after_apply(self) -> dict[str, Any] | None:
+        with self._lock:
+            pending, self.after_apply = self.after_apply, None
+            return pending
 
     def discard_return(self, args: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:

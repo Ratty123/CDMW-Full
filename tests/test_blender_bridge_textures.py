@@ -161,8 +161,10 @@ def test_live_edit_is_offered_only_when_live_link_is_there(linked, tmp_path, mon
                           status_message_requested=SimpleNamespace(emit=lambda text, error: messages.append(text)),
                           standalone_workspace=None)
     monkeypatch.setattr(blender_bridge_flow, "start_polling", lambda tab, controller: None)
-    blender_bridge_flow.after_command(tab, {"command": "blender_bridge_apply"}, {"result": result})
+    blender_bridge_flow.after_command(tab, {"command": "blender_bridge_apply"}, {"payload": {}})
     assert previews == [session]
+    blender_bridge_flow.after_command(tab, {"command": "blender_bridge_apply"}, {"payload": {}})
+    assert previews == [session]  # taken once
 
 
 # -- MCP -------------------------------------------------------------------------------

@@ -60,12 +60,13 @@ $proof = [ordered]@{
     source_commit = $commit
     tested_on = (Get-Date -Format "yyyy-MM-dd")
 }
-$proof | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $proofDir $proofName)
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText((Join-Path $proofDir $proofName), ($proof | ConvertTo-Json -Depth 4), $utf8)
 
 $listPath = Join-Path $repo "cdmw\blender_addon\cdmw_blender_bridge\tested_versions.json"
-$list = Get-Content $listPath -Raw | ConvertFrom-Json
+$list = [System.IO.File]::ReadAllText($listPath) | ConvertFrom-Json
 $rows = @($list.versions | Where-Object { $_.version -ne $version })
 $rows += [pscustomobject]@{ version = $version; proof = "tests/blender_bridge_proofs/$proofName"; windowed = [bool]$WithWindow }
 $list.versions = @($rows | Sort-Object version)
-$list | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $listPath
+[System.IO.File]::WriteAllText($listPath, ($list | ConvertTo-Json -Depth 4), $utf8)
 Write-Output "Blender $version passed $tests bridge tests; recorded in tested_versions.json."

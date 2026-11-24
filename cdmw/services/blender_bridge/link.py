@@ -87,6 +87,8 @@ class CdmwLink:
         self.blender_dirty = False
         self.return_waiting: Mapping[str, Any] | None = None
         self.mesh_revision_sent = -1
+        #: Fields every registry refresh repeats (a hub's kind and targets).
+        self.registry_extra: dict[str, Any] = {}
         registry.register_link(self.bridge_root, link_id=self.link_id, asset_label=self.asset_label,
                                cdmw_pid=self.cdmw_pid, now=clock())
 
@@ -103,7 +105,8 @@ class CdmwLink:
         self.mesh_revision_sent = int(mesh_revision)
         self.mailbox.send("package_ready", dict(body))
         registry.register_link(self.bridge_root, link_id=self.link_id, asset_label=self.asset_label,
-                               cdmw_pid=self.cdmw_pid, now=self.clock(), generation=self.generation)
+                               cdmw_pid=self.cdmw_pid, now=self.clock(), generation=self.generation,
+                               **self.registry_extra)
 
     def mark_launch(self) -> None:
         self._advance("launch")

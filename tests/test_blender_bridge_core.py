@@ -549,7 +549,7 @@ def test_glb_verify_refuses_non_finite_positions(tmp_path):
 
 
 def test_every_tested_blender_version_has_its_proof_on_disk():
-    listing = json.loads((ADDON / "tested_versions.json").read_text(encoding="utf-8"))
+    listing = json.loads((ADDON / "tested_versions.json").read_text(encoding="utf-8-sig"))
     repo = ADDON.parents[2]
     for row in listing["versions"]:
         proof = repo / row["proof"]

@@ -105,12 +105,13 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
         controller.complete_replacement(applied=command == "replacement_apply")
     elif not command.startswith("blender_bridge_"):
         return
-    result = response.get("result") if isinstance(response, Mapping) else None
-    if command == "blender_bridge_apply" and isinstance(result, Mapping):
-        problems = apply_textures_to_dock(tab, result.get("blender_bridge_textures") or ())
+    # Apply (or a Fast Apply inside Review) leaves its UI-thread work on the controller.
+    pending = controller.take_after_apply() if hasattr(controller, "take_after_apply") else None
+    if pending:
+        problems = apply_textures_to_dock(tab, pending.get("textures") or ())
         for text in problems:
             tab.status_message_requested.emit(f"Blender Bridge: {text}", True)
-        if result.get("blender_bridge_live_edit"):
+        if pending.get("live_edit"):
             from cdmw.services.blender_bridge.live_link import preview_in_live_edit
 
             problem = preview_in_live_edit(getattr(tab, "standalone_rust_authoring_session", None))
@@ -244,7 +245,8 @@ def open_asset_resolver(tab):
     def resolve(target):
         from cdmw.services.blender_bridge.hub import OPEN_ASSET
 
-        session = getattr(tab, "standalone_rust_authoring_session", None)
+        current = _HUB.tab or tab
+        session = getattr(current, "standalone_rust_authoring_session", None)
         if target != OPEN_ASSET:
             return ("CDMW cannot read that body from the game archive yet. Open it in the Mesh Editor, "
                     "then pull Open asset.")
@@ -361,6 +363,10 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
     problems = []
     for row in textures:
         role = str(row["key"]).split(":", 2)[2]
+        if role == "roughness_metallic":
+            problems.append("roughness_metallic: Blender's glTF metallic-roughness map is not laid out like the "
+                            "game's material map, so CDMW does not paste it; edit that map in the Texture Editor.")
+            continue
         matches = [t for t in targets if str(getattr(t, "channel", "")).lower() in ROLE_CHANNELS.get(role, set())]
         if len(matches) != 1:
             problems.append(f"{role}: open {'that' if not matches else 'only one'} texture in the Texture Editor "

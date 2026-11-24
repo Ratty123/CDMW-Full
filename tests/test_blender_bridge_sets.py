@@ -279,3 +279,117 @@ def test_create_new_item_handoff_keeps_imported_weights(tmp_path):
         assert "Open Create New Item" in send_to_create_new_item(window, tmp_path / "model.glb")
     finally:
         lazy.created_tool_widget = original
+
+
+
+def test_a_worn_set_sent_back_unchanged_applies_nothing(worn_set):
+    editor, controller, peer, context = worn_set
+    before = _working(editor)
+    peer.send_glb(peer.original_glb(), dirty_pieces=[])
+    controller.poll()
+    result = run(editor, "blender_bridge_review")["result"]
+    assert result["outcome"] == "discarded"
+    peer.receive()
+    assert peer.results()[-1]["reasons"] == ["No piece changed in Blender."]
+    assert _working(editor).submeshes[0].vertices == before.submeshes[0].vertices
+
+
+def test_worn_set_cloth_facts_follow_each_parts_own_source_part(tmp_path):
+    from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, ORIGIN_ATTRIBUTE
+
+    mesh = SimpleNamespace(submeshes=[SimpleNamespace(**{ASSET_ATTRIBUTE: "b", ORIGIN_ATTRIBUTE: "b:1"}),
+                                      SimpleNamespace(**{ASSET_ATTRIBUTE: "b", ORIGIN_ATTRIBUTE: "b:0"})])
+    piece = SimpleNamespace(asset_id="b", entry=SimpleNamespace(path="character/boots.pac"),
+                            source=SimpleNamespace(mesh="piece-mesh", original_data=b"x"))
+    session = SimpleNamespace(archive_refit_context=SimpleNamespace(assets=(piece,), workflow="item_set"),
+                              original_data=b"")
+    import cdmw.services.blender_bridge.controller as controller_module
+    from cdmw.services import mesh_asset_context
+
+    calls = []
+
+    def facts(source_mesh, data):
+        calls.append(source_mesh)
+        if source_mesh == "piece-mesh":
+            return [{"has_cloth_binding": False, "max_influences": 6}, {"has_cloth_binding": True, "max_influences": 4}]
+        return [{"has_cloth_binding": False, "max_influences": None} for _ in range(2)]
+
+    original_facts, original_is_item_set = controller_module.pac_part_facts, mesh_asset_context.is_item_set
+    controller_module.pac_part_facts = facts
+    mesh_asset_context.is_item_set = lambda context: True
+    try:
+        rows = BlenderBridgeController._part_facts(SimpleNamespace(pending_replacement=None), mesh, session)
+    finally:
+        controller_module.pac_part_facts = original_facts
+        mesh_asset_context.is_item_set = original_is_item_set
+    assert [row["has_cloth_binding"] for row in rows] == [True, False]
+    assert [row["max_influences"] for row in rows] == [4, 6] and rows[0]["piece_stem"] == "boots"
+
+
+def test_the_hub_registry_row_keeps_its_buttons_after_a_rig_pull(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import registry
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+
+    hub = BlenderBridgeHub(tmp_path / "ws", resolve_body=lambda target: _body(), alive=lambda pid: True)
+    peer = FakeBlender(hub.link.root, hub.link.link_id)
+    peer.hello()
+    hub.poll()
+    peer.mailbox.send("rig_pull_request", {"target": "Kliff 1_phm"})
+    hub.poll()
+    row = next(r for r in registry.read_registry(hub.link.bridge_root) if r["link_id"] == hub.link.link_id)
+    assert row["kind"] == "hub" and "Kliff 1_phm" in row["targets"]
+    hub.close()
+
+
+def test_the_hub_starts_once_and_hands_models_to_create_new_item(tmp_path, monkeypatch):
+    from PySide6.QtCore import QCoreApplication, QObject, Signal
+
+    from cdmw.services.mesh_rust_contract import RUST_HOST_BLENDER_BRIDGE_CAPABILITY
+    from cdmw.ui.mesh_editor import blender_bridge_flow as flow
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+
+    class Tab(QObject):
+        status_message_requested = Signal(str, bool)
+
+        def __init__(self):
+            super().__init__()
+            self.standalone_rust_capabilities = (RUST_HOST_BLENDER_BRIDGE_CAPABILITY,)
+            self.blender_bridge_workspace = tmp_path / "ws"
+            self.standalone_rust_authoring_session = None
+            self.messages = []
+            self.status_message_requested.connect(lambda text, error: self.messages.append(text))
+
+        def window(self):
+            return "window"
+
+    monkeypatch.setattr(flow, "_HUB", flow._Hub())
+    tab = Tab()
+    hub = flow.ensure_hub(tab)
+    assert hub is not None and flow.ensure_hub(tab) is hub
+    handed = []
+    monkeypatch.setattr(flow, "send_to_create_new_item", lambda window, path: handed.append((window, path)) or "")
+    hub.new_item = SimpleNamespace(seq=1, assets=())
+    results = []
+    hub.link.send_result = lambda outcome, **kw: results.append(outcome)
+    flow._HUB.receiver.changed(1, {"events": [{"kind": "new_item_ready", "path": "model.glb"}]})
+    assert handed == [("window", "model.glb")] and results == ["applied"]
+    assert tab.messages[-1] == "Opened Blender's model in Create New Item."
+    thread = flow._HUB.thread
+    flow.stop_hub()
+    import time
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not thread.isFinished():
+        app.processEvents()
+        time.sleep(0.01)
+    assert thread.isFinished()
+    from PySide6.QtCore import QEvent
+
+    from cdmw.workers import thread_lifetime
+
+    while thread_lifetime._reaper is not None and thread_lifetime._reaper.held_count() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    app.processEvents()
