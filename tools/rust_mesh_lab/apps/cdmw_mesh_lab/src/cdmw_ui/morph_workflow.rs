@@ -168,6 +168,7 @@ impl LabApplication {
                     if self.draw_cdmw_refit_section(ui, actions, &state) {
                         workflow.tab = MorphTab::Setup;
                     }
+                    self.draw_cdmw_refit_extensions(ui, actions);
                 });
             }
             MorphTab::Shape => {

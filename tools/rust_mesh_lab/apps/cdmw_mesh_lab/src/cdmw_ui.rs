@@ -5,6 +5,8 @@ use egui::{Button, ComboBox, ScrollArea, Spinner};
 
 mod blender_bridge;
 mod delete_guidance;
+mod morph_refit_extensions;
+pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) use delete_guidance::driven_by_automation;
 pub(crate) mod keyboard;
 mod morph_authoring;

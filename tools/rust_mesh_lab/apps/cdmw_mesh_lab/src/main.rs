@@ -2680,6 +2680,11 @@ struct LabApplication {
     cdmw_blender_bridge: Value,
     /// The waiting return Fast Apply already asked CDMW to review.
     cdmw_blender_bridge_auto_review: Option<u64>,
+    /// CDMW's Morph & Refit Batch Queue state (`HostEvent::RefitBatch`); kept apart from
+    /// `cdmw_state`, which each command reply replaces.
+    cdmw_refit_batch: Value,
+    /// The Morph & Refit port, jiggle-transfer and body-hiding controls being edited.
+    cdmw_refit_extensions: cdmw_ui::RefitExtensionEdits,
     /// Layer textures CDMW edited, put into the layered materials (B item 6).
     cdmw_layer_texture_edits: cdmw_live_textures::LayerTextureEdits,
     /// What CDMW was last told an edit shows on (source hash -> LOD 0 parts).
@@ -2963,6 +2968,8 @@ impl LabApplication {
             cdmw_pending_texture_updates: std::collections::BTreeMap::new(),
             cdmw_blender_bridge: Value::Null,
             cdmw_blender_bridge_auto_review: None,
+            cdmw_refit_batch: Value::Null,
+            cdmw_refit_extensions: cdmw_ui::RefitExtensionEdits::default(),
             cdmw_layer_texture_edits: cdmw_live_textures::LayerTextureEdits::default(),
             cdmw_published_live_textures: None,
             cdmw_textured_mode_available: false,
@@ -4326,6 +4333,12 @@ impl LabApplication {
                 if let Some(action) = self.apply_cdmw_blender_bridge_state(state) {
                     self.handle_actions(vec![action]);
                 }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            HostEvent::RefitBatch(state) => {
+                self.cdmw_refit_batch = state;
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }

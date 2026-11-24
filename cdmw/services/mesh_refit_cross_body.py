@@ -27,6 +27,14 @@ RIG_WEARERS = {
     "character/model/1_pc/14_ptm": "oongka",
 }
 
+_RIG_LABELS = {"1_phm": "Kliff (1_phm)", "2_phw": "Damiane (2_phw)", "14_ptm": "Oongka (14_ptm)"}
+
+
+def rig_label(rig: str) -> str:
+    """A rig folder as the user knows it: "Damiane (2_phw)", or the folder name."""
+    name = PurePosixPath(str(rig)).name
+    return _RIG_LABELS.get(name, name)
+
 
 def rig_folder(model_path: str) -> str:
     """``character/model/<group>/<rig>`` of a model path, or ""."""
@@ -178,6 +186,6 @@ def retarget_outfit_for_build(snapshot, morph_state, settings: CrossBodySettings
 
 __all__ = [
     "CrossBodyBuildReport", "CrossBodyRefused", "RIG_WEARERS", "cross_body_match", "detect_cross_body",
-    "fit_uses_body_weights", "port_wearer", "retarget_outfit_for_build", "rig_folder", "session_cross_body",
+    "fit_uses_body_weights", "port_wearer", "rig_label", "retarget_outfit_for_build", "rig_folder", "session_cross_body",
     "summary_line",
 ]

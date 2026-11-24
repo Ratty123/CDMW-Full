@@ -1582,6 +1582,15 @@ class MeshEditorRustProcessMixin:
             ):
                 QTimer.singleShot(0, self._start_next_rust_protocol_worker)
                 return
+        if event.get("command") in {"refit_port_outfit", "refit_batch"}:
+            from cdmw.ui.mesh_editor.refit_extensions_flow import prepare_refit_extension_event
+            try:
+                event = prepare_refit_extension_event(self, session, event)
+            except Exception as exc:
+                preparation_error = str(exc) or type(exc).__name__
+            if self.standalone_rust_authoring_session is not session or self.standalone_rust_closing:
+                QTimer.singleShot(0, self._start_next_rust_protocol_worker)
+                return
         if event.get("command") == "refit_fit_to_body":
             from cdmw.ui.mesh_editor.refit_reference_preparation import prepare_refit_fit_event
             event = prepare_refit_fit_event(self, session, event)
@@ -1676,6 +1685,9 @@ class MeshEditorRustProcessMixin:
         from cdmw.ui.mesh_editor.blender_bridge_flow import after_command
 
         after_command(self, active_event, response)
+        from cdmw.ui.mesh_editor.refit_extensions_flow import after_command as after_refit_extension_command
+
+        after_refit_extension_command(self, active_event)
         if finish_accepted:
             self._refresh_after_rust_finish(response)
             if self.standalone_rust_process is not None:

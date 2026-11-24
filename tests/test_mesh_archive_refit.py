@@ -231,6 +231,8 @@ def test_build_mod_dialog_offers_the_fit_body_unticked(tmp_path, monkeypatch, in
 
         def choose(dialog):
             assert isinstance(dialog, MeshModExportDialog)
+            # A real edit session holds the jiggle history, so the refit panels are offered.
+            assert dialog.jiggle_panel is not None and dialog.body_hiding_panel is not None
             shown.append((dialog.include_body.isHidden(), dialog.include_body.isChecked(),
                           body.basename in dialog.include_body_hint.text(), dialog.mod_name.text()))
             dialog.include_body.setChecked(include_body)
@@ -245,6 +247,17 @@ def test_build_mod_dialog_offers_the_fit_body_unticked(tmp_path, monkeypatch, in
         tab.standalone_controller = None
         tab.deleteLater()
         app.processEvents()
+        # The mocked exec skips the dialog's done(), so the Body hiding panel's shrink-tag
+        # scan is not stopped by it: let that thread end before the process does.
+        import time
+
+        from cdmw.ui.mesh_editor.refit_background import live_background_threads
+
+        deadline = time.monotonic() + 30
+        while live_background_threads() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        assert live_background_threads() == 0
         editor.cancel()
         authority.close_edit_session("authoritative-rust-exact", force_without_saving=True)
 

@@ -741,6 +741,8 @@ pub enum HostEvent {
     SaveStatus(String),
     /// CDMW's Blender Bridge state for this session (counts and labels only).
     BlenderBridge(Value),
+    /// Morph & Refit's Batch Queue progress, run by CDMW (statuses and paths only).
+    RefitBatch(Value),
     /// The session for an editor that was showing Browse's model (P4 V4): its
     /// manifest and the `open_session` line itself.
     OpenSession(PathBuf, Value),
@@ -828,6 +830,10 @@ pub const HOST_HIGHLIGHT_PART_CAPABILITY: &str = "host_highlight_part_v1";
 /// Hello capability: the helper draws the Blender Bridge panel and takes
 /// `blender_bridge` (`HostEvent::BlenderBridge`).
 pub const HOST_BLENDER_BRIDGE_CAPABILITY: &str = "host_blender_bridge_v1";
+
+/// Hello capability: the helper draws Morph & Refit's Batch Queue drawer and takes
+/// `refit_batch` (`HostEvent::RefitBatch`).
+pub const HOST_REFIT_BATCH_CAPABILITY: &str = "host_refit_batch_v1";
 
 /// Hello capability: the helper takes `cdmw_command` (`HostEvent::CdmwCommand`).
 pub const HOST_CDMW_COMMAND_CAPABILITY: &str = "host_cdmw_command_v1";
@@ -917,14 +923,18 @@ pub fn host_cdmw_panel_command(name: &str) -> Option<(&'static str, &'static str
         "morph_set_side_value" => Some(("morph_set_side_value", "Morph")),
         "morph_set_symmetry" => Some(("morph_set_symmetry", "Morph")),
         "morph_set_value" => Some(("morph_set_value", "Morph")),
+        "refit_batch" => Some(("refit_batch", "Refit")),
         "refit_bind" => Some(("refit_bind", "Refit")),
+        "refit_body_hiding" => Some(("refit_body_hiding", "Refit")),
         "refit_choose_archive" => Some(("refit_choose_archive", "Refit")),
         "refit_clear" => Some(("refit_clear", "Refit")),
         "refit_configure" => Some(("refit_configure", "Refit")),
         "refit_diagnostics" => Some(("refit_diagnostics", "Refit")),
         "refit_fit_to_body" => Some(("refit_fit_to_body", "Refit")),
         "refit_island_configure" => Some(("refit_island_configure", "Refit")),
+        "refit_jiggle_transfer" => Some(("refit_jiggle_transfer", "Refit")),
         "refit_load_mesh" => Some(("refit_load_mesh", "Refit")),
+        "refit_port_outfit" => Some(("refit_port_outfit", "Refit")),
         "refit_restore_shape_apply" => Some(("refit_restore_shape_apply", "Refit")),
         "refit_restore_shape_cancel" => Some(("refit_restore_shape_cancel", "Refit")),
         "refit_restore_shape_preview" => Some(("refit_restore_shape_preview", "Refit")),
@@ -1790,6 +1800,7 @@ impl CdmwBridge {
                 HOST_VIEW_LOOK_CAPABILITY,
                 HOST_HIGHLIGHT_PART_CAPABILITY,
                 HOST_BLENDER_BRIDGE_CAPABILITY,
+                HOST_REFIT_BATCH_CAPABILITY,
                 HOST_EDITOR_CONTROLS_CAPABILITY,
                 translation_transfer::CAPABILITY
             ],
@@ -2779,6 +2790,9 @@ impl CdmwBridge {
                 }
                 "tool_groups" => Ok(HostEvent::ToolGroups(value.clone())),
                 "blender_bridge" => Ok(HostEvent::BlenderBridge(
+                    value.get("state").cloned().unwrap_or(Value::Null),
+                )),
+                "refit_batch" => Ok(HostEvent::RefitBatch(
                     value.get("state").cloned().unwrap_or(Value::Null),
                 )),
                 "save_status" => Ok(HostEvent::SaveStatus(

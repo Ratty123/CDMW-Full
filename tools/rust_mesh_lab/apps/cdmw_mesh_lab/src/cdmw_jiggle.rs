@@ -87,6 +87,8 @@ pub(super) struct JiggleView {
     pub height: f64,
     pub retained_percent: f64,
     pub region_bone: Option<u32>,
+    /// Morph & Refit's jiggle-transfer preview: vertex motion only (no decoded rig).
+    pub approximate_only: bool,
     key: Value,
     collision_preview_key: Value,
     weapon_placement_dirty: bool,
@@ -105,6 +107,7 @@ impl Default for JiggleView {
             height: 0.0,
             retained_percent: 50.0,
             region_bone: None,
+            approximate_only: false,
             key: Value::Null,
             collision_preview_key: Value::Null,
             weapon_placement_dirty: false,
@@ -392,6 +395,12 @@ impl LabApplication {
     pub(super) fn draw_cdmw_jiggle_page(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         let jiggle = self.cdmw_state["jiggle"].clone();
         if jiggle["blocked_by"] == "morph_refit" {
+            let transfer = &jiggle["refit_transfer"];
+            if state_bool(transfer, "available") {
+                self.draw_refit_jiggle_transfer_view(ui, transfer);
+                return;
+            }
+            self.cdmw_jiggle.approximate_only = false;
             if self.cdmw_jiggle.preview.scene.is_some()
                 || self.cdmw_jiggle.preview.pending.is_some()
             {
@@ -400,51 +409,17 @@ impl LabApplication {
             ui.label(crate::localization::tr(
                 state_str(&jiggle, "reason").unwrap_or("Blocked by Morph & Refit"),
             ));
+            if let Some(reason) = state_str(transfer, "reason").filter(|text| !text.is_empty()) {
+                ui.small(crate::localization::tr(reason));
+            } else {
+                ui.small(crate::localization::tr(
+                    "Apply Transfer body jiggle in Morph & Refit > Fit to preview it here.",
+                ));
+            }
             return;
         }
-        if ui.checkbox(&mut self.cdmw_jiggle.show_regions, "Show jiggle regions")
-            .on_hover_text("Experimental jiggle for body and clothing PAC meshes. Cloth bindings are not required.")
-            .on_hover_text("Current vertex contribution on visible parts. Colours do not prove live physics activation.").changed() {
-            if self.cdmw_jiggle.preview.scene.is_some() || self.cdmw_jiggle.preview.pending.is_some() {
-                self.refresh_jiggle_regions();
-            } else {
-                self.publish_mesh_snapshot();
-            }
-        }
-        if self.cdmw_jiggle.show_regions {
-            if ui
-                .add(
-                    crate::cdmw_ui::numeric::slider(
-                        &mut self.cdmw_jiggle.region_opacity,
-                        0.15..=0.85,
-                    )
-                    .text("Region tint"),
-                )
-                .changed()
-            {
-                if self.cdmw_jiggle.preview.scene.is_some()
-                    || self.cdmw_jiggle.preview.pending.is_some()
-                {
-                    self.refresh_jiggle_regions();
-                } else {
-                    self.publish_mesh_snapshot();
-                }
-            }
-            ui.horizontal_wrapped(|ui| {
-                // Swatches keep the viewport tint; the text stays in the theme's colour.
-                crate::cdmw_ui::cdmw_legend(ui, egui::Color32::from_rgb(15, 80, 220), "Low weight");
-                crate::cdmw_ui::cdmw_legend(
-                    ui,
-                    egui::Color32::from_rgb(255, 140, 15),
-                    "High weight",
-                );
-                crate::cdmw_ui::cdmw_legend(ui, egui::Color32::GRAY, "Zero weight");
-                crate::cdmw_ui::cdmw_legend(ui, egui::Color32::from_rgb(195, 90, 240), "Unknown")
-                    .on_hover_text(
-                        "Unknown: no verified PAC LOD0 bytes for this geometry or comparison view.",
-                    );
-            });
-        }
+        self.cdmw_jiggle.approximate_only = false;
+        self.draw_jiggle_regions_toggle(ui);
         ui.separator();
         if !state_bool(&jiggle, "available") {
             if self.cdmw_jiggle.preview.scene.is_some()
@@ -656,11 +631,86 @@ impl LabApplication {
         self.draw_jiggle_preview_controls(ui, &parts);
     }
 
+    /// Show jiggle regions, its tint and legend: shared by the PAC Jiggle view and
+    /// Morph & Refit's transfer preview.
+    fn draw_jiggle_regions_toggle(&mut self, ui: &mut egui::Ui) {
+        if ui.checkbox(&mut self.cdmw_jiggle.show_regions, "Show jiggle regions")
+            .on_hover_text("Experimental jiggle for body and clothing PAC meshes. Cloth bindings are not required.")
+            .on_hover_text("Current vertex contribution on visible parts. Colours do not prove live physics activation.").changed() {
+            if self.cdmw_jiggle.preview.scene.is_some() || self.cdmw_jiggle.preview.pending.is_some() {
+                self.refresh_jiggle_regions();
+            } else {
+                self.publish_mesh_snapshot();
+            }
+        }
+        if self.cdmw_jiggle.show_regions {
+            if ui
+                .add(
+                    crate::cdmw_ui::numeric::slider(
+                        &mut self.cdmw_jiggle.region_opacity,
+                        0.15..=0.85,
+                    )
+                    .text("Region tint"),
+                )
+                .changed()
+            {
+                if self.cdmw_jiggle.preview.scene.is_some()
+                    || self.cdmw_jiggle.preview.pending.is_some()
+                {
+                    self.refresh_jiggle_regions();
+                } else {
+                    self.publish_mesh_snapshot();
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                // Swatches keep the viewport tint; the text stays in the theme's colour.
+                crate::cdmw_ui::cdmw_legend(ui, egui::Color32::from_rgb(15, 80, 220), "Low weight");
+                crate::cdmw_ui::cdmw_legend(
+                    ui,
+                    egui::Color32::from_rgb(255, 140, 15),
+                    "High weight",
+                );
+                crate::cdmw_ui::cdmw_legend(ui, egui::Color32::GRAY, "Zero weight");
+                crate::cdmw_ui::cdmw_legend(ui, egui::Color32::from_rgb(195, 90, 240), "Unknown")
+                    .on_hover_text(
+                        "Unknown: no verified PAC LOD0 bytes for this geometry or comparison view.",
+                    );
+            });
+        }
+    }
+
+    /// Morph & Refit's transfer preview: the outfit's byte-38 values after the transfer,
+    /// on the Parts as shown. Vertex motion only; editing stays in Morph & Refit.
+    fn draw_refit_jiggle_transfer_view(&mut self, ui: &mut egui::Ui, transfer: &Value) {
+        ui.colored_label(
+            crate::cdmw_ui::cdmw_readable(ui, egui::Color32::from_rgb(240, 190, 95)),
+            crate::localization::tr("Morph & Refit jiggle transfer (Experimental)"),
+        );
+        if let Some(summary) = state_str(transfer, "summary").filter(|text| !text.is_empty()) {
+            ui.small(crate::localization::tr(summary));
+        }
+        ui.small(crate::localization::tr(
+            "Shows the values Build Mod writes, measured on the outfit as fitted here. Editor preview only; test in game.",
+        ));
+        self.cdmw_jiggle.approximate_only = true;
+        self.draw_jiggle_regions_toggle(ui);
+        let parts = transfer["overlay_parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|part| part["preview"]["available"].as_bool() == Some(true))
+            .cloned()
+            .collect::<Vec<_>>();
+        self.draw_jiggle_preview_controls(ui, &parts);
+    }
+
     pub(super) fn refresh_jiggle_regions(&mut self) {
         self.cdmw_jiggle.region_colours = None;
+        // During Morph & Refit only the jiggle transfer's live preview has verified bytes.
+        let refit = self.cdmw_state["jiggle"]["blocked_by"] == "morph_refit";
         if !self.cdmw_jiggle.show_regions
             || self.hair.active()
-            || self.cdmw_state["jiggle"]["blocked_by"] == "morph_refit"
+            || (refit && !state_bool(&self.cdmw_state["jiggle"]["refit_transfer"], "available"))
         {
             return;
         }
@@ -680,11 +730,12 @@ impl LabApplication {
                 .unwrap_or("edit")
                 == "edit";
         if verified_view {
-            for part in self.cdmw_state["jiggle"]["overlay_parts"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
+            let overlay = if refit {
+                &self.cdmw_state["jiggle"]["refit_transfer"]["overlay_parts"]
+            } else {
+                &self.cdmw_state["jiggle"]["overlay_parts"]
+            };
+            for part in overlay.as_array().into_iter().flatten() {
                 let Some(index) = part["index"].as_u64().and_then(|v| u32::try_from(v).ok()) else {
                     continue;
                 };
@@ -846,6 +897,13 @@ impl LabApplication {
                 Solver::Decoded
             };
         }
+        if !cloth
+            && self.cdmw_jiggle.approximate_only
+            && self.cdmw_jiggle.preview.solver != Solver::Approximate
+        {
+            self.publish_mesh_snapshot();
+            self.cdmw_jiggle.preview.solver = Solver::Approximate;
+        }
         let ids = parts
             .iter()
             .filter_map(|p| p["index"].as_u64())
@@ -882,7 +940,7 @@ impl LabApplication {
                     })
             });
         }
-        if !cloth {
+        if !cloth && !self.cdmw_jiggle.approximate_only {
             ui.horizontal_wrapped(|ui| {
             for (solver, label) in [(Solver::Decoded, "Decoded bones"), (Solver::Approximate, "Approximate vertices")] {
                 if ui.add(egui::Button::new(label).selected(preview.solver == solver))
@@ -1276,6 +1334,10 @@ impl LabApplication {
 
     fn prepare_jiggle_preview(&mut self, parts: &[Value], play: bool) -> Result<()> {
         self.cdmw_jiggle.preview.play_when_ready = play;
+        if self.cdmw_jiggle.approximate_only && self.cdmw_jiggle.preview.solver != Solver::Cloth {
+            // A Morph & Refit session has no single decoded rig: vertex motion only.
+            self.cdmw_jiggle.preview.solver = Solver::Approximate;
+        }
         if self.cdmw_jiggle.preview.solver == Solver::Decoded
             && self.cdmw_state["jiggle"]["decoded"]["rig_mode"] == "rigid_attachment"
         {

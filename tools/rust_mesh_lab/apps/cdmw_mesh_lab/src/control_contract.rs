@@ -159,6 +159,8 @@ const CDMW_UI_SOURCE: &str = concat!(
     "\n",
     include_str!("cdmw_ui/blender_bridge.rs"),
     "\n",
+    include_str!("cdmw_ui/morph_refit_extensions.rs"),
+    "\n",
     include_str!("cdmw_history.rs"),
     "\n",
     include_str!("cdmw_islands.rs"),
@@ -883,6 +885,22 @@ blender_bridge.review|import_output_export|"blender_bridge_review"|UiAction::Cdm
 blender_bridge.apply|import_output_export|"blender_bridge_apply"|UiAction::CdmwCommand
 blender_bridge.fast_apply|import_output_export|"blender_bridge_fast_apply"|UiAction::CdmwCommand
 blender_bridge.state|import_output_export|fn apply_cdmw_blender_bridge_state|HostEvent::BlenderBridge
+refit.cross_body_port|morph_refit|"Cross-Body Port…"|UiAction::CdmwCommand
+refit.port_strict|morph_refit|"Refuse bones the body's skeleton lacks (recommended)"|UiAction::CdmwCommand
+refit.port_clear|morph_refit|"Stop porting"|UiAction::CdmwCommand
+refit.jiggle_transfer|morph_refit|"Apply jiggle transfer"|UiAction::CdmwCommand
+refit.jiggle_history|morph_refit|("undo", "Undo", state_bool(jiggle, "can_undo"))|UiAction::CdmwCommand
+refit.jiggle_preview|morph_refit|"Refresh preview"|UiAction::CdmwCommand
+refit.body_hiding_tags|morph_refit|"Load shipped shrink tags"|UiAction::CdmwCommand
+refit.body_hiding|morph_refit|"refit-shrink-tag"|UiAction::CdmwCommand
+refit.body_hiding_custom|morph_refit|"Use custom rule"|UiAction::CdmwCommand
+refit.body_hiding_clear|morph_refit|"Clear body hiding"|UiAction::CdmwCommand
+refit.batch_add|morph_refit|"Add outfit…"|UiAction::CdmwCommand
+refit.batch_start|morph_refit|"Start batch"|UiAction::CdmwCommand
+refit.batch_cancel|morph_refit|"Cancel batch"|UiAction::CdmwCommand
+refit.batch_show_flagged|morph_refit|"show_flagged"|UiAction::CdmwCommand
+refit.batch_state|morph_refit|fn draw_cdmw_refit_batch|HostEvent::RefitBatch
+jiggle.refit_transfer|jiggle|fn draw_refit_jiggle_transfer_view|approximate_only
 "#;
 
 #[cfg(test)]

@@ -215,12 +215,15 @@ def plan_jiggle_transfer(
     *,
     name_key: Callable[[str], str] | None = None,
     body_current: bytes | None = None,
+    body_points=None,
 ) -> JiggleTransferPlan:
     """Prepare the body surface and each garment's exclusions; refuse without a body.
 
     ``skeleton_for(asset)`` returns the asset's parsed skeleton or raises.
     ``body_current`` is the body PAC as it is now (rebuilt from its current
     shape), so a slider-morphed body is measured where the fitted garment is.
+    ``body_points`` (one position list per body LOD 0 Part, in the editor's
+    neutral space) places the body where the editor shows it instead.
     Each asset's neutral appearance maps body and garments into one space.
     """
     from cdmw.modding.pac_jiggle_transfer import BodySurface
@@ -237,7 +240,7 @@ def plan_jiggle_transfer(
     if not names:
         raise ValueError("The body's bone palette does not resolve against its skeleton.")
     surface = BodySurface(body_data, names, current_data=body_current,
-                          appearance=getattr(body, "neutral_appearance", None),
+                          appearance=getattr(body, "neutral_appearance", None), current_points=body_points,
                           **({"name_key": name_key} if name_key else {}))
     body_ids = {body.entry.identity}
     garments = {}

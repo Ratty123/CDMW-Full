@@ -9,7 +9,6 @@ palette slots), fits without porting, or cancels the load.
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import PurePosixPath
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import (
@@ -17,14 +16,8 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.mesh.cross_body import CrossBodySettings
+from cdmw.services.mesh_refit_cross_body import rig_label
 from cdmw.ui.mesh_editor.refit_background import RefitBackgroundRunner
-
-_RIG_LABELS = {"1_phm": "Kliff (1_phm)", "2_phw": "Damiane (2_phw)", "14_ptm": "Oongka (14_ptm)"}
-
-
-def rig_label(rig: str) -> str:
-    name = PurePosixPath(rig).name
-    return _RIG_LABELS.get(name, name)
 
 
 def _tr(text: str) -> str:

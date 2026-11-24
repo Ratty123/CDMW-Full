@@ -30,8 +30,8 @@ class RefitJiggleTransferPanel(QGroupBox):
         badge = QLabel(self.tr(
             "Experimental: raises the outfit's jiggle (PAC byte 38) towards the body's where the outfit lies on "
             "the skin, at every LOD, and blends in the body's jiggle-bone weights where the outfit's bone palette "
-            "already has those bones. Test in game; Show jiggle regions and Jiggle motion preview show the "
-            "unchanged values until the built mod is reopened."), self)
+            "already has those bones. Test in game. In the Mesh Editor, Morph & Refit's Port & build options "
+            "previews the transferred values in Show jiggle regions and Jiggle motion preview."), self)
         badge.setObjectName("mesh_refit_jiggle_badge")
         badge.setWordWrap(True)
         layout.addWidget(badge)

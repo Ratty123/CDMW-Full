@@ -50,20 +50,27 @@ class BodySurface:
     """The body's LOD 0 surface with each vertex's jiggle numerator and helper weights."""
 
     def __init__(self, body_data: bytes, body_palette_names: Sequence[str], *, name_key=_key,
-                 current_data: bytes | None = None, appearance=None):
+                 current_data: bytes | None = None, appearance=None,
+                 current_points: Sequence[Sequence[Sequence[float]]] | None = None):
         """``current_data`` is the body as it is now (after Fit sliders or sculpting): its
         positions place the surface, while jiggle values and weights come from
-        ``body_data``. ``appearance`` maps both into the editor's neutral space."""
+        ``body_data``. ``appearance`` maps both into the editor's neutral space.
+        ``current_points`` (one list per LOD 0 Part, already in the neutral space) place
+        the surface directly: the editor's live body, for the Morph & Refit preview."""
         levels = pac_cloth_lods(body_data)
-        placed = pac_cloth_lods(current_data)[0] if current_data is not None else levels[0]
-        if appearance is not None:
-            placed = appearance.to_neutral(placed)
-        if [len(p.vertices) for p in placed.submeshes] != [len(p.vertices) for p in levels[0].submeshes]:
+        if current_points is not None:
+            placed_vertices = [np.asarray(points, dtype=np.float64).reshape(-1, 3) for points in current_points]
+        else:
+            placed = pac_cloth_lods(current_data)[0] if current_data is not None else levels[0]
+            if appearance is not None:
+                placed = appearance.to_neutral(placed)
+            placed_vertices = [np.asarray(part.vertices, dtype=np.float64).reshape(-1, 3)
+                               for part in placed.submeshes]
+        if [len(p) for p in placed_vertices] != [len(p.vertices) for p in levels[0].submeshes]:
             raise ValueError("The body's current shape no longer matches its original vertices.")
         points, numerators, helpers, faces = [], [], [], []
         offset = 0
-        for part, placed_part in zip(levels[0].submeshes, placed.submeshes, strict=True):
-            vertices = np.asarray(placed_part.vertices, dtype=np.float64).reshape(-1, 3)
+        for part, vertices in zip(levels[0].submeshes, placed_vertices, strict=True):
             if not len(vertices):
                 continue
             points.append(vertices)
@@ -188,14 +195,23 @@ def transfer_body_jiggle(
     name_key: Callable[[str], str] = _key,
     appearance=None,
     stop_event=None,
+    lod0_points: Mapping[int, Sequence[Sequence[float]]] | None = None,
+    lod_limit: int | None = None,
 ) -> tuple[bytes, JiggleTransferReport]:
     """Return the garment PAC with the transfer applied, and what changed.
 
     ``rigid_parts`` and ``rigid_vertices`` (LOD 0 vertex indices per Part) are
     the garment's Rigid component pieces; a lower-LOD vertex takes the
     exclusion of its nearest LOD 0 vertex in the same Part.
+
+    ``lod0_points`` (Part index -> neutral-space positions, one per LOD 0 record)
+    measure those Parts where the editor shows them, and ``lod_limit`` stops after
+    that many LODs: together they are the live Morph & Refit preview, which reads
+    byte 38 of the LOD 0 records the build would write.
     """
     levels = pac_cloth_lods(garment_data)
+    if lod_limit is not None:
+        levels = levels[:max(1, int(lod_limit))]
     report = JiggleTransferReport()
     result = bytearray(garment_data)
     rigid_vertices = dict(rigid_vertices or {})
@@ -210,7 +226,12 @@ def transfer_body_jiggle(
         report.notes.append("The garment's bone palette could not be named, so only jiggle values were moved.")
     # Positions in the same (neutral) space as the body surface; records from the PAC.
     displayed = [appearance.to_neutral(level) if appearance is not None else level for level in levels]
-    lod0_points = [np.asarray(part.vertices, dtype=np.float64).reshape(-1, 3) for part in displayed[0].submeshes]
+    base_points = [np.asarray(part.vertices, dtype=np.float64).reshape(-1, 3) for part in displayed[0].submeshes]
+    for index, override in dict(lod0_points or {}).items():
+        points = np.asarray(override, dtype=np.float64).reshape(-1, 3)
+        if not 0 <= int(index) < len(base_points) or len(points) != len(base_points[int(index)]):
+            raise ValueError("The garment's shown vertices no longer match its PAC records.")
+        base_points[int(index)] = points
     changed: dict[int, int] = {}
     for lod, level in enumerate(levels):
         for index, part in enumerate(level.submeshes):
@@ -225,14 +246,15 @@ def transfer_body_jiggle(
             if settings.exclude_rigid and index in rigid_parts:
                 row.rigid = len(part.vertices)
                 continue
-            points = np.asarray(displayed[lod].submeshes[index].vertices, dtype=np.float64).reshape(-1, 3)
+            points = (base_points[index] if lod == 0 else
+                      np.asarray(displayed[lod].submeshes[index].vertices, dtype=np.float64).reshape(-1, 3))
             excluded = frozenset()
             if settings.exclude_rigid and rigid_vertices.get(index):
                 if lod == 0:
                     excluded = rigid_vertices[index]
                 else:
                     # A lower LOD takes the exclusion of its nearest LOD 0 vertex.
-                    base = lod0_points[index]
+                    base = base_points[index]
                     nearest = [int(np.argmin(((base - p) ** 2).sum(axis=1))) for p in points]
                     excluded = frozenset(v for v, n in enumerate(nearest) if n in rigid_vertices[index])
             nearest = body.nearest(points, stop_event)

@@ -48,6 +48,8 @@ RUST_HOST_PANEL_COMMANDS_CAPABILITY = "host_panel_commands_v1"
 RUST_HOST_HIGHLIGHT_PART_CAPABILITY = "host_highlight_part_v1"
 #: The helper draws the Blender Bridge panel and accepts `blender_bridge` host events.
 RUST_HOST_BLENDER_BRIDGE_CAPABILITY = "host_blender_bridge_v1"
+#: The helper draws Morph & Refit's Batch Queue drawer and accepts `refit_batch` host events.
+RUST_HOST_REFIT_BATCH_CAPABILITY = "host_refit_batch_v1"
 # Optional hello capability: "cdmw_command" also takes vertex_edit, hair_begin, hair_texture_export,
 # export_free_edit, import_editable_package, morph_export_recipe, morph_export_preset and
 # replacement_export_rig, with the path a button's file dialog would give.

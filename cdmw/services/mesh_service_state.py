@@ -227,6 +227,9 @@ class _MeshEditSession:
     working_mesh: ParsedMesh
     original_data: bytes = b""
     archive_refit_context: object | None = None
+    # Morph & Refit's jiggle-transfer Undo history (JiggleTransferHistory), made on first use;
+    # its current settings are also kept on archive_refit_context for drafts.
+    jiggle_transfer_history: object | None = field(default=None, repr=False)
     # Why the last Fit to body used only the current body; empty after an authored-body Fit.
     refit_reference_reason: str = ""
     replacement_state: MeshReplacementState | None = None

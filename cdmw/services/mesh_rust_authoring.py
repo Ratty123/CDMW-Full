@@ -761,6 +761,11 @@ _RUST_MESH_ACTION_ARGUMENTS = frozenset({"action", "selection", "params", "label
 _RUST_TOPOLOGY_ARGUMENTS = frozenset({"action", "selection", "params", "label"})
 _RUST_RIG_SELECTION_ARGUMENTS = frozenset({"selection"})
 _RUST_RIG_SELECT_BONE_ARGUMENTS = frozenset({"bone_index"})
+# Morph & Refit's port, jiggle-transfer, body-hiding and batch settings: they change
+# session records and previews, never the mesh (`mesh_rust_refit_extensions.py`).
+_REFIT_EXTENSION_COMMANDS = frozenset({
+    "refit_jiggle_transfer", "refit_body_hiding", "refit_port_outfit", "refit_batch",
+})
 _RUST_RIG_ADJUST_ARGUMENTS = frozenset({"selection", "delta"})
 _SKELETON_STATE_MAX_BONES = 512
 _SKELETON_STATE_MAX_PARTS = 4096
@@ -8134,6 +8139,15 @@ class RustMeshAuthoringSession:
     handoff_target: str = ""
     # The session's Blender Bridge link (`cdmw/services/blender_bridge/controller.py`), made on first use.
     blender_bridge: object | None = None
+    # Advances whenever a command or gesture changes the mesh (not selection or presentation).
+    mesh_change_generation: int = 0
+    # Morph & Refit's live jiggle-transfer preview and the shipped shrink tags
+    # (`cdmw/services/mesh_rust_refit_extensions.py`), made by their commands.
+    refit_jiggle_preview: dict | None = field(default=None, repr=False)
+    refit_shrink_tags: list | None = field(default=None, repr=False)
+    refit_shrink_tags_error: str = ""
+    # The Batch Queue drawer's outfits (RefitBatchOutfit: entry, bytes, archive set).
+    refit_batch_outfits: list = field(default_factory=list, repr=False)
     state_cache: RustMeshStateCache = field(default_factory=RustMeshStateCache, repr=False)
     closed: bool = False
     _cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
@@ -9722,6 +9736,11 @@ class RustMeshAuthoringSession:
         state["physics_profiles"] = physics_profiles_ui_state(self, state["replacement"])
         from cdmw.services.mesh_rust_jiggle import jiggle_ui_state
         state["jiggle"] = jiggle_ui_state(self, state["replacement"])
+        from cdmw.services.mesh_rust_refit_extensions import jiggle_refit_overlay, refit_extensions_ui_state
+        state["morph_refit_extensions"] = refit_extensions_ui_state(self)
+        if state["jiggle"].get("blocked_by") == "morph_refit":
+            # Show jiggle regions and Jiggle motion preview follow the transfer's live preview.
+            state["jiggle"]["refit_transfer"] = jiggle_refit_overlay(self)
         state["physics"] = physics_detection_ui_state(
             state["replacement"], state["cloth"], state["jiggle"], state["physics_profiles"])
         from cdmw.services.mesh_rust_hair import hair_ui_state
@@ -9852,6 +9871,8 @@ class RustMeshAuthoringSession:
                 and after_signature != before_signature
             ):
                 session.revision += 1
+            if mesh_change != "none" and session.revision != int(before_revision):
+                self.mesh_change_generation += 1
             self.state_cache.transition(session, before_revision=before_revision, change=mesh_change)
             if (mesh_change != "none" and session.revision != int(before_revision)
                     and session.history_recovery_target is not None):
@@ -10355,6 +10376,9 @@ class RustMeshAuthoringSession:
         elif command.startswith("blender_bridge_"):
             from cdmw.services.blender_bridge.controller import run_command as run_blender_bridge_command
             result = run_blender_bridge_command(self, command, args, stop_event)
+        elif command in _REFIT_EXTENSION_COMMANDS:
+            from cdmw.services.mesh_rust_refit_extensions import run_command as run_refit_extension_command
+            result = run_refit_extension_command(self, command, args, stop_event)
         elif command == "refit_load_mesh":
             result = self._load_refit_mesh_command(args, stop_event)
         elif command == "refit_choose_archive":
@@ -10563,6 +10587,7 @@ class RustMeshAuthoringSession:
             "layer_visibility",
             "layer_move",
             "layer_copy",
+            *_REFIT_EXTENSION_COMMANDS,
         }
         after_revision = self._advance_shadow_protocol_revision(
             before_revision=before_revision,
