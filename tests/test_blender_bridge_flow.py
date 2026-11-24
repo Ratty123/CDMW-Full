@@ -39,7 +39,13 @@ class StubTab(QObject):
 
 @pytest.fixture
 def app():
-    return QCoreApplication.instance() or QCoreApplication([])
+    # A QApplication, not a bare QCoreApplication: a later test in the same run builds widgets on it.
+    import os
+
+    from PySide6.QtWidgets import QApplication
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    return QApplication.instance() or QApplication([])
 
 
 def _pump(app, until, seconds=5.0):

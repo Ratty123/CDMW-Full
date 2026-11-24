@@ -217,12 +217,17 @@ def test_the_staged_addon_has_no_bytecode_and_replaces_itself(tmp_path):
 # -- async: the poll worker ------------------------------------------------------------
 
 def test_the_poll_worker_delivers_stops_promptly_and_drops_stale_generations(tmp_path, qtbot=None):
-    from PySide6.QtCore import QCoreApplication, QThread
+    import os
+
+    from PySide6.QtCore import QThread
+    from PySide6.QtWidgets import QApplication
 
     from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
     from cdmw.workers.thread_lifetime import release_worker_after_thread
 
-    app = QCoreApplication.instance() or QCoreApplication([])
+    # A QApplication, not a bare QCoreApplication: a later test in the same run builds widgets on it.
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
     link = CdmwLink(tmp_path / "ws", "Body", alive=lambda pid: True)
     link.begin_export()
     link.mark_attach()

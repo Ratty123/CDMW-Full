@@ -342,12 +342,17 @@ def test_the_hub_registry_row_keeps_its_buttons_after_a_rig_pull(tmp_path):
 
 
 def test_the_hub_starts_once_and_hands_models_to_create_new_item(tmp_path, monkeypatch):
+    import os
+
     from PySide6.QtCore import QCoreApplication, QObject, Signal
+    from PySide6.QtWidgets import QApplication
 
     from cdmw.services.mesh_rust_contract import RUST_HOST_BLENDER_BRIDGE_CAPABILITY
     from cdmw.ui.mesh_editor import blender_bridge_flow as flow
 
-    app = QCoreApplication.instance() or QCoreApplication([])
+    # A QApplication, not a bare QCoreApplication: a later test in the same run builds widgets on it.
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
 
     class Tab(QObject):
         status_message_requested = Signal(str, bool)
