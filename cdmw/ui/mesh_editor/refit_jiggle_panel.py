@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
 from cdmw.domain.mesh.jiggle_transfer import DEFAULT_MAX_DISTANCE, JiggleTransferSettings
 from cdmw.services.mesh_service_morph_jiggle import JiggleTransferHistory
 
-_REGIONS = (("all", "All"), ("upper", "Upper body"), ("lower", "Lower body"), ("selected", "Selected parts"))
 
 
 class RefitJiggleTransferPanel(QGroupBox):
@@ -53,8 +52,9 @@ class RefitJiggleTransferPanel(QGroupBox):
         form.addRow(self.tr("Max surface distance"), self.distance)
         self.region = QComboBox(self)
         self.region.setObjectName("mesh_refit_jiggle_region")
-        for key, label in _REGIONS:
-            self.region.addItem(self.tr(label), key)
+        for key, label in (("all", self.tr("All")), ("upper", self.tr("Upper body")),
+                           ("lower", self.tr("Lower body")), ("selected", self.tr("Selected parts"))):
+            self.region.addItem(label, key)
         form.addRow(self.tr("Region"), self.region)
         layout.addLayout(form)
         self.parts = QListWidget(self)

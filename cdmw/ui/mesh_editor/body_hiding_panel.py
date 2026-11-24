@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.mesh.body_hiding import (
-    CONFLICT_WARNING, BodyHidingChoice, ShrinkTagRule, approximate_cover_band, grouped_shrink_tags,
+    BodyHidingChoice, ShrinkTagRule, approximate_cover_band, grouped_shrink_tags,
 )
 from cdmw.ui.mesh_editor.refit_background import RefitBackgroundRunner
 
@@ -60,7 +60,9 @@ class BodyHidingPanel(QGroupBox):
         self.add_label = QLabel(self.tr("Also hide:"), self)
         for widget in (self.remove_label, self.remove_list, self.add_label, self.add_list):
             layout.addWidget(widget)
-        self.conflict = QLabel(self.tr(CONFLICT_WARNING), self)
+        self.conflict = QLabel(self.tr(
+            "A custom shrink rule ships the game's shared partshrinkdesc.xml. Any other mod that ships that "
+            "file replaces this rule, or loses its own; DMM cannot merge them. Prefer a shipped tag."), self)
         self.conflict.setObjectName("mesh_refit_body_hiding_conflict")
         self.conflict.setWordWrap(True)
         layout.addWidget(self.conflict)
@@ -93,7 +95,7 @@ class BodyHidingPanel(QGroupBox):
         model = self.tags.model()
         model.clear()
         for group, members in grouped_shrink_tags(tuple(self._rules.values())):
-            header = QStandardItem(self.tr(group))
+            header = QStandardItem(self._group_labels().get(group, group))
             header.setFlags(Qt.ItemFlag.NoItemFlags)
             model.appendRow(header)
             for rule in members:
@@ -111,6 +113,12 @@ class BodyHidingPanel(QGroupBox):
             first = next((row for row in range(model.rowCount()) if model.item(row).data(Qt.ItemDataRole.UserRole)), -1)
             self.tags.setCurrentIndex(first)
         self._refresh()
+
+    def _group_labels(self) -> dict[str, str]:
+        return {"Head": self.tr("Head"), "Hair and face": self.tr("Hair and face"),
+                "Upper body": self.tr("Upper body"), "Shoulders and cloak": self.tr("Shoulders and cloak"),
+                "Hands": self.tr("Hands"), "Lower body": self.tr("Lower body"), "Feet": self.tr("Feet"),
+                "Other": self.tr("Other")}
 
     def select_tag(self, tag: str) -> None:
         model = self.tags.model()
@@ -171,7 +179,13 @@ class BodyHidingPanel(QGroupBox):
                      if widget.item(row).checkState() == Qt.CheckState.Checked)
 
     def choice(self) -> BodyHidingChoice | None:
-        """The outfit's body hiding, or None when unchanged; raises ValueError when incomplete."""
+        """The outfit's body hiding, or None when unchanged; raises ValueError when incomplete.
+
+        Until the shipped tags have loaded, a stored choice (from a draft or an AI
+        connection) stands as it is, so a quick Build never drops or erases it.
+        """
+        if not self._rules:
+            return self._initial
         if not self.enabled_box.isChecked():
             return None
         rule = self.current_rule()

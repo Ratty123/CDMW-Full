@@ -144,6 +144,20 @@ def choose_cross_body_port(owner, target, entry, dependencies):
     return choose_port_outfit(owner, source_rig, target_rig, analyse=analyse)
 
 
+def _opened_file_is_body(tab, target) -> bool:
+    """Whether the opened file is the body the Fit follows: its Parts are the Refit driver."""
+    from cdmw.services.mesh_refit_body_sources import is_body_pac_path
+
+    if not is_body_pac_path(str(getattr(target, "path", ""))):
+        return False
+    try:
+        controller = getattr(tab, "standalone_controller", None)
+        state = controller.mesh_service.cached_morph_state(controller.active_session_id)
+        return bool(getattr(state, "driver_submesh_indices", ()))
+    except (AttributeError, KeyError, RuntimeError):
+        return False
+
+
 def prepare_archive_refit_event(tab, session, event):
     """Only host-selected archive objects enter the worker; never client paths."""
     controller = getattr(tab, "_archive_refit_picker", None)
@@ -167,7 +181,7 @@ def prepare_archive_refit_event(tab, session, event):
     else:
         entry, dependencies = controller.choose(target, role)
     cross_body = None
-    if offered is None:
+    if offered is None and (role == "body" or _opened_file_is_body(tab, target)):
         # The outfit is whichever side is not the body: the loaded file for Load body,
         # the incoming file for Load armour onto a body opened first.
         outfit, body = (target, entry) if role == "body" else (entry, target)

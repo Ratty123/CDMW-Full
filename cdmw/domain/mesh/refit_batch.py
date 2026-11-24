@@ -4,17 +4,21 @@ A batch applies one saved recipe (fit options, optional cross-body port,
 jiggle transfer and body hiding) to several outfits against one target body.
 Each outfit ends as one of:
 
-* **Pass**: fitted, no garment sample inside the body and no skin warning;
+* **Pass**: fitted, and no sampled garment point lies behind the skin it is
+  nearest to, closer than the requested clearance, or with a skin warning;
 * **Pass with warnings**: fitted, with skin notes (missing palette bones for
-  jiggle, rows cut to their influence limit) or small gaps below the requested
-  clearance;
-* **Needs manual touch-up**: a garment sample is inside the body by more than
-  the tolerance, or the fit could not prove a gap;
+  jiggle, rows cut to their influence limit) or a sampled gap below the
+  requested clearance;
+* **Needs manual touch-up**: the fit check was unavailable, or a sampled
+  garment point near the skin lies behind the skin surface it is nearest to
+  (the native check's local normal offset; it is not an inside-body proof);
 * **Failed**: the outfit could not be fitted or built (refused port, unreadable
   PAC); siblings carry on;
 * **Cancelled**: the queue stopped before the outfit finished.
 
-These are fit and skin checks on the editor's geometry, not in-game proof.
+The native fit check samples the garment and never claims a global collision
+proof, so even Pass is a sampled result. These are fit and skin checks on the
+editor's geometry, not in-game proof.
 """
 
 from __future__ import annotations
@@ -32,8 +36,10 @@ PASS, WARN, TOUCH_UP, FAILED, CANCELLED = "pass", "pass_with_warnings", "needs_m
 STATUSES = (PASS, WARN, TOUCH_UP, FAILED, CANCELLED)
 STATUS_LABELS = {PASS: "Pass", WARN: "Pass with warnings", TOUCH_UP: "Needs manual touch-up",
                  FAILED: "Failed", CANCELLED: "Cancelled"}
-#: A sample this far inside the body (metres) needs a manual touch-up.
+#: A sample this far behind the skin it is nearest to (metres) needs a manual touch-up...
 PENETRATION_TOLERANCE = 0.002
+#: ...when it is also this close to the skin; a farther sample's local normal says nothing.
+SKIN_RANGE = 0.01
 MAX_BATCH_OUTFITS = 64
 
 
@@ -83,6 +89,18 @@ class RefitBatchRecipe:
         )
 
 
+def body_clearance(diagnostics: object) -> dict | None:
+    """The report's ``body_clearance`` block when the check ran, else None."""
+    if not isinstance(diagnostics, Mapping) or not diagnostics.get("available", False):
+        return None
+    block = diagnostics.get("body_clearance")
+    if not isinstance(block, Mapping) or not block.get("available", False):
+        return None
+    if not isinstance(block.get("minimum_distance"), (int, float)):
+        return None
+    return dict(block)
+
+
 def minimum_normal_offset(diagnostics: object) -> float | None:
     """The smallest signed garment-to-body offset any part reports (negative: inside the body)."""
     found: list[float] = []
@@ -125,6 +143,8 @@ class RefitBatchItemResult:
     outfit: str
     status: str = FAILED
     minimum_offset: float | None = None
+    minimum_distance: float | None = None
+    samples: int = 0
     clearance: float = 0.0
     warnings: list[str] = field(default_factory=list)
     reason: str = ""
@@ -141,18 +161,23 @@ class RefitBatchItemResult:
 
     def to_dict(self) -> dict[str, object]:
         return {"outfit": self.outfit, "status": self.status, "label": self.label,
-                "minimum_offset_m": self.minimum_offset, "requested_clearance_m": self.clearance,
+                "minimum_offset_m": self.minimum_offset, "minimum_distance_m": self.minimum_distance,
+                "sampled_points": self.samples, "requested_clearance_m": self.clearance,
                 "warnings": list(self.warnings), "reason": self.reason, "output_files": list(self.output_files),
                 "fit_notes": list(self.fit_notes)}
 
 
-def classify(minimum_offset: float | None, clearance: float, warnings) -> str:
-    """Pass / Pass with warnings / Needs manual touch-up from the fit check and skin notes."""
-    if minimum_offset is None:
+def classify(minimum_distance: float | None, minimum_offset: float | None, clearance: float, warnings) -> str:
+    """Pass / Pass with warnings / Needs manual touch-up from the sampled fit check and skin notes.
+
+    ``minimum_distance`` is the unsigned nearest garment-to-skin distance, None when the
+    check did not run; ``minimum_offset`` the signed local normal offset.
+    """
+    if minimum_distance is None:
         return TOUCH_UP
-    if minimum_offset < -PENETRATION_TOLERANCE:
+    if minimum_offset is not None and minimum_offset < -PENETRATION_TOLERANCE and minimum_distance < SKIN_RANGE:
         return TOUCH_UP
-    if warnings or minimum_offset < min(clearance, 0.0005) * 0.5:
+    if warnings or minimum_distance < clearance:
         return WARN
     return PASS
 
@@ -165,7 +190,8 @@ def summarise(results) -> dict[str, int]:
 
 
 __all__ = [
-    "CANCELLED", "FAILED", "MAX_BATCH_OUTFITS", "PASS", "PENETRATION_TOLERANCE", "RECIPE_FORMAT", "STATUSES",
+    "CANCELLED", "FAILED", "MAX_BATCH_OUTFITS", "PASS", "PENETRATION_TOLERANCE", "RECIPE_FORMAT", "SKIN_RANGE",
+    "STATUSES", "body_clearance",
     "STATUS_LABELS", "TOUCH_UP", "WARN", "RefitBatchItemResult", "RefitBatchRecipe", "classify",
     "minimum_normal_offset", "requested_clearance", "summarise",
 ]

@@ -246,3 +246,22 @@ def test_build_step_transfers_into_written_garments_only(monkeypatch):
     result, report = module.apply_jiggle_transfer(plan, requests, replace_request=lambda r, d: ArchivePatchRequest(r.entry, d))
     assert result[0].payload_data != garment_data and result[1] is requests[1]
     assert report.raised > 0 and "Experimental" in report.summary()
+
+
+def test_a_stored_body_hiding_choice_stands_until_the_tags_load(app):
+    import threading
+
+    from cdmw.ui.mesh_editor.body_hiding_panel import BodyHidingPanel
+
+    release = threading.Event()
+
+    def slow(_stop):
+        release.wait(5)
+        return SHRINK
+
+    panel = BodyHidingPanel(None, load_descriptor=slow, choice=BodyHidingChoice("Shoulder"))
+    assert panel.choice() == BodyHidingChoice("Shoulder")  # a quick Build keeps it
+    release.set()
+    assert _pump(lambda: panel.current_rule() is not None)
+    assert panel.choice() == BodyHidingChoice("Shoulder")
+    panel.close_panel()

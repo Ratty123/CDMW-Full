@@ -37,18 +37,24 @@ def _request(tmp_path, outfits, **kwargs):
 
 
 def test_classification():
-    assert classify(None, 0.0, []) == TOUCH_UP
-    assert classify(-0.01, 0.0, []) == TOUCH_UP
-    assert classify(0.004, 0.002, []) == PASS
-    assert classify(0.004, 0.002, ["lacks a bone"]) == WARN
-    assert classify(-0.001, 0.002, []) == WARN
+    assert classify(None, None, 0.0, []) == TOUCH_UP                 # no fit check
+    assert classify(0.004, -0.004, 0.0, []) == TOUCH_UP              # behind the skin it is nearest to
+    assert classify(0.03, -0.03, 0.0, []) == PASS                    # far away: the local normal says nothing
+    assert classify(0.004, 0.004, 0.002, []) == PASS
+    assert classify(0.004, 0.004, 0.002, ["lacks a bone"]) == WARN
+    assert classify(0.001, 0.001, 0.002, []) == WARN                 # closer than the requested clearance
 
 
-def test_diagnostic_readers_walk_any_shape():
-    report = {"parts": [{"body_clearance": {"minimum_normal_offset": 0.003, "requested_clearance": 0.002}},
-                        {"body_clearance": {"minimum_normal_offset": -0.004}}]}
-    assert minimum_normal_offset(report) == -0.004 and requested_clearance(report) == 0.002
-    assert minimum_normal_offset({}) is None
+def test_diagnostic_readers_need_an_available_check():
+    from cdmw.domain.mesh.refit_batch import body_clearance
+
+    report = {"available": True, "body_clearance": {"available": True, "minimum_distance": 0.002,
+                                                    "minimum_normal_offset": -0.001},
+              "parts": [{"requested_clearance": 0.002}]}
+    assert body_clearance(report)["minimum_distance"] == 0.002 and requested_clearance(report) == 0.002
+    assert body_clearance({**report, "available": False}) is None
+    assert body_clearance({"available": True, "body_clearance": {"available": False}}) is None
+    assert minimum_normal_offset(report) == -0.001
 
 
 def test_recipe_round_trip_and_validation():
@@ -217,3 +223,76 @@ def test_a_stale_request_id_is_refused(app, tmp_path):
     data = _pac_fixture(skinned=True)
     with pytest.raises(ValueError, match="request id"):
         queue.start(_request(tmp_path, (("a.pac", data),), request_id=99))
+
+
+def test_an_unavailable_fit_check_needs_a_touch_up(tmp_path, native, monkeypatch):
+    from cdmw.services.mesh_service import MeshService
+
+    monkeypatch.setattr(MeshService, "refit_diagnostics",
+                        lambda self, session_id, parts, **_k: {"available": False, "status": "unavailable"})
+    report = run_refit_batch(_request(tmp_path, (("outfit_a.pac", _pac_fixture(skinned=True)),)))
+    result = report.results[0]
+    assert result.status == TOUCH_UP and result.minimum_distance is None
+    assert any("not available" in note for note in result.fit_notes)
+
+
+def test_a_refused_fit_is_never_baked_or_built(tmp_path, native, monkeypatch):
+    from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
+
+    real = RustMeshAuthoringSession.run_command
+
+    def refusing(self, request):
+        result = real(self, request)
+        if request.get("command") == "refit_fit_to_body":
+            result = {**result, "result": [{"action": "morph_configure_refit", "status": "refused",
+                                            "error": "the garment strains past its limit"}]}
+        return result
+
+    monkeypatch.setattr(RustMeshAuthoringSession, "run_command", refusing)
+    report = run_refit_batch(_request(tmp_path, (("outfit_a.pac", _pac_fixture(skinned=True)),)))
+    result = report.results[0]
+    assert result.status == FAILED and "strains past its limit" in result.reason
+    assert not (tmp_path / "work" / "000" / "mod").exists()
+
+
+def test_a_recipe_runs_its_jiggle_and_body_hiding_steps(tmp_path, native, monkeypatch):
+    from cdmw.core.equipment_visibility import SHRINK_PATH
+    from cdmw.domain.mesh.jiggle_transfer import JiggleTransferReport
+    from tests.test_keep_layers_underneath import mesh_entries
+    from tests.test_new_item_body_visibility import SHRINK, prefab
+    import cdmw.core.archive_extraction as extraction
+
+    calls = []
+
+    def fake_transfer(snapshot, morph, settings, requests, *, body_current=None, stop_event=None, name_key=None):
+        calls.append(settings)
+        return requests, JiggleTransferReport(notes=["The garment palette lacks Bip01 L Chest_sub."])
+
+    data = _pac_fixture(skinned=True)
+    request = _request(tmp_path, (("outfit_a.pac", data),), recipe=RefitBatchRecipe(
+        reference_body=False, jiggle=JiggleTransferSettings(0.5), body_hiding=BodyHidingChoice("Shoulder")))
+    outfit = request.outfits[0].entry.path
+    prefab_path = "character/bin__/prefab/1_pc/test/outfit.prefab"
+    files = {SHRINK_PATH: SHRINK, prefab_path: prefab(((outfit, "Hand"),))}
+    entries, read = mesh_entries(files)
+    real_read = extraction.read_archive_entry_data
+    monkeypatch.setattr("cdmw.services.mesh_service_morph_jiggle.transfer_jiggle_for_build", fake_transfer)
+    monkeypatch.setattr("cdmw.services.mesh_layer_visibility.mounted_entries", lambda *_a, **_k: entries)
+    monkeypatch.setattr(extraction, "read_archive_entry_data",
+                        lambda entry, stop_event=None, **kw: (read(entry), None) if entry.path in files
+                        else real_read(entry, stop_event, **kw))
+    result = run_refit_batch(request).results[0]
+    assert calls == [JiggleTransferSettings(0.5)]
+    assert result.status == WARN, result.to_dict()
+    assert prefab_path in result.output_files and outfit in result.output_files
+    assert any("lacks" in warning for warning in result.warnings)
+
+
+def test_the_shared_queue_shuts_down_when_the_app_quits(app):
+    from cdmw.workers.mesh_refit_batch_worker import shared_refit_batch_queue
+
+    queue = shared_refit_batch_queue()
+    assert shared_refit_batch_queue() is queue
+    app.aboutToQuit.emit()
+    assert queue._closed
+    assert shared_refit_batch_queue() is not queue  # a closed queue is replaced, never reused

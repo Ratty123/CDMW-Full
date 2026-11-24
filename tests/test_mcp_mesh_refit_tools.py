@@ -229,3 +229,16 @@ def test_highlight_selects_the_body_band_only(monkeypatch):
     with pytest.raises(ToolError, match="not a shipped"):
         _tools()["mesh.refit_highlight_shrink_band"].handler(
             _call("mesh.refit_highlight_shrink_band", {"tag": "Nope"}, context=context))
+
+
+def test_an_ai_jiggle_setting_joins_the_panels_undo_history(monkeypatch):
+    from cdmw.domain.mesh.jiggle_transfer import JiggleTransferSettings
+    from cdmw.services.mesh_service_morph_jiggle import JiggleTransferHistory
+
+    owned = _session_with_context(monkeypatch)
+    owned.jiggle_transfer_history = JiggleTransferHistory()
+    tools = _tools()
+    tools["mesh.refit_set_settings"].handler(_call("mesh.refit_set_settings", {"jiggle_transfer": {"strength": 0.3}}))
+    assert owned.jiggle_transfer_history.current == JiggleTransferSettings(0.3)
+    tools["mesh.refit_set_settings"].handler(_call("mesh.refit_set_settings", {"jiggle_transfer": None}))
+    assert owned.jiggle_transfer_history.current is None and owned.jiggle_transfer_history.can_undo

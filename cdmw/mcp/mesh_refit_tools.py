@@ -158,6 +158,16 @@ def _set_settings(call) -> dict[str, object]:
         for key, record in changed.items():
             context = context.with_refit_extension(key, record)
         owned.archive_refit_context = context
+        # Keep the Build Mod panel's Undo history in step with an AI connection's change.
+        from cdmw.services.mesh_service_morph_jiggle import JiggleTransferHistory
+
+        history = getattr(owned, "jiggle_transfer_history", None)
+        if JIGGLE_TRANSFER_KEY in changed and isinstance(history, JiggleTransferHistory):
+            record = changed[JIGGLE_TRANSFER_KEY]
+            if record is None:
+                history.restore()
+            else:
+                history.apply(JiggleTransferSettings.from_dict(record))
     return {"settings": {key: value for key, value in context.refit_extensions},
             "note": "Experimental: Build Mod applies these; Fit uses the cross-body port when it runs."}
 
@@ -198,14 +208,11 @@ def _highlight_shrink_band(call) -> dict[str, object]:
 
 
 def _queue(call):
-    from cdmw.workers.mesh_refit_batch_worker import RefitBatchQueue
+    from cdmw.workers.mesh_refit_batch_worker import shared_refit_batch_queue
 
-    def get():
-        if not _QUEUE:
-            _QUEUE.append(RefitBatchQueue())
+    if _QUEUE:  # a test's stand-in
         return _QUEUE[0]
-
-    return call.context.ui_call(get)
+    return call.context.ui_call(shared_refit_batch_queue)
 
 
 def _batch_start(call) -> dict[str, object]:
@@ -229,7 +236,12 @@ def _batch_start(call) -> dict[str, object]:
     request_id = call.context.ui_call(queue.next_request_id)
     settings_file = getattr(getattr(call.context, "window", None), "settings", None)
     root = Path(getattr(settings_file, "fileName", lambda: str(Path.cwd() / "x.ini"))()).parent
-    work = workspace_paths(root)["archive_cache_root"] / "mesh_refit_batch" / f"run-{request_id}"
+    import time
+    from uuid import uuid4
+
+    # Unique per run: request ids restart with each app session.
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    work = workspace_paths(root)["archive_cache_root"] / "mesh_refit_batch" / f"{stamp}-{request_id}-{uuid4().hex[:6]}"
     bundle = Path(a["bundle_folder"]) / str(a.get("bundle_name") or "Refit outfits") if a.get("bundle_folder") else None
     try:
         request = RefitBatchRequest(request_id, recipe, body, _read(body, call.cancel_event), tuple(outfits), work,

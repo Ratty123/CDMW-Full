@@ -27,8 +27,8 @@ from types import SimpleNamespace
 
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.mesh.refit_batch import (
-    CANCELLED, FAILED, MAX_BATCH_OUTFITS, PASS, TOUCH_UP, WARN, RefitBatchItemResult, RefitBatchRecipe, classify,
-    minimum_normal_offset, requested_clearance, summarise,
+    CANCELLED, FAILED, MAX_BATCH_OUTFITS, PASS, WARN, RefitBatchItemResult, RefitBatchRecipe, body_clearance,
+    classify, requested_clearance, summarise,
 )
 from cdmw.models import RunCancelled
 
@@ -127,9 +127,16 @@ class _Run:
         request = self.request("command_request")
         request.update(command=name, arguments=arguments)
         result = self.editor.run_command(request)
-        status = str(result.get("status", "ok")) if isinstance(result, dict) else "ok"
-        if status not in {"ok", "accepted"} and result.get("error"):
-            raise ValueError(f"{name}: {result.get('error')}")
+        if not isinstance(result, dict):
+            raise ValueError(f"{name} returned no state.")
+        status = str(result.get("status", "ok") or "ok")
+        if status not in {"ok", "accepted"} or result.get("error"):
+            raise ValueError(f"{name}: {result.get('error') or status}")
+        # Each native action reports its own status; a refused Fit must not be baked and built.
+        actions = result.get("result")
+        for action in actions if isinstance(actions, list) else ():
+            if isinstance(action, dict) and str(action.get("status", "ok")) not in {"ok", "accepted", "unchanged"}:
+                raise ValueError(f"{name}: {action.get('error') or action.get('status')}")
         return result
 
     def close(self) -> None:
@@ -177,7 +184,14 @@ def refit_one_outfit(request: RefitBatchRequest, outfit: RefitBatchOutfit, root:
                                                    "body_weights": request.recipe.body_weights})
         result.fit_notes = [str(line) for line in _diagnostic_lines(fitted)]
         diagnostics = run.editor.shadow_service.refit_diagnostics(run.editor.shadow_session_id, run.parts)
-        result.minimum_offset = minimum_normal_offset(diagnostics)
+        clearance = body_clearance(diagnostics)
+        if clearance is not None:
+            result.minimum_distance = float(clearance["minimum_distance"])
+            offset = clearance.get("minimum_normal_offset")
+            result.minimum_offset = float(offset) if isinstance(offset, (int, float)) else None
+            result.samples = int(clearance.get("evaluated_sample_count", 0) or 0)
+        else:
+            result.fit_notes.append("The fit check was not available for this outfit.")
         result.clearance = requested_clearance(diagnostics)
         run.command("morph_bake", {})
         run.editor.finish(run.request("finish_request"))
@@ -203,7 +217,7 @@ def refit_one_outfit(request: RefitBatchRequest, outfit: RefitBatchOutfit, root:
                                if _is_warning(note))
         result.output_files = sorted(str(path.relative_to(root / "mod")).replace("\\", "/")
                                      for path in (root / "mod").rglob("*") if path.is_file())
-        result.status = classify(result.minimum_offset, result.clearance, result.warnings)
+        result.status = classify(result.minimum_distance, result.minimum_offset, result.clearance, result.warnings)
     except RunCancelled:
         result.status, result.reason = CANCELLED, "The queue was cancelled before this outfit finished."
     except Exception as exc:  # noqa: BLE001 - one outfit's failure never stops its siblings

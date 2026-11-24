@@ -161,8 +161,26 @@ class RefitBatchQueue(QObject):
             thread.deleteLater()
 
 
+_SHARED_ATTRIBUTE = "_cdmw_refit_batch_queue"
+
+
+def shared_refit_batch_queue() -> RefitBatchQueue:
+    """The application's queue (UI thread only): owned by the app and shut down when it quits."""
+    from PySide6.QtCore import QCoreApplication
+
+    app = QCoreApplication.instance()
+    queue = getattr(app, _SHARED_ATTRIBUTE, None) if app is not None else None
+    if queue is None or queue._closed:
+        queue = RefitBatchQueue(app)
+        if app is not None:
+            setattr(app, _SHARED_ATTRIBUTE, queue)
+            # Quitting mid-batch stops the run and drops its results; the thread is kept until it ends.
+            app.aboutToQuit.connect(queue.shutdown)
+    return queue
+
+
 def live_batch_threads() -> int:
     return len(RefitBatchQueue._LIVE)
 
 
-__all__ = ["MeshRefitBatchWorker", "RefitBatchQueue", "live_batch_threads"]
+__all__ = ["MeshRefitBatchWorker", "RefitBatchQueue", "live_batch_threads", "shared_refit_batch_queue"]
