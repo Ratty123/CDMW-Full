@@ -10,6 +10,15 @@ holding ten floats, laid out as
 
 ``TiledTransform`` is the same 40 bytes plus a trailing tile index.
 
+``Color`` is four bytes stored **B, G, R, A** (a little-endian ``ARGB`` u32),
+while the reflection system's XML form writes the same value as
+``#RRGGBBAA``. Measured on the shipped environment presets (2026-11-24):
+eight ``MaterialParameterColor._value`` members of
+``preset_boss_rematch_01.prefab`` read against the same parameters in
+``miscellaneous/postprocess/default.xml`` agree under exactly that order, on
+values whose channels all differ (``1924ffff`` is ``#ff2419ff``, ``2a2a6f7f``
+is ``#6f2a2a7f``). Both conversions live here and nowhere else.
+
 That layout was measured, not assumed: the slice at ``floats[3:7]`` is
 unit-length in 74,190 of 74,225 transforms sampled from the shipped archives,
 scale slots sit at exactly 1.0 about half the time, and a prefab's
@@ -173,16 +182,22 @@ def placement_space(member_name: str) -> str:
 #: Which inline values a modder can be offered an editor for. Transforms have
 #: their own editor; anything whose declared type and byte width do not agree
 #: is left read-only rather than guessed at.
-def editable_kind(type_name: str, raw: bytes) -> str:
+def editable_kind(type_name: str, raw: bytes, *, colors: bool = False) -> str:
     """``"bool"``, ``"float"``, ``"int"``, ``"float2"``, ``"float3"``, ``"float4"`` or ``""``.
 
     Empty means "do not offer an editor". Writing a value whose type we have
     not confirmed is how a tool turns a readable file into a broken one.
+
+    With ``colors``, a 4-byte ``Color`` is ``"color"`` (see the module
+    docstring for its byte order). Off by default, so an editor that has no
+    colour control does not offer one it cannot draw.
     """
     name = str(type_name or "")
     size = len(bytes(raw or b""))
     if name in _TRANSFORM_TYPES:
         return ""
+    if name == COLOR_TYPE:
+        return "color" if colors and size == 4 else ""
     if name == "bool" and size == 1:
         return "bool"
     if name == "float" and size == 4:
@@ -195,6 +210,54 @@ def editable_kind(type_name: str, raw: bytes) -> str:
     if code and size == struct.calcsize(f"<{code}"):
         return "int"
     return ""
+
+
+COLOR_TYPE = "Color"
+
+
+def color_from_bgra(raw: bytes) -> tuple[int, int, int, int]:
+    """A stored ``Color`` as ``(r, g, b, a)``, each 0-255."""
+    data = bytes(raw or b"")
+    if len(data) != 4:
+        raise ValueError(f"a Color is 4 bytes, not {len(data)}")
+    blue, green, red, alpha = data
+    return red, green, blue, alpha
+
+
+def color_to_bgra(rgba: object) -> bytes:
+    """``(r, g, b, a)`` or ``"#RRGGBBAA"`` as the 4 bytes a prefab stores."""
+    red, green, blue, alpha = _rgba(rgba)
+    return bytes((blue, green, red, alpha))
+
+
+def color_from_xml(text: str) -> tuple[int, int, int, int]:
+    """The XML form ``#RRGGBBAA`` (``#RRGGBB`` means opaque) as ``(r, g, b, a)``."""
+    value = str(text or "").strip()
+    digits = value[1:] if value.startswith("#") else ""
+    if len(digits) not in (6, 8) or any(c not in "0123456789abcdefABCDEF" for c in digits):
+        raise ValueError(f"{value!r} is not a #RRGGBBAA colour")
+    if len(digits) == 6:
+        digits += "ff"
+    return tuple(int(digits[i:i + 2], 16) for i in range(0, 8, 2))  # type: ignore[return-value]
+
+
+def color_to_xml(rgba: object) -> str:
+    """``(r, g, b, a)`` as the XML form, ``#rrggbbaa`` (lower case, as the game writes it)."""
+    return "#" + "".join(f"{channel:02x}" for channel in _rgba(rgba))
+
+
+def _rgba(value: object) -> tuple[int, int, int, int]:
+    if isinstance(value, str):
+        return color_from_xml(value)
+    items = tuple(value)  # type: ignore[arg-type]
+    if len(items) != 4:
+        raise ValueError("a colour needs exactly 4 channels (red, green, blue, alpha)")
+    channels = []
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, int) or not 0 <= item <= 255:
+            raise ValueError("colour channels are whole numbers from 0 to 255")
+        channels.append(int(item))
+    return channels[0], channels[1], channels[2], channels[3]
 
 
 def value_limits(type_name: str) -> tuple[int, int] | None:
@@ -218,9 +281,11 @@ def encode_value(type_name: str, raw: bytes, value: object) -> bytes:
     """
     name = str(type_name or "")
     data = bytes(raw or b"")
-    kind = editable_kind(name, data)
+    kind = editable_kind(name, data, colors=True)
     if not kind:
         raise ValueError(f"{name or 'value'} is not editable")
+    if kind == "color":
+        return color_to_bgra(value)
     if kind == "bool":
         return bytes([1 if value else 0])
     if kind == "float":
@@ -243,7 +308,9 @@ def decode_value(type_name: str, raw: bytes) -> object:
     """The current value of an editable member, in the shape its editor wants."""
     name = str(type_name or "")
     data = bytes(raw or b"")
-    kind = editable_kind(name, data)
+    kind = editable_kind(name, data, colors=True)
+    if kind == "color":
+        return color_from_bgra(data)
     if kind == "bool":
         return bool(data[0])
     if kind == "float":
@@ -297,6 +364,8 @@ def describe_value(type_name: str, raw: bytes) -> str:
         if placement.tile:
             parts.append(f"tile {placement.tile}")
         return ", ".join(parts)
+    if name == COLOR_TYPE and len(data) == 4:
+        return color_to_xml(color_from_bgra(data))
     if name == "bool" and len(data) == 1:
         return "yes" if data[0] else "no"
     if name == "float" and len(data) == 4:
@@ -314,7 +383,12 @@ def describe_value(type_name: str, raw: bytes) -> str:
 
 
 __all__ = [
+    "COLOR_TYPE",
     "POLE_PITCH_DEGREES",
+    "color_from_bgra",
+    "color_from_xml",
+    "color_to_bgra",
+    "color_to_xml",
     "Placement",
     "array_elements",
     "decode_value",

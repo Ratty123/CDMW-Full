@@ -593,6 +593,15 @@ class ShellToolTabsMixin:
         else:
             apply_request(container)
 
+    def _create_prefabs_world_tab(self) -> QWidget:
+        """World-level prefab authoring: Atmosphere & Weather (experimental).
+
+        The Archive Browser builds it, because it owns the archive reads and the workers.
+        Opening it reads only the environment presets, on a worker.
+        """
+
+        return self.archive.create_prefabs_world_workspace()
+
     def _create_format_explorer_tab(self) -> QWidget:
         """What every game file format can and cannot do, and which tool does it.
 
@@ -942,6 +951,11 @@ class ShellToolTabsMixin:
             "game_tables",
             self._create_game_tables_tab,
         )
+        self.prefabs_world_tab = self._add_lazy_shell_tool(
+            "Prefabs & World",
+            "prefabs_world",
+            self._create_prefabs_world_tab,
+        )
         self.format_explorer_tab = self._add_lazy_shell_tool(
             "Format Explorer",
             "format_explorer",
@@ -975,6 +989,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Placement & Animations")
         self._register_detachable_tool("speed_prefabs", self.speed_prefabs_tab, "Speed & Prefabs")
         self._register_detachable_tool("game_tables", self.game_tables_tab, "Game Tables")
+        self._register_detachable_tool("prefabs_world", self.prefabs_world_tab, "Prefabs & World")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(
             "format_explorer",

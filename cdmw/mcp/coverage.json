@@ -453,6 +453,14 @@
     "browse.speed_tuning": {
       "tool": "app.run_command",
       "class": "read"
+    },
+    "browse.atmosphere_studio": {
+      "tool": "app.run_command",
+      "class": "read"
+    },
+    "browse.open_in_atmosphere": {
+      "tool": "app.run_command",
+      "class": "read"
     }
   },
   "command_patterns": [
@@ -2518,6 +2526,69 @@
       "what": "Work the Speed & Prefabs tab: factors, Moves named, starting points, all listed sets, the open speed mod, its prefab search and the factor for the listed prefabs (experimental)",
       "class": "edit",
       "tool": "speed.workspace_edit"
+    },
+    {
+      "id": "atmosphere.workspace",
+      "area": "Atmosphere & Weather",
+      "what": "Show Prefabs & World on Atmosphere & Weather, on a preset, and read what it shows (experimental)",
+      "class": "read",
+      "tool": "atmosphere.workspace"
+    },
+    {
+      "id": "atmosphere.workspace_edit",
+      "area": "Atmosphere & Weather",
+      "what": "Work the Atmosphere & Weather page: values, Override / Inherited, reset, Batch Apply, Start from, copy from a preset, texture paths and loading edits (experimental)",
+      "class": "edit",
+      "tool": "atmosphere.workspace_edit"
+    },
+    {
+      "id": "atmosphere.presets",
+      "area": "Atmosphere & Weather",
+      "what": "The environment presets, global XML presets, linked textures and weather particles (experimental)",
+      "class": "read",
+      "tool": "atmosphere.presets"
+    },
+    {
+      "id": "atmosphere.preset",
+      "area": "Atmosphere & Weather",
+      "what": "One preset's values by key, set or inherited, and its texture paths (experimental)",
+      "class": "read",
+      "tool": "atmosphere.preset"
+    },
+    {
+      "id": "atmosphere.diff",
+      "area": "Atmosphere & Weather",
+      "what": "Compare two presets, edits included (experimental)",
+      "class": "read",
+      "tool": "atmosphere.diff"
+    },
+    {
+      "id": "atmosphere.check",
+      "area": "Atmosphere & Weather",
+      "what": "Build atmosphere edits in memory and report problems or changed files (experimental)",
+      "class": "read",
+      "tool": "atmosphere.check"
+    },
+    {
+      "id": "atmosphere.batch",
+      "area": "Atmosphere & Weather",
+      "what": "Batch apply one value across presets and return the edits (experimental)",
+      "class": "read",
+      "tool": "atmosphere.batch"
+    },
+    {
+      "id": "atmosphere.export",
+      "area": "Atmosphere & Weather",
+      "what": "Export atmosphere edits as a DMM mod with an optional ZIP copy (experimental)",
+      "class": "output",
+      "tool": "atmosphere.export"
+    },
+    {
+      "id": "atmosphere.mod",
+      "area": "Atmosphere & Weather",
+      "what": "Read an atmosphere mod CDMW wrote, with its edits (experimental)",
+      "class": "read",
+      "tool": "atmosphere.mod"
     }
   ],
   "surfaces": [
@@ -4447,6 +4518,38 @@
     {
       "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<scale>",
       "tool": "speed.prefab_export"
+    },
+    {
+      "key": "rail_page:prefabs_world",
+      "tool": "atmosphere.workspace"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Atmosphere & Weather...",
+      "command": "browse.open_in_atmosphere"
+    },
+    {
+      "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|<starter.title>",
+      "tool": "atmosphere.workspace_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|Copy Values from Another Preset…",
+      "tool": "atmosphere.workspace_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|Export Recipe…",
+      "tool": "atmosphere.workspace"
+    },
+    {
+      "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|Import Recipe…",
+      "tool": "atmosphere.workspace_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|Reset to Shipped Value",
+      "tool": "atmosphere.workspace_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|Use in Batch Apply",
+      "tool": "atmosphere.workspace_edit"
     }
   ]
 }
