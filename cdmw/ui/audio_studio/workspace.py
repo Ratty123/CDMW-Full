@@ -8,7 +8,7 @@ Writes are handed to the host (Browse Archives' loose-mod export); nothing here 
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,7 +53,13 @@ class AudioStudioHost:
     dmm_selected_language: Callable[[], str] | None = None
     wwise_console_path: Callable[[], str] | None = None
     write_loose_files: Callable[..., None] | None = None
-    """Writes prepared files (game path -> bytes) as a DMM loose mod (M2 batch replace)."""
+    """`write_loose_files(build, label_path=...)`: runs `build(log, stop_event, notes)` on the export worker and
+    writes the (archive path, bytes) pairs it returns as one DMM loose mod."""
+
+    archive_entries: Callable[[], Sequence] | None = None
+    """Browse Archives' flat listing (for the voice-line catalog and the banks a replacement updates)."""
+
+    save_wwise_console_path: Callable[[str], None] | None = None
 
 
 class AudioStudioWorkspace(QWidget):
@@ -325,7 +331,11 @@ class AudioStudioWorkspace(QWidget):
             return
         if index == TAB_MIXER and not self._mixer_loaded and self.names is not None:
             self.load_mixer()
-        elif index == TAB_BATCH and not self._configs_loaded and self.names is not None:
+        elif index == TAB_BATCH and self.batch_page.inner_tabs.currentWidget() is self.config_page:
+            self.ensure_configs()
+
+    def ensure_configs(self) -> None:
+        if self._loaded_once and not self._configs_loaded and self.names is not None:
             self.load_configs()
 
     def _show_name_summary(self) -> None:

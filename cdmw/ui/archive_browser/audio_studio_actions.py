@@ -29,6 +29,8 @@ class ArchiveAudioStudioActionsMixin:
             dmm_selected_language=self._audio_studio_dmm_language,
             wwise_console_path=self._audio_studio_wwise_console_path,
             write_loose_files=self._write_audio_studio_files,
+            archive_entries=lambda: tuple(getattr(self, "archive_entries", ()) or ()),
+            save_wwise_console_path=self._save_audio_studio_wwise_console_path,
         )
         workspace = AudioStudioWorkspace(host)
         workspace.setObjectName(TOOL_KEY)
@@ -113,8 +115,8 @@ class ArchiveAudioStudioActionsMixin:
 
         self._write_audio_loose_mod(label_entry, _requests)
 
-    def _open_audio_studio_translation(self, table: str, key: str) -> None:
-        """Edit Translations on a string table and key, as far as that tool can be pointed."""
+    def _open_audio_studio_translation(self, language: str, key: str) -> None:
+        """Edit Translations on a subtitle: its language picked and the key in the search box once loaded."""
 
         shell = self.shell
         activate = getattr(shell, "_activate_tool_key", None)
@@ -123,11 +125,15 @@ class ArchiveAudioStudioActionsMixin:
         container = getattr(shell, "translation_studio_tab", None)
 
         def _focus(tab) -> None:
-            focus = getattr(tab, "focus_string", None)
-            if callable(focus):
-                focus(table, key)
+            languages = getattr(tab, "language_box", None)
+            search = getattr(tab, "search_box", None)
+            if languages is not None and language and languages.findText(language) >= 0:
+                languages.setCurrentIndex(languages.findText(language))
+            if search is not None and search.isEnabled():
+                search.setText(key)
+                shell.set_status_message(f"Edit Translations shows {key}.")
             else:
-                shell.set_status_message(f"Edit Translations is open; search for {key} in {table}.")
+                shell.set_status_message(f"Load {language or 'the language'} in Edit Translations, then search for {key}.")
 
         when_created = getattr(container, "when_created", None)
         if callable(when_created):
@@ -147,6 +153,11 @@ class ArchiveAudioStudioActionsMixin:
 
     def _audio_studio_wwise_console_path(self) -> str:
         return str(self._audio_studio_settings().value(WWISE_CONSOLE_SETTING, "") or "")
+
+    def _save_audio_studio_wwise_console_path(self, path: str) -> None:
+        settings = self._audio_studio_settings()
+        settings.setValue(WWISE_CONSOLE_SETTING, str(path or ""))
+        settings.sync()
 
 
 __all__ = ["TOOL_KEY", "WWISE_CONSOLE_SETTING", "ArchiveAudioStudioActionsMixin"]

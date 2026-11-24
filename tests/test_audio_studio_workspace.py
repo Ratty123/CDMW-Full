@@ -129,6 +129,7 @@ def test_configs_load_read_only_with_names(app, studio) -> None:
     from cdmw.ui.audio_studio.workspace import TAB_BATCH
 
     studio.tabs.setCurrentIndex(TAB_BATCH)
+    studio.batch_page.inner_tabs.setCurrentWidget(studio.config_page)
     page = studio.config_page
     assert _pump(app, lambda: page.views)
     assert page.text.isReadOnly()

@@ -150,8 +150,9 @@ class HircEventsPage(QWidget):
     def show_bank(self, view) -> None:
         self.view = view
         title = f"{view.bank_name} ({view.path})" if view.bank_name else view.path
-        lines = [title, f"{view.decoded_count:,} of {view.object_count:,} HIRC objects decoded; "
-                        f"{len(view.tree.events):,} events; {len(view.embedded_media):,} embedded sounds."]
+        counts = (f"{view.decoded_count:,} of {view.object_count:,} HIRC objects decoded; "
+                  f"{len(view.tree.events):,} events; {len(view.embedded_media):,} embedded sounds.")
+        lines = [title, counts]
         lines.extend(view.notes)
         self.header_label.setText("\n".join(lines))
         self._fill_tree()
