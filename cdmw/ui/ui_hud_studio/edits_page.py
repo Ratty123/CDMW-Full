@@ -81,9 +81,9 @@ class EditsPage(QWidget):
             elif kind == "file":
                 files.add(item.target)
             else:
-                dom.add(id(item))
+                dom.add(item.edit_key)
         recipe = self.studio.recipe
         recipe = recipe.with_css([edit for edit in recipe.css if edit.key not in {e.key for e in css}])
         recipe = replace(recipe, replacements=tuple(item for item in recipe.replacements if item.target not in files),
-                         dom=tuple(edit for edit in recipe.dom if id(edit) not in dom))
+                         dom=tuple(edit for edit in recipe.dom if edit.edit_key not in dom))
         self.studio.update_recipe(recipe)

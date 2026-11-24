@@ -3,7 +3,9 @@
 `FakeUiIndex` stands in for `cdmw.services.ui_hud_index.UiHudIndex`: an in-memory
 map of game path to bytes with the same family properties. `make_font` builds a
 minimal TrueType file (cmap format 12, name, maxp, head) mapping the given code
-point ranges; `make_cursor` builds a one-frame RIFF ACON cursor.
+point ranges; `make_cursor` builds a one-frame RIFF ACON cursor. `make_layout` builds
+a small compiled layout (`.uibinary`) with the codec's own grammar: a HUD root with an
+event, a text node, an override record and one component.
 """
 
 from __future__ import annotations
@@ -146,8 +148,65 @@ class FakeUiIndex:
         return self._paths(".ani")
 
 
+LAYOUT_FILE = "ui/bin__/testhud_game.uibinary"
+
+
+def ui_node(**fields) -> dict:
+    node = {"classes": [], "children": None, "attributes": None, "properties": None, "events": None,
+            "texts": None, "override": None, "reserved": 0, "id": "", "localstring": "", "component": "",
+            "name": "", "script": "", "property_condition": "", "kind": 1, "tail1": 0, "tail2": 6}
+    node.update(fields)
+    return node
+
+
+def _template(*segments) -> dict:
+    return {"segments": [{"text": text, "is_expression": flag} for text, flag in segments],
+            "expressions": [None for _ in segments]}
+
+
+def _variable_expression() -> dict:
+    variable = {"shape": 2, "op": 16, "index": 0, "left": -1, "right": -1, "value": {"kind": 3},
+                "value2": {"kind": 3}, "value_type": "", "flag": 0,
+                "variable": {"name": "scriptObject", "owner": "UIGamePlayControlTest"}}
+    call = {"shape": 1, "op": 17, "index": 1, "left": -1, "right": -1, "value": {"kind": 3},
+            "value2": {"kind": 1, "literal_kind": 1, "literal": 5}, "value_type": "bool", "flag": 0,
+            "call": {"this": 0, "owner": "UIGamePlayControlTest", "unknown": 0, "owner2": "UIGamePlayControlTest",
+                     "arguments": []}}
+    return {"tokens": [variable, call], "result": 1}
+
+
+def layout_tree(dialect: str = "N") -> dict:
+    show = {"kind": 1, "panel": "", "target": "#TestHudWrap", "condition": _variable_expression(), "children": [],
+            "payload": {"remove": _template(("!cpp-none", 0)), "add": _template()}}
+    sound = {"kind": 5, "panel": "TestHud", "target": "", "condition": None, "children": [],
+             "payload": {"sound": "ui_click", "fade_time": 2000, "play": 1}}
+    event = {"type": "OnShowBegin", "keyguide_types": [], "animation_ruleset": "", "condition": None,
+             "execute": None, "actions": [show, sound], "property_condition": ""}
+    override = {"selector": "", "type": 0}
+    if dialect == "N":
+        override["dialect_byte"] = 1
+    label = ui_node(id="TestHudLabel", classes=["font-text-main", "test-label"], texts=["Hello", "$#x.f()$"],
+                    attributes=[("tabindex", "1"), ("script-text", "$#scriptObject.name()$")])
+    override_node = ui_node(classes=["test-left"], override=override, property_condition="Left", kind=9)
+    wrap = ui_node(id="TestHudWrap", classes=["!cpp-none", "test-hud-wrap"], children=[label, override_node, None],
+                   events=[event], kind=4, script="UIGamePlayControlTest")
+    root = ui_node(classes=[], children=[wrap], kind=2)
+    component = {"children": [ui_node(id="ComponentIcon", classes=["icon"], attributes=[("size", "32")])],
+                 "events": [], "name": "TestIcon", "classes": ["icon-wrap"], "script": "", "flag": 0x65,
+                 "attributes": [("selector-icon", "#ComponentIcon")]}
+    return {"root": root, "stylesheets": ["UI/GameMain/Play/TestHud.css"], "includes": [],
+            "components": [component], "source_path": "UI/GameMain/Play/TestHud.html", "reserved": 0, "end": 0}
+
+
+def make_layout(dialect: str = "N") -> bytes:
+    from cdmw.core.uibinary_codec import UiBinaryDocument, encode_uibinary
+
+    return encode_uibinary(UiBinaryDocument(layout_tree(dialect), dialect))
+
+
 def fake_game_files() -> dict[str, bytes]:
     files = hud_stylesheets()
+    files[LAYOUT_FILE] = make_layout()
     files["ui/fonts/basefont_kor.ttf"] = make_font([(0x20, 0x7E), (0xAC00, 0xAC00 + 400)], "Shipped Korean")
     files["ui/fonts/basefont_eng.ttf"] = make_font([(0x20, 0x7E), (0xA0, 0xFF)], "Shipped English")
     files["ui/cursor/cd_common_mouse_cursor_normal.ani"] = make_cursor()

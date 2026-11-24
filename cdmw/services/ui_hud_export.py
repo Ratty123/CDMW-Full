@@ -153,7 +153,13 @@ def build_hud_files(
         build.files[item.target] = data
     if recipe.dom:
         if dom_builder is None:
-            raise HudExportError("Layout (.uibinary) edits cannot be exported by this CDMW yet.")
+            from cdmw.services.ui_hud_layout import LayoutPatchError, build_layout_files
+
+            def dom_builder(recipe_, index_):
+                try:
+                    return build_layout_files(recipe_, index_, stop_event=stop_event)
+                except LayoutPatchError as exc:
+                    raise HudExportError(f"Layout edit refused: {exc}") from exc
         for path, data in dom_builder(recipe, index).items():
             _check_stop(stop_event)
             build.base[path] = sha256(index.read(path))

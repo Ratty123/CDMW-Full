@@ -281,3 +281,31 @@ def test_browse_archives_jump_opens_the_owning_page(studio):
     open_ui_hud_studio(shell, SAFE_ZONE_FILE)
     assert studio.tabs.currentWidget() is studio.stylesheets
     assert studio.stylesheets.files.currentItem().data(Qt.ItemDataRole.UserRole) == SAFE_ZONE_FILE
+
+
+def test_layouts_page_decodes_off_thread_and_records_settled_edits(studio):
+    from tests.ui_hud_fixtures import LAYOUT_FILE
+
+    page = studio.extra_pages["dom"]
+    studio.focus_game_path(LAYOUT_FILE.upper())
+    assert studio.tabs.currentWidget() is page
+    assert wait_for(lambda: page.document is not None), page.message.text()
+    assert "byte for byte" in page.message.text() and page.tree.topLevelItemCount() == 2   # root + component
+    match = Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive
+    page.tree.setCurrentItem(page.tree.findItems("#TestHudLabel", match, 0)[0])
+    assert page.classes_edit.text() == "font-text-main test-label" and page.texts.count() == 2
+    page.classes_edit.setText("test-label font-title-main")
+    assert page.set_classes()
+    assert [(edit.op, edit.value) for edit in studio.recipe.dom] == [("classes", ("font-title-main", "test-label"))]
+    page.texts.setCurrentRow(1)                      # a $...$ expression text
+    page.text_edit.setText("plain")
+    assert not page.set_text() and "expression" in page.message.text()
+    page.texts.setCurrentRow(0)
+    page.text_edit.setText("Hello there")
+    assert page.set_text() and len(studio.recipe.dom) == 2
+    assert page.tree.currentItem().text(0).startswith("* ")
+    page.tree.setCurrentItem(page.tree.findItems("test-left", match, 2)[0])
+    assert not page.set_classes_button.isEnabled() and "Override record" in page.title.text()
+    page.tree.setCurrentItem(page.tree.findItems("#TestHudLabel", match, 0)[0])
+    page.undo_element()
+    assert studio.recipe.dom == ()

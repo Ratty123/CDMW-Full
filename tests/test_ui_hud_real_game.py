@@ -1,7 +1,8 @@
 """UI & HUD Studio over the installed game's UI files (read-only, `real_game`).
 
-Pinned to the dlc_01 build read on 2026-11-24: 178 stylesheets, 242 sprite atlas
-definitions holding 26,390 sprites, 19 interface fonts and 3 animated cursors. A
+Pinned to the dlc_01 build read on 2026-11-24: 178 stylesheets, 356 compiled layouts
+(`.uibinary`), 242 sprite atlas definitions holding 25,384 live sprites (26,390 tags,
+1,006 of them commented out), 19 interface fonts and 3 animated cursors. A
 game patch that changes those counts fails here first; raise them only after
 reading what changed. Nothing is written and the game is not launched.
 """
@@ -176,6 +177,46 @@ def test_fonts_read_and_coverage_warnings_fire(index):
     assert not check_font_replacement(korean, korean).warnings
     for path in index.cursor_paths:
         assert check_cursor_replacement(index.read(path), index.read(path)) == ([], "")
+
+
+def test_every_shipped_layout_decodes_and_re_encodes_byte_for_byte(index):
+    from cdmw.core.uibinary_codec import decode_uibinary, encode_uibinary, iter_nodes
+
+    paths = index.uibinary_paths
+    assert len(paths) == 356
+    dialects = {"N": 0, "O": 0}
+    nodes = 0
+    for path in paths:
+        data = index.read(path)
+        document = decode_uibinary(data)
+        assert encode_uibinary(document) == data, path
+        dialects[document.dialect] += 1
+        for _path, node in iter_nodes(document):
+            nodes += 1
+            # Every shipped class list is in plain code-point order; layout edits write the same.
+            assert node["classes"] == sorted(node["classes"]), path
+    print(dialects, nodes)
+    assert dialects == {"N": 342, "O": 14} and nodes > 100_000
+
+
+def test_one_layout_edit_changes_only_that_element(index):
+    from cdmw.core.uibinary_codec import decode_uibinary
+    from cdmw.domain.ui_hud.layout_edits import node_at, record_edit
+    from cdmw.services.ui_hud_layout import layout_rows, load_layout, patch_layout
+
+    path = "ui/bin__/timerhud_game.uibinary"
+    data = index.read(path)
+    document = load_layout(data)
+    row = next(row for row in layout_rows(document) if row.editable and row.classes)
+    node = node_at(document.data, row.path)
+    edit = record_edit(path, row.path, node, "classes", list(row.classes) + ["cdmw-test-class"])
+    patched, outcomes = patch_layout(data, [edit])
+    assert [outcome.status for outcome in outcomes] == ["changed"]
+    after = decode_uibinary(patched)
+    assert "cdmw-test-class" in node_at(after.data, row.path)["classes"]
+    node_at(after.data, row.path)["classes"] = list(row.classes)
+    assert after.data == document.data      # nothing else in the tree moved
+    assert len(patched) == len(data) + 4 + len("cdmw-test-class")
 
 
 def test_the_game_archives_were_only_read(root, tables, index):

@@ -354,6 +354,15 @@ class UiHudStudioWorkspace(QWidget):
         self.recipe = self.recipe.with_css([edit for edit in self.recipe.css if edit.key not in drop])
         self._changed()
 
+    def add_dom(self, edits) -> None:
+        self.recipe = self.recipe.with_dom(list(self.recipe.dom) + list(edits))
+        self._changed()
+
+    def remove_dom(self, edits) -> None:
+        drop = {edit.edit_key for edit in edits}
+        self.recipe = self.recipe.with_dom([edit for edit in self.recipe.dom if edit.edit_key not in drop])
+        self._changed()
+
     def update_recipe(self, recipe: HudRecipe) -> None:
         self.recipe = recipe
         self._changed()
@@ -412,8 +421,8 @@ class UiHudStudioWorkspace(QWidget):
             on_recipe = getattr(page, "on_recipe_replaced", None)
             if callable(on_recipe):
                 on_recipe()
-        self.banner.setText(f"Recovered {len(recipe.css)} stylesheet edit(s) and {len(recipe.replacements)} "
-                            "replacement(s) from your last session.")
+        self.banner.setText(f"Recovered {len(recipe.css)} stylesheet edit(s), {len(recipe.dom)} layout edit(s) and "
+                            f"{len(recipe.replacements)} replacement(s) from your last session.")
         self.banner.show()
         self.discard_draft_button.show()
 
