@@ -151,6 +151,13 @@ class GameTableRelationService:
     def relations(self, table: str) -> tuple[Relation, ...]:
         return self._graph.from_table(table)
 
+    def table_layers(self, table: str, *, stop_event: Optional[threading.Event] = None) -> tuple[TableLayer, ...]:
+        """The base and DLC copies of `table`, as the game ships them (read-only)."""
+
+        if table not in DECODED_TABLES:
+            raise ValueError(f"{table} has no closed record schema.")
+        return tuple(self._layers(table, stop_event))
+
     def load(self, table: str, *, experimental: bool = False,
              stop_event: Optional[threading.Event] = None) -> LoadedTable:
         if table not in DECODED_TABLES:

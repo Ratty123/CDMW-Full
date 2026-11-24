@@ -140,7 +140,7 @@ def test_compact_pamt_reader_limit_is_translated_in_help_and_wiki(wiki_pages):
         assert translated.split(". ")[0] in page
 
 
-def test_manuals_have_one_native_named_page_per_language_and_21_guide_entries(wiki_manuals):
+def test_manuals_have_one_native_named_page_per_language_and_22_guide_entries(wiki_manuals):
     assert len(wiki_manuals) == 30
     assert set(wiki_manuals) == {
         *(manual_path(language.code) for language in BUILTIN_LANGUAGES),
@@ -152,8 +152,8 @@ def test_manuals_have_one_native_named_page_per_language_and_21_guide_entries(wi
         body = wiki_manuals[manual_path(language.code)]
         guides = re.findall(r'<a id="guide-([^"]+)"></a>', body)
         assert set(guides) == {page.lower() for page in PAGE_TOPICS}
-        assert len(guides) == len(PAGE_TOPICS) == 21
-        assert body.count("](#contents)") == 21
+        assert len(guides) == len(PAGE_TOPICS) == 22
+        assert body.count("](#contents)") == 22
         assert "> [!WARNING]" in body and "> [!IMPORTANT]" in body
     assert "<details>" not in wiki_manuals["_Sidebar.md"]
 
@@ -173,7 +173,7 @@ def test_each_manual_has_localized_contents_sidebar_and_opens_with_home(wiki_man
         assert independent_title and independent_title in sidebar and independent_title in body
         if language.code != "en":
             assert independent_title != "Independent items"
-        assert len(re.findall(r"\]\([^\n]+#guide-", sidebar)) == 21
+        assert len(re.findall(r"\]\([^\n]+#guide-", sidebar)) == 22
         assert "/Languages" not in sidebar and "🌐" not in sidebar
         assert all(url.startswith(manual_url(language.code) + "#") for url in re.findall(r"\]\(([^)]+)\)", sidebar))
         assert re.search(r"^## (.+)$", body, re.MULTILINE)[1] == translate("Home", "Home")
@@ -234,7 +234,7 @@ def test_consolidation_preserves_every_guides_visible_text(wiki_pages, wiki_manu
             r'<a id="guide-([^"]+)"></a>\n\n## [^\n]+\n\n(.*?)(?=\n\n---\n\n(?:<a id="guide-|CDMW `))',
             manual, re.DOTALL,
         ))
-        assert len(sections) == 21
+        assert len(sections) == 22
         for page in PAGE_TOPICS:
             old = wiki_pages[page_slug(page, language.code) + ".md"].split("\n", 1)[1]
             assert content_text(old) == content_text(sections[page.lower()]), (language.code, page)
@@ -363,7 +363,7 @@ def test_manual_migration_requires_every_source_guide(wiki_pages):
 
 def test_all_14_locales_have_complete_guides_and_same_language_navigation(wiki_pages):
     assert len(BUILTIN_LANGUAGES) == 14
-    assert len(wiki_pages) == 21 * 14 + 3
+    assert len(wiki_pages) == 22 * 14 + 3
     for language in BUILTIN_LANGUAGES:
         for page in PAGE_TOPICS:
             name = page_slug(page, language.code)
@@ -691,7 +691,8 @@ def test_complete_wiki_assets_preserve_every_message_source_and_translated_remed
     from cdmw.ui.shell.error_reference import ERROR_REFERENCE_GROUPS
 
     assets = build_reference_assets()
-    assert len(assets) == 14 * (1 + len(MESSAGE_AREAS) + len(ERROR_REFERENCE_GROUPS))
+    # Per language: the JSON index, one file per message area, one per code group and the recovery steps.
+    assert len(assets) == 14 * (2 + len(MESSAGE_AREAS) + len(ERROR_REFERENCE_GROUPS))
     assert not any(path.endswith('.md') for path in assets)
     for language in BUILTIN_LANGUAGES:
         for group in ERROR_REFERENCE_GROUPS:
@@ -705,6 +706,20 @@ def test_complete_wiki_assets_preserve_every_message_source_and_translated_remed
                 assert set(row['messages']) <= quoted
                 for source in row['sources']:
                     assert f'/blob/main/{source})' in text
+    from cdmw.ui.shell.error_reference import CODE_GUIDANCE
+    for language in BUILTIN_LANGUAGES:
+        catalogue = load_builtin_catalog(language.code)['translations']
+        manual = wiki_manuals[manual_path(language.code)]
+        # Each code's explanation left the page for its group's file, in the manual's language.
+        for row in ERROR_REFERENCE:
+            if row['code'] in CODE_GUIDANCE:
+                explanation = catalogue[CODE_GUIDANCE[row['code']]]
+                assert explanation in assets[f"reference/{language.code}/codes-{row['group']}.txt"]
+                assert explanation not in manual
+        recovery = assets[f'reference/{language.code}/recovery.txt']
+        assert f'/reference/{language.code}/recovery.txt' in manual
+        for title, remedy in RECOVERY_GUIDANCE.values():
+            assert catalogue[title] in recovery and catalogue[remedy] in recovery
     for language in BUILTIN_LANGUAGES:
         raw = assets[f'reference/{language.code}/index.json']
         reference = json.loads(raw)

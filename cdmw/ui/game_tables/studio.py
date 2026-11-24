@@ -255,7 +255,7 @@ class GameTablesStudio(QWidget):
         recipe_layout = QVBoxLayout(recipe_page)
         names_row = QHBoxLayout()
         names_row.addWidget(QLabel("Recipe:"))
-        self.recipe_title = QLineEdit("Game table recipe")
+        self.recipe_title = QLineEdit(translate_active_ui_text("Game table recipe"))
         self.recipe_title.setObjectName("gameTablesRecipeTitle")
         names_row.addWidget(self.recipe_title, 1)
         recipe_layout.addLayout(names_row)
@@ -270,7 +270,7 @@ class GameTablesStudio(QWidget):
         self.save_button.clicked.connect(lambda _checked=False: self.save_recipe())
         self.open_button = QPushButton("Open Recipe...")
         self.open_button.clicked.connect(lambda _checked=False: self.open_recipe())
-        self.export_button = QPushButton("Write DMM Mod...")
+        self.export_button = QPushButton("Write DMM Mod…")
         self.export_button.setObjectName("gameTablesWriteMod")
         self.export_button.setProperty("primaryAction", True)
         self.export_button.clicked.connect(lambda _checked=False: self.write_mod())
@@ -315,7 +315,7 @@ class GameTablesStudio(QWidget):
             return
         if lane == "table":
             self._pending_row = None
-        self._set_message(message)
+        self._show_studio_message(message)
         self._update_controls()
 
     def request_shutdown(self) -> None:
@@ -328,7 +328,7 @@ class GameTablesStudio(QWidget):
             workers.extend(lane.iter_shutdown_workers())
         return tuple(workers)
 
-    def _set_message(self, text: str) -> None:
+    def _show_studio_message(self, text: str) -> None:
         self.message.setText(str(text))
         self.status_changed.emit(str(text))
 
@@ -344,12 +344,12 @@ class GameTablesStudio(QWidget):
 
     def open_table(self, table: str, *, row: Optional[int] = None) -> None:
         if table not in DECODED_TABLES:
-            self._set_message(translate_active_ui_text("{table} has no closed record schema.").format(table=table))
+            self._show_studio_message(translate_active_ui_text("{table} has no closed record schema.").format(table=table))
             return
         try:
             service = self.service()
         except (ValueError, OSError) as exc:
-            self._set_message(str(exc))
+            self._show_studio_message(str(exc))
             return
         experimental = self.experimental.isChecked()
         self._pending_row = row
@@ -358,7 +358,7 @@ class GameTablesStudio(QWidget):
             self.table_combo.setCurrentIndex(position)
         for lane in ("names", "detail", "used_by", "preview"):
             self.lanes[lane].cancel()
-        self._set_message(translate_active_ui_text("Reading {table}...").format(table=table_label(table)))
+        self._show_studio_message(translate_active_ui_text("Reading {table}...").format(table=table_label(table)))
         self.load_button.setEnabled(False)
 
         def task(_log, stop_event: threading.Event):
@@ -373,7 +373,7 @@ class GameTablesStudio(QWidget):
         self.rows_model.set_rows(loaded.view.rows)
         self.rows_model.set_filter(self.filter.text(), force=True)
         refused = len(loaded.view.refused)
-        self._set_message(translate_active_ui_text("{table}: {rows:,} rows{refused}.").format(
+        self._show_studio_message(translate_active_ui_text("{table}: {rows:,} rows{refused}.").format(
             table=table_label(table), rows=len(loaded.view.rows),
             refused=translate_active_ui_text("; {count:,} could not be read").format(count=refused) if refused else ""))
         self._fill_builder()
@@ -418,7 +418,7 @@ class GameTablesStudio(QWidget):
             self.filter.clear()
             position = self.rows_model.position_of(int(key))
         if position < 0:
-            self._set_message(translate_active_ui_text("{table} has no row {key}.").format(
+            self._show_studio_message(translate_active_ui_text("{table} has no row {key}.").format(
                 table=table_label(self.current_table()), key=key))
             return False
         self.rows.selectRow(position)
@@ -465,7 +465,7 @@ class GameTablesStudio(QWidget):
         for reference in references.values():  # list elements: no ValueView of their own
             entries.append((None, reference))
         if len(entries) > VALUES_LIMIT:
-            self._set_message(translate_active_ui_text(
+            self._show_studio_message(translate_active_ui_text(
                 "Showing the first {shown:,} of {total:,} values of this row. The Formula page reaches all of "
                 "them.").format(shown=VALUES_LIMIT, total=len(entries)))
             entries = entries[:VALUES_LIMIT]
@@ -509,11 +509,11 @@ class GameTablesStudio(QWidget):
 
         reference = self._links[position] if 0 <= position < len(self._links) else None
         if reference is None:
-            self._set_message(translate_active_ui_text("This value does not name a row of another table."))
+            self._show_studio_message(translate_active_ui_text("This value does not name a row of another table."))
             return False
         known = self._key_sets.get(reference.relation.target)
         if known is not None and reference.value not in known:
-            self._set_message(translate_active_ui_text("{value:,} is not a row of {table}.").format(
+            self._show_studio_message(translate_active_ui_text("{value:,} is not a row of {table}.").format(
                 value=reference.value, table=table_label(reference.relation.target)))
             return False
         self.open_row(reference.relation.target, reference.value)
@@ -558,7 +558,7 @@ class GameTablesStudio(QWidget):
             return
         service, table, key = self.service(), self.loaded.table, row.key
         self.used_by_button.setEnabled(False)
-        self._set_message(translate_active_ui_text("Finding the rows that refer to {table} {key}...").format(
+        self._show_studio_message(translate_active_ui_text("Finding the rows that refer to {table} {key}...").format(
             table=table_label(table), key=key))
 
         def task(log, stop_event):
@@ -575,7 +575,7 @@ class GameTablesStudio(QWidget):
             for column, text in enumerate((table_label(item.source), str(item.key), item.string_key, item.field)):
                 self.used_by.setItem(position, column, QTableWidgetItem(text))
         self._used = tuple(found)
-        self._set_message(translate_active_ui_text("{count:,} rows refer to {table} {key}.").format(
+        self._show_studio_message(translate_active_ui_text("{count:,} rows refer to {table} {key}.").format(
             count=len(found), table=table_label(table), key=key))
         self._update_controls()
 
@@ -743,9 +743,9 @@ class GameTablesStudio(QWidget):
         try:
             recipe = self.recipe()
         except CdpatchError as exc:
-            self._set_message(str(exc))
+            self._show_studio_message(str(exc))
             return
-        path = self.choose_save_path(translate_active_ui_text("Save Recipe"), "Game table recipe (*.cdpatch)")
+        path = self.choose_save_path(translate_active_ui_text("Save Recipe"), translate_active_ui_text("Game table recipe (*.cdpatch)"))
         if not path:
             return
 
@@ -757,7 +757,7 @@ class GameTablesStudio(QWidget):
         self._submit("files", task, ("saved",))
 
     def open_recipe(self) -> None:
-        path = self.choose_open_path(translate_active_ui_text("Open Recipe"), "Game table recipe (*.cdpatch)")
+        path = self.choose_open_path(translate_active_ui_text("Open Recipe"), translate_active_ui_text("Game table recipe (*.cdpatch)"))
         if not path:
             return
 
@@ -788,14 +788,14 @@ class GameTablesStudio(QWidget):
         try:
             recipe = self.recipe()
         except CdpatchError as exc:
-            self._set_message(str(exc))
+            self._show_studio_message(str(exc))
             return
         if not recipe.rules:
-            self._set_message(translate_active_ui_text("Add a rule to the recipe first."))
+            self._show_studio_message(translate_active_ui_text("Add a rule to the recipe first."))
             return
         title = self.recipe_title.text().strip()
         if not title:
-            self._set_message(translate_active_ui_text("Name the recipe before writing its mod."))
+            self._show_studio_message(translate_active_ui_text("Name the recipe before writing its mod."))
             return
         folder = self.choose_dmm_folder()
         if folder is None:
@@ -805,7 +805,7 @@ class GameTablesStudio(QWidget):
         try:
             _target, replaces = mod_destination(Path(folder), title)
         except TableEditError as exc:
-            self._set_message(str(exc))
+            self._show_studio_message(str(exc))
             return
         question = (translate_active_ui_text("Replace the mod {title} that CDMW wrote earlier with these {count} "
                                              "rule(s)? The game archives are only read.")
@@ -836,14 +836,14 @@ class GameTablesStudio(QWidget):
             self.recipe_title.setText(result.title or result.id)
             self.experimental.setChecked(bool(result.experimental_scalars) or self.experimental.isChecked())
             self._refresh_rules()
-            self._set_message(translate_active_ui_text("Opened a recipe with {count} rule(s).").format(
+            self._show_studio_message(translate_active_ui_text("Opened a recipe with {count} rule(s).").format(
                 count=len(self.rules)))
         elif what == "mod":
             folder = getattr(getattr(result, "result", None), "folder", "")
-            self._set_message(translate_active_ui_text(
+            self._show_studio_message(translate_active_ui_text(
                 "Wrote the DMM mod into {folder}. Enable it in DMM and click Mount.").format(folder=folder))
         else:
-            self._set_message(translate_active_ui_text("Wrote {path}.").format(path=result))
+            self._show_studio_message(translate_active_ui_text("Wrote {path}.").format(path=result))
 
     # ================================================================== chooser defaults (never in tests)
 

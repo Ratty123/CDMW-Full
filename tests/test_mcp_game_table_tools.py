@@ -1,7 +1,9 @@
 """MCP gap plan item 13: Edit Game Table Values through typed tools."""
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -211,3 +213,129 @@ def test_where_speed_prefabs_works_the_tabs_game_tables_page(browse, monkeypatch
     finally:
         tab.close()
         tab.deleteLater()
+
+
+# ----- Game Tables (Authoring): relations, Used By, dry runs and the page --------------------------
+
+
+@pytest.fixture
+def tables(tmp_path, app, monkeypatch):
+    """The read-only Game Tables tools on the studio tests' synthetic tables (inventory, skill,
+    dropsetinfo), with the relation service the tools make replaced by one that reads them."""
+
+    import cdmw.mcp.game_table_tools as tools
+    import cdmw.mcp.read_tools as read_tools
+    import cdmw.services.game_table_relation_service as relation_service
+    from tests.test_game_tables_studio import Calls, service
+
+    calls, made = Calls(), []
+
+    def for_game(_root, *, language="eng", **_kwargs):
+        made.append(language)
+        return service(calls)
+
+    monkeypatch.setattr(relation_service, "for_game", for_game)
+    monkeypatch.setattr(read_tools, "_game_root", lambda _call: tmp_path)
+    tools._RELATION_SERVICES.clear()
+    tools._LOADED_TABLES.clear()
+    yield RailClient(tmp_path), calls, made
+    tools._RELATION_SERVICES.clear()
+    tools._LOADED_TABLES.clear()
+
+
+def test_relations_name_the_linked_rows_and_the_dlc_differences(tables) -> None:
+    client, _calls, made = tables
+
+    skill = client.ok("tables.relations", table="skill", key=3)
+    assert skill["copy"] == "Base" and skill["name"] == "Skill_3"
+    assert {"value": "_parentSkill", "table": "skill", "key": 2, "found": True, "name": "Skill_2"}.items() <= next(
+        r for r in skill["references"] if r["value"] == "_parentSkill").items()
+    bag = client.ok("tables.relations", table="inventory", key=2)
+    assert bag["name"] == "Backpack" and bag["copy"] == "DLC_01 Override"
+    assert bag["dlc_differences"] == [{"value": "_defaultSlotCount", "base": 50, "dlc_01": 60}]
+    assert made == ["eng"]  # one service for the game, kept between calls
+
+    assert client.call("tables.relations", table="skill", key=99)["error"]["code"] == "not_found"
+    assert client.call("tables.relations", table="no_such_table", key=1)["error"]["code"] == "invalid_arguments"
+    bad = client.call("tables.relations", table="skill", key=1, language="../eng")
+    assert bad["error"]["code"] == "invalid_arguments"
+
+
+def test_used_by_builds_its_index_once(tables) -> None:
+    client, calls, _made = tables
+
+    first = client.ok("tables.used_by", table="skill", key=1)
+    assert first["index_was_built"] and first["used_by"] == [
+        {"table": "skill", "key": 2, "string_key": "Skill_2", "value": "_parentSkill"}]
+    reads = list(calls.layers)
+    again = client.ok("tables.used_by", table="skill", key=2)
+    assert not again["index_was_built"] and [row["key"] for row in again["used_by"]] == [3]
+    assert calls.layers == reads
+
+
+def _recipe(recipe_id, operation, rows=None):
+    selector = ({"kind": "query", "where": [{"field": "_maxSlotCount", "op": "lt", "value": 300}]}
+                if rows is None else {"kind": "row", "key": rows})
+    return {"format": "cdmw_cdpatch_v1", "id": recipe_id, "rules": [
+        {"id": "r1", "table": "inventory", "selector": selector, "target": "_maxSlotCount", "operation": operation}]}
+
+
+def test_a_dry_run_lists_changes_health_and_conflicts_and_writes_nothing(tables, tmp_path) -> None:
+    client, _calls, _made = tables
+    double = _recipe("double", {"op": "multiply", "factor": 2, "max": 600})
+
+    one = client.ok("tables.cdpatch_dry_run", recipe=double)
+    assert one["health"] == "Auto-Rebasable" and not one["blocked"] and one["change_count"] == 2
+    assert {(c["key"], c["copy"], c["before"], c["after"]) for c in one["changes"]} == {
+        (1, "Base", 240, 480), (2, "DLC_01", 240, 480)}
+    # The DLC-only bag matches too, but DMM takes no mod copy of a DLC table: it is skipped and counted.
+    rule = one["recipes"][0]["rules"][0]
+    assert rule["rows_matched"] == 3 and rule["skipped"] == {"dlc_only": 1}
+
+    fixed = _recipe("fixed", {"op": "set", "value": 250}, rows=1)
+    clash = client.ok("tables.cdpatch_dry_run", recipes=[double, fixed])
+    assert clash["blocked"] and "recipe 1 makes it 480" in clash["conflicts"][0]
+    settled = client.ok("tables.cdpatch_dry_run", recipes=[double, fixed], priority=["recipe 2", "recipe 1"])
+    assert not settled["blocked"] and {(c["key"], c["after"]) for c in settled["changes"]} == {(1, 480), (2, 480)}
+
+    mod = tmp_path / "mods" / "Bigger bags"
+    mod.mkdir(parents=True)
+    (mod / "manifest.json").write_text(json.dumps({"title": "Bigger bags", "cdpatch_recipes": [double]}),
+                                       encoding="utf-8")
+    before = (mod / "manifest.json").read_bytes(), (mod / "manifest.json").stat().st_mtime_ns
+    from_mod = client.ok("tables.cdpatch_dry_run", mod_folders=[str(mod)])
+    assert from_mod["recipes"][0]["owner"] == "Bigger bags" and from_mod["change_count"] == 2
+    assert ((mod / "manifest.json").read_bytes(), (mod / "manifest.json").stat().st_mtime_ns) == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["mods", "rail-audit.jsonl", "rail.ini"]
+
+    broken = client.call("tables.cdpatch_dry_run", recipe={**double, "rules": [{"op": "eval"}]})
+    assert broken["error"]["code"] == "invalid_arguments" and "not valid" in broken["error"]["message"]
+    both = client.call("tables.cdpatch_dry_run", recipe=double, mod_folders=[str(mod)])
+    assert both["error"]["code"] == "invalid_arguments"
+    relative = client.call("tables.cdpatch_dry_run", recipe_path="recipe.cdpatch")
+    assert relative["error"]["code"] == "invalid_arguments"
+
+
+def test_the_studio_state_reads_the_game_tables_page(tables) -> None:
+    from cdmw.ui.game_tables.studio import GameTablesStudio
+    from tests.test_game_tables_studio import Calls, service
+
+    _client, _calls, _made = tables
+    studio = GameTablesStudio(service_factory=lambda: service(Calls()), synchronous=True)
+    try:
+        client = RailClient(Path(_client.settings.fileName()).parent, widgets={"game_tables": studio})
+        assert client.ok("tables.studio_state")["table"] == ""
+        studio.open_row("skill", 3)
+        parent = next(i for i, link in enumerate(studio._links)
+                      if link is not None and link.relation.field == "_parentSkill")
+        studio.follow_link(parent)
+
+        state = client.ok("tables.studio_state")
+        assert state["table"] == "skill" and state["row_count"] == 3
+        assert state["row"]["key"] == 2 and state["row"]["copy"] == "Base"
+        assert state["history"] == [{"table": "skill", "key": 3}, {"table": "skill", "key": 2}]
+        assert {"value": "_parentSkill", "table": "skill", "key": 1} in state["links"]
+        assert state["recipe"]["rules"] == [] and state["experimental"] is False
+    finally:
+        studio.request_shutdown()
+        studio.deleteLater()

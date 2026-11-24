@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
@@ -290,38 +290,87 @@ def pin_recipe(recipe: Recipe, layers_by_table: Mapping[str, Sequence[TableLayer
 # --------------------------------------------------------------------------- manifest
 
 
-def manifest_entries(recipes: Sequence[Recipe], build: CdpatchBuild) -> dict:
-    """The root `manifest.json` keys of a recipe-built mod: the recipes and a short summary."""
+def table_witness(layers_by_table: Mapping[str, Sequence[TableLayer]], tables: Iterable[str]) -> dict:
+    """{table: [{stem, header_sha256, body_sha256}]}: the game copies a build read.
 
-    return {
-        MANIFEST_RECIPES_KEY: [recipe_document(recipe) for recipe in recipes],
-        MANIFEST_BUILD_KEY: {
-            "health": build.health,
-            "values_changed": len(build.edits),
-            "stack_relative": any(value.stacked for value in build.merge.values),
-            "recipes": [{"id": item.recipe.id, "sha256": recipe_digest(item.recipe), "health": item.health}
-                        for item in build.compiled],
-        },
+    Patch Health compares it with the installed game: while every copy is unchanged, a mod
+    built from recipes is exactly what the recipes make of the current game."""
+
+    import hashlib
+
+    witness = {}
+    for table in sorted(set(tables)):
+        witness[table] = [{"stem": layer.stem,
+                           "header_sha256": hashlib.sha256(bytes(layer.header)).hexdigest(),
+                           "body_sha256": hashlib.sha256(bytes(layer.body)).hexdigest()}
+                          for layer in sorted(layers_by_table.get(table, ()), key=lambda item: item.stem)]
+    return witness
+
+
+def game_build(game_root: Optional[Path | str]) -> str:
+    """The installed game's build (from `meta/0.paver`), or "" when it cannot be read."""
+
+    from cdmw.core.mod_compatibility import decode_paver_build
+
+    if not game_root:
+        return ""
+    paver = Path(game_root) / "meta" / "0.paver"
+    try:
+        with paver.open("rb") as stream:
+            return decode_paver_build(stream.read(4096))
+    except (OSError, ValueError):
+        return ""
+
+
+def manifest_entries(recipes: Sequence[Recipe], build: CdpatchBuild, *, witness: Optional[Mapping] = None,
+                     built_for: str = "") -> dict:
+    """The root `manifest.json` keys of a recipe-built mod: the recipes and a short summary.
+
+    `recipes` are the documents embedded (pinned by `export_dmm_mod`); `witness` is
+    `table_witness` of the copies the build read and `built_for` the game build."""
+
+    health = {item.recipe.id: item.health for item in build.compiled}
+    summary = {
+        "health": build.health,
+        "values_changed": len(build.edits),
+        "stack_relative": any(value.stacked for value in build.merge.values),
+        "recipes": [{"id": recipe.id, "sha256": recipe_digest(recipe), "health": health.get(recipe.id, "")}
+                    for recipe in recipes],
     }
+    if built_for:
+        summary["game_build"] = built_for
+    if witness is not None:
+        summary["tables"] = {table: [dict(copy) for copy in copies] for table, copies in sorted(witness.items())}
+    return {MANIFEST_RECIPES_KEY: [recipe_document(recipe) for recipe in recipes], MANIFEST_BUILD_KEY: summary}
+
+
+def manifest_build(source: Path | str | Mapping) -> dict:
+    """A mod manifest's `cdpatch_build` summary ({} when it has none)."""
+
+    manifest = source if isinstance(source, Mapping) else _read_manifest(source)
+    summary = manifest.get(MANIFEST_BUILD_KEY, {})
+    return dict(summary) if isinstance(summary, Mapping) else {}
+
+
+def _read_manifest(source: Path | str) -> Mapping:
+    path = Path(source)
+    if path.is_dir():
+        path = path / "manifest.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 16 * MAX_BYTES:
+        raise CdpatchServiceError(f"{path} is not a mod manifest CDMW can read.")
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise CdpatchServiceError(f"The mod manifest cannot be read: {exc}") from exc
+    if not isinstance(manifest, Mapping):
+        raise CdpatchServiceError("The mod manifest is not a JSON object.")
+    return manifest
 
 
 def manifest_recipes(source: Path | str | Mapping) -> tuple[Recipe, ...]:
     """The recipes a mod's root `manifest.json` carries (a folder, a file or its object)."""
 
-    if isinstance(source, Mapping):
-        manifest = source
-    else:
-        path = Path(source)
-        if path.is_dir():
-            path = path / "manifest.json"
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 16 * MAX_BYTES:
-            raise CdpatchServiceError(f"{path} is not a mod manifest CDMW can read.")
-        try:
-            manifest = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            raise CdpatchServiceError(f"The mod manifest cannot be read: {exc}") from exc
-    if not isinstance(manifest, Mapping):
-        raise CdpatchServiceError("The mod manifest is not a JSON object.")
+    manifest = source if isinstance(source, Mapping) else _read_manifest(source)
     documents = manifest.get(MANIFEST_RECIPES_KEY, [])
     if not isinstance(documents, list):
         raise CdpatchServiceError(f"The manifest's {MANIFEST_RECIPES_KEY} is not a list.")
@@ -365,6 +414,28 @@ class CdpatchExport:
     build: CdpatchBuild
 
 
+def embedded_recipes(build: CdpatchBuild, *, built_for: str = "",
+                     on_log: Optional[Callable[[str], None]] = None) -> tuple[Recipe, ...]:
+    """The recipes as a recipe-built mod embeds them: each rule pinned to the values it was
+    built against (`expected_before`), and `authored_game_build` filled in when it is empty.
+
+    Patch Health can then tell a vanilla change from an unchanged game, and a `set` rule
+    notices when the game's own value moved. A recipe whose pinned form would exceed the
+    recipe size limit is embedded as written, and `on_log` says so."""
+
+    out = []
+    for item in build.compiled:
+        recipe = pinned_recipe(item)
+        if built_for and not recipe.authored_game_build:
+            recipe = replace(recipe, authored_game_build=built_for)
+        if len(dumps_recipe(recipe).encode("utf-8")) > MAX_BYTES:
+            if on_log is not None:
+                on_log(f"{item.recipe.id}: its pinned values are too large to embed, so it is embedded as written.")
+            recipe = item.recipe
+        out.append(recipe)
+    return tuple(out)
+
+
 def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequence[TableLayer]], *,
                    parent: Path, title: str, game_root: Optional[Path] = None, stack_relative: bool = False,
                    priority: Sequence[str] = (), on_log: Optional[Callable[[str], None]] = None,
@@ -373,7 +444,9 @@ def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequ
 
     Refused when any recipe is incompatible or the recipes conflict; the game archives
     are only read. `layers_by_table` must hold every table a recipe names, with the
-    archive entries (`TableLayer.source`) the mod's archive is built from.
+    archive entries (`TableLayer.source`) the mod's archive is built from. The manifest
+    embeds the recipes pinned to the game they were built against (`embedded_recipes`)
+    and a witness of the table copies read (`table_witness`).
     """
 
     build = build_cdpatch(recipes, layers_by_table, stack_relative=stack_relative, priority=priority,
@@ -382,6 +455,9 @@ def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequ
         raise CdpatchServiceError("The recipes cannot be exported:\n" + "\n".join(build.problems()))
     if not build.edits:
         raise CdpatchServiceError("The recipes change no value of the current game.")
+    built_for = game_build(game_root)
+    embedded = embedded_recipes(build, built_for=built_for, on_log=on_log)
+    witness = table_witness(layers_by_table, set().union(*(recipe.tables() for recipe in recipes)))
     targets = _append_targets(recipes)
     composed = compose_build(build, layers_by_table)
     files = {}
@@ -398,7 +474,9 @@ def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequ
     try:
         result = write_table_edit_mod(files, parent=parent, title=title, edits=build.edits, game_root=game_root,
                                       on_log=on_log, stop_event=stop_event,
-                                      manifest_extra=manifest_entries(recipes, build), stage_hook=_operations)
+                                      manifest_extra=manifest_entries(embedded, build, witness=witness,
+                                                                      built_for=built_for),
+                                      stage_hook=_operations)
     except TableEditError as exc:
         raise CdpatchServiceError(str(exc)) from exc
     return CdpatchExport(result, build)
@@ -415,10 +493,14 @@ __all__ = [
     "build_cdpatch",
     "compile_against",
     "compose_build",
+    "embedded_recipes",
     "export_dmm_mod",
+    "game_build",
     "game_table_layers",
+    "manifest_build",
     "manifest_entries",
     "manifest_recipes",
+    "table_witness",
     "pin_recipe",
     "read_recipe",
     "rebase_cdpatch",

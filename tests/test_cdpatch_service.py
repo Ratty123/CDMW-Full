@@ -135,7 +135,11 @@ def test_the_export_embeds_the_recipes_and_writes_delegated_appends(tmp_path, mo
     assert set(captured["files"]) == {ROOT + "inventory.staticinfoheader", ROOT + "inventory.staticinfobody"}
     manifest = captured["manifest"]
     assert manifest["cdpatch_build"]["values_changed"] == 2 and manifest["cdpatch_build"]["health"] == "auto_rebasable"
-    assert service.manifest_recipes({"cdpatch_recipes": manifest["cdpatch_recipes"]}) == (appended,)
+    # The embedded recipe is pinned to the values it was built against.
+    assert service.manifest_recipes({"cdpatch_recipes": manifest["cdpatch_recipes"]}) == (
+        service.pin_recipe(appended, source),)
+    assert [copy["stem"] for copy in manifest["cdpatch_build"]["tables"]["inventory"]] == [
+        "inventory", "inventory.dlc_01"]
     operations = json.loads((captured["stage"] / "CDMW items - shops and groups.json").read_text(encoding="utf-8"))
     assert operations["format"] == 3 and operations["targets"] == [
         {"file": "itemgroupinfo.pabgb", "intents": [{"op": "array_append", "key": 4, "field": "item_info_list",
@@ -173,7 +177,7 @@ def test_a_written_mod_carries_its_recipes_in_the_root_manifest(tmp_path, monkey
     export = service.export_dmm_mod([recipe()], {"inventory": [base, dlc]}, parent=tmp_path / "mods",
                                     title="Bigger bags")
 
-    assert service.manifest_recipes(export.result.folder) == (recipe(),)
+    assert service.manifest_recipes(export.result.folder) == (service.pin_recipe(recipe(), {"inventory": [base, dlc]}),)
     manifest = json.loads((export.result.folder / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["generator"].endswith("game table editor") and len(manifest["table_edits"]) == 2
 

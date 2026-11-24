@@ -149,7 +149,7 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
                   <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Placement &amp; Animations</a>, <a href="topic:speed_prefabs">Speed &amp; Prefabs</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
+                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Placement &amp; Animations</a>, <a href="topic:speed_prefabs">Speed &amp; Prefabs</a>, <a href="topic:game_tables">Game Tables</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
                   <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
@@ -968,6 +968,43 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Prefabs</b>: choose a category and click Search to list prefabs that carry speed values (scene cameras, spinning and wind-driven objects, cloud drift). The first search reads every prefab and shows its progress; later searches are quick. The Speed values column shows how many values each prefab holds and which; prefabs that hold none, or that are only partly read, are greyed and cannot be scaled. Pick a prefab and the Prefab Inspector opens beside the list with Speed values ticked. Select rows, click Scale by factor..., then Save changes... and choose how to save the prefab. To change many at once, type a factor beside Scale the listed prefabs by and click Scale Listed Prefabs…: CDMW tells you how many values change and which prefabs are left out, then saves one item package (at most 128 prefabs) to add on the Mods page.</p>
                 <p><b>Game tables</b>: choose AI movement speeds or Pushed objects. The table loads in place; select a row and a value, type the new value and click Set value, then name the mod and click Write DMM Mod…. To change many rows at once, type a part of their name in the search, choose the speed beside Multiply, type a factor and click Add matching rows; each row's game value is multiplied and the changes join Changes in this mod.</p>
                 <div class="doc-callout doc-warning"><b>Experimental:</b> chart speed windows and the chart speed rate worked in game when changed through Crimson Live Edit. Prefab and game table speed edits have not been tested in game, and prefab effect (emitter) speeds cannot be edited yet because CDMW cannot read that far into those prefabs. To try speeds in the running game without a mod, use Crimson Live Edit. AI apps reach all of this through the experimental speed tools.</div>
+                """,
+            },
+            {
+                "id": "game_tables",
+                "title": "Game Tables",
+                "summary": "Browse the game's data tables as linked rows, build a recipe of value changes and write it as a DMM mod (experimental).",
+                "keywords": "game tables relational table browser links foreign key used by references dlc_01 base override diff recipe cdpatch formula query multiply add set clamp dry run preview starter templates stack sizes loot drop skill cooldowns inventory slots experimental scalars csv json export dmm patch rebase",
+                "html": """
+                <p><b>Game Tables</b> (Authoring) shows the game's data tables (items, drops, shops, skills and more) as rows that link to each other, and builds a recipe of value changes that it writes as a DMM mod. The game's files are only read.</p>
+                <p><b>Browse the tables</b></p>
+                <ol>
+                  <li>Choose a table and click Load Table. Large tables, such as quests, take a few seconds.</li>
+                  <li>Type in the filter to narrow the rows by key, name or string key. Names come from the game's own text in its English string tables.</li>
+                  <li>Select a row. Each row shows the copy the game reads: Base, DLC_01 Override (the DLC replaces the base row) or DLC_01 Only.</li>
+                  <li>Look at the Values page: it lists the row's values, which of them a recipe may change, and where a value that holds another table's key leads.</li>
+                  <li>Select such a value and click Open Linked Row. Back and Forward walk the rows you opened, and the breadcrumbs above the list show the way you came.</li>
+                  <li>Click Find Where This Row Is Used to list every row of other tables that refers to this one. The first search for a table reads every table that can refer to it, which can take half a minute; later searches are quick until the game is patched.</li>
+                </ol>
+                <p>For a DLC_01 Override row, the Base / DLC_01 page lists each value the DLC copy changes.</p>
+                <p><b>Build a recipe</b></p>
+                <ol>
+                  <li>Open the Formula page and choose which rows the rule changes: every row matching the conditions, or the selected row only. Click Add Condition for each condition, such as a value greater than a number.</li>
+                  <li>Choose the value to change and how: Multiply by, Add, Set to or Clamp between. Type the amount and, if you want, the lowest and highest value to keep.</li>
+                  <li>Click Preview. It shows how many rows match, how many values change, stay the same or are clamped, and the first values before and after; nothing changes yet.</li>
+                  <li>Click Add to Recipe. The rule joins the list on the Recipe page.</li>
+                </ol>
+                <p>Start from offers ready-made rules: Stack Sizes, Loot Scaling, Inventory Slots and Skill Cooldowns. Their numbers are a first guess to adjust in game.</p>
+                <p><b>Save the recipe and write the mod</b></p>
+                <ol>
+                  <li>Name the recipe on the Recipe page. Save Recipe... keeps it as a .cdpatch file to open later or share, and Open Recipe... reads one back.</li>
+                  <li>Click Write DMM Mod…, then enable the mod in DMM and click Mount.</li>
+                </ol>
+                <p>The mod's manifest.json carries the recipe and the game values it was built from, so after a game patch the recipe can be checked against the new tables and the mod built again.</p>
+                <p>Only values CDMW has proven safe to change are offered; row keys, list counts, types and other structure stay locked. Advanced: All Proven Fixed-Width Scalars (Experimental) offers every other fixed-width value the table's layout proves, with Set only. Rows that exist only in the DLC copy cannot be changed, because DMM does not take a mod's copy of a DLC table.</p>
+                <p>Export CSV... and Export JSON... save the rows the filter shows, with their names and copies.</p>
+                <p>To see a row from Edit Game Table Values... in Browse Archives, or from the Game tables page of Speed &amp; Prefabs, click Open in Game Tables there.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> mods written from game table recipes have not been tested in game. A preview shows what changes in the tables, not how the game plays; check the mod in game. AI apps can read links, Used By and recipe dry runs through the game table tools, which change nothing.</div>
                 """,
             },
             {

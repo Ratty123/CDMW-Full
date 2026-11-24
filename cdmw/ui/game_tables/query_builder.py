@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.game_tables.cdpatch_compiler import CompiledRecipe
-from cdmw.domain.game_tables.cdpatch_schema import PREDICATE_OPS, ROUNDING
+from cdmw.domain.game_tables.cdpatch_schema import PREDICATE_OPS, ROUNDING, SELECTOR_KINDS
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.services.game_table_edits import target_label
 
@@ -36,7 +36,7 @@ MAX_CONDITIONS = 6
 _OP_LABELS = {"eq": "equals", "ne": "is not", "gt": "greater than", "gte": "at least", "lt": "less than",
               "lte": "at most", "in": "is one of", "not_in": "is none of", "between": "between",
               "prefix": "starts with", "contains": "contains"}
-_OPERATIONS = (("multiply", "Multiply by"), ("add", "Add"), ("set", "Set to"), ("clamp", "Clamp between"))
+_OPERATION_LABELS = {"multiply": "Multiply by", "add": "Add", "set": "Set to", "clamp": "Clamp between"}
 
 
 def _number(text: str):
@@ -97,6 +97,12 @@ class _Condition(QWidget):
         return {"field": list(target) if isinstance(target, tuple) else target, "op": op, "value": value}
 
 
+#: The Rows choice lists a query first: most rules change many rows.
+_SELECTOR_ORDER = tuple(sorted(SELECTOR_KINDS, key=lambda kind: kind != "query"))
+_SELECTOR_LABELS = {"query": "Every row matching the conditions", "row": "The selected row only"}
+_ROUNDING_LABELS = {"nearest": "Round to nearest", "floor": "Round down", "ceil": "Round up",
+                    "none": "Do not round"}
+
 def find_data(combo: QComboBox, value) -> int:
     """`combo.findData`, by equality: PySide compares tuple item data by identity."""
 
@@ -137,11 +143,11 @@ class QueryBuilder(QWidget):
         top.addWidget(QLabel("Start from:"))
         self.template = QComboBox()
         self.template.setObjectName("gameTablesTemplateCombo")
-        from cdmw.ui.game_tables.templates import STARTER_TEMPLATES
+        from cdmw.ui.game_tables.templates import STARTER_TEMPLATES, template_title
 
         self.template.addItem(translate_active_ui_text("Choose a starter template..."), "")
         for item in STARTER_TEMPLATES:
-            self.template.addItem(translate_active_ui_text(item.title), item.key)
+            self.template.addItem(template_title(item.key), item.key)
         self.template.activated.connect(self._template_chosen)
         top.addWidget(self.template, 1)
         layout.addLayout(top)
@@ -150,8 +156,8 @@ class QueryBuilder(QWidget):
         grid.addWidget(QLabel("Rows:"), 0, 0)
         self.mode = QComboBox()
         self.mode.setObjectName("gameTablesSelectorMode")
-        self.mode.addItem(translate_active_ui_text("Every row matching the conditions"), "query")
-        self.mode.addItem(translate_active_ui_text("The selected row only"), "row")
+        for kind in _SELECTOR_ORDER:
+            self.mode.addItem(translate_active_ui_text(_SELECTOR_LABELS[kind]), kind)
         grid.addWidget(self.mode, 0, 1, 1, 3)
         layout.addLayout(grid)
         self.conditions_box = QVBoxLayout()
@@ -168,15 +174,15 @@ class QueryBuilder(QWidget):
         formula.addWidget(QLabel("How:"), 1, 0)
         self.operation = QComboBox()
         self.operation.setObjectName("gameTablesOperationCombo")
-        for op, label in _OPERATIONS:
-            self.operation.addItem(translate_active_ui_text(label), op)
+        for op in _OPERATION_LABELS:  # multiply first, the usual rule
+            self.operation.addItem(translate_active_ui_text(_OPERATION_LABELS[op]), op)
         formula.addWidget(self.operation, 1, 1)
         self.amount = QLineEdit("2")
         self.amount.setObjectName("gameTablesAmount")
         formula.addWidget(self.amount, 1, 2)
         self.rounding = QComboBox()
         for mode in ROUNDING:
-            self.rounding.addItem(translate_active_ui_text("Round: {mode}").format(mode=mode), mode)
+            self.rounding.addItem(translate_active_ui_text(_ROUNDING_LABELS[mode]), mode)
         formula.addWidget(self.rounding, 1, 3)
         formula.addWidget(QLabel("Keep between:"), 2, 0)
         self.minimum = QLineEdit()

@@ -72,10 +72,13 @@ WIKI_REFERENCE_FILES = {
     'json': 'Complete message index (JSON)',
     'text': 'Open full message list',
     'recovery': 'Message recovery guidance',
-    # The manual page lists every code; its messages and source files are in a linked file
-    # per group, which keeps every language's page under GitHub's rendering limit.
-    'codes': 'Messages and source files for these codes',
+    # The manual page lists every code; its explanation, messages and source files are in a
+    # linked file per group, and the recovery steps in one more, which keeps every
+    # language's page under GitHub's rendering limit.
+    'codes': 'Explanations, messages and source files for these codes',
+    'explained_codes': 'Codes explained in the linked file:',
     'group_codes': 'Codes covered by the guidance above:',
+    'recovery_file': 'Open the recovery steps for these messages',
 }
 
 EXTERNAL_ERROR_GUIDE = """
