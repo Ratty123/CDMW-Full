@@ -369,9 +369,11 @@ bytes and the reader keeps its earlier names for them:
 `SequencerStageChartDesc_SpawnDesc._voxelType`. The older layouts still read, and every
 row must match exactly one layout. `tools/diff_static_schemas.py --game <root>` compares
 every table's schema with the installed executable's labels and names each new, missing
-or renamed field; `tools/patch_day_check.py` runs it after the `real_game` guards and
-compares them with `tests/patch_day_baseline.json`. This is corpus and executable-label
-evidence; no changed table has been loaded by the game.
+or renamed field. `tools/patch_day_check.py` runs every `real_game` guard after a patch,
+compares the result with `tests/patch_day_baseline.json`, and points to the differ for a
+table that refuses rows. The game now ships 141 tables in 212 non-empty base and DLC
+pairs (DetectDetailInfo is retired); 139 have a closed schema. This is corpus and
+executable-label evidence; no changed table has been loaded by the game.
 
 Numbered archive groups pair a `.pamt` index with numbered `.paz` payloads.
 The index records paths, payload locations, stored/original sizes and flags.

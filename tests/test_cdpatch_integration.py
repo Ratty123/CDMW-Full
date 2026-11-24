@@ -340,3 +340,74 @@ def test_a_pinned_wildcard_rule_survives_the_manifest_and_reads_healthy(tmp_path
     assert health.tier == hooks.VERIFIED_HEALTHY, health
     moved = hooks.audit_mod(mod, drops([400000, 1000000, 250000]))
     assert moved.tier == hooks.AUTO_REBASABLE and moved.recipes[0].tier == hooks.AUTO_REBASABLE
+
+
+def test_a_rebase_merges_the_recipes_as_the_mod_was_built(tmp_path, written):
+    """Two recipes that meet on Money: the mod was built with Money's Set winning."""
+
+    money = quest(250, key=1, recipe_id="money", name="Money")
+    folder = service.export_dmm_mod([bags(), money], game(), parent=tmp_path, title="Bags",
+                                    priority=["bags", "money"]).result.folder
+    mod = hooks.read_installed_mod(folder)
+    assert mod.build_record["settings"] == {"stack_relative": False, "priority": ["bags", "money"]}
+    assert written[-1] == {(1, "_maxSlotCount"): 250, (2, "_maxSlotCount"): 480}
+
+    # The DLC raises Character's maximum: only the relative rule moves.
+    bumped = game(dlc_rows=[(2, inventory_row(2, "Character", 60, 260)), DLC[1]])
+    health = hooks.audit_mod(mod, bumped)
+    assert health.tier == hooks.AUTO_REBASABLE, health.reasons
+    plan = hooks.plan_rebase(mod, bumped)
+    assert plan.can_apply and plan.priority == ("bags", "money")
+    hooks.apply_rebase(plan, bumped, parent=tmp_path)
+    assert written[-1] == {(1, "_maxSlotCount"): 250, (2, "_maxSlotCount"): 520}
+
+    # A mod that does not record how its recipes were merged cannot be rebuilt as if they did not meet.
+    record = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    del record["cdpatch_build"]["settings"]
+    (folder / "manifest.json").write_text(json.dumps(record), encoding="utf-8")
+    unsettled = hooks.read_installed_mod(folder)
+    assert hooks.audit_mod(unsettled, bumped).tier == hooks.STALE_REVIEW_NEEDED
+    assert not hooks.plan_rebase(unsettled, bumped).can_apply
+
+
+def test_mods_that_share_a_title_keep_their_own_names_in_a_conflict(tmp_path):
+    mods = []
+    for folder, value in (("Bags A", 350), ("Bags B", 360)):
+        path = install(tmp_path, folder, [quest(value, recipe_id="bags")])
+        manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+        (path / "manifest.json").write_text(json.dumps({**manifest, "title": "Bags"}), encoding="utf-8")
+        mods.append(hooks.read_installed_mod(path))
+
+    merged = hooks.merge_installed(mods, game())
+
+    assert [mod.name for mod in mods] == ["Bags", "Bags"]
+    assert merged.conflicts[0].owners == ("Bags A", "Bags B")
+    assert [(e.key, e.value) for e in hooks.merge_installed(mods, game(), follow_load_order=True).build.edits] == [
+        (3, 360)]
+
+
+def test_a_component_reached_through_a_junction_is_refused(tmp_path):
+    _winapi = pytest.importorskip("_winapi")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    service.write_recipe(outside / "bags.cdpatch", bags())
+    project = tmp_path / "project"
+    project.mkdir()
+    _winapi.CreateJunction(str(outside), str(project / "linked"))
+
+    with pytest.raises(service.CdpatchServiceError, match="link"):
+        hooks.load_component(project, {"kind": "patch_recipe", "path": "linked/bags.cdpatch"})
+
+
+def test_write_dmm_mod_stamps_the_game_build_it_was_built_for(tmp_path, written):
+    root = tmp_path / "game"
+    (root / "meta").mkdir(parents=True)
+    (root / "meta" / "0.paver").write_text("1.0.0.3732", encoding="utf-8")
+
+    folder = service.export_dmm_mod([bags()], game(), parent=tmp_path, title="Bags", game_root=root).result.folder
+
+    mod = hooks.read_installed_mod(folder)
+    assert mod.recipes[0].authored_game_build == "1.0.0.3732" and mod.build_record["game_build"] == "1.0.0.3732"
+    stamped = recipe("stamped", [json.loads(service.dumps_recipe(bags()))["rules"][0]], authored_game_build="1.0.0.3663")
+    again = service.export_dmm_mod([stamped], game(), parent=tmp_path, title="Kept", game_root=root).result.folder
+    assert hooks.read_installed_mod(again).recipes[0].authored_game_build == "1.0.0.3663"

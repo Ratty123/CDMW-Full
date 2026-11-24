@@ -369,6 +369,19 @@ def read_installed_mod(folder: Path | str) -> InstalledMod:
     return InstalledMod(folder, name, recipes, owned, written, manifest_build(manifest))
 
 
+def _owner_names(mods: Sequence[InstalledMod]) -> list[str]:
+    """Each mod's title, or its folder name where two mods share a title (then a number)."""
+
+    titles = [mod.name for mod in mods]
+    names = [mod.name if titles.count(mod.name) == 1 else mod.folder.name for mod in mods]
+    seen: dict[str, int] = {}
+    out = []
+    for name in names:
+        seen[name] = seen.get(name, 0) + 1
+        out.append(name if names.count(name) == 1 else f"{name} ({seen[name]})")
+    return out
+
+
 def merge_installed(mods: Sequence[InstalledMod], layers_by_table: Mapping[str, Sequence[TableLayer]], *,
                     follow_load_order: bool = False, stack_relative: bool = False,
                     stop_event: Optional[threading.Event] = None) -> CombinedBuild:
@@ -379,10 +392,11 @@ def merge_installed(mods: Sequence[InstalledMod], layers_by_table: Mapping[str, 
     both mods; with it the later mod's value wins, as DMM's order decides. Mods without
     recipes take no part; their files are another inspector's concern."""
 
-    owned = [OwnedRecipe(mod.name, recipe) for mod in mods for recipe in mod.recipes]
+    names = _owner_names(mods)
+    owned = [OwnedRecipe(name, recipe) for mod, name in zip(mods, names) for recipe in mod.recipes]
     if not owned:
         raise CdpatchServiceError("None of these mods carries recipes.")
-    order = [mod.name for mod in mods] if follow_load_order else ()
+    order = names if follow_load_order else ()
     return build_combined(owned, layers_by_table, priority_owners=order, stack_relative=stack_relative,
                           stop_event=stop_event)
 
@@ -482,8 +496,12 @@ def audit_mod(mod: InstalledMod, layers_by_table: Mapping[str, Sequence[TableLay
     built_for = str(mod.build_record.get("game_build") or "")
     reasons = []
     worst = max((recipe.tier for recipe in recipes), key=TIERS.index)
+    conflicts = _merge_problems(mod, layers_by_table, stop_event) if worst not in (INCOMPATIBLE,) else ()
     if worst in (INCOMPATIBLE, STALE_REVIEW_NEEDED):
         tier = worst
+    elif conflicts:
+        tier = STALE_REVIEW_NEEDED
+        reasons.extend(conflicts)
     elif changed is None:
         tier = AUTO_REBASABLE
         reasons.append("The mod does not record which game tables it was built from.")
@@ -499,6 +517,35 @@ def audit_mod(mod: InstalledMod, layers_by_table: Mapping[str, Sequence[TableLay
                      tuple(reasons))
 
 
+def _settings(mod: InstalledMod) -> tuple[bool, tuple[str, ...]]:
+    """The merge settings a mod's recipes were built with (`cdpatch_build.settings`)."""
+
+    settings = mod.build_record.get("settings")
+    settings = settings if isinstance(settings, Mapping) else {}
+    priority = tuple(str(item) for item in settings.get("priority") or () if isinstance(item, str))
+    return bool(settings.get("stack_relative", False)), priority
+
+
+def _merge_problems(mod: InstalledMod, layers_by_table, stop_event, recipes=None) -> tuple[str, ...]:
+    """Why the mod's recipes no longer merge as it was built; () when they do."""
+
+    recipes = tuple(recipes if recipes is not None else mod.recipes)
+    if len(recipes) < 2:
+        return ()
+    stack, priority = _settings(mod)
+    problems: list[str] = []
+    try:
+        merged = build_cdpatch(recipes, layers_by_table, stack_relative=stack, priority=priority,
+                               stop_event=stop_event)
+    except CdpatchServiceError as exc:
+        problems.append(str(exc))
+    else:
+        for conflict in merged.merge.conflicts:
+            problems.append(f"{conflict.table} row {conflict.key}: the recipes {', '.join(conflict.recipes)} "
+                            "now change it differently.")
+    return tuple(problems)
+
+
 @dataclass(frozen=True, slots=True)
 class RebasePlan:
     """What a rebuild would write, for review before anything is written."""
@@ -509,6 +556,9 @@ class RebasePlan:
     #: (recipe id, rule id, pinned before, the game's value now) for every re-pinned rule
     repinned: tuple[tuple[str, str, object, object], ...]
     reasons: tuple[str, ...]
+    #: The merge settings the mod was built with, used again by `apply_rebase`.
+    stack_relative: bool = False
+    priority: tuple[str, ...] = ()
 
     @property
     def can_apply(self) -> bool:
@@ -532,7 +582,11 @@ def plan_rebase(mod: InstalledMod, layers_by_table: Mapping[str, Sequence[TableL
     worst = worst_health([result.health for result in results])
     if worst in ("incompatible", "needs_review"):
         reasons.append(f"A recipe is {TIER_LABELS[tier_of(worst)]}; open it in Game Tables and review it first.")
-    return RebasePlan(mod, health, results, tuple(repinned), tuple(reasons))
+    stack, priority = _settings(mod)
+    if not reasons:
+        # The rebuild merges the recipes as the mod was built: the same load order and stacking.
+        reasons.extend(_merge_problems(mod, layers_by_table, stop_event, [result.recipe for result in results]))
+    return RebasePlan(mod, health, results, tuple(repinned), tuple(reasons), stack, priority)
 
 
 def apply_rebase(plan: RebasePlan, layers_by_table: Mapping[str, Sequence[TableLayer]], *, parent: Path | str,
@@ -558,7 +612,8 @@ def apply_rebase(plan: RebasePlan, layers_by_table: Mapping[str, Sequence[TableL
     if same and not plan.mod.owned:
         raise CdpatchServiceError(f"CDMW did not write {plan.mod.name}, so it is only read; name another mod.")
     return export_dmm_mod([result.recipe for result in plan.results], layers_by_table, parent=parent, title=title,
-                          game_root=game_root, on_log=on_log, stop_event=stop_event)
+                          game_root=game_root, stack_relative=plan.stack_relative, priority=plan.priority,
+                          on_log=on_log, stop_event=stop_event)
 
 
 __all__ = [

@@ -137666,7 +137666,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdpatch_service.py",
-          "line": 466,
+          "line": 468,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -150142,7 +150142,7 @@
       ]
     },
     {
-      "key": "Row data for the staticinfo tables; the header gives row boundaries and names for all 212 pairs. A closed schema taken from the game's table serializers decodes 140 of the 142 tables, including items, shops, skills, characters, quests, stages, gimmicks, conditions, knowledge and effects; StringInfo has its own reader. On the 1.0.0.3732 base and DLC data, 309,966 of the 309,979 rows in those tables decode exactly and the others are refused, none misread. Archive Browser previews show their fields. Whitelisted fixed-width fields and nested members, such as bag sizes, drop chances and level experience, can be changed in place and written as a DMM mod from Archive Browser, Create New Item or Game Tables.",
+      "key": "Row data for the staticinfo tables; the header gives row boundaries and names for all 212 pairs. A closed schema taken from the game's table serializers decodes 139 of the 141 tables, including items, shops, skills, characters, quests, stages, gimmicks, conditions, knowledge and effects; StringInfo has its own reader. On the 1.0.0.3732 base and DLC data, 309,966 of the 309,979 rows in those tables decode exactly and the others are refused, none misread. Archive Browser previews show their fields. Whitelisted fixed-width fields and nested members, such as bag sizes, drop chances and level experience, can be changed in place and written as a DMM mod from Archive Browser, Create New Item or Game Tables.",
       "origins": [
         {
           "path": "schemas/archive_content_capabilities.v1.json",
@@ -237231,7 +237231,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdpatch_service.py",
-          "line": 433,
+          "line": 435,
           "sink": "on_log"
         }
       ]

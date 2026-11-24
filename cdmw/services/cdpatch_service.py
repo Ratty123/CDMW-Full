@@ -323,11 +323,12 @@ def game_build(game_root: Optional[Path | str]) -> str:
 
 
 def manifest_entries(recipes: Sequence[Recipe], build: CdpatchBuild, *, witness: Optional[Mapping] = None,
-                     built_for: str = "") -> dict:
+                     built_for: str = "", stack_relative: bool = False, priority: Sequence[str] = ()) -> dict:
     """The root `manifest.json` keys of a recipe-built mod: the recipes and a short summary.
 
     `recipes` are the documents embedded (pinned by `export_dmm_mod`); `witness` is
-    `table_witness` of the copies the build read and `built_for` the game build."""
+    `table_witness` of the copies the build read, `built_for` the game build, and
+    `stack_relative` and `priority` the merge settings a rebuild must use again."""
 
     health = {item.recipe.id: item.health for item in build.compiled}
     summary = {
@@ -337,6 +338,7 @@ def manifest_entries(recipes: Sequence[Recipe], build: CdpatchBuild, *, witness:
         "recipes": [{"id": recipe.id, "sha256": recipe_digest(recipe), "health": health.get(recipe.id, "")}
                     for recipe in recipes],
     }
+    summary["settings"] = {"stack_relative": bool(stack_relative), "priority": [str(item) for item in priority]}
     if built_for:
         summary["game_build"] = built_for
     if witness is not None:
@@ -475,7 +477,8 @@ def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequ
         result = write_table_edit_mod(files, parent=parent, title=title, edits=build.edits, game_root=game_root,
                                       on_log=on_log, stop_event=stop_event,
                                       manifest_extra=manifest_entries(embedded, build, witness=witness,
-                                                                      built_for=built_for),
+                                                                      built_for=built_for, stack_relative=stack_relative,
+                                                                      priority=priority),
                                       stage_hook=_operations)
     except TableEditError as exc:
         raise CdpatchServiceError(str(exc)) from exc

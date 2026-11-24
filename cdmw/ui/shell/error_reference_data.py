@@ -75176,7 +75176,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {plan.mod.name}, so it is only read; name another mod.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 559
+      "cdmw/services/cdpatch_integration.py": 613
     }
   },
   {
@@ -75184,7 +75184,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {plan.mod.name}; name the new mod its rebuild goes into.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 555
+      "cdmw/services/cdpatch_integration.py": 609
     }
   },
   {
@@ -81404,7 +81404,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 606,
-      "cdmw/services/cdpatch_integration.py": 384
+      "cdmw/services/cdpatch_integration.py": 398
     }
   },
   {
@@ -82557,7 +82557,7 @@ MESSAGE_REFERENCE = [
     "message": "Recipe {index + 1} in the manifest is not valid: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 382
+      "cdmw/services/cdpatch_service.py": 384
     }
   },
   {
@@ -84953,7 +84953,7 @@ MESSAGE_REFERENCE = [
     "message": "The manifest's {MANIFEST_RECIPES_KEY} is not a list.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 376
+      "cdmw/services/cdpatch_service.py": 378
     }
   },
   {
@@ -85018,7 +85018,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/cdpatch_integration.py": 359,
-      "cdmw/services/cdpatch_service.py": 364
+      "cdmw/services/cdpatch_service.py": 366
     }
   },
   {
@@ -85027,7 +85027,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/cdpatch_integration.py": 361,
-      "cdmw/services/cdpatch_service.py": 366
+      "cdmw/services/cdpatch_service.py": 368
     }
   },
   {
@@ -85372,7 +85372,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes cannot be exported: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 455
+      "cdmw/services/cdpatch_service.py": 457
     }
   },
   {
@@ -85380,7 +85380,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes change no value of the current game.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 457
+      "cdmw/services/cdpatch_service.py": 459
     }
   },
   {
@@ -92316,7 +92316,7 @@ MESSAGE_REFERENCE = [
     "message": "{mod.name} carries no recipes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 524
+      "cdmw/services/cdpatch_integration.py": 574
     }
   },
   {
@@ -92700,7 +92700,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not a mod manifest CDMW can read.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 360
+      "cdmw/services/cdpatch_service.py": 362
     }
   },
   {
@@ -92813,7 +92813,7 @@ MESSAGE_REFERENCE = [
     "message": "{recipe.id}/{append.id}: the stock line names another shop.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 405
+      "cdmw/services/cdpatch_service.py": 407
     }
   },
   {
