@@ -674,10 +674,7 @@ mod overlap_tests {
     #[test]
     fn stacked_island_overlaps_without_mirroring_and_counts_per_material() {
         let inner_hi = 7.5 / 16.0;
-        let g = build(
-            &[quad(LO, HI, 0, false), quad(LO, inner_hi, 1, false)],
-            16,
-        );
+        let g = build(&[quad(LO, HI, 0, false), quad(LO, inner_hi, 1, false)], 16);
         // The second quad claims texel centres 2..7: 5 x 5 texels, all on the first quad.
         assert_eq!(g.overlap.claimed_texels, 121);
         assert_eq!(g.overlap.overlap_texels, 25);
@@ -696,7 +693,10 @@ mod overlap_tests {
 
     #[test]
     fn disjoint_islands_report_no_overlap_at_higher_resolution() {
-        let g = build(&[quad(0.05, 0.45, 0, false), quad(0.55, 0.95, 0, false)], 64);
+        let g = build(
+            &[quad(0.05, 0.45, 0, false), quad(0.55, 0.95, 0, false)],
+            64,
+        );
         assert!(g.overlap.claimed_texels > 0);
         assert_eq!(g.overlap.overlap_texels, 0);
     }

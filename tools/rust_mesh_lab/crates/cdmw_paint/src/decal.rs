@@ -15,8 +15,10 @@ use crate::PaintError;
 use crate::brush::{PaintBrush, StrokeOutcome, commit_stroke_coverage, source_over};
 use crate::camera::{PaintCamera, is_point_visible_from_camera};
 use cdmw_bake::{MeshBvh, UvGBuffer};
-use cdmw_texel::{ChannelId, DirtyTileRect, LayerKind, Rgba16TileImage, TILE_SIZE, f32_to_u16, u16_to_f32};
 use cdmw_texel::Layer;
+use cdmw_texel::{
+    ChannelId, DirtyTileRect, LayerKind, Rgba16TileImage, TILE_SIZE, f32_to_u16, u16_to_f32,
+};
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
@@ -42,7 +44,8 @@ pub struct DecalImage {
 
 impl DecalImage {
     pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Result<Self, PaintError> {
-        if width == 0 || height == 0 || width > MAX_DECAL_DIMENSION || height > MAX_DECAL_DIMENSION {
+        if width == 0 || height == 0 || width > MAX_DECAL_DIMENSION || height > MAX_DECAL_DIMENSION
+        {
             return Err(PaintError::InvalidBrush(format!(
                 "decal must be 1 to {MAX_DECAL_DIMENSION} pixels a side, got {width}x{height}"
             )));
@@ -162,7 +165,12 @@ pub struct DecalFrame {
 
 impl DecalFrame {
     #[must_use]
-    pub fn new(camera: &PaintCamera, center: Vec3, placement: &DecalPlacement, aspect: f32) -> Self {
+    pub fn new(
+        camera: &PaintCamera,
+        center: Vec3,
+        placement: &DecalPlacement,
+        aspect: f32,
+    ) -> Self {
         let eye = Vec3::from_array(camera.eye);
         let target = Vec3::from_array(camera.target);
         let forward = (target - eye).normalize_or(Vec3::NEG_Z);
@@ -172,7 +180,11 @@ impl DecalFrame {
         // Counter-clockwise on screen: the view looks down `forward`, so turn about -forward.
         let turn = Quat::from_axis_angle(-forward, placement.rotation);
         let half_width = (placement.world_size * 0.5).max(1e-6);
-        let ratio = if placement.aspect_lock { aspect.max(1e-3) } else { 1.0 };
+        let ratio = if placement.aspect_lock {
+            aspect.max(1e-3)
+        } else {
+            1.0
+        };
         Self {
             center,
             right: turn * right,
@@ -198,7 +210,8 @@ impl DecalFrame {
 
     #[must_use]
     pub fn reach(&self) -> f32 {
-        let half_diag = (self.half_width * self.half_width + self.half_height * self.half_height).sqrt();
+        let half_diag =
+            (self.half_width * self.half_width + self.half_height * self.half_height).sqrt();
         (half_diag * half_diag + self.half_width.max(self.half_height).powi(2)).sqrt()
     }
 }
@@ -223,8 +236,10 @@ pub fn apply_3d_decal(
         texels_touched: 0,
         dirty_tiles: Vec::new(),
     };
-    if !(placement.world_size > 0.0) {
-        return Err(PaintError::InvalidBrush("decal size must be positive".to_owned()));
+    if placement.world_size.is_nan() || placement.world_size <= 0.0 {
+        return Err(PaintError::InvalidBrush(
+            "decal size must be positive".to_owned(),
+        ));
     }
     let (origin, dir) = camera.screen_to_ray(screen_point[0], screen_point[1]);
     if dir.length_squared() <= 1e-12 {
@@ -237,7 +252,9 @@ pub fn apply_3d_decal(
     let opacity = placement.opacity.clamp(0.0, 1.0);
 
     let mut candidates = Vec::new();
-    gbuffer.spatial_index.query_radius(frame.center, frame.reach(), &mut candidates);
+    gbuffer
+        .spatial_index
+        .query_radius(frame.center, frame.reach(), &mut candidates);
     // Per texel: the decal's colour and coverage (the strongest sample wins when several
     // surfaces share a texel).
     let mut texels: HashMap<u32, [f32; 4]> = HashMap::new();
@@ -290,12 +307,16 @@ pub fn apply_3d_decal(
         let mut others = brush.clone();
         others.channels.remove(&ChannelId::BaseColor);
         if !others.channels.is_empty() {
-            for rect in commit_stroke_coverage(gbuffer.width, gbuffer.height, layer, &others, &coverage)? {
+            for rect in
+                commit_stroke_coverage(gbuffer.width, gbuffer.height, layer, &others, &coverage)?
+            {
                 dirty.insert((rect.tx, rect.ty));
             }
         }
         let LayerKind::Paint { channels } = &mut layer.kind else {
-            return Err(PaintError::InvalidLayer("target layer is not a paint layer".to_owned()));
+            return Err(PaintError::InvalidLayer(
+                "target layer is not a paint layer".to_owned(),
+            ));
         };
         let image = match channels.get_mut(&ChannelId::BaseColor) {
             Some(existing) => existing,
@@ -304,7 +325,9 @@ pub fn apply_3d_decal(
                     ChannelId::BaseColor,
                     Rgba16TileImage::new_empty(gbuffer.width, gbuffer.height)?,
                 );
-                channels.get_mut(&ChannelId::BaseColor).expect("inserted channel")
+                channels
+                    .get_mut(&ChannelId::BaseColor)
+                    .expect("inserted channel")
             }
         };
         for (&tidx, px) in &texels {
@@ -316,7 +339,8 @@ pub fn apply_3d_decal(
             dirty.insert((x / TILE_SIZE, y / TILE_SIZE));
         }
     } else {
-        for rect in commit_stroke_coverage(gbuffer.width, gbuffer.height, layer, brush, &coverage)? {
+        for rect in commit_stroke_coverage(gbuffer.width, gbuffer.height, layer, brush, &coverage)?
+        {
             dirty.insert((rect.tx, rect.ty));
         }
     }

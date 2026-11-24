@@ -326,8 +326,12 @@ impl TextureSetStack {
         };
         // Height for the tiles and a one-tile apron, so Sobel reads across tile edges.
         let apron = tiles_with_neighbours(coords, tiles_x, tiles_y);
-        let height_map =
-            self.compose_tiles_with_threads(&[ChannelId::Height], Some(&apron), baked, max_threads)?;
+        let height_map = self.compose_tiles_with_threads(
+            &[ChannelId::Height],
+            Some(&apron),
+            baked,
+            max_threads,
+        )?;
         if let (Some(height), Some(normal)) = (
             height_map.get(&ChannelId::Height),
             out.get_mut(&ChannelId::Normal),

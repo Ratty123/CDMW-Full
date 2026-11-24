@@ -7,11 +7,13 @@ pub mod protocol;
 pub mod session;
 
 pub use brush::{
-    MOUSE_PRESSURE, PaintBrush, PenPressureCurve, StrokeOutcome, apply_2d_uv_stroke, apply_3d_stroke,
-    normalize_pen_pressure,
+    MOUSE_PRESSURE, PaintBrush, PenPressureCurve, StrokeOutcome, apply_2d_uv_stroke,
+    apply_3d_stroke, normalize_pen_pressure,
 };
 pub use camera::{PaintCamera, is_point_visible_from_camera};
-pub use decal::{DecalFrame, DecalImage, DecalMode, DecalPlacement, MAX_DECAL_DIMENSION, apply_3d_decal};
+pub use decal::{
+    DecalFrame, DecalImage, DecalMode, DecalPlacement, MAX_DECAL_DIMENSION, apply_3d_decal,
+};
 pub use protocol::{MaskGeneratorSpec, PAINT_PROTOCOL_VERSION, PaintCommand, PaintResponse};
 pub use session::{PackedExportMaps, PaintSession};
 

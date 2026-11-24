@@ -971,7 +971,9 @@ pub(super) fn decode_png_rgba8(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), Stri
         .output_buffer_size()
         .ok_or_else(|| "the PNG is too large".to_owned())?;
     let mut buffer = vec![0; size];
-    let info = reader.next_frame(&mut buffer).map_err(|err| err.to_string())?;
+    let info = reader
+        .next_frame(&mut buffer)
+        .map_err(|err| err.to_string())?;
     let data = &buffer[..info.buffer_size()];
     let rgba: Vec<u8> = match info.color_type {
         png::ColorType::Rgba => data.to_vec(),
@@ -1011,11 +1013,11 @@ pub(super) fn decal_footprint_corners(
 /// for a touch without pressure, `None` when the frame had no such sample.
 pub(super) fn latest_pen_force(events: &[egui::Event]) -> Option<Option<f32>> {
     events.iter().rev().find_map(|event| match event {
-        egui::Event::Touch { phase, force, .. }
-            if matches!(phase, egui::TouchPhase::Start | egui::TouchPhase::Move) =>
-        {
-            Some(*force)
-        }
+        egui::Event::Touch {
+            phase: egui::TouchPhase::Start | egui::TouchPhase::Move,
+            force,
+            ..
+        } => Some(*force),
         _ => None,
     })
 }
@@ -1764,7 +1766,8 @@ impl LabApplication {
             },
         });
         if let Err(err) = bridge.publish_pbr_paint_session(payload) {
-            self.cdmw_pbr_paint.last_message = format!("Could not tell CDMW about the paint session: {err}");
+            self.cdmw_pbr_paint.last_message =
+                format!("Could not tell CDMW about the paint session: {err}");
         }
     }
 
@@ -1789,11 +1792,13 @@ impl LabApplication {
         if session.height_to_normal() == wanted {
             return;
         }
-        if let Err(err) = session.set_height_to_normal(wanted) {
-            self.cdmw_pbr_paint.last_message = format!("Height to Normal failed: {err}");
-            return;
+        match session.set_height_to_normal(wanted) {
+            Ok(true) => self.sync_pbr_paint_to_renderer(),
+            Ok(false) => {}
+            Err(err) => {
+                self.cdmw_pbr_paint.last_message = format!("Height to Normal failed: {err}");
+            }
         }
-        self.sync_pbr_paint_to_renderer();
     }
 
     fn start_pbr_mesh_bake(&mut self) {
@@ -2968,7 +2973,7 @@ impl LabApplication {
             painter.text(
                 pill_pos + egui::vec2(0.0, 18.0),
                 egui::Align2::RIGHT_TOP,
-                &self.cdmw_pbr_paint.last_message,
+                crate::localization::tr(&self.cdmw_pbr_paint.last_message),
                 egui::TextStyle::Monospace.resolve(ui.style()),
                 Color32::from_gray(225),
             );
@@ -2988,7 +2993,8 @@ impl LabApplication {
                     (Some(image), true) => image.aspect(),
                     _ => 1.0,
                 };
-                let corners = decal_footprint_corners(pos, half_w, half_w * ratio, placement.rotation);
+                let corners =
+                    decal_footprint_corners(pos, half_w, half_w * ratio, placement.rotation);
                 painter.add(egui::Shape::closed_line(
                     corners.to_vec(),
                     egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(130, 220, 255, 220)),
@@ -3447,7 +3453,7 @@ impl LabApplication {
             } else {
                 Color32::from_rgb(220, 200, 140)
             };
-            ui.label(egui::RichText::new(&warning.text).color(colour))
+            ui.label(egui::RichText::new(crate::localization::tr(&warning.text)).color(colour))
                 .on_hover_text(crate::localization::tr(
                     "Overlapping or mirrored UVs share texels: a stroke on one surface also lands on every surface that uses the same texels.",
                 ));
@@ -3712,13 +3718,22 @@ impl LabApplication {
             );
             let mut degrees = placement.rotation.to_degrees();
             if ui
-                .add(egui::Slider::new(&mut degrees, -180.0..=180.0).text(crate::localization::tr("Rotation")))
+                .add(
+                    egui::Slider::new(&mut degrees, -180.0..=180.0)
+                        .text(crate::localization::tr("Rotation")),
+                )
                 .changed()
             {
                 placement.rotation = degrees.to_radians();
             }
-            ui.add(egui::Slider::new(&mut placement.opacity, 0.0..=1.0).text(crate::localization::tr("Decal Opacity")));
-            ui.checkbox(&mut placement.aspect_lock, crate::localization::tr("Keep aspect ratio"));
+            ui.add(
+                egui::Slider::new(&mut placement.opacity, 0.0..=1.0)
+                    .text(crate::localization::tr("Decal Opacity")),
+            );
+            ui.checkbox(
+                &mut placement.aspect_lock,
+                crate::localization::tr("Keep aspect ratio"),
+            );
             ui.small(crate::localization::tr(
                 "Click the part to stamp. The decal faces the view and lands only on front faces the camera sees.",
             ));
@@ -4503,10 +4518,20 @@ mod tests {
         let warning =
             pbr_overlap_warning(&gbuffer.overlap, PbrPaintMode::FullPbr).expect("overlap warning");
         assert!(warning.blocks_clean_paint);
-        assert!(warning.text.starts_with("Warning: 100.0%"), "{}", warning.text);
-        assert!(warning.text.contains("121 by a mirrored island"), "{}", warning.text);
+        assert!(
+            warning.text.starts_with("Warning: 100.0%"),
+            "{}",
+            warning.text
+        );
+        assert!(
+            warning.text.contains("121 by a mirrored island"),
+            "{}",
+            warning.text
+        );
         for mode in [PbrPaintMode::CutoutAlphaMask, PbrPaintMode::EyeCoverMask] {
-            assert!(pbr_overlap_warning(&gbuffer.overlap, mode).is_some_and(|w| w.blocks_clean_paint));
+            assert!(
+                pbr_overlap_warning(&gbuffer.overlap, mode).is_some_and(|w| w.blocks_clean_paint)
+            );
         }
         let mild = pbr_overlap_warning(&gbuffer.overlap, PbrPaintMode::LiveVer2Overlay)
             .expect("informational warning");
@@ -4602,11 +4627,15 @@ mod tests {
             (2, 1, rgba.to_vec())
         );
         assert_eq!(
-            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::Rgb, &[1, 2, 3])).expect("rgb").2,
+            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::Rgb, &[1, 2, 3]))
+                .expect("rgb")
+                .2,
             vec![1, 2, 3, 255]
         );
         assert_eq!(
-            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::Grayscale, &[9])).expect("grey").2,
+            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::Grayscale, &[9]))
+                .expect("grey")
+                .2,
             vec![9, 9, 9, 255]
         );
         assert_eq!(
@@ -4627,7 +4656,10 @@ mod tests {
         let turned = decal_footprint_corners(centre, 20.0, 5.0, std::f32::consts::FRAC_PI_2);
         // A quarter turn counter-clockwise takes the right-hand edge to the top.
         let top_right = turned[1];
-        assert!((top_right.x - 95.0).abs() < 1e-3 && (top_right.y - 80.0).abs() < 1e-3, "{top_right:?}");
+        assert!(
+            (top_right.x - 95.0).abs() < 1e-3 && (top_right.y - 80.0).abs() < 1e-3,
+            "{top_right:?}"
+        );
     }
 
     /// Two quads facing the camera on the same UV square; the second is mirrored in u,
@@ -4687,7 +4719,10 @@ mod tests {
         let snapshot = mirrored_island_front_facing();
         let bvh = MeshBvh::build(&snapshot).expect("bvh");
         let gbuffer = UvGBuffer::build(&bvh, 16, 16, false).expect("gbuffer");
-        assert_eq!(gbuffer.overlap.mirrored_texels, gbuffer.overlap.overlap_texels);
+        assert_eq!(
+            gbuffer.overlap.mirrored_texels,
+            gbuffer.overlap.overlap_texels
+        );
         assert!(gbuffer.overlap.overlap_texels > 0);
         // What the UV Overlap view channel uploads as the part's base colour.
         let picture = gbuffer.overlap_highlight_rgba8();
@@ -4736,6 +4771,9 @@ mod tests {
             "mirrored overlap shows on the mesh: {magenta} of {}",
             report.base_color.non_background_pixels
         );
-        assert_eq!(stacked, 0, "no stacked-overlap colour on a purely mirrored island");
+        assert_eq!(
+            stacked, 0,
+            "no stacked-overlap colour on a purely mirrored island"
+        );
     }
 }

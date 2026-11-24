@@ -271,14 +271,20 @@ mod tests {
     fn analytic_ramps_pin_the_directx_signs_and_slope() {
         let strength = HeightToNormal::default().strength;
         // Height rising to the right: the normal tilts left (red below 0.5).
-        let right = normal_of(&stack(height_image(|x, _| x as f32 / (W - 1) as f32), false));
+        let right = normal_of(&stack(
+            height_image(|x, _| x as f32 / (W - 1) as f32),
+            false,
+        ));
         let n = decode(right.get_pixel(40, 30));
         let expected = detail_normal_directx(1.0 / (W - 1) as f32, 0.0, strength);
         assert!(n.x < -0.01, "{n:?}");
         assert!((n - expected).length() < 2e-3, "{n:?} vs {expected:?}");
         assert!(n.y.abs() < 1e-3, "{n:?}");
         // Height rising towards the bottom of the image: DirectX green goes below 0.5.
-        let down = normal_of(&stack(height_image(|_, y| y as f32 / (H - 1) as f32), false));
+        let down = normal_of(&stack(
+            height_image(|_, y| y as f32 / (H - 1) as f32),
+            false,
+        ));
         let n = decode(down.get_pixel(40, 30));
         assert!(n.y < -0.01, "DirectX Y-down: {n:?}");
         assert!(n.x.abs() < 1e-3, "{n:?}");
@@ -294,13 +300,19 @@ mod tests {
             ..HeightToNormal::default()
         });
         let inverted = decode(normal_of(&flipped).get_pixel(40, 30));
-        assert!(plain.y < -0.01 && inverted.y > 0.01, "{plain:?} {inverted:?}");
+        assert!(
+            plain.y < -0.01 && inverted.y > 0.01,
+            "{plain:?} {inverted:?}"
+        );
         assert!((plain.x - inverted.x).abs() < 1e-3 && (plain.z - inverted.z).abs() < 1e-3);
     }
 
     #[test]
     fn ramp_across_a_tile_edge_gives_continuous_normals() {
-        let composed = normal_of(&stack(height_image(|x, _| x as f32 / (W - 1) as f32), false));
+        let composed = normal_of(&stack(
+            height_image(|x, _| x as f32 / (W - 1) as f32),
+            false,
+        ));
         // TILE_SIZE is 64: texels 63 and 64 sit in different tiles.
         let a = decode(composed.get_pixel(TILE_SIZE - 1, 20));
         let b = decode(composed.get_pixel(TILE_SIZE, 20));
@@ -335,10 +347,17 @@ mod tests {
             .expect("dirty compose");
         let full = normal_of(&bumped);
         let incremental = &cache[&ChannelId::Normal];
-        assert_ne!(full.get_pixel(TILE_SIZE, 10), base_normal().get_pixel(TILE_SIZE, 10));
+        assert_ne!(
+            full.get_pixel(TILE_SIZE, 10),
+            base_normal().get_pixel(TILE_SIZE, 10)
+        );
         for y in 0..H {
             for x in 0..W {
-                assert_eq!(incremental.get_pixel(x, y), full.get_pixel(x, y), "({x}, {y})");
+                assert_eq!(
+                    incremental.get_pixel(x, y),
+                    full.get_pixel(x, y),
+                    "({x}, {y})"
+                );
             }
         }
     }

@@ -564,18 +564,23 @@ impl PaintSession {
 
     /// Turn painted height into DirectX normal detail over the Normal channel, or stop.
     /// The choice belongs to the session, not to one history step: undo keeps it.
+    /// Returns whether the composite changed; with no height painted yet the setting
+    /// is only stored, so starting a session does not recompose or re-upload anything.
     pub fn set_height_to_normal(
         &mut self,
         params: Option<cdmw_texel::HeightToNormal>,
-    ) -> Result<(), PaintError> {
+    ) -> Result<bool, PaintError> {
         if self.stack.height_to_normal == params {
-            return Ok(());
+            return Ok(false);
         }
         self.stack.height_to_normal = params;
+        if !self.stack.paints_height() {
+            return Ok(false);
+        }
         self.cached_composite = self.stack.compose_all(self.baked.as_ref())?;
         self.mark_full_dirty();
         self.revision += 1;
-        Ok(())
+        Ok(true)
     }
 
     #[must_use]

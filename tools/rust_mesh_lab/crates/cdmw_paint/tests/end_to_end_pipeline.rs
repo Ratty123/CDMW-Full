@@ -1256,17 +1256,27 @@ fn painted_height_becomes_normal_detail_and_survives_undo() {
     assert!(dirty.len() >= out.dirty_tiles.len());
 
     let comp = &session.cached_composite()[&ChannelId::Normal];
-    assert_eq!(comp.get_pixel(200, 200), base_px, "unpainted texels keep the base normal");
+    assert_eq!(
+        comp.get_pixel(200, 200),
+        base_px,
+        "unpainted texels keep the base normal"
+    );
     let changed = (40..90)
         .flat_map(|x| (70..120).map(move |y| (x, y)))
         .filter(|&(x, y)| comp.get_pixel(x, y) != base_px)
         .count();
-    assert!(changed > 50, "the bump tilts the normals around it ({changed})");
+    assert!(
+        changed > 50,
+        "the bump tilts the normals around it ({changed})"
+    );
     let export = session.export_packed_maps(0).expect("export");
     assert!(export.normal_rgba8.is_some());
 
     session.undo().expect("undo");
-    assert!(session.height_to_normal().is_some(), "undo keeps the session setting");
+    assert!(
+        session.height_to_normal().is_some(),
+        "undo keeps the session setting"
+    );
     let comp = &session.cached_composite()[&ChannelId::Normal];
     for (x, y) in [(64, 96), (60, 90), (70, 100)] {
         assert_eq!(comp.get_pixel(x, y), base_px, "undo restores ({x}, {y})");
@@ -1304,7 +1314,10 @@ fn pen_pressure_scales_opacity_and_size_and_mouse_paints_as_before() {
     assert_eq!(brush.with_pressure(MOUSE_PRESSURE, &curve), brush);
     let half = brush.with_pressure(0.5, &curve);
     assert!((half.opacity - 0.4).abs() < 1e-6);
-    assert_eq!(half.uv_radius_px, brush.uv_radius_px, "size follows pressure only when asked");
+    assert_eq!(
+        half.uv_radius_px, brush.uv_radius_px,
+        "size follows pressure only when asked"
+    );
     let sized = brush.with_pressure(
         0.0,
         &PenPressureCurve {
@@ -1324,18 +1337,27 @@ fn pen_pressure_scales_opacity_and_size_and_mouse_paints_as_before() {
         let mut session =
             PaintSession::new(make_disjoint_seam_snapshot(), stack, false).expect("session");
         session
-            .add_paint_layer("paint_0".to_owned(), "Paint".to_owned(), BTreeMap::new(), 1.0)
+            .add_paint_layer(
+                "paint_0".to_owned(),
+                "Paint".to_owned(),
+                BTreeMap::new(),
+                1.0,
+            )
             .expect("layer");
         let out = session.stroke_2d(b, &[[0.5, 0.5]]).expect("stroke");
         let px = session.cached_composite()[&ChannelId::BaseColor].get_pixel(128, 128);
         (out.texels_touched, u16_to_f32(px[3]))
     };
     let (full_texels, full_alpha) = paint(&brush);
-    let (mouse_texels, mouse_alpha) = paint(&brush.with_pressure(normalize_pen_pressure(None), &curve));
+    let (mouse_texels, mouse_alpha) =
+        paint(&brush.with_pressure(normalize_pen_pressure(None), &curve));
     assert_eq!((full_texels, full_alpha), (mouse_texels, mouse_alpha));
     let (light_texels, light_alpha) = paint(&brush.with_pressure(0.25, &curve));
     assert_eq!(light_texels, full_texels);
-    assert!(light_alpha < full_alpha * 0.5, "{light_alpha} vs {full_alpha}");
+    assert!(
+        light_alpha < full_alpha * 0.5,
+        "{light_alpha} vs {full_alpha}"
+    );
     let (small_texels, _) = paint(&brush.with_pressure(
         0.25,
         &PenPressureCurve {
@@ -1344,7 +1366,10 @@ fn pen_pressure_scales_opacity_and_size_and_mouse_paints_as_before() {
             min_size: 0.2,
         },
     ));
-    assert!(small_texels < full_texels / 2, "{small_texels} vs {full_texels}");
+    assert!(
+        small_texels < full_texels / 2,
+        "{small_texels} vs {full_texels}"
+    );
 }
 
 /// A front quad (z = 0, facing the camera, UV u in 0..0.5) with a back quad behind it
@@ -1380,14 +1405,22 @@ fn decal_session() -> PaintSession {
     let stack = TextureSetStack::new(256, 256).expect("stack");
     let mut session = PaintSession::new(front_and_back_quads(), stack, false).expect("session");
     session
-        .add_paint_layer("paint_0".to_owned(), "Paint".to_owned(), BTreeMap::new(), 1.0)
+        .add_paint_layer(
+            "paint_0".to_owned(),
+            "Paint".to_owned(),
+            BTreeMap::new(),
+            1.0,
+        )
         .expect("layer");
     session
 }
 
 /// The texel a front-quad world point (x, y) paints at 256 x 256.
 fn front_texel(x: f32, y: f32) -> (u32, u32) {
-    (((x + 1.0) / 4.0 * 256.0) as u32, ((y + 1.0) / 2.0 * 256.0) as u32)
+    (
+        ((x + 1.0) / 4.0 * 256.0) as u32,
+        ((y + 1.0) / 2.0 * 256.0) as u32,
+    )
 }
 
 fn decal_brush(channels: BTreeMap<ChannelId, [f32; 4]>) -> PaintBrush {
@@ -1416,7 +1449,11 @@ fn png_decal_projects_its_colours_inside_its_box_and_only_on_front_faces() {
     let mut rgba = Vec::new();
     for _y in 0..4 {
         for x in 0..4 {
-            rgba.extend_from_slice(if x == 3 { &[0, 255, 0, 0] } else { &[255, 0, 0, 255] });
+            rgba.extend_from_slice(if x == 3 {
+                &[0, 255, 0, 0]
+            } else {
+                &[255, 0, 0, 255]
+            });
         }
     }
     let decal = DecalImage::new(4, 4, rgba).expect("decal");
@@ -1432,7 +1469,13 @@ fn png_decal_projects_its_colours_inside_its_box_and_only_on_front_faces() {
     let mut session = decal_session();
     let camera = front_facing_camera();
     let out = session
-        .stamp_decal_3d(&camera, &decal_brush(BTreeMap::new()), &decal, &placement, [128.0, 128.0])
+        .stamp_decal_3d(
+            &camera,
+            &decal_brush(BTreeMap::new()),
+            &decal,
+            &placement,
+            [128.0, 128.0],
+        )
         .expect("decal");
     assert!(out.texels_touched > 0);
     let base = &session.cached_composite()[&ChannelId::BaseColor];
@@ -1441,10 +1484,16 @@ fn png_decal_projects_its_colours_inside_its_box_and_only_on_front_faces() {
         base.get_pixel(px, py).map(u16_to_f32)
     };
     let centre = at(0.0, 0.0);
-    assert!(centre[0] > 0.95 && centre[1] < 0.05 && centre[3] > 0.95, "{centre:?}");
+    assert!(
+        centre[0] > 0.95 && centre[1] < 0.05 && centre[3] > 0.95,
+        "{centre:?}"
+    );
     assert!(at(0.4, 0.0)[3] < 1e-3, "outside the decal box");
     assert!(at(0.0, 0.4)[3] < 1e-3, "outside the decal box");
-    assert!(at(0.22, 0.0)[3] < 0.05, "the transparent column stays clear");
+    assert!(
+        at(0.22, 0.0)[3] < 0.05,
+        "the transparent column stays clear"
+    );
     // Nothing reaches the back quad behind it.
     for x in 128..256 {
         for y in 0..256 {
@@ -1456,7 +1505,13 @@ fn png_decal_projects_its_colours_inside_its_box_and_only_on_front_faces() {
 
     // A miss stamps nothing.
     let miss = session
-        .stamp_decal_3d(&camera, &decal_brush(BTreeMap::new()), &decal, &placement, [2.0, 2.0])
+        .stamp_decal_3d(
+            &camera,
+            &decal_brush(BTreeMap::new()),
+            &decal,
+            &placement,
+            [2.0, 2.0],
+        )
         .expect("miss");
     assert_eq!(miss.texels_touched, 0);
 }
@@ -1478,7 +1533,13 @@ fn decal_rotation_and_aspect_lock_turn_its_footprint() {
             mode: DecalMode::Decal,
         };
         session
-            .stamp_decal_3d(&camera, &decal_brush(BTreeMap::new()), &decal, &placement, [128.0, 128.0])
+            .stamp_decal_3d(
+                &camera,
+                &decal_brush(BTreeMap::new()),
+                &decal,
+                &placement,
+                [128.0, 128.0],
+            )
             .expect("decal");
         let (px, py) = front_texel(x, y);
         session.cached_composite()[&ChannelId::BaseColor].get_pixel(px, py)[3] > 0
@@ -1513,21 +1574,40 @@ fn stencil_masks_the_brush_channels_and_leaves_base_colour_alone() {
         mode: DecalMode::Stencil,
     };
     let mut session = decal_session();
-    let brush = decal_brush(BTreeMap::from([(ChannelId::Roughness, [0.1, 0.1, 0.1, 1.0])]));
+    let brush = decal_brush(BTreeMap::from([(
+        ChannelId::Roughness,
+        [0.1, 0.1, 0.1, 1.0],
+    )]));
     session
-        .stamp_decal_3d(&front_facing_camera(), &brush, &stencil, &placement, [128.0, 128.0])
+        .stamp_decal_3d(
+            &front_facing_camera(),
+            &brush,
+            &stencil,
+            &placement,
+            [128.0, 128.0],
+        )
         .expect("stencil");
     let comp = session.cached_composite();
     let rough = |x: f32| {
         let (px, py) = front_texel(x, 0.0);
         u16_to_f32(comp[&ChannelId::Roughness].get_pixel(px, py)[0])
     };
-    assert!(rough(-0.2) < 0.15, "white part of the stencil paints: {}", rough(-0.2));
-    assert!((rough(0.25) - 0.5).abs() < 0.02, "black part keeps the default: {}", rough(0.25));
-    assert!(!comp.contains_key(&ChannelId::BaseColor) || {
-        let (px, py) = front_texel(-0.2, 0.0);
-        comp[&ChannelId::BaseColor].get_pixel(px, py)[3] == 0
-    });
+    assert!(
+        rough(-0.2) < 0.15,
+        "white part of the stencil paints: {}",
+        rough(-0.2)
+    );
+    assert!(
+        (rough(0.25) - 0.5).abs() < 0.02,
+        "black part keeps the default: {}",
+        rough(0.25)
+    );
+    assert!(
+        !comp.contains_key(&ChannelId::BaseColor) || {
+            let (px, py) = front_texel(-0.2, 0.0);
+            comp[&ChannelId::BaseColor].get_pixel(px, py)[3] == 0
+        }
+    );
 }
 
 /// Upload the session's pending dirty tiles of `channel` over `initial` on a headless
@@ -1566,7 +1646,8 @@ fn height_normal_and_decal_tiles_reach_the_gpu_texture_whole() {
     let normal = [128_u8, 128, 255, 255].repeat(256 * 256);
     let stack = TextureSetStack::from_crimson_desert_maps(256, 256, None, Some(&normal), None)
         .expect("stack");
-    let mut session = PaintSession::new(make_disjoint_seam_snapshot(), stack, false).expect("session");
+    let mut session =
+        PaintSession::new(make_disjoint_seam_snapshot(), stack, false).expect("session");
     session
         .add_paint_layer("bump".to_owned(), "Bump".to_owned(), BTreeMap::new(), 1.0)
         .expect("layer");
@@ -1592,9 +1673,15 @@ fn height_normal_and_decal_tiles_reach_the_gpu_texture_whole() {
     };
     let out = session.stroke_2d(&brush, &[[0.25, 0.375]]).expect("stroke");
     let dirty = session.take_dirty_tiles().expect("dirty");
-    assert!(dirty.len() > out.dirty_tiles.len(), "neighbour tiles are uploaded too");
+    assert!(
+        dirty.len() > out.dirty_tiles.len(),
+        "neighbour tiles are uploaded too"
+    );
     let readback = gpu_readback_after_dirty_tiles(&session, ChannelId::Normal, &initial, &dirty);
-    assert_eq!(readback, session.cached_composite()[&ChannelId::Normal].to_rgba8());
+    assert_eq!(
+        readback,
+        session.cached_composite()[&ChannelId::Normal].to_rgba8()
+    );
     assert_ne!(readback, initial);
 
     // A stamped decal's Base Color tiles.
@@ -1608,12 +1695,50 @@ fn height_normal_and_decal_tiles_reach_the_gpu_texture_whole() {
         ..DecalPlacement::default()
     };
     session
-        .stamp_decal_3d(&front_facing_camera(), &decal_brush(BTreeMap::new()), &decal, &placement, [128.0, 128.0])
+        .stamp_decal_3d(
+            &front_facing_camera(),
+            &decal_brush(BTreeMap::new()),
+            &decal,
+            &placement,
+            [128.0, 128.0],
+        )
         .expect("decal");
     let dirty = session.take_dirty_tiles().expect("dirty");
     let readback = gpu_readback_after_dirty_tiles(&session, ChannelId::BaseColor, &initial, &dirty);
-    assert_eq!(readback, session.cached_composite()[&ChannelId::BaseColor].to_rgba8());
+    assert_eq!(
+        readback,
+        session.cached_composite()[&ChannelId::BaseColor].to_rgba8()
+    );
     let (px, py) = front_texel(0.0, 0.0);
     let off = ((py * 256 + px) * 4) as usize;
     assert_eq!(&readback[off..off + 4], &[40, 200, 90, 255]);
+}
+
+#[test]
+fn height_to_normal_without_height_changes_nothing_at_session_start() {
+    let normal = [128_u8, 128, 255, 255].repeat(256 * 256);
+    let stack = TextureSetStack::from_crimson_desert_maps(256, 256, None, Some(&normal), None)
+        .expect("stack");
+    let mut session =
+        PaintSession::new(make_disjoint_seam_snapshot(), stack, false).expect("session");
+    session
+        .add_paint_layer(
+            "paint_0".to_owned(),
+            "Paint".to_owned(),
+            BTreeMap::new(),
+            1.0,
+        )
+        .expect("layer");
+    let _ = session.take_dirty_tiles();
+    let revision = session.revision();
+    let recomposed = session
+        .set_height_to_normal(Some(cdmw_texel::HeightToNormal::default()))
+        .expect("height to normal");
+    assert!(!recomposed);
+    assert_eq!(session.revision(), revision);
+    assert_eq!(session.take_dirty_tiles(), Some(Vec::new()));
+    assert!(
+        session.height_to_normal().is_some(),
+        "the setting is still kept"
+    );
 }
