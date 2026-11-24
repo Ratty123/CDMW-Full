@@ -4684,6 +4684,16 @@
       "key": "menu:cdmw/ui/shell/menus.py|Live Link...",
       "gap": "accepted",
       "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/preview.py|<text>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Live Link previews (Slice 2) push an edit to the running game through Crimson Live Edit; their user-approved MCP tool follows in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/preview.py|Clear Live Preview",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Live Link previews (Slice 2) push an edit to the running game through Crimson Live Edit; their user-approved MCP tool follows in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
     }
   ]
 }

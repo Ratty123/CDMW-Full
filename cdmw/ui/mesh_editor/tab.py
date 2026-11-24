@@ -256,6 +256,13 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
 
         self.live_link_pick_button = PickFromGameButton("mesh", self.character_context_toolbar)
         character_context_toolbar_layout.addWidget(self.live_link_pick_button)
+        from cdmw.ui.live_link.preview import PreviewInLiveEditButton
+        from cdmw.ui.live_link.studio_previews import mesh_painted_material_spec
+
+        self.live_link_preview_button = PreviewInLiveEditButton(
+            lambda: mesh_painted_material_spec(self), op="import", label="Preview Painted Material in Live Edit",
+            parent=self.character_context_toolbar)
+        character_context_toolbar_layout.addWidget(self.live_link_preview_button)
         has_character_context = character_context_service is not None
         toolbar = self.character_context_toolbar
         self.live_link_pick_button.availability_changed.connect(

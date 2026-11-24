@@ -20,13 +20,14 @@ at two files and writes nothing, and CDMW starts no poller.
 from __future__ import annotations
 
 import configparser
+import json
 import os
 import re
 import secrets
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from cdmw.domain.live_link import protocol as P
 
@@ -521,6 +522,230 @@ def ini_backup_folder() -> Path:
     return workspace_folder() / "live-link" / "ini-backups"
 
 
+# --- previews: CDMW -> game ---------------------------------------------------------------------
+
+#: How long CDMW waits for Live Edit's answer. A command that is not answered in time is
+#: reported as unknown and never sent again: Live Edit may still act on it once.
+ANSWER_TIMEOUT_S = {"import": 60.0, "effect_apply": 60.0, "speed_live": 60.0}
+DEFAULT_ANSWER_TIMEOUT_S = 15.0
+STAGING_MAX_AGE_S = 3600.0
+PREVIEW_MOD_ID = "cdmw-live-preview"
+
+
+@dataclass(frozen=True, slots=True)
+class PreviewSpec:
+    """One preview, captured on the UI thread; :attr:`prepare` runs on the worker.
+
+    ``prepare(work_folder, stop_event)`` returns the files to stage as (name, bytes or
+    path): for ``stage="model"`` one model file (name is its file name), for
+    ``stage="mod"`` game-relative paths that go under ``files/`` beside a manifest.json, the
+    loose-mod layout Live Edit's import reads. ``stage=""`` stages nothing (material,
+    placement, draw, stow, clear, ...).
+    """
+
+    op: str
+    args: Mapping[str, Any] = field(default_factory=dict)
+    label: str = ""
+    source_hash: str = ""
+    stage: str = ""
+    prepare: Any = None
+
+
+@dataclass(frozen=True, slots=True)
+class PreviewOutcome:
+    code: str
+    reason: str
+    command_id: str = ""
+    timed_out: bool = False
+
+    @property
+    def accepted(self) -> bool:
+        return self.code == "ok"
+
+
+def estimated_tick(snapshot: LiveLinkSnapshot, now_ms: int | None = None) -> int:
+    """Live Edit's GetTickCount64 now, from its last heartbeat."""
+
+    status = snapshot.status or {}
+    now = _now_ms() if now_ms is None else now_ms
+    return int(status.get("tick", 0)) + max(0, now - int(status.get("written_unix_ms", now)))
+
+
+def _raise_if_stopped(stop_event) -> None:
+    if stop_event is not None and stop_event.is_set():
+        from cdmw.domain.cancellation import RunCancelled
+
+        raise RunCancelled("The preview was cancelled before it was sent.")
+
+
+def prune_staging(root: Path, *, keep: Iterable[str] = (), max_age_s: float = STAGING_MAX_AGE_S) -> None:
+    """Remove CDMW's own staged previews older than ``max_age_s`` (never through a link)."""
+
+    import shutil
+
+    folder = root / "staging"
+    if escapes(root, folder) or not folder.is_dir():
+        return
+    keep = set(keep)
+    cutoff = time.time() - max_age_s
+    for entry in os.scandir(folder):
+        if entry.name in keep or not re.fullmatch(r"[0-9a-f]{32}", entry.name):
+            continue
+        path = Path(entry.path)
+        try:
+            if entry.is_dir(follow_symlinks=False) and not _is_link(path) and entry.stat(follow_symlinks=False).st_mtime < cutoff:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _safe_relative(name: str) -> Path:
+    parts = [part for part in str(name).replace("\\", "/").split("/") if part]
+    if not parts or any(part in (".", "..") or ":" in part for part in parts):
+        raise ValueError(f"{name!r} is not a relative file path.")
+    return Path(*parts)
+
+
+def stage_payload(root: Path, spec: PreviewSpec, *, stop_event=None, work_folder: Path | None = None) -> str:
+    """Write the preview's files under ``staging/<id>/``; returns the path the command names."""
+
+    import shutil
+    import tempfile
+
+    if spec.stage not in ("model", "mod"):
+        raise ValueError("This preview stages no file.")
+    if not callable(spec.prepare):
+        raise ValueError("The preview has nothing to stage.")
+    from cdmw.core.protected_roots import check_writable
+
+    staging = root / "staging"
+    check_writable(staging)  # Outside every game folder by construction; this keeps it so.
+    staging.mkdir(parents=True, exist_ok=True)
+    if escapes(root, staging):
+        raise PermissionError("Live Link's staging folder is a link; CDMW does not write through it.")
+    identifier = secrets.token_hex(16)
+    prune_staging(root, keep=(identifier,))
+    target = staging / identifier
+    with tempfile.TemporaryDirectory(prefix="live-link-", dir=work_folder) as work:
+        files = list(spec.prepare(Path(work), stop_event) or ())
+        _raise_if_stopped(stop_event)
+        if not files:
+            raise ValueError("The preview produced no file.")
+        if spec.stage == "model":
+            if len(files) != 1:
+                raise ValueError("A model preview stages exactly one file.")
+            written = [(_safe_relative(Path(str(files[0][0])).name), files[0][1])]
+        else:
+            written = [(Path("files") / _safe_relative(name), data) for name, data in files]
+        # The path the command names must fit the game's 150 plain-ASCII characters; checked
+        # before anything is written, so a refused preview leaves nothing behind.
+        named = target / ("manifest.json" if spec.stage == "mod" else written[0][0])
+        problem = P.resource_path_problem(str(named), str(staging))
+        if problem:
+            raise ValueError(problem + " Move CDMW's local app data to a shorter plain-ASCII folder, or shorten the file name.")
+        partial = staging / f".{identifier}.partial"
+        partial.mkdir()
+        try:
+            for relative, data in written:
+                _raise_if_stopped(stop_event)
+                destination = partial / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if isinstance(data, (bytes, bytearray)):
+                    destination.write_bytes(bytes(data))
+                else:
+                    shutil.copyfile(Path(data), destination)
+            if spec.stage == "mod":
+                manifest = {"id": PREVIEW_MOD_ID, "title": spec.label or "CDMW live preview", "author": "CDMW",
+                            "version": "preview", "files_dir": "files"}
+                (partial / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            # Published whole: Live Edit never sees a half-written preview.
+            os.replace(partial, target)
+        except BaseException:
+            shutil.rmtree(partial, ignore_errors=True)
+            raise
+    return str(named)
+
+
+def build_command(snapshot: LiveLinkSnapshot, op: str, args: Mapping[str, Any], *, source_hash: str = "",
+                  now_ms: int | None = None) -> dict[str, Any]:
+    status = snapshot.status or {}
+    build = status.get("build", {})
+    return {"format": P.FORMAT, "kind": "command", "id": secrets.token_hex(16), "token": snapshot.token,
+            "session_epoch": snapshot.session_epoch, "op": op,
+            "deadline_tick": estimated_tick(snapshot, now_ms) + P.COMMAND_DEADLINE_MS, "source_hash": source_hash,
+            "build": {"paver": build.get("paver", ""), "exe_size": build.get("exe_size", 0)}, "args": dict(args)}
+
+
+def submit_command(root: Path, command: Mapping[str, Any]) -> Path:
+    """inbox/<id>.json, written as .pending and renamed, so Live Edit reads it whole or not at all."""
+
+    from cdmw.core.protected_roots import check_writable
+
+    inbox = root / "inbox"
+    check_writable(inbox)
+    inbox.mkdir(parents=True, exist_ok=True)
+    if escapes(root, inbox):
+        raise PermissionError("Live Link's inbox is a link; CDMW does not write through it.")
+    identifier = str(command["id"])
+    pending = inbox / f"{identifier}.pending"
+    target = inbox / f"{identifier}.json"
+    with open(pending, "xb") as stream:
+        stream.write(P.dumps(command))
+    os.replace(pending, target)
+    return target
+
+
+def await_response(root: Path, command_id: str, token: str, *, timeout_s: float, stop_event=None,
+                   poll_s: float = 0.05) -> dict | None:
+    """Live Edit's answer, or None on timeout or when ``stop_event`` is set. Never resends."""
+
+    path = root / "responses" / f"{command_id}.json"
+    deadline = time.monotonic() + timeout_s
+    while True:
+        raw = read_bounded(root, path, P.MAX_BYTES["response"])
+        if raw is not None:
+            verdict = P.validate("response", raw, P.Context(token=token, id=command_id))
+            if verdict.ok:
+                return dict(verdict.document)
+            return {"code": "failed", "accepted": False, "reason": f"Live Edit's answer was refused: {verdict.message}"}
+        if time.monotonic() >= deadline or (stop_event is not None and stop_event.is_set()):
+            return None
+        time.sleep(poll_s)
+
+
+def run_preview(request: LiveLinkRequest, snapshot: LiveLinkSnapshot, spec: PreviewSpec, *, stop_event=None,
+                log=None, timeout_s: float | None = None) -> PreviewOutcome:
+    """Stage, send once, wait for the answer. Blocking: for a worker thread."""
+
+    report = log or (lambda _message: None)
+    if not snapshot.connected:
+        return PreviewOutcome("not_ready", "Crimson Live Edit is not connected over Live Link.")
+    if spec.op not in snapshot.ops:
+        return PreviewOutcome("not_ready", f"Crimson Live Edit does not take {spec.op} previews right now.")
+    root = request.mailbox()
+    if root is None:
+        return PreviewOutcome("failed", "Windows names no local application data folder for Live Link.")
+    args = dict(spec.args)
+    if spec.stage:
+        report("Staging the preview files...")
+        args["path"] = stage_payload(root, spec, stop_event=stop_event)
+        args["kind"] = spec.stage
+    _raise_if_stopped(stop_event)
+    command = build_command(snapshot, spec.op, args, source_hash=spec.source_hash)
+    verdict = P.check("command", command, P.Context(token=snapshot.token, session_epoch=snapshot.session_epoch,
+                                                     staging_root=str(root / "staging")))
+    if not verdict.ok:
+        return PreviewOutcome(verdict.code, verdict.message)
+    submit_command(root, command)
+    report(f"Sent to Crimson Live Edit ({spec.op}); waiting for its answer...")
+    wait = timeout_s if timeout_s is not None else ANSWER_TIMEOUT_S.get(spec.op, DEFAULT_ANSWER_TIMEOUT_S)
+    answer = await_response(root, command["id"], snapshot.token, timeout_s=wait, stop_event=stop_event)
+    if answer is None:
+        return PreviewOutcome("unknown", "Crimson Live Edit has not answered. It may still apply the preview once; "
+                                         "CDMW does not send it again.", command["id"], timed_out=True)
+    return PreviewOutcome(str(answer.get("code", "failed")), str(answer.get("reason", "")), command["id"])
+
+
 # --- items for "Pick from Game" ---------------------------------------------------------------
 
 @dataclass(frozen=True, slots=True)
@@ -561,6 +786,8 @@ def game_items(snapshot: LiveLinkSnapshot) -> tuple[GameItem, ...]:
 
 
 __all__ = [
+    "ANSWER_TIMEOUT_S", "PreviewOutcome", "PreviewSpec", "await_response", "build_command", "estimated_tick",
+    "prune_staging", "run_preview", "stage_payload", "submit_command",
     "CDMW_DIRECTORY_KEY", "CONNECTED_STATES", "GameItem", "IniUpdate", "LIVE_EDIT_ASI", "LIVE_EDIT_INI", "LIVE_LINK_KEY",
     "LiveEditInstall", "LiveLinkRequest", "LiveLinkSession", "LiveLinkSnapshot", "RELEASES_URL", "STATES",
     "VISIBLE_STATES", "apply_ini_update", "client_document", "default_mailbox_root", "detect_install", "escapes",

@@ -68,6 +68,10 @@ class LiveLinkDrawer(QDialog):
         self.result_label.setWordWrap(True)
         layout.addWidget(self.result_label)
         buttons = QDialogButtonBox()
+        self.clear_button = buttons.addButton("Clear Live Preview", QDialogButtonBox.ActionRole)
+        self.clear_button.setObjectName("LiveLinkClearPreview")
+        self.clear_button.setToolTip("Put the item in the running game back as it was before CDMW's previews.")
+        self.clear_button.clicked.connect(self.clear_preview)
         self.setup_button = buttons.addButton("Setup...", QDialogButtonBox.ActionRole)
         self.refresh_button = buttons.addButton("Check Again", QDialogButtonBox.ActionRole)
         buttons.addButton(QDialogButtonBox.Close)
@@ -116,9 +120,20 @@ class LiveLinkDrawer(QDialog):
         return self._items[index] if 0 <= index < len(self._items) else None
 
     def _selection_changed(self) -> None:
-        enabled = self.selected_item() is not None and live_link_hub().snapshot.connected
+        snapshot = live_link_hub().snapshot
+        enabled = self.selected_item() is not None and snapshot.connected
         for button in self.jump_buttons.values():
             button.setEnabled(enabled)
+        self.clear_button.setEnabled(bool(snapshot.connected and "clear" in snapshot.ops))
+
+    def clear_preview(self) -> int:
+        from cdmw.ui.live_link.preview import previews
+
+        lane = previews()
+        if lane is None:
+            return 0
+        self.result_label.setText(translate_active_ui_text("Clearing the live preview..."))
+        return lane.clear()
 
     def open_selected(self, target: str) -> tuple[bool, str]:
         item = self.selected_item()

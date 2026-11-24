@@ -115,6 +115,11 @@ class RustNewItemStudioTab(QWidget):
         live_link_row.setContentsMargins(8, 4, 8, 0)
         live_link_row.addStretch(1)
         live_link_row.addWidget(self.live_link_pick_button)
+        from cdmw.ui.live_link.preview import PreviewInLiveEditButton
+        from cdmw.ui.live_link.studio_previews import new_item_model_spec
+
+        self.live_link_preview_button = PreviewInLiveEditButton(lambda: new_item_model_spec(self), op="import")
+        live_link_row.addWidget(self.live_link_preview_button)
         layout.addLayout(live_link_row)
         self._host = RustMeshEditorHostFrame()
         self._host.setObjectName("NewItemRustHost")

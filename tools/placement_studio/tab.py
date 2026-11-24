@@ -228,6 +228,12 @@ class PlacementStudioTab(QWidget):
         live_link_row.setContentsMargins(8, 4, 8, 0)
         live_link_row.addStretch(1)
         live_link_row.addWidget(self.live_link_pick_button)
+        from cdmw.ui.live_link.preview import PreviewInLiveEditButton
+        from cdmw.ui.live_link.studio_previews import draw_spec, stow_spec
+
+        self.live_link_carry_button = PreviewInLiveEditButton(
+            draw_spec, op="draw", label="Draw in Game", extra=(("Stow in Game", stow_spec, "stow"),))
+        live_link_row.addWidget(self.live_link_carry_button)
         self._layout.addLayout(live_link_row)
         self._layout.addWidget(self._bootstrap_panel, 1)
 
