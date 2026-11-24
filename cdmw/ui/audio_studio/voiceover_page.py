@@ -44,7 +44,6 @@ LANE_EXPORT = "vo_export"
 SHOWN_ROWS = 2_000
 SUBTITLE_LANGUAGES = ("eng", "kor", "jpn", "zho-cn", "zho-tw", "fre", "ger", "spa-es", "spa-mx", "por-br", "ita",
                       "pol", "rus", "tur", "ara")
-COLUMNS = ("File", "Speaker", "Voice language", "Source", "Table", "String key", "Subtitle")
 _LINE_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
@@ -100,9 +99,10 @@ class VoiceoverPage(QWidget):
         filters.addWidget(self.search_edit, 1)
         layout.addLayout(filters)
 
-        self.table = QTableWidget(0, len(COLUMNS))
+        self.table = QTableWidget(0, 7)
         self.table.setObjectName("audioStudioVoiceTable")
-        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.setHorizontalHeaderLabels(
+            ["Voice file", "Speaker", "Voice language", "Base or DLC", "String table", "String key", "Subtitle"])
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -131,7 +131,10 @@ class VoiceoverPage(QWidget):
         for widget in (self.play_button, self.edit_subtitle_button):
             actions.addWidget(widget)
         actions.addStretch(1)
-        for widget in (self.sheet_format, self.export_button, self.batch_button):
+        self.cancel_export_button = QPushButton("Cancel Export")
+        self.cancel_export_button.setObjectName("audioStudioCancelExport")
+        self.cancel_export_button.setEnabled(False)
+        for widget in (self.sheet_format, self.export_button, self.cancel_export_button, self.batch_button):
             actions.addWidget(widget)
         layout.addLayout(actions)
         self.audition = AuditionPanel(self)
@@ -153,6 +156,7 @@ class VoiceoverPage(QWidget):
         self.edit_subtitle_button.clicked.connect(self.edit_selected_subtitle)
         self.export_button.clicked.connect(self.export_selected)
         self.batch_button.clicked.connect(self.add_selected_to_batch)
+        self.cancel_export_button.clicked.connect(self.cancel_export)
 
     # ------------------------------------------------------------------ loading
 
@@ -216,6 +220,7 @@ class VoiceoverPage(QWidget):
             self.show_rows(result)
             return True
         if lane == LANE_EXPORT:
+            self.cancel_export_button.setEnabled(False)
             failures = f" {len(result.failures):,} could not be decoded." if result.failures else ""
             self.status_label.setText(f"Exported {result.wav_count:,} WAV file(s) and {Path(result.sheet_path).name} to "
                                       f"{result.folder}.{failures}")
@@ -253,7 +258,7 @@ class VoiceoverPage(QWidget):
             return
         lines, subtitles, wanted = self.catalog.lines, self.subtitles, self.current_filter()
         self.studio.runner.submit(
-            LANE_FILTER, lambda _stop: (filter_voice_lines(lines, wanted, subtitles), subtitles)
+            LANE_FILTER, lambda stop: (filter_voice_lines(lines, wanted, subtitles, stopped=stop.is_set), subtitles)
         )
 
     def show_rows(self, result) -> None:
@@ -326,18 +331,32 @@ class VoiceoverPage(QWidget):
         from cdmw.services.audio_studio_service import lookup_from_browser_mapping
         from cdmw.services.voiceover_service import export_voice_lines
 
-        lines = self.selected_lines() or list(getattr(self, "matching", ()))
+        lines = self.selected_lines()
         if not lines:
-            QMessageBox.information(self, "Export WAV + Script", "No voice lines match the filter.")
-            return
+            lines = list(self.matching)
+            if not lines:
+                QMessageBox.information(self, "Export WAV + Script", "No voice lines match the filter.")
+                return
+            answer = QMessageBox.question(
+                self, "Export WAV + Script",
+                f"No rows are selected. Export all {len(lines):,} voice lines that match the filter?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         folder = QFileDialog.getExistingDirectory(self, "Export WAV + Script To")
         if not folder:
             return
         lookup = lookup_from_browser_mapping(self.studio._mapping())
         subtitles, delimiter = self.subtitles, self.sheet_format.currentData()
         self.status_label.setText(f"Exporting {len(lines):,} voice line(s)...")
+        self.cancel_export_button.setEnabled(True)
         self.studio.runner.submit(LANE_EXPORT, lambda stop: export_voice_lines(
             lines, lookup, Path(folder), subtitles=subtitles, delimiter=delimiter, stop_event=stop))
+
+    def cancel_export(self) -> None:
+        self.studio.runner.cancel(LANE_EXPORT)
+        self.cancel_export_button.setEnabled(False)
+        self.status_label.setText("Export cancelled; nothing was written.")
 
     def add_selected_to_batch(self) -> None:
         lines = self.selected_lines()

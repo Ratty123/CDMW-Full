@@ -22,7 +22,6 @@ from cdmw.domain.audio.bus_mixer import (
     describe_plan,
 )
 
-COLUMNS = ("Bus", "Type", "BusVolume (dB)", "Volume (dB)", "New BusVolume", "New Volume")
 _NEW_COLUMNS = {4: "BusVolume", 5: "Volume"}
 
 
@@ -50,9 +49,10 @@ class BusMixerPage(QWidget):
         self.status_label.setObjectName("audioStudioMixerStatus")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
-        self.table = QTableWidget(0, len(COLUMNS))
+        self.table = QTableWidget(0, 6)
         self.table.setObjectName("audioStudioMixerTable")
-        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.setHorizontalHeaderLabels(
+            ["Bus", "Bus type", "BusVolume (dB)", "Volume (dB)", "New BusVolume", "New Volume"])
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -131,4 +131,4 @@ class BusMixerPage(QWidget):
         self.studio.write_bank_plan(INIT_BANK_PATH, plan, describe_plan(self.view.rows, plan))
 
 
-__all__ = ["COLUMNS", "BusMixerPage"]
+__all__ = ["BusMixerPage"]

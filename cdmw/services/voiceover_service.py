@@ -57,6 +57,7 @@ from cdmw.services.audio_studio_service import (
 )
 
 WWISE_TIMEOUT_SECONDS = 900.0
+_LOCALIZED_BANK_FOLDERS = ("english(us)", "korean", "chinese(prc)")
 
 
 # --------------------------------------------------------------------------- catalog
@@ -432,9 +433,28 @@ def measure_batch(pairs: Sequence[tuple[str, str]], lookup: EntriesLookup, *, st
     return tuple(measured)
 
 
+def _media_language(path: str) -> str:
+    """The language folder of localized media, or "" for language-free media."""
+
+    parts = str(path).replace("\\", "/").strip("/").casefold().split("/")
+    return parts[3] if len(parts) == 5 and parts[2] == "media" else ""
+
+
+def _bank_language(path: str) -> str:
+    """The language folder of a localized bank (`sound/windows/<language>/<id>.bnk`), or ""."""
+
+    parts = str(path).replace("\\", "/").strip("/").casefold().split("/")
+    return parts[2] if len(parts) == 4 else ""
+
+
 def _banks_holding_media(plan: BatchPlan, archive_entries: Sequence[object], cache: dict[str, bytes], *,
                          stop_event: threading.Event | None, on_log: Callable[[str], None]) -> dict[int, list]:
-    """{media id: banks whose bytes hold that id}, reading every bank once and keeping only those."""
+    """{media id: banks whose bytes hold that id}, reading every bank once and keeping only those.
+
+    Localized media (`sound/windows/media/<language>/<id>.wem`) are matched only against language-free
+    banks and the banks of the same language folder: a bank of another language is never retargeted
+    to media that language does not get.
+    """
 
     from cdmw.core.archive_audio import active_archive_entries
     from cdmw.core.archive_extraction import read_archive_entry_data
@@ -447,12 +467,18 @@ def _banks_holding_media(plan: BatchPlan, archive_entries: Sequence[object], cac
                                     if str(getattr(entry, "path", "")).casefold().endswith(".bnk")])
     on_log(f"Looking for the banks that play {len(ids):,} media id(s) among {len(banks):,} banks...")
     needles = {media_id: struct.pack("<I", media_id) for media_id in ids}
+    languages = {media_id: _media_language(item.target_path) for item in plan.items
+                 for media_id in ids if item.target_path.endswith(f"/{media_id}.wem")}
     found: dict[int, list] = {}
     for index, bank in enumerate(banks):
         if index % 100 == 0:
             raise_if_cancelled(stop_event, "Batch replace cancelled.")
+        folder = _bank_language(str(getattr(bank, "path", "")))
+        wanted = [media_id for media_id in needles if not languages.get(media_id) or folder in ("", languages[media_id])]
+        if not wanted:
+            continue
         data = read_archive_entry_data(bank)[0]
-        hits = [media_id for media_id, needle in needles.items() if needle in data]
+        hits = [media_id for media_id in wanted if needles[media_id] in data]
         if hits:
             cache[str(bank.path).replace("\\", "/").casefold()] = data
             for media_id in hits:
@@ -511,9 +537,8 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
                 prepared[item.target_path] = Path(item.source_path)
                 continue
             info = infos[item.target_path]
-            voice = target_kind(item.target_path) == TARGET_NAMED_VOICE
-            rate = VOICE_SAMPLE_RATE if voice or info is None else info.sample_rate
-            channels = VOICE_CHANNELS if voice or info is None else info.channels
+            rate = info.sample_rate if info is not None else VOICE_SAMPLE_RATE
+            channels = info.channels if info is not None else VOICE_CHANNELS
             path, note = prepare_input_wav(Path(item.source_path), work / f"in_{index:05d}.wav", sample_rate=rate,
                                            channels=channels, spec=plan.normalization, stop_event=stop_event)
             prepared[item.target_path] = path
@@ -531,8 +556,7 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
             for item in vorbis:
                 data = outputs[names[item.target_path]]
                 info = infos[item.target_path]
-                voice = target_kind(item.target_path) == TARGET_NAMED_VOICE
-                expected = (VOICE_CHANNELS, VOICE_SAMPLE_RATE) if voice or info is None else (info.channels, info.sample_rate)
+                expected = (info.channels, info.sample_rate) if info is not None else (VOICE_CHANNELS, VOICE_SAMPLE_RATE)
                 refusal = vorbis_header_refusal(read_wem_stream_info(data), channels=expected[0], sample_rate=expected[1])
                 if refusal:
                     raise BatchPlanError(f"{item.target_path}: {refusal}")
@@ -561,6 +585,10 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
             media = build_wwise_replacement_media(original, Path(source))
             source_id = int(item.target_path.rsplit("/", 1)[-1][:-4])
             playing = banks_by_media.get(source_id, [])
+            language = _media_language(item.target_path)
+            if language and language not in _LOCALIZED_BANK_FOLDERS:
+                notes.append(f"No {language} bank folder ships; which bank plays {language} media is not measured, so only "
+                             "language-free banks were updated.")
             wem_entry = active_entry(lookup, item.target_path)
             replacement = build_wwise_media_replacement(
                 source_id, media, original_media=original, wem_entries=[wem_entry], bank_entries=playing,

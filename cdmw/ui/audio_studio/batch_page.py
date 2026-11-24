@@ -36,7 +36,7 @@ from cdmw.domain.audio.voiceover_matching import (
 from cdmw.ui.audio_studio.config_page import SoundConfigPage
 
 LANE_BATCH_CHECK = "batch_check"
-COLUMNS = ("Target", "Replacement", "Route", "Warnings")
+NORMALIZE_MODES = ("none", "peak", "loudnorm")
 _ROUTE_LABELS = {"wem_as_is": ".wem as is", "pcm": "16-bit PCM", "wwise_vorbis": "Wwise Vorbis (WwiseConsole)",
                  ROUTE_REFUSED: "Refused"}
 
@@ -59,9 +59,9 @@ class BatchReplacerPage(QWidget):
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
-        self.table = QTableWidget(0, len(COLUMNS))
+        self.table = QTableWidget(0, 4)
         self.table.setObjectName("audioStudioBatchTable")
-        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.setHorizontalHeaderLabels(["Target file", "Replacement file", "Route", "Warnings"])
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -84,9 +84,9 @@ class BatchReplacerPage(QWidget):
         options = QFormLayout()
         self.normalize_combo = QComboBox()
         self.normalize_combo.setObjectName("audioStudioNormalize")
-        self.normalize_combo.addItem("No normalization", "none")
-        self.normalize_combo.addItem("Peak normalize", "peak")
-        self.normalize_combo.addItem("Loudness normalize (ffmpeg loudnorm)", "loudnorm")
+        self.normalize_combo.addItem("No normalization", NORMALIZE_MODES[0])
+        self.normalize_combo.addItem("Peak normalize", NORMALIZE_MODES[1])
+        self.normalize_combo.addItem("Loudness normalize (ffmpeg loudnorm)", NORMALIZE_MODES[2])
         self.peak_spin = QDoubleSpinBox()
         self.peak_spin.setObjectName("audioStudioPeakDb")
         self.peak_spin.setRange(-30.0, 0.0)

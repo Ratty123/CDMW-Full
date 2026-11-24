@@ -213,7 +213,7 @@ def test_sound_bank_editor_keeps_its_columns_and_adds_names_last(app) -> None:
     dialog = SoundBankEditorDialog(None, "init.bnk (Init)", model,
                                    names=lambda object_id: "sfx (bus)" if object_id == SFX else "")
     headers = [dialog.table.horizontalHeaderItem(index).text() for index in range(dialog.table.columnCount())]
-    assert headers == ["Object", "Type", "Value", "Stored", "New", "Unit", "Name"]
+    assert headers == ["Object", "Type", "Value", "Stored", "New", "Unit", "Wwise name"]
     row = next(index for index, item in enumerate(model.rows) if item.object_id == SFX)
     assert dialog.table.item(row, 6).text() == "sfx (bus)"
     dialog._apply_filter("sfx (bus)")
@@ -224,3 +224,25 @@ def test_sound_bank_editor_keeps_its_columns_and_adds_names_last(app) -> None:
     plain = SoundBankEditorDialog(None, "init.bnk", model)
     assert plain.table.item(row, 6).text() == ""
     plain.close()
+
+
+def test_opening_before_the_scan_retries_when_shown_again(app, archives, tmp_path) -> None:
+    from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace
+
+    scanned = {}
+    workspace = AudioStudioWorkspace(AudioStudioHost(entries_by_normalized_path=lambda: scanned, cache_dir=tmp_path))
+    workspace.show()
+    app.processEvents()
+    assert "Scan the game" in workspace.status_label.text()
+    scanned.update(archives)
+    workspace.hide()
+    workspace.show()
+    assert _pump(app, lambda: workspace.names is not None)
+    # Closing the widget (a detached window) does not end its workers; only the shell's shutdown does.
+    workspace.close()
+    assert not workspace.runner.closed
+    workspace.request_shutdown()
+    assert workspace.runner.closed
+    workspace.runner.wait_for_done(5000)
+    workspace.deleteLater()
+    app.processEvents()

@@ -63,7 +63,7 @@ class HircEventsPage(QWidget):
         self.tree_filter.setPlaceholderText("Filter events by name, id or type")
         self.tree = QTreeWidget()
         self.tree.setObjectName("audioStudioHircTree")
-        self.tree.setHeaderLabels(["Name", "Type", "Details"])
+        self.tree.setHeaderLabels(["Wwise object", "Object type", "Details"])
         self.tree.setUniformRowHeights(True)
         self.audition = AuditionPanel(self)
         right_layout.addWidget(self.header_label)

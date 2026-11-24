@@ -24,7 +24,7 @@ from cdmw.services.archive_workflow_service import (
 from cdmw.ui.display_scaling import fit_window_to_screen
 
 # "Name" stays last: tools address the other columns by position.
-_COLUMNS = ("Object", "Type", "Value", "Stored", "New", "Unit", "Name")
+_COLUMNS = ("Object", "Type", "Value", "Stored", "New", "Unit", "Wwise name")
 _RANDOM_SEQUENCE = 5
 
 

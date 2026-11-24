@@ -196,3 +196,18 @@ def test_export_runs_on_its_lane_and_publishes_a_finished_folder(app, studio, tm
     assert _pump(app, lambda: "Exported" in page.status_label.text())
     assert (tmp_path / "voice_export").is_dir()
     assert any(path.suffix == ".csv" for path in (tmp_path / "voice_export").iterdir())
+
+
+def test_exporting_every_match_asks_first(app, studio, monkeypatch) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    page = studio.voiceover_page
+    page.table.clearSelection()
+    asked = []
+    monkeypatch.setattr("cdmw.ui.audio_studio.voiceover_page.QMessageBox.question",
+                        lambda *args, **_kw: asked.append(args[2]) or QMessageBox.StandardButton.No)
+    monkeypatch.setattr("cdmw.ui.audio_studio.voiceover_page.QFileDialog.getExistingDirectory",
+                        lambda *_args, **_kw: pytest.fail("no folder is asked for after No"))
+    page.export_selected()
+    assert asked and "Export all 3 voice lines" in asked[0]
+    assert not studio.runner.is_busy("vo_export")

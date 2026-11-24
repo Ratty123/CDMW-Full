@@ -551,3 +551,59 @@ def test_ffmpeg_resamples_downmixes_and_loudness_normalizes(tmp_path) -> None:
     peak = max(abs(value) for value in struct.unpack(f"<{len(frames) // 2}h", frames))
     assert peak > 3000  # a quiet tone is brought up towards -16 LUFS, under the -1.5 dBTP ceiling
     assert peak <= int(32767 * 10 ** (-1.4 / 20))
+
+
+def test_localized_media_retarget_only_language_free_and_same_language_banks(tmp_path, monkeypatch) -> None:
+    from cdmw.services.voiceover_service import build_batch_replacements
+
+    monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data", lambda entry, **_kw: (entry.data, False, ""))
+    original = wem(b"\x10" * 400, channels=1, rate=48000)
+    english = "sound/windows/media/english(us)/7000.wem"
+    banks = {path: _Entry(path, bank([sound(101, 7000, len(original))])) for path in (
+        "sound/windows/1.bnk", "sound/windows/english(us)/2.bnk", "sound/windows/korean/3.bnk")}
+    entries = [_Entry(english, original), *banks.values()]
+    user = _write_wav(tmp_path / "boom.wav", [100] * 480)
+    plan = _plan_for([ReplacementInput(english, str(user), TARGET_MEDIA)], wwise_available=False)
+    files = dict(build_batch_replacements(plan, _lookup(*entries), entries, work_root=tmp_path / "work").files)
+    assert set(files) == {english, "sound/windows/1.bnk", "sound/windows/english(us)/2.bnk"}
+
+    french = "sound/windows/media/french/7000.wem"
+    entries = [_Entry(french, original), *banks.values()]
+    plan = _plan_for([ReplacementInput(french, str(user), TARGET_MEDIA)], wwise_available=False)
+    output = build_batch_replacements(plan, _lookup(*entries), entries, work_root=tmp_path / "work")
+    assert set(dict(output.files)) == {french, "sound/windows/1.bnk"}
+    assert any("not measured" in note for note in output.notes)
+
+
+def test_a_stopped_filter_ends_early() -> None:
+    lines = [classify_wem_path(NAMED)] * 50_000
+    assert filter_voice_lines(lines, VoiceFilter(), stopped=lambda: True) == []
+    assert len(filter_voice_lines(lines, VoiceFilter(), stopped=lambda: False)) == 50_000
+
+
+def test_prefetched_sounds_audition_from_their_loose_file() -> None:
+    from cdmw.domain.audio.hirc_tree import MediaReference
+    from cdmw.services.audio_studio_service import audition_request_for_media
+
+    loose = _lookup(_Entry("sound/windows/media/9001.wem"))
+    prefetched = MediaReference(9001, "Vorbis", "prefetched stream", True, True)
+    assert audition_request_for_media("b.bnk", prefetched, ((9001, 1, 10),), loose).wem_path == "sound/windows/media/9001.wem"
+    in_memory = MediaReference(9001, "Vorbis", "in memory", True, True)
+    assert audition_request_for_media("b.bnk", in_memory, ((9001, 1, 10),), loose).subsong == 1
+    assert audition_request_for_media("b.bnk", prefetched, ((9001, 1, 10),), _lookup()).subsong == 1
+
+
+def test_named_voice_input_follows_the_original_header(tmp_path, monkeypatch) -> None:
+    from cdmw.services.voiceover_service import WwiseConsoleEncoder, build_batch_replacements
+
+    monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data", lambda entry, **_kw: (entry.data, False, ""))
+    monkeypatch.setattr("cdmw.services.voiceover_service.ffmpeg_path", lambda: "")
+    original = vorbis(8, 32, rate=44100)
+    entries = [_Entry(NAMED, original)]
+    user = _write_wav(tmp_path / "line.wav", [100] * 441, rate=44100)
+    plan = _plan_for([ReplacementInput(NAMED, str(user), TARGET_NAMED_VOICE)], wwise_available=True)
+    encoded = vorbis(4, 16, rate=44100)
+    encoder = WwiseConsoleEncoder(_console(tmp_path), tmp_path / "wwise", run=_FakeWwise(encoded),
+                                  short_path=lambda _path: "")
+    output = build_batch_replacements(plan, _lookup(*entries), entries, work_root=tmp_path / "work", encoder=encoder)
+    assert dict(output.files)[NAMED.casefold()] == encoded

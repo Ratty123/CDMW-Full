@@ -147,12 +147,17 @@ class VoiceFilter:
 
 
 def filter_voice_lines(lines: Iterable[VoiceLine], wanted: VoiceFilter, subtitles: SubtitleIndex | None = None,
-                       *, limit: int = 0) -> list[VoiceLine]:
+                       *, limit: int = 0, stopped=None) -> list[VoiceLine]:
+    """The lines that pass `wanted`. `stopped()` is asked every 20,000 lines; when it says True the
+    walk ends early with what it found (the caller is discarding the result)."""
+
     speaker = wanted.speaker.strip().casefold()
     language = wanted.language.strip().casefold()
     needle = wanted.text.strip().casefold()
     found: list[VoiceLine] = []
-    for line in lines:
+    for index, line in enumerate(lines):
+        if stopped is not None and index % 20_000 == 0 and stopped():
+            break
         if wanted.named_only and line.numeric:
             continue
         if language and line.language != language:

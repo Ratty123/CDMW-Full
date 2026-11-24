@@ -383,3 +383,53 @@ def test_the_shipped_init_bank_mixer_round_trips_and_soundcommon_is_refused() ->
     removed, _changes = apply_sound_bank_edit_plan(
         restored, type(plan)((), (type(plan.properties[0])(added.object_id, "property:BusVolume", None),)))
     assert removed == data
+
+
+@pytest.fixture
+def loaded_names():
+    from cdmw.core.archive_wwise_pasound import SHARED_WWISE_NAME_INDEX
+
+    SHARED_WWISE_NAME_INDEX.clear()
+    names = SHARED_WWISE_NAME_INDEX.get(("test",), lambda: WwiseNameIndex({"sound": synthetic_pasound()}))
+    yield names
+    SHARED_WWISE_NAME_INDEX.clear()
+
+
+def test_bank_preview_names_the_bank_and_its_events(loaded_names) -> None:
+    from cdmw.core.archive_media_preview import build_bnk_soundbank_preview
+
+    data = bytearray(event_bank())
+    struct.pack_into("<I", data, 12, wwise_short_id("zz_bank_steps"))  # BKHD bank id
+    text, _detail = build_bnk_soundbank_preview(bytes(data), names=loaded_names, path="sound/windows/x.bnk")
+    assert "- Bank name: zz_bank_steps (from .pasound)" in text
+    assert "zz_step, zz_loop_lp" in text
+    assert f"event {EVENT_ID} (zz_step)" in text
+    plain, _detail = build_bnk_soundbank_preview(bytes(data))
+    assert "Bank name" not in plain
+
+
+def test_asset_family_and_used_by_carry_the_bank_name_when_names_are_loaded(loaded_names, tmp_path) -> None:
+    from cdmw.core.archive_asset_family import build_archive_entry_related_references
+    from cdmw.core.archive_reverse_references import incoming_reference, reference_evidence_group
+    from cdmw.core.archive_wwise_pasound import pasound_path
+    from cdmw.models import ArchiveEntry
+
+    bank_path = f"sound/windows/{wwise_short_id('zz_bank_steps')}.bnk"
+    package = tmp_path / "0004"
+    package.mkdir()
+    (package / "0.paz").write_bytes(b"x")
+
+    def make(path):
+        return ArchiveEntry(path, package / "0.pamt", package / "0.paz", 0, 1, 1, 0, 0)
+
+    source, names_file, wem_entry = make(bank_path), make(pasound_path("sound")), make("sound/windows/media/7000.wem")
+    refs = build_archive_entry_related_references(
+        source, binary_data=event_bank(),
+        archive_entries_by_basename={entry.basename: [entry] for entry in (names_file, wem_entry)},
+        archive_entries_by_normalized_path={entry.path: [entry] for entry in (names_file, wem_entry)},
+    )
+    named = [ref for ref in refs if ref.relation_confidence == "wwise_name"]
+    assert len(named) == 1 and named[0].relation_reason == "names this bank zz_bank_steps"
+    assert reference_evidence_group("wwise_name") == "Confirmed references"
+    used_by, _supported = incoming_reference(wem_entry, source, event_bank())
+    assert used_by.relation_confidence == "wwise_media_id" and used_by.relation_reason == "7000 in bank zz_bank_steps"

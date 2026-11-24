@@ -221,13 +221,16 @@ def loose_media_paths(source_id: int, *, languages: Iterable[str] = PASOUND_LANG
 
 def audition_request_for_media(bank_path: str, media: MediaReference,
                                embedded: Sequence[tuple[int, int, int]], lookup: EntriesLookup) -> AuditionRequest:
+    loose = next((path for path in loose_media_paths(media.source_id) if lookup(path)), "")
+    # A prefetched or streamed sound embeds only the start of its media; the loose file is the whole sound.
+    if loose and (not media.embedded or media.stream != "in memory"):
+        return AuditionRequest(wem_path=loose, source_id=media.source_id)
     if media.embedded:
         subsong = next((ordinal for source_id, ordinal, _size in embedded if source_id == media.source_id), 0)
         if subsong:
             return AuditionRequest(bank_path=bank_path, subsong=subsong, source_id=media.source_id)
-    for path in loose_media_paths(media.source_id):
-        if lookup(path):
-            return AuditionRequest(wem_path=path, source_id=media.source_id)
+    if loose:
+        return AuditionRequest(wem_path=loose, source_id=media.source_id)
     raise AudioStudioError(f"Media {media.source_id} is neither in this bank nor a loose .wem in the archives.")
 
 

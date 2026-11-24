@@ -92,7 +92,7 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.assertEqual(["Assets", "Authoring", "Utilities"], list(rail.category_headers))
         expected_tools = {
             "archive_browser", "model_library", "item_icons", "new_item_studio",
-            "mesh_editor", "saved_work", "placement_studio", "speed_prefabs", "textures", "mod_management",
+            "mesh_editor", "saved_work", "placement_studio", "speed_prefabs", "audio_studio", "textures", "mod_management",
             "format_explorer", "translation_studio", "research", "text_search", "settings",
         }
         self.assertEqual(expected_tools, set(self.window.tab_registry.widgets))

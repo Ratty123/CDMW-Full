@@ -75,6 +75,7 @@ class AudioStudioWorkspace(QWidget):
         self.bank_choices = ()
         self._audition_page = None
         self._loaded_once = False
+        self._names_done = False
         self._mixer_loaded = False
         self._configs_loaded = False
         self._pending_open = ""
@@ -127,12 +128,13 @@ class AudioStudioWorkspace(QWidget):
             lookup_from_browser_mapping,
         )
 
-        self._loaded_once = True
-        self._mixer_loaded = self._configs_loaded = False
+        self._mixer_loaded = self._configs_loaded = self._names_done = False
         mapping = self._mapping()
         if not mapping:
+            # Not latched: the next time the tool is shown it tries again.
             self._status("Scan the game's archives in Browse Archives first; Audio & Voiceover reads them.", True)
             return
+        self._loaded_once = True
         names_lookup = entry_lookup_from_mapping(mapping)
         lookup = lookup_from_browser_mapping(mapping)
 
@@ -172,10 +174,6 @@ class AudioStudioWorkspace(QWidget):
 
     def iter_shutdown_workers(self):
         return ()
-
-    def closeEvent(self, event) -> None:  # type: ignore[override]
-        self.shutdown()
-        super().closeEvent(event)
 
     # ------------------------------------------------------------------ public entry points
 
@@ -278,6 +276,7 @@ class AudioStudioWorkspace(QWidget):
                 return
             names, choices, error = result
             self.names, self.bank_choices = names, tuple(choices)
+            self._names_done = True
             if names is None:
                 self._status("The archives hold no .pasound that decodes; ids are shown without names."
                              + (f" ({error})" if error else ""), True)
@@ -308,7 +307,9 @@ class AudioStudioWorkspace(QWidget):
 
     def _failed(self, lane: str, message: str) -> None:
         if lane == LANE_NAMES:
+            self._names_done = True
             self._status(f"Wwise names could not be read: {message}", True)
+            self._tab_changed(self.tabs.currentIndex())
         elif lane == LANE_BANK:
             self.hirc_page.show_error(message)
         elif lane == LANE_MIXER:
@@ -329,13 +330,13 @@ class AudioStudioWorkspace(QWidget):
     def _tab_changed(self, index: int) -> None:
         if not self._loaded_once:
             return
-        if index == TAB_MIXER and not self._mixer_loaded and self.names is not None:
+        if index == TAB_MIXER and not self._mixer_loaded and self._names_done:
             self.load_mixer()
         elif index == TAB_BATCH and self.batch_page.inner_tabs.currentWidget() is self.config_page:
             self.ensure_configs()
 
     def ensure_configs(self) -> None:
-        if self._loaded_once and not self._configs_loaded and self.names is not None:
+        if self._loaded_once and not self._configs_loaded and self._names_done:
             self.load_configs()
 
     def _show_name_summary(self) -> None:
