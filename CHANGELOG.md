@@ -18,6 +18,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Changed
 
+- **Russian** is no longer one of CDMW's interface languages, in the app, its Help and the GitHub Wiki. CDMW starts in English when Russian was chosen; a Russian language file can still be imported as a custom language in Settings.
 - **Mods mounted in DMM (experimental)** is now off until you turn it on in **Mod Management > Mounted in DMM** or Settings, so Browse Archives and the editors show the game's own files by default. CDMW turns it off once for everyone who had it on from the old default; turn it on again if you want it.
 - **Import Replacement** with **Imported Materials & Textures** now warns when an OBJ names the same texture for roughness and metallic (`map_Pr` and `map_Pm`). Blender's OBJ export does this with packed or mask textures, and the Roughness and Metallic sliders then started from the mask, which can look like a dark mirror. Set both sliders yourself when you see the warning.
 
