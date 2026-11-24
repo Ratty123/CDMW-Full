@@ -1,4 +1,10 @@
 {
- "about": "Blender versions with a passing scripts/test_blender_bridge.ps1 proof on disk.",
- "versions": []
+    "about":  "Blender versions with a passing scripts/test_blender_bridge.ps1 proof on disk.",
+    "versions":  [
+                     {
+                         "version":  "5.1.1",
+                         "proof":  "tests/blender_bridge_proofs/blender-5.1.1.json",
+                         "windowed":  true
+                     }
+                 ]
 }
