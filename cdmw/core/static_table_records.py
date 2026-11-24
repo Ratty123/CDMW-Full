@@ -249,13 +249,13 @@ def scalar_locked(name: str) -> bool:
 
 
 def _experimental_rule(name: str, width: int) -> FieldRule:
+    """A read the schema proves but does not type. Its number type is unknown at every width
+    (4- and 8-byte reads hold floats, float pairs and signed values), so it takes Set only."""
+
     if width == 1 and str(name).startswith(_BOOL_PREFIXES):
         return FieldRule("bool", 1, 0, 1, "Experimental: a one-byte switch (0 or 1).", (), True)
-    if width == 4:
-        return FieldRule("raw", 4, 0, 0xFFFFFFFF,
-                         "Experimental: a 4-byte value whose number type is unknown; only Set is allowed.", (), True)
-    return FieldRule("uint", width, 0, (1 << (8 * width)) - 1,
-                     f"Experimental: an unsigned {width * 8}-bit value; its meaning is unknown.", (), True)
+    return FieldRule("raw", width, 0, (1 << (8 * width)) - 1,
+                     f"Experimental: a {width}-byte value whose number type is unknown; only Set is allowed.", (), True)
 
 
 def _generations(kind):
@@ -587,15 +587,21 @@ def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4,
 
 
 def decode_static_table(kind: str, header: bytes, body: bytes, *,
-                        member_rules: Mapping | None = None) -> StaticTable:
-    """Decode every row; rows the closed schema refuses are reported, not guessed."""
+                        member_rules: Mapping | None = None, stop_event=None) -> StaticTable:
+    """Decode every row; rows the closed schema refuses are reported, not guessed.
+
+    `stop_event` is checked every 2,048 rows (RunCancelled), for the largest tables."""
 
     if kind not in DECODED_TABLES:
         raise StaticTableError(f"{kind} has no closed record schema.")
     table = parse_pabgh_table(bytes(header), payload=bytes(body))
     records, refused = [], []
     spans = table.row_spans(len(body))
-    for directory, start, end in spans:
+    for index, (directory, start, end) in enumerate(spans):
+        if stop_event is not None and index % 2048 == 0 and stop_event.is_set():
+            from cdmw.domain.cancellation import raise_if_cancelled
+
+            raise_if_cancelled(stop_event, f"Reading {kind} was cancelled.")
         try:
             record = decode_record(kind, body[start:end], start=start, key_width=table.key_width,
                                    member_rules=member_rules)

@@ -4279,6 +4279,12 @@
       "tool": "speed.workspace"
     },
     {
+      "key": "rail_page:game_tables",
+      "gap": "generic_only",
+      "item": 13,
+      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools; the Game Tables studio's read-only relational, Used By and dry-run tools come with Slice 4 of the relational gameplay plan"
+    },
+    {
       "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Speed & Prefabs (Experimental)...",
       "command": "browse.speed_tuning"
     },

@@ -122,17 +122,26 @@ def game_table_layers(game_root: Path | str, tables: Iterable[str], *, scan=None
 
 
 def table_view(table: str, layers: Sequence[TableLayer], *, experimental: bool = False,
-               stop_event: Optional[threading.Event] = None) -> TableView:
+               stop_event: Optional[threading.Event] = None,
+               readable_members: Optional[Mapping[tuple[str, str], object]] = None,
+               on_record: Optional[Callable[[TableLayer, object], None]] = None) -> TableView:
     """The rows the game loads, with every scalar a predicate can read and the values
-    the curated (or, with `experimental`, every proven) rule set can edit."""
+    the curated (or, with `experimental`, every proven) rule set can edit.
+
+    `readable_members` ({(owner, member): FieldRule}) adds nested values that are shown and
+    compared but never editable (references, for example); `on_record(layer, record)` sees
+    every decoded record of that same single decode, in layer order."""
 
     field_rules, member_rules = table_rules(table, experimental=experimental)
+    extra = {name: rule for name, rule in dict(readable_members or {}).items() if name not in member_rules}
+    decode_rules = {**member_rules, **extra} if extra else member_rules
     rows: dict[int, RowView] = {}
     refused: set[int] = set()
     base_keys: set[int] = set()
     for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
         raise_if_cancelled(stop_event, "Reading the game tables was cancelled.")
-        decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules)
+        decoded = decode_static_table(table, layer.header, layer.body, member_rules=decode_rules,
+                                      stop_event=stop_event)
         for key, _reason in decoded.refused:
             # The game reads this layer's copy of the row, so an earlier copy must not stand in.
             refused.add(key)
@@ -149,7 +158,11 @@ def table_view(table: str, layers: Sequence[TableLayer], *, experimental: bool =
                 if rule is not None and rule.width * 8 != int(field.shape[1:]):
                     rule = None
                 values.append(ValueView(field.name, "", field.value, rule))
-            values.extend(ValueView(member.target, member.owner, member.value, member.rule) for member in record.members)
+            values.extend(ValueView(member.target, member.owner, member.value,
+                                    None if (member.owner, member.target[-1]) in extra else member.rule)
+                          for member in record.members)
+            if on_record is not None:
+                on_record(layer, record)
             if layer.is_base:
                 base_keys.add(record.key)
             rows[record.key] = RowView(record.key, record.name, layer.stem, record.key in base_keys, tuple(values))

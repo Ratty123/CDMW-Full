@@ -352,7 +352,7 @@ def test_experimental_rules_are_plain_schema_reads_with_keys_counts_and_referenc
             continue
         assert rule.experimental and not scalar_locked(name), (kind, name)
         assert reads[name][:1] == [("raw", rule.width)] and rule.width in (1, 2, 4, 8), (kind, name)
-        assert rule.kind == ("raw" if rule.width == 4 else rule.kind)
+        assert rule.kind in ("raw", "bool") and (rule.kind == "raw" or rule.width == 1)
     for (owner, name), rule in members.items():
         if (owner, name) in curated_members:
             continue

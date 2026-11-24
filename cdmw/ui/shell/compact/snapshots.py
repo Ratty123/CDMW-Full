@@ -21,6 +21,7 @@ _TOOL_CONTAINER_ATTRIBUTES = {
     "saved_work": "saved_work_tab",
     "placement_studio": "placement_studio_tab",
     "speed_prefabs": "speed_prefabs_tab",
+    "game_tables": "game_tables_tab",
     "mod_management": "mod_management_tab",
     "format_explorer": "format_explorer_tab",
     "translation_studio": "translation_studio_tab",
@@ -380,6 +381,18 @@ def _speed_prefabs_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     return _snapshot(key, label) if label else _snapshot(key)
 
 
+def _game_tables_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
+    studio = created_tool_widget(_attribute(owner, "game_tables_tab"))
+    loaded = _attribute(studio, "loaded")
+    view = _attribute(loaded, "view")
+    rows = _attribute(view, "rows")
+    rules = _attribute(studio, "rules")
+    if not isinstance(rows, Sized):
+        return _snapshot(key)
+    return _snapshot(key, str(_attribute(loaded, "table") or ""), f"{len(rows):,} rows",
+                     f"{len(rules):,} rules" if isinstance(rules, Sized) and rules else "")
+
+
 _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] = {
     "archive_browser": _archive_snapshot,
     "model_library": _model_library_snapshot,
@@ -389,6 +402,7 @@ _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] =
     "saved_work": lambda owner, key: _table_snapshot(owner, key, "items"),
     "placement_studio": _placement_snapshot,
     "speed_prefabs": _speed_prefabs_snapshot,
+    "game_tables": _game_tables_snapshot,
     "textures": _textures_snapshot,
     "mod_management": lambda owner, key: _snapshot(key),
     "format_explorer": lambda owner, key: _table_snapshot(owner, key, "formats"),

@@ -39,6 +39,9 @@ class _CardFrame(QFrame):
 
 #: Speed Tuning's tables (experimental); offered in Edit Game Table Values, not in Create New Item.
 SPEED_TABLES = ("aimovespeedinfo", "gimmickinfo")
+#: The tables Create New Item offers (`include_speed=False`); see `new_item_table_edits.NEW_ITEM_TABLES`.
+NEW_ITEM_TABLES = ("characterinfo", "dropsetinfo", "gameplayvariableinfo", "inventory", "mercenaryinfo", "skill",
+                   "wantedinfo")
 
 
 def table_names(*, include_speed: bool = True) -> dict[str, str]:
@@ -63,8 +66,7 @@ def table_names(*, include_speed: bool = True) -> dict[str, str]:
         "houseinfo": translate_active_ui_text("Houses"),
     }
     if not include_speed:
-        for kind in SPEED_TABLES:
-            names.pop(kind, None)
+        names = {kind: label for kind, label in names.items() if kind in NEW_ITEM_TABLES}
     return names
 
 
@@ -171,6 +173,9 @@ class GameTablesEditor(QWidget):
     edits_changed = Signal(object)
     #: The rows the filter matches changed: the number of matches, not capped at the rows listed.
     rows_changed = Signal(int)
+    #: (table, row key): a host offers "Open in Game Tables"; the editor adds no widget for it,
+    #: so Create New Item's Rust interface projects this editor unchanged.
+    open_in_game_tables = Signal(str, int)
 
     def __init__(self, parent=None, *, include_speed: bool = False, side_by_side: bool = False):
         super().__init__(parent)
@@ -463,6 +468,16 @@ class GameTablesEditor(QWidget):
         fit_resizable_columns(self.rows)
         self._fill_values()
         self.rows_changed.emit(len(matches))
+
+    def request_open_in_game_tables(self) -> bool:
+        """Ask the host to show the loaded table (at the selected row) in Game Tables."""
+
+        table = self.loaded_table()
+        if not table:
+            return False
+        row = self._selected_row()
+        self.open_in_game_tables.emit(table, int(row.key) if row is not None else -1)
+        return True
 
     def _selected_row(self):
         if self._index is None:

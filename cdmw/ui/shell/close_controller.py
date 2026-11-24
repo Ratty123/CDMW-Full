@@ -32,6 +32,7 @@ WORKER_TAB_NAMES = (
     "translation_studio_tab",
     "new_item_studio_tab",
     "settings_tab",
+    "game_tables_tab",
 )
 
 
