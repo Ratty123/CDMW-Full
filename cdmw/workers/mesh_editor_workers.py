@@ -469,6 +469,8 @@ class MeshDirectOutputWorker(QObject):
         saved_work_root: Path | str | None = None,
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
+        jiggle_transfer: object | None = None,
+        body_hiding: object | None = None,
         texture_outputs: tuple = (),
         baked_pbr_plan: object | None = None,
         texture_work_root: Path | str | None = None,
@@ -501,6 +503,9 @@ class MeshDirectOutputWorker(QObject):
         self.inherited_archive_outputs = inherited_archive_outputs
         self.include_refit_body = bool(include_refit_body)
         self.keep_layers = tuple(str(name) for name in keep_layers)
+        # Morph & Refit experimental output steps (immutable settings captured on the UI thread).
+        self.jiggle_transfer = jiggle_transfer
+        self.body_hiding = body_hiding
         self.hair_export_mode = str(hair_export_mode or "add_additive").strip().lower()
         self.hair_target_stem = str(hair_target_stem or "").strip()
         self.hair_custom_icon_path = Path(hair_custom_icon_path) if hair_custom_icon_path else None
@@ -519,6 +524,10 @@ class MeshDirectOutputWorker(QObject):
             raise ValueError("A texture-only mod needs edited textures.")
         if self.keep_layers and self.kind not in {"loose_mod", "overlay_package"}:
             raise ValueError("Layers underneath apply only to Build Mod outputs.")
+        if (self.jiggle_transfer is not None or self.body_hiding is not None) and self.kind not in {"loose_mod", "overlay_package"}:
+            raise ValueError("Jiggle transfer and body hiding apply only to Build Mod outputs.")
+        if self.keep_layers and self.body_hiding is not None:
+            raise ValueError("Choose either Keep layers underneath or Body hiding; both change the same shrink tags.")
         self.saved_work_root = (
             Path(saved_work_root)
             if saved_work_root is not None and self.kind in {"loose_mod", "overlay_package"}
@@ -819,7 +828,24 @@ class MeshDirectOutputWorker(QObject):
                 raise ValueError("Only the body is left to write. Turn on Include the body to build it.")
             # Saved work lists every game file this build writes, not only the primary.
             self._built_target_paths = tuple(str(entry.path) for entry, _component in written)
+            jiggle_report = None
+            if self.jiggle_transfer is not None:
+                from cdmw.services.mesh_service_morph_jiggle import transfer_jiggle_for_build
+
+                self.progress_changed.emit(self.request_id, 55, "Transferring body jiggle (experimental)...")
+                from cdmw.services.mesh_archive_refit import archive_refit_body_assets
+
+                morph = self.service.cached_morph_state(self.session_id)
+                bodies = {asset.entry.identity for asset in archive_refit_body_assets(
+                    getattr(snapshot, "archive_refit_context", None), morph)}
+                # The body as it is now: Fit sliders or sculpting may have moved it.
+                body_current = next((self.service.rebuild_result_from_snapshot(component)[0].data
+                                     for entry, component in components if entry.identity in bodies), None)
+                requests, jiggle_report = transfer_jiggle_for_build(
+                    snapshot, morph, self.jiggle_transfer, requests,
+                    body_current=body_current, stop_event=self.stop_event)
             layers = self._layer_visibility(requests, additions) if self.keep_layers else None
+            hiding = self._body_hiding_patches(requests, additions, written) if self.body_hiding is not None else None
             if self.stop_event.is_set():
                 raise RunCancelled("Mesh output cancelled")
             metadata = self._metadata(snapshot, report)
@@ -835,6 +861,16 @@ class MeshDirectOutputWorker(QObject):
             if layers is not None:
                 payload = json.loads(metadata)
                 payload["layer_visibility"] = layers.record
+                metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
+            if jiggle_report is not None or hiding is not None:
+                payload = json.loads(metadata)
+                if jiggle_report is not None:
+                    payload["jiggle_transfer"] = {
+                        "experimental": True, "settings": self.jiggle_transfer.to_dict(),
+                        "summary": jiggle_report.summary(),
+                        "missing_palette_bones": {k: list(v) for k, v in jiggle_report.missing_palette_bones.items()}}
+                if hiding is not None:
+                    payload["body_hiding"] = hiding.record
                 metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
             if len(written) > 1 or omitted_paths:
                 payload = json.loads(metadata)
@@ -852,8 +888,10 @@ class MeshDirectOutputWorker(QObject):
                 result = self._write_overlay_package(tuple(requests), metadata, report, additions=tuple(additions)) if additions else self._write_overlay_package(tuple(requests), metadata, report)
             else:
                 raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
-            if layers is not None:
-                result = replace(result, notes=layers.notes)
+            notes = (*(layers.notes if layers is not None else ()), *(hiding.notes if hiding is not None else ()),
+                     *((jiggle_report.summary(), *jiggle_report.notes) if jiggle_report is not None else ()))
+            if notes:
+                result = replace(result, notes=tuple(dict.fromkeys(notes)))
             result = self._register_saved_work(snapshot, result)
             self.progress_changed.emit(self.request_id, 100, "Mesh-only output is ready.")
             self.completed.emit(self.request_id, result)
@@ -977,6 +1015,32 @@ class MeshDirectOutputWorker(QObject):
             requests.append(ArchivePatchRequest(entry, data))
         return layers
 
+    def _body_hiding_patches(self, requests: list, additions: list, written: list):
+        """Append the outfit prefabs' shrink-tag patches (and a custom rule's descriptor)."""
+        from cdmw.core.archive_extraction import read_archive_entry_data
+        from cdmw.services.mesh_body_hiding import prepare_body_hiding
+        from cdmw.services.mesh_layer_visibility import mounted_entries, wanted_for_layers
+        from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+        pacs = [entry.path for entry, _component in written
+                if str(entry.path).casefold().endswith(".pac") and not is_reference_body_entry(entry)]
+        self.progress_changed.emit(self.request_id, 60, "Reading the game's prefabs and shrink rules...")
+        entries = mounted_entries(archive_entry_game_root(self.entry), wanted_for_layers, stop_event=self.stop_event)
+        hiding = prepare_body_hiding(
+            pacs, self.body_hiding, entries, lambda item: read_archive_entry_data(item, self.stop_event)[0],
+            stop_event=self.stop_event,
+            on_progress=lambda done, total: self.progress_changed.emit(
+                self.request_id, 60 + 20 * done // max(1, total), "Finding the prefabs that use the outfit..."),
+        )
+        normalize = lambda path: str(path).replace("\\", "/").casefold()
+        taken = {normalize(request.entry.path) for request in requests} | {normalize(item.path) for item in additions}
+        for entry, data in hiding.patches:
+            if normalize(entry.path) in taken:
+                raise ValueError(f"{entry.path} is already part of this mod; Body hiding cannot change it as well.")
+            requests.append(ArchivePatchRequest(entry, data))
+        self.progress_changed.emit(self.request_id, 80, "Writing the mod folder...")
+        return hiding
+
     def _fit_body_flags(self, snapshot: MeshExportSnapshot, components: tuple) -> tuple[bool, ...]:
         """Mark the components that are the body a Fit follows.
 
@@ -987,7 +1051,10 @@ class MeshDirectOutputWorker(QObject):
         from cdmw.services.mesh_archive_results import BODY_RESULT_NOTE
 
         if self.include_refit_body:
-            return (False,) * len(components)
+            # A DMM or local body is a staged reference copy: never shipped.
+            from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+            return tuple(is_reference_body_entry(entry) for entry, _component in components)
         context = getattr(snapshot, "archive_refit_context", None)
         if context is None:
             return (getattr(self.entry, "prepared_note", "") == BODY_RESULT_NOTE,)

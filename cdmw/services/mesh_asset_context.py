@@ -52,6 +52,21 @@ class MeshAssetContext:
     material_colour_files: tuple[tuple[str, object, bytes], ...] = ()
     # Glow of a set's pieces: ((asset_id, folded wrapper name, EmissionChoice), ...).
     emissions: tuple[tuple[str, str, object], ...] = ()
+    # Optional, versioned Morph & Refit records ((key, JSON-ready dict), ...), sorted:
+    # jiggle transfer, body hiding and cross-body settings. Drafts without them load
+    # unchanged; an older app ignores them.
+    refit_extensions: tuple[tuple[str, object], ...] = ()
+
+    def refit_extension(self, key: str):
+        return next((value for name, value in self.refit_extensions if name == key), None)
+
+    def with_refit_extension(self, key: str, value) -> "MeshAssetContext":
+        from dataclasses import replace
+
+        rows = {name: record for name, record in self.refit_extensions if name != key}
+        if value is not None:
+            rows[key] = value
+        return replace(self, refit_extensions=tuple(sorted(rows.items())))
 
     @property
     def draft_identity(self) -> str:

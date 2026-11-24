@@ -264,7 +264,17 @@ class MeshEditorDirectOutputMixin:
             body_files=tuple(item.basename for item in bodies),
             texture_plan=combined_plan_lines,
             texture_plan_with_body=(combined_plan_lines_with_body if bodies and combined_plan_lines_with_body else None),
+            **({"refit_panels": refit_panels} if (refit_panels := self._refit_output_panels(controller, session_id, entry, bodies)) else {}),
         )
+        jiggle_transfer = body_hiding = jiggle_history = None
+        from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+        if bodies and all(is_reference_body_entry(item) for item in bodies):
+            # A DMM or local body is a read-only reference: Build Mod never ships it.
+            dialog.include_body.setChecked(False)
+            dialog.include_body.setEnabled(False)
+            dialog.include_body_hint.setText(dialog.tr(
+                "The body comes from a DMM mod or a local file. It drives the fit and is never written into the mod."))
         try:
             if dialog.exec() != dialog.DialogCode.Accepted:
                 return
@@ -275,8 +285,14 @@ class MeshEditorDirectOutputMixin:
             open_folder = dialog.open_folder.isChecked()
             include_body = dialog.include_body.isChecked()
             keep_layers = dialog.kept_layers()
+            if getattr(dialog, "jiggle_panel", None) is not None:
+                jiggle_transfer = dialog.jiggle_transfer_settings()
+                jiggle_history = dialog.jiggle_history()
+                body_hiding = dialog.body_hiding_choice()
         finally:
             dialog.deleteLater()
+        if jiggle_history is not None:
+            self._keep_refit_output_settings(controller, session_id, jiggle_history, body_hiding)
         current_target = self._current_target_entry()
         if (
             self.standalone_controller is not controller
@@ -326,7 +342,73 @@ class MeshEditorDirectOutputMixin:
             texture_outputs=texture_plan.outputs if texture_plan is not None else (),
             baked_pbr_plan=baked_plan,
             textures_only=textures_only,
+            **({"jiggle_transfer": jiggle_transfer} if jiggle_transfer is not None else {}),
+            **({"body_hiding": body_hiding} if body_hiding is not None else {}),
         )
+
+    def _refit_output_panels(self, controller, session_id, entry, bodies):
+        """Build Mod panels for a Morph & Refit outfit with a Fit body; None otherwise."""
+        if not bodies:
+            return None
+        import copy
+
+        from cdmw.services.mesh_refit_extensions import session_extension
+        from cdmw.services.mesh_service_morph_jiggle import session_history
+        from cdmw.domain.mesh.body_hiding import BODY_HIDING_KEY, BodyHidingChoice
+
+        from cdmw.services.mesh_archive_refit import archive_refit_body_assets
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        service = controller.mesh_service
+        try:
+            session = service._session(session_id)
+            state = service.cached_morph_state(session_id)
+            context = getattr(session, "archive_refit_context", None)
+            garments = set(getattr(getattr(state, "refit", None), "garment_submesh_indices", ()) or ())
+            # Only a Morph & Refit outfit with one Fit body and bound garments.
+            if context is None or is_item_set(context) or not garments or len(archive_refit_body_assets(context, state)) != 1:
+                return None
+            history = copy.deepcopy(session_history(service, session_id))
+            names = tuple(dict.fromkeys(part.name for index, part in enumerate(session.working_mesh.submeshes)
+                                        if index in garments))
+            record = session_extension(service, session_id, BODY_HIDING_KEY)
+            hiding = BodyHidingChoice.from_dict(record) if record else None
+        except (AttributeError, KeyError, ValueError):
+            return None
+        game_entry = entry
+
+        def load_descriptor(stop_event):
+            from cdmw.core.archive_extraction import read_archive_entry_data
+            from cdmw.core.equipment_visibility import SHRINK_PATH
+            from cdmw.domain.archives.filters import archive_entry_game_root
+            from cdmw.services.mesh_layer_visibility import mounted_entries
+
+            key = SHRINK_PATH.casefold()
+            found = mounted_entries(archive_entry_game_root(game_entry), lambda path: path == key,
+                                    stop_event=stop_event)
+            if key not in found:
+                raise ValueError(f"The mounted game has no {SHRINK_PATH}.")
+            return read_archive_entry_data(found[key], stop_event)[0]
+
+        return {"jiggle_history": history, "part_names": names, "load_descriptor": load_descriptor,
+                "body_hiding": hiding}
+
+    def _keep_refit_output_settings(self, controller, session_id, history, body_hiding) -> None:
+        """Keep the accepted Build Mod settings on the session, so drafts carry them."""
+        from cdmw.domain.mesh.body_hiding import BODY_HIDING_KEY
+        from cdmw.domain.mesh.jiggle_transfer import JIGGLE_TRANSFER_KEY
+        from cdmw.services.mesh_refit_extensions import set_session_extension
+
+        service = controller.mesh_service
+        try:
+            session = service._session(session_id)
+            session.jiggle_transfer_history = history
+            set_session_extension(service, session_id, JIGGLE_TRANSFER_KEY,
+                                  None if history.current is None else history.current.to_dict())
+            set_session_extension(service, session_id, BODY_HIDING_KEY,
+                                  None if body_hiding is None else body_hiding.to_dict())
+        except (AttributeError, KeyError, ValueError) as exc:
+            self.status_message_requested.emit(f"Morph & Refit output settings were not kept: {exc}", True)
 
     def _baked_pbr_blocked(self, baked_plan) -> bool:
         if baked_plan is None or not getattr(baked_plan, "blocked", ()):
@@ -398,6 +480,8 @@ class MeshEditorDirectOutputMixin:
         hair_target_stem: str = "",
         hair_custom_icon_path: Path | None = None,
         send_to_dmm_mods: Path | None = None,
+        jiggle_transfer: object | None = None,
+        body_hiding: object | None = None,
     ) -> bool:
         controller = self.standalone_controller
         if controller is None or not controller.active_session_id:
@@ -417,6 +501,10 @@ class MeshEditorDirectOutputMixin:
             extra["hair_custom_icon_path"] = hair_custom_icon_path
         if send_to_dmm_mods is not None:
             extra["send_to_dmm_mods"] = send_to_dmm_mods
+        if jiggle_transfer is not None:
+            extra["jiggle_transfer"] = jiggle_transfer
+        if body_hiding is not None:
+            extra["body_hiding"] = body_hiding
         has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
         if texture_outputs or has_baked_pbr:
             from cdmw.app.app_folder import workspace_temp_folder

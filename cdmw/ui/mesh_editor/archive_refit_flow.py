@@ -8,19 +8,72 @@ from cdmw.ui.archive_browser.workflow_dependencies import ArchiveWorkflowDepende
 from cdmw.ui.shell.tab_registry import DetachedToolWindow
 
 
+def merged_body_dependencies(target_dependencies, staged):
+    """The target's dependency context with the staged body (and its companions) in front."""
+    from types import MappingProxyType
+
+    added = (staged.entry, *staged.companions)
+    by_path = {key: tuple(values) for key, values in dict(target_dependencies.entries_by_normalized_path).items()}
+    by_name = {key: tuple(values) for key, values in dict(target_dependencies.entries_by_basename).items()}
+    for entry in reversed(added):
+        key = str(entry.path).replace("\\", "/").strip("/").casefold()
+        by_path[key] = (entry, *by_path.get(key, ()))
+        by_name[entry.basename.casefold()] = (entry, *by_name.get(entry.basename.casefold(), ()))
+    return ArchiveWorkflowDependencyContext(
+        selected_entry=staged.entry,
+        entries=(*added, *tuple(target_dependencies.entries)),
+        entries_by_normalized_path=MappingProxyType(by_path),
+        entries_by_basename=MappingProxyType(by_name),
+        remote=bool(getattr(target_dependencies, "remote", False)),
+        material_contexts=tuple(getattr(target_dependencies, "material_contexts", ()) or ()),
+        archive_index_path=str(getattr(target_dependencies, "archive_index_path", "") or ""),
+        archive_package_root=str(getattr(target_dependencies, "archive_package_root", "") or ""),
+    )
+
+
 class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
-    def choose(self, target_entry, role):
+    def target_dependencies(self, target_entry):
         owner = self._owner
-        service = getattr(getattr(owner, "archive", None), "archive_catalogue_service", None)
-        session = getattr(service, "current_session", None)
-        if session is None:
-            raise ValueError("Load the game archive catalogue before choosing a Refit mesh")
         dependencies = getattr(getattr(owner, "mesh_editor_tab", None), "archive_session_dependencies", None)
         if not (isinstance(dependencies, ArchiveWorkflowDependencyContext)
                 and dependencies.selected_entry.identity == target_entry.identity
                 and dependencies.selected_entry.prepared_sha256 == target_entry.prepared_sha256
                 and dependencies.selected_entry.prepared_path == target_entry.prepared_path):
             dependencies = archive_workflow_dependency_context(owner, target_entry)
+        return dependencies
+
+    def choose_body_source(self, target_entry):
+        """Game archives, an installed DMM body mod or a local PAC (read-only, staged)."""
+        from cdmw.services.archive_read_service import read_archive_entry_data
+        from cdmw.ui.mesh_editor.refit_body_source_dialog import choose_refit_body_source
+
+        try:
+            dependencies = self.target_dependencies(target_entry)
+        except Exception:  # noqa: BLE001 - a DMM or local body can still be chosen
+            dependencies = None
+        dmm = _saved_dmm_folder(self._owner)
+        choice = choose_refit_body_source(
+            self._owner, dependencies=dependencies, read=lambda entry: read_archive_entry_data(entry)[0],
+            dmm_folder=dmm,
+        )
+        if choice.kind == "archive":
+            return None
+        if dependencies is None:
+            raise ValueError("Open a game archive mesh before loading a DMM or local body")
+        return choice.staged.entry, merged_body_dependencies(dependencies, choice.staged)
+
+    def choose(self, target_entry, role):
+        if role == "body":
+            # Load body first offers the game archives, an installed DMM body mod or a local PAC.
+            chosen = self.choose_body_source(target_entry)
+            if chosen is not None:
+                return chosen
+        owner = self._owner
+        service = getattr(getattr(owner, "archive", None), "archive_catalogue_service", None)
+        session = getattr(service, "current_session", None)
+        if session is None:
+            raise ValueError("Load the game archive catalogue before choosing a Refit mesh")
+        dependencies = self.target_dependencies(target_entry)
         picker = ReplaceFromArchivePickerDialog(
             service, session, target_entry=dependencies.selected_entry,
             target_dependencies=dependencies, refit_role=role, parent=owner,
@@ -36,6 +89,21 @@ class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
         finally:
             self._active_picker = None
             self._retain_picker_until_idle(picker)
+
+
+def _saved_dmm_folder(owner) -> str:
+    """The DMM folder the user saved, else "" (the scan then looks in the usual places)."""
+    try:
+        from PySide6.QtCore import QSettings
+
+        from cdmw.services.dmm_send import DMM_FOLDER_SETTING, find_dmm
+
+        path = getattr(getattr(owner, "shell", None), "settings_file_path", None)
+        saved = str(QSettings(str(path), QSettings.Format.IniFormat).value(DMM_FOLDER_SETTING, "") or "") if path else ""
+        install = find_dmm(saved)
+        return str(install) if install is not None else ""
+    except (OSError, ValueError, ImportError):
+        return ""
 
 
 def prepare_archive_refit_event(tab, session, event):

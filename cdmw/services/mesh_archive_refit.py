@@ -79,6 +79,10 @@ def append_archive_refit(current, primary_entry, incoming, entry, role, preview_
         raise ValueError("Open one piece separately before loading a Refit source")
     if role not in {"body", "armor"}:
         raise ValueError("Archive Refit role must be body or armor")
+    from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+    if is_reference_body_entry(entry) and role != "body":
+        raise ValueError("A DMM or local body can only be loaded as the body")
     if current.texture_resources or incoming.texture_resources:
         raise ValueError("Finish texture edits before loading an archive Refit mesh")
     context = current.archive_refit_context
@@ -92,8 +96,9 @@ def append_archive_refit(current, primary_entry, incoming, entry, role, preview_
         raise ValueError("This archive mesh is already loaded; select its Parts instead")
     if not incoming.original_data or not incoming.mesh.submeshes:
         raise ValueError("Archive Refit needs a parsed game asset with original source bytes")
-    # Base and DLC groups (0009 beside dlc/dlc_01/0009) share one install.
-    if archive_entry_game_root(primary_entry) != archive_entry_game_root(entry):
+    # Base and DLC groups (0009 beside dlc/dlc_01/0009) share one install. A DMM or
+    # local body is a staged, reference-only copy that Build Mod never writes.
+    if not is_reference_body_entry(entry) and archive_entry_game_root(primary_entry) != archive_entry_game_root(entry):
         raise ValueError("Archive Refit assets must belong to the same loaded game archive root")
     for source in (primary_source or current, incoming) if context is None else (incoming,):
         base = source.base_mesh
@@ -117,7 +122,7 @@ def append_archive_refit(current, primary_entry, incoming, entry, role, preview_
     )), neutral_coordinates=bool(
         (context is not None and context.neutral_coordinates)
         or primary_appearance is not None or incoming_appearance is not None
-    )), indices
+    ), refit_extensions=tuple(getattr(context, "refit_extensions", ()) or ())), indices
 
 
 def archive_refit_body_assets(context, morph_state=None):
@@ -272,7 +277,8 @@ def save_archive_refit_context(context, project_root, stop_event):
         assets.append({
             "entry": {"path": entry.path, "pamt_path": str(entry.pamt_path), "paz_file": str(entry.paz_file),
                       "offset": entry.offset, "comp_size": entry.comp_size, "orig_size": entry.orig_size,
-                      "flags": entry.flags, "paz_index": entry.paz_index},
+                      "flags": entry.flags, "paz_index": entry.paz_index,
+                      **({"prepared_note": entry.prepared_note} if _is_reference_body(entry) else {})},
             "source": relative, "sha256": digest, "size": len(asset.source.original_data),
             "parts": list(asset.part_indices), "role": asset.role,
             "skeleton_bone_count": asset.source.skeleton_bone_count,
@@ -292,7 +298,15 @@ def save_archive_refit_context(context, project_root, stop_event):
                               for asset, material, choice in context.emissions],
                 "material_colour_files": [_save_colour_file(asset, entry, data, project_root)
                                           for asset, entry, data in context.material_colour_files]}
-               if is_item_set(context) and (context.material_colours or context.emissions) else {})}
+               if is_item_set(context) and (context.material_colours or context.emissions) else {}),
+            **({"refit_extensions": {key: value for key, value in context.refit_extensions}}
+               if getattr(context, "refit_extensions", ()) else {})}
+
+
+def _is_reference_body(entry):
+    from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+    return is_reference_body_entry(entry)
 
 
 def _entry_payload(entry):
@@ -357,6 +371,9 @@ def load_archive_refit_context(payload, project_root):
         raw_entry = dict(item["entry"])
         raw_entry["pamt_path"] = Path(raw_entry["pamt_path"])
         raw_entry["paz_file"] = Path(raw_entry["paz_file"])
+        if "prepared_note" in raw_entry and not _is_reference_body(
+                ArchiveEntry("", Path(), Path(), 0, 0, 0, 0, 0, prepared_note=str(raw_entry["prepared_note"]))):
+            raise ValueError("Archive Refit draft has an unknown source note")
         entry = ArchiveEntry(**raw_entry)
         mesh = service.load_mesh_bytes(data, entry.path, run_roundtrip=True)
         session_id = service.open_edit_session(mesh, load_layer_project=False).session_id
@@ -400,6 +417,10 @@ def load_archive_refit_context(payload, project_root):
                                                                    Path(project_root)))
     if is_item_set(context) and context.draft_identity != payload.get("source_identity"):
         raise ValueError("Item set draft source identity does not match its files")
+    if "refit_extensions" in payload:
+        from cdmw.services.mesh_refit_extensions import validated_refit_extensions
+
+        context = replace(context, refit_extensions=validated_refit_extensions(payload["refit_extensions"]))
     return context
 
 

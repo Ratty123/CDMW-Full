@@ -17,6 +17,15 @@ from tests.test_mesh_rust_editor_selection import _tab, _dispose
 from tests.test_replace_from_archive_dialog import _Catalogue, _entry, _context, _session
 
 
+@pytest.fixture(autouse=True)
+def _game_archive_body_source(monkeypatch):
+    """Load body first asks for its source; these tests choose the game archives."""
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodyChoice
+
+    monkeypatch.setattr("cdmw.ui.mesh_editor.refit_body_source_dialog.choose_refit_body_source",
+                        lambda *args, **kwargs: RefitBodyChoice("archive"))
+
+
 @pytest.mark.parametrize("role", ["body", "armor"])
 @pytest.mark.parametrize("detached", [False, True])
 def test_archive_refit_picker_uses_the_shell_archive_workspace(role, detached):
@@ -109,10 +118,16 @@ def test_refit_picker_uses_continued_session_dependencies_without_browser_regist
         lookups.append(args)
         return dependencies
     monkeypatch.setattr("cdmw.ui.mesh_editor.archive_refit_flow.archive_workflow_dependency_context", browser_lookup)
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodyChoice
+
+    sources = []
+    # Load body first asks for the source; the game archives lead to the archive picker.
+    monkeypatch.setattr("cdmw.ui.mesh_editor.refit_body_source_dialog.choose_refit_body_source",
+                        lambda *args, **kwargs: sources.append(kwargs) or RefitBodyChoice("archive"))
     try:
         with patch.object(ReplaceFromArchivePickerDialog, "exec", choose):
             chosen, _chosen_dependencies = ArchiveRefitPickerController(owner).choose(target, "body")
-        assert chosen is selected and len(opened) == 1
+        assert chosen is selected and len(opened) == 1 and len(sources) == 1
         assert bool(lookups) is not matching
     finally:
         owner.deleteLater()
