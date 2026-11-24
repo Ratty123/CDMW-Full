@@ -101754,7 +101754,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid translation placeholder: {field_name}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/localization.py": 225
+      "cdmw/domain/localization.py": 216
     }
   },
   {
@@ -101978,7 +101978,7 @@ MESSAGE_REFERENCE = [
     "message": "Plural count must be finite: {value}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/localization.py": 152
+      "cdmw/domain/localization.py": 151
     }
   },
   {
@@ -101986,7 +101986,7 @@ MESSAGE_REFERENCE = [
     "message": "Plural count must be numeric: {value}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/localization.py": 150
+      "cdmw/domain/localization.py": 149
     }
   },
   {
@@ -101994,7 +101994,7 @@ MESSAGE_REFERENCE = [
     "message": "Plural translation for {source} has no categories.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/localization.py": 262
+      "cdmw/domain/localization.py": 253
     }
   },
   {
@@ -102002,7 +102002,7 @@ MESSAGE_REFERENCE = [
     "message": "Plural translation for {source} requires an 'other' category.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/localization.py": 264
+      "cdmw/domain/localization.py": 255
     }
   },
   {
@@ -102010,7 +102010,7 @@ MESSAGE_REFERENCE = [
     "message": "Plural translation {category} for {source} is blank.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/localization.py": 255
+      "cdmw/domain/localization.py": 246
     }
   },
   {
@@ -102018,7 +102018,7 @@ MESSAGE_REFERENCE = [
     "message": "Plural translation {category} placeholders do not match {source}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/localization.py": 257
+      "cdmw/domain/localization.py": 248
     }
   },
   {
@@ -102266,7 +102266,7 @@ MESSAGE_REFERENCE = [
     "message": "Translation for {source} is blank.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/localization.py": 243
+      "cdmw/domain/localization.py": 234
     }
   },
   {
@@ -102274,7 +102274,7 @@ MESSAGE_REFERENCE = [
     "message": "Translation for {source} must be a string or plural object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/localization.py": 248
+      "cdmw/domain/localization.py": 239
     }
   },
   {
@@ -102290,7 +102290,7 @@ MESSAGE_REFERENCE = [
     "message": "Translation placeholders do not match {source}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/localization.py": 245
+      "cdmw/domain/localization.py": 236
     }
   },
   {
@@ -102314,7 +102314,7 @@ MESSAGE_REFERENCE = [
     "message": "Translation templates require named placeholders.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/localization.py": 222
+      "cdmw/domain/localization.py": 213
     }
   },
   {
@@ -102346,7 +102346,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown plural category {raw_category} for {source}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/localization.py": 253
+      "cdmw/domain/localization.py": 244
     }
   },
   {
@@ -102370,7 +102370,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported frozen translation entry: {entry}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/domain/localization.py": 281
+      "cdmw/domain/localization.py": 272
     }
   },
   {
@@ -102386,7 +102386,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported plural rule: {rule}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/domain/localization.py": 143
+      "cdmw/domain/localization.py": 142
     }
   },
   {

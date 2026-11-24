@@ -141,7 +141,7 @@ def test_compact_pamt_reader_limit_is_translated_in_help_and_wiki(wiki_pages):
 
 
 def test_manuals_have_one_native_named_page_per_language_and_22_guide_entries(wiki_manuals):
-    assert len(wiki_manuals) == 30
+    assert len(wiki_manuals) == 28
     assert set(wiki_manuals) == {
         *(manual_path(language.code) for language in BUILTIN_LANGUAGES),
         *(Path(manual_path(language.code)).with_name("_Sidebar.md").as_posix() for language in BUILTIN_LANGUAGES),
@@ -362,8 +362,8 @@ def test_manual_migration_requires_every_source_guide(wiki_pages):
 
 
 def test_all_14_locales_have_complete_guides_and_same_language_navigation(wiki_pages):
-    assert len(BUILTIN_LANGUAGES) == 14
-    assert len(wiki_pages) == 22 * 14 + 3
+    assert len(BUILTIN_LANGUAGES) == 13
+    assert len(wiki_pages) == 22 * 13 + 3
     for language in BUILTIN_LANGUAGES:
         for page in PAGE_TOPICS:
             name = page_slug(page, language.code)
@@ -483,7 +483,7 @@ def test_in_app_browser_renders_the_expanded_guides_in_each_locale(tmp_path, lan
         dialog.select_section("contributing")
         localizer.apply(dialog)
         assert localizer.translate("Contributing") in dialog.browser.toPlainText()
-        sync_rule = "Keep Help and the GitHub Wiki aligned in all 14 languages whenever either is edited. Before exporting, compare the latest published Wiki with the shared documentation source and bring any GitHub-only corrections back into Help and its translations. Regenerate and check every guide and diagnostic reference, then verify the published Wiki after an authorized update. Existing executables keep the Help they were built with until rebuilt."
+        sync_rule = "Keep Help and the GitHub Wiki aligned in all 13 languages whenever either is edited. Before exporting, compare the latest published Wiki with the shared documentation source and bring any GitHub-only corrections back into Help and its translations. Regenerate and check every guide and diagnostic reference, then verify the published Wiki after an authorized update. Existing executables keep the Help they were built with until rebuilt."
         translated = localizer.translate(sync_rule)
         assert translated != sync_rule or language.code == "en"
         assert translated in dialog.browser.toPlainText()
@@ -692,7 +692,7 @@ def test_complete_wiki_assets_preserve_every_message_source_and_translated_remed
 
     assets = build_reference_assets()
     # Per language: the JSON index, one file per message area, one per code group and the recovery steps.
-    assert len(assets) == 14 * (2 + len(MESSAGE_AREAS) + len(ERROR_REFERENCE_GROUPS))
+    assert len(assets) == 13 * (2 + len(MESSAGE_AREAS) + len(ERROR_REFERENCE_GROUPS))
     assert not any(path.endswith('.md') for path in assets)
     for language in BUILTIN_LANGUAGES:
         for group in ERROR_REFERENCE_GROUPS:
