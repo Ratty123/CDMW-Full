@@ -43,9 +43,12 @@ class LiveLinkController(QObject):
         self.poller = poller or LiveLinkPoller(self)
         self.poller.snapshot_changed.connect(self.hub.publish)
         self.poller.handoffs_received.connect(self._handoffs)
-        from cdmw.ui.live_link.preview import LiveLinkPreviews
+        from cdmw.services.live_link import register_preview_service
+        from cdmw.ui.live_link.preview import LiveLinkPreviewProvider, LiveLinkPreviews
 
         self.previews = LiveLinkPreviews(self, self)
+        self.preview_provider = LiveLinkPreviewProvider(self.hub, self.previews)
+        register_preview_service(self.preview_provider)
         self.last_handoff: dict | None = None
         self.loaded_record = None
         self.handoff_messages: list[str] = []
@@ -243,6 +246,9 @@ class LiveLinkController(QObject):
     # ----------------------------------------------------------------- shutdown
 
     def request_shutdown(self) -> None:
+        from cdmw.services.live_link import unregister_preview_service
+
+        unregister_preview_service(self.preview_provider)
         self._debounce.stop()
         self.previews.request_shutdown()
         self.poller.request_shutdown()

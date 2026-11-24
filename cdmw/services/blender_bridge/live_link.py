@@ -1,10 +1,11 @@
 """The optional chain into Live Link (`#3`): offered only when Live Link is really there.
 
-Live Link is a separate plan (`docs/plans/active/cdmw-live-edit-live-link.md`).
-Until its service exists, `live_link_available()` is False and the bridge
-offers nothing; there is no stand-in. When it lands, it provides
-`cdmw.services.live_link.preview_service()` with `available()` and
-`preview(session)`; the bridge calls only those.
+Live Link's shell controller registers a provider in `cdmw.services.live_link`;
+`preview_service()` returns it, or None when Live Link is not running in this
+window. Without it, or while Crimson Live Edit is not connected,
+`live_link_available()` is False and the bridge offers nothing; there is no
+stand-in. The bridge calls only `available()` and `preview(tab)`, where `tab` is
+the Mesh Editor tab whose working mesh was just updated.
 """
 
 from __future__ import annotations
@@ -29,14 +30,14 @@ def live_link_available() -> bool:
         return False
 
 
-def preview_in_live_edit(authoring) -> str:
-    """Ask Live Link to preview the applied edit; "" when sent, else why not."""
+def preview_in_live_edit(tab) -> str:
+    """Ask Live Link to preview the applied edit in ``tab``; "" when sent, else why not."""
 
     service = _service()
     if service is None or not live_link_available():
         return "Live Link is not connected."
     try:
-        service.preview(authoring)
+        service.preview(tab)
     except Exception as exc:  # noqa: BLE001 - the edit is applied either way
         return f"Live Link could not preview it: {exc}"
     return ""

@@ -246,3 +246,43 @@ def test_stage_payload_publishes_a_whole_mod_and_refuses_links(request) -> None:
         S.stage_payload(linked, spec)
     assert not list(other.iterdir())
     os.rmdir(linked / "staging")
+
+
+def test_blender_bridge_detects_live_link_and_previews_through_the_shared_lane(app, connected, monkeypatch) -> None:
+    from cdmw.services import live_link as registry
+    from cdmw.services.blender_bridge import live_link as bridge
+    from cdmw.ui.live_link import studio_previews
+
+    shell, controller, mailbox, fake = connected
+    assert registry.preview_service() is controller.preview_provider
+    assert bridge.live_link_available() is True
+    # Detection reads only the published snapshot, so the bridge's review worker may ask too.
+    answers = []
+    worker = threading.Thread(target=lambda: answers.append(bridge.live_link_available()))
+    worker.start()
+    worker.join()
+    assert answers == [True]
+
+    tab = object()
+    seen_tabs = []
+
+    def geometry(chosen):
+        seen_tabs.append(chosen)
+        return S.PreviewSpec("import", {}, label="geometry sword_0039.pac", stage="mod",
+                             prepare=lambda work, stop: [("character/model/weapon/sword_0039.pac", b"PAC")])
+
+    monkeypatch.setattr(studio_previews, "mesh_geometry_spec", geometry)
+    outcomes = []
+    controller.previews.finished.connect(outcomes.append)
+    assert bridge.preview_in_live_edit(tab) == ""
+    assert seen_tabs == [tab]
+    assert wait_until(app, lambda: outcomes)
+    assert outcomes[0].accepted and fake.seen[-1]["args"]["path"].endswith("manifest.json")
+
+    monkeypatch.setattr(studio_previews, "mesh_geometry_spec", lambda chosen: "Open a game model in the Mesh Editor first.")
+    assert bridge.preview_in_live_edit(tab) == "Live Link could not preview it: Open a game model in the Mesh Editor first."
+
+    live_link_hub().publish(S.LiveLinkSnapshot("not_running", "Crimson Live Edit is not running."))
+    assert bridge.live_link_available() is False
+    controller.request_shutdown()
+    assert registry.preview_service() is None and bridge.live_link_available() is False

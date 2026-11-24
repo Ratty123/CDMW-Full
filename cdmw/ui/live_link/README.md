@@ -35,6 +35,7 @@ Live Link connects CDMW with Crimson Live Edit, an in-game companion mod that is
   - Texture Editor: the edited DDS at its archive path. Create New Item: the imported GLB or ZIP.
   - Placement & Animations: Draw / Stow, and the move speeds of the set open in Speed & Prefabs (`speed_live`, clip -> factor, as Live Edit's speed page sends them).
   - Clear Live Preview in each and in the drawer.
+  - Blender Bridge's "Also Preview in Live Edit" after an Apply sends the same Mesh Editor geometry preview through the same lane. The controller registers a provider in `cdmw/services/live_link.py` (no Qt there); its `available()` reads only the published snapshot (connected and accepting `import`), so the bridge's review worker may ask. It is unregistered at shutdown.
 - Promote Live Edits (drawer): keep the live edits as `live_link_promotion.json` with the item's Mesh Editor draft (or in `<drafts>/live-link-promotions/`), or keep the last previewed mod as a CDMW mod listed in Drafts & Mods. Live Edit's standalone export is not involved.
 - Apply (drawer), from the live state or a record opened with Open Promoted Record... (`cdmw/ui/live_link/studio_apply.py`):
   - Create New Item: starts from the item's template, then Model & Placement takes the offset, rotation and scale (baked into every pose) and the effect workspace the effect stem and its transform.

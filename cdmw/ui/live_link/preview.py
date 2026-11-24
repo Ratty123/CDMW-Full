@@ -102,6 +102,33 @@ def previews():
     return getattr(controller, "previews", None)
 
 
+class LiveLinkPreviewProvider:
+    """What :mod:`cdmw.services.live_link` hands out (Blender Bridge's "Also Preview in Live Edit").
+
+    Built on the UI thread with the hub and lane already in hand, so ``available()`` only reads
+    the last published snapshot and is safe from a worker. ``preview`` uses the Mesh Editor's own
+    geometry spec and the shell's one lane, exactly as its "Preview in Live Edit" button does.
+    """
+
+    def __init__(self, hub, lane: LiveLinkPreviews) -> None:
+        self._hub = hub
+        self._lane = lane
+
+    def available(self) -> bool:
+        snapshot = self._hub.snapshot
+        return bool(snapshot.connected and "import" in snapshot.ops)
+
+    def preview(self, tab) -> None:
+        from cdmw.ui.live_link.studio_previews import mesh_geometry_spec
+
+        spec = mesh_geometry_spec(tab)
+        if isinstance(spec, str):
+            raise RuntimeError(spec)
+        if not self._lane.send(spec):
+            last = self._lane.last
+            raise RuntimeError(last.reason if last is not None else "Crimson Live Edit is not connected over Live Link.")
+
+
 class PreviewInLiveEditButton(QToolButton):
     """A studio's "Preview in Live Edit" with "Clear Live Preview" beside it; hidden unless connected."""
 
@@ -152,4 +179,4 @@ class PreviewInLiveEditButton(QToolButton):
         return lane.clear() if lane is not None else 0
 
 
-__all__ = ["LiveLinkPreviews", "PreviewInLiveEditButton", "previews"]
+__all__ = ["LiveLinkPreviewProvider", "LiveLinkPreviews", "PreviewInLiveEditButton", "previews"]

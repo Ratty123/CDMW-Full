@@ -128,7 +128,7 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
         if pending.get("live_edit"):
             from cdmw.services.blender_bridge.live_link import preview_in_live_edit
 
-            problem = preview_in_live_edit(getattr(tab, "standalone_rust_authoring_session", None))
+            problem = preview_in_live_edit(tab)
             if problem:
                 tab.status_message_requested.emit(f"Blender Bridge: {problem}", True)
     push_state(tab, controller.state())
