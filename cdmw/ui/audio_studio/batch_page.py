@@ -134,8 +134,14 @@ class BatchReplacerPage(QWidget):
         self.write_button.setObjectName("audioStudioBatchWrite")
         self.write_button.setEnabled(False)
         buttons.addWidget(self.status_label, 1)
+        from cdmw.ui.saved_work.add_to_project import AddToProjectAction
+
+        self.project_action = AddToProjectAction(self, kind="audio_edit", studio="audio_batch",
+                                                 collect=self._project_edits)
+        self.project_action.status.connect(lambda text, _error: self.status_label.setText(text))
         buttons.addWidget(self.check_button)
         buttons.addWidget(self.write_button)
+        buttons.addWidget(self.project_action.button)
         layout.addLayout(buttons)
 
         self.choose_button.clicked.connect(self._choose_for_selected)
@@ -227,6 +233,36 @@ class BatchReplacerPage(QWidget):
     def _invalidate(self) -> None:
         self.plan = None
         self.write_button.setEnabled(False)
+
+    def _project_edits(self):
+        """The checked batch for Add to Active Project: each finished replacement .wem (built on
+        the worker exactly as Write Loose Mod builds it), the shipped file's SHA-256 and the banks
+        rewritten for it."""
+
+        from cdmw.services.audio_studio_service import lookup_from_browser_mapping
+        from cdmw.services.studio_project_components import AudioMedia, audio_component
+        from cdmw.services.voiceover_service import WwiseConsoleEncoder, build_batch_replacements
+
+        plan = self.plan
+        if plan is None or not plan.items:
+            raise ValueError("Check the batch first.")
+        if plan.refused:
+            raise ValueError("Remove or fix the refused rows first.")
+        host = self.studio.host
+        lookup = lookup_from_browser_mapping(self.studio._mapping())
+        entries = tuple(host.archive_entries()) if host.archive_entries is not None else ()
+        work_root = Path(self.studio.cache_dir).parent / "audio_batch"
+        console = self.wwise_console()
+        encoder = WwiseConsoleEncoder(console, work_root) if plan.needs_wwise and console else None
+
+        def prepare(stop, title):
+            media: dict = {}
+            build_batch_replacements(plan, lookup, entries, work_root=work_root, encoder=encoder, stop_event=stop,
+                                     media_out=media)
+            return audio_component(title, media=tuple(AudioMedia(target, data, base, banks)
+                                                      for target, (data, base, banks) in sorted(media.items())))
+
+        return "Voice replacements", prepare
 
     # ------------------------------------------------------------------ WwiseConsole
 

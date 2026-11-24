@@ -166,6 +166,10 @@ class AudioStudioWorkspace(QWidget):
         if callable(shutdown_pages):
             shutdown_pages()
         clear_audition_cache(self.cache_dir)
+        for action in (getattr(self.mixer_page, "project_action", None),
+                       getattr(getattr(self.batch_page, "replacer", None), "project_action", None)):
+            if action is not None:
+                action.request_shutdown()
 
     def request_shutdown(self) -> None:
         """The shell's close hook (through the lazy tab)."""

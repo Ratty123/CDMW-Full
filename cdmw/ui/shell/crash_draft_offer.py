@@ -1,8 +1,9 @@
 """Offer the autosaved draft after CDMW itself closed unexpectedly (P4 V4).
 
 A few seconds after start-up, never during the first click's work, the shell
-looks for Mesh Editor drafts saved while the session that died was running
-and offers to open Drafts & Mods on them. The notice does not block the app.
+looks for Mesh Editor drafts, `.cdmwproj` projects and studio autosaves saved
+while the session that died was running and offers to open Drafts & Mods on
+them. The notice does not block the app.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ def schedule_crash_draft_offer(window: QWidget) -> None:
 
 
 def _look_up_drafts(window: QWidget, heartbeat: dict) -> None:
-    from cdmw.services.crash_draft_recovery import drafts_saved_during
+    from cdmw.services.crash_draft_recovery import recoverable_work_during
 
     root_getter = getattr(window, "_mesh_saved_work_root", None)
     if not callable(root_getter):
@@ -44,7 +45,7 @@ def _look_up_drafts(window: QWidget, heartbeat: dict) -> None:
 
     def look() -> None:
         try:
-            rows = drafts_saved_during(heartbeat, root)
+            rows = recoverable_work_during(heartbeat, root)
         except (OSError, RuntimeError, TypeError, ValueError):
             rows = ()
         signals.found.emit(tuple(rows))
@@ -57,6 +58,11 @@ def crash_draft_offer_text(rows: tuple) -> str:
     saved = time.strftime("%H:%M", time.localtime(float(newest.saved_at)))
     name = str(getattr(newest, "display_name", "") or getattr(newest, "source_archive_path", "") or "")
     if len(rows) == 1:
+        kind = getattr(newest, "kind", "mesh_draft")
+        if kind == "project":
+            return f"Your project {name} was saved at {saved} and is kept."
+        if kind == "studio_autosave":
+            return f"The {name} draft was saved at {saved} and is kept."
         return f"Your draft of {name} was saved at {saved} and is kept."
     return f"{len(rows)} drafts were saved while you were editing; the newest, {name}, at {saved}. They are kept."
 

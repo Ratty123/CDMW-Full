@@ -52,7 +52,7 @@ def test_mod_management_offers_only_the_dmm_list(tmp_path):
     try:
         assert isinstance(tab.virtual_page, DmmPackagesPage)
         assert isinstance(tab.mounted_page, DmmMountedModsPage)
-        assert [tab.pages.tabText(i) for i in range(tab.pages.count())] == ["Item Packages", "Mounted in DMM"]
+        assert [tab.pages.tabText(i) for i in range(tab.pages.count())] == ["Item Packages", "Mounted in DMM", "Conflict Inspector", "Patch Health"]
         assert not hasattr(tab.virtual_page, "apply_button") and not hasattr(tab.virtual_page, "launch_button")
     finally:
         tab.request_shutdown()

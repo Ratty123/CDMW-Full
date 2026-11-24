@@ -63,9 +63,15 @@ class BusMixerPage(QWidget):
         self.write_button = QPushButton("Write Loose Mod...")
         self.write_button.setObjectName("audioStudioMixerWrite")
         self.write_button.setEnabled(False)
+        from cdmw.ui.saved_work.add_to_project import AddToProjectAction
+
+        self.project_action = AddToProjectAction(self, kind="audio_edit", studio="audio_mixer",
+                                                 collect=self._project_edits)
+        self.project_action.status.connect(lambda text, _error: self.status_label.setText(text))
         row.addWidget(self.reload_button)
         row.addStretch(1)
         row.addWidget(self.write_button)
+        row.addWidget(self.project_action.button)
         layout.addLayout(row)
         self.reload_button.clicked.connect(self.studio.load_mixer)
         self.write_button.clicked.connect(self._write)
@@ -129,6 +135,34 @@ class BusMixerPage(QWidget):
             QMessageBox.information(self, "Bus Mixer", "Nothing has been changed yet.")
             return
         self.studio.write_bank_plan(INIT_BANK_PATH, plan, describe_plan(self.view.rows, plan))
+
+    def _project_edits(self):
+        """The mixer change for Add to Active Project: the init bank's plan, with the SHA-256 of
+        the bank it was made against (read on the worker)."""
+
+        from cdmw.services.audio_studio_service import active_entry, lookup_from_browser_mapping
+        from cdmw.services.studio_project_components import AudioBankPlan, audio_component
+
+        try:
+            plan = self.plan()
+        except BusMixerError as error:
+            raise ValueError(str(error)) from error
+        if plan.empty:
+            raise ValueError("Nothing has been changed yet.")
+        lookup = lookup_from_browser_mapping(self.studio._mapping())
+
+        def prepare(_stop, title):
+            import hashlib
+
+            from cdmw.core.archive_extraction import read_archive_entry_data
+
+            entry = active_entry(lookup, INIT_BANK_PATH)
+            if entry is None:
+                raise ValueError(f"The archives hold no {INIT_BANK_PATH}; scan the game's archives first.")
+            base = hashlib.sha256(read_archive_entry_data(entry)[0]).hexdigest()
+            return audio_component(title, banks=(AudioBankPlan(INIT_BANK_PATH, plan, base),))
+
+        return "Bus mix", prepare
 
 
 __all__ = ["BusMixerPage"]

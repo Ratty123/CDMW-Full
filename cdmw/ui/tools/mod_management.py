@@ -73,6 +73,18 @@ class ModManagementTab(QWidget):
             settings=getattr(window, 'settings', None),
             defer_initial_load=True,
         )
+        from cdmw.ui.tools.conflict_inspector_page import ConflictInspectorPage
+
+        self.conflicts_page = ConflictInspectorPage(self, get_game_root=self._get_package_root,
+                                                    get_dmm_folder=self._saved_dmm_folder)
+        self.conflicts_page.activity.connect(self._append_activity)
+        self.conflicts_page.handoff_requested.connect(self._conflict_handoff)
+        from cdmw.ui.tools.patch_health_page import PatchHealthPage
+
+        self.health_page = PatchHealthPage(self, get_game_root=self._get_package_root,
+                                           get_dmm_folder=self._saved_dmm_folder, get_draft_root=self._draft_root)
+        self.health_page.activity.connect(self._append_activity)
+        self.health_page.open_project_requested.connect(self._open_project_from_health)
         #: The name earlier callers and tests use for the Mods page.
         self.virtual_page = self.mods_page
         self.mods_page.activity.connect(self._append_activity)
@@ -87,6 +99,8 @@ class ModManagementTab(QWidget):
             'repackage': self.repackage_page,
             'merge': self.merge_page,
             'updates': self.update_page,
+            'conflicts': self.conflicts_page,
+            'health': self.health_page,
         }
         # Preserve existing entry-point attributes for callers; navigation is
         # through the inline pages, not launcher buttons and child windows.
@@ -99,7 +113,7 @@ class ModManagementTab(QWidget):
         from cdmw.ui.tools.mod_management_advanced import ModManagementPages
         self.pages = ModManagementPages(
             self.mods_page, self.repackage_page, self.merge_page, self.update_page, self,
-            mounted=self.mounted_page,
+            mounted=self.mounted_page, conflicts=self.conflicts_page, health=self.health_page,
         )
         layout.addWidget(self.pages, 1)
         self.pages.currentChanged.connect(self._page_changed)
@@ -148,6 +162,10 @@ class ModManagementTab(QWidget):
             self.mods_page.refresh()
         elif self._current_page() is self.mounted_page:
             self.mounted_page.refresh_if_needed()
+        elif self._current_page() is self.conflicts_page:
+            self.conflicts_page.refresh_if_needed()
+        elif self._current_page() is self.health_page:
+            self.health_page.refresh_if_needed()
         if self._current_page() is not self.repackage_page or self.repackage_ui is not None:
             return
         if self._repackage_owner is None:
@@ -224,6 +242,7 @@ class ModManagementTab(QWidget):
         self.update_page.game_root.setText(root)
         self.mods_page.set_game_root(root)
         self.mounted_page.set_game_root(root)
+        self.conflicts_page.set_game_root(root)
         if self._current_page() is self.mods_page:
             self.mods_page.refresh()
         elif self._current_page() is self.mounted_page:
@@ -254,6 +273,66 @@ class ModManagementTab(QWidget):
                     page._buttons()
             QTimer.singleShot(0, self, self._refresh_pages)
 
+    def _saved_dmm_folder(self):
+        from cdmw.services.dmm_send import DMM_FOLDER_SETTING
+
+        settings = getattr(self._window, 'settings', None)
+        try:
+            return str(settings.value(DMM_FOLDER_SETTING, '') or '') if settings is not None else ''
+        except (AttributeError, RuntimeError, TypeError):
+            return ''
+
+    def _draft_root(self):
+        getter = getattr(self._window, '_mesh_saved_work_root', None)
+        try:
+            return getter() if callable(getter) else ''
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return ''
+
+    def _open_project_from_health(self, _folder):
+        opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
+        if callable(opener):
+            opener('')
+        self._append_activity(self.tr('Open the project in Drafts & Mods to review its failing component.'))
+
+    def _conflict_handoff(self, handoff):
+        """Carry out a Conflict Inspector handoff; each one writes a separate mod, never a source mod."""
+        from cdmw.domain.conflicts import dmm_conflict_rules as rules
+
+        kind = getattr(handoff, 'kind', '')
+        if kind == rules.HANDOFF_MOD_MERGE:
+            if self.pages.folder_tools:
+                self.open_page('merge')
+                for folder in handoff.targets:
+                    self.merge_page.add_folder(folder)
+                return
+            from cdmw.ui.new_item.mod_merge_dialog import ModMergeDialog
+
+            dialog = ModMergeDialog(self.controller, str(self._get_package_root() or ''), self)
+            for folder in handoff.targets:
+                dialog.add_folder(folder)
+            dialog.open()
+            self._merge_handoff_dialog = dialog
+        elif kind == rules.HANDOFF_MESH_EDITOR:
+            self.open_page('mounted')
+            if handoff.targets:
+                self.mounted_page.search_edit.setText(handoff.targets[0])
+            self._append_activity(self.tr('Select the file in Mounted in DMM and choose Open in Mesh Editor.'))
+        elif kind == rules.HANDOFF_CSS_MERGE:
+            from cdmw.ui.commands.registry import command_registry
+
+            reason = command_registry().run_or_reason('browse.ui_hud_studio')
+            if reason:
+                self._append_activity(reason)
+        elif kind == rules.HANDOFF_CDPATCH_MERGE:
+            self.conflicts_page.merge_recipes(handoff)
+        elif kind == rules.HANDOFF_PROJECT_PRIORITY:
+            opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
+            if callable(opener):
+                opener('')
+            self._append_activity(self.tr('Choose a priority winner for {path} in the project.').format(
+                path=handoff.targets[-1] if handoff.targets else ''))
+
     def _merge_mods(self) -> None:
         self.open_page('merge')
 
@@ -272,6 +351,8 @@ class ModManagementTab(QWidget):
         self.repackage_page.request_shutdown()
         self.mods_page.request_shutdown()
         self.mounted_page.request_shutdown()
+        self.conflicts_page.request_shutdown()
+        self.health_page.request_shutdown()
         for page in (self.merge_page, self.update_page):
             page._finished(0)
         self.controller.request_shutdown()
@@ -279,6 +360,8 @@ class ModManagementTab(QWidget):
     def shutdown(self):
         self.request_shutdown()
         self.controller.shutdown()
+        for page in (self.conflicts_page, self.health_page):
+            page.jobs.wait(5.0)
 
     def closeEvent(self, event):
         self.request_shutdown()

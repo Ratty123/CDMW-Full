@@ -73,6 +73,27 @@ class MeshEditorSavedWorkBridgeMixin:
         else:
             show(container)
 
+    def _open_conflict_dry_run(self, project_dir: object) -> None:
+        """Pre-Send Dry-Run: show Mod Management's Conflict Inspector with the project added."""
+
+        container = getattr(self, "mod_management_tab", None)
+        if container is None:
+            return
+
+        def show(tab) -> None:
+            tab.open_page("conflicts")
+            workflow = getattr(tab, "workflow", tab)
+            page = getattr(workflow, "conflicts_page", None)
+            if page is not None:
+                page.dry_run_project(project_dir)
+
+        self._activate_tool_widget(container)
+        when_created = getattr(container, "when_created", None)
+        if callable(when_created):
+            when_created(show)
+        else:
+            show(container)
+
     def _continue_mesh_saved_work(self, row: object) -> None:
         if not isinstance(row, SavedWorkRow):
             return

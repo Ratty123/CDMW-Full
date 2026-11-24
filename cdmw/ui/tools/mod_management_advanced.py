@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QTabWidget
 class ModManagementPages(QTabWidget):
     task_changed = Signal()
 
-    def __init__(self, mods, repackage, merge, updates, parent=None, *, mounted=None):
+    def __init__(self, mods, repackage, merge, updates, parent=None, *, mounted=None, conflicts=None, health=None):
         super().__init__(parent)
         self.setObjectName('mod_management_pages')
         self.setDocumentMode(True)
@@ -22,6 +22,15 @@ class ModManagementPages(QTabWidget):
                 mounted_index,
                 self.tr('Inspect mods DMM mounts at run time, spot file overlaps, and open modded assets.'),
             )
+        # The whole-loadout pages (plan #6) are shown whether or not the folder tools are.
+        if conflicts is not None:
+            index = self.addTab(conflicts, self.tr('Conflict Inspector'))
+            self.setTabToolTip(index, self.tr('Which mod wins each file DMM serves, what is shadowed or merged, and '
+                                              'a dry-run of a project before it is sent.'))
+        if health is not None:
+            index = self.addTab(health, self.tr('Patch Health'))
+            self.setTabToolTip(index, self.tr('How each project and DMM mod stands against the installed game build, '
+                                              'and a review-first rebase for the ones CDMW wrote.'))
         self.task = QTabWidget()
         self.task.setDocumentMode(True)
         self.task.setObjectName('mod_management_package_task')

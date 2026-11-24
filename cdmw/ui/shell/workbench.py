@@ -112,6 +112,7 @@ _LAZY_BRIDGE_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "_mesh_saved_work_resolver",
             "_mesh_saved_work_active_draft",
             "_open_mesh_editor_saved_work",
+            "_open_conflict_dry_run",
             "_continue_mesh_saved_work",
             "_continue_item_package_saved_work",
             "_open_item_package_launch",

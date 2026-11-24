@@ -277,6 +277,7 @@ class ShellToolTabsMixin:
             active_draft_manifest=self._mesh_saved_work_active_draft,
         )
         page.continue_requested.connect(self._continue_mesh_saved_work)
+        page.project_workspace.dry_run_requested.connect(self._open_conflict_dry_run)
         page.status_message_requested.connect(
             lambda message, is_error: self.set_status_message(message, error=is_error, tool_key="saved_work")
         )

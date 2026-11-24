@@ -255,6 +255,9 @@ class UiHudStudioWorkspace(QWidget):
             self.save_draft_now()
         self._callbacks.clear()
         self.runner.shutdown()
+        action = getattr(getattr(self, "export_page", None), "project_action", None)
+        if action is not None:
+            action.request_shutdown()
 
     def request_shutdown(self) -> None:
         """The shell's close hook (`close_controller.WORKER_TAB_NAMES`)."""
