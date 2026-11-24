@@ -2674,6 +2674,55 @@
       "what": "Read an atmosphere mod CDMW wrote, with its edits (experimental)",
       "class": "read",
       "tool": "atmosphere.mod"
+    },
+    {
+      "id": "blender_bridge.status",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Read the Blender Bridge link, sync state and waiting Review",
+      "class": "read",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "id": "blender_bridge.edit",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Edit in Blender: send the open mesh to Blender or start it",
+      "class": "edit",
+      "tool": "blender_bridge.edit"
+    },
+    {
+      "id": "blender_bridge.review",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Review a return from Blender (Fast Apply applies clean edits)",
+      "class": "edit",
+      "tool": "blender_bridge.review"
+    },
+    {
+      "id": "blender_bridge.apply",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Apply Blender's reviewed edit as one Undo step",
+      "class": "edit",
+      "tool": "blender_bridge.apply"
+    },
+    {
+      "id": "blender_bridge.discard",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Discard Blender's return",
+      "class": "edit",
+      "tool": "blender_bridge.discard"
+    },
+    {
+      "id": "blender_bridge.update_blender",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Update Blender instead of applying its return",
+      "class": "edit",
+      "tool": "blender_bridge.update_blender"
+    },
+    {
+      "id": "blender_bridge.fast_apply",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Turn Fast Apply (clean edits) on or off",
+      "class": "edit",
+      "tool": "blender_bridge.fast_apply"
     }
   ],
   "surfaces": [
@@ -3612,23 +3661,19 @@
     },
     {
       "key": "host_command:blender_bridge_*",
-      "gap": "user_only",
-      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+      "tool": "blender_bridge.status"
     },
     {
       "key": "host_command:blender_bridge_apply",
-      "gap": "user_only",
-      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+      "tool": "blender_bridge.apply"
     },
     {
       "key": "host_command:blender_bridge_edit",
-      "gap": "user_only",
-      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+      "tool": "blender_bridge.edit"
     },
     {
       "key": "host_command:blender_bridge_review",
-      "gap": "user_only",
-      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+      "tool": "blender_bridge.review"
     },
     {
       "key": "host_command:cloth_collision_input",

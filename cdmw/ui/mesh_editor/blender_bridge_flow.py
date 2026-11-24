@@ -105,6 +105,17 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
         controller.complete_replacement(applied=command == "replacement_apply")
     elif not command.startswith("blender_bridge_"):
         return
+    result = response.get("result") if isinstance(response, Mapping) else None
+    if command == "blender_bridge_apply" and isinstance(result, Mapping):
+        problems = apply_textures_to_dock(tab, result.get("blender_bridge_textures") or ())
+        for text in problems:
+            tab.status_message_requested.emit(f"Blender Bridge: {text}", True)
+        if result.get("blender_bridge_live_edit"):
+            from cdmw.services.blender_bridge.live_link import preview_in_live_edit
+
+            problem = preview_in_live_edit(getattr(tab, "standalone_rust_authoring_session", None))
+            if problem:
+                tab.status_message_requested.emit(f"Blender Bridge: {problem}", True)
     push_state(tab, controller.state())
     if controller.link is None:
         return
@@ -329,5 +340,39 @@ def _hand_to_new_item(event) -> None:
         tab.status_message_requested.emit(problem or "Opened Blender's model in Create New Item.", bool(problem))
 
 
-__all__ = ["after_command", "ensure_hub", "open_asset_resolver", "send_to_create_new_item", "stop_hub", "helper_supports_bridge", "prepare_blender_bridge_event", "push_state", "shutdown",
+#: Bridge role -> the Texture Editor channels it may land on.
+ROLE_CHANNELS = {"albedo": {"base", "base_color", "albedo", "diffuse"}, "normal": {"normal"},
+                 "roughness_metallic": {"material", "mask", "roughness_metallic"}, "emissive": {"emissive"},
+                 "alpha_cutout": {"alpha", "opacity"}}
+
+
+def apply_textures_to_dock(tab, textures) -> list[str]:
+    """Put Blender's role PNGs into the open Texture Editor tabs; one Undo step each there.
+
+    Returns what could not be placed and why. A texture lands only on the one
+    open Texture Editor target of its channel; none or several is refused.
+    """
+
+    import numpy as np
+    from PIL import Image
+
+    dock = getattr(getattr(tab, "standalone_workspace", None), "texture_tools_dock", None)
+    targets = list(getattr(dock, "_targets", {}).values()) if dock is not None else []
+    problems = []
+    for row in textures:
+        role = str(row["key"]).split(":", 2)[2]
+        matches = [t for t in targets if str(getattr(t, "channel", "")).lower() in ROLE_CHANNELS.get(role, set())]
+        if len(matches) != 1:
+            problems.append(f"{role}: open {'that' if not matches else 'only one'} texture in the Texture Editor "
+                            "first, then apply again.")
+            continue
+        with Image.open(row["path"]) as image:
+            rgba = np.asarray(image.convert("RGBA"), dtype=np.uint8).copy()
+        target = matches[0]
+        if not dock.sync_external_texture_edit(target.session_id, target.source_sha256, rgba, label="Blender texture"):
+            problems.append(f"{role}: the Texture Editor did not take it.")
+    return problems
+
+
+__all__ = ["after_command", "apply_textures_to_dock", "ensure_hub", "open_asset_resolver", "send_to_create_new_item", "stop_hub", "helper_supports_bridge", "prepare_blender_bridge_event", "push_state", "shutdown",
            "start_polling", "stop_polling", "workspace_for"]

@@ -63,6 +63,7 @@ class BridgeSession:
         self._last_dirty: bool | None = None
         self._send_count = 0
         self.rig: dict[str, Any] = {}
+        self.last_textures: list[str] = []
         #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
         self.touched: set[str] = set()
         _sessions[link_id] = self
@@ -170,6 +171,9 @@ class BridgeSession:
                     obj["cdmw_generation"] = generation
                     # Materials live on the mesh datablock, so the swapped-in ones need the normal flip too.
                     blender_io.wire_pbr_material(obj, rows)
+                from . import textures
+
+                textures.mark_sources(updated)
                 loaded.extend(updated)
             else:
                 loaded.extend(blender_io.load_asset(glb, package, asset, link_id=self.link_id, generation=generation))

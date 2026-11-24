@@ -1137,6 +1137,14 @@ pub fn host_cdmw_output_command(name: &str) -> Option<(&'static str, &'static st
         "morph_export_recipe" => Some(("morph_export_recipe", "Save fitting setup")),
         "morph_export_preset" => Some(("morph_export_preset", "Export morph preset")),
         "replacement_export_rig" => Some(("replacement_export_rig", "Export rig GLB")),
+        // The Blender Bridge panel's buttons (HOST_BLENDER_BRIDGE_CAPABILITY). Install /
+        // Update Bridge in Blender changes the user's Blender profile and stays a click.
+        "blender_bridge_edit" => Some(("blender_bridge_edit", "Edit in Blender")),
+        "blender_bridge_review" => Some(("blender_bridge_review", "Review Blender return")),
+        "blender_bridge_apply" => Some(("blender_bridge_apply", "Apply Blender Edit")),
+        "blender_bridge_discard" => Some(("blender_bridge_discard", "Discard Blender return")),
+        "blender_bridge_update_blender" => Some(("blender_bridge_update_blender", "Update Blender")),
+        "blender_bridge_fast_apply" => Some(("blender_bridge_fast_apply", "Fast Apply")),
         _ => None,
     }
 }

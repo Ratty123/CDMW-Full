@@ -147,6 +147,9 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
         if len(pieces) > 1:
             _move_to([obj], _collection(f"{ROOT_COLLECTION}/{row.get('piece_stem') or obj['cdmw_piece']}", root))
         wire_pbr_material(obj, rows.values())
+    from . import textures
+
+    textures.mark_sources(tagged)
     return tagged
 
 

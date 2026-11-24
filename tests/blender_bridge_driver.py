@@ -189,6 +189,40 @@ def act(action):
             state["session"].pump()
             _time.sleep(0.2)
         report["result"] = state["session"].last_result
+    elif kind == "paint_role":
+        from cdmw_blender_bridge import textures
+
+        image = textures.role_images(part(action.get("part", 0)))[action["role"]]
+        width, height = image.size
+        image.pixels.foreach_set([c / 255.0 for c in action["rgba"]] * (width * height))
+        image.update()
+    elif kind == "new_normal_image":
+        # A normal map Blender made (a bake): OpenGL, green up, no CDMW mark.
+        obj = part(action.get("part", 0))
+        tree = obj.material_slots[0].material.node_tree
+        image = bpy.data.images.new("Baked Normal", width=4, height=4, alpha=True)
+        image.pixels.foreach_set([c / 255.0 for c in action["rgba"]] * 16)
+        normal_map = next(n for n in tree.nodes if n.type == "NORMAL_MAP")
+        for link in list(normal_map.inputs["Color"].links):
+            tree.links.remove(link)
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        tree.links.new(node.outputs["Color"], normal_map.inputs["Color"])
+    elif kind == "image_facts":
+        from cdmw_blender_bridge import textures
+
+        rows = {}
+        for role, image in textures.role_images(part(action.get("part", 0))).items():
+            rows[role] = {"name": image.name, "first": [round(v * 255) for v in image.pixels[:4]],
+                          "size": list(image.size)}
+        report.setdefault("images", []).append(rows)
+        report.setdefault("vertex0", []).append(list(part(action.get("part", 0)).data.vertices[0].co))
+    elif kind == "inject_message":
+        from cdmw_blender_bridge.core import mailbox as core_mailbox, protocol as core_protocol
+
+        cdmw_side = core_mailbox.Mailbox(state["session"].root, state["link_id"], outbox=core_protocol.TO_BLENDER,
+                                         inbox=core_protocol.TO_CDMW)
+        cdmw_side.send(action["type"], json.loads(Path(action["body"]).read_text(encoding="utf-8")))
     elif kind == "goodbye":
         state["session"].goodbye()
     else:

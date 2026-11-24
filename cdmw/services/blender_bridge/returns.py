@@ -186,7 +186,8 @@ def _bbox_diagonal(points) -> float:
 
 
 def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[str, Any]], *, route: str,
-                   conflict: bool = False, fit_active: bool = False, archive_refit: bool = False) -> dict[str, Any]:
+                   conflict: bool = False, fit_active: bool = False, archive_refit: bool = False,
+                   textures: Mapping[str, Path] | None = None, live_link: bool = False) -> dict[str, Any]:
     """Per-Part counts the Review panel shows, plus the reasons Fast Apply must pause."""
 
     from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
@@ -238,8 +239,18 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                          "Update Blender instead, or Apply Blender's version."})
     if archive_refit:
         warnings.append({"code": "ARCHIVE_REFIT", "text": "Finish this refit first, then edit the result in Blender."})
+    texture_rows = []
+    for key in sorted(textures or {}):
+        _asset, part, role = key.split(":", 2)
+        texture_rows.append({"part_index": int(part), "role": role})
+    if texture_rows:
+        # A texture from Blender replaces what the Texture Editor holds; Review it, never Fast Apply.
+        warnings.append({"code": "TEXTURE_OVERWRITE", "text": "Blender sent textures: "
+                         + ", ".join(f"{row['role']} (Part {row['part_index']})" for row in texture_rows)
+                         + ". Apply puts them in the Docked Textures panel as one Undo step there."})
     pause = sorted({w["code"] for w in warnings} | ({"TOPOLOGY"} if route != "edit" else set()))
     return {"route": route, "parts": parts, "warnings": warnings, "fast_apply_pauses": pause,
+            "textures": texture_rows, "live_link": bool(live_link),
             "fit_active": bool(fit_active and route == "edit"), "changed_parts": sum(1 for p in parts if p.get("moved")
                                                                              or p.get("normals") or p.get("uv0")
                                                                              or p.get("weights"))}

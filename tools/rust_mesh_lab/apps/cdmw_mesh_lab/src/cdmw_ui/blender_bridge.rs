@@ -283,6 +283,26 @@ impl LabApplication {
                         label: "Apply Blender Edit",
                     });
                 }
+                // Offered only while Live Link (#3) is really connected; CDMW says so.
+                if review
+                    .get("live_link")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                    && ui
+                        .add_enabled(
+                            !busy,
+                            Button::new(crate::localization::tr(
+                                "Apply + Also Preview in Live Edit",
+                            )),
+                        )
+                        .clicked()
+                {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "blender_bridge_apply",
+                        arguments: json!({"token": token, "live_edit": true}),
+                        label: "Apply Blender Edit",
+                    });
+                }
             } else if ui
                 .add_enabled(
                     !busy,

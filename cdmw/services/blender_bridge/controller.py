@@ -233,9 +233,15 @@ class BlenderBridgeController:
         conflict = link.cdmw_changed_since_send(revision)
         original = service.working_mesh(authoring.shadow_session_id, clone=True)
         edited = import_staged_edit(staged.assets[0]) if staged.route == "edit" else None
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        from .live_link import live_link_available
+
+        context = session.archive_refit_context
         summary = review_summary(original, edited, link.package.get("parts", ()), route=staged.route,
                                  conflict=conflict, fit_active=self._morph_active(authoring),
-                                 archive_refit=session.archive_refit_context is not None)
+                                 archive_refit=context is not None and not is_item_set(context),
+                                 textures=staged.textures, live_link=live_link_available())
         with self._lock:
             self.staged, self.review = staged, summary
         apply_now, reasons = fast_apply_decision(enabled=self.fast_apply, route=staged.route,
@@ -282,8 +288,44 @@ class BlenderBridgeController:
             self.message = ("Applied Blender's edit (Fast Apply)." if args.get("_fast")
                             else "Applied Blender's edit.") + (f" Parts: {', '.join(parts)}" if parts else "")
             self.staged = self.review = None
+            # The UI thread puts these in the Docked Textures panel (its own Undo step).
+            result["blender_bridge_textures"] = [
+                {"key": key, "path": str(path)} for key, path in sorted(staged.textures.items())]
+            result["blender_bridge_live_edit"] = bool(args.get("live_edit")) and bool((review or {}).get("live_link"))
             result["blender_bridge"] = self.state()
             return result
+
+    def send_texture_update(self, entries) -> dict[str, Any]:
+        """Texture-only reload in Blender: role PNGs (normals in DirectX) replace pixels in place."""
+
+        import shutil
+
+        from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import TEXTURE_ROLES, file_ref
+
+        with self._lock:
+            link = self.link
+            if link is None or link.status.state != "connected":
+                raise BlenderBridgeError("Blender is not connected.")
+            folder = link.root / "textures" / f"{link.mailbox.last_sent + 1:06d}"
+            folder.mkdir(parents=True, exist_ok=True)
+            refs = []
+            for index, entry in enumerate(entries):
+                role = str(entry["role"])
+                if role not in TEXTURE_ROLES:
+                    raise BlenderBridgeError(f"Unknown texture role {role!r}.")
+                target = folder / f"t{index}-{role}.png"
+                if "rgba" in entry:
+                    from PIL import Image
+
+                    Image.fromarray(entry["rgba"], "RGBA").save(target)
+                else:
+                    shutil.copyfile(entry["png"], target)
+                refs.append(file_ref(link.root, target, role="texture", texture_role=role,
+                                     asset_id=str(entry.get("asset_id", self.asset_id)),
+                                     part_index=int(entry.get("part_index", 0)), normal_space="directx"))
+            link.mailbox.send("texture_update", {"files": refs})
+            self.message = f"Sent {len(refs)} texture(s) to Blender."
+            return {"blender_bridge": self.state(), "sent": len(refs)}
 
     def discard_return(self, args: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
@@ -393,7 +435,8 @@ class BlenderBridgeController:
                                                   "uv0", "weights", "cloth", "heavy_cloth_displacement") if k in p}
                               for p in review["parts"][:64]],
                     "warnings": review["warnings"][:8], "pauses": review["fast_apply_pauses"],
-                    "fit_active": review["fit_active"]},
+                    "fit_active": review["fit_active"], "textures": review.get("textures", [])[:16],
+                    "live_link": bool(review.get("live_link"))},
                 "pending_cloth_drop": self.pending_cloth_drop,
                 "link_id": link.link_id if link is not None else "",
             }

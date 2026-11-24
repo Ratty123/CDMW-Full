@@ -187,3 +187,51 @@ fn fast_apply_reviews_each_waiting_return_once() {
     state["return_waiting"]["seq"] = json!(9);
     assert!(application.apply_cdmw_blender_bridge_state(state).is_none());
 }
+
+#[test]
+fn cdmw_may_send_the_bridge_commands_but_not_install() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "bridge", 1, 0);
+    let message = |command: &str| {
+        json!({"event": "cdmw_command", "protocol": cdmw_session::PROTOCOL, "session_id": "bridge",
+               "request_id": 0, "base_revision": 0, "process_generation": 1, "command": command,
+               "arguments": {"token": "t"}})
+    };
+    for (name, label) in [
+        ("blender_bridge_edit", "Edit in Blender"),
+        ("blender_bridge_review", "Review Blender return"),
+        ("blender_bridge_apply", "Apply Blender Edit"),
+        ("blender_bridge_discard", "Discard Blender return"),
+        ("blender_bridge_update_blender", "Update Blender"),
+        ("blender_bridge_fast_apply", "Fast Apply"),
+    ] {
+        assert!(matches!(
+            bridge.decode_host_event_for_test(message(name)),
+            HostEvent::CdmwCommand { command, label: l, .. } if command == name && l == label
+        ));
+    }
+    assert!(matches!(
+        bridge.decode_host_event_for_test(message("blender_bridge_install")),
+        HostEvent::Fatal(_)
+    ));
+}
+
+#[test]
+fn also_preview_in_live_edit_appears_only_with_live_link() -> TestResult {
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 6, "route": "edit"});
+    state["review"] = json!({"token": "lv", "route": "edit", "pauses": [], "parts": [], "warnings": [],
+                             "fit_active": false, "live_link": false});
+    let mut ui = bridge_ui(state.clone())?;
+    assert!(ui.label_rect("Apply + Also Preview in Live Edit").is_none());
+    state["review"]["live_link"] = json!(true);
+    ui.application
+        .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Apply + Also Preview in Live Edit")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "lv", "live_edit": true}))
+    );
+    Ok(())
+}

@@ -546,3 +546,12 @@ def test_glb_verify_refuses_non_finite_positions(tmp_path):
     with pytest.raises(glb_verify.GlbError) as caught:
         glb_verify.verify_glb(bytes(data))
     assert caught.value.code == "NON_FINITE"
+
+
+def test_every_tested_blender_version_has_its_proof_on_disk():
+    listing = json.loads((ADDON / "tested_versions.json").read_text(encoding="utf-8"))
+    repo = ADDON.parents[2]
+    for row in listing["versions"]:
+        proof = repo / row["proof"]
+        assert proof.is_file(), row
+        assert json.loads(proof.read_text(encoding="utf-8-sig"))["blender"] == row["version"]
