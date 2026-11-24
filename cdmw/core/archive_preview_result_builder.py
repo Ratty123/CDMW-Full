@@ -145,6 +145,21 @@ summarize_obj_text = _archive_proxy("summarize_obj_text")
 try_decode_text_like_archive_data = _archive_proxy("try_decode_text_like_archive_data")
 
 
+def _wwise_names_for_preview(entries_by_normalized_path):
+    """The shared Wwise name index, built from the scanned `.pasound` on first use (this runs on a worker)."""
+
+    from cdmw.core.archive_wwise_pasound import (
+        current_wwise_name_index, entry_lookup_from_mapping, wwise_name_index_for_archives,
+    )
+
+    if not entries_by_normalized_path:
+        return current_wwise_name_index()
+    try:
+        return wwise_name_index_for_archives(entry_lookup_from_mapping(entries_by_normalized_path))
+    except Exception:  # noqa: BLE001 - names are an aid; the bank preview must not fail for them
+        return current_wwise_name_index()
+
+
 def _archive_image_preview_path(source_path: Path) -> Tuple[Optional[Path], str]:
     """Return an image the preview pane can show, and a warning when there is none.
 
@@ -456,7 +471,9 @@ def build_archive_preview_result(
         note_flags = parse_archive_note_flags(note)
 
         if extension == ".bnk":
-            bnk_preview_text, bnk_detail_text = build_bnk_soundbank_preview(data)
+            bnk_preview_text, bnk_detail_text = build_bnk_soundbank_preview(
+                data, names=_wwise_names_for_preview(texture_entries_by_normalized_path), path=entry.path
+            )
             detail_parts = sound_bank_detail_parts(note_flags, bnk_detail_text)
             # A bank that embeds sounds is playable one sound at a time. One that
             # embeds none keeps its readable analysis instead of an empty player,

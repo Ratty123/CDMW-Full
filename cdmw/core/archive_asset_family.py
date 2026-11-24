@@ -242,6 +242,8 @@ def _asset_family_evidence_chip(
         return "Missing"
     if normalized_confidence == "wwise_media_id":
         return "Media ID"
+    if normalized_confidence == "wwise_name":
+        return "Wwise name"
     if normalized_confidence == PATH_LAYOUT_CONFIDENCE:
         return "Path layout"
     if normalized_confidence == LINE_NAME_CONFIDENCE:
@@ -965,6 +967,9 @@ def build_archive_entry_related_references(
         bank_media_ids, _supported = read_bank_media_reference_ids(binary_data)
         for media_id in sorted(bank_media_ids):
             add_reference_name(f"{media_id}.wem")
+    bank_names_path, bank_name = _wwise_bank_name_source(source_entry)
+    if bank_names_path:
+        add_reference_name(bank_names_path)
 
     combined_companion_entries: List[ArchiveEntry] = []
     seen_companion_paths: set[str] = set()
@@ -1009,4 +1014,26 @@ def build_archive_entry_related_references(
             else reference
             for reference in references
         )
+    if bank_names_path:
+        references = tuple(
+            replace(reference, relation_confidence="wwise_name", relation_reason=f"names this bank {bank_name}")
+            if reference.reference_name == bank_names_path
+            else reference
+            for reference in references
+        )
     return references
+
+
+def _wwise_bank_name_source(source_entry: ArchiveEntry) -> Tuple[str, str]:
+    """The `.pasound` that names a numeric bank, and the name, when the shared index is built."""
+
+    if str(source_entry.extension or "").strip().lower() != ".bnk":
+        return "", ""
+    from cdmw.core.archive_wwise_pasound import bank_path_root, current_wwise_name_index, pasound_path
+
+    names = current_wwise_name_index()
+    root, short_id, _language = bank_path_root(source_entry.path)
+    bank = names.bank(short_id, root=root) if names is not None and root else None
+    if bank is None:
+        return "", ""
+    return pasound_path(root, names.language), bank.name

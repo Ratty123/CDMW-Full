@@ -771,8 +771,19 @@ def read_hirc_graph(data: bytes) -> HircGraph:
     return HircGraph(version, hirc.offset, declared, tuple(nodes), len(nodes) == declared and cursor == end)
 
 
-def hirc_graph_preview_lines(data: bytes, *, limit: int = 12) -> List[str]:
-    """Preview lines: decode coverage, events with their actions, containers, editable values."""
+def hirc_graph_preview_lines(data: bytes, *, limit: int = 12, names=None, root: str = "") -> List[str]:
+    """Preview lines: decode coverage, events with their actions, containers, editable values.
+
+    `names` is an optional `WwiseNameIndex`; events and action targets it names are shown by name.
+    """
+
+    name_index = names  # `names` is reused below for type names
+
+    def named(object_id: int) -> str:
+        if name_index is None:
+            return ""
+        text = name_index.describe_id(object_id, root=root)
+        return f" ({text})" if text else ""
 
     graph = read_hirc_graph(data)
     if not graph.nodes:
@@ -799,9 +810,9 @@ def hirc_graph_preview_lines(data: bytes, *, limit: int = 12) -> List[str]:
                 if action is None or action.kind != KIND_ACTION:
                     steps.append(f"action {action_id} (not in this bank)")
                 else:
-                    steps.append(f"{action.action_name} -> {action.target_id}")
+                    steps.append(f"{action.action_name} -> {action.target_id}{named(action.target_id)}")
             more = f", +{len(event.actions) - 4}" if len(event.actions) > 4 else ""
-            lines.append(f"  event {event.object_id}: " + ("; ".join(steps) or "no actions") + more)
+            lines.append(f"  event {event.object_id}{named(event.object_id)}: " + ("; ".join(steps) or "no actions") + more)
     containers = [node for node in parsed if node.kind == KIND_RANDOM_SEQUENCE]
     if containers:
         lines.append(f"- Random/sequence containers (first {min(limit, len(containers))} of {len(containers):,}):")

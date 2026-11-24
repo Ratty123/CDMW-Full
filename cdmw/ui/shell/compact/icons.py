@@ -126,6 +126,11 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
         _line(painter, (9, 10.5), (13, 6.5))
         painter.drawEllipse(QPointF(9, 10.5), 1.0, 1.0)
         _line(painter, (2.5, 13.5), (15.5, 13.5))
+    elif key == "audio":
+        # A speaker with two sound waves.
+        _line(painter, (2.5, 7), (5.5, 7), (9.5, 3.5), (9.5, 14.5), (5.5, 11), (2.5, 11), (2.5, 7))
+        painter.drawArc(QRectF(7.0, 6.0, 6.0, 6.0), -60 * 16, 120 * 16)
+        painter.drawArc(QRectF(6.0, 3.5, 11.0, 11.0), -60 * 16, 120 * 16)
     elif key == "layers":
         _line(painter, (2.5, 6), (9, 2.5), (15.5, 6), (9, 9.5), (2.5, 6))
         _line(painter, (3, 9), (9, 12.5), (15, 9))

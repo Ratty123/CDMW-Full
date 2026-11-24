@@ -31,7 +31,7 @@ REVERSE_TARGET_EXTENSIONS = frozenset(
     {capability.extension for capability in load_capabilities() if capability.group in {"texture_image", "audio_video"}}
     | {".seqmt", ".pac", ".pam", ".pamlod", ".prefab", ".pab", ".paa", ".motionblending", ".paac", ".paseq"}
 )
-CONFIRMED_REFERENCE_CONFIDENCES = frozenset({"explicit_path", "wwise_media_id"})
+CONFIRMED_REFERENCE_CONFIDENCES = frozenset({"explicit_path", "wwise_media_id", "wwise_name"})
 
 
 #: Why a search reads nothing: the target is chosen by name at run time.
@@ -235,6 +235,17 @@ def _matching_path_tokens(text: str, basename: str):
         yield text[start:match.end()]
 
 
+def _bank_name_suffix(bank: ArchiveEntry) -> str:
+    """` in bank <name>` when the shared Wwise name index names this bank; never reads archives."""
+
+    from cdmw.core.archive_wwise_pasound import bank_path_root, current_wwise_name_index
+
+    names = current_wwise_name_index()
+    root, short_id, _language = bank_path_root(bank.path)
+    name = names.bank_name(short_id, root=root) if names is not None and root else ""
+    return f" in bank {name}" if name else ""
+
+
 def incoming_reference(target: ArchiveEntry, source: ArchiveEntry, data: bytes) -> tuple[ArchiveModelTextureReference | None, bool]:
     """Return one strongest incoming edge per source, plus bank coverage."""
     if source.identity == target.identity:
@@ -248,7 +259,7 @@ def incoming_reference(target: ArchiveEntry, source: ArchiveEntry, data: bytes) 
         ids, supported = read_bank_media_reference_ids(data)
         if target.extension == ".wem" and target_name[:-4].isdigit() and int(target_name[:-4]) in ids:
             confidence = "wwise_media_id"
-            evidence = target_name[:-4]
+            evidence = target_name[:-4] + _bank_name_suffix(source)
         # Media bytes can contain coincidental filenames; never string-scan banks.
     else:
         # A container may store the target under the folder the engine reads it

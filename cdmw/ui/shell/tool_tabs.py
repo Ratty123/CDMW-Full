@@ -553,6 +553,15 @@ class ShellToolTabsMixin:
 
         return self.archive.create_speed_workspace()
 
+    def _create_audio_studio_tab(self) -> QWidget:
+        """Wwise names, HIRC trees, the init-bank mixer, voice lines and batch audio (Audio & Voiceover).
+
+        The Archive Browser builds it: it owns the scanned entries and the loose-mod export the
+        studio writes through. Opening it reads the two .pasound files on a worker.
+        """
+
+        return self.archive.create_audio_studio_workspace()
+
     def _create_format_explorer_tab(self) -> QWidget:
         """What every game file format can and cannot do, and which tool does it.
 
@@ -897,6 +906,11 @@ class ShellToolTabsMixin:
             "speed_prefabs",
             self._create_speed_prefabs_tab,
         )
+        self.audio_studio_tab = self._add_lazy_shell_tool(
+            "Audio & Voiceover",
+            "audio_studio",
+            self._create_audio_studio_tab,
+        )
         self.format_explorer_tab = self._add_lazy_shell_tool(
             "Format Explorer",
             "format_explorer",
@@ -929,6 +943,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Placement & Animations")
         self._register_detachable_tool("speed_prefabs", self.speed_prefabs_tab, "Speed & Prefabs")
+        self._register_detachable_tool("audio_studio", self.audio_studio_tab, "Audio & Voiceover")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(
             "format_explorer",

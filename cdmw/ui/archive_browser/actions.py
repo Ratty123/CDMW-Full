@@ -627,6 +627,14 @@ class ArchiveBrowserActionMixin:
                     lambda _checked=False, current_entry=entry: self._open_game_table_editor(current_entry)
                 )
 
+        if entry.extension == ".pasound":
+            _add_menu_section("audio", "Audio")
+            open_names_action = menu.addAction(menu_icons["audio"], "Open in Audio Studio")
+            open_names_action.setToolTip("Show the Wwise names this file holds in Audio & Voiceover.")
+            open_names_action.triggered.connect(
+                lambda _checked=False, current_entry=entry: self._open_audio_studio(current_entry.path)
+            )
+
         if entry.extension in ARCHIVE_AUDIO_EXPORT_EXTENSIONS or entry.extension in ARCHIVE_AUDIO_PATCH_EXTENSIONS:
             _add_menu_section("audio", "Audio")
             export_audio_action = menu.addAction(menu_icons["audio"], "Export WAV...")
@@ -637,6 +645,11 @@ class ArchiveBrowserActionMixin:
                 import_audio_action = menu.addAction(menu_icons["audio"], "Import WAV as Loose Mod...")
                 import_audio_action.triggered.connect(
                     lambda _checked=False, current_entry=entry: self._start_archive_audio_patch(current_entry)
+                )
+            if entry.extension in {".bnk", ".wem"}:
+                open_audio_studio_action = menu.addAction(menu_icons["audio"], "Open in Audio Studio")
+                open_audio_studio_action.triggered.connect(
+                    lambda _checked=False, current_entry=entry: self._open_audio_studio(current_entry.path)
                 )
             if entry.extension == ".bnk":
                 replace_bank_sound_action = menu.addAction(menu_icons["audio"], "Replace Embedded Sound as Loose Mod...")

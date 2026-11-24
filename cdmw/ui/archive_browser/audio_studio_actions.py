@@ -1,0 +1,152 @@
+"""Builds Audio & Voiceover and gives it Browse Archives' entries and loose-mod writer."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+TOOL_KEY = "audio_studio"
+WWISE_CONSOLE_SETTING = "audio_studio/wwise_console_path"
+
+
+class ArchiveAudioStudioActionsMixin:
+    """Open in Audio Studio, and the host callbacks the studio writes through."""
+
+    def create_audio_studio_workspace(self):
+        from cdmw.domain.workspace import workspace_paths
+        from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace
+
+        try:
+            cache_dir = Path(workspace_paths(self.shell.settings_file_path.parent)["archive_cache_root"]) / "audio_audition"
+        except (KeyError, OSError, TypeError, ValueError, AttributeError):
+            cache_dir = None
+        host = AudioStudioHost(
+            entries_by_normalized_path=lambda: getattr(self, "archive_entries_by_normalized_path", None) or {},
+            write_bank_plan=self._write_audio_studio_bank_plan,
+            open_translation=self._open_audio_studio_translation,
+            status=lambda message, error=False: self.shell.set_status_message(message, error=error),
+            cache_dir=cache_dir,
+            dmm_selected_language=self._audio_studio_dmm_language,
+            wwise_console_path=self._audio_studio_wwise_console_path,
+            write_loose_files=self._write_audio_studio_files,
+        )
+        workspace = AudioStudioWorkspace(host)
+        workspace.setObjectName(TOOL_KEY)
+        self._audio_studio_workspace = workspace
+        return workspace
+
+    def _open_audio_studio(self, path: str = "") -> None:
+        """Shows Audio & Voiceover, on `path` (a `.bnk`, `.wem` or `.pasound`) when one is given."""
+
+        shell = self.shell
+        container = getattr(shell, "audio_studio_tab", None)
+        activate = getattr(shell, "_activate_tool_key", None)
+        if container is None or not callable(activate):
+            return
+        activate(TOOL_KEY)
+        if not path:
+            return
+        when_created = getattr(container, "when_created", None)
+        if callable(when_created):
+            when_created(lambda workspace: workspace.open_path(path))
+        else:
+            container.open_path(path)
+
+    def _open_current_archive_audio_studio(self) -> None:
+        entry = self._current_archive_entry()
+        self._open_audio_studio(entry.path if entry is not None else "")
+
+    def _audio_studio_entry(self, path: str):
+        from cdmw.services.audio_studio_service import (
+            active_entry,
+            lookup_from_browser_mapping,
+        )
+
+        return active_entry(lookup_from_browser_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {}),
+                            path)
+
+    def _write_audio_studio_bank_plan(self, path: str, plan, description: Sequence[str]) -> None:
+        """Writes a bank edit plan from the studio as a DMM loose mod, like Edit Sound Bank does."""
+
+        from cdmw.services.archive_mutation_service import ArchivePatchRequest
+        from cdmw.services.archive_workflow_service import apply_sound_bank_edits
+
+        entry = self._audio_studio_entry(path)
+        if entry is None:
+            self.shell.set_status_message(f"The archives hold no {path}.", error=True)
+            return
+        archive_entries = tuple(getattr(self, "archive_entries", ()) or ())
+
+        def _requests(log, stop_event, notes):
+            for line in description:
+                log(line)
+            data, changes = apply_sound_bank_edits(entry, plan, archive_entries, stop_event=stop_event, on_log=log)
+            for change in changes:
+                log(change)
+            notes.append(f"{len(changes):,} change(s) written to {entry.basename}.")
+            return [ArchivePatchRequest(entry=entry, payload_data=data)]
+
+        self._write_audio_loose_mod(entry, _requests)
+
+    def _write_audio_studio_files(self, build: Callable, *, label_path: str) -> None:
+        """Writes prepared replacements as one DMM loose mod.
+
+        `build(log, stop_event, notes)` runs on the export worker and returns `(archive path, bytes)`
+        pairs; each path must be an archive entry, which the replacement takes the place of.
+        """
+
+        from cdmw.services.archive_mutation_service import ArchivePatchRequest
+
+        label_entry = self._audio_studio_entry(label_path)
+        if label_entry is None:
+            self.shell.set_status_message(f"The archives hold no {label_path}.", error=True)
+            return
+
+        def _requests(log, stop_event, notes):
+            requests = []
+            for path, data in build(log, stop_event, notes):
+                entry = self._audio_studio_entry(path)
+                if entry is None:
+                    raise ValueError(f"The archives hold no {path}.")
+                requests.append(ArchivePatchRequest(entry=entry, payload_data=data))
+            return requests
+
+        self._write_audio_loose_mod(label_entry, _requests)
+
+    def _open_audio_studio_translation(self, table: str, key: str) -> None:
+        """Edit Translations on a string table and key, as far as that tool can be pointed."""
+
+        shell = self.shell
+        activate = getattr(shell, "_activate_tool_key", None)
+        if callable(activate):
+            activate("translation_studio")
+        container = getattr(shell, "translation_studio_tab", None)
+
+        def _focus(tab) -> None:
+            focus = getattr(tab, "focus_string", None)
+            if callable(focus):
+                focus(table, key)
+            else:
+                shell.set_status_message(f"Edit Translations is open; search for {key} in {table}.")
+
+        when_created = getattr(container, "when_created", None)
+        if callable(when_created):
+            when_created(_focus)
+
+    def _audio_studio_settings(self):
+        from PySide6.QtCore import QSettings
+
+        return QSettings(str(self.shell.settings_file_path), QSettings.Format.IniFormat)
+
+    def _audio_studio_dmm_language(self) -> str:
+        from cdmw.services.audio_studio_service import dmm_selected_language
+        from cdmw.services.dmm_send import DMM_FOLDER_SETTING, find_dmm
+
+        install = find_dmm(str(self._audio_studio_settings().value(DMM_FOLDER_SETTING, "") or ""))
+        return dmm_selected_language(install) if install is not None else ""
+
+    def _audio_studio_wwise_console_path(self) -> str:
+        return str(self._audio_studio_settings().value(WWISE_CONSOLE_SETTING, "") or "")
+
+
+__all__ = ["TOOL_KEY", "WWISE_CONSOLE_SETTING", "ArchiveAudioStudioActionsMixin"]
