@@ -2,11 +2,17 @@
 
 pub mod height_normal;
 pub mod noise;
+pub mod persist;
 pub mod stack;
 pub mod tile;
 
 pub use height_normal::HeightToNormal;
 pub use noise::{fbm_3d, value_noise_3d};
+pub use persist::{
+    EncodedLayerStack, LAYER_STACK_SCHEMA, LayerContent, LayerRecord, LayerStackManifest,
+    MaskRecord, PersistError, SparseImageRecord, TILE_FILE_EXTENSION, TileNameMemo, TileRecord,
+    decode_baked_maps_cache, decode_layer_stack, encode_baked_maps_cache, encode_layer_stack,
+};
 pub use stack::{
     BakedMeshMaps, BlendMode, ChannelId, Layer, LayerKind, MaskGenerator, NoiseParams,
     ProjectionMode, TexelHistory, TextureSetStack, pack_crimson_desert_material_rgba8,

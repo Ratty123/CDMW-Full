@@ -542,9 +542,13 @@ class PbrStudioWidget(QWidget):
         self._refresh_status("Loaded demo PBR texture set")
 
     def _open_map_dialog(self, role: str) -> None:
+        # The role is a load_packed_maps keyword, never shown: the user sees its label.
+        label = "Base Color" if role == "albedo" else "Material" if role == "material" else "Normal"
+        title = ("Open Base Color Texture" if role == "albedo"
+                 else "Open Material Texture" if role == "material" else "Open Normal Texture")
         selected, _ = QFileDialog.getOpenFileName(
             self,
-            f"Open {role.title()} Texture",
+            title,
             "",
             "Textures (*.dds *.png *.tga *.bmp *.jpg);;All files (*.*)",
         )
@@ -555,9 +559,9 @@ class PbrStudioWidget(QWidget):
             self.state.load_packed_maps(**kwargs)
             self._sync_all_views()
             self._request_uv_overlap()
-            self._refresh_status(f"Loaded {role}: {Path(selected).name}")
+            self._refresh_status(f"Loaded {label}: {Path(selected).name}")
         except Exception as exc:
-            QMessageBox.warning(self, "PBR Studio", f"Could not load {role} texture: {exc}")
+            QMessageBox.warning(self, "PBR Studio", f"Could not load the {label} texture: {exc}")
 
     def _open_uv_mesh_dialog(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(

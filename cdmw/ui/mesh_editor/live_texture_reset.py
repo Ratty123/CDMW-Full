@@ -27,6 +27,12 @@ def start_texture_edits_afresh(tab) -> None:
     owner._baked_pbr_overrides = {}
     if owner is not tab:
         tab._baked_pbr_overrides = {}
+    # The last session's 3D PBR Paint layers: a continued draft gives its own back.
+    pbr_keeper = getattr(owner, "_pbr_paint_edit_keeping", None)
+    if pbr_keeper is not None:
+        pbr_keeper.forget()
+    owner._pbr_paint_edit_info = {}
+    owner._pbr_paint_session_info = {}
     owner._shared_edit_history = None  # a new history per document session (B item 4)
     close_texture_editor_panel(tab)
 

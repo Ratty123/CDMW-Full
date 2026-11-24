@@ -22,6 +22,7 @@ mod cdmw_live_textures;
 mod cdmw_pbr_paint;
 mod cdmw_pbr_paint_apply;
 mod cdmw_pbr_paint_layers;
+mod cdmw_pbr_paint_persist;
 mod cdmw_preview;
 mod cdmw_references;
 mod cdmw_rig;
@@ -9541,6 +9542,7 @@ impl ApplicationHandler for LabApplication {
             .deadline()
             .into_iter()
             .chain(self.material_redraw_deadline)
+            .chain(self.cdmw_pbr_paint.persist.deadline())
             .min();
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         if changed && let Some(window) = &self.window {

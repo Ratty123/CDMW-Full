@@ -564,6 +564,9 @@ class MeshEditorRustProcessMixin:
         if event == "pbr_paint_session":
             self._handle_rust_pbr_paint_session(payload)
             return
+        if event == "pbr_paint_edit_saved":
+            self._handle_rust_pbr_paint_edit_saved(payload)
+            return
         if event == "preview_settings_changed":
             from cdmw.ui.preview.preview_settings_hub import preview_settings_hub
 
@@ -813,6 +816,46 @@ class MeshEditorRustProcessMixin:
             keeper.kept_changed.connect(self._show_live_texture_kept_text)
         return keeper
 
+    def _pbr_paint_edit_keeper(self):
+        """Keeps this document's 3D PBR Paint layers in its draft."""
+
+        keeper = getattr(self, "_pbr_paint_edit_keeping", None)
+        if keeper is None:
+            from cdmw.ui.mesh_editor.pbr_paint_edit_keeping import PbrPaintEditKeeper
+
+            keeper = self._pbr_paint_edit_keeping = PbrPaintEditKeeper(
+                lambda: getattr(self, "standalone_rust_session_root", None), self._live_texture_draft_root, self)
+            keeper.status.connect(self.status_message_requested.emit)
+            keeper.kept_changed.connect(self._show_pbr_paint_kept_text)
+        return keeper
+
+    def _show_pbr_paint_kept_text(self, text: str) -> None:
+        from cdmw.ui.mesh_editor.tab_rust_editor import _host_panel
+
+        tools = _host_panel(self, "_texture_tools_panel")
+        show = getattr(tools, "set_pbr_paint_kept_text", None)
+        if callable(show):
+            show(text)
+        changed = getattr(self, "texture_edits_changed", None)
+        if changed is not None and hasattr(changed, "emit"):
+            changed.emit()
+
+    def _handle_rust_pbr_paint_edit_saved(self, payload: Mapping[str, object]) -> None:
+        """The helper saved a part's layers (or its baked maps) in the session folder."""
+
+        what = str(payload.get("what", "") or "")
+        if what not in ("layers", "baked_cache"):
+            return
+        info = getattr(self, "_pbr_paint_edit_info", None)
+        if not isinstance(info, dict):
+            info = self._pbr_paint_edit_info = {}
+        key = str(payload.get("key", "") or "")
+        if key:
+            info[key] = {name: payload.get(name) for name in (
+                "what", "file", "layer_count", "tile_count", "new_tiles", "removed_tiles", "needs_baked_maps")
+                if name in payload}
+        self._pbr_paint_edit_keeper().saved()
+
     def _shared_texture_check(self):
         check = getattr(self, "_shared_texture_checking", None)
         if check is None:
@@ -876,6 +919,10 @@ class MeshEditorRustProcessMixin:
         status_signal = getattr(self, "status_message_requested", None)
         part = str(payload.get("part_name", "") or payload.get("material_name", "") or "this part")
         overlap = payload.get("uv_overlap")
+        # What the AI inspection tools report as the current 3D paint session.
+        self._pbr_paint_session_info = {
+            name: payload.get(name) for name in ("part_index", "part_name", "material_name", "paint_mode",
+                                                 "textures", "uv_overlap") if name in payload}
         if isinstance(overlap, Mapping) and int(overlap.get("overlap_texels", 0) or 0) > 0:
             percent = float(overlap.get("overlap_fraction", 0.0) or 0.0) * 100.0
             mirrored = int(overlap.get("mirrored_texels", 0) or 0)
@@ -1240,6 +1287,9 @@ class MeshEditorRustProcessMixin:
         sync_state = getattr(self, "_sync_state", None)
         if callable(sync_state):
             sync_state()
+        if apply_mode == "baked_plain_pbr" or apply_mode == "direct_textures":
+            self._pbr_paint_last_apply = {"apply_mode": apply_mode,
+                                          "part_index": int(payload.get("part_index", 0) or 0)}
         if bool(payload.get("open_build_mod", False)):
             QTimer.singleShot(0, self, self._start_mesh_mod_build_requested)
 
@@ -1379,6 +1429,8 @@ class MeshEditorRustProcessMixin:
         if live is not None:
             live.reapply()
             live.flush()  # edits made while the editor was starting (step 8)
+        # A reopened draft's kept 3D PBR Paint layers, before the first paint session.
+        self._pbr_paint_edit_keeper().seed()
         self._release_background_warmups()
         self._query_deferred_rust_morph_state()
         self._start_rust_save_status_watch()
@@ -1886,6 +1938,8 @@ class MeshEditorRustProcessMixin:
         self._publish_rust_protocol_status("Mesh Editor finished and CDMW accepted the validated geometry.")
         if getattr(self, "_live_texture_updates", None) is not None:
             self._live_texture_keeper().finished()
+        if getattr(self, "_pbr_paint_edit_keeping", None) is not None:
+            self._pbr_paint_edit_keeper().finished()
 
     def _query_deferred_rust_morph_state(self) -> None:
         """The editor shows before its morph data (P4 V3): ask for it now, send it when it comes."""

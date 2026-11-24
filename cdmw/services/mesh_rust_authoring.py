@@ -1986,6 +1986,18 @@ def _validate_owned_session_tree(
             # texture edit was refused and the editor closed (B pass 4, 2026-11-16).
             entry_count += _validate_owned_texture_edits_tree(item, owned_root)
             continue
+        if item.is_dir() and not item.is_symlink():
+            # 3D PBR Paint's Apply files, kept layers and baked map cache: without this,
+            # Finish and every command after the first painted stroke were refused.
+            from cdmw.services.mesh_pbr_paint_edit import PbrPaintEditError, validate_session_entry
+
+            try:
+                pbr_entries = validate_session_entry(item)
+            except PbrPaintEditError as exc:
+                raise RustMeshProtocolError(str(exc)) from None
+            if pbr_entries is not None:
+                entry_count += pbr_entries
+                continue
         raise RustMeshProtocolError(f"Unexpected Mesh session entry: {name}")
     if entry_count > _SESSION_MAX_ENTRIES:
         raise RustMeshProtocolError("Mesh session contains too many owned entries")

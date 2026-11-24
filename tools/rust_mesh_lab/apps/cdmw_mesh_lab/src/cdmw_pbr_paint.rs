@@ -283,6 +283,8 @@ pub(super) struct PbrPaintView {
     uv_drag_active: bool,
     layer_counter: u64,
     apply_sequence: u64,
+    /// The part's kept layers in the session folder (CDMW keeps them in the draft).
+    pub persist: crate::cdmw_pbr_paint_persist::PbrPaintPersist,
     pub last_message: String,
 }
 
@@ -375,6 +377,7 @@ impl Default for PbrPaintView {
             uv_drag_active: false,
             layer_counter: 1,
             apply_sequence: 0,
+            persist: crate::cdmw_pbr_paint_persist::PbrPaintPersist::default(),
             last_message: String::new(),
         }
     }
@@ -420,6 +423,8 @@ impl PbrPaintView {
         self.stroke_texels_total = 0;
         self.uv_drag_active = false;
         self.apply_sequence = 0;
+        // A save already running still arrives and is reported.
+        self.persist.forget_part();
         self.last_message.clear();
     }
 
@@ -1084,6 +1089,61 @@ pub(super) fn tint_uv_overlap_rgba8(rgba: &mut [u8], gbuffer: &UvGBuffer) {
     }
 }
 
+/// Why kept layers were not put back on a part, as one sentence the catalogue translates.
+fn restore_refusal_message(
+    reason: crate::cdmw_pbr_paint_persist::RestoreRefusal,
+    part: &str,
+) -> String {
+    use crate::cdmw_pbr_paint_persist::RestoreRefusal;
+    match reason {
+        RestoreRefusal::OtherPart => format!(
+            "Kept paint layers for {part} were not put back: they belong to another part or paint mode. They stay kept until you paint here."
+        ),
+        RestoreRefusal::Resolution { kept, now } => format!(
+            "Kept paint layers for {part} were not put back: they were painted at {kept} pixels, this session paints at {now}. They stay kept until you paint here."
+        ),
+        RestoreRefusal::FlippedUvs => format!(
+            "Kept paint layers for {part} were not put back: its texture now reads the UVs upside down. They stay kept until you paint here."
+        ),
+        RestoreRefusal::BaseChanged => format!(
+            "Kept paint layers for {part} were not put back: the texture under them changed since they were painted (it was replaced, or already holds this paint). They stay kept until you paint here."
+        ),
+    }
+}
+
+/// What `start_pbr_paint_session` needs from the layers it put back.
+struct RestoredPbrLayers {
+    active_layer_id: String,
+    layer_counter: u64,
+    needs_baked_maps: bool,
+}
+
+/// The paint mode's name in kept-edit keys.
+fn pbr_mode_slug(mode: PbrPaintMode) -> &'static str {
+    match mode {
+        PbrPaintMode::FullPbr => "full-pbr",
+        PbrPaintMode::LiveVer2DetailMask => "detail-mask",
+        PbrPaintMode::LiveDyeLayerMask => "dye-mask",
+        PbrPaintMode::LiveVer2Overlay => "color-overlay",
+        PbrPaintMode::CutoutAlphaMask => "cutout-alpha",
+        PbrPaintMode::EyeCoverMask => "eye-cover",
+    }
+}
+
+/// The mesh-map bake settings of a session (also part of the cache name).
+fn pbr_bake_config(session: &PaintSession) -> BakeConfig {
+    let (bmin, bmax) = session.bvh().bounds();
+    let diag = (bmax - bmin).length().max(0.1);
+    BakeConfig {
+        width: session.stack().width,
+        height: session.stack().height,
+        ao_samples: 16,
+        ao_max_distance: diag * 0.35,
+        dilation_radius: 4,
+        v_flip: session.uv_gbuffer().v_flip,
+    }
+}
+
 fn is_paint_mode_available(
     mode: PbrPaintMode,
     textures: &[crate::loader::LoadedTexture],
@@ -1113,6 +1173,11 @@ fn is_paint_mode_available(
 
 impl LabApplication {
     pub(super) fn poll_pbr_paint(&mut self) -> bool {
+        let kept = self.poll_pbr_paint_persist();
+        kept | self.poll_pbr_paint_bake()
+    }
+
+    fn poll_pbr_paint_bake(&mut self) -> bool {
         let Some(rx) = &self.cdmw_pbr_paint.bake_rx else {
             return false;
         };
@@ -1123,8 +1188,10 @@ impl LabApplication {
         match result {
             Ok((gbuffer, bvh, maps)) => {
                 if let Some(session) = &mut self.cdmw_pbr_paint.session {
+                    let cached = maps.clone();
                     match session.install_baked_maps(gbuffer, bvh, maps) {
                         Ok(()) => {
+                            self.keep_pbr_baked_maps(cached);
                             self.cdmw_pbr_paint.bake_status = BakeStatus::Ready;
                             self.cdmw_pbr_paint.last_message =
                                 "Mesh maps baked (AO, Curvature, World Normal, Position)"
@@ -1235,7 +1302,12 @@ impl LabApplication {
             return;
         }
         if self.cdmw_pbr_paint.session.is_some() {
+            self.flush_pbr_paint_save();
             self.restore_renderer_materials_for_pbr();
+        }
+        // Layers kept for this part were painted at their own size: paint at it again.
+        if let Some(kept) = self.kept_pbr_part_edit() {
+            self.cdmw_pbr_paint.resolution = kept.identity.resolution;
         }
         let Some(mesh) = &self.mesh else {
             return;
@@ -1423,7 +1495,8 @@ impl LabApplication {
                     &albedo_rgba,
                 ) {
                     Ok(slot) => {
-                        let key = format!("writable:{lod}:{target_mat}:BaseColor");
+                        let key =
+                            format!("writable:{lod}:{target_mat}:{:?}", TextureRole::BaseColor);
                         record_slot_sha(&mut self.cdmw_texture_sources, slot, key);
                         base_color_slot = Some(slot);
                         base_sha = orig_base_sha.clone();
@@ -1442,7 +1515,8 @@ impl LabApplication {
                     &material_rgba,
                 ) {
                     Ok(slot) => {
-                        let key = format!("writable:{lod}:{target_mat}:Material");
+                        let key =
+                            format!("writable:{lod}:{target_mat}:{:?}", TextureRole::Material);
                         record_slot_sha(&mut self.cdmw_texture_sources, slot, key);
                         material_slot = Some(slot);
                         mat_sha = orig_mat_sha.clone();
@@ -1462,7 +1536,8 @@ impl LabApplication {
                         norm,
                     ) {
                         Ok(slot) => {
-                            let key = format!("writable:{lod}:{target_mat}:Normal");
+                            let key =
+                                format!("writable:{lod}:{target_mat}:{:?}", TextureRole::Normal);
                             record_slot_sha(&mut self.cdmw_texture_sources, slot, key);
                             normal_slot = Some(slot);
                             norm_sha = orig_norm_sha.clone();
@@ -1483,7 +1558,8 @@ impl LabApplication {
                         em,
                     ) {
                         Ok(slot) => {
-                            let key = format!("writable:{lod}:{target_mat}:Emissive");
+                            let key =
+                                format!("writable:{lod}:{target_mat}:{:?}", TextureRole::Emissive);
                             record_slot_sha(&mut self.cdmw_texture_sources, slot, key);
                             emissive_slot = Some(slot);
                         }
@@ -1600,16 +1676,45 @@ impl LabApplication {
                 return;
             }
         };
-        if let Err(err) = session.add_paint_layer(
-            "paint_1".to_owned(),
-            "Paint 1".to_owned(),
-            BTreeMap::new(),
-            1.0,
-        ) {
+        let (key, mask_channel) = self.pbr_part_key(lod, target_mat);
+        let identity = crate::cdmw_pbr_paint_persist::PartIdentity {
+            lod,
+            part_index: target_mat,
+            part_name: part_name.clone(),
+            material_name: material_name.clone(),
+            paint_mode: pbr_mode_slug(paint_mode).to_owned(),
+            mask_channel,
+            resolution: res,
+            v_flip,
+            uv_layout_sha256: crate::cdmw_pbr_paint_persist::uv_layout_sha256(
+                &filtered, res, v_flip,
+            ),
+            base_sha256: crate::cdmw_pbr_paint_persist::base_channel_hashes(session.stack()),
+            sources: [
+                ("base_color", &orig_base_sha),
+                ("material", &orig_mat_sha),
+                ("normal", &orig_norm_sha),
+            ]
+            .into_iter()
+            .filter_map(|(role, sha)| sha.clone().map(|sha| (role.to_owned(), sha)))
+            .collect(),
+        };
+        let restored = self.restore_kept_pbr_layers(&mut session, &key, &identity, &part_label);
+        if restored.is_none()
+            && let Err(err) = session.add_paint_layer(
+                "paint_1".to_owned(),
+                crate::localization::tr(format!("Paint {}", 1)),
+                BTreeMap::new(),
+                1.0,
+            )
+        {
             self.cdmw_pbr_paint.last_message = format!("Layer init failed: {err}");
             return;
         }
-        if paint_mode != PbrPaintMode::FullPbr
+        if restored.is_some() {
+            // The kept layers change what the part shows: upload every tile.
+            session.mark_all_dirty();
+        } else if paint_mode != PbrPaintMode::FullPbr
             || (writable_slots_ready
                 && self.cdmw_pbr_paint.view_channel == PbrViewChannel::PbrResult)
         {
@@ -1650,14 +1755,31 @@ impl LabApplication {
         self.cdmw_pbr_paint.writable_slots_ready = writable_slots_ready;
         self.cdmw_pbr_paint.session_material = Some(target_mat);
         self.cdmw_pbr_paint.last_missed_material = None;
-        self.cdmw_pbr_paint.active_layer_id = "paint_1".to_owned();
-        self.cdmw_pbr_paint.layer_counter = 1;
+        match &restored {
+            Some(kept) => {
+                self.cdmw_pbr_paint.active_layer_id = kept.active_layer_id.clone();
+                self.cdmw_pbr_paint.layer_counter = kept.layer_counter;
+            }
+            None => {
+                self.cdmw_pbr_paint.active_layer_id = "paint_1".to_owned();
+                self.cdmw_pbr_paint.layer_counter = 1;
+            }
+        }
         self.cdmw_pbr_paint.tool = PbrBrushTool::Paint;
         self.cdmw_pbr_paint.bake_status = BakeStatus::Idle;
         self.cdmw_pbr_paint.bake_rx = None;
+        let needs_bake = restored.as_ref().is_some_and(|kept| kept.needs_baked_maps);
         self.cdmw_pbr_paint.session = Some(session);
         self.cdmw_pbr_paint.active = true;
+        self.cdmw_pbr_paint.persist.key = Some(key);
+        self.cdmw_pbr_paint.persist.identity = Some(identity);
+        self.cdmw_pbr_paint.persist.changed = None;
         self.apply_pbr_height_to_normal();
+        let cache_hit = self.install_kept_pbr_baked_maps();
+        if let Some(session) = &self.cdmw_pbr_paint.session {
+            // What the folder holds now: only a later change is saved.
+            self.cdmw_pbr_paint.persist.saved_revision = session.revision();
+        }
         let mode_note = if paint_mode != PbrPaintMode::FullPbr {
             format!(" · {}", paint_mode.label())
         } else if baked_from_layers && layered_bypassed {
@@ -1672,14 +1794,21 @@ impl LabApplication {
             format!("{part_label} warning: {err}")
         } else if covered == 0 {
             format!("Warning: 0 UV texels covered on {part_label} (check UVs)")
+        } else if let Some(note) = &self.cdmw_pbr_paint.persist.restore_note {
+            note.clone()
         } else {
             format!(
                 "Ready · {part_label} ({res}x{res}, {covered} texels{mode_note}) — LMB paints, RMB orbits"
             )
         };
         self.status = self.cdmw_pbr_paint.last_message.clone();
-        if paint_mode == PbrPaintMode::FullPbr
-            && self.cdmw_pbr_paint.view_channel != PbrViewChannel::PbrResult
+        if needs_bake && !cache_hit {
+            // The kept layers' smart masks read the mesh maps: bake them again.
+            self.start_pbr_mesh_bake();
+        }
+        if restored.is_some()
+            || (paint_mode == PbrPaintMode::FullPbr
+                && self.cdmw_pbr_paint.view_channel != PbrViewChannel::PbrResult)
         {
             self.sync_pbr_paint_to_renderer();
         } else if let Some(window) = &self.window {
@@ -1688,6 +1817,8 @@ impl LabApplication {
     }
 
     pub(super) fn end_pbr_paint_session(&mut self) {
+        self.flush_pbr_paint_save();
+        self.cdmw_pbr_paint.persist.forget_part();
         self.cdmw_pbr_paint.active = false;
         self.cdmw_pbr_paint.session = None;
         self.cdmw_pbr_paint.last_missed_material = None;
@@ -1801,21 +1932,283 @@ impl LabApplication {
         }
     }
 
+    /// The kept-edit key and mask channel of `part` in the current paint mode.
+    fn pbr_part_key(&self, lod: usize, part: u32) -> (String, Option<usize>) {
+        let p = &self.cdmw_pbr_paint;
+        let channel = match p.paint_mode {
+            PbrPaintMode::LiveVer2DetailMask => Some(p.detail_mask_channel.index()),
+            PbrPaintMode::LiveDyeLayerMask => Some(p.dye_mask_channel.index()),
+            _ => None,
+        };
+        (
+            crate::cdmw_pbr_paint_persist::part_key(
+                lod,
+                part,
+                pbr_mode_slug(p.paint_mode),
+                channel,
+            ),
+            channel,
+        )
+    }
+
+    fn pbr_session_root(&self) -> Option<std::path::PathBuf> {
+        self.cdmw_bridge
+            .as_ref()
+            .map(|bridge| bridge.root().to_path_buf())
+    }
+
+    /// The kept edit of the target part in the current mode, if the session holds one.
+    fn kept_pbr_part_edit(&self) -> Option<crate::cdmw_pbr_paint_persist::PartEdit> {
+        let root = self.pbr_session_root()?;
+        let (key, _) =
+            self.pbr_part_key(self.active_lod_index, self.cdmw_pbr_paint.target_material);
+        crate::cdmw_pbr_paint_persist::read_part_edit(&root, &key)
+            .ok()
+            .flatten()
+            .filter(|kept| (128..=2048).contains(&kept.identity.resolution))
+    }
+
+    /// Put back the layers kept for this part (None: there are none, or they do not fit
+    /// it, and `persist.restore_note` says why; painting then replaces them).
+    fn restore_kept_pbr_layers(
+        &mut self,
+        session: &mut PaintSession,
+        key: &str,
+        identity: &crate::cdmw_pbr_paint_persist::PartIdentity,
+        part_label: &str,
+    ) -> Option<RestoredPbrLayers> {
+        use crate::cdmw_pbr_paint_persist::{decode_part_edit, read_part_edit, restore_refusal};
+
+        self.cdmw_pbr_paint.persist.restore_note = None;
+        self.cdmw_pbr_paint.persist.restored_layers = 0;
+        let root = self.pbr_session_root()?;
+        let unreadable = |err: &str| {
+            format!(
+                "Kept paint layers for {part_label} could not be read ({err}). They stay kept until you paint here."
+            )
+        };
+        let kept = match read_part_edit(&root, key) {
+            Ok(Some(kept)) => kept,
+            Ok(None) => return None,
+            Err(err) => {
+                self.cdmw_pbr_paint.persist.restore_note = Some(unreadable(&err));
+                return None;
+            }
+        };
+        if let Some(reason) = restore_refusal(&kept.identity, identity) {
+            self.cdmw_pbr_paint.persist.restore_note =
+                Some(restore_refusal_message(reason, part_label));
+            return None;
+        }
+        let (width, height) = (session.stack().width, session.stack().height);
+        let (layers, height_to_normal) = match decode_part_edit(&root, &kept, width, height) {
+            Ok(decoded) => decoded,
+            Err(err) => {
+                self.cdmw_pbr_paint.persist.restore_note = Some(unreadable(&err.to_string()));
+                return None;
+            }
+        };
+        let count = layers.len();
+        let active = layers
+            .iter()
+            .find(|layer| layer.id == kept.active_layer_id)
+            .or_else(|| layers.last())
+            .map(|layer| layer.id.clone());
+        if let Err(err) = session.restore_layers(layers, height_to_normal) {
+            self.cdmw_pbr_paint.persist.restore_note = Some(unreadable(&err.to_string()));
+            return None;
+        }
+        // The height brush settings follow what the kept layers were painted with.
+        self.cdmw_pbr_paint.height_to_normal = height_to_normal.is_some();
+        if let Some(h2n) = height_to_normal {
+            self.cdmw_pbr_paint.height_strength = h2n.strength;
+        }
+        self.cdmw_pbr_paint.persist.restored_layers = count;
+        self.cdmw_pbr_paint.persist.restore_note = Some(
+            if kept.identity.uv_layout_sha256 == identity.uv_layout_sha256 {
+                format!("Restored {count} kept paint layer(s) on {part_label}.")
+            } else {
+                format!(
+                    "Restored {count} kept paint layer(s) on {part_label}. Its UVs changed since they were painted: check where the paint lands."
+                )
+            },
+        );
+        Some(RestoredPbrLayers {
+            active_layer_id: active.unwrap_or_else(|| "paint_1".to_owned()),
+            layer_counter: kept.layer_counter.max(count as u64),
+            needs_baked_maps: kept.layers.needs_baked_maps(),
+        })
+    }
+
+    /// Install the mesh maps kept in the local cache for this part and mesh.
+    fn install_kept_pbr_baked_maps(&mut self) -> bool {
+        use crate::cdmw_pbr_paint_persist::{baked_cache_name, read_baked_cache};
+
+        let Some(root) = self.pbr_session_root() else {
+            return false;
+        };
+        let p = &mut self.cdmw_pbr_paint;
+        let (Some(session), Some(key)) = (p.session.as_mut(), p.persist.key.clone()) else {
+            return false;
+        };
+        let name = baked_cache_name(&key, session.snapshot(), &pbr_bake_config(session));
+        p.persist.cache_name = Some(name.clone());
+        let Some(bytes) = read_baked_cache(&root, &name) else {
+            return false;
+        };
+        let installed = cdmw_texel::decode_baked_maps_cache(&bytes, &name)
+            .map_err(|err| err.to_string())
+            .and_then(|maps| {
+                session
+                    .install_cached_baked_maps(maps)
+                    .map_err(|err| err.to_string())
+            });
+        match installed {
+            Ok(()) => {
+                p.bake_status = BakeStatus::Ready;
+                true
+            }
+            Err(_) => false, // a stale or damaged cache: bake again
+        }
+    }
+
+    /// Keep freshly baked maps in the local cache, on a worker.
+    fn keep_pbr_baked_maps(&mut self, maps: BakedMeshMaps) {
+        use crate::cdmw_pbr_paint_persist::{baked_cache_name, write_baked_cache};
+
+        let Some(root) = self.pbr_session_root() else {
+            return;
+        };
+        let p = &mut self.cdmw_pbr_paint;
+        let (Some(session), Some(key)) = (p.session.as_ref(), p.persist.key.clone()) else {
+            return;
+        };
+        if p.persist.cache_rx.is_some() {
+            return;
+        }
+        let name = baked_cache_name(&key, session.snapshot(), &pbr_bake_config(session));
+        p.persist.cache_name = Some(name.clone());
+        let (tx, rx) = bounded(1);
+        p.persist.cache_rx = Some(rx);
+        std::thread::spawn(move || {
+            let bytes = cdmw_texel::encode_baked_maps_cache(&maps, &name);
+            let _ = tx.send(write_baked_cache(&root, &name, &bytes));
+        });
+    }
+
+    /// Save the layers now if they changed (a running save is waited for first).
+    fn flush_pbr_paint_save(&mut self) {
+        if let Some(rx) = self.cdmw_pbr_paint.persist.save_rx.take()
+            && let Ok(outcome) = rx.recv_timeout(Duration::from_secs(10))
+        {
+            self.finish_pbr_paint_save(outcome);
+        }
+        self.start_pbr_paint_save_if_changed(true);
+    }
+
+    fn start_pbr_paint_save_if_changed(&mut self, now: bool) -> bool {
+        let Some(root) = self.pbr_session_root() else {
+            return false;
+        };
+        let p = &mut self.cdmw_pbr_paint;
+        let Some(session) = p.session.as_ref() else {
+            return false;
+        };
+        if p.persist.key.is_none() || p.stroke_in_flight {
+            return false;
+        }
+        let revision = session.revision();
+        if revision == p.persist.saved_revision {
+            p.persist.changed = None;
+            return false;
+        }
+        let settled = match p.persist.changed {
+            Some((seen, at)) if seen == revision => {
+                at.elapsed() >= crate::cdmw_pbr_paint_persist::SAVE_DELAY
+            }
+            _ => {
+                p.persist.changed = Some((revision, Instant::now()));
+                false
+            }
+        };
+        if !(now || settled) || p.persist.save_rx.is_some() {
+            return false;
+        }
+        let stack = session.stack().clone();
+        let active = p.active_layer_id.clone();
+        let counter = p.layer_counter;
+        p.persist.start_save(root, stack, revision, active, counter)
+    }
+
+    fn finish_pbr_paint_save(&mut self, outcome: crate::cdmw_pbr_paint_persist::SaveOutcome) {
+        let (result, memo) = outcome;
+        self.cdmw_pbr_paint.persist.memo = Some(memo);
+        match result {
+            Ok(report) => {
+                self.cdmw_pbr_paint.persist.restore_note = None;
+                self.publish_pbr_paint_edit_saved(json!({
+                    "what": "layers",
+                    "key": report.key,
+                    "file": report.file,
+                    "layer_count": report.layer_count,
+                    "tile_count": report.tile_count,
+                    "new_tiles": report.new_tiles,
+                    "removed_tiles": report.removed_tiles,
+                    "needs_baked_maps": report.needs_baked_maps,
+                }));
+                self.cdmw_pbr_paint.persist.last_report = Some(report);
+            }
+            Err(err) => {
+                self.cdmw_pbr_paint.last_message =
+                    format!("Could not keep the paint layers: {err}");
+                self.status = self.cdmw_pbr_paint.last_message.clone();
+            }
+        }
+    }
+
+    fn publish_pbr_paint_edit_saved(&mut self, payload: Value) {
+        let Some(bridge) = self.cdmw_bridge.as_ref() else {
+            return;
+        };
+        if let Err(err) = bridge.publish_pbr_paint_edit_saved(payload) {
+            self.cdmw_pbr_paint.last_message =
+                format!("Could not tell CDMW about the kept paint layers: {err}");
+        }
+    }
+
+    /// Collect finished saves and start one once the layers stop changing.
+    fn poll_pbr_paint_persist(&mut self) -> bool {
+        let mut changed = false;
+        if let Some(rx) = &self.cdmw_pbr_paint.persist.save_rx
+            && let Ok(outcome) = rx.try_recv()
+        {
+            self.cdmw_pbr_paint.persist.save_rx = None;
+            self.finish_pbr_paint_save(outcome);
+            changed = true;
+        }
+        if let Some(rx) = &self.cdmw_pbr_paint.persist.cache_rx
+            && let Ok(result) = rx.try_recv()
+        {
+            self.cdmw_pbr_paint.persist.cache_rx = None;
+            if let Ok(file) = result {
+                let key = self.cdmw_pbr_paint.persist.key.clone().unwrap_or_default();
+                self.publish_pbr_paint_edit_saved(json!({
+                    "what": "baked_cache",
+                    "key": key,
+                    "file": file,
+                }));
+            }
+        }
+        self.start_pbr_paint_save_if_changed(false);
+        changed
+    }
+
     fn start_pbr_mesh_bake(&mut self) {
         let Some(session) = &self.cdmw_pbr_paint.session else {
             return;
         };
         let snapshot = session.snapshot().clone();
-        let (bmin, bmax) = session.bvh().bounds();
-        let diag = (bmax - bmin).length().max(0.1);
-        let config = BakeConfig {
-            width: session.stack().width,
-            height: session.stack().height,
-            ao_samples: 16,
-            ao_max_distance: diag * 0.35,
-            dilation_radius: 4,
-            v_flip: session.uv_gbuffer().v_flip,
-        };
+        let config = pbr_bake_config(session);
         let (tx, rx) = bounded(1);
         self.cdmw_pbr_paint.bake_rx = Some(rx);
         self.cdmw_pbr_paint.bake_status = BakeStatus::Baking;
@@ -3296,7 +3689,9 @@ impl LabApplication {
                                 crate::localization::tr(mode.label()),
                             );
                             if !avail {
-                                resp.on_disabled_hover_text("Not bound on this part");
+                                resp.on_disabled_hover_text(crate::localization::tr(
+                                    "Not bound on this part",
+                                ));
                             }
                         });
                     }
@@ -3349,7 +3744,7 @@ impl LabApplication {
             let switch_resp = ui
                 .scope(|ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    ui.button(format!("Switch to {other_label}"))
+                    ui.button(crate::localization::tr(format!("Switch to {other_label}")))
                 })
                 .inner;
             if has_pointer && switch_resp.hovered() {
@@ -3546,53 +3941,71 @@ impl LabApplication {
                 ui.selectable_value(
                     &mut self.cdmw_pbr_paint.layer_mask_reveal,
                     true,
-                    "Reveal (1)",
+                    crate::localization::tr("Reveal (1)"),
                 );
                 ui.selectable_value(
                     &mut self.cdmw_pbr_paint.layer_mask_reveal,
                     false,
-                    "Hide (0)",
+                    crate::localization::tr("Hide (0)"),
                 );
             });
         } else if self.cdmw_pbr_paint.paint_mode.is_scalar_mask() {
             ui.horizontal(|ui| {
                 ui.add(
                     egui::Slider::new(&mut self.cdmw_pbr_paint.mask_value, 0.0..=1.0)
-                        .text("Mask Value"),
+                        .text(crate::localization::tr("Mask Value")),
                 );
-                if ui.small_button("0 (Hide)").clicked() {
+                if ui
+                    .small_button(crate::localization::tr("0 (Hide)"))
+                    .clicked()
+                {
                     self.cdmw_pbr_paint.mask_value = 0.0;
                 }
-                if ui.small_button("1 (Reveal)").clicked() {
+                if ui
+                    .small_button(crate::localization::tr("1 (Reveal)"))
+                    .clicked()
+                {
                     self.cdmw_pbr_paint.mask_value = 1.0;
                 }
             });
         } else if self.cdmw_pbr_paint.paint_mode == PbrPaintMode::LiveVer2Overlay {
             ui.horizontal(|ui| {
-                ui.label("Color");
+                ui.label(crate::localization::tr("Color"));
                 ui.color_edit_button_srgb(&mut self.cdmw_pbr_paint.brush_color);
             });
         } else {
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cdmw_pbr_paint.paint_base_color, "Color");
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_base_color,
+                    crate::localization::tr("Color"),
+                );
                 ui.color_edit_button_srgb(&mut self.cdmw_pbr_paint.brush_color);
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cdmw_pbr_paint.paint_roughness, "Rough");
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_roughness,
+                    crate::localization::tr("Rough"),
+                );
                 ui.add(egui::Slider::new(
                     &mut self.cdmw_pbr_paint.brush_roughness,
                     0.0..=1.0,
                 ));
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cdmw_pbr_paint.paint_metalness, "Metal");
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_metalness,
+                    crate::localization::tr("Metal"),
+                );
                 ui.add(egui::Slider::new(
                     &mut self.cdmw_pbr_paint.brush_metalness,
                     0.0..=1.0,
                 ));
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cdmw_pbr_paint.paint_normal, "Normal");
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_normal,
+                    crate::localization::tr("Normal"),
+                );
                 ui.add(
                     egui::DragValue::new(&mut self.cdmw_pbr_paint.brush_normal_dir[0])
                         .range(-0.95..=0.95)
@@ -3642,11 +4055,17 @@ impl LabApplication {
                 self.apply_pbr_height_to_normal();
             }
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cdmw_pbr_paint.paint_emissive, "Emissive");
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_emissive,
+                    crate::localization::tr("Emissive"),
+                );
                 ui.color_edit_button_srgb(&mut self.cdmw_pbr_paint.brush_emissive);
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cdmw_pbr_paint.paint_opacity, "Opacity");
+                ui.checkbox(
+                    &mut self.cdmw_pbr_paint.paint_opacity,
+                    crate::localization::tr("Opacity"),
+                );
                 ui.add(egui::Slider::new(
                     &mut self.cdmw_pbr_paint.brush_opacity,
                     0.0..=1.0,
@@ -3659,12 +4078,24 @@ impl LabApplication {
         ui.add(
             egui::Slider::new(&mut self.cdmw_pbr_paint.world_radius, min_r..=max_r)
                 .logarithmic(true)
-                .text("3D Radius"),
+                .text(crate::localization::tr("3D Radius")),
         );
-        ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.uv_radius_px, 1.0..=128.0).text("2D Px"));
-        ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.hardness, 0.0..=1.0).text("Hardness"));
-        ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.opacity, 0.0..=1.0).text("Opacity"));
-        ui.add(egui::Slider::new(&mut self.cdmw_pbr_paint.flow, 0.05..=1.0).text("Flow"));
+        ui.add(
+            egui::Slider::new(&mut self.cdmw_pbr_paint.uv_radius_px, 1.0..=128.0)
+                .text(crate::localization::tr("2D Px")),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.cdmw_pbr_paint.hardness, 0.0..=1.0)
+                .text(crate::localization::tr("Hardness")),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.cdmw_pbr_paint.opacity, 0.0..=1.0)
+                .text(crate::localization::tr("Opacity")),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.cdmw_pbr_paint.flow, 0.05..=1.0)
+                .text(crate::localization::tr("Flow")),
+        );
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::localization::tr("Pen pressure"))
                 .on_hover_text(crate::localization::tr(
@@ -3739,8 +4170,14 @@ impl LabApplication {
             ));
         }
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.cdmw_pbr_paint.backface_cull, "Backface Cull");
-            ui.checkbox(&mut self.cdmw_pbr_paint.occlusion_cull, "Occlusion Cull");
+            ui.checkbox(
+                &mut self.cdmw_pbr_paint.backface_cull,
+                crate::localization::tr("Backface Cull"),
+            );
+            ui.checkbox(
+                &mut self.cdmw_pbr_paint.occlusion_cull,
+                crate::localization::tr("Occlusion Cull"),
+            );
         });
 
         ui.separator();
@@ -3756,16 +4193,25 @@ impl LabApplication {
             .is_some_and(|s| s.baked().is_some());
 
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button("+ Paint").clicked() {
+            if ui
+                .small_button(crate::localization::tr("+ Paint"))
+                .clicked()
+            {
                 add_paint = true;
             }
             if self.cdmw_pbr_paint.paint_mode == PbrPaintMode::FullPbr {
-                if ui.small_button("+ Fill (UV)").clicked() {
+                if ui
+                    .small_button(crate::localization::tr("+ Fill (UV)"))
+                    .clicked()
+                {
                     add_fill_uv = true;
                 }
                 if ui
-                    .add_enabled(is_baked, egui::Button::new("+ Triplanar Noise").small())
-                    .on_disabled_hover_text("Bake Mesh Maps first")
+                    .add_enabled(
+                        is_baked,
+                        egui::Button::new(crate::localization::tr("+ Triplanar Noise")).small(),
+                    )
+                    .on_disabled_hover_text(crate::localization::tr("Bake Mesh Maps first"))
                     .clicked()
                 {
                     add_fill_triplanar = true;
@@ -3775,22 +4221,31 @@ impl LabApplication {
         if self.cdmw_pbr_paint.paint_mode == PbrPaintMode::FullPbr {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add_enabled(is_baked, egui::Button::new("+ Edge Wear").small())
-                    .on_disabled_hover_text("Bake Mesh Maps first")
+                    .add_enabled(
+                        is_baked,
+                        egui::Button::new(crate::localization::tr("+ Edge Wear")).small(),
+                    )
+                    .on_disabled_hover_text(crate::localization::tr("Bake Mesh Maps first"))
                     .clicked()
                 {
                     add_smart_mask = Some("edge_wear");
                 }
                 if ui
-                    .add_enabled(is_baked, egui::Button::new("+ Cavity Grime").small())
-                    .on_disabled_hover_text("Bake Mesh Maps first")
+                    .add_enabled(
+                        is_baked,
+                        egui::Button::new(crate::localization::tr("+ Cavity Grime")).small(),
+                    )
+                    .on_disabled_hover_text(crate::localization::tr("Bake Mesh Maps first"))
                     .clicked()
                 {
                     add_smart_mask = Some("cavity_grime");
                 }
                 if ui
-                    .add_enabled(is_baked, egui::Button::new("+ Top Dust").small())
-                    .on_disabled_hover_text("Bake Mesh Maps first")
+                    .add_enabled(
+                        is_baked,
+                        egui::Button::new(crate::localization::tr("+ Top Dust")).small(),
+                    )
+                    .on_disabled_hover_text(crate::localization::tr("Bake Mesh Maps first"))
                     .clicked()
                 {
                     add_smart_mask = Some("top_dust");
@@ -3801,7 +4256,8 @@ impl LabApplication {
         let mut layer_changed = false;
         if add_paint {
             let id = self.cdmw_pbr_paint.next_layer_id("paint");
-            let name = format!("Paint {}", self.cdmw_pbr_paint.layer_counter);
+            let name =
+                crate::localization::tr(format!("Paint {}", self.cdmw_pbr_paint.layer_counter));
             if let Some(session) = &mut self.cdmw_pbr_paint.session
                 && session
                     .add_paint_layer(id.clone(), name, BTreeMap::new(), 1.0)
@@ -3815,7 +4271,7 @@ impl LabApplication {
             let id = self.cdmw_pbr_paint.next_layer_id("fill");
             let (name, values, proj, noise, mask) = match add_smart_mask {
                 Some("edge_wear") => (
-                    "Edge Wear".to_owned(),
+                    crate::localization::tr("Edge Wear"),
                     BTreeMap::from([
                         (ChannelId::BaseColor, [0.85, 0.84, 0.80, 1.0]),
                         (ChannelId::Roughness, [0.22, 0.22, 0.22, 1.0]),
@@ -3830,7 +4286,7 @@ impl LabApplication {
                     }),
                 ),
                 Some("cavity_grime") => (
-                    "Cavity Grime".to_owned(),
+                    crate::localization::tr("Cavity Grime"),
                     BTreeMap::from([
                         (ChannelId::BaseColor, [0.10, 0.08, 0.06, 1.0]),
                         (ChannelId::Roughness, [0.92, 0.92, 0.92, 1.0]),
@@ -3844,7 +4300,7 @@ impl LabApplication {
                     }),
                 ),
                 Some("top_dust") => (
-                    "Top Dust".to_owned(),
+                    crate::localization::tr("Top Dust"),
                     BTreeMap::from([
                         (ChannelId::BaseColor, [0.78, 0.78, 0.80, 1.0]),
                         (ChannelId::Roughness, [0.85, 0.85, 0.85, 1.0]),
@@ -3858,7 +4314,10 @@ impl LabApplication {
                     }),
                 ),
                 _ if add_fill_triplanar => (
-                    format!("Triplanar {}", self.cdmw_pbr_paint.layer_counter),
+                    crate::localization::tr(format!(
+                        "Triplanar {}",
+                        self.cdmw_pbr_paint.layer_counter
+                    )),
                     BTreeMap::from([(
                         ChannelId::BaseColor,
                         [
@@ -3881,7 +4340,7 @@ impl LabApplication {
                     None,
                 ),
                 _ => (
-                    format!("Fill {}", self.cdmw_pbr_paint.layer_counter),
+                    crate::localization::tr(format!("Fill {}", self.cdmw_pbr_paint.layer_counter)),
                     BTreeMap::from([
                         (
                             ChannelId::BaseColor,
@@ -3952,13 +4411,16 @@ impl LabApplication {
                     if ui.selectable_label(is_active, &layer.name).clicked() {
                         self.cdmw_pbr_paint.active_layer_id = layer.id.clone();
                     }
-                    if ui.small_button("×").clicked() {
+                    if ui.small_button(crate::localization::tr("×")).clicked() {
                         remove_id = Some(layer.id.clone());
                     }
                 });
                 ui.horizontal(|ui| {
                     if ui
-                        .add(egui::Slider::new(&mut opacity, 0.0..=1.0).text("Op"))
+                        .add(
+                            egui::Slider::new(&mut opacity, 0.0..=1.0)
+                                .text(crate::localization::tr("Opacity")),
+                        )
                         .changed()
                     {
                         set_op = Some((layer.id.clone(), opacity));
@@ -4036,18 +4498,27 @@ impl LabApplication {
             });
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(can_undo, egui::Button::new("Undo Paint"))
+                .add_enabled(
+                    can_undo,
+                    egui::Button::new(crate::localization::tr("Undo Paint")),
+                )
                 .clicked()
             {
                 undo_clicked = true;
             }
             if ui
-                .add_enabled(can_redo, egui::Button::new("Redo Paint"))
+                .add_enabled(
+                    can_redo,
+                    egui::Button::new(crate::localization::tr("Redo Paint")),
+                )
                 .clicked()
             {
                 redo_clicked = true;
             }
-            if ui.button("Export PNG + DDS...").clicked() {
+            if ui
+                .button(crate::localization::tr("Export PNG + DDS..."))
+                .clicked()
+            {
                 export_clicked = true;
             }
         });
@@ -4061,7 +4532,9 @@ impl LabApplication {
                     crate::localization::tr("Sync strokes to Undo"),
                 ),
             )
-            .on_disabled_hover_text("Layered Full PBR uses Apply to Mesh to bake into a mod");
+            .on_disabled_hover_text(crate::localization::tr(
+                "Layered Full PBR uses Apply to Mesh to bake into a mod",
+            ));
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .button(crate::localization::tr("Apply to Mesh"))
@@ -4509,6 +4982,189 @@ mod tests {
             selected_vertices: Vec::new(),
             fingerprint: "mirrored-quads".to_owned(),
         }
+    }
+
+    fn kept_layers_quad() -> DrawSnapshot {
+        DrawSnapshot {
+            mesh_identity: 3,
+            draw_revision: 1,
+            topology_generation: 1,
+            positions: vec![
+                [-1.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+            ],
+            normals: vec![[0.0, 0.0, 1.0]; 4],
+            uvs: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+            shader_masks: Vec::new(),
+            tangents: Vec::new(),
+            indices: vec![0, 1, 2, 0, 2, 3],
+            triangle_materials: vec![0, 0],
+            selected_vertices: Vec::new(),
+            fingerprint: "kept-layers".to_owned(),
+        }
+    }
+
+    fn kept_layers_session(albedo: [u8; 4]) -> PaintSession {
+        let mat = [222_u8, 128, 10, 177].repeat(128 * 128);
+        let alb = albedo.repeat(128 * 128);
+        let stack =
+            TextureSetStack::from_crimson_desert_maps(128, 128, Some(&alb), None, Some(&mat))
+                .expect("stack");
+        PaintSession::new(kept_layers_quad(), stack, false).expect("session")
+    }
+
+    fn kept_identity(session: &PaintSession) -> crate::cdmw_pbr_paint_persist::PartIdentity {
+        crate::cdmw_pbr_paint_persist::PartIdentity {
+            lod: 0,
+            part_index: 0,
+            part_name: "Quad".into(),
+            material_name: "quad_mat".into(),
+            paint_mode: pbr_mode_slug(PbrPaintMode::FullPbr).into(),
+            mask_channel: None,
+            resolution: 128,
+            v_flip: false,
+            uv_layout_sha256: crate::cdmw_pbr_paint_persist::uv_layout_sha256(
+                session.snapshot(),
+                128,
+                false,
+            ),
+            base_sha256: crate::cdmw_pbr_paint_persist::base_channel_hashes(session.stack()),
+            sources: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn kept_layers_save_in_the_session_folder_and_come_back_in_a_new_session() {
+        use crate::cdmw_pbr_paint_persist::{
+            PbrPaintPersist, decode_part_edit, part_key, read_part_edit, restore_refusal,
+        };
+
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path().to_path_buf();
+        let mut first = kept_layers_session([50, 50, 50, 255]);
+        first
+            .add_paint_layer("paint_1".into(), "Paint 1".into(), BTreeMap::new(), 1.0)
+            .expect("layer");
+        let identity = kept_identity(&first);
+        let view = PbrPaintView::default();
+        let brush = view.current_brush();
+        let cam = PaintCamera {
+            eye: [0.0, 0.0, 3.0],
+            target: [0.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            fov_y_radians: 45.0_f32.to_radians(),
+            near: 0.1,
+            far: 50.0,
+            viewport_width: 200,
+            viewport_height: 200,
+        };
+        first.begin_live_stroke();
+        assert!(
+            first
+                .continue_live_stroke_3d(&cam, &brush, [100.0, 100.0])
+                .expect("stroke")
+                .texels_touched
+                > 0
+        );
+        assert!(first.end_live_stroke());
+        let painted = first.cached_composite()[&ChannelId::BaseColor].sha256();
+
+        let key = part_key(0, 0, pbr_mode_slug(PbrPaintMode::FullPbr), None);
+        let mut persist = PbrPaintPersist {
+            key: Some(key.clone()),
+            identity: Some(identity.clone()),
+            ..PbrPaintPersist::default()
+        };
+        assert!(persist.start_save(
+            root.clone(),
+            first.stack().clone(),
+            first.revision(),
+            "paint_1".into(),
+            1
+        ));
+        let (report, _memo) = persist
+            .save_rx
+            .take()
+            .expect("save running")
+            .recv_timeout(Duration::from_secs(20))
+            .expect("save finished");
+        let report = report.expect("saved");
+        assert_eq!(report.file, format!("pbr_paint_edit/edit-{key}.json"));
+        assert!(
+            report.tile_count > 0 && report.tile_count < 16,
+            "only painted tiles are kept"
+        );
+        // The editor's own guard accepts what it wrote there, and only that.
+        assert!(
+            crate::cdmw_session::validate_pbr_paint_directory(
+                "pbr_paint_edit",
+                &root.join("pbr_paint_edit")
+            )
+            .expect("valid")
+        );
+        std::fs::write(root.join("pbr_paint_edit").join("notes.txt"), b"x").expect("write");
+        assert!(
+            crate::cdmw_session::validate_pbr_paint_directory(
+                "pbr_paint_edit",
+                &root.join("pbr_paint_edit")
+            )
+            .is_err()
+        );
+        std::fs::remove_file(root.join("pbr_paint_edit").join("notes.txt")).expect("remove");
+
+        // Reopened: the same base comes back from the game files, the layers from the folder.
+        let mut second = kept_layers_session([50, 50, 50, 255]);
+        let kept = read_part_edit(&root, &key).expect("read").expect("kept");
+        assert_eq!(
+            restore_refusal(&kept.identity, &kept_identity(&second)),
+            None
+        );
+        let (layers, h2n) = decode_part_edit(&root, &kept, 128, 128).expect("decode");
+        second.restore_layers(layers, h2n).expect("restore");
+        assert_eq!(
+            second.cached_composite()[&ChannelId::BaseColor].sha256(),
+            painted
+        );
+        assert!(
+            !second.history().can_undo(),
+            "the kept layers start the history"
+        );
+
+        // A texture that changed under the layers refuses them.
+        let changed = kept_layers_session([90, 10, 10, 255]);
+        let refusal = restore_refusal(&kept.identity, &kept_identity(&changed)).expect("refused");
+        assert_eq!(
+            refusal,
+            crate::cdmw_pbr_paint_persist::RestoreRefusal::BaseChanged
+        );
+        assert!(restore_refusal_message(refusal, "Quad").contains("texture under them changed"));
+    }
+
+    #[test]
+    fn baked_maps_come_back_from_the_local_cache_for_the_same_mesh_only() {
+        use crate::cdmw_pbr_paint_persist::{
+            baked_cache_name, read_baked_cache, write_baked_cache,
+        };
+
+        let dir = tempfile::tempdir().expect("dir");
+        let mut session = kept_layers_session([50, 50, 50, 255]);
+        let config = pbr_bake_config(&session);
+        let (_gb, _bvh, maps) = bake_mesh_maps(session.snapshot(), &config).expect("bake");
+        let name = baked_cache_name("l0-p0-full-pbr", session.snapshot(), &config);
+        let bytes = cdmw_texel::encode_baked_maps_cache(&maps, &name);
+        write_baked_cache(dir.path(), &name, &bytes).expect("cache");
+        let read = read_baked_cache(dir.path(), &name).expect("cached");
+        let cached = cdmw_texel::decode_baked_maps_cache(&read, &name).expect("decode");
+        assert_eq!(cached.ao.to_u8_scalar(), maps.ao.to_u8_scalar());
+        assert_eq!(cached.world_normal.sha256(), maps.world_normal.sha256());
+        session.install_cached_baked_maps(cached).expect("install");
+        assert!(session.baked().is_some());
+        // Another mesh names another cache file.
+        let mut moved = kept_layers_quad();
+        moved.positions[2] = [1.0, 2.0, 0.5];
+        assert_ne!(baked_cache_name("l0-p0-full-pbr", &moved, &config), name);
     }
 
     #[test]

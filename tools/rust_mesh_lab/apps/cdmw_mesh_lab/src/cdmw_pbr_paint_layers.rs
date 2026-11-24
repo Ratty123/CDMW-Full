@@ -10,7 +10,7 @@ use cdmw_render_wgpu::{
     LAYER_MODE_BLEND_HEIGHT, LAYER_MODE_LEGACY, LAYER_TEXTURE_SLOTS, LayerEntryUniform,
     LayerUniform, MaterialLayerSet, OVERLAY_SLOT,
 };
-use cdmw_texture::{TextureRole, decode_dds_rgba8};
+use cdmw_texture::decode_dds_rgba8;
 use glam::{Vec2, Vec3, Vec4};
 use std::sync::OnceLock;
 
@@ -928,7 +928,7 @@ pub(super) fn bake_material_layer_set_to_pbr(
 mod tests {
     use super::*;
     use cdmw_render_wgpu::{LayerEntryUniform, LayerTexture};
-    use cdmw_texture::encode_rgba8_dds;
+    use cdmw_texture::{TextureRole, encode_rgba8_dds};
     use std::sync::Arc;
 
     fn solid_dds(w: u32, h: u32, rgba: [u8; 4], role: TextureRole) -> LayerTexture {

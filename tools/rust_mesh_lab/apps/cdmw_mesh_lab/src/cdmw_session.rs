@@ -2147,6 +2147,12 @@ impl CdmwBridge {
         self.publish_pbr_paint_event("pbr_paint_apply", payload)
     }
 
+    /// Tell CDMW the paint layers (or the baked map cache) were saved in the session
+    /// folder, for it to keep them in the document's draft.
+    pub fn publish_pbr_paint_edit_saved(&self, payload: Value) -> Result<(), SessionError> {
+        self.publish_pbr_paint_event("pbr_paint_edit_saved", payload)
+    }
+
     fn publish_pbr_paint_event(&self, event: &str, payload: Value) -> Result<(), SessionError> {
         let mut msg = json!({
             "event": event,
@@ -4715,6 +4721,11 @@ fn reject_unexpected_initial_files(
             validate_live_texture_edits_directory(&entry.path())?;
             continue;
         }
+        if file_type.is_dir() && validate_pbr_paint_directory(&name, &entry.path())? {
+            // 3D PBR Paint's Apply files, kept layers and baked map cache: a restart
+            // over a session that painted opens it again instead of refusing it.
+            continue;
+        }
         return Err(SessionError::InvalidManifest(format!(
             "unexpected session entry {name}"
         )));
@@ -4724,6 +4735,82 @@ fn reject_unexpected_initial_files(
 
 /// Live texture edits CDMW writes in the session (`live_texture_updates.EDITS_DIRNAME`).
 const LIVE_TEXTURE_EDITS_DIR: &str = "texture_edits";
+
+fn plain_files(
+    directory: &Path,
+    limit: usize,
+    max_bytes: u64,
+    accept: impl Fn(&str) -> bool,
+) -> Result<(), SessionError> {
+    if fs::symlink_metadata(directory)?.file_type().is_symlink() {
+        return Err(SessionError::InvalidManifest(
+            "3D PBR Paint directory must not be a link".to_owned(),
+        ));
+    }
+    let mut count = 0_usize;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        count += 1;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let file_type = entry.file_type()?;
+        if count > limit
+            || !file_type.is_file()
+            || file_type.is_symlink()
+            || !accept(&name)
+            || entry.metadata()?.len() > max_bytes
+        {
+            return Err(SessionError::InvalidManifest(format!(
+                "unexpected 3D PBR Paint entry {name}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The folders 3D PBR Paint writes in the session (`cdmw_pbr_paint_persist`), with only
+/// the names it writes: false for any other folder name.
+pub(crate) fn validate_pbr_paint_directory(name: &str, directory: &Path) -> Result<bool, SessionError> {
+    use crate::cdmw_pbr_paint_persist as kept;
+
+    if name == kept::APPLY_DIR {
+        plain_files(directory, kept::MAX_APPLY_FILES, 1 << 30, kept::is_apply_file)?;
+        return Ok(true);
+    }
+    if name == kept::CACHE_DIR {
+        plain_files(directory, kept::MAX_KEPT_PARTS * 2, kept::MAX_CACHE_FILE_BYTES, kept::is_cache_file)?;
+        return Ok(true);
+    }
+    if name != kept::EDIT_DIR {
+        return Ok(false);
+    }
+    if fs::symlink_metadata(directory)?.file_type().is_symlink() {
+        return Err(SessionError::InvalidManifest(
+            "3D PBR Paint directory must not be a link".to_owned(),
+        ));
+    }
+    let mut count = 0_usize;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        count += 1;
+        let entry_name = entry.file_name().to_string_lossy().into_owned();
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() && !file_type.is_symlink() && entry_name == kept::TILES_DIR {
+            plain_files(&entry.path(), kept::MAX_KEPT_TILES, kept::MAX_TILE_FILE_BYTES, kept::is_tile_file)?;
+            continue;
+        }
+        if count > kept::MAX_KEPT_PARTS * 2 + 1
+            || !file_type.is_file()
+            || file_type.is_symlink()
+            || !kept::is_part_edit_file(&entry_name)
+            || entry.metadata()?.len() > 16 * 1024 * 1024
+        {
+            return Err(SessionError::InvalidManifest(format!(
+                "unexpected 3D PBR Paint entry {entry_name}"
+            )));
+        }
+    }
+    Ok(true)
+}
 
 /// One plain file per edited texture, named `<16 hex>-r<revision>.dds` (or `.partial`
 /// while it is written), and nothing else: no links, no folders, no other names.

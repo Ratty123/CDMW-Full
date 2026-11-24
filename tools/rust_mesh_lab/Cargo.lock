@@ -530,7 +530,9 @@ dependencies = [
  "cdmw_evidence",
  "cdmw_texture",
  "glam",
+ "lz4_flex",
  "serde",
+ "serde_json",
  "thiserror 2.0.20",
 ]
 

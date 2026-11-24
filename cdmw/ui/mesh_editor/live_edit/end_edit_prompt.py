@@ -58,6 +58,14 @@ def unfinished_editor_steps(tab: object) -> int:
         return 1  # cannot tell: ask rather than lose them
 
 
+def _has_unkept_pbr_paint_layers(tab: object) -> bool:
+    keeper = getattr(tab, "_pbr_paint_edit_keeping", None)
+    try:
+        return keeper is not None and bool(keeper.unkept())
+    except Exception:
+        return True  # cannot tell: ask rather than lose them
+
+
 def has_pending_edit(tab: object) -> bool:
     """The one definition of a pending edit (section 8.8, cause 3).
 
@@ -75,6 +83,8 @@ def has_pending_edit(tab: object) -> bool:
         return True  # texture edits not kept in the draft yet (step 8, item 3)
     if bool(getattr(tab, "_baked_pbr_overrides", None)):
         return True
+    if _has_unkept_pbr_paint_layers(tab):
+        return True  # 3D PBR Paint layers saved by the editor, not kept in a draft yet
     if unfinished_editor_steps(tab) > 0 or _preparing_over_recovery(tab):
         return True
     session = getattr(tab, "standalone_rust_authoring_session", None)
@@ -100,6 +110,8 @@ def has_unfinished_changes(tab: object) -> bool:
     if keeper is not None and keeper.unkept_count() > 0:
         return True
     if bool(getattr(tab, "_baked_pbr_overrides", None)):
+        return True
+    if _has_unkept_pbr_paint_layers(tab):
         return True
     if _preparing_over_recovery(tab):
         return True

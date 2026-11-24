@@ -9,8 +9,12 @@ license.workspace = true
 cdmw_evidence = { path = "../cdmw_evidence" }
 cdmw_texture = { path = "../cdmw_texture" }
 glam.workspace = true
+lz4_flex.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

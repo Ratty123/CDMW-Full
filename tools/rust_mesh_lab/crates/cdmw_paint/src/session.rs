@@ -588,6 +588,42 @@ impl PaintSession {
         self.stack.height_to_normal
     }
 
+    /// Put back layers kept from an earlier session over this session's base textures.
+    /// The restored stack starts the history (there is nothing to undo past it) and
+    /// every tile is recomposed and uploaded.
+    pub fn restore_layers(
+        &mut self,
+        layers: Vec<Layer>,
+        height_to_normal: Option<cdmw_texel::HeightToNormal>,
+    ) -> Result<(), PaintError> {
+        let mut next = self.stack.clone();
+        next.layers = layers;
+        next.height_to_normal = height_to_normal;
+        self.stack = next;
+        self.history = TexelHistory::new(self.stack.clone(), DEFAULT_MAX_HISTORY);
+        self.live_stroke = None;
+        self.cached_composite = self.stack.compose_all(self.baked.as_ref())?;
+        self.revision += 1;
+        self.mark_full_dirty();
+        Ok(())
+    }
+
+    /// Install baked mesh maps read from the local cache: the UV G-buffer and BVH this
+    /// session built from the same mesh stay, only the maps arrive.
+    pub fn install_cached_baked_maps(&mut self, maps: BakedMeshMaps) -> Result<(), PaintError> {
+        if maps.width != self.stack.width
+            || maps.height != self.stack.height
+            || maps.coverage_mask.len() != (maps.width as usize) * (maps.height as usize)
+        {
+            return Err(PaintError::InvalidLayer(
+                "cached mesh maps do not match this session's size".into(),
+            ));
+        }
+        let gbuffer = self.uv_gbuffer.clone();
+        let bvh = self.bvh.clone();
+        self.install_baked_maps(gbuffer, bvh, maps)
+    }
+
     fn mark_full_dirty(&mut self) {
         self.pending_dirty_tiles = None;
     }
