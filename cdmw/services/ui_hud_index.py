@@ -127,9 +127,13 @@ def _prefer(current: Optional[ArchiveEntry], candidate: ArchiveEntry) -> bool:
 
     if current is None:
         return True
-    in_dlc = "dlc" in str(candidate.pamt_path).replace("\\", "/").lower().split("/")[-3:-1]
-    was_dlc = "dlc" in str(current.pamt_path).replace("\\", "/").lower().split("/")[-3:-1]
-    return in_dlc and not was_dlc
+    return _in_dlc(candidate) and not _in_dlc(current)
+
+
+def _in_dlc(entry: ArchiveEntry) -> bool:
+    """Whether the entry's package table sits under a ``dlc/`` folder (``dlc/dlc_01/0012/0.pamt``)."""
+
+    return "dlc" in str(entry.pamt_path).replace("\\", "/").lower().split("/")[:-1]
 
 
 def index_from_entries(root: Path, entries: Iterable[ArchiveEntry],

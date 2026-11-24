@@ -284,3 +284,16 @@ def test_scan_and_merge_installed_mods(index, tmp_path):
     with pytest.raises(DmmMergeError):
         merge_hud_mods(index, [by_name["Clash"]])
     assert {p: p.read_bytes() for p in mods.rglob("*") if p.is_file()} == before  # DMM's folder is only read
+
+
+def test_ui_index_prefers_the_dlc_copy_of_a_path():
+    from types import SimpleNamespace
+
+    from cdmw.services.ui_hud_index import index_from_entries
+
+    base = SimpleNamespace(path="ui/xml/gamecommon.css", pamt_path=Path("C:/game/0012/0.pamt"))
+    dlc = SimpleNamespace(path="UI/XML/GameCommon.css", pamt_path=Path("C:/game/dlc/dlc_01/0012/0.pamt"))
+    other = SimpleNamespace(path="effect/x.dds", pamt_path=Path("C:/game/0012/0.pamt"))
+    for order in ((base, dlc), (dlc, base)):
+        index = index_from_entries(Path("C:/game"), [*order, other])
+        assert index.entries == {"ui/xml/gamecommon.css": dlc}
