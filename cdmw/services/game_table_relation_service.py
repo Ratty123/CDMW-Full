@@ -189,21 +189,19 @@ class GameTableRelationService:
         row = loaded.row(key)
         if row is None:
             return ()
+        # One pass over the row's values: a quest row holds tens of thousands of them.
+        single = {(r.owner if r.nested else "", r.field, r.nested): r for r in loaded.relations if not r.many}
         out = []
+        for value in row.values:
+            nested = isinstance(value.target, tuple)
+            relation = single.get((value.owner if nested else "", value.target[-1] if nested else value.target, nested))
+            if relation is not None and value.raw:
+                out.append(Reference(relation, value.target, int(value.raw)))
         for relation in loaded.relations:
             if relation.many:
                 for index, value in enumerate(loaded.lists.get(key, {}).get(relation.field, ())):
                     if value:
                         out.append(Reference(relation, (relation.field, index), value))
-                continue
-            for value in row.values:
-                name = value.target if isinstance(value.target, str) else value.target[-1]
-                if name != relation.field or (relation.nested != isinstance(value.target, tuple)):
-                    continue
-                if relation.nested and value.owner != relation.owner:
-                    continue
-                if value.raw:
-                    out.append(Reference(relation, value.target, int(value.raw)))
         return tuple(out)
 
     # ----------------------------------------------------------------- names
@@ -349,7 +347,11 @@ def for_game(game_root: Path | str, *, entries: Optional[Sequence[object]] = Non
 
     from cdmw.services.game_table_edits import STATIC_TABLE_ROOT, archive_table_layers
 
-    root = Path(str(game_root or "").strip())
+    text = str(game_root or "").strip()
+    if not text:
+        # Path("") is the working folder, which would pass the folder check below.
+        raise ValueError("Set the game folder in Browse Archives before opening Game Tables.")
+    root = Path(text)
     state: dict[str, object] = {"entries": tuple(entries) if entries else None}
     lock = threading.Lock()
 

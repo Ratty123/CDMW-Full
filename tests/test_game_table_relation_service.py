@@ -67,6 +67,15 @@ def service(counter=None, texts=None):
     return result
 
 
+def test_an_unset_or_missing_game_folder_is_refused(tmp_path):
+    from cdmw.services.game_table_relation_service import for_game
+
+    for root in ("", "   ", None, tmp_path / "missing"):
+        with pytest.raises(ValueError, match="Set the game folder"):
+            for_game(root)
+    assert for_game(tmp_path).game_root == tmp_path
+
+
 def test_rows_get_badges_and_names_from_their_name_field():
     reads = []
     names_seen = []

@@ -13,6 +13,7 @@ they name), Used By, Base / DLC_01, Formula (a rule with a live dry-run preview)
 
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 from typing import Callable, Optional
@@ -58,6 +59,8 @@ from cdmw.ui.game_tables.templates import template
 from cdmw.workers.game_table_workers import GameTableLane
 
 LANES = ("table", "names", "detail", "used_by", "preview", "files")
+#: The Values page lists at most this many values of one row (a quest row holds 57,604).
+VALUES_LIMIT = 2000
 EXPERIMENTAL_LABEL = "Advanced: All Proven Fixed-Width Scalars (Experimental)"
 
 
@@ -103,6 +106,8 @@ class GameTablesStudio(QWidget):
         self._used: tuple = ()
         self._template_after_load: Optional[dict] = None
         self.rules: list[dict] = []
+        #: An opened recipe's own id, author, version, build, description and DMM appends.
+        self._recipe_meta: dict = {}
         self._build()
 
     # ================================================================== layout
@@ -459,6 +464,11 @@ class GameTablesStudio(QWidget):
             entries.append((value, references.pop(value.target, None)))
         for reference in references.values():  # list elements: no ValueView of their own
             entries.append((None, reference))
+        if len(entries) > VALUES_LIMIT:
+            self._set_message(translate_active_ui_text(
+                "Showing the first {shown:,} of {total:,} values of this row. The Formula page reaches all of "
+                "them.").format(shown=VALUES_LIMIT, total=len(entries)))
+            entries = entries[:VALUES_LIMIT]
         self._links = []
         self.values.setRowCount(len(entries))
         bold = QFont()
@@ -625,10 +635,24 @@ class GameTablesStudio(QWidget):
                     targets.append((label + suffix, key))
         self.builder.set_fields(fields, targets)
 
+    def recipe_id(self) -> str:
+        """The opened recipe's id, else one made from the title (recipes merge by id)."""
+
+        opened = self._recipe_meta.get("id")
+        if opened:
+            return str(opened)
+        slug = re.sub(r"[^a-z0-9._-]+", "-", self.recipe_title.text().strip().casefold()).strip("-._")
+        return (slug or "game-tables-recipe")[:64].rstrip("-._") or "game-tables-recipe"
+
     def _rule_recipe(self, rules) -> object:
-        document = {"format": FORMAT, "id": "game-tables-recipe", "title": self.recipe_title.text().strip(),
+        document = {"format": FORMAT, "id": self.recipe_id(), "title": self.recipe_title.text().strip(),
                     "rules": list(rules)}
-        if self.experimental.isChecked():
+        for name in ("author", "version", "authored_game_build", "description"):
+            if self._recipe_meta.get(name):
+                document[name] = self._recipe_meta[name]
+        if self._recipe_meta.get("dmm_appends"):
+            document["dmm_appends"] = list(self._recipe_meta["dmm_appends"])
+        if self.experimental.isChecked() or self._recipe_meta.get("experimental_scalars"):
             document["experimental_scalars"] = True
         return parse_recipe(document, tables=DECODED_TABLES)
 
@@ -664,8 +688,15 @@ class GameTablesStudio(QWidget):
     def _preview_done(self, compiled, names) -> None:
         self.builder.show_preview(compiled, names)
 
+    def _next_rule_id(self) -> str:
+        taken = {rule["id"] for rule in self.rules} | {item.get("id") for item in self._recipe_meta.get("dmm_appends", ())}
+        number = len(self.rules) + 1
+        while f"r{number}" in taken:
+            number += 1
+        return f"r{number}"
+
     def add_rule(self) -> bool:
-        rule = self._builder_rule(f"r{len(self.rules) + 1}")
+        rule = self._builder_rule(self._next_rule_id())
         if rule is None:
             return False
         try:
@@ -680,9 +711,7 @@ class GameTablesStudio(QWidget):
 
     def remove_rule(self, position: int) -> None:
         if 0 <= position < len(self.rules):
-            del self.rules[position]
-            for index, rule in enumerate(self.rules, 1):
-                rule["id"] = f"r{index}"
+            del self.rules[position]  # the other rules keep their ids
             self._refresh_rules()
 
     def _refresh_rules(self) -> None:
@@ -771,9 +800,19 @@ class GameTablesStudio(QWidget):
         folder = self.choose_dmm_folder()
         if folder is None:
             return
-        if not self.confirm(translate_active_ui_text(
-                "Write {count} rule(s) as the DMM mod {title}? The game archives are only read.").format(
-                    count=len(recipe.rules), title=title)):
+        from cdmw.services.game_table_edits import TableEditError, mod_destination
+
+        try:
+            _target, replaces = mod_destination(Path(folder), title)
+        except TableEditError as exc:
+            self._set_message(str(exc))
+            return
+        question = (translate_active_ui_text("Replace the mod {title} that CDMW wrote earlier with these {count} "
+                                             "rule(s)? The game archives are only read.")
+                    if replaces else
+                    translate_active_ui_text("Write {count} rule(s) as the DMM mod {title}? The game archives are "
+                                             "only read."))
+        if not self.confirm(question.format(count=len(recipe.rules), title=title)):
             return
         service = self.service()
 
@@ -789,7 +828,11 @@ class GameTablesStudio(QWidget):
 
     def _files_done(self, result, what: str) -> None:
         if what == "opened":
-            self.rules = [dict(rule) for rule in recipe_document(result)["rules"]]
+            document = recipe_document(result)
+            self.rules = [dict(rule) for rule in document["rules"]]
+            self._recipe_meta = {name: document[name] for name in
+                                 ("id", "author", "version", "authored_game_build", "description",
+                                  "experimental_scalars", "dmm_appends") if document.get(name)}
             self.recipe_title.setText(result.title or result.id)
             self.experimental.setChecked(bool(result.experimental_scalars) or self.experimental.isChecked())
             self._refresh_rules()

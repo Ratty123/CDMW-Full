@@ -35,6 +35,14 @@ def skill_layers():
     return [TableLayer("skill", header, body)]
 
 
+def dropset_layers():
+    from tests.test_cdpatch_compiler import dropset
+
+    body, header = table([(1024, dropset(1024, "DropSet_Boss_Example", [500000, 1000000, 250000])),
+                          (2048, dropset(2048, "DropSet_Full", [1000000]))], width=4)
+    return [TableLayer("dropsetinfo", header, body)]
+
+
 def named_inventory_layers():
     """inventory_layers() with a localized-name key in each bag's name field."""
     from tests.test_static_table_records import inventory_row
@@ -59,7 +67,7 @@ class Calls:
 
 
 def service(calls: Calls):
-    data = {"inventory": named_inventory_layers(), "skill": skill_layers()}
+    data = {"inventory": named_inventory_layers(), "skill": skill_layers(), "dropsetinfo": dropset_layers()}
 
     def layers(name, _stop):
         calls.layers.append(name)
@@ -299,3 +307,79 @@ def test_the_shell_opens_a_row_from_the_embedded_editor():
     panel.open_in_game_tables.click()
     assert len(opened) == 1 and opened[0][0] == "inventory" and opened[0][1] is not None
     panel.deleteLater()
+
+
+def test_the_loot_template_previews_an_owner_path_wildcard(studio):
+    studio.apply_template("loot_scaling")
+
+    builder = studio.builder
+    assert studio.loaded.table == "dropsetinfo"
+    assert builder.target.currentData() == ("DropInfoData", "*", "_percent")
+    assert builder.conditions[0].field.currentData() == ("DropInfoData", "*", "_percent")
+    studio.preview_rule()
+
+    # Row 2048's only drop is already every time, so the "any drop below 1,000,000" condition skips it.
+    assert "1 rows match" in builder.summary.text() and "2 values change" in builder.summary.text()
+    assert [builder.preview.item(r, 4).text() for r in range(builder.preview.rowCount())] == ["1,000,000", "500,000"]
+    assert studio.add_rule() and studio.recipe().rules[0].target == ("DropInfoData", "*", "_percent")
+
+
+def test_recipe_ids_come_from_the_title_and_an_opened_recipe_keeps_its_own(studio, tmp_path):
+    from cdmw.domain.game_tables.cdpatch_schema import loads_recipe
+
+    studio.recipe_title.setText("Bigger Bags & Loot!")
+    assert studio.recipe_id() == "bigger-bags-loot"
+    source = {"format": "cdmw_cdpatch_v1", "id": "nexus-loot-pack", "title": "Loot pack", "author": "Someone",
+              "version": "2.1.0", "authored_game_build": "1.0.0.3732",
+              "rules": [{"id": "a7", "table": "inventory", "selector": {"kind": "row", "key": 1},
+                         "target": "_maxSlotCount", "operation": {"op": "set", "value": 300}}],
+              "dmm_appends": [{"id": "g1", "file": "itemgroupinfo.pabgb",
+                               "intent": {"op": "array_append", "key": 4, "field": "item_info_list", "new": 1001295}}]}
+    (tmp_path / "recipe.cdpatch").write_text(json.dumps(source), encoding="utf-8")
+
+    studio.open_recipe()
+    studio.open_table("inventory")
+    _formula(studio)
+    assert studio.add_rule()
+    studio.saved["path"] = str(tmp_path / "again.cdpatch")
+    studio.save_recipe()
+
+    saved = loads_recipe((tmp_path / "again.cdpatch").read_bytes())
+    assert (saved.id, saved.author, saved.version, saved.authored_game_build) == (
+        "nexus-loot-pack", "Someone", "2.1.0", "1.0.0.3732")
+    assert [rule.id for rule in saved.rules] == ["a7", "r2"] and saved.dmm_appends[0].id == "g1"
+    studio.remove_rule(0)
+    assert [rule["id"] for rule in studio.rules] == ["r2"]
+
+
+def test_writing_over_an_earlier_mod_asks_to_replace_it(studio, tmp_path, monkeypatch):
+    import cdmw.services.cdpatch_service as cdpatch_service
+    from cdmw.services.game_table_edits import GENERATOR
+
+    studio.open_table("inventory")
+    _formula(studio)
+    studio.add_rule()
+    studio.recipe_title.setText("Bigger bags")
+    earlier = tmp_path / "mods" / "Bigger bags"
+    earlier.mkdir(parents=True)
+    (earlier / "manifest.json").write_text(json.dumps({"generator": GENERATOR}), encoding="utf-8")
+    questions, written = [], []
+    studio.confirm = lambda text: questions.append(text) or False
+    monkeypatch.setattr(cdpatch_service, "export_dmm_mod", lambda *args, **kwargs: written.append(1))
+
+    studio.write_mod()
+
+    assert questions and questions[0].startswith("Replace the mod Bigger bags") and written == []
+    (earlier / "manifest.json").write_text("{}", encoding="utf-8")
+    studio.write_mod()
+    assert "did not write it" in studio.message.text() and len(questions) == 1 and written == []
+
+
+def test_a_row_with_very_many_values_lists_only_the_first_ones(studio, monkeypatch):
+    import cdmw.ui.game_tables.studio as studio_module
+
+    monkeypatch.setattr(studio_module, "VALUES_LIMIT", 5)
+    studio.open_row("inventory", 1)
+
+    assert studio.values.rowCount() == 5 and len(studio._links) == 5
+    assert "Showing the first 5 of" in studio.message.text()

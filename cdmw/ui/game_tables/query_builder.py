@@ -97,6 +97,15 @@ class _Condition(QWidget):
         return {"field": list(target) if isinstance(target, tuple) else target, "op": op, "value": value}
 
 
+def find_data(combo: QComboBox, value) -> int:
+    """`combo.findData`, by equality: PySide compares tuple item data by identity."""
+
+    for position in range(combo.count()):
+        if combo.itemData(position) == value:
+            return position
+    return -1
+
+
 def _looks_numeric(text: str) -> bool:
     try:
         float(text.replace(",", ""))
@@ -230,7 +239,7 @@ class QueryBuilder(QWidget):
         if document:
             target = document.get("field")
             target = tuple(target) if isinstance(target, list) else target
-            position = condition.field.findData(target)
+            position = find_data(condition.field, target)
             if position >= 0:
                 condition.field.setCurrentIndex(position)
             condition.op.setCurrentIndex(max(0, condition.op.findData(document.get("op"))))
@@ -292,7 +301,7 @@ class QueryBuilder(QWidget):
             self.add_condition(predicate)
         target = rule.get("target")
         target = tuple(target) if isinstance(target, list) else target
-        position = self.target.findData(target)
+        position = find_data(self.target, target)
         if position >= 0:
             self.target.setCurrentIndex(position)
         operation = rule.get("operation", {})

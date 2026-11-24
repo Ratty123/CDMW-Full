@@ -650,6 +650,9 @@ def build_pages() -> dict[str, str]:
                         "new_item_studio": "new_item_studio", "item_icons": "icon_creator",
                         "textures": "workflow_overview", "translation_studio": "translation_studio",
                         "saved_work": "mesh_editor",
+                        # Until Game Tables has its own Help topic, its row points at the
+                        # Speed & Prefabs page, which documents editing game table values.
+                        "game_tables": "speed_prefabs",
                     }.get(spec.key, spec.key)
                     target = TOPIC_PAGE[topic]
                     rows.append(f"| [{translate(spec.label)}]({page_url(target, locale)}) | {translate(spec.category)} > {translate(spec.label)} |")
