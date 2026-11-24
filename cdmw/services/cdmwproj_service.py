@@ -206,32 +206,74 @@ class KnownWorkspace:
     available: bool
 
 
-def _read_workspaces(draft_root: Path | str) -> list[dict]:
+def _read_index(draft_root: Path | str) -> tuple[list[dict], str]:
+    """The index's workspaces and its Active Project folder ("" when none)."""
+
     path = workspaces_index_path(draft_root)
     try:
         payload = _read_json(path) if path.is_file() else {}
     except (OSError, ValueError):
         payload = {}
     if not isinstance(payload, Mapping) or payload.get("format") != WORKSPACES_INDEX_FORMAT:
-        return []
-    return [dict(item) for item in payload.get("workspaces") or () if isinstance(item, Mapping)]
+        return [], ""
+    records = [dict(item) for item in payload.get("workspaces") or () if isinstance(item, Mapping)]
+    return records, str(payload.get("active") or "")
 
 
-def register_workspace(draft_root: Path | str, project_dir: Path | str, project: CdmwProject) -> None:
+def _read_workspaces(draft_root: Path | str) -> list[dict]:
+    return _read_index(draft_root)[0]
+
+
+def _write_index(draft_root: Path | str, records: list[dict], active: str) -> None:
+    payload: dict[str, object] = {"format": WORKSPACES_INDEX_FORMAT,
+                                  "workspaces": sorted(records, key=lambda r: str(r.get("path") or ""))}
+    if active:
+        payload["active"] = active
+    _write_json(workspaces_index_path(draft_root), payload)
+
+
+def register_workspace(draft_root: Path | str, project_dir: Path | str, project: CdmwProject, *,
+                       active: bool = True) -> None:
+    """Remember a project folder on this PC. `active` also makes it the Active Project, the
+    one the studios' "Add to Active Project" adds to."""
+
     folder = str(Path(project_dir).expanduser().resolve())
     with _LOCK:
-        records = [item for item in _read_workspaces(draft_root)
-                   if str(item.get("path") or "").casefold() != folder.casefold()]
+        records, current = _read_index(draft_root)
+        records = [item for item in records if str(item.get("path") or "").casefold() != folder.casefold()]
         records.append({"id": project.id, "name": project.name, "path": folder})
-        _write_json(workspaces_index_path(draft_root), {"format": WORKSPACES_INDEX_FORMAT,
-                                                        "workspaces": sorted(records, key=lambda r: r["path"])})
+        _write_index(draft_root, records, folder if active else current)
 
 
 def forget_workspace(draft_root: Path | str, project_dir: Path | str) -> None:
     folder = str(Path(project_dir).expanduser().resolve()).casefold()
     with _LOCK:
-        records = [item for item in _read_workspaces(draft_root) if str(item.get("path") or "").casefold() != folder]
-        _write_json(workspaces_index_path(draft_root), {"format": WORKSPACES_INDEX_FORMAT, "workspaces": records})
+        records, current = _read_index(draft_root)
+        records = [item for item in records if str(item.get("path") or "").casefold() != folder]
+        _write_index(draft_root, records, "" if current.casefold() == folder else current)
+
+
+def active_workspace(draft_root: Path | str) -> Optional[Path]:
+    """The Active Project: the project folder last opened in Drafts & Mods, if it still is one."""
+
+    if not str(draft_root or "").strip():
+        return None
+    _records, active = _read_index(draft_root)
+    if not active:
+        return None
+    folder = Path(active)
+    return folder if is_project_dir(folder) else None
+
+
+def project_stamp(project_dir: Path | str) -> Optional[tuple[int, int]]:
+    """`cdmwproj.json`'s (mtime_ns, size). A copy of the project read at one stamp is
+    stale once the stamp moves: something else saved the project meanwhile."""
+
+    try:
+        info = project_file(project_dir).stat()
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size
 
 
 def list_workspaces(draft_root: Path | str) -> tuple[KnownWorkspace, ...]:
@@ -336,6 +378,84 @@ def add_document_component(project_dir: Path | str, project: CdmwProject, kind: 
     check_component(root, component)
     updated = add_component(project, component)
     return save_project(root, updated), updated.component(component_id)
+
+
+STUDIO_ROLE_PREFIX = "studio:"
+
+
+@dataclass(frozen=True)
+class StudioAddResult:
+    project_dir: Path
+    project: CdmwProject
+    component: ProjectComponent
+    #: The earlier component from the same studio with the same title that this replaced.
+    replaced: Optional[ProjectComponent] = None
+
+
+def add_studio_component(
+    project_dir: Path | str,
+    kind: str,
+    title: str,
+    make: Callable[[str, str], tuple[Mapping[str, object], Mapping[str, bytes]]],
+    *,
+    studio: str,
+    stop_event: Optional[threading.Event] = None,
+) -> StudioAddResult:
+    """Add a studio's edits to a project as one component, read, added and saved in one step.
+
+    `make(component_id, folder)` returns the owner's document and the files it names, as
+    {project-relative path under `folder`: bytes}. The project is read from disk here (never
+    from a copy a page holds), so a component another tool added meanwhile is kept. Adding
+    again from the same studio under the same title replaces that component in place: same
+    order, enabled state and presets. A failed check leaves the project as it was."""
+
+    root = Path(project_dir)
+    title = str(title or "").strip() or kind
+    role = STUDIO_ROLE_PREFIX + str(studio)
+    with _LOCK:
+        project = open_project(root)
+        previous = next((item for item in project.components if item.kind == kind and item.role == role
+                         and item.title.casefold() == title.casefold()), None)
+        component_id = new_component_id(title, (item.id for item in project.components))
+        folder = component_folder(component_id)
+        target = resolve_inside(root, folder)
+        target.mkdir(parents=True, exist_ok=True)
+        try:
+            document, files = make(component_id, folder)
+            for relative, data in sorted(files.items()):
+                raise_if_cancelled(stop_event, "Adding to the project was cancelled.")
+                path = resolve_inside(root, relative)
+                if os.path.commonpath([str(path.resolve()), str(target.resolve())]) != str(target.resolve()):
+                    raise ProjectServiceError(f"{relative} is outside the component's folder.")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(bytes(data))
+            component = ProjectComponent(component_id, kind, title, True, 0, role,
+                                         ComponentSource(SOURCE_ADOPTED, folder), dict(document))
+            from cdmw.services.cdmwproj_build import check_component
+
+            check_component(root, component)
+            raise_if_cancelled(stop_event, "Adding to the project was cancelled.")
+            if previous is not None:
+                component = replace(component, enabled=previous.enabled, order=previous.order)
+                updated = replace(
+                    project,
+                    components=tuple(component if item.id == previous.id else item for item in project.components),
+                    presets=tuple(replace(preset, components=tuple(sorted(
+                        component_id if member == previous.id else member for member in preset.components)))
+                        for preset in project.presets),
+                    priority_winners={path: (component_id if owner == previous.id else owner)
+                                      for path, owner in project.priority_winners.items()})
+            else:
+                updated = add_component(project, component)
+            saved = save_project(root, updated)
+        except BaseException:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+        if previous is not None and previous.source.type == SOURCE_ADOPTED and previous.source.path:
+            old = resolve_inside(root, previous.source.path)
+            if old.is_dir() and PurePosixPath(previous.source.path).parts[:1] == (COMPONENTS_DIRNAME,):
+                shutil.rmtree(old, ignore_errors=True)
+    return StudioAddResult(root, saved, saved.component(component_id), previous)
 
 
 def add_recipe_file(project_dir: Path | str, project: CdmwProject, recipe_file: Path | str,
@@ -794,7 +914,8 @@ def import_archive(archive_path: Path | str, project_dir: Path | str, *,
 
 __all__ = [
     "BINDINGS_FILE", "ExportResult", "ImportResult", "KnownWorkspace", "ProjectServiceError", "Rebinding",
-    "WORKSPACES_INDEX_NAME", "add_document_component", "add_recipe_file", "adopt_file", "adopt_folder",
+    "STUDIO_ROLE_PREFIX", "StudioAddResult", "WORKSPACES_INDEX_NAME", "active_workspace", "add_document_component",
+    "add_recipe_file", "add_studio_component", "adopt_file", "adopt_folder", "project_stamp",
     "adopt_saved_work", "component_root", "create_project", "ensure_local", "export_archive", "forget_workspace",
     "import_archive", "is_project_dir", "link_saved_work", "list_workspaces", "migrate_saved_project",
     "open_project", "project_file", "read_bindings", "register_workspace", "relink_component", "resolve_inside",

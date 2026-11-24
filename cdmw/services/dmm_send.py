@@ -24,6 +24,8 @@ DMM_FOLDER_SETTING = "dmm/install_folder"
 # DMM lists this as its own mod next to the folder; enable both.
 from cdmw.services.dmm_mod_base import OPERATIONS_FILE  # noqa: E402  (one name for both)
 _CDMW_GENERATOR = "Crimson Desert Mod Workbench"
+#: CDMW tools whose generator does not start with `_CDMW_GENERATOR` (`ui_hud_export.GENERATOR`).
+_CDMW_STUDIO_GENERATORS = ("CDMW UI & HUD Studio",)
 
 
 @dataclass(frozen=True)
@@ -70,7 +72,8 @@ def _written_by_cdmw(folder: Path) -> bool:
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return isinstance(manifest, dict) and str(manifest.get("generator", "")).startswith(_CDMW_GENERATOR)
+    generator = str(manifest.get("generator", "")) if isinstance(manifest, dict) else ""
+    return generator.startswith(_CDMW_GENERATOR) or generator in _CDMW_STUDIO_GENERATORS
 
 
 def _operation_item(intent) -> Optional[int]:

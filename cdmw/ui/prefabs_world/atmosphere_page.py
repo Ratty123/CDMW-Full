@@ -209,6 +209,12 @@ class AtmospherePage(QWidget):
         self.export_button.setObjectName("atmosphereExport")
         self.export_button.setToolTip("Write the edited files as a DMM mod (optionally sent to DMM, with a ZIP copy).")
         self.export_button.clicked.connect(self._export)
+        from cdmw.ui.saved_work.add_to_project import AddToProjectAction
+
+        self.project_action = AddToProjectAction(self, kind="atmosphere_edit", studio="atmosphere",
+                                                 collect=self._project_edits)
+        self.project_action.status.connect(lambda text, error: self.set_status(text, error=error))
+        self.project_button = self.project_action.button
         self.reset_button = QPushButton("Discard All Edits")
         self.reset_button.clicked.connect(self._discard_all)
         self.reload_button = QPushButton("Reload")
@@ -218,7 +224,7 @@ class AtmospherePage(QWidget):
         header.addWidget(title)
         header.addStretch(1)
         for widget in (self.start_button, self.recipe_button, self.open_mod_button, self.reset_button,
-                       self.reload_button, self.export_button):
+                       self.reload_button, self.export_button, self.project_button):
             header.addWidget(widget)
 
         self.draft_banner = QFrame()
@@ -429,7 +435,8 @@ class AtmospherePage(QWidget):
 
     def _set_ready(self, ready: bool) -> None:
         self.body.setCurrentIndex(1 if ready else 0)
-        for widget in (self.start_button, self.recipe_button, self.export_button, self.reset_button):
+        for widget in (self.start_button, self.recipe_button, self.export_button, self.reset_button,
+                       self.project_button):
             widget.setEnabled(ready)
 
     def show_loading(self, text: str = "") -> None:
@@ -1164,9 +1171,20 @@ class AtmospherePage(QWidget):
         if self.actions.export is not None:
             self.actions.export(self.edits.copy())
 
+    def _project_edits(self):
+        """The edits for Add to Active Project: (component name, prepare on the worker)."""
+
+        from cdmw.services.studio_project_components import atmosphere_component
+
+        if self.edits.is_empty:
+            raise ValueError("Nothing is edited yet.")
+        edits = self.edits.copy()
+        return "Atmosphere edits", lambda _stop, _title: atmosphere_component(edits)
+
     def shutdown(self) -> None:
         self.flush_draft()
         self.preview.shutdown()
+        self.project_action.request_shutdown()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt
         self.shutdown()

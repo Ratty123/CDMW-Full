@@ -279,8 +279,10 @@ def audit_dmm_mod(mod, ctx: HealthContext, *, inventory=None, stop_event: Option
         evidence = _hash_record_evidence(name, hud["base"], ctx, stop_event, rebuildable=True)
         return health.verdict(key, name, replace(evidence, reasons=evidence.reasons), folder=str(folder),
                               details={"route": "ui_hud"})
-    if ATMOSPHERE_MANIFEST_KEY in manifest and isinstance(manifest.get("sources"), Mapping):
-        evidence = _hash_record_evidence(name, manifest["sources"], ctx, stop_event, rebuildable=True)
+    # The atmosphere studio records the shipped files' digests as `atmosphere_sources`.
+    sources = manifest.get("atmosphere_sources", manifest.get("sources"))
+    if ATMOSPHERE_MANIFEST_KEY in manifest and isinstance(sources, Mapping):
+        evidence = _hash_record_evidence(name, sources, ctx, stop_event, rebuildable=True)
         return health.verdict(key, name, evidence, folder=str(folder), details={"route": "atmosphere"})
     return _audit_with_baseline(key, name, folder, ctx, stop_event)
 
@@ -464,6 +466,89 @@ def _plan_recipe_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_eve
     return RebaseStep(verdict.key, verdict.name, "cdpatch", files, tuple(plan.reasons), (plan, layers))
 
 
+def _manifest_of(folder: Path) -> dict:
+    try:
+        value = json.loads((folder / "manifest.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _studio_details(manifest: Mapping) -> dict:
+    """Author, version and description, as the studio's exporter takes them back."""
+
+    return {"author": str(manifest.get("author") or ""), "version": str(manifest.get("version") or "1.0"),
+            "description": str(manifest.get("description") or "")}
+
+
+def _plan_hud_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
+    """A UI & HUD Studio mod (#2 `ui_hud_edits`): its recipe rebuilt on today's files by
+    `ui_hud_export.rebase_hud_mod`. A selector that a patched file lost blocks the step."""
+
+    from cdmw.services.cdmwproj_build import _ReaderIndex
+    from cdmw.services.ui_hud_export import HudExportError, mod_destination, read_hud_mod, rebase_hud_mod
+
+    folder = Path(verdict.folder)
+    manifest = _manifest_of(folder)
+    title = str(manifest.get("title") or folder.name)
+    old = _payloads(folder, stop_event)
+    index = getattr(ctx.build_context, "hud_index", None) or (
+        _ReaderIndex(ctx.read_game) if ctx.read_game is not None else None)
+    if index is None:
+        return RebaseStep(verdict.key, verdict.name, "ui_hud", (),
+                          ("Set the game folder: UI edits are built on its files.",))
+    try:
+        recipe = read_hud_mod(folder)
+        report = rebase_hud_mod(recipe, index, stop_event=stop_event)
+    except HudExportError as exc:
+        return RebaseStep(verdict.key, verdict.name, "ui_hud", (), (str(exc),))
+    patched = set(report.patched_files)
+    reasons = [f"{outcome.edit.describe()}: {outcome.note}" for outcome in report.build.missing
+               if getattr(outcome.edit, "file", "") in patched]
+    try:
+        destination = mod_destination(folder.parent, title)[0]
+    except HudExportError as exc:
+        reasons.append(str(exc))
+    else:
+        if destination != folder:
+            reasons.append(f"{folder.name} is no longer named after its mod ({title}); rebuild it from UI & HUD "
+                           "Studio > Export.")
+    return RebaseStep(verdict.key, verdict.name, "ui_hud", _file_changes(old, report.build.files), tuple(reasons),
+                      (folder, recipe, report.build, title, _studio_details(manifest)))
+
+
+def _plan_atmosphere_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
+    """An Atmosphere & Weather mod (#4 `atmosphere_edits`): its edits applied again to
+    today's presets by `atmosphere_service.build_outputs`, kept as the packed mod it was."""
+
+    from cdmw.services.atmosphere_service import AtmosphereError, build_outputs, mod_destination, read_atmosphere_mod
+
+    folder = Path(verdict.folder)
+    loader = getattr(ctx.build_context, "atmosphere_library", None)
+    if loader is None:
+        return RebaseStep(verdict.key, verdict.name, "atmosphere", (),
+                          ("Set the game folder: atmosphere edits are built on its presets.",))
+    try:
+        edits, manifest = read_atmosphere_mod(folder)
+        library = loader()
+        outputs = build_outputs(library, edits, stop_event)
+    except AtmosphereError as exc:
+        return RebaseStep(verdict.key, verdict.name, "atmosphere", (), (str(exc),))
+    title = str(manifest.get("title") or folder.name)
+    reasons = [] if outputs else ["On the current game its edits change nothing; disable it in DMM instead."]
+    try:
+        destination = mod_destination(folder.parent, title)[0]
+    except AtmosphereError as exc:
+        reasons.append(str(exc))
+    else:
+        if destination != folder:
+            reasons.append(f"{folder.name} is no longer named after its mod ({title}); rebuild it from Atmosphere "
+                           "& Weather.")
+    new = {item.path: item.data for item in outputs}
+    return RebaseStep(verdict.key, verdict.name, "atmosphere", _file_changes(_payloads(folder, stop_event), new),
+                      tuple(reasons), (folder, library, edits, title, _studio_details(manifest)))
+
+
 def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence[str], *,
                       stop_event: Optional[threading.Event] = None) -> BatchRebasePlan:
     """Preview every selected rebuild; nothing is written. Third-party mods and anything
@@ -489,8 +574,12 @@ def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence
                 steps.append(_plan_recipe_mod(verdict, ctx, stop_event))
             elif route == "baseline":
                 steps.append(_plan_baseline_mod(verdict, ctx, stop_event))
+            elif route == "ui_hud":
+                steps.append(_plan_hud_mod(verdict, ctx, stop_event))
+            elif route == "atmosphere":
+                steps.append(_plan_atmosphere_mod(verdict, ctx, stop_event))
             else:
-                skipped.append((verdict.name, "Rebuild it from its studio (UI & HUD or Atmosphere & Weather)."))
+                skipped.append((verdict.name, f"CDMW has no rebuild for its {route or 'unknown'} route."))
         except (OSError, ValueError) as exc:
             skipped.append((verdict.name, str(exc)))
     return BatchRebasePlan(tuple(steps), tuple(skipped), dict(audit.identity))
@@ -630,6 +719,26 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                 export = apply_rebase(rebase_plan, layers, parent=rebase_plan.mod.folder.parent,
                                       game_root=ctx.game_root, on_log=log, stop_event=stop_event)
                 outcomes.append(RebaseOutcome(step.key, step.name, export.result.folder, True, "Rebuilt."))
+            elif step.route == "ui_hud":
+                from cdmw.services.ui_hud_export import export_hud_mod
+
+                folder, recipe, build, title, details = step.payload
+                raise_if_cancelled(stop_event, "The rebase was cancelled.")
+                result = export_hud_mod(recipe, build, parent=folder.parent, title=title, stop_event=stop_event,
+                                        **details)
+                log(f"Rebased {step.name}.")
+                outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
+                                              "Rebuilt on the current game by UI & HUD Studio's exporter."))
+            elif step.route == "atmosphere":
+                from cdmw.services.atmosphere_service import export_atmosphere_mod
+
+                folder, library, edits, title, details = step.payload
+                raise_if_cancelled(stop_event, "The rebase was cancelled.")
+                result = export_atmosphere_mod(library, edits, parent=folder.parent, title=title, on_log=log,
+                                               stop_event=stop_event, **details)
+                log(f"Rebased {step.name}.")
+                outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
+                                              "Rebuilt in place on the current game, packed as before."))
             else:
                 folder, output, baseline, dependencies = step.payload
                 written = _rewrite_owned_mod(folder, output, baseline, dependencies, ctx, stop_event)

@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -70,6 +70,9 @@ class ProjectWorkspacePanel(QFrame):
         self._selected_saved_project = selected_saved_project
         self.project_dir: Optional[Path] = None
         self.project = None
+        #: `project_stamp` of the copy in `self.project` (None before one is read).
+        self._stamp = None
+        self._reload_pending = False
         self._populating = False
         self.jobs = ProjectJobRunner(self, name="cdmwproj")
         self.jobs.finished.connect(self._job_finished)
@@ -77,6 +80,10 @@ class ProjectWorkspacePanel(QFrame):
         self.jobs.cancelled.connect(lambda _generation, _name: self._set_status(self.tr("Cancelled."), False))
         self.jobs.log.connect(lambda message: self.log.appendPlainText(message))
         self.jobs.busy_changed.connect(lambda _busy: self._sync_buttons())
+        self.jobs.busy_changed.connect(lambda busy: None if busy else QTimer.singleShot(0, self._after_job))
+        from cdmw.ui.saved_work.add_to_project import project_events
+
+        project_events().component_added.connect(self._external_change)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -238,10 +245,44 @@ class ProjectWorkspacePanel(QFrame):
                 ids.append(str(item.data(Qt.ItemDataRole.UserRole)))
         return ids
 
-    def _run(self, name: str, job, *, commits: bool = False) -> None:
+    #: Jobs that save the copy of the project this panel holds.
+    _SAVES = frozenset({"save", "add"})
+
+    def _run(self, name: str, job, *, commits: bool = False, guard: Optional[bool] = None) -> None:
+        if (name in self._SAVES if guard is None else guard) and self.project_dir is not None:
+            job = self._guarded(job, self.project_dir, self._stamp)
         self.log.clear()
         self._set_status(self.tr("Working..."), False)
         self.jobs.start(name, job, commits=commits)
+
+    @staticmethod
+    def _guarded(job, folder: Path, stamp):
+        """`job`, unless the project changed on disk since this panel read it (a studio's
+        Add to Active Project, say): then the project is read again and nothing is saved,
+        so the other tool's component is never dropped."""
+
+        def run(stop, log):
+            from cdmw.services.cdmwproj_service import open_project, project_stamp
+
+            if stamp is not None and project_stamp(folder) != stamp:
+                return "reloaded", (folder, open_project(folder))
+            return job(stop, log)
+
+        return run
+
+    def _external_change(self, folder: str) -> None:
+        if self.project_dir is None or Path(folder).resolve() != self.project_dir.resolve():
+            return
+        if self.jobs.busy:
+            self._reload_pending = True
+            return
+        self._reload_pending = False
+        self.open_project(self.project_dir)
+
+    def _after_job(self) -> None:
+        if self._reload_pending and not self.jobs.busy and self.project_dir is not None:
+            self._reload_pending = False
+            self.open_project(self.project_dir)
 
     # ------------------------------------------------------------ workspaces
 
@@ -396,7 +437,10 @@ class ProjectWorkspacePanel(QFrame):
             self._sync_buttons()
 
     def _show_project(self, folder: Path, project) -> None:
+        from cdmw.services.cdmwproj_service import project_stamp
+
         self.project_dir, self.project = Path(folder), project
+        self._stamp = project_stamp(self.project_dir)
         self._populate()
         index = self.workspace_combo.findData(str(self.project_dir))
         if index < 0:
@@ -537,7 +581,7 @@ class ProjectWorkspacePanel(QFrame):
                                    on_log=log)
             return "built", (plan, result)
 
-        self._run("build", job, commits=write)
+        self._run("build", job, commits=write, guard=write)
 
     def _dry_run(self) -> None:
         if self.project_dir is not None:
@@ -584,6 +628,11 @@ class ProjectWorkspacePanel(QFrame):
             folder, project = payload
             self._show_project(folder, project)
             self._set_status(self.tr("Opened {name}.").format(name=project.name))
+        elif kind == "reloaded":
+            folder, project = payload
+            self._show_project(folder, project)
+            self._set_status(self.tr("The project changed outside Drafts & Mods, so it was read again and your "
+                                     "change was not saved. Make the change again."), True)
         elif kind == "saved":
             folder, project, message = payload
             self._show_project(folder, project)
@@ -620,6 +669,9 @@ class ProjectWorkspacePanel(QFrame):
             for line in built.guidance:
                 self.log.appendPlainText(line)
             self.project = built.project
+            from cdmw.services.cdmwproj_service import project_stamp
+
+            self._stamp = project_stamp(self.project_dir) if self.project_dir is not None else None
             self._set_status(self.tr("Built {title}: {count} file(s) in {folder}.")
                              .format(title=built.title, count=len(built.files), folder=built.folder.name))
 

@@ -8,6 +8,8 @@ only read; replacements are returned as bytes for the loose-mod export.
 
 from __future__ import annotations
 
+import hashlib
+
 import os
 import shutil
 import struct
@@ -495,11 +497,13 @@ class BatchOutput:
 def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_entries: Sequence[object], *,
                              work_root: Path, encoder: WwiseConsoleEncoder | None = None,
                              stop_event: threading.Event | None = None,
-                             on_log: Callable[[str], None] | None = None) -> BatchOutput:
+                             on_log: Callable[[str], None] | None = None,
+                             media_out: dict | None = None) -> BatchOutput:
     """Every file the plan writes, as (archive path, bytes). Any refusal stops the whole batch.
 
     Banks that play several replaced media get every change: each media edit reads the bank as the
-    previous edit left it.
+    previous edit left it. `media_out`, when given, receives {target: (finished replacement .wem,
+    SHA-256 of the shipped target, banks rewritten for it)}: what an `audio_edit` component keeps.
     """
 
     from cdmw.core.archive_audio import (
@@ -581,6 +585,8 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
             source = encoded.get(item.target_path) or prepared[item.target_path]
             if target_kind(item.target_path) == TARGET_NAMED_VOICE:
                 files[item.target_path] = _named_wem_replacement(original, Path(source))
+                if media_out is not None:
+                    media_out[item.target_path] = (Path(source).read_bytes(), hashlib.sha256(original).hexdigest(), ())
                 continue
             media = build_wwise_replacement_media(original, Path(source))
             source_id = int(item.target_path.rsplit("/", 1)[-1][:-4])
@@ -600,6 +606,11 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
                 if key.endswith(".bnk"):
                     bank_cache[str(entry.path).replace("\\", "/").casefold()] = data
             notes.extend(replacement.notes)
+            if media_out is not None:
+                media_out[item.target_path] = (bytes(media), hashlib.sha256(original).hexdigest(), tuple(sorted(
+                    {str(entry.path).replace("\\", "/").strip("/").casefold()
+                     for entry, _data in replacement.payloads
+                     if str(entry.path).casefold().endswith(".bnk")})))
             if item.route == ROUTE_PCM:
                 log(f"{item.target_path}: PCM")
         return BatchOutput(tuple(sorted(files.items())), tuple(dict.fromkeys(notes)))

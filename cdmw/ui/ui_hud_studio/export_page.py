@@ -70,6 +70,12 @@ class ExportPage(QWidget):
         self.send_button.setObjectName("uiHudSendToDmm")
         self.send_button.clicked.connect(self.send_to_dmm)
         row.addWidget(self.send_button)
+        from cdmw.ui.saved_work.add_to_project import AddToProjectAction
+
+        self.project_action = AddToProjectAction(self, kind="ui_hud_edit", studio="ui_hud",
+                                                 collect=self._project_edits)
+        self.project_action.status.connect(lambda text, _error: self.output.setPlainText(text))
+        row.addWidget(self.project_action.button)
         row.addStretch(1)
         layout.addLayout(row)
         self.output = QPlainTextEdit()
@@ -84,6 +90,17 @@ class ExportPage(QWidget):
         if self.studio.opened_mod is not None:
             self.title.setText(recipe.title or self.studio.opened_mod.name)
             self.folder.setText(str(self.studio.opened_mod.parent))
+
+    def _project_edits(self):
+        """The recipe for Add to Active Project: (component name, prepare on the worker)."""
+
+        from cdmw.services.studio_project_components import hud_component
+
+        recipe = self.studio.recipe
+        if recipe.empty:
+            raise ValueError("There are no edits to add yet.")
+        title = self.title.text().strip() or recipe.title or "UI & HUD edits"
+        return title, lambda _stop, _title: hud_component(recipe)
 
     def _browse(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Export folder", self.folder.text())
