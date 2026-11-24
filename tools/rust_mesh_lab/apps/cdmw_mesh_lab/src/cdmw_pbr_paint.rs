@@ -1659,14 +1659,66 @@ impl LabApplication {
                 None => full_orig.clone(),
             };
             orig_target_rgba = Some(full_orig);
-            match TextureSetStack::from_crimson_desert_maps(res, res, Some(&base_seed), None, None)
-            {
+            let mut stack = match TextureSetStack::from_crimson_desert_maps(
+                res,
+                res,
+                Some(&base_seed),
+                None,
+                None,
+            ) {
                 Ok(stack) => stack,
                 Err(err) => {
                     self.cdmw_pbr_paint.last_message = format!("Stack init failed: {err}");
                     return;
                 }
+            };
+            // Kept layers were painted over the mask as the session loaded it. The
+            // draft's texture edits, put back since, may already hold their paint:
+            // paint over the loaded mask again so it is not painted twice.
+            let layer_source = match paint_mode {
+                PbrPaintMode::LiveVer2DetailMask => orig_detail_mask_sha.clone(),
+                PbrPaintMode::LiveDyeLayerMask => orig_layer_mask_sha.clone(),
+                PbrPaintMode::LiveVer2Overlay => orig_overlay_sha.clone(),
+                PbrPaintMode::EyeCoverMask => resolve_eye_cover_source(
+                    &self.cdmw_texture_resources,
+                    &self.cdmw_layer_texture_edits,
+                    layer_set,
+                    lod,
+                    target_mat,
+                )
+                .filter(|(_, role, _, _)| *role == TextureRole::LayerMask)
+                .map(|(sha, _, _, _)| sha),
+                _ => None,
+            };
+            let role = if paint_mode == PbrPaintMode::LiveVer2Overlay {
+                TextureRole::BaseColor
+            } else {
+                TextureRole::LayerMask
+            };
+            if let (Some(kept), Some(source)) = (self.kept_pbr_part_edit(), layer_source)
+                && crate::cdmw_pbr_paint_persist::base_channel_hashes(&stack)
+                    != kept.identity.base_sha256
+                && let Some(loaded) = self
+                    .cdmw_layer_texture_edits
+                    .original_bytes(&source)
+                    .and_then(|bytes| decode_resized(bytes, role))
+            {
+                let seed = match channel_opt {
+                    Some(ch) => extract_channel_preview_rgba8(&loaded, ch),
+                    None => loaded.clone(),
+                };
+                if let Ok(candidate) =
+                    TextureSetStack::from_crimson_desert_maps(res, res, Some(&seed), None, None)
+                    && crate::cdmw_pbr_paint_persist::base_channel_hashes(&candidate)
+                        == kept.identity.base_sha256
+                {
+                    stack = candidate;
+                    if channel_opt.is_none() {
+                        orig_target_rgba = Some(loaded);
+                    }
+                }
             }
+            stack
         };
 
         let mut session = match PaintSession::new(filtered.clone(), stack, v_flip) {
@@ -2025,7 +2077,11 @@ impl LabApplication {
         }
         self.cdmw_pbr_paint.persist.restored_layers = count;
         self.cdmw_pbr_paint.persist.restore_note = Some(
-            if kept.identity.uv_layout_sha256 == identity.uv_layout_sha256 {
+            if kept.identity.base_sha256 != identity.base_sha256 {
+                format!(
+                    "Restored {count} kept paint layer(s) on {part_label}. Its textures changed since they were painted: check the result."
+                )
+            } else if kept.identity.uv_layout_sha256 == identity.uv_layout_sha256 {
                 format!("Restored {count} kept paint layer(s) on {part_label}.")
             } else {
                 format!(
@@ -2094,6 +2150,34 @@ impl LabApplication {
             let bytes = cdmw_texel::encode_baked_maps_cache(&maps, &name);
             let _ = tx.send(write_baked_cache(&root, &name, &bytes));
         });
+    }
+
+    /// Reset Paint: forget the part's kept layers, here and (through CDMW) in the draft.
+    fn discard_kept_pbr_part(&mut self) {
+        if let Some(rx) = self.cdmw_pbr_paint.persist.save_rx.take()
+            && let Ok(outcome) = rx.recv_timeout(Duration::from_secs(10))
+        {
+            self.finish_pbr_paint_save(outcome);
+        }
+        if let Some(session) = &self.cdmw_pbr_paint.session {
+            // Nothing painted since the last save is saved now.
+            self.cdmw_pbr_paint.persist.saved_revision = session.revision();
+        }
+        self.cdmw_pbr_paint.persist.changed = None;
+        let (Some(root), Some(key)) = (
+            self.pbr_session_root(),
+            self.cdmw_pbr_paint.persist.key.clone(),
+        ) else {
+            return;
+        };
+        match crate::cdmw_pbr_paint_persist::remove_part_edit(&root, &key) {
+            Ok(true) => self.publish_pbr_paint_edit_saved(json!({"what": "removed", "key": key})),
+            Ok(false) => {}
+            Err(err) => {
+                self.cdmw_pbr_paint.last_message =
+                    format!("Could not discard the kept paint layers: {err}");
+            }
+        }
     }
 
     /// Save the layers now if they changed (a running save is waited for first).
@@ -3826,6 +3910,9 @@ impl LabApplication {
         });
 
         if start_clicked {
+            if self.cdmw_pbr_paint.session.is_some() {
+                self.discard_kept_pbr_part();
+            }
             self.start_pbr_paint_session();
         }
         if end_clicked {
@@ -5132,9 +5219,28 @@ mod tests {
             "the kept layers start the history"
         );
 
-        // A texture that changed under the layers refuses them.
+        // Full PBR starts from the game's textures: a replaced one takes the layers back
+        // over it (with a warning). The paint itself is never in that base.
         let changed = kept_layers_session([90, 10, 10, 255]);
-        let refusal = restore_refusal(&kept.identity, &kept_identity(&changed)).expect("refused");
+        assert_eq!(
+            restore_refusal(&kept.identity, &kept_identity(&changed)),
+            None
+        );
+        let (layers, h2n) = decode_part_edit(&root, &kept, 128, 128).expect("decode");
+        let mut over_new = changed;
+        over_new.restore_layers(layers, h2n).expect("restore");
+        assert_ne!(
+            over_new.cached_composite()[&ChannelId::BaseColor].sha256(),
+            painted
+        );
+
+        // A mask mode paints over a texture its own Apply edits: a changed base may
+        // already hold the paint, so the layers are refused rather than painted twice.
+        let mut mask_kept = kept.identity.clone();
+        mask_kept.paint_mode = pbr_mode_slug(PbrPaintMode::LiveVer2DetailMask).into();
+        let mut mask_now = kept_identity(&kept_layers_session([90, 10, 10, 255]));
+        mask_now.paint_mode = mask_kept.paint_mode.clone();
+        let refusal = restore_refusal(&mask_kept, &mask_now).expect("refused");
         assert_eq!(
             refusal,
             crate::cdmw_pbr_paint_persist::RestoreRefusal::BaseChanged

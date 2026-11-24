@@ -39348,7 +39348,7 @@ MESSAGE_REFERENCE = [
     "message": "3D Paint error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3178
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3279
     }
   },
   {
@@ -40007,7 +40007,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3030
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3131
     }
   },
   {
@@ -40023,7 +40023,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply publish failed: {err}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3022
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3123
     }
   },
   {
@@ -40352,7 +40352,7 @@ MESSAGE_REFERENCE = [
     "message": "Bake failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1209
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1212
     }
   },
   {
@@ -40360,7 +40360,7 @@ MESSAGE_REFERENCE = [
     "message": "Bake install failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1202
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1205
     }
   },
   {
@@ -43078,6 +43078,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "Could not discard the kept paint layers: {err}",
+    "recovery": "internal",
+    "sources": {
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2178
+    }
+  },
+  {
+    "area": "mesh",
     "message": "Could not encode generated icon {staging.name}.",
     "recovery": "internal",
     "sources": {
@@ -43097,7 +43105,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not keep the paint layers: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2146
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2247
     }
   },
   {
@@ -43105,7 +43113,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load {name}: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3302
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3403
     }
   },
   {
@@ -43225,7 +43233,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not tell CDMW about the kept paint layers: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2158
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2259
     }
   },
   {
@@ -43233,7 +43241,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not tell CDMW about the paint session: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1894
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1953
     }
   },
   {
@@ -43417,7 +43425,7 @@ MESSAGE_REFERENCE = [
     "message": "Decal error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3267
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3368
     }
   },
   {
@@ -44500,7 +44508,7 @@ MESSAGE_REFERENCE = [
     "message": "Export error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 4561
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 4745
     }
   },
   {
@@ -44508,7 +44516,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {err}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 4496
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 4680
     }
   },
   {
@@ -45815,7 +45823,7 @@ MESSAGE_REFERENCE = [
     "message": "GPU texture sync warning: {err}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2756
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2857
     }
   },
   {
@@ -46778,7 +46786,7 @@ MESSAGE_REFERENCE = [
     "message": "Height to Normal failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1923
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1982
     }
   },
   {
@@ -48267,7 +48275,7 @@ MESSAGE_REFERENCE = [
     "message": "Kept paint layers for {part_label} could not be read ({err}). They stay kept until you paint here.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1972
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2039
     }
   },
   {
@@ -48419,7 +48427,7 @@ MESSAGE_REFERENCE = [
     "message": "Layer init failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1704
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1763
     }
   },
   {
@@ -48926,7 +48934,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor Finish was cancelled before commit; authoritative geometry is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1725
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1729
     }
   },
   {
@@ -48990,7 +48998,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor became ready before hello.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1424
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1428
     }
   },
   {
@@ -48998,7 +49006,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor cancelled; CDMW mesh unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1666,
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1670,
       "cdmw/ui/mesh_editor/tab_session_runtime.py": 974
     }
   },
@@ -49090,7 +49098,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor could not restart after its 3D view stopped: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2250
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2254
     }
   },
   {
@@ -49106,7 +49114,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not complete the cdmw_rust_mesh_editor_protocol_v1 handshake.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2029
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2033
     }
   },
   {
@@ -49114,7 +49122,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not finish preparing its renderer and textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2025
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2029
     }
   },
   {
@@ -49261,7 +49269,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor process failed.{suffix}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2055
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2059
     }
   },
   {
@@ -49301,7 +49309,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor rejected the operation: {message}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1729
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1733
     }
   },
   {
@@ -49326,7 +49334,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor request failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1807
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1811
     }
   },
   {
@@ -51153,7 +51161,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or unreadable texture for {} on {part_label}.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1645
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1652
     }
   },
   {
@@ -51177,7 +51185,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing source texture hash for Apply to Mesh.",
     "recovery": "integrity",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2872
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2973
     }
   },
   {
@@ -52426,7 +52434,7 @@ MESSAGE_REFERENCE = [
     "message": "No editable direct texture hashes found.",
     "recovery": "integrity",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2978
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3079
     }
   },
   {
@@ -52666,7 +52674,7 @@ MESSAGE_REFERENCE = [
     "message": "Not a portable component path: {item}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_edit.py": 540
+      "cdmw/services/mesh_pbr_paint_edit.py": 560
     }
   },
   {
@@ -54728,7 +54736,7 @@ MESSAGE_REFERENCE = [
     "message": "PaintSession init failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1668
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1727
     }
   },
   {
@@ -59355,7 +59363,7 @@ MESSAGE_REFERENCE = [
     "message": "Stack init failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1576
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1583
     }
   },
   {
@@ -63393,7 +63401,7 @@ MESSAGE_REFERENCE = [
     "message": "Warning: 0 UV texels covered on {part_label} (check UVs)",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1789
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1848
     }
   },
   {
@@ -63849,7 +63857,7 @@ MESSAGE_REFERENCE = [
     "message": "baked for another mesh or setting",
     "recovery": "configuration",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 662
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 671
     }
   },
   {
@@ -64553,7 +64561,7 @@ MESSAGE_REFERENCE = [
     "message": "contents do not match the name",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 281
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 287
     }
   },
   {
@@ -64569,7 +64577,7 @@ MESSAGE_REFERENCE = [
     "message": "could not create {}: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 347
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 376
     }
   },
   {
@@ -64673,7 +64681,7 @@ MESSAGE_REFERENCE = [
     "message": "could not read the kept layers: {err}",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 242
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 246
     }
   },
   {
@@ -64681,7 +64689,15 @@ MESSAGE_REFERENCE = [
     "message": "could not read {}: {err}",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 237
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 241
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "could not remove {}: {err}",
+    "recovery": "internal",
+    "sources": {
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 315
     }
   },
   {
@@ -64689,7 +64705,7 @@ MESSAGE_REFERENCE = [
     "message": "could not replace {}: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 319
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 348
     }
   },
   {
@@ -64713,7 +64729,7 @@ MESSAGE_REFERENCE = [
     "message": "could not write {}: {err}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 316
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 345
     }
   },
   {
@@ -66988,7 +67004,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid cache name {name:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 418
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 447
     }
   },
   {
@@ -67284,7 +67300,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid part key {:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 343
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 372
     }
   },
   {
@@ -67548,7 +67564,7 @@ MESSAGE_REFERENCE = [
     "message": "layer id {:?} is empty or repeated",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 516
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 525
     }
   },
   {
@@ -68546,7 +68562,7 @@ MESSAGE_REFERENCE = [
     "message": "missing CDMW bridge",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3004
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3105
     }
   },
   {
@@ -68594,7 +68610,7 @@ MESSAGE_REFERENCE = [
     "message": "missing baked albedo map",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2909
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3010
     }
   },
   {
@@ -68602,7 +68618,7 @@ MESSAGE_REFERENCE = [
     "message": "missing baked material map",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2913
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3014
     }
   },
   {
@@ -68771,7 +68787,7 @@ MESSAGE_REFERENCE = [
     "message": "missing painted composite",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2792
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2893
     }
   },
   {
@@ -70977,7 +70993,7 @@ MESSAGE_REFERENCE = [
     "message": "not a CDMW baked map cache",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 654
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 663
     }
   },
   {
@@ -70985,7 +71001,7 @@ MESSAGE_REFERENCE = [
     "message": "not a CDMW tile",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 262
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 268
     }
   },
   {
@@ -71001,7 +71017,7 @@ MESSAGE_REFERENCE = [
     "message": "nothing to keep",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 531
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 562
     }
   },
   {
@@ -72969,7 +72985,7 @@ MESSAGE_REFERENCE = [
     "message": "short header",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 659
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 668
     }
   },
   {
@@ -73619,7 +73635,7 @@ MESSAGE_REFERENCE = [
     "message": "the kept layer file is not a file or is too large",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 240
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 244
     }
   },
   {
@@ -73627,7 +73643,7 @@ MESSAGE_REFERENCE = [
     "message": "the kept layers are a {:?} file for {:?}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 246
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 251
     }
   },
   {
@@ -73635,7 +73651,7 @@ MESSAGE_REFERENCE = [
     "message": "the kept layers could not be read: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 244
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 248
     }
   },
   {
@@ -73643,7 +73659,7 @@ MESSAGE_REFERENCE = [
     "message": "the layers hold too many tiles to keep",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 350
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 379
     }
   },
   {
@@ -73771,7 +73787,7 @@ MESSAGE_REFERENCE = [
     "message": "tile image channel count",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 438
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 447
     }
   },
   {
@@ -73779,7 +73795,7 @@ MESSAGE_REFERENCE = [
     "message": "tile name {name:?}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 299
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 328
     }
   },
   {
@@ -73787,7 +73803,7 @@ MESSAGE_REFERENCE = [
     "message": "tile size",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 496
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 505
     }
   },
   {
@@ -73795,7 +73811,7 @@ MESSAGE_REFERENCE = [
     "message": "tile {name} was not written",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 364
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 393
     }
   },
   {
@@ -73803,7 +73819,7 @@ MESSAGE_REFERENCE = [
     "message": "tile {},{} is outside the image",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 458
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 467
     }
   },
   {
@@ -73811,7 +73827,7 @@ MESSAGE_REFERENCE = [
     "message": "too many layers",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 507
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 516
     }
   },
   {
@@ -74533,7 +74549,7 @@ MESSAGE_REFERENCE = [
     "message": "wrong channel count",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 265
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 271
     }
   },
   {
@@ -74541,7 +74557,7 @@ MESSAGE_REFERENCE = [
     "message": "wrong coverage length",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 682
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 692
     }
   },
   {
@@ -74549,7 +74565,7 @@ MESSAGE_REFERENCE = [
     "message": "wrong pixel count",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 274
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 280
     }
   },
   {
@@ -74557,7 +74573,7 @@ MESSAGE_REFERENCE = [
     "message": "wrong tile size",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 269
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 275
     }
   },
   {
@@ -75240,7 +75256,7 @@ MESSAGE_REFERENCE = [
     "message": "{part_label} warning: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1787
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1846
     }
   },
   {
@@ -75464,7 +75480,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} is not a number",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 480
+      "tools/rust_mesh_lab/crates/cdmw_texel/src/persist.rs": 489
     }
   },
   {
@@ -107591,7 +107607,7 @@ MESSAGE_REFERENCE = [
     "message": "could not read {}: {error}",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_live_textures.rs": 193
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_live_textures.rs": 219
     }
   },
   {
@@ -116319,8 +116335,8 @@ SOURCE_COVERAGE = {
     "native_message": 5
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": {
-    "native_handoff": 42,
-    "native_message": 32
+    "native_handoff": 43,
+    "native_message": 33
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_apply.rs": {
     "native_handoff": 2,
@@ -116328,8 +116344,8 @@ SOURCE_COVERAGE = {
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_layers.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": {
-    "native_handoff": 12,
-    "native_message": 14
+    "native_handoff": 15,
+    "native_message": 15
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_preview.rs": {
     "native_handoff": 45,

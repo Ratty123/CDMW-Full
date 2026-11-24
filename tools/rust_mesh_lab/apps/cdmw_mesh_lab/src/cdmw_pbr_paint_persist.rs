@@ -288,10 +288,32 @@ pub(crate) fn restore_refusal(kept: &PartIdentity, now: &PartIdentity) -> Option
     if kept.v_flip != now.v_flip {
         return Some(RestoreRefusal::FlippedUvs);
     }
-    if kept.base_sha256 != now.base_sha256 {
+    if kept.base_sha256 != now.base_sha256 && base_can_hold_paint(&kept.paint_mode) {
         return Some(RestoreRefusal::BaseChanged);
     }
     None
+}
+
+/// Whether a mode paints over a texture its own Apply edits (the layer masks), so a
+/// changed base may already hold the paint. Full PBR and Cutout Alpha start from the
+/// game's textures every time: a change there is a replaced texture or new material
+/// colours, and the layers go back over it with a warning.
+#[must_use]
+pub(crate) fn base_can_hold_paint(paint_mode: &str) -> bool {
+    !matches!(paint_mode, "full-pbr" | "cutout-alpha")
+}
+
+/// Remove a part's kept edit (Reset Paint) and the tiles no other part names.
+pub(crate) fn remove_part_edit(root: &Path, key: &str) -> Result<bool, String> {
+    let path = part_edit_path(root, key);
+    match fs::remove_file(&path) {
+        Ok(()) => {
+            prune_unnamed_tiles(root)?;
+            Ok(true)
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(format!("could not remove {}: {err}", path.display())),
+    }
 }
 
 /// The layers of a kept edit, every tile read and checked against its name.
@@ -740,10 +762,21 @@ mod tests {
             (second.tile_count, second.new_tiles, second.removed_tiles),
             (1, 1, 1)
         );
+        let kept_tiles = || {
+            fs::read_dir(root.join(EDIT_DIR).join(TILES_DIR))
+                .unwrap()
+                .count()
+        };
+        assert_eq!(kept_tiles(), 1);
         let kept = read_part_edit(root, "l0-p2-full-pbr").unwrap().unwrap();
         let (layers, _) = decode_part_edit(root, &kept, 128, 128).unwrap();
         assert_eq!(layers, stack.layers);
         assert!(read_part_edit(root, "l0-p9-full-pbr").unwrap().is_none());
+        // Reset Paint: the part and its tiles go; removing it again is not an error.
+        assert!(remove_part_edit(root, "l0-p2-full-pbr").unwrap());
+        assert!(read_part_edit(root, "l0-p2-full-pbr").unwrap().is_none());
+        assert_eq!(kept_tiles(), 0);
+        assert!(!remove_part_edit(root, "l0-p2-full-pbr").unwrap());
     }
 
     #[test]
@@ -785,6 +818,15 @@ mod tests {
         base.base_sha256.insert("base_color".into(), "e".repeat(64));
         assert_eq!(
             restore_refusal(&kept, &base),
+            None,
+            "Full PBR restores over new textures"
+        );
+        let mut mask_kept = kept.clone();
+        mask_kept.paint_mode = "detail-mask".into();
+        let mut mask_now = base.clone();
+        mask_now.paint_mode = "detail-mask".into();
+        assert_eq!(
+            restore_refusal(&mask_kept, &mask_now),
             Some(RestoreRefusal::BaseChanged)
         );
         let mut size = kept.clone();

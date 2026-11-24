@@ -286,3 +286,37 @@ def test_the_texture_panel_shows_whether_the_layers_are_kept() -> None:
         assert dock.pbr_kept_label.isHidden()
     finally:
         dock.deleteLater()
+
+
+def test_reset_paint_removes_the_part_from_the_draft_so_reopening_does_not_bring_it_back(tmp_path: Path) -> None:
+    from PySide6.QtCore import QThreadPool
+    from PySide6.QtWidgets import QApplication
+
+    from cdmw.services.mesh_pbr_paint_edit import remove_kept_parts
+    from cdmw.ui.mesh_editor.pbr_paint_edit_keeping import PbrPaintEditKeeper
+
+    app = QApplication.instance() or QApplication([])
+    session = _session(tmp_path)
+    draft = _draft(tmp_path / "drafts", now=time.time())
+    keep_session_edit(session, draft)
+    assert (draft / EDIT_DIRNAME / PART_FILE).is_file()
+
+    # The helper removed the part (Reset Paint) and said so; the keeper follows.
+    (session / EDIT_DIRNAME / PART_FILE).unlink()
+    pool = QThreadPool()
+    keeper = PbrPaintEditKeeper(lambda: session, lambda: draft, pool=pool)
+    texts: list[str] = []
+    keeper.kept_changed.connect(texts.append)
+    keeper.removed("l0-p1-full-pbr")
+    pool.waitForDone(10_000)
+    app.processEvents()
+    assert not (draft / EDIT_DIRNAME / PART_FILE).exists()
+    assert not list((draft / EDIT_DIRNAME / TILES_DIRNAME).glob("*.t16"))
+    assert not (draft / EDIT_DIRNAME / COMPONENT_FILENAME).exists()
+    assert not keeper.unkept() and texts[-1] == ""
+
+    reopened = tmp_path / "reopened"
+    reopened.mkdir()
+    assert seed_session_edit(draft, reopened).parts == 0
+    assert not (reopened / EDIT_DIRNAME / PART_FILE).exists()
+    assert remove_kept_parts(draft, ["l0-p1-full-pbr", "../x"]) == 0

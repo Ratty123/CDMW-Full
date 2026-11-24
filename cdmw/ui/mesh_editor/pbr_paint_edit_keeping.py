@@ -58,6 +58,8 @@ class PbrPaintEditKeeper(QObject):
         self._again = False
         self._wait_tries = 0
         self._text = ""
+        #: Parts the editor discarded (Reset Paint), to remove from the draft too.
+        self._removed: set[str] = set()
         #: What the last save to the draft reported, for the AI inspection tools.
         self.last_result: object = None
 
@@ -79,6 +81,7 @@ class PbrPaintEditKeeper(QObject):
 
         self._generation += 1
         self._unkept = False
+        self._removed.clear()
         self._again = False
         self._wait_tries = 0
         self.last_result = None
@@ -88,6 +91,14 @@ class PbrPaintEditKeeper(QObject):
     def saved(self) -> None:
         """The helper saved layers in its session folder: keep them in the draft."""
 
+        self._unkept = True
+        self.save_now()
+
+    def removed(self, key: str) -> None:
+        """The editor discarded a part's layers (Reset Paint): the draft forgets them too."""
+
+        if key:
+            self._removed.add(str(key))
         self._unkept = True
         self.save_now()
 
@@ -116,11 +127,13 @@ class PbrPaintEditKeeper(QObject):
             return
         self._saving = True
         generation, signals = self._generation, self._signals
+        removed, self._removed = set(self._removed), set()
 
         def work() -> None:
-            from cdmw.services.mesh_pbr_paint_edit import keep_session_edit
+            from cdmw.services.mesh_pbr_paint_edit import keep_session_edit, remove_kept_parts
 
             try:
+                remove_kept_parts(draft, removed)
                 result: object = keep_session_edit(session, draft)
             except (OSError, ValueError) as exc:
                 result = exc
@@ -143,7 +156,8 @@ class PbrPaintEditKeeper(QObject):
                 self.status.emit(f"A 3D PBR Paint part was not kept: {problem}", True)
             if not getattr(result, "problems", ()):
                 self._unkept = False
-                self._show_kept_text(KEPT_TEXT)
+                # Nothing left to keep (every part was reset): say nothing.
+                self._show_kept_text(KEPT_TEXT if getattr(result, "parts", 0) else "")
         if self._again:
             self._again = False
             self._unkept = True

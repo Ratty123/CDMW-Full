@@ -40,6 +40,8 @@ pub struct LayerTextureEdits {
     edits: BTreeMap<String, LayerEdit>,
     /// An edit's key back to the source it replaced.
     sources: BTreeMap<String, String>,
+    /// Each edited source's bytes as the session loaded them, before its first edit.
+    originals: BTreeMap<String, Arc<[u8]>>,
 }
 
 impl LayerTextureEdits {
@@ -56,6 +58,14 @@ impl LayerTextureEdits {
             .get(&key.to_ascii_uppercase())
             .cloned()
             .unwrap_or_else(|| key.to_ascii_lowercase())
+    }
+
+    /// The texture `source` as the session loaded it, when an edit has replaced it since.
+    #[must_use]
+    pub fn original_bytes(&self, source: &str) -> Option<&[u8]> {
+        self.originals
+            .get(&source.to_ascii_lowercase())
+            .map(AsRef::as_ref)
     }
 
     /// Whether a layered material samples the texture loaded from `source`.
@@ -89,6 +99,22 @@ impl LayerTextureEdits {
             .map(|byte| format!("{byte:02X}"))
             .collect::<String>();
         let mean = dds_mean_luminance_of_any_size(&bytes).ok();
+        if !self.originals.contains_key(&source) {
+            // A texture still known by its own hash is the one the session loaded.
+            let loaded = layers
+                .iter()
+                .flat_map(|set| set.textures.iter().flatten())
+                .find(|texture| {
+                    texture.source_sha256.eq_ignore_ascii_case(&source)
+                        && !self
+                            .sources
+                            .contains_key(&texture.source_sha256.to_ascii_uppercase())
+                })
+                .map(|texture| Arc::clone(&texture.bytes));
+            if let Some(loaded) = loaded {
+                self.originals.insert(source.clone(), loaded);
+            }
+        }
         let edit = LayerEdit {
             bytes: Arc::from(bytes),
             key: key.clone(),
@@ -309,6 +335,23 @@ mod tests {
     fn edit_bytes(pixel: [u8; 4]) -> Vec<u8> {
         // As CDMW writes a live edit: one uncompressed mip larger than 64px.
         encode_rgba8_dds(128, 128, &pixel.repeat(128 * 128), TextureRole::BaseColor).expect("dds")
+    }
+
+    #[test]
+    fn the_mask_as_loaded_outlives_every_edit_for_kept_paint_layers() {
+        let mask = texture([255, 0, 0, 255], TextureRole::LayerMask);
+        let colour = texture([128, 128, 128, 255], TextureRole::BaseColor);
+        let mut layers = vec![set(4, &mask, &colour)];
+        let mut edits = LayerTextureEdits::default();
+        let source = mask.source_sha256.to_ascii_lowercase();
+        assert!(edits.original_bytes(&source).is_none(), "nothing edited yet");
+        edits.record(&mut layers, &source, edit_bytes([1, 2, 3, 255]));
+        edits.record(&mut layers, &source, edit_bytes([4, 5, 6, 255]));
+        // 3D PBR Paint puts kept mask layers back over this, not over the edit
+        // that already holds their paint.
+        assert_eq!(edits.original_bytes(&source), Some(&*mask.bytes));
+        let shown = layers[0].textures[0].as_ref().expect("mask");
+        assert_ne!(&*shown.bytes, &*mask.bytes);
     }
 
     #[test]

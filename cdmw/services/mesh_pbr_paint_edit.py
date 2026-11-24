@@ -457,6 +457,26 @@ def keep_session_edit(session_root: Path, draft_root: Path) -> PbrPaintKeepResul
                               cache_files=cached, problems=tuple(problems))
 
 
+def remove_kept_parts(draft_root: Path, keys: Iterable[str]) -> int:
+    """Forget parts the editor discarded (Reset Paint): their files, the tiles no part
+    names any more, and their rows in the component index."""
+
+    folder = Path(draft_root) / EDIT_DIRNAME
+    removed = 0
+    for key in sorted(set(keys)):
+        path = folder / f"edit-{key}.json"
+        if PART_EDIT_RE.fullmatch(path.name) is None or not path.is_file():
+            continue
+        path.unlink()
+        removed += 1
+    if removed:
+        _remove_unnamed_tiles(folder)
+        if write_component_index(draft_root) is None:
+            (folder / COMPONENT_FILENAME).unlink(missing_ok=True)
+        touch_draft_saved(draft_root)
+    return removed
+
+
 def seed_session_edit(draft_root: Path, session_root: Path) -> PbrPaintKeepResult:
     """Give a reopened draft's kept layers and cache to its new editor session. A part the
     session already saved is newer and is left alone."""
@@ -587,7 +607,7 @@ __all__ = [
     "APPLY_DIRNAME", "CACHE_DIRNAME", "COMPONENT_FILENAME", "COMPONENT_SCHEMA", "COMPONENT_TYPE", "EDIT_DIRNAME",
     "LAYER_STACK_SCHEMA", "LOCAL_DIRNAME", "PART_EDIT_SCHEMA", "REGENERABLE_MAPS", "TILES_DIRNAME",
     "PbrPaintEditError", "PbrPaintEditHooks", "PbrPaintEditSummary", "PbrPaintKeepResult", "PbrPaintLayerSummary",
-    "PbrPaintPartEdit", "clear_pbr_paint_edit", "keep_session_edit", "pbr_paint_edit_hooks",
+    "PbrPaintPartEdit", "clear_pbr_paint_edit", "keep_session_edit", "pbr_paint_edit_hooks", "remove_kept_parts",
     "portable_component_files", "read_kept_parts", "read_part_edit", "seed_session_edit",
     "session_has_unkept_edit", "summarize_pbr_paint_edit", "touch_draft_saved", "validate_session_entry",
     "write_component_index",

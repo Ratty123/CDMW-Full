@@ -844,12 +844,16 @@ class MeshEditorRustProcessMixin:
         """The helper saved a part's layers (or its baked maps) in the session folder."""
 
         what = str(payload.get("what", "") or "")
-        if what not in ("layers", "baked_cache"):
+        if what not in ("layers", "baked_cache", "removed"):
             return
         info = getattr(self, "_pbr_paint_edit_info", None)
         if not isinstance(info, dict):
             info = self._pbr_paint_edit_info = {}
         key = str(payload.get("key", "") or "")
+        if what == "removed":
+            info.pop(key, None)
+            self._pbr_paint_edit_keeper().removed(key)
+            return
         if key:
             info[key] = {name: payload.get(name) for name in (
                 "what", "file", "layer_count", "tile_count", "new_tiles", "removed_tiles", "needs_baked_maps")
