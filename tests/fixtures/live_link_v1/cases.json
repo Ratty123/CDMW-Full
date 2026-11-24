@@ -12,6 +12,33 @@
    "text": "{\"format\":\"live_link_v1\",\"kind\":\"status\",\"protocol\":1,\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"pid\":4242,\"tick\":100000,\"written_unix_ms\":1700000000000,\"heartbeat_ms\":250,\"build\":{\"exe\":\"1.0.0.3663\",\"exe_size\":123456,\"paver\":\"0a0b0c0d\",\"mod_version\":\"7.300\",\"mod_build\":\"7.300-dev\"},\"state\":{\"ready\":true,\"paused\":false,\"busy\":false,\"lease_held\":false,\"fatal\":false,\"reason\":\"\"},\"character\":\"Kliff\",\"equipped\":[{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"\"}],\"focused\":{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"0123456789abcdef\"},\"tweaks\":{\"placement\":{\"position\":[0,0.1,0],\"scale\":1},\"speed\":null},\"ops\":[\"clear\",\"placement\"]}"
   },
   {
+   "name": "status speed factor map",
+   "kind": "status",
+   "expect": "ok",
+   "context": {
+    "now_unix_ms": 1700000000500
+   },
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"status\",\"protocol\":1,\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"pid\":4242,\"tick\":100000,\"written_unix_ms\":1700000000000,\"heartbeat_ms\":250,\"build\":{\"exe\":\"1.0.0.3663\",\"exe_size\":123456,\"paver\":\"0a0b0c0d\",\"mod_version\":\"7.300\",\"mod_build\":\"7.300-dev\"},\"state\":{\"ready\":true,\"paused\":false,\"busy\":false,\"lease_held\":false,\"fatal\":false,\"reason\":\"\"},\"character\":\"Kliff\",\"equipped\":[{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"\"}],\"focused\":{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"0123456789abcdef\"},\"tweaks\":{\"placement\":{\"position\":[0,0.1,0],\"scale\":1},\"speed\":{\"path\":\"actionchart/player/run.paac\",\"rate_factor\":1.5,\"factors\":{\"character/action/player/run_f.paa\":1.5,\"character/action/player/walk_f.paa\":1.2}}},\"ops\":[\"clear\",\"placement\"]}"
+  },
+  {
+   "name": "status speed factor map bad clip",
+   "kind": "status",
+   "expect": "invalid_field",
+   "context": {
+    "now_unix_ms": 1700000000500
+   },
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"status\",\"protocol\":1,\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"pid\":4242,\"tick\":100000,\"written_unix_ms\":1700000000000,\"heartbeat_ms\":250,\"build\":{\"exe\":\"1.0.0.3663\",\"exe_size\":123456,\"paver\":\"0a0b0c0d\",\"mod_version\":\"7.300\",\"mod_build\":\"7.300-dev\"},\"state\":{\"ready\":true,\"paused\":false,\"busy\":false,\"lease_held\":false,\"fatal\":false,\"reason\":\"\"},\"character\":\"Kliff\",\"equipped\":[{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"\"}],\"focused\":{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"0123456789abcdef\"},\"tweaks\":{\"placement\":{\"position\":[0,0.1,0],\"scale\":1},\"speed\":{\"path\":\"actionchart/player/run.paac\",\"rate_factor\":1.5,\"factors\":{\"C:/x.paa\":1}}},\"ops\":[\"clear\",\"placement\"]}"
+  },
+  {
+   "name": "status speed empty factor map",
+   "kind": "status",
+   "expect": "invalid_field",
+   "context": {
+    "now_unix_ms": 1700000000500
+   },
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"status\",\"protocol\":1,\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"pid\":4242,\"tick\":100000,\"written_unix_ms\":1700000000000,\"heartbeat_ms\":250,\"build\":{\"exe\":\"1.0.0.3663\",\"exe_size\":123456,\"paver\":\"0a0b0c0d\",\"mod_version\":\"7.300\",\"mod_build\":\"7.300-dev\"},\"state\":{\"ready\":true,\"paused\":false,\"busy\":false,\"lease_held\":false,\"fatal\":false,\"reason\":\"\"},\"character\":\"Kliff\",\"equipped\":[{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"\"}],\"focused\":{\"slot\":\"main_weapon\",\"item_key\":\"240026\",\"name\":\"Sword\",\"archive_path\":\"character/model/weapon/sword_0039.pac\",\"source_hash\":\"0123456789abcdef\"},\"tweaks\":{\"placement\":{\"position\":[0,0.1,0],\"scale\":1},\"speed\":{\"path\":\"actionchart/player/run.paac\",\"rate_factor\":1.5,\"factors\":{}}},\"ops\":[\"clear\",\"placement\"]}"
+  },
+  {
    "name": "status ok without a clock",
    "kind": "status",
    "expect": "ok",
@@ -1339,7 +1366,7 @@
      "exe_size": 123456
     }
    },
-   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":[1.5,1.2],\"rate_factor\":1.5}}"
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":{\"character/action/player/run_f.paa\":1.5,\"character/action/player/walk_f.paa\":1.2},\"rate_factor\":1.5}}"
   },
   {
    "name": "command speed factor too high",
@@ -1355,7 +1382,7 @@
      "exe_size": 123456
     }
    },
-   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":[11],\"rate_factor\":1.5}}"
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":{\"a/b.paa\":11},\"rate_factor\":1.5}}"
   },
   {
    "name": "command speed no factors",
@@ -1371,7 +1398,55 @@
      "exe_size": 123456
     }
    },
-   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":[],\"rate_factor\":1.5}}"
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":{},\"rate_factor\":1.5}}"
+  },
+  {
+   "name": "command speed factors as a list",
+   "kind": "command",
+   "expect": "invalid_field",
+   "context": {
+    "token": "0123456789abcdef0123456789abcdef",
+    "session_epoch": "1234",
+    "tick": 100000,
+    "staging_root": "C:\\LL\\staging",
+    "build": {
+     "paver": "0a0b0c0d",
+     "exe_size": 123456
+    }
+   },
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":[1.5,1.2],\"rate_factor\":1.5}}"
+  },
+  {
+   "name": "command speed clip not a game path",
+   "kind": "command",
+   "expect": "invalid_field",
+   "context": {
+    "token": "0123456789abcdef0123456789abcdef",
+    "session_epoch": "1234",
+    "tick": 100000,
+    "staging_root": "C:\\LL\\staging",
+    "build": {
+     "paver": "0a0b0c0d",
+     "exe_size": 123456
+    }
+   },
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":{\"..\\\\x.paa\":1.5},\"rate_factor\":1.5}}"
+  },
+  {
+   "name": "command speed too many clips",
+   "kind": "command",
+   "expect": "invalid_field",
+   "context": {
+    "token": "0123456789abcdef0123456789abcdef",
+    "session_epoch": "1234",
+    "tick": 100000,
+    "staging_root": "C:\\LL\\staging",
+    "build": {
+     "paver": "0a0b0c0d",
+     "exe_size": 123456
+    }
+   },
+   "text": "{\"format\":\"live_link_v1\",\"kind\":\"command\",\"id\":\"00112233445566778899aabbccddeeff\",\"token\":\"0123456789abcdef0123456789abcdef\",\"session_epoch\":\"1234\",\"op\":\"speed_live\",\"deadline_tick\":105000,\"source_hash\":\"\",\"build\":{\"paver\":\"0a0b0c0d\",\"exe_size\":123456},\"args\":{\"path\":\"actionchart/player/run.paac\",\"factors\":{\"c/0.paa\":1.1,\"c/1.paa\":1.1,\"c/2.paa\":1.1,\"c/3.paa\":1.1,\"c/4.paa\":1.1,\"c/5.paa\":1.1,\"c/6.paa\":1.1,\"c/7.paa\":1.1,\"c/8.paa\":1.1,\"c/9.paa\":1.1,\"c/10.paa\":1.1,\"c/11.paa\":1.1,\"c/12.paa\":1.1,\"c/13.paa\":1.1,\"c/14.paa\":1.1,\"c/15.paa\":1.1,\"c/16.paa\":1.1,\"c/17.paa\":1.1,\"c/18.paa\":1.1,\"c/19.paa\":1.1,\"c/20.paa\":1.1,\"c/21.paa\":1.1,\"c/22.paa\":1.1,\"c/23.paa\":1.1,\"c/24.paa\":1.1,\"c/25.paa\":1.1,\"c/26.paa\":1.1,\"c/27.paa\":1.1,\"c/28.paa\":1.1,\"c/29.paa\":1.1,\"c/30.paa\":1.1,\"c/31.paa\":1.1,\"c/32.paa\":1.1,\"c/33.paa\":1.1,\"c/34.paa\":1.1,\"c/35.paa\":1.1,\"c/36.paa\":1.1,\"c/37.paa\":1.1,\"c/38.paa\":1.1,\"c/39.paa\":1.1,\"c/40.paa\":1.1,\"c/41.paa\":1.1,\"c/42.paa\":1.1,\"c/43.paa\":1.1,\"c/44.paa\":1.1,\"c/45.paa\":1.1,\"c/46.paa\":1.1,\"c/47.paa\":1.1,\"c/48.paa\":1.1,\"c/49.paa\":1.1,\"c/50.paa\":1.1,\"c/51.paa\":1.1,\"c/52.paa\":1.1,\"c/53.paa\":1.1,\"c/54.paa\":1.1,\"c/55.paa\":1.1,\"c/56.paa\":1.1,\"c/57.paa\":1.1,\"c/58.paa\":1.1,\"c/59.paa\":1.1,\"c/60.paa\":1.1,\"c/61.paa\":1.1,\"c/62.paa\":1.1,\"c/63.paa\":1.1,\"c/64.paa\":1.1,\"c/65.paa\":1.1,\"c/66.paa\":1.1,\"c/67.paa\":1.1,\"c/68.paa\":1.1,\"c/69.paa\":1.1,\"c/70.paa\":1.1,\"c/71.paa\":1.1,\"c/72.paa\":1.1,\"c/73.paa\":1.1,\"c/74.paa\":1.1,\"c/75.paa\":1.1,\"c/76.paa\":1.1,\"c/77.paa\":1.1,\"c/78.paa\":1.1,\"c/79.paa\":1.1,\"c/80.paa\":1.1,\"c/81.paa\":1.1,\"c/82.paa\":1.1,\"c/83.paa\":1.1,\"c/84.paa\":1.1,\"c/85.paa\":1.1,\"c/86.paa\":1.1,\"c/87.paa\":1.1,\"c/88.paa\":1.1,\"c/89.paa\":1.1,\"c/90.paa\":1.1,\"c/91.paa\":1.1,\"c/92.paa\":1.1,\"c/93.paa\":1.1,\"c/94.paa\":1.1,\"c/95.paa\":1.1,\"c/96.paa\":1.1,\"c/97.paa\":1.1,\"c/98.paa\":1.1,\"c/99.paa\":1.1,\"c/100.paa\":1.1,\"c/101.paa\":1.1,\"c/102.paa\":1.1,\"c/103.paa\":1.1,\"c/104.paa\":1.1,\"c/105.paa\":1.1,\"c/106.paa\":1.1,\"c/107.paa\":1.1,\"c/108.paa\":1.1,\"c/109.paa\":1.1,\"c/110.paa\":1.1,\"c/111.paa\":1.1,\"c/112.paa\":1.1,\"c/113.paa\":1.1,\"c/114.paa\":1.1,\"c/115.paa\":1.1,\"c/116.paa\":1.1,\"c/117.paa\":1.1,\"c/118.paa\":1.1,\"c/119.paa\":1.1,\"c/120.paa\":1.1,\"c/121.paa\":1.1,\"c/122.paa\":1.1,\"c/123.paa\":1.1,\"c/124.paa\":1.1,\"c/125.paa\":1.1,\"c/126.paa\":1.1,\"c/127.paa\":1.1,\"c/128.paa\":1.1,\"c/129.paa\":1.1,\"c/130.paa\":1.1,\"c/131.paa\":1.1,\"c/132.paa\":1.1,\"c/133.paa\":1.1,\"c/134.paa\":1.1,\"c/135.paa\":1.1,\"c/136.paa\":1.1,\"c/137.paa\":1.1,\"c/138.paa\":1.1,\"c/139.paa\":1.1,\"c/140.paa\":1.1,\"c/141.paa\":1.1,\"c/142.paa\":1.1,\"c/143.paa\":1.1,\"c/144.paa\":1.1,\"c/145.paa\":1.1,\"c/146.paa\":1.1,\"c/147.paa\":1.1,\"c/148.paa\":1.1,\"c/149.paa\":1.1,\"c/150.paa\":1.1,\"c/151.paa\":1.1,\"c/152.paa\":1.1,\"c/153.paa\":1.1,\"c/154.paa\":1.1,\"c/155.paa\":1.1,\"c/156.paa\":1.1,\"c/157.paa\":1.1,\"c/158.paa\":1.1,\"c/159.paa\":1.1,\"c/160.paa\":1.1,\"c/161.paa\":1.1,\"c/162.paa\":1.1,\"c/163.paa\":1.1,\"c/164.paa\":1.1,\"c/165.paa\":1.1,\"c/166.paa\":1.1,\"c/167.paa\":1.1,\"c/168.paa\":1.1,\"c/169.paa\":1.1,\"c/170.paa\":1.1,\"c/171.paa\":1.1,\"c/172.paa\":1.1,\"c/173.paa\":1.1,\"c/174.paa\":1.1,\"c/175.paa\":1.1,\"c/176.paa\":1.1,\"c/177.paa\":1.1,\"c/178.paa\":1.1,\"c/179.paa\":1.1,\"c/180.paa\":1.1,\"c/181.paa\":1.1,\"c/182.paa\":1.1,\"c/183.paa\":1.1,\"c/184.paa\":1.1,\"c/185.paa\":1.1,\"c/186.paa\":1.1,\"c/187.paa\":1.1,\"c/188.paa\":1.1,\"c/189.paa\":1.1,\"c/190.paa\":1.1,\"c/191.paa\":1.1,\"c/192.paa\":1.1,\"c/193.paa\":1.1,\"c/194.paa\":1.1,\"c/195.paa\":1.1,\"c/196.paa\":1.1,\"c/197.paa\":1.1,\"c/198.paa\":1.1,\"c/199.paa\":1.1,\"c/200.paa\":1.1,\"c/201.paa\":1.1,\"c/202.paa\":1.1,\"c/203.paa\":1.1,\"c/204.paa\":1.1,\"c/205.paa\":1.1,\"c/206.paa\":1.1,\"c/207.paa\":1.1,\"c/208.paa\":1.1,\"c/209.paa\":1.1,\"c/210.paa\":1.1,\"c/211.paa\":1.1,\"c/212.paa\":1.1,\"c/213.paa\":1.1,\"c/214.paa\":1.1,\"c/215.paa\":1.1,\"c/216.paa\":1.1,\"c/217.paa\":1.1,\"c/218.paa\":1.1,\"c/219.paa\":1.1,\"c/220.paa\":1.1,\"c/221.paa\":1.1,\"c/222.paa\":1.1,\"c/223.paa\":1.1,\"c/224.paa\":1.1,\"c/225.paa\":1.1,\"c/226.paa\":1.1,\"c/227.paa\":1.1,\"c/228.paa\":1.1,\"c/229.paa\":1.1,\"c/230.paa\":1.1,\"c/231.paa\":1.1,\"c/232.paa\":1.1,\"c/233.paa\":1.1,\"c/234.paa\":1.1,\"c/235.paa\":1.1,\"c/236.paa\":1.1,\"c/237.paa\":1.1,\"c/238.paa\":1.1,\"c/239.paa\":1.1,\"c/240.paa\":1.1,\"c/241.paa\":1.1,\"c/242.paa\":1.1,\"c/243.paa\":1.1,\"c/244.paa\":1.1,\"c/245.paa\":1.1,\"c/246.paa\":1.1,\"c/247.paa\":1.1,\"c/248.paa\":1.1,\"c/249.paa\":1.1,\"c/250.paa\":1.1,\"c/251.paa\":1.1,\"c/252.paa\":1.1,\"c/253.paa\":1.1,\"c/254.paa\":1.1,\"c/255.paa\":1.1,\"c/256.paa\":1.1,\"c/257.paa\":1.1,\"c/258.paa\":1.1,\"c/259.paa\":1.1,\"c/260.paa\":1.1,\"c/261.paa\":1.1,\"c/262.paa\":1.1,\"c/263.paa\":1.1,\"c/264.paa\":1.1,\"c/265.paa\":1.1,\"c/266.paa\":1.1,\"c/267.paa\":1.1,\"c/268.paa\":1.1,\"c/269.paa\":1.1,\"c/270.paa\":1.1,\"c/271.paa\":1.1,\"c/272.paa\":1.1,\"c/273.paa\":1.1,\"c/274.paa\":1.1,\"c/275.paa\":1.1,\"c/276.paa\":1.1,\"c/277.paa\":1.1,\"c/278.paa\":1.1,\"c/279.paa\":1.1,\"c/280.paa\":1.1,\"c/281.paa\":1.1,\"c/282.paa\":1.1,\"c/283.paa\":1.1,\"c/284.paa\":1.1,\"c/285.paa\":1.1,\"c/286.paa\":1.1,\"c/287.paa\":1.1,\"c/288.paa\":1.1,\"c/289.paa\":1.1,\"c/290.paa\":1.1,\"c/291.paa\":1.1,\"c/292.paa\":1.1,\"c/293.paa\":1.1,\"c/294.paa\":1.1,\"c/295.paa\":1.1,\"c/296.paa\":1.1,\"c/297.paa\":1.1,\"c/298.paa\":1.1,\"c/299.paa\":1.1,\"c/300.paa\":1.1,\"c/301.paa\":1.1,\"c/302.paa\":1.1,\"c/303.paa\":1.1,\"c/304.paa\":1.1,\"c/305.paa\":1.1,\"c/306.paa\":1.1,\"c/307.paa\":1.1,\"c/308.paa\":1.1,\"c/309.paa\":1.1,\"c/310.paa\":1.1,\"c/311.paa\":1.1,\"c/312.paa\":1.1,\"c/313.paa\":1.1,\"c/314.paa\":1.1,\"c/315.paa\":1.1,\"c/316.paa\":1.1,\"c/317.paa\":1.1,\"c/318.paa\":1.1,\"c/319.paa\":1.1,\"c/320.paa\":1.1,\"c/321.paa\":1.1,\"c/322.paa\":1.1,\"c/323.paa\":1.1,\"c/324.paa\":1.1,\"c/325.paa\":1.1,\"c/326.paa\":1.1,\"c/327.paa\":1.1,\"c/328.paa\":1.1,\"c/329.paa\":1.1,\"c/330.paa\":1.1,\"c/331.paa\":1.1,\"c/332.paa\":1.1,\"c/333.paa\":1.1,\"c/334.paa\":1.1,\"c/335.paa\":1.1,\"c/336.paa\":1.1,\"c/337.paa\":1.1,\"c/338.paa\":1.1,\"c/339.paa\":1.1,\"c/340.paa\":1.1,\"c/341.paa\":1.1,\"c/342.paa\":1.1,\"c/343.paa\":1.1,\"c/344.paa\":1.1,\"c/345.paa\":1.1,\"c/346.paa\":1.1,\"c/347.paa\":1.1,\"c/348.paa\":1.1,\"c/349.paa\":1.1,\"c/350.paa\":1.1,\"c/351.paa\":1.1,\"c/352.paa\":1.1,\"c/353.paa\":1.1,\"c/354.paa\":1.1,\"c/355.paa\":1.1,\"c/356.paa\":1.1,\"c/357.paa\":1.1,\"c/358.paa\":1.1,\"c/359.paa\":1.1,\"c/360.paa\":1.1,\"c/361.paa\":1.1,\"c/362.paa\":1.1,\"c/363.paa\":1.1,\"c/364.paa\":1.1,\"c/365.paa\":1.1,\"c/366.paa\":1.1,\"c/367.paa\":1.1,\"c/368.paa\":1.1,\"c/369.paa\":1.1,\"c/370.paa\":1.1,\"c/371.paa\":1.1,\"c/372.paa\":1.1,\"c/373.paa\":1.1,\"c/374.paa\":1.1,\"c/375.paa\":1.1,\"c/376.paa\":1.1,\"c/377.paa\":1.1,\"c/378.paa\":1.1,\"c/379.paa\":1.1,\"c/380.paa\":1.1,\"c/381.paa\":1.1,\"c/382.paa\":1.1,\"c/383.paa\":1.1,\"c/384.paa\":1.1,\"c/385.paa\":1.1,\"c/386.paa\":1.1,\"c/387.paa\":1.1,\"c/388.paa\":1.1,\"c/389.paa\":1.1,\"c/390.paa\":1.1,\"c/391.paa\":1.1,\"c/392.paa\":1.1,\"c/393.paa\":1.1,\"c/394.paa\":1.1,\"c/395.paa\":1.1,\"c/396.paa\":1.1,\"c/397.paa\":1.1,\"c/398.paa\":1.1,\"c/399.paa\":1.1,\"c/400.paa\":1.1,\"c/401.paa\":1.1,\"c/402.paa\":1.1,\"c/403.paa\":1.1,\"c/404.paa\":1.1,\"c/405.paa\":1.1,\"c/406.paa\":1.1,\"c/407.paa\":1.1,\"c/408.paa\":1.1,\"c/409.paa\":1.1,\"c/410.paa\":1.1,\"c/411.paa\":1.1,\"c/412.paa\":1.1,\"c/413.paa\":1.1,\"c/414.paa\":1.1,\"c/415.paa\":1.1,\"c/416.paa\":1.1,\"c/417.paa\":1.1,\"c/418.paa\":1.1,\"c/419.paa\":1.1,\"c/420.paa\":1.1,\"c/421.paa\":1.1,\"c/422.paa\":1.1,\"c/423.paa\":1.1,\"c/424.paa\":1.1,\"c/425.paa\":1.1,\"c/426.paa\":1.1,\"c/427.paa\":1.1,\"c/428.paa\":1.1,\"c/429.paa\":1.1,\"c/430.paa\":1.1,\"c/431.paa\":1.1,\"c/432.paa\":1.1,\"c/433.paa\":1.1,\"c/434.paa\":1.1,\"c/435.paa\":1.1,\"c/436.paa\":1.1,\"c/437.paa\":1.1,\"c/438.paa\":1.1,\"c/439.paa\":1.1,\"c/440.paa\":1.1,\"c/441.paa\":1.1,\"c/442.paa\":1.1,\"c/443.paa\":1.1,\"c/444.paa\":1.1,\"c/445.paa\":1.1,\"c/446.paa\":1.1,\"c/447.paa\":1.1,\"c/448.paa\":1.1,\"c/449.paa\":1.1,\"c/450.paa\":1.1,\"c/451.paa\":1.1,\"c/452.paa\":1.1,\"c/453.paa\":1.1,\"c/454.paa\":1.1,\"c/455.paa\":1.1,\"c/456.paa\":1.1,\"c/457.paa\":1.1,\"c/458.paa\":1.1,\"c/459.paa\":1.1,\"c/460.paa\":1.1,\"c/461.paa\":1.1,\"c/462.paa\":1.1,\"c/463.paa\":1.1,\"c/464.paa\":1.1,\"c/465.paa\":1.1,\"c/466.paa\":1.1,\"c/467.paa\":1.1,\"c/468.paa\":1.1,\"c/469.paa\":1.1,\"c/470.paa\":1.1,\"c/471.paa\":1.1,\"c/472.paa\":1.1,\"c/473.paa\":1.1,\"c/474.paa\":1.1,\"c/475.paa\":1.1,\"c/476.paa\":1.1,\"c/477.paa\":1.1,\"c/478.paa\":1.1,\"c/479.paa\":1.1,\"c/480.paa\":1.1,\"c/481.paa\":1.1,\"c/482.paa\":1.1,\"c/483.paa\":1.1,\"c/484.paa\":1.1,\"c/485.paa\":1.1,\"c/486.paa\":1.1,\"c/487.paa\":1.1,\"c/488.paa\":1.1,\"c/489.paa\":1.1,\"c/490.paa\":1.1,\"c/491.paa\":1.1,\"c/492.paa\":1.1,\"c/493.paa\":1.1,\"c/494.paa\":1.1,\"c/495.paa\":1.1,\"c/496.paa\":1.1,\"c/497.paa\":1.1,\"c/498.paa\":1.1,\"c/499.paa\":1.1,\"c/500.paa\":1.1,\"c/501.paa\":1.1,\"c/502.paa\":1.1,\"c/503.paa\":1.1,\"c/504.paa\":1.1,\"c/505.paa\":1.1,\"c/506.paa\":1.1,\"c/507.paa\":1.1,\"c/508.paa\":1.1,\"c/509.paa\":1.1,\"c/510.paa\":1.1,\"c/511.paa\":1.1,\"c/512.paa\":1.1},\"rate_factor\":1.5}}"
   },
   {
    "name": "command speed path climbs",

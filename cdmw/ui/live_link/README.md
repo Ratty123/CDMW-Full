@@ -30,16 +30,26 @@ Live Link connects CDMW with Crimson Live Edit, an in-game companion mod that is
 ## Studios
 
 - Pick from Game (hidden unless connected): Browse Archives, Mesh Editor, Texture Editor, Placement & Animations, Create New Item; the drawer also opens items for Morph & Refit.
-- Preview in Live Edit: Mesh Editor's painted (#8c) material through the same `.pac_xml` rewrite and custom DDS encode Build Mod uses, Texture Editor's edited DDS at its archive path, Create New Item's imported GLB or ZIP, Placement & Animations' Draw / Stow. Clear Live Preview in each and in the drawer.
-- Promote Live Edits (drawer): keep the live edits as `live_link_promotion.json` with the item's Mesh Editor draft (or in `<drafts>/live-link-promotions/`), start Create New Item from the item, or keep the last previewed mod as a CDMW mod listed in Drafts & Mods. Live Edit's standalone export is not involved.
+- Preview in Live Edit:
+  - Mesh Editor: the working mesh with its unfinished edits (the editor's shadow session, snapshotted and rebuilt in memory by the exact game-asset writer, as Finish validates; the `.pac` and its `.pac_xml`/DDS companions staged as a loose mod), the painted (#8c) material through the same `.pac_xml` rewrite and custom DDS encode Build Mod uses, and the game's own model (`original`). Nothing is published, saved as a draft or written to an archive, and no Rust helper file is involved.
+  - Texture Editor: the edited DDS at its archive path. Create New Item: the imported GLB or ZIP.
+  - Placement & Animations: Draw / Stow, and the move speeds of the set open in Speed & Prefabs (`speed_live`, clip -> factor, as Live Edit's speed page sends them).
+  - Clear Live Preview in each and in the drawer.
+- Promote Live Edits (drawer): keep the live edits as `live_link_promotion.json` with the item's Mesh Editor draft (or in `<drafts>/live-link-promotions/`), or keep the last previewed mod as a CDMW mod listed in Drafts & Mods. Live Edit's standalone export is not involved.
+- Apply (drawer), from the live state or a record opened with Open Promoted Record... (`cdmw/ui/live_link/studio_apply.py`):
+  - Create New Item: starts from the item's template, then Model & Placement takes the offset, rotation and scale (baked into every pose) and the effect workspace the effect stem and its transform.
+  - Placement & Animations: the draw destination as the held socket, the stow destination through the Carry box's own plan, and the placement offset on the item's child socket for that pose, in one undo step.
+  - Speed & Prefabs: the set with its set factor and clip factors.
+  - Mesh Editor: transparency modes CDMW has a shader for (Translucent -> Equipment glass, Veil -> Sheer net veil, Clear glass -> Layered glass) and the glow, as the editor's own undoable replacement commands, one at a time.
 
 ## Limits
 
 - Equipped items carry an archive path only when Live Edit has them focused in its editor.
-- Live Edit does not report an effect's source stem or move-speed factors, so a promotion keeps those for reference and does not re-send them.
-- Placement & Animations offers Draw / Stow only; its own placement values are not mapped to Live Edit's placement yet.
+- Live Edit's placement is an offset applied after the attachment; Placement & Animations adds it to the child socket (exact for weapons, whose pivot is zero), and has no scale field (Create New Item takes the scale). The frame has not been checked in game.
+- Live Edit's Cutout, EyeCover, Texture cutout and Ghost modes and its surface smoothness/metallic have no Mesh Editor equivalent and stay Live Edit only; parts are matched by index.
+- Live Edit reports an effect's stem and the move-speed factors only for what it applied while CDMW was connected (it keeps no stem for effects applied earlier in the session).
 - How Live Edit's import treats a texture-only mod, and whether each preview looks right, have not been seen in game.
 
 ## Focused checks
 
-`tests/test_live_link_protocol.py`, `test_live_link_service.py`, `test_live_link_ui.py`, `test_live_link_preview_ui.py`, `test_live_link_promotion.py`, and `test_live_link_mailbox_e2e.py` (drives Crimson Live Edit's `crimson_live_link_host.exe` when a Live Edit build is beside CDMW; skipped otherwise). These are synthetic and headless; they never show live-game behaviour.
+`tests/test_live_link_protocol.py`, `test_live_link_service.py`, `test_live_link_ui.py`, `test_live_link_preview_ui.py`, `test_live_link_promotion.py`, `test_live_link_studio_apply.py`, and `test_live_link_mailbox_e2e.py` (drives Crimson Live Edit's `crimson_live_link_host.exe` when a Live Edit build is beside CDMW; skipped otherwise). These are synthetic and headless; they never show live-game behaviour.

@@ -109,6 +109,17 @@
             "minimum": -1000000.0,
             "maximum": 1000000.0
           }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 512,
+          "additionalProperties": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          },
+          "description": "Only tweaks.speed.factors: the applied move speeds, clip -> factor."
         }
       ]
     },
@@ -923,14 +934,15 @@
           ]
         },
         "factors": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 64,
-          "items": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 512,
+          "additionalProperties": {
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 10
-          }
+          },
+          "description": "Animation clip game path -> move speed factor, as Live Edit's speed helper takes them."
         },
         "rate_factor": {
           "type": "number",

@@ -77,10 +77,18 @@ class LiveLinkDrawer(QDialog):
         self.promote_button.setToolTip("Bring Live Edit's live edits of the focused item into CDMW: a draft, Create New "
                                        "Item, or the last previewed mod as a CDMW mod. Live Edit's own export is unchanged.")
         promote_menu = QMenu(self.promote_button)
-        for text, target in (("To a CDMW Draft", "draft"), ("To Create New Item", "new_item"),
-                             ("Keep Last Preview as a Mod", "mod")):
+        for text, target in (("To a CDMW Draft", "draft"), ("Keep Last Preview as a Mod", "mod")):
             action = promote_menu.addAction(text)
             action.triggered.connect(lambda _checked=False, chosen=target: self.promote(chosen))
+        promote_menu.addSeparator()
+        # The studios read the record and apply it with their own controls.
+        for text, target in (("Apply in Create New Item", "new_item"), ("Apply in Placement & Animations", "placement"),
+                             ("Apply Move Speed in Speed & Prefabs", "speed"), ("Apply Materials in Mesh Editor", "mesh")):
+            action = promote_menu.addAction(text.replace("&", "&&"))
+            action.triggered.connect(lambda _checked=False, chosen=target: self.apply_record(chosen))
+        promote_menu.addSeparator()
+        open_action = promote_menu.addAction("Open Promoted Record...")
+        open_action.triggered.connect(self.open_record)
         self.promote_button.setMenu(promote_menu)
         buttons.addButton(self.promote_button, QDialogButtonBox.ActionRole)
         self.setup_button = buttons.addButton("Setup...", QDialogButtonBox.ActionRole)
@@ -136,6 +144,31 @@ class LiveLinkDrawer(QDialog):
         for button in self.jump_buttons.values():
             button.setEnabled(enabled)
         self.clear_button.setEnabled(bool(snapshot.connected and "clear" in snapshot.ops))
+
+    def apply_record(self, target: str) -> str:
+        controller = live_link_hub().controller
+        if controller is None:
+            return "no controller"
+        message = controller.apply_record(target, on_done=lambda text, _error: self.result_label.setText(
+            translate_active_ui_text(text)))
+        self.result_label.setText(translate_active_ui_text(message))
+        return message
+
+    def open_record(self, path: str | None = None) -> str:
+        from PySide6.QtWidgets import QFileDialog
+
+        controller = live_link_hub().controller
+        if controller is None:
+            return "no controller"
+        if not path:
+            root = controller.draft_root()
+            path, _filter = QFileDialog.getOpenFileName(self, translate_active_ui_text("Open Promoted Record"),
+                                                        str(root or ""), "live_link_promotion.json (*.json)")
+            if not path:
+                return ""
+        message = controller.open_promoted_record(path)
+        self.result_label.setText(translate_active_ui_text(message))
+        return message
 
     def promote(self, target: str) -> str:
         controller = live_link_hub().controller

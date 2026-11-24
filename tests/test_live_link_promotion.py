@@ -147,6 +147,11 @@ class _Shell:
                 callback(self.widget)
 
         self.new_item_studio_tab = Lazy(self.new_item)
+        # Create New Item as the appliers reach it: its controller, whose template read is asynchronous.
+        from tests.test_live_link_studio_apply import NewItemController
+
+        self.new_item.controller = NewItemController(None)
+        self._tool_widgets_by_key = {"new_item_studio": self.new_item}
 
     def _mesh_saved_work_root(self):
         return self.drafts

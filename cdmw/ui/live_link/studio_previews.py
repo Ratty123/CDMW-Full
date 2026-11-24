@@ -72,6 +72,85 @@ def mesh_painted_material_spec(tab) -> PreviewSpec | str:
     return PreviewSpec("import", {}, label="painted material", source_hash=fence, stage="mod", prepare=prepare)
 
 
+def mesh_geometry_spec(tab) -> PreviewSpec | str:
+    """The Mesh Editor's working mesh with the user's edits, as the game files Build Mod writes.
+
+    Host-side only: the editor's shadow session (where unfinished edits live) or the document's
+    own session is snapshotted and rebuilt in memory by the exact game-asset writer
+    (``capture_export_snapshot`` + ``rebuild_result_from_snapshot``, as Finish validates). The
+    .pac and its companions (.pac_xml, DDS for colours, glass and glow) are staged as a loose mod;
+    nothing is published, saved as a draft or written to an archive. No Rust helper file is involved.
+    """
+
+    fence, focused_path = _focused_fence()
+    target = tab._current_target_entry() if hasattr(tab, "_current_target_entry") else None
+    if target is None:
+        return "Open a game model in the Mesh Editor first."
+    model_path = str(getattr(target, "path", "") or "")
+    if focused_path and not _same_path(model_path, focused_path):
+        return (f"Live Edit has {focused_path} focused, but this document is {model_path}. Focus the same item in "
+                "Live Edit's editor, then preview again.")
+    session = getattr(tab, "standalone_rust_authoring_session", None)
+    if session is not None and not getattr(session, "closed", False):
+        service, session_id, shadow = session.shadow_service, session.shadow_session_id, True
+    else:
+        controller = getattr(tab, "standalone_controller", None)
+        service = getattr(controller, "mesh_service", None)
+        session_id = getattr(controller, "active_session_id", None)
+        shadow = False
+    if service is None or session_id is None:
+        return "The Mesh Editor has no editing session for this model yet."
+
+    def prepare(_work: Path, stop_event):
+        snapshot = service.capture_export_snapshot(session_id, stop_event=stop_event)
+        if shadow:
+            snapshot = session._source_coordinate_snapshot(snapshot)
+        if snapshot.archive_refit_context is not None:
+            from cdmw.services.mesh_archive_refit import archive_refit_snapshots
+
+            parts = [(str(entry.path), component) for entry, component in archive_refit_snapshots(snapshot)]
+        else:
+            parts = [(model_path, snapshot)]
+        files: list[tuple[str, bytes]] = []
+        for game_path, component in parts:
+            result, _report = service.rebuild_result_from_snapshot(component)
+            files.append((game_path, bytes(result.data)))
+            files.extend((str(companion.path), bytes(companion.data)) for companion in getattr(result, "companion_files", ()))
+        return files
+
+    return PreviewSpec("import", {}, label=f"geometry {PurePosixPath(model_path).name}", source_hash=fence, stage="mod",
+                       prepare=prepare)
+
+
+def mesh_original_spec(_tab=None) -> PreviewSpec:
+    """Live Edit's own route back to the item's game model (its "Use game item")."""
+
+    fence, _focused_path = _focused_fence()
+    return PreviewSpec("original", {"instance": "focused"}, label="original model", source_hash=fence)
+
+
+def speed_spec(workspace) -> PreviewSpec | str:
+    """Speed & Prefabs' open set and factors, as Live Edit's speed page sends them (clip -> factor)."""
+
+    chart = getattr(workspace, "_chart", None) if workspace is not None else None
+    if chart is None:
+        return "Open an action chart set in Speed & Prefabs first; its factors are what Live Edit previews."
+    factors = workspace.factors()
+    clips: dict[str, float] = {}
+    for move in getattr(chart, "moves", ()):
+        _source, value = factors.factor_source(move.clip, move.kind)
+        if abs(float(value) - 1.0) > 1e-3:
+            clips[str(move.clip)] = round(float(value), 2)
+    if not clips and abs(float(factors.set) - 1.0) <= 1e-3:
+        return "Every factor is 1, so there is nothing to preview. Change a factor in Speed & Prefabs first."
+    if not clips:
+        clips = {str(move.clip): 1.0 for move in list(getattr(chart, "moves", ()))[:1]}
+    if len(clips) > 512:
+        return "Live Link previews at most 512 changed clips at once."
+    return PreviewSpec("speed_live", {"path": str(chart.path), "factors": clips, "rate_factor": round(float(factors.set), 2)},
+                       label=f"move speed {PurePosixPath(str(chart.path)).name}")
+
+
 def texture_spec(tab) -> PreviewSpec | str:
     from cdmw.app.app_folder import workspace_temp_folder
     from cdmw.ui.texture_workflow.editor_export_tasks import (
@@ -133,4 +212,5 @@ def stow_spec(_tab=None) -> PreviewSpec:
     return PreviewSpec("stow", {"weapon": "current"}, label="Stow")
 
 
-__all__ = ["draw_spec", "mesh_painted_material_spec", "new_item_model_spec", "stow_spec", "texture_spec"]
+__all__ = ["draw_spec", "mesh_geometry_spec", "mesh_original_spec", "mesh_painted_material_spec", "new_item_model_spec",
+           "speed_spec", "stow_spec", "texture_spec"]

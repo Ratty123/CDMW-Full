@@ -66,7 +66,7 @@ RESOURCE_PATH_REFUSED = frozenset('&<>"\'')
 MAX_EQUIPPED = 64
 MAX_TWEAK_KEYS = 32
 MAX_TWEAK_ARRAY = 16
-MAX_SPEED_FACTORS = 64
+MAX_SPEED_FACTORS = 512
 MAX_MAGNITUDE = 1_000_000.0
 MAX_SAFE_INTEGER = 9_007_199_254_740_991
 #: Live Edit writes its heartbeat about every 250 ms; older than this, it is not running.
@@ -353,6 +353,19 @@ def _item(value: Any, where: str) -> dict:
     return item
 
 
+def _factor_map(value: dict, where: str, *, positive: bool) -> None:
+    """Move speeds as Live Edit's speed helper takes them: animation clip game path -> factor."""
+
+    if not 1 <= len(value) <= MAX_SPEED_FACTORS:
+        _refuse("invalid_field", f"{where} is not 1 to {MAX_SPEED_FACTORS} clip factors.")
+    for clip, factor in value.items():
+        if not clip or not is_game_path(clip):
+            _refuse("invalid_field", f"{where} names a clip that is not a game path.")
+        number = _number(factor, f"{where}[{clip}]")
+        if positive and not 0 < number <= 10:
+            _refuse("invalid_field", f"{where} holds a factor outside 0 to 10.")
+
+
 def _tweaks(value: Any, where: str) -> dict:
     tweaks = _object(value, TWEAK_KINDS, where, required=())
     for kind, entry in tweaks.items():
@@ -372,6 +385,9 @@ def _tweaks(value: Any, where: str) -> dict:
             elif isinstance(item, list) and len(item) <= MAX_TWEAK_ARRAY:
                 for number in item:
                     _number(number, label)
+            elif isinstance(item, dict) and kind == "speed" and name == "factors":
+                # The one nested value: the applied move speeds, clip -> factor.
+                _factor_map(item, label, positive=False)
             else:
                 _refuse("invalid_field", f"{label} is not a plain value.")
     return tweaks
@@ -486,11 +502,9 @@ def _check_args(op: str, args: Any, context: Context) -> dict:
             for number in value:
                 _number(number, where)
         elif kind == "factors":
-            if not isinstance(value, list) or not 1 <= len(value) <= MAX_SPEED_FACTORS:
-                _refuse("invalid_field", f"{where} is not 1 to {MAX_SPEED_FACTORS} numbers.")
-            for number in value:
-                if _number(number, where) <= 0 or number > 10:
-                    _refuse("invalid_field", f"{where} holds a factor outside 0 to 10.")
+            if not isinstance(value, dict):
+                _refuse("invalid_field", f"{where} is not an object of clip path to factor.")
+            _factor_map(value, where, positive=True)
         elif kind.startswith("enum:"):
             if value not in kind[5:].split("|"):
                 _refuse("invalid_field", f"{where} is not one of {kind[5:].replace('|', ', ')}.")

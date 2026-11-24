@@ -130,7 +130,7 @@ def test_every_tier_one_preview_is_admitted_once_and_answered(live_edit) -> None
         S.PreviewSpec("import", {}, stage="mod", prepare=lambda work, stop: [
             ("character/model/weapon/sword_0039.pac_xml", b"<x/>"), ("character/texture/sword_0039_d.dds", b"DDS ")]),
         S.PreviewSpec("effect_apply", {"stem": "fx_fire", "layer_id": "ab" * 16}),
-        S.PreviewSpec("speed_live", {"path": "actionchart/player/run.paac", "factors": [1.5], "rate_factor": 1.5}),
+        S.PreviewSpec("speed_live", {"path": "actionchart/player/run.paac", "factors": {"character/action/player/run_f.paa": 1.5}, "rate_factor": 1.5}),
     ]
     for spec in specs:
         outcome = live_edit.preview(spec)
@@ -165,7 +165,7 @@ def test_paused_busy_and_lease_held_refuse_plainly(live_edit, state, code) -> No
 
 def test_a_late_answer_is_never_followed_by_a_second_send(live_edit) -> None:
     live_edit.scenario("hang:speed_live")
-    spec = S.PreviewSpec("speed_live", {"path": "a/b.paac", "factors": [2.0], "rate_factor": 2.0})
+    spec = S.PreviewSpec("speed_live", {"path": "a/b.paac", "factors": {"a/b.paa": 2.0}, "rate_factor": 2.0})
     outcome = live_edit.preview(spec, timeout_s=0.4)
     assert outcome.timed_out and outcome.code == "unknown" and "does not send it again" in outcome.reason
     command_id = outcome.command_id
@@ -216,3 +216,20 @@ def test_a_promoted_record_goes_back_to_live_edit_as_ordinary_previews(live_edit
         outcome = live_edit.preview(S.PreviewSpec(op, args))
         assert outcome.accepted, (op, args, outcome)
     assert live_edit.admitted(3)[0::2] == ["placement", "material", "material"]
+
+
+def test_a_record_with_effect_stem_and_clip_speeds_goes_back_as_ordinary_previews(live_edit) -> None:
+    from cdmw.domain.live_link.promotion import from_live, parse_document, preview_commands
+
+    snapshot = live_edit.snapshot()
+    tweaks = {"effect": {"enabled": True, "id": "ab" * 16, "reference": "fx_fire.level.effect", "stem": "fx_fire",
+                         "position": [0, 0, 0], "degrees": [0, 0, 0], "scale": 1},
+              "speed": {"path": "actionchart/player/run.paac", "chart": "upperaction/1_pc/1_phm/run", "rate_factor": 1.25,
+                        "factors": {"character/action/player/run_f.paa": 1.5, "character/action/player/walk_f.paa": 0.8}}}
+    record = parse_document(from_live(snapshot.focused, tweaks, build=snapshot.status["build"]).dumps())
+    commands, kept_only = preview_commands(record)
+    assert [op for op, _args in commands] == ["effect_apply", "speed_live"] and kept_only == ()
+    for op, args in commands:
+        outcome = live_edit.preview(S.PreviewSpec(op, args))
+        assert outcome.accepted, (op, args, outcome)
+    assert live_edit.admitted(2)[0::2] == ["effect_apply", "speed_live"]

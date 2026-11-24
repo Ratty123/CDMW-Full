@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 CASES = REPO / "tests" / "fixtures" / "live_link_v1" / "cases.json"
 SCHEMA = REPO / "schemas" / "live_link_v1.json"
 #: sha256 of cases.json. Crimson Live Edit's tests/live_link/live_link_tests.cpp pins the same.
-CASES_SHA256 = "92bee4ec885bdff10638e1d1401fd2489f0a5ce3847b801e4fe1c5fc8fd507e3"
+CASES_SHA256 = "a2e210e84eca60e16b4e37326306795893b91f42d7ccc724d79028f81d16007b"
 
 
 def _cases():

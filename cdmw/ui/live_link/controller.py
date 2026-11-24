@@ -47,6 +47,7 @@ class LiveLinkController(QObject):
 
         self.previews = LiveLinkPreviews(self, self)
         self.last_handoff: dict | None = None
+        self.loaded_record = None
         self.handoff_messages: list[str] = []
         self._drawer = None
         self._setup = None
@@ -120,10 +121,13 @@ class LiveLinkController(QObject):
     # ----------------------------------------------------------------- promotion
 
     def promotion_record(self):
-        """Live Edit's live edits of the focused item now, else of the last item it handed over."""
+        """The record the studios apply: one opened from a draft (Open Promoted Record...), else Live
+        Edit's live edits of the focused item now, else of the last item it handed over."""
 
         from cdmw.domain.live_link.promotion import PromotionError, from_live
 
+        if getattr(self, "loaded_record", None) is not None:
+            return self.loaded_record
         snapshot = self.hub.snapshot
         status = snapshot.status or {}
         attempts = []
@@ -143,6 +147,55 @@ class LiveLinkController(QObject):
     def draft_root(self):
         finder = getattr(self.window, "_mesh_saved_work_root", None)
         return finder() if callable(finder) else None
+
+    def open_promoted_record(self, path) -> str:
+        """Read a kept ``live_link_promotion.json``; the studios then apply it instead of the live state."""
+
+        from cdmw.domain.live_link.promotion import PromotionError
+        from cdmw.services.live_link_promotion import read_promotion
+
+        try:
+            self.loaded_record = read_promotion(path)
+        except (OSError, PromotionError) as exc:
+            self.loaded_record = None
+            return f"The record could not be read: {exc}"
+        return f"Opened the promoted live edits of {self.loaded_record.label}."
+
+    def forget_promoted_record(self) -> None:
+        self.loaded_record = None
+
+    def apply_record(self, target: str, *, on_done=None) -> str:
+        """Apply the record in a studio: "new_item", "placement", "speed" or "mesh"."""
+
+        from cdmw.ui.live_link import studio_apply
+
+        record = self.promotion_record()
+
+        def report(lines) -> None:
+            message = " ".join(lines) if not isinstance(lines, str) else lines
+            report_status(self.window, message)
+            if on_done is not None:
+                on_done(message, False)
+
+        if isinstance(record, str):
+            report_status(self.window, record, error=True)
+            if on_done is not None:
+                on_done(record, True)
+            return record
+        if target == "new_item":
+            message = studio_apply.apply_to_new_item(self.window, record, report)
+            report_status(self.window, message)
+            return message
+        if target == "placement":
+            lines = studio_apply.apply_to_placement(self.window, record)
+        elif target == "speed":
+            lines = studio_apply.apply_speed(self.window, record)
+        elif target == "mesh":
+            lines = studio_apply.apply_to_mesh(self.window, record, report)
+        else:
+            lines = [f"{target!r} is not a studio that takes promoted live edits."]
+        report(lines)
+        return " ".join(lines)
 
     def promote(self, target: str, *, on_done=None, pool=None) -> str:
         """Promote Live Edits: "draft", "new_item" or "mod". Returns what started, or why not."""
@@ -173,10 +226,7 @@ class LiveLinkController(QObject):
                 report(record, True)
                 return record
             if target == "new_item":
-                item = GameItem.from_document(record.item, focused=True)
-                opened, message = open_item(self.window, "new_item", item)
-                report(message, not opened)
-                return message
+                return self.apply_record("new_item", on_done=on_done)
             root = self.draft_root()
             if root is None:
                 report("This window has no Drafts & Mods folder.", True)

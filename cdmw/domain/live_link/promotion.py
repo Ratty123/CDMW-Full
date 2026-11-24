@@ -8,9 +8,10 @@ Create New Item starts from its item, and :func:`preview_commands` sends the par
 Edit's ordinary admission takes back to the game. Live Edit's own standalone export is not
 involved and stays as it is.
 
-What Live Edit does not report cannot be promoted: the effect's source stem and the move
-speed factors are not in its status, so those two are kept for reference and are not
-re-sent (:func:`preview_commands` lists them under ``kept_only``).
+Live Edit reports the applied effect's source ``stem`` and the applied move speeds (the
+action chart ``path``, its ``chart``, ``rate_factor`` and the clip -> factor ``factors``), so
+both are re-sent too. Carry destinations are kept for the studios that set sockets
+(:mod:`cdmw.ui.live_link.studio_apply`), not re-sent: Live Edit sets them on its Carry page.
 """
 
 from __future__ import annotations
@@ -32,9 +33,9 @@ SECTIONS: dict[str, dict[str, str]] = {
                  "emissive_multiplier": "number", "emissive_color_override": "bool", "emissive_tint": "vec3"},
     "transparency": {"modes": "modes"},
     "carry": {"draw_destination": "int:0:255", "stow_destination": "int:0:255"},
-    "effect": {"enabled": "bool", "id": "text", "reference": "text", "position": "vec3", "degrees": "vec3",
+    "effect": {"enabled": "bool", "id": "text", "reference": "text", "stem": "text", "position": "vec3", "degrees": "vec3",
                "scale": "positive"},
-    "speed": {"path": "game_path", "rate_factor": "positive"},
+    "speed": {"path": "game_path", "chart": "text", "rate_factor": "positive", "factors": "factors"},
 }
 ITEM_KEYS = P.ITEM_KEYS
 BUILD_KEYS = ("exe", "exe_size", "paver", "mod_version")
@@ -85,6 +86,17 @@ def _clean_value(kind: str, value: Any, where: str) -> Any:
         if not isinstance(value, str) or not value or not P.is_game_path(value):
             raise PromotionError(f"{where} is not a game path.")
         return value
+    if kind == "factors":
+        if not isinstance(value, Mapping) or not 1 <= len(value) <= P.MAX_SPEED_FACTORS:
+            raise PromotionError(f"{where} is not 1 to {P.MAX_SPEED_FACTORS} clip factors.")
+        cleaned = {}
+        for clip, factor in value.items():
+            if not isinstance(clip, str) or not clip or not P.is_game_path(clip):
+                raise PromotionError(f"{where} names a clip that is not a game path.")
+            if not _finite(factor) or not 0 < factor <= 10:
+                raise PromotionError(f"{where}[{clip}] is not a factor above 0 and at most 10.")
+            cleaned[clip] = float(factor)
+        return dict(sorted(cleaned.items()))
     raise PromotionError(f"{where} has an unknown kind.")
 
 
@@ -225,12 +237,52 @@ def preview_commands(record: PromotionRecord) -> tuple[tuple[tuple[str, dict[str
         if mode:
             commands.append(("material", {"part": index, "transparency": int(mode)}))
     if record.sections.get("carry"):
-        kept_only.append("carry destinations (set them in Live Edit's Carry page or CDMW's Placement & Animations)")
-    if record.sections.get("effect"):
-        kept_only.append("effect (Live Edit does not report its source stem)")
-    if record.sections.get("speed"):
-        kept_only.append("move speed (Live Edit does not report the factors)")
+        kept_only.append("carry destinations (Placement & Animations sets them; Live Edit's Carry page in the game)")
+    effect = record.sections.get("effect")
+    if effect and effect.get("stem"):
+        commands.append(("effect_apply", {"stem": effect["stem"], "layer_id": _layer_id(effect)}))
+    elif effect:
+        kept_only.append("effect (this record has no source stem; an older Live Edit did not report it)")
+    speed = record.sections.get("speed")
+    if speed and speed.get("factors") and speed.get("path"):
+        commands.append(("speed_live", {"path": speed["path"], "factors": dict(speed["factors"]),
+                                        "rate_factor": float(speed.get("rate_factor", 1.0))}))
+    elif speed:
+        kept_only.append("move speed (this record has no clip factors; an older Live Edit did not report them)")
     return tuple(commands), tuple(kept_only)
 
 
-__all__ = ["FORMAT", "PromotionError", "PromotionRecord", "SECTIONS", "from_live", "parse_document", "preview_commands"]
+def _layer_id(effect: Mapping[str, Any]) -> str:
+    """Live Edit's effect layer id: the record's when it is one, else one derived from the stem."""
+
+    import hashlib
+    import re
+
+    layer = str(effect.get("id", ""))
+    if re.fullmatch(r"[0-9a-f]{32}", layer):
+        return layer
+    return hashlib.sha256(f"cdmw-live-link:{effect.get('stem', '')}".encode("utf-8")).hexdigest()[:32]
+
+
+#: Live Edit's carry destinations by index (Live Edit's carry_runtime.hpp ``names``): 0 keeps the
+#: game's own socket; 1-2 are the hands (draw side), 3-12 the body (stow side). The names are
+#: the sockets CDMW's Placement & Animations uses (tools/placement_studio/carry.py).
+CARRY_DESTINATIONS = (
+    "", "RHand_Socket", "LHand_Socket", "Pelvis_R_Socket", "Pelvis_L_Socket", "Pelvis_B_Socket", "RThigh_Socket",
+    "LThigh_Socket", "Spine2_B_MainWeapon_Socket", "Spine2_B_SubWeapon_Socket", "Spine2_B_RangeWeapon_Socket",
+    "Spine2_B_RangeWeapon_Musket_Socket", "Spine2_B_Shield_Socket",
+)
+
+
+def carry_socket(index: Any) -> str:
+    """The socket name of a carry destination index, or "" (keep the game's own, or unknown)."""
+
+    try:
+        value = int(index)
+    except (TypeError, ValueError):
+        return ""
+    return CARRY_DESTINATIONS[value] if 0 <= value < len(CARRY_DESTINATIONS) else ""
+
+
+__all__ = ["CARRY_DESTINATIONS", "FORMAT", "PromotionError", "PromotionRecord", "SECTIONS", "carry_socket", "from_live",
+           "parse_document", "preview_commands"]
