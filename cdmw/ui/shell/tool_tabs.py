@@ -629,6 +629,15 @@ class ShellToolTabsMixin:
             tab.open_in_texture_editor_requested.connect(opener)
         return tab
 
+    def _create_audio_studio_tab(self) -> QWidget:
+        """Wwise names, HIRC trees, the init-bank mixer, voice lines and batch audio (Audio & Voiceover).
+
+        The Archive Browser builds it: it owns the scanned entries and the loose-mod export the
+        studio writes through. Opening it reads the two .pasound files on a worker.
+        """
+
+        return self.archive.create_audio_studio_workspace()
+
     def _create_format_explorer_tab(self) -> QWidget:
         """What every game file format can and cannot do, and which tool does it.
 
@@ -988,6 +997,11 @@ class ShellToolTabsMixin:
             "ui_hud_studio",
             self._create_ui_hud_studio_tab,
         )
+        self.audio_studio_tab = self._add_lazy_shell_tool(
+            "Audio & Voiceover",
+            "audio_studio",
+            self._create_audio_studio_tab,
+        )
         self.format_explorer_tab = self._add_lazy_shell_tool(
             "Format Explorer",
             "format_explorer",
@@ -1023,6 +1037,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("game_tables", self.game_tables_tab, "Game Tables")
         self._register_detachable_tool("prefabs_world", self.prefabs_world_tab, "Prefabs & World")
         self._register_detachable_tool("ui_hud_studio", self.ui_hud_studio_tab, "UI & HUD Studio")
+        self._register_detachable_tool("audio_studio", self.audio_studio_tab, "Audio & Voiceover")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(
             "format_explorer",

@@ -93,7 +93,7 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         expected_tools = {
             "archive_browser", "model_library", "item_icons", "new_item_studio",
             "mesh_editor", "saved_work", "placement_studio", "speed_prefabs", "game_tables", "prefabs_world", "ui_hud_studio",
-            "textures", "mod_management",
+            "audio_studio", "textures", "mod_management",
             "format_explorer", "translation_studio", "research", "text_search", "settings",
         }
         self.assertEqual(expected_tools, set(self.window.tab_registry.widgets))

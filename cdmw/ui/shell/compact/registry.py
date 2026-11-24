@@ -26,6 +26,7 @@ COMPACT_TOOL_SPECS = (
     CompactToolSpec("speed_prefabs", "Speed & Prefabs", "Authoring", "speed"),
     CompactToolSpec("game_tables", "Game Tables", "Authoring", "table"),
     CompactToolSpec("prefabs_world", "Prefabs & World", "Authoring", "droplet"),
+    CompactToolSpec("audio_studio", "Audio & Voiceover", "Authoring", "audio"),
     CompactToolSpec("textures", "Textures", "Authoring", "brush"),
     CompactToolSpec("ui_hud_studio", "UI & HUD Studio", "Authoring", "image"),
     CompactToolSpec("mod_management", "Mod Management", "Utilities", "package"),

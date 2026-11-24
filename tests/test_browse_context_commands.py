@@ -14,7 +14,8 @@ from PySide6.QtWidgets import QApplication
 from cdmw.ui.archive_browser.context_commands import CONTEXT_COMMANDS, command_reason
 
 SAMPLES = ("object/castle_gate.prefab", "character/cd_phm_00_body.pac", "character/phm_basic.pab",
-           "sound/voice_01.wem", "sound/ambience.bnk", "sequence/cutscene_01.paseq",
+           "sound/voice_01.wem", "sound/ambience.bnk", "sound/bin__/windows/soundbanksinfo_english(us).pasound",
+           "sequence/cutscene_01.paseq",
            "gamedata/inventory.staticinfobody", "action/player.paac", "ui/readme.txt")
 
 
@@ -133,3 +134,34 @@ def test_add_to_scene_and_remove_from_scene_reach_the_catalogue_bridge(browse, m
     # The Scene panel's Remove from scene goes to the same bridge.
     archive.archive_item_set_components.removeFileRequested.emit("character/cd_phm_00_body.pac")
     assert calls[-1] == ("remove", "character/cd_phm_00_body.pac")
+
+
+def test_open_in_audio_studio_is_offered_for_banks_voice_lines_and_pasound(browse, monkeypatch):
+    from cdmw.mcp.ui_tree import act
+    from cdmw.ui.commands.registry import command_registry
+
+    archive = browse.archive
+    registry = command_registry()
+    opened = []
+    monkeypatch.setattr(archive, "_open_audio_studio", lambda path="": opened.append(path))
+    for row in ("ambience.bnk", "voice_01.wem", "soundbanksinfo_english(us).pasound"):
+        act(archive.archive_tree, "select", row=row, window=browse)
+        assert registry.reason("browse.open_audio_studio") == ""
+        registry.run("browse.open_audio_studio")
+    assert opened == ["sound/ambience.bnk", "sound/voice_01.wem", "sound/bin__/windows/soundbanksinfo_english(us).pasound"]
+    act(archive.archive_tree, "select", row="readme.txt", window=browse)
+    assert registry.reason("browse.open_audio_studio").startswith("Offered for")
+
+
+def test_open_in_audio_studio_creates_the_tool_and_hands_it_the_path(browse, monkeypatch):
+    from cdmw.ui.audio_studio.workspace import AudioStudioWorkspace
+
+    routed = []
+    monkeypatch.setattr(AudioStudioWorkspace, "open_path", lambda self, path: routed.append(path))
+    browse.archive._open_audio_studio("sound/ambience.bnk")
+    # The lazy tab may build in later event-loop steps; finishing it runs the queued hand-off.
+    workspace = browse.audio_studio_tab.ensure_widget()
+    QApplication.instance().processEvents()
+    assert routed == ["sound/ambience.bnk"]
+    assert isinstance(workspace, AudioStudioWorkspace) and workspace.objectName() == "audio_studio"
+    assert workspace.host.write_bank_plan is not None

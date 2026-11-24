@@ -25,6 +25,17 @@ from cdmw.services.archive_mutation_service import ArchivePatchRequest
 from cdmw.ui.archive_browser.sound_bank_editor import SoundBankEditorDialog
 
 
+def _sound_bank_names(lookup):
+    """The shared Wwise name index for the scanned archives, or None; never raises."""
+
+    from cdmw.core.archive_wwise_pasound import wwise_name_index_for_archives
+
+    try:
+        return wwise_name_index_for_archives(lookup)
+    except Exception:  # noqa: BLE001 - names are an aid; editing works without them
+        return None
+
+
 class ArchivePatchActionsMixin:
     def _start_archive_audio_export(self, entry: ArchiveEntry) -> None:
         default_dir = self.shell.settings_file_path.parent / "audio_export"
@@ -139,9 +150,15 @@ class ArchivePatchActionsMixin:
         self._write_audio_loose_mod(entry, _requests)
 
     def _start_archive_sound_bank_edit(self, entry: ArchiveEntry) -> None:
+        from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
+
+        lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
+
         def _task(log: Callable[[str], None]) -> object:
             log(f"Reading {entry.path}...")
-            return read_sound_bank_editor_model(entry)
+            model = read_sound_bank_editor_model(entry)
+            _sound_bank_names(lookup)  # builds the shared name index here, off the UI thread
+            return model
 
         self.shell._run_utility_task(
             status_message=f"Reading {entry.basename}...",
@@ -157,7 +174,16 @@ class ArchivePatchActionsMixin:
             notes = " ".join(getattr(model, "notes", ())) or "This bank stores nothing the editor can change."
             QMessageBox.information(self, "Edit Sound Bank", notes)
             return
-        dialog = SoundBankEditorDialog(self, entry.basename, model)
+        from cdmw.core.archive_wwise_pasound import bank_path_root, current_wwise_name_index
+
+        names = current_wwise_name_index()
+        root = bank_path_root(entry.path)[0]
+        bank_name = names.bank_name(bank_path_root(entry.path)[1], root=root) if names is not None and root else ""
+        title = f"{entry.basename} ({bank_name})" if bank_name else entry.basename
+        dialog = SoundBankEditorDialog(
+            self, title, model,
+            names=(lambda object_id: names.describe_id(object_id, root=root)) if names is not None else None,
+        )
         if dialog.exec() != dialog.DialogCode.Accepted:
             return
         plan = dialog.plan()

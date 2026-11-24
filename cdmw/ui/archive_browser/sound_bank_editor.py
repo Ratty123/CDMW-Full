@@ -23,7 +23,8 @@ from cdmw.services.archive_workflow_service import (
 )
 from cdmw.ui.display_scaling import fit_window_to_screen
 
-_COLUMNS = ("Object", "Type", "Value", "Stored", "New", "Unit")
+# "Name" stays last: tools address the other columns by position.
+_COLUMNS = ("Object", "Type", "Value", "Stored", "New", "Unit", "Wwise name")
 _RANDOM_SEQUENCE = 5
 
 
@@ -32,9 +33,12 @@ def _format(value: float | int, integer: bool) -> str:
 
 
 class SoundBankEditorDialog(QDialog):
-    def __init__(self, parent, title: str, model) -> None:
+    def __init__(self, parent, title: str, model, *, names=None) -> None:
+        """`names(object_id)` returns a readable Wwise name for an id, or "" (from `.pasound`)."""
+
         super().__init__(parent)
         self.setWindowTitle(f"Edit Sound Bank: {title}")
+        self._names = names if callable(names) else (lambda _object_id: "")
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         self.resize(900, 640)
         self.model = model
@@ -57,14 +61,14 @@ class SoundBankEditorDialog(QDialog):
             layout.addWidget(label)
 
         self.filter_edit = QLineEdit()
-        self.filter_edit.setPlaceholderText("Filter by object id or value name")
+        self.filter_edit.setPlaceholderText("Filter by object id, value or Wwise name")
         # The largest shipped bank lists 3,242 values; filter once typing pauses.
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)
         self._filter_timer.setInterval(200)
         self._filter_timer.timeout.connect(lambda: self._apply_filter(self.filter_edit.text()))
         self.filter_edit.textChanged.connect(lambda _text: self._filter_timer.start())
-        self._haystacks = [f"{item.object_id} {item.target}".lower() for item in model.rows]
+        self._haystacks = [f"{item.object_id} {item.target} {self._names(item.object_id)}".lower() for item in model.rows]
         layout.addWidget(self.filter_edit)
 
         self.table = QTableWidget(len(model.rows), len(_COLUMNS))
@@ -76,7 +80,8 @@ class SoundBankEditorDialog(QDialog):
         header.setStretchLastSection(True)
         self.table.setUpdatesEnabled(False)
         for row, item in enumerate(model.rows):
-            cells = (str(item.object_id), item.kind_name, item.target, _format(item.value, item.integer), "", item.unit)
+            cells = (str(item.object_id), item.kind_name, item.target, _format(item.value, item.integer), "", item.unit,
+                     self._names(item.object_id))
             for column, text in enumerate(cells):
                 cell = QTableWidgetItem(text)
                 if column != 4:
@@ -90,7 +95,8 @@ class SoundBankEditorDialog(QDialog):
         self.object_combo = QComboBox()
         for obj in model.objects:
             kind = "random container" if obj.kind == _RANDOM_SEQUENCE else f"type {obj.kind}"
-            self.object_combo.addItem(f"{obj.object_id} ({kind})", obj.object_id)
+            name = self._names(obj.object_id)
+            self.object_combo.addItem(f"{obj.object_id} ({kind})" + (f" {name}" if name else ""), obj.object_id)
         self.object_combo.currentIndexChanged.connect(self._refresh_addable)
         self.property_combo = QComboBox()
         self.value_edit = QLineEdit()

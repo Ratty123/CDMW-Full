@@ -93,6 +93,7 @@ class ArchiveAssetFamilyReferenceMixin:
         return {
             "explicit_path": "Explicit path",
             "wwise_media_id": "Media ID",
+            "wwise_name": "Wwise name",
             "path_layout": "Path layout",
             "line_name": "Line name",
             RelationConfidence.AUTHORITATIVE.value: "Authoritative",

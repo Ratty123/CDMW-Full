@@ -837,9 +837,12 @@ def _iter_bnk_chunks(
     return [(chunk.identifier, chunk.size, chunk.offset) for chunk in chunks]
 
 
-def build_bnk_soundbank_preview(data: bytes) -> Tuple[str, str]:
+def build_bnk_soundbank_preview(data: bytes, *, names=None, path: str = "") -> Tuple[str, str]:
+    """Readable summary of a bank; `names` (a `WwiseNameIndex`) adds the bank's and its events' names."""
+
     if len(data) < 8 or data[:4] != b"BKHD":
         return "", ""
+    root = str(path or "").replace("\\", "/").strip("/").split("/", 1)[0].casefold()
 
     chunk_rows = _iter_bnk_chunks(data)
     if not chunk_rows:
@@ -880,6 +883,14 @@ def build_bnk_soundbank_preview(data: bytes) -> Tuple[str, str]:
         preview_lines.append(f"- Bank version: {bank_version}")
     if bank_id is not None:
         preview_lines.append(f"- Bank id: {bank_id}")
+        bank_name = names.bank_name(bank_id, root=root) if names is not None else ""
+        if bank_name:
+            bank_events = names.events_in_bank(bank_id, root=root)
+            preview_lines.append(f"- Bank name: {bank_name} (from .pasound)")
+            if bank_events:
+                shown = ", ".join(event.name for event in bank_events[:8])
+                more = f", +{len(bank_events) - 8:,} more" if len(bank_events) > 8 else ""
+                preview_lines.append(f"- Events built into this bank ({len(bank_events):,}): {shown}{more}")
     preview_lines.append(f"- Top-level chunks: {', '.join(chunk_name for chunk_name, _chunk_size, _chunk_offset in chunk_rows)}")
     if hirc_object_count is not None:
         preview_lines.append(f"- HIRC objects: {hirc_object_count:,}")
@@ -915,7 +926,7 @@ def build_bnk_soundbank_preview(data: bytes) -> Tuple[str, str]:
                 stream = HIRC_STREAM_TYPES.get(item.stream_type, f"type {item.stream_type}")
                 where = "in this bank" if item.source_id in local_media else "not in this bank"
                 preview_lines.append(f"  object {item.object_id}: media {item.source_id}.wem ({where}), {stream}, {codec}")
-        preview_lines.extend(hirc_graph_preview_lines(data))
+        preview_lines.extend(hirc_graph_preview_lines(data, names=names, root=root))
     else:
         readable_strings = extract_binary_strings(data, sample_limit=262144, max_strings=24)
         if readable_strings:

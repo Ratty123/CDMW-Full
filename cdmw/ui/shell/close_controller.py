@@ -29,6 +29,7 @@ WORKER_TAB_NAMES = (
     "mod_management_tab",
     "placement_studio_tab",
     "ui_hud_studio_tab",
+    "audio_studio_tab",
     "format_explorer_tab",
     "translation_studio_tab",
     "new_item_studio_tab",
