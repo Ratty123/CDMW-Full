@@ -1,0 +1,171 @@
+"""Headless Qt checks for the `.cdmwproj` workspace in Drafts & Mods (plan #6 M1).
+
+Construction and wiring, the off-thread job runner (stale results rejected, cancel
+stops the job before it writes), and the project panel inside `SavedWorkPage`.
+"""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+
+@pytest.fixture
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def pump(app, condition, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        app.processEvents()
+        if condition():
+            return True
+        time.sleep(0.01)
+    app.processEvents()
+    return condition()
+
+
+def test_the_runner_delivers_only_the_newest_result_and_a_cancel_stops_the_job(app):
+    from cdmw.workers.project_jobs import ProjectJobRunner
+
+    runner = ProjectJobRunner()
+    finished, cancelled = [], []
+    runner.finished.connect(lambda generation, name, result: finished.append((name, result)))
+    runner.cancelled.connect(lambda generation, name: cancelled.append(name))
+    release = threading.Event()
+    stopped = threading.Event()
+
+    def slow(stop, _log):
+        while not release.is_set():
+            if stop.is_set():
+                stopped.set()
+                from cdmw.domain.cancellation import RunCancelled
+
+                raise RunCancelled("stopped")
+            time.sleep(0.005)
+        return "old"
+
+    runner.start("slow", slow)
+    runner.start("fast", lambda _stop, _log: "new")
+    assert pump(app, lambda: finished)
+    assert stopped.wait(2.0), "starting a newer job stopped the older one"
+    release.set()
+    assert runner.wait(2.0)
+    pump(app, lambda: False, timeout=0.1)
+    assert finished == [("fast", "new")], "the stale result was rejected"
+
+    release.clear()
+    stopped.clear()
+    runner.start("slow", slow)
+    assert runner.busy
+    runner.cancel()
+    assert stopped.wait(2.0) and not runner.busy and cancelled == ["slow"]
+    release.set()
+    runner.wait(2.0)
+    pump(app, lambda: False, timeout=0.1)
+    assert finished == [("fast", "new")]
+    runner.request_shutdown()
+    assert runner.start("late", lambda _s, _l: "x") == 0
+
+
+def make_project(tmp_path: Path):
+    from cdmw.services import cdmwproj_service as svc
+
+    folder = tmp_path / "projects" / "knight"
+    project = svc.create_project(folder, "Knight", draft_root=tmp_path / "drafts")
+    source = tmp_path / "loose"
+    target = source / "character" / "model" / "armour_a.pac"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"KNIGHT")
+    project, component = svc.adopt_folder(folder, project, "loose_files", "Armour", source)
+    return folder, project, component
+
+
+def test_the_project_panel_opens_a_project_and_saves_an_enable_toggle_off_thread(app, tmp_path):
+    from cdmw.services import cdmwproj_service as svc
+    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+    folder, _project, component = make_project(tmp_path)
+    panel = ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts", dmm_folder=lambda: "")
+    try:
+        assert not panel.build_button.isEnabled() and not panel.export_button.isEnabled()
+        panel.refresh_workspaces()
+        assert pump(app, lambda: panel.workspace_combo.count() == 2)
+        panel.open_project(folder)
+        assert pump(app, lambda: panel.table.rowCount() == 1)
+        assert panel.table.item(0, 1).text() == "Armour" and panel.build_button.isEnabled()
+        assert panel.preset_combo.count() == 2, "all ticked + Full Mod"
+        panel.table.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+        assert pump(app, lambda: not svc.open_project(folder).component(component.id).enabled)
+        assert pump(app, lambda: not panel.jobs.busy)
+        dry = []
+        panel.dry_run_requested.connect(dry.append)
+        panel.dry_run_button.click()
+        assert dry == [folder]
+    finally:
+        panel.request_shutdown()
+        panel.jobs.wait(2.0)
+        panel.deleteLater()
+
+
+def test_a_cancelled_build_writes_nothing(app, tmp_path, monkeypatch):
+    from cdmw.domain.cancellation import RunCancelled
+    from cdmw.services import cdmwproj_build
+    from cdmw.ui.saved_work import project_panel
+
+    folder, project, _component = make_project(tmp_path)
+    started, stopped = threading.Event(), threading.Event()
+    executed = []
+
+    def slow_plan(*_args, stop_event=None, **_kwargs):
+        started.set()
+        while not stop_event.is_set():
+            time.sleep(0.005)
+        stopped.set()
+        raise RunCancelled("The project build was cancelled.")
+
+    monkeypatch.setattr(cdmwproj_build, "plan_build", slow_plan)
+    monkeypatch.setattr(cdmwproj_build, "execute_build", lambda *a, **k: executed.append(1))
+    out = tmp_path / "out"
+    out.mkdir()
+    monkeypatch.setattr(project_panel.QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(out)))
+    panel = project_panel.ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts", dmm_folder=lambda: "")
+    try:
+        panel._show_project(folder, project)
+        panel.build_button.click()
+        assert started.wait(2.0) and panel.jobs.busy and panel.cancel_button.isEnabled()
+        panel.cancel_button.click()
+        assert stopped.wait(2.0)
+        assert pump(app, lambda: panel.status.text() == "Cancelled.")
+        assert panel.jobs.wait(2.0)
+        assert executed == [] and list(out.iterdir()) == []
+        assert panel.build_button.isEnabled()
+    finally:
+        panel.request_shutdown()
+        panel.deleteLater()
+
+
+def test_drafts_and_mods_hosts_the_project_workspace(app, tmp_path):
+    from cdmw.ui.mesh_editor.saved_work_page import SavedWorkPage
+    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+    page = SavedWorkPage(draft_root=tmp_path / "drafts")
+    try:
+        panel = page.findChild(ProjectWorkspacePanel, "SavedWorkProjectWorkspace")
+        assert panel is page.project_workspace
+        assert page.workspace_splitter.indexOf(page.splitter) == 0 and page.workspace_splitter.indexOf(panel) == 1
+        assert page._selected_saved_project_id() == ""
+    finally:
+        page.project_workspace.request_shutdown()
+        page.close()
+        page.deleteLater()

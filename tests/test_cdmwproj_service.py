@@ -1,0 +1,436 @@
+"""`.cdmwproj` workspaces on disk, the unified build and the portable archive (plan #6 M1).
+
+Fixture games only: a loose game tree read through `LooseGameReader`, the `.cdpatch`
+table fixtures of `tests/test_cdpatch_integration.py` and the Wwise fixtures of
+`tests/test_audio_edit_component.py`. Nothing reads the installed game or `C:\\DMM`.
+"""
+
+from __future__ import annotations
+
+import getpass
+import json
+import os
+import stat
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from cdmw.domain.projects.project_schema import LOCAL_DIRNAME, LOCAL_GITIGNORE, PROJECT_FILE, set_priority_winner
+from cdmw.services import cdmwproj_build as build
+from cdmw.services import cdmwproj_service as svc
+
+PAC = "character/model/armour_a.pac"
+NEW_PAC = "character/model/armour_new.pac"
+VANILLA = b"VANILLA-ARMOUR-BYTES"
+
+
+@pytest.fixture
+def game(tmp_path: Path) -> Path:
+    root = tmp_path / "game"
+    target = root.joinpath(*PAC.split("/"))
+    target.parent.mkdir(parents=True)
+    target.write_bytes(VANILLA)
+    (root / "meta").mkdir()
+    (root / "meta" / "0.papgt").write_bytes(b"PAPGT")
+    (root / "meta" / "0.paver").write_bytes(b"\x01\x00\x05\x00\x01\x00\x00\x00\x00\x00")
+    return root
+
+
+def mod_folder(root: Path, files: dict[str, bytes], *, manifest: dict | None = None) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    for path, data in files.items():
+        target = root.joinpath(*path.split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    if manifest is not None:
+        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return root
+
+
+def new(tmp_path: Path, name: str = "Knight"):
+    folder = tmp_path / "projects" / name.lower()
+    return folder, svc.create_project(folder, name, draft_root=tmp_path / "drafts")
+
+
+def leaks(data: bytes, tmp_path: Path) -> bool:
+    text = data.decode("utf-8", errors="ignore").replace("\\\\", "\\")
+    markers = {str(tmp_path), str(tmp_path).replace("\\", "/"), getpass.getuser()}
+    return any(marker and marker in text for marker in markers)
+
+
+# --------------------------------------------------------------------------- folders and isolation
+
+
+def test_a_new_project_has_its_file_and_an_ignored_local_folder(tmp_path):
+    folder, project = new(tmp_path)
+    assert (folder / PROJECT_FILE).is_file()
+    assert (folder / LOCAL_DIRNAME / ".gitignore").read_text(encoding="utf-8") == LOCAL_GITIGNORE
+    assert svc.open_project(folder) == project
+    assert [item.folder for item in svc.list_workspaces(tmp_path / "drafts")] == [folder.resolve()]
+    (tmp_path / "busy").mkdir()
+    (tmp_path / "busy" / "x.txt").write_text("x")
+    with pytest.raises(svc.ProjectServiceError, match="not empty"):
+        svc.create_project(tmp_path / "busy", "Busy")
+
+
+def test_a_project_inside_the_game_folder_is_refused(tmp_path, game):
+    from cdmw.core import protected_roots
+
+    protected_roots.add_game_root(game)
+    try:
+        with pytest.raises(svc.ProjectServiceError):
+            svc.create_project(game / "projects" / "x", "Inside")
+    finally:
+        protected_roots._reset_for_tests()
+    assert not (game / "projects").exists()
+
+
+def write_saved_work(drafts: Path, mod: Path) -> None:
+    drafts.mkdir(parents=True, exist_ok=True)
+    (drafts / "built_mods.json").write_text(json.dumps({"format": "cdmw_mesh_editor_built_mods_v1", "mods": [
+        {"id": "m1", "mod_root": str(mod), "display_name": "Knight armour", "built_at": 5.0, "project_id": "p1"}]}),
+        encoding="utf-8")
+    (drafts / "projects.json").write_text(json.dumps({"format": "cdmw_mesh_editor_projects_v1", "projects": [
+        {"id": "p1", "name": "Knight"}]}), encoding="utf-8")
+
+
+def test_a_projects_json_tag_upgrades_by_linking_with_its_paths_kept_local(tmp_path):
+    drafts = tmp_path / "drafts"
+    mod = mod_folder(tmp_path / "built" / "knight", {NEW_PAC: b"NEW"})
+    write_saved_work(drafts, mod)
+    folder = tmp_path / "projects" / "knight"
+    project = svc.migrate_saved_project(drafts, "p1", folder, mode="link")
+    (component,) = project.components
+    assert component.linked and component.kind == "built_mesh_mod"
+    assert not leaks((folder / PROJECT_FILE).read_bytes(), tmp_path), "no PC path in cdmwproj.json"
+    assert svc.read_bindings(folder)[component.id] == str(mod.resolve())
+    assert svc.component_root(folder, component) == mod.resolve()
+    tags = json.loads((drafts / "projects.json").read_text(encoding="utf-8"))["projects"]
+    assert tags[0]["workspace_id"] == project.id
+
+
+def test_a_projects_json_tag_upgrades_by_adopting_copies(tmp_path):
+    drafts = tmp_path / "drafts"
+    mod = mod_folder(tmp_path / "built" / "knight", {NEW_PAC: b"NEW"})
+    write_saved_work(drafts, mod)
+    folder = tmp_path / "projects" / "knight"
+    project = svc.migrate_saved_project(drafts, "p1", folder, mode="adopt")
+    (component,) = project.components
+    assert not component.linked and component.source.path == f"components/{component.id}"
+    assert (folder / "components" / component.id / "character" / "model" / "armour_new.pac").read_bytes() == b"NEW"
+
+
+def test_an_adopted_mesh_draft_keeps_its_game_baseline_on_this_pc(tmp_path):
+    folder, project = new(tmp_path)
+    draft = mod_folder(tmp_path / "draft", {"mesh_layers/mesh_layer_project.json": b"{}",
+                                             "baseline/" + PAC: VANILLA, f"{LOCAL_DIRNAME}/cache.bin": b"c"})
+    project, component = svc.adopt_folder(folder, project, "mesh_draft", "Draft", draft)
+    adopted = folder / "components" / component.id
+    assert (adopted / "mesh_layers" / "mesh_layer_project.json").is_file()
+    assert not (adopted / "baseline").exists() and not (adopted / LOCAL_DIRNAME).exists()
+    assert (folder / LOCAL_DIRNAME / "components" / component.id / "baseline").is_dir()
+
+
+# --------------------------------------------------------------------------- the portable archive
+
+
+def test_the_portable_archive_holds_no_game_bytes_no_pc_paths_and_no_local_folder(tmp_path, game):
+    folder, project = new(tmp_path)
+    loose = mod_folder(tmp_path / "loose", {PAC: VANILLA, NEW_PAC: b"AUTHORED"})
+    project, adopted = svc.adopt_folder(folder, project, "loose_files", "Armour", loose)
+    drafts = tmp_path / "drafts"
+    linked_mod = mod_folder(tmp_path / "built" / "cape", {"character/model/cape.pac": b"CAPE"})
+    write_saved_work(drafts, linked_mod)
+    from cdmw.services.mesh_saved_work_service import list_saved_work
+
+    (row,) = list_saved_work(drafts)
+    project, linked = svc.link_saved_work(folder, project, row)
+    (folder / LOCAL_DIRNAME / "secret.bin").write_bytes(VANILLA)
+    result = svc.export_archive(folder, tmp_path / "share" / "knight", read_game=build.LooseGameReader(game))
+    assert result.archive.name == "knight.cdmwproj.zip"
+    assert result.stripped == ((adopted.id, PAC),)
+    with zipfile.ZipFile(result.archive) as archive:
+        names = archive.namelist()
+        assert all(not name.startswith(LOCAL_DIRNAME) and ".." not in name for name in names)
+        for name in names:
+            data = archive.read(name)
+            assert data != VANILLA, f"{name} is a shipped game file"
+            assert not leaks(data, tmp_path), f"{name} names a path on this PC"
+            assert not leaks(name.encode(), tmp_path)
+        document = json.loads(archive.read(PROJECT_FILE))
+    assert f"components/{adopted.id}/{NEW_PAC}" in names
+    assert f"components/{linked.id}/character/model/cape.pac" in names, "a linked component is carried as a copy"
+    sources = {item["id"]: item["source"] for item in document["components"]}
+    assert sources[linked.id] == {"path": f"components/{linked.id}", "type": "adopted"}
+    witnesses = next(item for item in document["components"] if item["id"] == adopted.id)["document"]
+    assert witnesses["vanilla_witnesses"][0]["path"] == PAC
+
+
+def test_an_export_refuses_a_text_file_that_names_a_pc_path(tmp_path):
+    folder, project = new(tmp_path)
+    loose = mod_folder(tmp_path / "loose", {"ui/xml/notes.xml": rb'<a src="C:\Users\someone\x.dds"/>'})
+    svc.adopt_folder(folder, project, "loose_files", "Notes", loose)
+    with pytest.raises(svc.ProjectServiceError, match="path on this PC"):
+        svc.export_archive(folder, tmp_path / "out.cdmwproj.zip")
+
+
+def test_an_import_rebinds_the_game_witnesses_against_this_pcs_game(tmp_path, game):
+    folder, project = new(tmp_path)
+    loose = mod_folder(tmp_path / "loose", {PAC: VANILLA, NEW_PAC: b"AUTHORED"})
+    svc.adopt_folder(folder, project, "loose_files", "Armour", loose)
+    archive = svc.export_archive(folder, tmp_path / "k.cdmwproj.zip", read_game=build.LooseGameReader(game)).archive
+    imported = svc.import_archive(archive, tmp_path / "elsewhere", read_game=build.LooseGameReader(game))
+    assert [item.status for item in imported.rebinding] == ["matches"]
+    assert (imported.folder / LOCAL_DIRNAME / ".gitignore").is_file()
+    assert (imported.folder / LOCAL_DIRNAME / "rebind.json").is_file()
+    game.joinpath(*PAC.split("/")).write_bytes(b"PATCHED")
+    again = svc.import_archive(archive, tmp_path / "patched", read_game=build.LooseGameReader(game))
+    assert [item.status for item in again.mismatched] == ["differs"]
+
+
+def _zip(path: Path, members: dict[str, bytes], *, link: str = "") -> Path:
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in members.items():
+            info = zipfile.ZipInfo(name)
+            if name == link:
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(info, data)
+    return path
+
+
+@pytest.mark.parametrize("name", ["../evil.txt", "C:/evil.txt", "/abs.txt", f"{LOCAL_DIRNAME}/bindings.json",
+                                  "components/../../x"])
+def test_an_import_refuses_traversal_drive_and_local_entries_before_writing(tmp_path, name):
+    folder, _project = new(tmp_path)
+    document = (folder / PROJECT_FILE).read_bytes()
+    archive = _zip(tmp_path / "bad.zip", {PROJECT_FILE: document, name: b"x"})
+    with pytest.raises(svc.ProjectServiceError):
+        svc.import_archive(archive, tmp_path / "target")
+    assert not (tmp_path / "target").exists() and not (tmp_path / "evil.txt").exists()
+
+
+def test_an_import_refuses_a_symlink_entry(tmp_path):
+    folder, _project = new(tmp_path)
+    archive = _zip(tmp_path / "link.zip", {PROJECT_FILE: (folder / PROJECT_FILE).read_bytes(),
+                                           "components/x/link": b"/etc/passwd"}, link="components/x/link")
+    with pytest.raises(svc.ProjectServiceError, match="link"):
+        svc.import_archive(archive, tmp_path / "target")
+
+
+# --------------------------------------------------------------------------- the unified build
+
+
+def two_armours(tmp_path):
+    folder, project = new(tmp_path)
+    project, first = svc.adopt_folder(folder, project, "loose_files", "Knight",
+                                      mod_folder(tmp_path / "a", {PAC: b"KNIGHT", NEW_PAC: b"NEW"}))
+    project, second = svc.adopt_folder(folder, project, "loose_files", "Rogue",
+                                       mod_folder(tmp_path / "b", {PAC: b"ROGUE"}))
+    return folder, project, first, second
+
+
+def test_a_binary_collision_blocks_the_build_and_a_priority_winner_settles_it(tmp_path, game):
+    folder, project, first, second = two_armours(tmp_path)
+    context = build.BuildContext(game, build.LooseGameReader(game))
+    plan = build.plan_build(folder, project, context)
+    assert plan.blocked and any("Knight, Rogue write different bytes" in line for line in plan.problems())
+    with pytest.raises(svc.ProjectServiceError):
+        build.execute_build(plan, parent=tmp_path / "out")
+    project = svc.save_project(folder, set_priority_winner(project, PAC, second.id))
+    plan = build.plan_build(folder, project, context)
+    assert not plan.blocked and plan.composition.files[PAC] == b"ROGUE"
+    assert plan.witnesses == {PAC: __import__("hashlib").sha256(VANILLA).hexdigest()}
+    result = build.execute_build(plan, parent=tmp_path / "out")
+    out = result.folder
+    assert out.joinpath(*PAC.split("/")).read_bytes() == b"ROGUE"
+    assert out.joinpath(*NEW_PAC.split("/")).read_bytes() == b"NEW"
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["generator"].startswith("Crimson Desert Mod Workbench") and manifest["structure"] == "loose"
+    assert manifest["cdmw_project"]["id"] == project.id
+    assert not (out / "cdmw-compatibility.json").exists(), "the record lives in CDMW's history, not the mod"
+    from cdmw.core.mod_compatibility import read_compatibility
+
+    record = read_compatibility(out)
+    assert {item["path"]: item["baseline_known"] for item in record.files} == {PAC: True, NEW_PAC: True}
+    assert record.originals[PAC] == VANILLA and record.originals[NEW_PAC] is None
+    assert svc.open_project(folder).witness.files == {PAC: plan.witnesses[PAC]}
+    assert game.joinpath(*PAC.split("/")).read_bytes() == VANILLA, "the game is only read"
+    again = build.execute_build(build.plan_build(folder, svc.open_project(folder), context), parent=tmp_path / "out")
+    assert again.replaced
+
+
+def test_disabling_a_component_or_a_lite_preset_avoids_the_collision(tmp_path, game):
+    from cdmw.domain.projects.project_schema import set_enabled, set_preset
+
+    folder, project, first, second = two_armours(tmp_path)
+    context = build.BuildContext(game, build.LooseGameReader(game))
+    assert not build.plan_build(folder, set_enabled(project, second.id, False), context).blocked
+    lite = set_preset(project, "Lite", [first.id])
+    assert not build.plan_build(folder, lite, context, preset="Lite").blocked
+
+
+def test_a_folder_cdmw_did_not_write_is_never_replaced(tmp_path, game):
+    folder, project, first, second = two_armours(tmp_path)
+    project = svc.save_project(folder, set_priority_winner(project, PAC, first.id))
+    foreign = mod_folder(tmp_path / "out" / "Knight", {"x/y.txt": b"theirs"}, manifest={"generator": "Someone"})
+    plan = build.plan_build(folder, project, build.BuildContext(game, build.LooseGameReader(game)))
+    with pytest.raises(svc.ProjectServiceError, match="CDMW did not write"):
+        build.execute_build(plan, parent=tmp_path / "out")
+    assert (foreign / "x" / "y.txt").read_bytes() == b"theirs"
+
+
+def test_send_to_dmm_writes_into_dmms_mods_folder(tmp_path, game):
+    folder, project, first, second = two_armours(tmp_path)
+    project = svc.save_project(folder, set_priority_winner(project, PAC, first.id))
+    dmm = tmp_path / "DMM"
+    (dmm / "mods").mkdir(parents=True)
+    (dmm / "DMM.exe").write_bytes(b"MZ")
+    (dmm / "config.json").write_text(json.dumps({"modsPath": str(dmm / "mods")}), encoding="utf-8")
+    config_before = (dmm / "config.json").read_bytes()
+    plan = build.plan_build(folder, project, build.BuildContext(game, build.LooseGameReader(game)))
+    result = build.execute_build(plan, dmm_install=dmm)
+    assert result.sent_to_dmm and result.folder.parent == dmm / "mods"
+    assert result.folder.joinpath(*PAC.split("/")).read_bytes() == b"KNIGHT"
+    assert (dmm / "config.json").read_bytes() == config_before, "DMM's own files are only read"
+    assert any("enable" in line for line in result.guidance)
+
+
+def test_the_build_can_be_cancelled_before_anything_is_written(tmp_path, game):
+    import threading
+
+    from cdmw.domain.cancellation import RunCancelled
+
+    folder, project, first, _second = two_armours(tmp_path)
+    project = svc.save_project(folder, set_priority_winner(project, PAC, first.id))
+    plan = build.plan_build(folder, project, build.BuildContext(game, build.LooseGameReader(game)))
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(RunCancelled):
+        build.execute_build(plan, parent=tmp_path / "out", stop_event=stop)
+    assert not (tmp_path / "out" / "Knight").exists()
+    assert not any(path.name.startswith(".cdmw-project-") for path in (tmp_path / "out").iterdir())
+
+
+def test_patch_recipe_components_build_through_the_cdpatch_contract(tmp_path):
+    from cdmw.services import cdpatch_service
+    from tests.test_cdpatch_integration import bags, game as tables, quest
+
+    folder, project = new(tmp_path)
+    for name, recipe in (("bags", bags()), ("quest", quest())):
+        cdpatch_service.write_recipe(tmp_path / f"{name}.cdpatch", recipe)
+        project, _component = svc.add_recipe_file(folder, project, tmp_path / f"{name}.cdpatch")
+    context = build.BuildContext(read_game=lambda _p: None, table_layers=lambda _names: tables())
+    plan = build.plan_build(folder, project, context)
+    assert not plan.blocked, plan.problems()
+    (output,) = plan.outputs
+    assert output.stage == "structured" and len(output.owners) == 2
+    assert any(path.endswith("inventory.staticinfobody") for path in plan.composition.files)
+
+
+def test_conflicting_recipes_block_and_name_both_components(tmp_path):
+    from cdmw.services import cdpatch_service
+    from tests.test_cdpatch_integration import bags, game as tables, quest
+
+    folder, project = new(tmp_path)
+    cdpatch_service.write_recipe(tmp_path / "bags.cdpatch", bags())
+    cdpatch_service.write_recipe(tmp_path / "money.cdpatch", quest(250, key=1, recipe_id="money", name="Money"))
+    project, _a = svc.add_recipe_file(folder, project, tmp_path / "bags.cdpatch")
+    project, _b = svc.add_recipe_file(folder, project, tmp_path / "money.cdpatch")
+    plan = build.plan_build(folder, project, build.BuildContext(table_layers=lambda _names: tables()))
+    assert plan.blocked
+    text = "\n".join(plan.problems())
+    assert "bags.cdpatch makes it 480" in text and "money.cdpatch makes it 250" in text
+
+
+def test_audio_edit_components_build_through_the_audio_contract(tmp_path):
+    from tests.test_audio_edit_component import LOOSE, TWO, game as banks, media_component, wem
+
+    folder, project = new(tmp_path)
+    assets = folder / "assets" / "audio"
+    assets.mkdir(parents=True)
+    (assets / "hit.wem").write_bytes(wem(b"\x09" * 400))
+    (assets / "kliff.wem").write_bytes(wem(b"\x0A" * 150))
+    document = media_component(folder).document()
+    project, component = svc.add_document_component(folder, project, "audio_edit", "New hit", document)
+    files = banks()
+    plan = build.plan_build(folder, project, build.BuildContext(read_game=files.get))
+    assert not plan.blocked, plan.problems()
+    assert {TWO, LOOSE} <= set(plan.composition.files)
+    assert plan.composition.files[LOOSE] == (assets / "hit.wem").read_bytes()
+    assert files == banks(), "the game's banks are only read"
+
+
+def test_ui_hud_components_join_into_one_recipe_and_a_disagreement_blocks(tmp_path):
+    from cdmw.domain.ui_hud.css_delta import CssEdit
+    from cdmw.domain.ui_hud.recipe import HudRecipe
+
+    css = "ui/xml/hud.css"
+    shipped = {css: b".hp { color: red; width: 10px; }\n"}
+    folder, project = new(tmp_path)
+
+    def hud(title, **properties):
+        edits = tuple(CssEdit(css, (".hp",), name, value) for name, value in properties.items())
+        return svc.add_document_component(folder, current, "ui_hud_edit", title,
+                                          {"ui_hud_edits": HudRecipe(css=edits).to_data()})
+
+    current = project
+    current, _a = hud("Blue", color="blue")
+    current, _b = hud("Wide", width="20px")
+    plan = build.plan_build(folder, current, build.BuildContext(read_game=shipped.get))
+    assert not plan.blocked, plan.problems()
+    text = plan.composition.files[css].decode()
+    assert "blue" in text and "20px" in text
+    current, _c = hud("Green", color="green")
+    blocked = build.plan_build(folder, current, build.BuildContext(read_game=shipped.get))
+    assert blocked.blocked and any("'blue'" in line and "'green'" in line for line in blocked.problems())
+
+
+def test_unbuilt_kinds_are_notes_or_blockers_never_silently_dropped(tmp_path, game):
+    from cdmw.domain.projects.project_schema import ComponentSource, ProjectComponent, add_component
+
+    folder, project = new(tmp_path)
+    project, _armour = svc.adopt_folder(folder, project, "loose_files", "Armour",
+                                        mod_folder(tmp_path / "a", {NEW_PAC: b"NEW"}))
+    planned = ProjectComponent("moves", "combat_moveset_edit", "Moves", source=ComponentSource("adopted",
+                                                                                                "components/moves"))
+    plan = build.plan_build(folder, add_component(project, planned), build.BuildContext(game, build.LooseGameReader(game)))
+    assert plan.blocked and any("has not shipped" in line for line in plan.problems())
+
+
+# --------------------------------------------------------------------------- crash recovery
+
+
+def test_crash_recovery_offers_projects_and_components_saved_in_the_dead_sessions_window(tmp_path):
+    from cdmw.services.crash_draft_recovery import KIND_PROJECT, recoverable_work_during
+
+    drafts = tmp_path / "drafts"
+    folder, project = new(tmp_path)
+    project, armour = svc.adopt_folder(folder, project, "loose_files", "Armour",
+                                       mod_folder(tmp_path / "a", {NEW_PAC: b"NEW"}))
+    project, cape = svc.adopt_folder(folder, project, "loose_files", "Cape",
+                                     mod_folder(tmp_path / "c", {"character/model/cape.pac": b"C"}))
+    now = time.time()
+    old = now - 10_000
+    for path in (folder / "components" / cape.id).rglob("*"):
+        os.utime(path, (old, old))
+    heartbeat = {"started_at": str(now - 60), "last_beat_epoch": now, "clean_shutdown": False}
+    (offer,) = recoverable_work_during(heartbeat, drafts, autosaves=())
+    assert offer.kind == KIND_PROJECT and offer.display_name == "Knight" and offer.components == (armour.id,)
+    assert recoverable_work_during({**heartbeat, "clean_shutdown": True}, drafts, autosaves=()) == ()
+    for path in [folder / PROJECT_FILE, *(folder / "components").rglob("*")]:
+        os.utime(path, (old, old))
+    assert recoverable_work_during(heartbeat, drafts, autosaves=()) == ()
+
+
+def test_crash_recovery_offers_studio_autosaves_in_the_window(tmp_path):
+    from cdmw.services.crash_draft_recovery import KIND_STUDIO_AUTOSAVE, autosaves_saved_during
+
+    draft = tmp_path / "ui_hud" / "draft.json"
+    draft.parent.mkdir()
+    draft.write_text("{}")
+    now = time.time()
+    heartbeat = {"started_at": str(now - 60), "last_beat_epoch": now}
+    (offer,) = autosaves_saved_during(heartbeat, [("UI & HUD Studio", draft)])
+    assert offer.kind == KIND_STUDIO_AUTOSAVE and offer.display_name == "UI & HUD Studio"

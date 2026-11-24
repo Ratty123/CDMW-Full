@@ -265,9 +265,27 @@ class SavedWorkPage(QWidget):
         toolbar.addWidget(self.refresh_button)
         layout.addWidget(cmd_bar)
 
-        self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        # Saved work above, the .cdmwproj project workspace (plan #6) below.
+        self.workspace_splitter = QSplitter(Qt.Orientation.Vertical, self)
+        self.workspace_splitter.setObjectName("SavedWorkWorkspaceSplitter")
+        self.workspace_splitter.setChildrenCollapsible(True)
+        layout.addWidget(self.workspace_splitter, 1)
+        self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal, self.workspace_splitter)
         splitter.setChildrenCollapsible(False)
-        layout.addWidget(splitter, 1)
+        self.workspace_splitter.addWidget(splitter)
+        from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+        self.project_workspace = ProjectWorkspacePanel(
+            draft_root=lambda: self.draft_root,
+            game_root=lambda: self.game_root(),
+            selected_rows=self._selected_rows,
+            selected_saved_project=self._selected_saved_project_id,
+            parent=self.workspace_splitter,
+        )
+        self.project_workspace.status_message_requested.connect(self.status_message_requested.emit)
+        self.workspace_splitter.addWidget(self.project_workspace)
+        self.workspace_splitter.setStretchFactor(0, 3)
+        self.workspace_splitter.setStretchFactor(1, 2)
         splitter.addWidget(self._build_projects_panel(splitter))
         splitter.addWidget(self._build_table_panel(splitter))
         splitter.addWidget(self._build_details_panel(splitter))
@@ -638,6 +656,12 @@ class SavedWorkPage(QWidget):
             self._populate()
 
     # ------------------------------------------------------------ projects
+
+    def _selected_saved_project_id(self) -> str:
+        """The Drafts & Mods project tag selected on the left ("" for All work / No project)."""
+
+        selected = self._selected_project
+        return "" if selected in (ALL_WORK, NO_PROJECT) else str(selected)
 
     def _project_name(self, project_id: str) -> str:
         return next((project.name for project in self._projects if project.project_id == project_id), "")
