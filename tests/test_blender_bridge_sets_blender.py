@@ -173,3 +173,72 @@ def test_blender_first_pull_rig_then_send_to_create_new_item(tmp_path):
     assert facts["result"]["outcome"] == "applied"
     assert [e["kind"] for e in events if e["kind"] in {"rig_refused", "rig_sent", "new_item_ready"}] == [
         "rig_refused", "rig_sent", "new_item_ready"]
+
+
+def test_all_six_built_in_poses_move_the_rig_and_send_still_exports_rest(tmp_path):
+    """Sampled clips where the archive ships them, procedural for the rest; byte-identical after each."""
+    blender_executable()
+    from cdmw.modding.mesh_pac_builder import _pack_pac_normal
+    from cdmw.modding.mesh_parser import parse_pac
+    from cdmw.modding.skeleton_parser import parse_pab
+    from cdmw.services.blender_bridge.poses import POSE_NAMES
+    from cdmw.services.blender_bridge.returns import stage_return
+    from tests.test_blender_bridge_blender import _rebuild
+    from tests.test_blender_bridge_bodies import RIG, _archive, _body_pac, pab_bytes
+
+    bodies, _index = _archive(tmp_path)
+    raw = bytearray(_body_pac())
+    for offset in parse_pac(bytes(raw), "body.pac").submeshes[0].source_vertex_offsets:
+        word = struct.unpack_from("<I", raw, offset + 16)[0]
+        struct.pack_into("<I", raw, offset + 16, _pack_pac_normal((0, 0, 1), word))
+    raw = bytes(raw)
+    skeleton = parse_pab(pab_bytes(RIG), "character/model/1_pc/1_phm/phm_01.pab")
+    skeleton.path = "character/model/1_pc/1_phm/phm_01.pab"
+    mesh = parse_pac(raw, "cloth.pac")
+    mesh._cdmw_original_data = raw
+    mesh.interchange_skeleton = skeleton
+    poses = bodies.pose_source()(skeleton).payload()
+    assert poses["order"] == list(POSE_NAMES)
+    link, _prepared = publish_link(tmp_path / "ws", mesh, original_data=raw, extras={"test_poses": poses})
+    actions = []
+    for name in POSE_NAMES[1:]:
+        actions += [{"do": "pose", "name": name}, {"do": "pose_state"}]
+    actions += [{"do": "pose", "name": "Rest"}, {"do": "pose_state"},
+                {"do": "pose", "name": "Crouch"}, {"do": "send", "route": "edit"}, {"do": "pose_state"}]
+    facts = run_driver(tmp_path / "blender", None, actions, link_root=link.root, link_id=link.link_id)
+    states = facts["pose_states"]
+    for name, state, moved in zip(POSE_NAMES[1:], states, facts["posed"]):
+        assert state["pose"] == name and moved >= 1 and state["posed_bones"] >= 1, (name, state)
+    rest = states[len(POSE_NAMES) - 1]
+    assert rest["pose"] == "Rest" and rest["posed_bones"] == 0
+    assert states[-1]["pose"] == "Crouch" and states[-1]["posed_bones"] >= 1
+    link.poll()
+    staged = stage_return(link.root, link.private_root, link.return_waiting, link.package)
+    assert _rebuild(tmp_path, raw, staged) == raw
+
+
+def test_blender_pulls_a_character_rig_through_the_archive_resolver(tmp_path):
+    blender_executable()
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from tests.test_blender_bridge_bodies import _archive
+
+    bodies, _index = _archive(tmp_path)
+    bodies._dmm_library = lambda: None
+    hub = BlenderBridgeHub(tmp_path / "ws", resolve_body=bodies.resolve, list_targets=bodies.targets)
+    process, report = start_driver(tmp_path / "blender", [
+        {"do": "pull_rig", "target": "Damiane 2_phw", "timeout": 60}, {"do": "collections"},
+    ], link_root=hub.link.root, link_id=hub.link.link_id)
+    try:
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline and process.poll() is None:
+            hub.poll()
+            time.sleep(0.2)
+        assert process.wait(timeout=30) == 0, report.read_text() if report.is_file() else "no report"
+    finally:
+        if process.poll() is None:
+            process.kill()  # only the Blender this test started
+        hub.close()
+    facts = json.loads(report.read_text())
+    assert facts["rigs"][0]["rig"]["target"] == "Damiane 2_phw" and facts["rigs"][0]["error"] == ""
+    assert len(facts["rigs"][0]["rig"]["bones"]) == 8
+    assert facts["collections"]["CDMW Rig"]["objects"] and facts["collections"]["CDMW Reference"]["hide_select"]

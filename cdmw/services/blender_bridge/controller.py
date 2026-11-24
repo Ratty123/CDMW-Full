@@ -458,6 +458,37 @@ class BlenderBridgeController:
             }
 
 
+def after_replacement_apply(authoring, result, stop_event=None):
+    """A replacement that came from Blender: drop the old cloth binding in the same command.
+
+    The new vertices would otherwise copy the nearest source record's guide
+    lanes, so old guide shapes would pull geometry they were never made for.
+    Runs only for a Blender Bridge hand-off; other replacements are unchanged.
+    """
+
+    controller = getattr(authoring, "blender_bridge", None)
+    if controller is None or getattr(controller, "handoff_seq", None) is None:
+        return result
+    dropped = 0
+    if controller.pending_cloth_drop:
+        from cdmw.services.mesh_rust_replacement import run_replacement_command
+
+        from .handoff import cloth_drop_commands
+
+        for name, arguments in cloth_drop_commands(authoring.state_payload(include_document=False)):
+            result = run_replacement_command(authoring, name, arguments, stop_event) or result
+            dropped += len(arguments["part_ids"])
+        controller.pending_cloth_drop = False
+    controller.complete_replacement(applied=True)
+    with controller._lock:
+        if dropped:
+            controller.message = (f"Applied Blender's model as a replacement and dropped the old cloth binding "
+                                  f"from {dropped} Part(s); bind cloth again in Cloth / Guides if you need it.")
+    out = dict(result) if isinstance(result, Mapping) else {}
+    out["blender_bridge_cloth_dropped"] = dropped
+    return out
+
+
 def run_command(authoring, command: str, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
     """Dispatch one `blender_bridge_*` command for the Mesh Editor authoring session."""
 
@@ -470,6 +501,10 @@ def run_command(authoring, command: str, args: Mapping[str, Any], stop_event=Non
             workspace = default_workspace()
         controller = BlenderBridgeController(workspace)
         authoring.blender_bridge = controller
+    if command in {"blender_bridge_edit", "blender_bridge_update_blender"} and "_archive_source" in args:
+        from .bodies import ArchiveBodies
+
+        controller.pose_source = ArchiveBodies(args.get("_archive_source")).pose_source()
     if command == "blender_bridge_edit":
         return controller.edit_in_blender(authoring, args, stop_event)
     if command == "blender_bridge_review":

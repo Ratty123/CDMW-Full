@@ -7,6 +7,7 @@ CDMW_TEST_BLENDER_EXE to run; without it these skip, and a skip is not a pass.
 
 from __future__ import annotations
 
+import json
 import struct
 from pathlib import Path
 from types import SimpleNamespace
@@ -158,10 +159,17 @@ def test_cloth_topology_change_goes_to_replacement_and_disables_the_gate(tmp_pat
 
     monkeypatch.setattr("tests.test_mesh_rust_authoring_exact_output._pac_fixture", lambda **kw: cloth_fixture())
     source, service, session = _open_exact_session(tmp_path / "session")
+    from cdmw.services.blender_bridge.controller import BlenderBridgeController
+
+    controller = BlenderBridgeController(tmp_path / "ws", launch=lambda command: 4242, alive=lambda pid: True)
+    controller.link, controller.staged, controller.review = link, staged, summary
+    session.blender_bridge = controller
+    handed = controller.replacement_handoff(staged.token)
+    assert controller.pending_cloth_drop
     try:
         entry = ArchiveEntry("owned-rust-exact.pac", tmp_path / "0009/0.pamt", tmp_path / "0009/0.paz", 0, 0, 0, 0, 0)
         context = SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={})
-        result = command(session, "replacement_choose", {"scope": "entire", "source_path": str(staged.assets[0].glb),
+        result = command(session, "replacement_choose", {"scope": "entire", "source_path": str(handed.assets[0].glb),
                                                          "_archive_entry": entry, "_archive_dependencies": context})
         targets = [row["id"] for row in result["state"]["replacement"]["pending"]["targets"]]
         # Keep Imported Weights needs the target skeleton, which this owned fixture lacks; the bridge
@@ -171,13 +179,12 @@ def test_cloth_topology_change_goes_to_replacement_and_disables_the_gate(tmp_pat
         assert preferred_weight_policy(session.pending_replacement) == ""
         policy = "transfer"
         result = command(session, "replacement_apply", {"targets": targets, "materials": "original", "weights": policy})
-        from cdmw.services.blender_bridge.handoff import cloth_drop_commands
-
-        drops = cloth_drop_commands(session.state_payload())
-        assert drops and drops[0][0] == "replacement_cloth"
-        for name, arguments in drops:
-            command(session, name, {**arguments, "_archive_entry": entry, "_archive_dependencies": context})
+        # The bridge hand-off drops the old cloth binding inside Apply itself: no extra click.
+        assert result["result"]["blender_bridge_cloth_dropped"] >= 1
+        assert not controller.pending_cloth_drop and controller.handoff_seq is None
         output = shadow_output(session)
+        results = [json.loads(p.read_text()) for p in sorted((link.root / "to_blender").glob("*-return_result.json"))]
+        assert results[-1]["body"]["outcome"] == "applied"
     finally:
         if not session.closed:
             session.cancel()

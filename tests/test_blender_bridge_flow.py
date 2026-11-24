@@ -60,7 +60,9 @@ def test_preparation_adds_blender_and_workspace_and_hands_off_a_replacement(tmp_
     tab.blender_bridge_workspace = tmp_path / "ws"
     event = flow.prepare_blender_bridge_event(tab, tab.standalone_rust_authoring_session,
                                               {"command": "blender_bridge_edit", "arguments": {}})
-    assert event["arguments"] == {"_blender": "C:/Blender/blender.exe", "_workspace": str(tmp_path / "ws")}
+    # No archives are loaded for a stub tab, so poses come out procedural.
+    assert event["arguments"] == {"_blender": "C:/Blender/blender.exe", "_workspace": str(tmp_path / "ws"),
+                                  "_archive_source": None}
 
     staged = SimpleNamespace(token="tok", route="replacement", seq=3,
                              assets=(SimpleNamespace(glb=tmp_path / "asset0.glb"),))

@@ -42,6 +42,8 @@ class BlenderBridgeHub:
         self.new_item: StagedReturn | None = None
         self.message = ""
         self.package: dict[str, Any] = {"generation": 0, "assets": [], "parts": []}
+        # The fixed targets now; installed DMM bodies on the first poll, off the UI thread.
+        self._extra_targets: list[str] | None = None
         self._advertise()
 
     def _advertise(self) -> None:
@@ -52,12 +54,21 @@ class BlenderBridgeHub:
                                cdmw_pid=self.link.cdmw_pid, **self.link.registry_extra)
 
     def targets(self) -> list[str]:
-        extra = list(self.list_targets()) if self.list_targets is not None else []
+        extra = self._extra_targets or []
         return [*BODY_TARGETS, *[t for t in extra if t not in BODY_TARGETS], OPEN_ASSET]
+
+    def _refresh_targets(self) -> None:
+        if self._extra_targets is None and self.list_targets is not None:
+            try:
+                self._extra_targets = list(self.list_targets())
+            except Exception:  # noqa: BLE001 - no DMM listing leaves the fixed targets
+                self._extra_targets = []
+            self._advertise()
 
     # -- polling -----------------------------------------------------------------
     def poll(self) -> list[dict[str, Any]]:
         with self._lock:
+            self._refresh_targets()
             events = self.link.poll()
             out = []
             for event in events:

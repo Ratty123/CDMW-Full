@@ -1165,6 +1165,9 @@ class MeshEditorRustProcessMixin:
         if session_id and session_id == self._live_texture_session_id():
             self._live_textures().push(source_sha256, image, changed=changed)
             self._live_texture_keeper().edited()
+            from cdmw.ui.mesh_editor.blender_bridge_flow import forward_texture_edit
+
+            forward_texture_edit(self, source_sha256, image)
 
     def _live_texture_plan(self, *, include_body: bool = True):
         """What Build Mod writes for the textures edited live, or None when none were.

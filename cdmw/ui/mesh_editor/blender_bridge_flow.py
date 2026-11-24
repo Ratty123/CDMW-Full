@@ -75,6 +75,7 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
 
         args["_blender"] = blender_for_fbx()
         args["_workspace"] = str(workspace_for(tab))
+        args["_archive_source"] = archive_source_for(tab)
     elif command == "replacement_choose" and args.get("blender_bridge_token"):
         controller = getattr(session, "blender_bridge", None)
         if controller is None:
@@ -87,6 +88,19 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
         args["scope"] = args.get("scope") or "entire"
     event["arguments"] = args
     return event
+
+
+def archive_source_for(tab):
+    """The loaded archives' index for a worker to open (UI thread only); None when none are loaded."""
+
+    from cdmw.ui.mesh_editor.replacement_flow import _resident_archive_source
+
+    owner = tab.window() if hasattr(tab, "window") else None
+    owner = getattr(owner, "owner", owner)  # a detached tool window's main window
+    try:
+        return _resident_archive_source(owner)
+    except Exception:  # noqa: BLE001 - poses and bodies then say no archives are loaded
+        return None
 
 
 def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) -> None:
@@ -210,10 +224,17 @@ def shutdown(tab) -> None:
 
 # -- the Blender-first hub ------------------------------------------------------------
 
+def _dmm_library():
+    from cdmw.services.dmm_character_mods import scan_character_library
+
+    return scan_character_library()
+
+
 class _Hub:
     """One per process: the hub link, its poll worker, and the tab that answers New Item sends."""
 
     def __init__(self) -> None:
+        self.bodies = None
         self.hub = None
         self.worker = None
         self.thread = None
@@ -239,8 +260,8 @@ class _HubReceiver(QObject):
             _HUB.tab.status_message_requested.emit(f"Blender Bridge hub stopped: {text}", True)
 
 
-def open_asset_resolver(tab):
-    """`open_asset`: the mesh open in this Mesh Editor, with its skeleton."""
+def open_asset_resolver(tab, bodies=None):
+    """Kliff, Damiane, Oongka and DMM bodies from the archives; `open_asset` from this Mesh Editor."""
 
     def resolve(target):
         from cdmw.services.blender_bridge.hub import OPEN_ASSET
@@ -248,8 +269,9 @@ def open_asset_resolver(tab):
         current = _HUB.tab or tab
         session = getattr(current, "standalone_rust_authoring_session", None)
         if target != OPEN_ASSET:
-            return ("CDMW cannot read that body from the game archive yet. Open it in the Mesh Editor, "
-                    "then pull Open asset.")
+            if bodies is None:
+                return "Load the game archives in CDMW first."
+            return bodies.resolve(target)
         if session is None:
             return "No mesh is open in the Mesh Editor."
         service, session_id = session.shadow_service, session.shadow_session_id
@@ -267,6 +289,9 @@ def ensure_hub(tab):
 
     if _HUB.hub is not None:
         _HUB.tab = tab
+        if _HUB.bodies is not None and _HUB.bodies.source is None:
+            # The archives may have loaded since the hub started.
+            _HUB.bodies.source = archive_source_for(tab)
         return _HUB.hub
     if not helper_supports_bridge(tab):
         return None
@@ -276,8 +301,12 @@ def ensure_hub(tab):
     from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
     from cdmw.workers.thread_lifetime import release_worker_after_thread
 
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+
     _HUB.tab = tab
-    _HUB.hub = BlenderBridgeHub(workspace_for(tab), resolve_body=open_asset_resolver(tab))
+    _HUB.bodies = ArchiveBodies(archive_source_for(tab), dmm_library=_dmm_library)
+    _HUB.hub = BlenderBridgeHub(workspace_for(tab), resolve_body=open_asset_resolver(tab, _HUB.bodies),
+                                list_targets=_HUB.bodies.targets)
     _HUB.receiver = _HubReceiver()
     worker = BlenderBridgePollWorker(_HUB.hub, 1, interval=0.5)
     thread = QThread()
@@ -343,7 +372,7 @@ def _hand_to_new_item(event) -> None:
 
 
 #: Bridge role -> the Texture Editor channels it may land on.
-ROLE_CHANNELS = {"albedo": {"base", "base_color", "albedo", "diffuse"}, "normal": {"normal"},
+ROLE_CHANNELS = {"albedo": {"base", "base_color", "basecolor", "albedo", "diffuse"}, "normal": {"normal"},
                  "roughness_metallic": {"material", "mask", "roughness_metallic"}, "emissive": {"emissive"},
                  "alpha_cutout": {"alpha", "opacity"}}
 
@@ -380,5 +409,75 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
     return problems
 
 
-__all__ = ["after_command", "apply_textures_to_dock", "ensure_hub", "open_asset_resolver", "send_to_create_new_item", "stop_hub", "helper_supports_bridge", "prepare_blender_bridge_event", "push_state", "shutdown",
+#: CDMW texture roles (Texture Editor channels) -> bridge roles Blender reloads. The game's
+#: material map is not glTF metallic-roughness, so it is not sent.
+CHANNEL_ROLES = {"base": "albedo", "basecolor": "albedo", "base_color": "albedo", "albedo": "albedo",
+                 "diffuse": "albedo", "normal": "normal", "emissive": "emissive"}
+TEXTURE_PUSH_DELAY_MS = 750
+
+
+def forward_texture_edit(tab, source_sha256: str, image) -> bool:
+    """After a Texture Editor edit on a linked asset, send its pixels to Blender (debounced).
+
+    The live DDS CDMW writes for its own viewport is uncompressed RGBA8 of these
+    same pixels, so the role PNG is made from the edited image, not decoded back.
+    """
+
+    from PySide6.QtCore import QTimer
+
+    session = getattr(tab, "standalone_rust_authoring_session", None)
+    controller = getattr(session, "blender_bridge", None)
+    link = getattr(controller, "link", None)
+    if controller is None or link is None or link.status.state != "connected":
+        return False
+    live = getattr(tab, "_live_texture_updates", None)
+    source = getattr(live, "sources", {}).get(source_sha256) if live is not None else None
+    role = CHANNEL_ROLES.get(str(getattr(source, "role", "")).replace(" ", "").lower())
+    if role is None:
+        return False
+    users = set(getattr(source, "users", ()) or ())
+    parts = [int(row["part_index"]) for row in link.package.get("parts", ()) if str(row.get("name")) in users]
+    if not parts:
+        return False
+    flow = _state(tab)
+    pending = getattr(flow, "texture_pending", None)
+    if pending is None:
+        flow.texture_pending = pending = {}
+        flow.texture_timer = QTimer()
+        flow.texture_timer.setSingleShot(True)
+        flow.texture_timer.timeout.connect(lambda: _flush_textures(tab))
+    pending[source_sha256] = (role, parts, image.copy())
+    flow.texture_timer.start(TEXTURE_PUSH_DELAY_MS)
+    return True
+
+
+def _flush_textures(tab) -> None:
+    import threading
+
+    import numpy as np
+
+    from cdmw.ui.mesh_editor.live_texture_updates import image_rgba8
+
+    flow = _state(tab)
+    pending, flow.texture_pending = dict(getattr(flow, "texture_pending", {}) or {}), {}
+    session = getattr(tab, "standalone_rust_authoring_session", None)
+    controller = getattr(session, "blender_bridge", None)
+    if controller is None or not pending:
+        return
+    entries = []
+    for role, parts, image in pending.values():
+        width, height, data = image_rgba8(image)  # QImage work stays on the UI thread
+        rgba = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4).copy()
+        entries.extend({"role": role, "part_index": part, "rgba": rgba} for part in parts)
+
+    def send():
+        try:
+            controller.send_texture_update(entries)
+        except Exception:  # noqa: BLE001 - Blender closed in the meantime; the next edit retries
+            pass
+
+    threading.Thread(target=send, name="blender-bridge-textures", daemon=True).start()
+
+
+__all__ = ["after_command", "forward_texture_edit", "apply_textures_to_dock", "ensure_hub", "open_asset_resolver", "send_to_create_new_item", "stop_hub", "helper_supports_bridge", "prepare_blender_bridge_event", "push_state", "shutdown",
            "start_polling", "stop_polling", "workspace_for"]

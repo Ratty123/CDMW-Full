@@ -232,8 +232,8 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                          "do not pull the edited geometry back."})
     if cloth_dropped:
         warnings.append({"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement cannot keep the cloth binding of "
-                         + ", ".join(cloth_dropped) + ". After you apply it, use Drop old cloth binding so those "
-                         "Parts become plain skeletal mesh until you bind cloth again in CDMW."})
+                         + ", ".join(cloth_dropped) + ". Applying it drops that binding, so those Parts become plain "
+                         "skeletal mesh until you bind cloth again in CDMW."})
     if conflict:
         warnings.append({"code": "BOTH_CHANGED", "text": "The mesh also changed in CDMW since it was sent. Choose "
                          "Update Blender instead, or Apply Blender's version."})

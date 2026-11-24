@@ -10323,6 +10323,9 @@ class RustMeshAuthoringSession:
         elif command.startswith("replacement_"):
             from cdmw.services.mesh_rust_replacement import run_replacement_command
             result = run_replacement_command(self, command, args, stop_event)
+            if command == "replacement_apply" and self.blender_bridge is not None:
+                from cdmw.services.blender_bridge.controller import after_replacement_apply
+                result = after_replacement_apply(self, result, stop_event)
         elif command == "configure_output_policy":
             result = self.shadow_service.configure_output_policy(
                 self.shadow_session_id,

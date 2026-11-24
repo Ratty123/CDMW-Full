@@ -109,13 +109,126 @@ def sample_test_poses(skeleton, clips: Mapping[str, object], *, sources: Mapping
         frame = max(0.0, float(getattr(clip, "duration", 0.0)) * 30.0 * SAMPLE_AT)
         rest = world_matrices(skeleton, _rest_clip(clip), 0.0)
         posed = world_matrices(skeleton, clip, frame)
-        deltas = {}
-        for bone, before, after in zip(bones, rest, posed):
-            delta = _multiply(after, invert_affine(before))
-            if any(abs(x - y) > 1e-6 for x, y in zip(delta, _IDENTITY)):
-                deltas[str(bone.name)] = [round(v, 7) for v in delta]
-        poses[name] = deltas
+        poses[name] = _deltas(bones, rest, posed)
     return PoseSet(poses=poses, sources=dict(sources or {}), missing=missing)
+
+
+def _deltas(bones, rest, posed) -> dict[str, list[float]]:
+    """Per bone, the model-space delta that carries its rest world matrix to its posed one.
+
+    `matrix_multiply(a, b)` applies `a` first, so `delta = rest^-1 then posed`; read as a
+    column-major matrix that is `posed @ rest^-1`, the form Blender applies.
+    """
+
+    deltas = {}
+    for bone, before, after in zip(bones, rest, posed):
+        delta = _multiply(invert_affine(before), after)
+        if any(abs(x - y) > 1e-6 for x, y in zip(delta, _IDENTITY)):
+            deltas[str(bone.name)] = [round(v, 7) for v in delta]
+    return deltas
+
+
+# -- deterministic procedural poses, for clips the game does not ship ------------------
+
+#: pose -> ((bone name words, (axis x, y, z), degrees), ...); "L"/"R" sides mirror the angle.
+PROCEDURAL_RULES: dict[str, tuple[tuple[tuple[str, ...], tuple[float, float, float], float], ...]] = {
+    "Idle": ((("spine",), (1.0, 0.0, 0.0), 3.0), (("upperarm", "upper_arm"), (0.0, 0.0, 1.0), 8.0)),
+    "Arms Raised": ((("upperarm", "upper_arm", "shoulder"), (0.0, 0.0, 1.0), 75.0),
+                    (("forearm", "lowerarm"), (0.0, 0.0, 1.0), 20.0)),
+    "Crouch": ((("thigh",), (1.0, 0.0, 0.0), 60.0), (("calf", "knee", "shin"), (1.0, 0.0, 0.0), -95.0),
+               (("spine",), (1.0, 0.0, 0.0), 15.0)),
+    "Walk Stride": ((("thigh",), (1.0, 0.0, 0.0), 28.0), (("calf", "knee", "shin"), (1.0, 0.0, 0.0), -20.0),
+                    (("upperarm", "upper_arm"), (1.0, 0.0, 0.0), -18.0)),
+    "Weapon Swing": ((("spine",), (0.0, 1.0, 0.0), 30.0), (("upperarm", "upper_arm"), (0.0, 0.0, 1.0), 70.0),
+                     (("forearm", "lowerarm"), (0.0, 1.0, 0.0), 40.0)),
+}
+#: For a rig no keyword matches: which bones (by hierarchy depth) turn, and how far, per pose.
+_GENERIC = {"Idle": (1, 6.0), "Arms Raised": (2, 70.0), "Crouch": (3, -60.0), "Walk Stride": (1, 25.0),
+            "Weapon Swing": (2, 45.0)}
+
+
+def _side(name: str) -> float:
+    lowered = name.lower()
+    tokens = lowered.replace("_", " ").replace(".", " ").replace("-", " ").split()
+    if "r" in tokens or "right" in lowered or lowered.endswith(("_r", " r", ".r")):
+        return -1.0
+    return 1.0
+
+
+def _axis_angle(axis, degrees) -> tuple[float, float, float, float]:
+    length = math.sqrt(sum(a * a for a in axis)) or 1.0
+    half = math.radians(degrees) / 2.0
+    sin = math.sin(half)
+    return (axis[0] / length * sin, axis[1] / length * sin, axis[2] / length * sin, math.cos(half))
+
+
+def _depths(bones) -> list[int]:
+    depths = []
+    for index, bone in enumerate(bones):
+        parent = int(getattr(bone, "parent_index", -1))
+        depths.append(depths[parent] + 1 if 0 <= parent < index else 0)
+    return depths
+
+
+def procedural_turns(skeleton, pose: str) -> dict[int, tuple[float, float, float, float]]:
+    """Bone index -> local rotation for a procedural pose; never empty on a rig with two bones."""
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    turns: dict[int, tuple[float, float, float, float]] = {}
+    for words, axis, degrees in PROCEDURAL_RULES.get(pose, ()):
+        for index, bone in enumerate(bones):
+            name = str(bone.name).lower()
+            if any(word in name for word in words) and index not in turns:
+                turns[index] = _axis_angle(axis, degrees * _side(str(bone.name)))
+    if not turns and len(bones) > 1:
+        depth_wanted, degrees = _GENERIC.get(pose, (1, 20.0))
+        depths = _depths(bones)
+        chosen = [i for i, d in enumerate(depths) if d == depth_wanted] or [i for i, d in enumerate(depths) if d > 0]
+        for order, index in enumerate(chosen[:4]):
+            axis = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0))[order % 3]
+            turns[index] = _axis_angle(axis, degrees * (1 if order % 2 == 0 else -1))
+    return turns
+
+
+def procedural_pose(skeleton, pose: str) -> dict[str, list[float]]:
+    """A deterministic pose as per-bone model-space deltas, built like a sampled one."""
+
+    from tools.paa_motion.pose import Transform, bind_transform, compose, matrix_of
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    turns = procedural_turns(skeleton, pose)
+    rest, posed = [], []
+    for index, bone in enumerate(bones):
+        bind = bind_transform(bone)
+        local_rest = matrix_of(bind)
+        local_posed = matrix_of(compose(bind, Transform(rotation=turns[index]))) if index in turns else local_rest
+        parent = int(getattr(bone, "parent_index", -1))
+        if 0 <= parent < index:
+            rest.append(_multiply(local_rest, rest[parent]))
+            posed.append(_multiply(local_posed, posed[parent]))
+        else:
+            rest.append(local_rest)
+            posed.append(local_posed)
+    return _deltas(bones, rest, posed)
+
+
+def complete_with_procedural(skeleton, sampled: PoseSet) -> PoseSet:
+    """Every built-in pose: sampled where a clip was found, procedural for the rest (labelled)."""
+
+    poses = dict(sampled.poses)
+    sources = dict(sampled.sources)
+    missing = {}
+    for name in POSE_NAMES[1:]:
+        if poses.get(name):
+            continue
+        deltas = procedural_pose(skeleton, name)
+        if deltas:
+            poses[name] = deltas
+            reason = sampled.missing.get(name, "No game clip for this pose was found.")
+            sources[name] = f"procedural ({reason})"
+        else:
+            missing[name] = sampled.missing.get(name, "This rig has no bones to pose.")
+    return PoseSet(poses=poses, sources=sources, missing=missing)
 
 
 def poses_from_archive(skeleton, list_paths: Callable[[], Iterable[str]], read: Callable[[str], bytes | None], *,
@@ -138,5 +251,6 @@ def poses_from_archive(skeleton, list_paths: Callable[[], Iterable[str]], read: 
     return sample_test_poses(skeleton, clips, sources=found, missing_reasons=missing)
 
 
-__all__ = ["POSE_KEYWORDS", "POSE_NAMES", "PoseSet", "find_pose_clips", "invert_affine", "poses_from_archive",
+__all__ = ["POSE_KEYWORDS", "POSE_NAMES", "PROCEDURAL_RULES", "PoseSet", "complete_with_procedural",
+           "find_pose_clips", "invert_affine", "poses_from_archive", "procedural_pose", "procedural_turns",
            "sample_test_poses"]
