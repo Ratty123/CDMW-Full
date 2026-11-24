@@ -247,7 +247,8 @@ class AboutDialog(QDialog):
         }:
             return "Assets & Creation"
         if section_id in {"mesh_editor", "placement_studio", "speed_prefabs", "game_tables",
-                          "prefabs_world", "ui_hud_studio", "audio_studio"}:
+                          "prefabs_world", "ui_hud_studio", "audio_studio", "morph_refit",
+                          "blender_bridge", "live_link"}:
             return "Mesh & Placement"
         if section_id.startswith("workflow_") or section_id in {
             "dds_output",
@@ -261,6 +262,7 @@ class AboutDialog(QDialog):
             return "Textures"
         if section_id in {
             "mod_management",
+            "projects_conflicts",
             "mod_package_retrofit",
             "format_explorer",
             "translation_studio",

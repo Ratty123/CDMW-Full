@@ -89,6 +89,51 @@ context pane and detached editor window.
 the selected-parts workflow with captured material dependencies, Undo/Redo and
 replacement draft version 12. Static Dissolve stays object-only.
 
+### Blender Bridge
+
+**Output > Blender Bridge** (a closed header; it reads "Blender Bridge · Return
+waiting" while a return waits) links the open mesh to Blender through the bundled
+**CDMW Bridge** add-on. The manual export, edit and **Open Package in CDMW...** route
+above is unchanged. Service contract: [Blender Bridge service](../../services/blender_bridge/README.md).
+
+- **Install / Update Bridge in Blender** installs the extension into the user's own
+  Blender; nothing else in Blender changes. **Edit in Blender** starts that Blender
+  detached, or sends the mesh in place to the Blender already linked. Both use the
+  Blender saved on Create New Item's Model step (**Choose blender.exe...**); the
+  panel has no chooser of its own.
+- The panel shows the link (Not linked, Exporting for Blender, Starting Blender,
+  Waiting for Blender, Connected, Blender did not answer, Blender closed, Link
+  closed, Link stopped: protocol error) and the sync state (In sync, Edited in
+  Blender, Return waiting, CDMW changed, Both changed).
+- **Review Blender's return** shows per-Part counts (moved, normals, UV0, weights)
+  and warnings. **Apply** commits the same-topology edit as one Undo step;
+  **Discard** drops it. When both sides changed, **Apply Blender's version** or
+  **Update Blender instead**. A topology change goes to **Continue in Import
+  Replacement**, which drops the old cloth binding of the replaced Parts.
+- **Fast Apply (clean edits)** is off by default. It applies a clean same-topology
+  return without Review and opens Review for a conflict, a topology change, an
+  active Fit, a heavy cloth move (more than 5 percent of the Part's size), a
+  replacement that drops cloth, returned textures or an Archive Refit.
+- **Apply + Also Preview in Live Edit** appears only while Live Link is connected.
+- Worn sets edit in Blender as one package; only the pieces Blender changed are
+  applied. An Archive Refit that is not a worn set keeps a stop: Edit in Blender is
+  disabled with "Finish this refit first, then edit the result in Blender."
+- Textures travel as role PNGs (albedo, normal, roughness_metallic, emissive,
+  alpha_cutout). Returned textures land in the Docked Textures panel with their own
+  Undo, and only onto the single open matching Texture Editor target. A glTF
+  metallic-roughness map is not pasted over the game's material map. A finished
+  Texture Editor edit on a linked asset is pushed to Blender (albedo, normal,
+  emissive).
+- Blender-first: with no mesh open, the Blender panel's **Pull Target Rig &
+  Reference Body from CDMW** brings the Kliff, Damiane or Oongka rig and body, an
+  installed DMM body or the open asset into Blender; **Send to Create New Item**
+  opens the finished model in Create New Item with Keep Imported Weights chosen.
+- AI connections: `blender_bridge_status` (read) and `blender_bridge_edit`,
+  `_review`, `_apply`, `_discard`, `_update_blender`, `_fast_apply` (edit, ask first).
+  There is no install tool.
+- Proof limits: tested with Blender 5.1.1 only (recorded in the add-on's
+  `tested_versions.json`), on owned fixtures. Nothing here is in-game proof.
+
 ### Precise numeric controls
 
 Click a number to type an exact value and press Enter to apply it. While the
@@ -1452,7 +1497,9 @@ An active Morph & Refit profile or archive binding pauses physics inspection.
 Parts show **Blocked by Morph & Refit**, and Jiggle and Cloth explain that existing
 physics data is unchanged. The jiggle region overlay pauses instead of colouring
 the model as unknown. The previous overlay setting and normal detection return when the
-blocking Morph & Refit state is cleared or undone.
+blocking Morph & Refit state is cleared or undone. While a jiggle transfer is applied in
+Morph & Refit, the overlay and Jiggle motion preview instead show the transferred LOD 0
+values for the outfit's Parts, as vertex motion only.
 
 For example, a weapon ribbon can use **Spline** physics through its retained
 guides. Supported ordered chains can play in a controlled spline preview, with
@@ -2519,7 +2566,7 @@ path on hover), then how many of its Parts belong to that step, such as **1 Part
 **1 of 2 Parts** when one file holds both body and garment Parts, or **2 Parts · not
 assigned yet** before a body is chosen. Morph & Refit counts use the singular for one
 Part or garment. **Set as body**, inside **Use loaded parts**, assigns only
-that asset's Parts as the driver. **Load body...** and **Load garments...** open the
+that asset's Parts as the driver. **Load body...** (it also offers **Other Body Source**, see Body sources and worn sets) and **Load garments...** open the
 loaded game archive catalogue with search,
 paging, and source previews. Choosing a body assigns its Parts as the driver; choosing
 armor adds and selects its Parts ready for binding. No Free Edit or external mesh file
@@ -3241,7 +3288,7 @@ archive paths together, except the body the Fit follows: a body chosen with
 **Load body...**, or a loaded file whose Parts are all the body driver. A file that
 also holds bound garment Parts is always written. Shipping an unchanged body would
 override every other mod that changes it, so the Build Mod window names the body
-under **Include the body**, off by default; turn it on to ship body edits too.
+under **Include the body**, off by default; turn it on to ship body edits too. A body from a DMM mod or a local file, or a body loaded into a worn set, is never shipped: the checkbox is off and disabled.
 Install as Overlay has no such choice and always leaves the body out. Add to
 Archive Browser and Start next edit pass mark the body as a Fit body result
 (`BODY_RESULT_NOTE`), so a later pass's Build Mod treats it the same way, and the
@@ -3257,7 +3304,9 @@ asset prevents the package from being published. Shipped archives remain
 unchanged; installation still uses the existing confirmation and recovery flow.
 
 This is geometry refitting: it does not align mismatched poses automatically or
-convert skeletons/weights. Visual fit, clipping during animation, and game
+convert animation. A cross-body port (see Cross-body port and Hybrid Smart Retarget)
+warps an outfit to another rig's proportions and moves its skin weights onto bones the
+target skeleton has, without extending bone palettes. Visual fit, clipping during animation, and game
 compatibility require separate inspection.
 
 #### Presets and library history
@@ -3346,6 +3395,216 @@ cancelled.
 Undo and Redo restore library files through the same locked history path and update
 the acknowledged profile fingerprint. Subsequent commands and Finish accept those
 history changes while continuing to reject unacknowledged external file changes.
+
+#### Body sources and worn sets
+
+**Load body...** opens the game-archive body picker directly. Beside its **Load Body**
+button, **Other Body Source** offers **DMM Body Mod...** and **Local .pac File...**. The
+first lists every body PAC in DMM's library (Character Creator, Female Armor Fit and
+Module mods are labelled; any other mod that ships a character body is found by the
+same scan) and **Local .pac File...** opens the file dialog at once. The chooser then
+copies the chosen body, checks that it is a skinned PAC whose bone palette resolves on
+its rig, and loads it as the body. A local file with no `character/model/...` path
+takes the rig picked in the chooser, or the one player skeleton its palette resolves
+on; a tie is refused. Without the archive catalogue, **Load body...** goes straight to
+the DMM and local chooser.
+
+A DMM or local body is read only. The scan never writes DMM or the game, a body over
+256 MiB is refused, and a mod with more than 50,000 files is skipped and named. The
+staged copy lives in a process-owned temporary folder, carries a reference-only note and is
+never shipped: **Include the body** is unticked and disabled for it and for a body loaded
+into a worn set. Drafts keep the reference-only note.
+
+In a worn set (**Open set in Mesh Editor**), **Load body...** adds the body as a
+reference asset of the set, with its own Part identities, instead of refusing. Every
+piece can be bound and fitted, jiggle transfer and body hiding apply to each piece,
+and a cross-body port retargets the pieces together in one build. The set's body is
+never written, drafts keep it and its port, and a set holds one body at a time. **Load
+armor** in a set still needs one piece open. The Rust **Port & build options** section
+is not available for a worn set; the port and the Build Mod panels below are.
+
+Checked on owned fixtures and read-only against the installed game's files and DMM's
+library. Not checked: the fit quality of third-party bodies, or any result in game.
+
+#### Cross-body port and Hybrid Smart Retarget
+
+When the body and the outfit come from different character rigs (for example Kliff's
+outfit on Damiane's body), **Load body...** (any source), or **Load armor** onto a body
+already opened, shows **Cross-Body / Port Outfit**. It compares the two skeletons off
+the UI thread (exact, spelling-alias and folded bones, and height, shoulder, hip,
+torso, arm and leg ratios) and asks for:
+
+- **Skin weights**: **Hybrid Smart Retarget (keep the outfit's weights)**, or **Full
+  target-body weight transfer (skin-tight)**.
+- **Blend in the body's weights where the outfit touches the skin** (Hybrid only).
+- **Refuse bones the body's skeleton lacks (recommended)**, on by default.
+
+**Port outfit** stores a versioned `cross_body` record on the session (drafts keep it);
+**Fit without porting** stores none; **Cancel** cancels the body load. A file the AI
+connection names for Load body skips the window; set the port with `mesh_refit_set_settings`.
+
+The port has two stages. In **Fit** the outfit's own body is moved from its skeleton's
+bind pose into the target's bone by bone (proportions) through the reference-body route
+described under Authored body, with an alias map added to its retarget and weight-slot
+mapping; the native fitter then turns the remaining surface difference into the
+displacement field. Hybrid keeps the outfit's authored weights in Fit; Full, or Hybrid with
+the blend ticked, takes near-skin weights from the body. At **Build Mod**, for either
+choice, **Hybrid Smart Retarget** moves every skin row of every written outfit PAC, at every
+LOD, onto palette slots whose bone the target skeleton has. Bones match by exact name,
+then by name ignoring case and separators, then zero padding; an ambiguous name never
+matches; a bone with no match folds to its nearest matched ancestor. A slot counts as
+present by its stored bone hash, as the game resolves it. Rows keep at most 6
+influences, or 4 on cloth records whose guide lanes are kept. Palettes are never
+extended or renamed, only skin lanes change, and rows that already fit stay byte for
+byte. A row with nowhere to go refuses its Part, and a palette slot for a bone the target lacks
+refuses the build unless **Refuse bones the body's skeleton lacks (recommended)** is
+turned off in the Build Mod port panel; the build then names each unused slot as
+unproven. A per-bone table goes into `mesh-editor-session.json` under `cross_body`.
+
+**Build Mod** replaces the outfit's own file, so whoever wears it gets the ported shape.
+For a separate item, tick **Then open the outfit in Create New Item, wearable by {name}**
+(offered when the target is Kliff, Damiane or Oongka): the built loose PAC opens in
+Create New Item's normal model import and its first template that allows that character
+gets the wearer ticked. A build with no loose PAC (an archive-group package) says so. A
+chosen body-hiding tag does not travel to Create New Item. A ported outfit's Free Edit /
+GLB package stays on **Finish Edit Mesh**.
+
+Checked: synthetic tests for the solver, retarget rules, caps, cloth and refusals, and
+read-only corpus checks on the three player rigs (1_phm, 2_phw, 14_ptm). Not checked: any
+ported outfit in game, palette slots left unused with the check off, other rigs. A port
+does not align poses or convert animation.
+
+#### Transfer body jiggle (Experimental)
+
+Open **Build Mod** after Finish Edit Mesh on a Morph & Refit outfit with one body and
+bound garments. **Transfer body jiggle (Experimental)** raises the outfit's jiggle towards
+the body's where the outfit lies on the skin, at every stored LOD, for the loose-mod and
+overlay-package outputs.
+
+- **Transfer the body's jiggle to the outfit** turns it on.
+- **Strength** and **Max surface distance** (mm; 1 to 500, default 30) scale the effect.
+  Each outfit vertex is matched to the Fit body's current surface (after sliders or
+  sculpting). Record byte 38's low four bits rise towards the body's value, scaled by
+  Strength and a smooth distance falloff to zero at the cutoff. An authored value is
+  never lowered, and byte 38's upper four bits are preserved. Cloth hanging beyond the
+  cutoff keeps its own value.
+- **Region**: **All**, **Upper body**, **Lower body** (the split is 55% of the body's
+  height) or **Selected parts** with a Part list.
+- **Leave Rigid component pieces unchanged** (on by default) skips rigid Parts and
+  islands.
+- **Blend jiggle-bone weights** (on by default) raises the outfit's weights on the
+  body's jiggle helper bones (`_sub`, chest side and muscle, clavicle body sub, breast,
+  butt) towards the body's share, never above it, only for bones the outfit's palette
+  already names. Missing bones are listed, not added. Rows keep 6 influences, or 4 on cloth.
+- **Undo**, **Redo** and **Restore original jiggle** step through up to 64 settings of the
+  session; drafts keep the current settings only.
+
+Only byte 38's low nibble and the skin lanes can change; any other change refuses the
+output. It refuses without exactly one body, without bound garments, when the body's
+palette does not resolve, or when the body has no jiggle (every byte-38 value off). The
+Rust editor previews the transfer: see "Port & build options" below.
+
+Checked on synthetic fixtures, plus a read-only run that restores the PGW nude's own
+jiggle (1,761 vertices) from itself. Not checked: that the game moves the transferred
+values, or which of byte 38 and the helper-bone weights it uses. Reducing jiggle stays in
+**Mesh Data > Jiggle**.
+
+#### Body hiding (shrink tag)
+
+**Body hiding (shrink tag, experimental)** in Build Mod points the outfit's components
+at another shipped shrink tag. The game hides layers under equipment through
+`character/descriptors/partshrinkdesc.xml`: each `SkinnedMeshComponent` in an outfit
+prefab names a `_shrinkTag`, and that tag's rule lists the layers it cuts (`Nude` is
+the skin). Tick **Use another shipped shrink tag for this outfit** and choose from the
+tags read from the mounted game, grouped by slot; the readout names the layers it
+hides and an approximate share of body height (Hands, for example, 38% to 62%). The
+band is a height estimate for a viewport highlight, not the game's shrink geometry, and
+the preview does not simulate shrink rules.
+
+The default writes only the outfit's own prefabs, so it cannot conflict with other
+mods' shrink rules. Every component binding an output PAC is retagged through the
+relocating prefab rewriter, only when the prefab decodes completely with a determined
+walk, and read back field by field. A prefab with no single `_shrinkTag` field, with
+inferred components or ambiguous bindings, or with a tag string shared with another
+field is refused; so is a build where no prefab binds the outfit.
+
+**Custom rule (Advanced)** clones the chosen tag under a `CDMW_` name, with receivers
+chosen in **Stop hiding:** and **Also hide:**, and ships the game's shared
+`partshrinkdesc.xml`; any other mod that ships that file replaces this rule or loses its
+own, and DMM cannot merge them. **Body hiding and Keep layers underneath cannot both be
+on.** The choice is stored as the versioned `body_hiding` record on the session (drafts
+keep it) and, in the built mod, as the outfit's prefab tags, the descriptor for a custom
+rule only, and a `body_hiding` block in `mesh-editor-session.json`. A stored choice stands
+until the tags have loaded.
+
+Checked: tag grouping, prefab retagging and refusals on synthetic prefabs; real PHW
+outfit prefabs retag exactly or refuse; the shipped descriptor has 44 tags (read-only).
+Not checked: what the game hides in game.
+
+#### Batch queue and AI tools
+
+The **Batch Queue** fits up to 64 archive outfits to one body with one recipe (Fit
+options, the stored port, jiggle transfer and body hiding). Each outfit runs the
+editor's own pipeline headless in its own folder: open, Load body, bind every Part,
+Fit to body, measure the fit, Bake, Finish, Build Mod. One outfit's failure never stops
+the others, and cancelling stops before the next stage. Each outfit ends as:
+
+- **Pass**: the fit check ran, no sampled point near the skin lies more than 2 mm
+  behind the skin surface it is nearest to, none is closer than the requested
+  clearance, and the build produced no skin warnings.
+- **Pass with warnings**: a skin note (missing palette bones, rows cut to the influence
+  limit, unused or unproven slots) or a sampled distance below the clearance.
+- **Needs manual touch-up**: the fit check was unavailable, or a sampled point within
+  10 mm of the skin lies more than 2 mm behind it. The check's local normal offset is not
+  an inside-body proof.
+- **Failed**: the outfit could not be fitted or built; a refused Fit action fails the
+  outfit before Bake.
+- **Cancelled**.
+
+Even **Pass** is a sampled result on the editor's geometry; it is not a collision proof
+and not game behaviour. Passing outfits can be bundled as one DMM pack folder
+(`dmm_pack.json` and a mod folder per outfit), published atomically and never written
+into the game or DMM's library; a cancelled queue writes no bundle.
+
+AI connections reach this through `mesh_refit_*` tools. Reads: `mesh_refit_body_sources`,
+`mesh_refit_shrink_tags`, `mesh_refit_bone_match`, `mesh_refit_settings`,
+`mesh_refit_batch_status`. Edits, asked like every edit: `mesh_refit_set_settings`
+(jiggle transfer, body hiding and port; null clears one), `mesh_refit_highlight_shrink_band`
+(selects the body's approximate height band for a tag), `mesh_refit_batch_cancel`,
+`mesh_refit_open_flagged`. Output, approved before it runs: `mesh_refit_batch_start`,
+whose bundle folder passes the server's output-folder check. The MCP batch takes a game
+archive body path.
+
+#### Port & build options (Rust editor)
+
+The Fit tab's collapsed **Port & build options (Experimental)** section drives the same
+records as Build Mod, drafts and the tools above. It needs one loaded body and bound
+garments (otherwise it says what is missing, or that morph data is still being
+prepared). It has four blocks.
+
+- **Cross-Body Port** shows when the rigs differ, **Cross-Body Port…** opens the Port
+  Outfit window, **Refuse bones the body's skeleton lacks (recommended)** edits the
+  stored port and **Stop porting** clears it.
+- **Transfer body jiggle (Experimental)**: **Strength %**, **Max surface distance (mm)**,
+  **Region**, **Leave Rigid component pieces unchanged**, **Blend jiggle-bone weights**,
+  then **Apply jiggle transfer**, **Undo**, **Redo**, **Restore original jiggle** and
+  **Refresh preview**. The transfer is previewed live: the Build Mod transfer runs on the outfit
+  as fitted in the editor (LOD 0), and **Show jiggle regions** and **Jiggle motion
+  preview** read those bytes while Morph & Refit still blocks the PAC jiggle editor. The
+  preview is vertex motion only (no decoded rig), leaves Parts over 40,000 vertices
+  (or beyond 60,000 in total) unknown, and goes stale when the mesh changes; **Refresh
+  preview** recomputes it. Commands change settings only and never move the mesh.
+- **Body hiding**: **Load shipped shrink tags**, the **Shrink tag** list (**Unchanged (the
+  outfit's own tag)** first), **Custom rule (Advanced)** with **Also hide** and **Stop
+  hiding**, **Use custom rule**, **Use the shipped tag only** and **Clear body hiding**.
+  Tags are read from the mounted game, so an outfit that is not from it cannot load them.
+- **Batch Queue**: **Add outfit…** (archive picker, PAC files), **Remove**, **Clear list**,
+  **Bundle into one DMM pack** with **Pack name**, **Start batch**, **Cancel batch**, a
+  verdict per outfit and **Show in Browse** for flagged ones. An editor that opens while a
+  batch runs, or after one finished, shows the queue at once.
+
+Evidence: Rust headless interaction tests and Python tests that drive the commands
+through a real authoring session. No visible, licensed-window or in-game run is recorded.
 
 ### Material presentation
 
@@ -3740,7 +3999,8 @@ dialog as well as the status bar.
 `mesh-editor-session.json` records the prefabs, tags and kept layers under
 `layer_visibility`. The mod ships the whole descriptor, so another mod that ships it
 replaces these rules, or loses its own. The preview does not simulate shrink rules;
-test in game.
+test in game. In a Morph & Refit Build Mod it cannot be combined with Body hiding
+(shrink tag): both change the same shrink tags.
 
 The chosen mod name remains independent of the generated folder name. Cancelling the
 form writes nothing, and changing the mesh or target while it is open requires

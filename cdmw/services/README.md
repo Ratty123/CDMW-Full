@@ -39,6 +39,10 @@ preview stacks merely from importing the service modules.
 to archive export, attachment, model relationship, sidecar, audio, prefab,
 weapon-swap, and index operations.
 
+## Live Link
+
+`live_link_service.py` owns Crimson Live Edit detection, the read-only probe, CDMW's heartbeat, "Open in CDMW" handoffs, Setup's two-key INI write (the only service write inside a game folder, under the "Live Link Setup" permit), staging, commands and the answer wait; it is plain blocking I/O for worker threads and imports no widgets. `live_link_promotion.py` keeps promoted live edits with a Mesh Editor draft or as a CDMW mod. `live_link.py` is the small registry through which Blender Bridge (`blender_bridge/live_link.py`) reaches the preview lane without importing UI. Contract and limits: `cdmw/ui/live_link/README.md`.
+
 ## Mesh and texture workflows
 
 `mesh_workflow_service.py` and `texture_workflow_service.py` expose the UI's mesh/native
@@ -51,6 +55,17 @@ budget. A failed command retains the previous service state and history.
 neutral-coordinate mapping separate; output validates every rebuilt asset before
 publishing the combined mod. `mesh_service_resident_transaction.py` retains the
 compatibility trust boundary for shared-memory terminal gestures.
+
+Morph & Refit's optional output steps are separate owners: `mesh_refit_extensions.py`
+validates the versioned `jiggle_transfer`, `body_hiding` and `cross_body` records a
+draft or session carries; `mesh_refit_body_sources.py` scans DMM's library and stages
+read-only DMM or local bodies; `mesh_refit_cross_body.py` matches skeletons and runs the
+Build Mod retarget; `mesh_service_morph_jiggle.py` plans the jiggle transfer and owns its
+Undo history; `mesh_body_hiding.py` retags outfit prefabs' `_shrinkTag`;
+`mesh_refit_batch.py` runs the headless multi-outfit queue (UI-thread wrapper in
+`cdmw/workers/mesh_refit_batch_worker.py`); `mesh_port_handoff.py` offers a ported PAC
+to Create New Item; and `mesh_rust_refit_extensions.py` serves the Rust editor's Port &
+build options commands and live jiggle preview.
 
 It validates the shared-memory descriptor, session identity, revisions, topology
 generation, tool/payload kind, and bounds before committing sparse geometry or selection
@@ -66,6 +81,18 @@ session state and owned files. Focused material-sidecar, text-search, Texture Re
 HKX-edit, and startup splash services provide the same boundary for their owning
 features. UI code does not import `cdmw.core`, `cdmw.modding`, or `cdmw.rendering`
 directly.
+
+## Projects, DMM conflicts and Patch Health
+
+`cdmwproj_service.py` creates, saves, adopts, links, exports and imports `.cdmwproj`
+workspaces, and `cdmwproj_build.py` plans and publishes their unified DMM mod through the
+other studios' contracts; neither writes the game or DMM except a CDMW-written mod folder.
+`studio_project_components.py` turns studio edits into components. `dmm_inventory_service.py`
+reads DMM 5's manifest, config and mod folders strictly read-only, `dmm_conflict_service.py`
+scans and classifies colliding files, and `patch_health_service.py` audits projects and
+mods against `game_identity()` and runs the review-first rebase for CDMW-written mods only.
+`tests/test_dmm_conflict_inspector.py` and `tests/test_patch_health.py` pin the
+read-only and never-touch-third-party behaviour on fixtures.
 
 ## Research and item icons
 

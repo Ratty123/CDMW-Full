@@ -125,6 +125,22 @@ grouped rows, a readable summary, warnings worth surfacing, and a stable colour
 per region so a list, a 3D overlay, and an exported OBJ all agree. Colours are
 keyed by sorted region id, so adding a region cannot recolour the others.
 
+### Cross-body port, jiggle transfer, body hiding and batch rules
+
+`cross_body.py` holds the pure port rules: bone matching by exact name then alias key
+(ambiguous keys never match), folding to the nearest matched ancestor, slot planning,
+row retargeting within 6 influences (4 on cloth records), and the versioned
+`CrossBodySettings`. `jiggle_transfer.py` holds the byte-38 numerator rules, distance
+falloff, helper-bone selection, row blending and `JiggleTransferSettings`. `body_hiding.py`
+holds shrink-tag grouping, the approximate cover band and `BodyHidingChoice`.
+`refit_batch.py` holds the batch recipe and `classify()`: Pass, Pass with warnings, Needs
+manual touch-up (the fit check was unavailable, or a sample within 10 mm of the skin sits
+more than 2 mm behind the surface it is nearest to), Failed and Cancelled. These modules
+import no Qt; their byte writers are `cdmw/modding/mesh_cross_body.py` and
+`pac_jiggle_transfer.py`. Focused checks: `tests/test_mesh_refit_cross_body.py`,
+`tests/test_mesh_refit_jiggle_transfer.py`, `tests/test_mesh_refit_body_hiding.py` and
+`tests/test_mesh_refit_batch.py`.
+
 ### Inspection and focused checks
 
 Inspect a real body headlessly with `python -m tools.dump_body_region_map`, which

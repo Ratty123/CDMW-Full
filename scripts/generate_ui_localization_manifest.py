@@ -2026,6 +2026,32 @@ def build_manifest() -> dict[str, object]:
         origins.setdefault(text, []).append({
             "path": "cdmw/domain/ui_hud/quick_tweaks.py", "line": 1, "sink": "python-data:HudQuickTweaks",
         })
+    # Projects, Conflict Inspector, Patch Health, Morph & Refit batch and Live Link: labels the pages
+    # take from dictionaries, tuples or data tables the syntax walk does not see as interface text.
+    from cdmw.domain.conflicts import patch_health_rules
+    from cdmw.domain.mesh import refit_batch
+
+    def _assigned_literal(relative: str, name: str):
+        tree = ast.parse((ROOT / relative).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == name for target in node.targets
+            ):
+                return ast.literal_eval(node.value)
+        raise KeyError((relative, name))
+
+    for path, texts in (
+        ("cdmw/domain/conflicts/patch_health_rules.py", patch_health_rules.TIER_LABELS.values()),
+        ("cdmw/domain/mesh/refit_batch.py", refit_batch.STATUS_LABELS.values()),
+        ("cdmw/ui/tools/conflict_inspector_page.py", _assigned_literal("cdmw/ui/tools/conflict_inspector_page.py", "_OUTCOME").values()),
+        ("cdmw/ui/saved_work/project_panel.py", _assigned_literal("cdmw/ui/saved_work/project_panel.py", "COLUMNS")),
+        # Live Link's chip states (`LiveLinkSnapshot.chip_text`) and the Preview in Live Edit menu entries.
+        ("cdmw/services/live_link_service.py", ("Off", "Waiting", "Build Mismatch", "Error", "Stopped", "Paused", "Busy", "Ready")),
+        ("cdmw/ui/mesh_editor/tab.py", ("Preview Painted Material in Live Edit", "Preview Original Model in Live Edit")),
+        ("tools/placement_studio/tab.py", ("Stow in Game", "Preview Move Speed in Game (Speed & Prefabs set)")),
+    ):
+        for text in texts:
+            origins.setdefault(text, []).append({"path": path, "line": 1, "sink": "python-data:LiveLabels"})
     # One view-mode list for Browse's preview and the Mesh Editor (P4 V3): both draw these names.
     from cdmw.domain.preview_view_modes import SHARED_VIEW_MODES
 

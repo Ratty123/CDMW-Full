@@ -149,8 +149,8 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
                   <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Placement &amp; Animations</a>, <a href="topic:speed_prefabs">Speed &amp; Prefabs</a>, <a href="topic:game_tables">Game Tables</a>, <a href="topic:prefabs_world">Prefabs &amp; World</a>, <a href="topic:ui_hud_studio">UI &amp; HUD Studio</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
-                  <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
+                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Placement &amp; Animations</a>, <a href="topic:speed_prefabs">Speed &amp; Prefabs</a>, <a href="topic:game_tables">Game Tables</a>, <a href="topic:prefabs_world">Prefabs &amp; World</a>, <a href="topic:ui_hud_studio">UI &amp; HUD Studio</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, <a href="topic:live_link">Live Link</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
+                  <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
                 <p><b>Help &gt; Documentation</b> opens the GitHub Wiki manual in your interface language. If CDMW cannot open a browser, it opens the built-in manual.</p>
@@ -1114,6 +1114,145 @@ class AboutDocumentationEnglishMixin:
                 """,
             },
             {
+                "id": "projects_conflicts",
+                "title": "Projects & Conflicts",
+                "summary": "Build several tools' edits into one DMM mod from a project, see which DMM mod wins each file, and check mods against the game build (experimental).",
+                "keywords": "projects cdmwproj workspace unified mod build send to dmm preset component recipe studio add to active project export import zip conflict inspector dry-run scan loadout shadowed winner load order siblings patch health audit rebase verified healthy auto-rebasable stale incompatible third-party report experimental",
+                "html": """
+                <p><b>Drafts &amp; Mods</b> (Authoring) holds project workspaces, and <b>Mod Management</b> (Utilities) has the Conflict Inspector and Patch Health tabs. A project (.cdmwproj) gathers edits from several tools and builds them as one DMM mod. The game's files and DMM's settings are only read.</p>
+                <p><b>Build a project</b></p>
+                <ol>
+                  <li>In Project workspace (.cdmwproj) click New... and choose an empty folder. To return to a project later, choose it in the project box.</li>
+                  <li>Click Add Recipe... or Add Mod Folder... to bring files in. Select drafts, built mods or item packages in the list and click Link Selected Work (they stay where they are) or Adopt Selected Work (their files are copied into the project).</li>
+                  <li>Add to Active Project (.cdmwproj), on Bus Mixer, Batch Replace, UI &amp; HUD Studio's Export page and Atmosphere &amp; Weather, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
+                  <li>Untick a component in the Included column to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
+                  <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build, so untick one of them.</li>
+                  <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths; Import .cdmwproj.zip... reads one.</li>
+                </ol>
+                <p><b>See who wins each file</b></p>
+                <ol>
+                  <li>Open Mod Management &gt; Conflict Inspector and click Scan Loadout.</li>
+                  <li>Each row is a file two or more mods write: Game file, Conflict outcome (Shadowed, Identical copies, Merged by DMM, Sibling mistake), Serving mod and Decided by. DMM's manifest means the mount names the winner; Predicted from DMM's order means the later mod wins.</li>
+                  <li>Tick Include disabled mods or Deep Scan All for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor, UI &amp; HUD Studio or a merge of table recipes into a new mod.</li>
+                  <li>Click Dry-Run in Conflict Inspector in Drafts &amp; Mods to add a project's planned mod as the last mod before it is sent. Copy DMM Steps lists what to change in DMM; Export Report... saves a report with your paths replaced.</li>
+                </ol>
+                <p><b>Check mods against the game build</b></p>
+                <ol>
+                  <li>Open Mod Management &gt; Patch Health and click Audit Loadout. Every project and DMM mod gets a tier: Verified Healthy, Auto-Rebasable, Stale / Review Needed, Incompatible or Unverified Third-Party.</li>
+                  <li>A mod CDMW did not write is always Unverified Third-Party. It shows notes labelled as heuristics, cannot be ticked and is never changed.</li>
+                  <li>Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase to list the files that would change. Click Apply Rebase to write them; if the game changed meanwhile, preview again.</li>
+                </ol>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> projects, the Conflict Inspector and Patch Health have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. A project cannot name a priority winner from the interface yet. AI apps can read all three through experimental tools that change nothing.</div>
+                """,
+            },
+            {
+                "id": "live_link",
+                "title": "Live Link",
+                "summary": "Connect CDMW with Crimson Live Edit to pick the items you wear in game, preview edits on the running game and take Live Edit's changes back into the studios (experimental).",
+                "keywords": "live link crimson live edit in game preview running game pick from game setup LiveLink CdmwDirectory promote live edits apply draw stow move speed placement transparency shader modes translucent veil clear glass cutout eyecover ghost status chip drawer experimental",
+                "html": """
+                <p><b>Live Link</b> connects CDMW with Crimson Live Edit, an in-game companion mod you install separately. It reads what Live Edit reports, sends your edits to the running game as previews and brings Live Edit's changes back into the studios. Nothing is injected, and no game archive or save is changed.</p>
+                <p><b>What you need</b></p>
+                <ul>
+                  <li>A Crimson Live Edit build that includes Live Link, installed in the game's bin64 folder with the game closed. CDMW does not install it.</li>
+                  <li>The game folder chosen in Browse Archives.</li>
+                  <li>LiveLink=1 in CrimsonLiveEdit.ini, which Setup writes after you confirm. CDMW writes nothing else into the game folder.</li>
+                </ul>
+                <p><b>Connect</b></p>
+                <ol>
+                  <li>Choose More, then Window, then Live Link... to open the drawer. The Live Link chip beside Activity opens it too.</li>
+                  <li>Click Setup..., then Detect. Get Crimson Live Edit opens its download page.</li>
+                  <li>Tick Turn Live Link on (LiveLink=1) and click Write Settings.... CDMW lists each change, backs up the file and writes only after you confirm. A source copy can also tick Let Live Edit's helpers use this CDMW (CdmwDirectory).</li>
+                  <li>Start the game. The chip changes from Waiting to Ready; Build Mismatch means Live Edit runs another game build.</li>
+                </ol>
+                <p><b>Use it in the studios</b></p>
+                <ol>
+                  <li>Click Pick from Game in Browse Archives, Mesh Editor, Texture Editor, Placement &amp; Animations or Create New Item and choose the item Live Edit has focused or equipped. A model's path is reported only for the focused item.</li>
+                  <li>Click Preview in Live Edit to show the Mesh Editor's working mesh with unfinished edits, the Texture Editor's edited texture or Create New Item's GLB or ZIP model. The Mesh Editor's menu adds Preview Painted Material in Live Edit and Preview Original Model in Live Edit.</li>
+                  <li>Click Draw in Game in Placement &amp; Animations; its menu has Stow in Game and Preview Move Speed in Game (Speed &amp; Prefabs set).</li>
+                  <li>Click Clear Live Preview to put the item back. A preview is sent once and never resent; if Live Edit does not answer in time, it may still apply it once.</li>
+                </ol>
+                <p><b>Take Live Edit's changes back</b></p>
+                <p>In the drawer, Promote Live Edits keeps them as To a CDMW Draft or Keep Last Preview as a Mod. Apply in Create New Item, Apply in Placement &amp; Animations, Apply Move Speed in Speed &amp; Prefabs and Apply Materials in Mesh Editor put them into the studios' own controls, and Open Promoted Record... reopens a kept record.</p>
+                <p><b>Shader modes</b></p>
+                <p>Apply Materials in Mesh Editor maps only Live Edit's Translucent to Equipment glass, Veil to Sheer net veil and Clear glass to Layered glass, without its per-part values. Cutout, EyeCover, Texture cutout, Ghost, smoothness and metallic work in Live Edit only: the drawer names them and the Mesh Editor is not changed.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> Live Link has only been checked offline, with tests and a stand-in for the game. No preview has been seen in game: how a preview looks, what Clear Live Preview restores, the placement offset and the glow strength are untested there. AI apps can read the link and send approved previews through the experimental Live Link tools.</div>
+                """,
+            },
+            {
+                "id": "morph_refit",
+                "title": "Morph & Refit",
+                "summary": "Fit an outfit to a DMM or local body, port it to another character's rig, copy the body's jiggle, change what it hides and refit many outfits at once (experimental).",
+                "keywords": "morph refit load body other body source dmm body mod local pac port outfit cross-body hybrid smart retarget skin weights bone match jiggle transfer body hiding shrink tag partshrinkdesc batch queue verdict pass warnings manual touch-up dmm pack create new item worn set experimental",
+                "html": """
+                <p>These steps add to the Morph &amp; Refit steps in <a href="topic:mesh_editor">Mesh Editor</a>. The game's files are only read.</p>
+                <p><b>Use another body</b></p>
+                <ol>
+                  <li>Load body... opens the archive picker. Open Other Body Source beside Load Body and choose DMM Body Mod... or Local .pac File....</li>
+                  <li>Select the body in the Load body window. Set Rig when a file has no character path, then click Load body. The body drives the fit only: Include the body stays off, so the mod never ships it.</li>
+                </ol>
+                <p><b>Port an outfit to another rig</b></p>
+                <ol>
+                  <li>Cross-Body / Port Outfit opens when the body and the outfit belong to different rigs. It counts the bones that match and shows how the proportions differ.</li>
+                  <li>Skin weights offers Hybrid Smart Retarget (keep the outfit's weights) or Full target-body weight transfer (skin-tight).</li>
+                  <li>Port outfit starts the port. Refuse bones the body's skeleton lacks (recommended) stays ticked; Fit without porting skips the port.</li>
+                  <li>Fit the outfit, then Bake, Finish Edit Mesh and Build Mod. Tick Then open the outfit in Create New Item, wearable by Damiane (or the target's name) for a separate item. Without it Build Mod replaces the outfit's own file.</li>
+                </ol>
+                <p>Hybrid Smart Retarget moves each skin row onto bones the target skeleton has, up to 6 per vertex (4 on cloth), and adds no bones to the outfit. A bone the body lacks refuses the build unless you untick the check; the unused slots are then named and untested.</p>
+                <p><b>Copy the body's jiggle and change what the outfit hides</b></p>
+                <ol>
+                  <li>Transfer the body's jiggle to the outfit, under Transfer body jiggle (Experimental) in Build Mod, raises the outfit's jiggle towards the body's where it lies on the skin and never lowers it. Strength, Max surface distance and Region set how far. Restore original jiggle undoes it.</li>
+                  <li>Use another shipped shrink tag for this outfit, under Body hiding (shrink tag, experimental), names the layers the chosen tag hides. Custom rule (Advanced) ships the shared partshrinkdesc.xml and can clash with other mods; it cannot be combined with Keep layers underneath.</li>
+                </ol>
+                <p><b>Refit many outfits</b></p>
+                <ol>
+                  <li>Port &amp; build options (Experimental) on the Fit tab holds the Batch Queue. Click Add outfit… for each outfit PAC.</li>
+                  <li>Bundle into one DMM pack gathers the outfits that passed. Click Start batch to fit each with the stored port, jiggle transfer and body hiding; Cancel batch stops it.</li>
+                </ol>
+                <ul>
+                  <li>Pass: no sampled point lies behind the skin, and no skin warning.</li>
+                  <li>Pass with warnings: skin notes, or a gap below the requested clearance.</li>
+                  <li>Needs manual touch-up: the check was unavailable or a point lay over 2 mm behind the skin. Show in Browse selects it.</li>
+                  <li>Failed: the outfit could not be fitted or built. The others carry on.</li>
+                </ul>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> ports, jiggle transfer, body hiding and batch results are checked on test files and by reading the game's files, not in game. Skinning of a ported outfit, moving jiggle, what a shrink tag hides and the fit on a DMM body are unknown. Pass is a sampled check, not a collision test. A worn set takes Load body and the port, but not Port &amp; build options.</div>
+                """,
+            },
+            {
+                "id": "blender_bridge",
+                "title": "Blender Bridge",
+                "summary": "Edit an open mesh in Blender through the CDMW Bridge add-on, then review and apply the result (experimental).",
+                "keywords": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures live link live edit cloth archive refit replacement install update blender 5.1.1 experimental",
+                "html": """
+                <p><b>Blender Bridge</b> (Mesh Editor, Output) links the open mesh to Blender through the bundled <b>CDMW Bridge</b> add-on. You edit in Blender and send the result back, and CDMW checks it before it touches the mesh. Blender never writes game files.</p>
+                <p><b>Edit a mesh in Blender</b></p>
+                <ol>
+                  <li>Click Choose blender.exe... on Create New Item's Model step once. The bridge uses that saved Blender.</li>
+                  <li>Open Blender Bridge in the Output section and click Install / Update Bridge in Blender. This installs the extension into your Blender and changes nothing else there.</li>
+                  <li>Click Edit in Blender. CDMW starts Blender, or sends the mesh to the Blender already linked.</li>
+                  <li>In Blender open the CDMW tab in the sidebar (CDMW Bridge). Move, sculpt or reweight, and keep each Part's vertices and faces. Click Check to see problems, and Auto-Fix to fix one in one Undo step.</li>
+                  <li>Click Send to CDMW. Send as Replacement is for a changed shape.</li>
+                  <li>Back in CDMW click Review Blender's return. It lists each Part's moved vertices, normals, UV0 and weights, and any warnings.</li>
+                  <li>Click Apply. The edit is one Undo step. Discard drops it.</li>
+                </ol>
+                <p>If both sides changed, choose Apply Blender's version or Update Blender instead. A changed shape continues in Import Replacement.</p>
+                <p><b>Fast Apply, sets and textures</b></p>
+                <ul>
+                  <li>Tick Fast Apply (clean edits) to skip Review for clean same-topology edits. A conflict, a changed shape, an active Fit, a long cloth move, returned textures or an Archive Refit still open Review.</li>
+                  <li>A worn set opens as one package, and only the pieces you changed are applied.</li>
+                  <li>Test Pose buttons in Blender preview Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing. Some come from game clips and some are built-in turns. Send always uses Rest.</li>
+                  <li>Send to CDMW with modified textures sends changed textures. They land in the Docked Textures panel with their own Undo, and need one matching texture open in the Texture Editor. A glTF metallic-roughness map is not pasted. Texture Editor edits on the linked mesh are pushed to Blender.</li>
+                  <li>Apply + Also Preview in Live Edit appears only while Live Link is connected.</li>
+                  <li>To start in Blender, use Pull Target Rig &amp; Reference Body from CDMW, then Send to Create New Item. Open Create New Item first.</li>
+                </ul>
+                <p><b>Cloth</b></p>
+                <p>A same-topology edit keeps a Part's cloth binding, and such a Part holds at most 4 weights per vertex. A changed shape cannot keep it: the replacement drops the binding, so bind cloth again in Cloth / Guides.</p>
+                <p>While an Archive Refit is open, Edit in Blender is disabled: finish the refit first, then edit the result in Blender. Worn sets are not stopped.</p>
+                <p>AI connections can read the link and send the same commands, and each change asks first. They cannot install the add-on.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> Blender 5.1.1 is the only version proven. Its checks ran on CDMW's own test files, one in a visible window, and the add-on says "untested version" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Jiggle, real game characters and Live Link with the game were not tested. Test every mod in game.</div>
+                """,
+            },
+            {
                 "id": "texture_editor",
                 "title": 'Textures: Edit',
                 "summary": 'Layered editing within the shared texture job.',
@@ -1215,7 +1354,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Send .cdmw item packages to DMM and inspect mounted DMM mods and file overlaps.",
                 "keywords": "utilities mods cdmw cditem item package send dmm identities mounted overlaps conflicts",
                 "html": """
-                <p>Mod Management has two tabs: <b>Item Packages</b> sends CDMW item packages to DMM, and <b>Mounted in DMM</b> inspects what DMM currently mounts for the game.</p>
+                <p>Mod Management has four tabs: <b>Item Packages</b> sends CDMW item packages to DMM, <b>Mounted in DMM</b> inspects what DMM currently mounts for the game, and <b>Conflict Inspector</b> and <b>Patch Health</b> check the whole loadout (see <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>).</p>
                 <h3>Item Packages</h3>
                 <p>DMM (Definitive Mod Manager) loads CDMW's items into the game. Item Packages keeps a list of .cdmw item packages and sends them to DMM as one mod.</p>
                 <ol>

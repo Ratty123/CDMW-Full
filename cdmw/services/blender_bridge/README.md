@@ -1,0 +1,106 @@
+# Blender Bridge service
+
+CDMW's side of the two-way link between a Mesh Editor session and Blender.
+Blender runs the bundled **CDMW Bridge** add-on (`cdmw/blender_addon/`); CDMW
+stays the only writer of game formats. Blender never imports `cdmw`.
+
+## Owners
+
+| Concern | File |
+|---|---|
+| Link states and Fast Apply rules (pure) | `cdmw/domain/mesh/blender_bridge.py` |
+| Session controller: Edit in Blender, Review, Apply, Fast Apply, texture push | `controller.py` |
+| One link folder, registry row, mailbox, liveness | `link.py` |
+| Package writer: tagged GLB, `package.json`, private companion | `package.py` |
+| Stage, verify, review and apply a return | `returns.py` |
+| Hand a return to Import Replacement or Create New Item | `handoff.py` |
+| Launch Blender detached; stage, build, validate and install the extension | `launcher.py` |
+| Blender-first hub (Pull Target Rig & Reference Body, Send to Create New Item) | `hub.py` |
+| Rig and body targets, DMM bodies, pose clips from the archives | `bodies.py` |
+| Built-in Test Poses | `poses.py` |
+| Optional chain into Live Link | `live_link.py` |
+| Poll worker | `cdmw/workers/blender_bridge_workers.py` |
+| Mesh Editor glue (state push, polling, hub, Docked Textures, texture push) | `cdmw/ui/mesh_editor/blender_bridge_flow.py` |
+| Rust panel (Output > Blender Bridge) | `tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs` |
+| MCP tools | `cdmw/mcp/blender_bridge_tools.py` |
+
+The Rust panel issues `blender_bridge_*` commands (capability
+`host_blender_bridge_v1`, `cdmw/services/mesh_rust_contract.py`). They run on the
+authoring worker through `run_command`; the tab's poll worker calls `poll()`. A
+lock in the controller serializes both. Nothing here runs link I/O on the UI thread.
+
+## Link and mailbox contract
+
+- Link folder: `<workspace>/blender_bridge/<asset-stem>-<8 hex>/`. CDMW's private
+  companions: `<workspace>/blender_bridge_private/<link id>/`. Blender may write
+  only the first; every return is copied to the second and verified there.
+- Two queues, `to_blender/` and `to_cdmw/`, of `<8-digit seq>-<type>.json`. A writer
+  stages `.tmp` and publishes with `os.replace`. Sequence numbers are gapless per
+  direction and both sides keep cursors, so either can restart and resume. A gap
+  or a forged file faults the link.
+- Payloads (GLB, PNG, `package.json`) are named by relative path, size and SHA-256
+  and must stay inside the link folder. Limits: 256 KiB per control message.
+- `<workspace>/blender_bridge/links.json` lists open links so an installed
+  Blender can join one. Only CDMW writes it. The hub row has `kind: "hub"`.
+- Messages: Blender to CDMW `hello`, `loaded`, `status`, `rig_pull_request`,
+  `return_ready`, `goodbye`; CDMW to Blender `package_ready`, `texture_update`,
+  `return_result`, `cdmw_changed`, `link_closing`. Routes: `edit`, `replacement`,
+  `new_item`. Outcomes: `applied`, `refused`, `discarded`, `superseded`.
+- A hello that does not come within 60 s ends the link as "Blender did not
+  answer"; a stale heartbeat (10 s) with a dead pid ends it as "Blender closed".
+- The protocol and rule modules under `cdmw/blender_addon/cdmw_blender_bridge/core/`
+  are pure Python 3.11 and are imported by both sides, so a return Blender passed
+  cannot be judged differently in CDMW.
+
+## What a return must satisfy
+
+`returns.stage_return` refuses, before import: a file whose digest or size changed,
+a GLB that fails structure checks, a missing or extra Part, lost vertex ids, a
+changed vertex or face set (edit route), too many bone influences, a texture that
+names no Part CDMW sent, and a return made from an older package (`SUPERSEDED`).
+Staged names come from CDMW's own indexes, never from message text.
+
+Apply is one Mesh Editor Undo step ("Apply Blender Edit"). An Archive Refit that is
+not a worn set refuses `blender_bridge_edit` and `blender_bridge_apply`
+("Finish this refit first, then edit the result in Blender."); the same stop is in
+the Rust panel, the Review warning `ARCHIVE_REFIT` and `apply_staged_edit`.
+
+Fast Apply stays off unless the user turns it on. It still opens Review for
+`BOTH_CHANGED`, `TOPOLOGY`, `FIT_BAKE`, `CLOTH_DISPLACED`,
+`PAC_SKIN_GATE_DISABLED`, `TEXTURE_OVERWRITE` and `ARCHIVE_REFIT`.
+
+## Add-on packaging
+
+- Source of truth: `cdmw/blender_addon/cdmw_blender_bridge/` with
+  `blender_manifest.toml` (extension id `cdmw_blender_bridge`, minimum Blender 4.5.0).
+- `launcher.stage_addon` copies every file except `__pycache__` and bytecode into
+  `<link folder>/addon/cdmw_blender_bridge` (for Edit in Blender) or
+  `<workspace>/blender_bridge_install/source/cdmw_blender_bridge` (for Install /
+  Update), and writes `cdmw_home.json` naming the bridge folder, so an installed
+  extension finds this CDMW's links. Edit in Blender launches `launch.py` from the copy.
+- **Install / Update Bridge in Blender** runs `blender --factory-startup --command
+  extension build`, `validate`, then `install-file --repo user_default --enable`.
+  It is the only step that changes the user's Blender profile and has no MCP tool.
+- Only the Blender saved on Create New Item's Model step (`new_item/blender_executable`,
+  **Choose blender.exe...**) is ever launched. The environment passed to Blender drops
+  Python, Qt, `CDMW_` and PyInstaller variables.
+- Frozen builds: the PyInstaller spec lists no data entry for the add-on at the time
+  of writing, so a packaged app may lack the add-on's files. Confirm against a build
+  before relying on it; see `docs/test-matrix.md`.
+
+## Evidence
+
+Keep the levels apart; none of them is in-game proof.
+
+- Automated tests without Blender use owned fixtures and a fake Blender peer
+  (`tests/test_blender_bridge_*.py`, `tests/blender_bridge_helpers.py`).
+- The real-Blender proof is recorded per version in `tests/blender_bridge_proofs/`
+  and listed in the add-on's `tested_versions.json`. Today that is Blender 5.1.1,
+  23 bridge tests in five suites (most start a real Blender; the texture suite also uses a fake peer) and one
+  windowed test, at source commit
+  `ab07ab3e7`, on owned fixtures only. Other Blender versions show an "untested
+  version" note.
+- Cloth guide data, test poses and Create New Item hand-off were checked on owned
+  fixtures. Real game characters, jiggle and Live Link with the game are not covered.
+- Regenerate the proof with `scripts/test_blender_bridge.ps1` (needs an explicit
+  Blender path and authorization; it writes tracked files).

@@ -714,6 +714,19 @@ pending targets require retained source mapping; incompatible replacements fail
 before publication. New real headless interaction cases live in
 `src/headless_ui_tests/morph_authoring.rs`.
 
+The Fit tab's collapsed **Port & build options (Experimental)** section
+(`cdmw_ui/morph_refit_extensions.rs`) edits copies of CDMW's records and sends
+`refit_port_outfit`, `refit_jiggle_transfer`, `refit_body_hiding` and `refit_batch` as
+typed host commands; the settings, the queue and the windows (Port Outfit, the archive
+picker) stay in CDMW. State arrives as `morph_refit_extensions`, drawn only with one body and
+bound garments, and the helper decodes `refit_batch` host events
+(`host_refit_batch_v1`). A jiggle transfer is previewed from the outfit as fitted
+(LOD 0): Jiggle > **Show jiggle regions** and **Jiggle motion preview** read
+`state["jiggle"]["refit_transfer"]` while Morph & Refit blocks the PAC jiggle editor, with
+vertex motion only and a stale flag after the next mesh change. Commands never move the
+mesh. Controls are listed in `control_contract.rs` (`refit.*` rows); the interaction cases
+are `src/headless_ui_tests/refit_extensions.rs`.
+
 The session bar and camera strip use labelled rows, the left rail groups Selection,
 Transform, Sculpt, Mesh Data, and Deform tools, and the right rail separates Parts,
 Layers, and History. CDMW supplies its semantic palette, light/dark variant, UI and data

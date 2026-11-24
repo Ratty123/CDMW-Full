@@ -1,0 +1,85 @@
+"""The CDMW Bridge add-on's interface text: language mapping and the 12 shipped catalogs.
+
+No Blender, no Qt. `i18n.catalog_for` maps Blender's language preference onto the catalogs the
+app also uses, and every catalog carries every `tr()` source string with its placeholders.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from cdmw.blender_addon.cdmw_blender_bridge import i18n
+from cdmw.services.blender_bridge.hub import BODY_TARGETS
+from cdmw.services.blender_bridge.poses import POSE_NAMES
+
+ADDON = Path(__file__).resolve().parents[1] / "cdmw" / "blender_addon" / "cdmw_blender_bridge"
+STRINGS = ADDON / "strings"
+CATALOGS = ("de", "es-419", "es-ES", "fr", "it", "ja", "ko", "pl", "pt-BR", "tr", "zh-Hans", "zh-Hant")
+#: Character and rig names stay as the game names them; "Rig" is the same word in several languages.
+KEPT = frozenset(BODY_TARGETS) | {"Rig: {target}"}
+PLACEHOLDER = re.compile(r"\{[^{}]*\}")
+
+
+def _source_strings() -> set[str]:
+    found: set[str] = set()
+    for path in sorted(ADDON.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "tr"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                found.add(node.args[0].value)
+    # ui.py also reaches tr() through a variable for these two fixed lists.
+    return found | set(POSE_NAMES) | set(BODY_TARGETS)
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("de_DE", "de"), ("fr_FR", "fr"), ("it_IT", "it"), ("ja_JP", "ja"), ("ko_KR", "ko"),
+        ("pl_PL", "pl"), ("tr_TR", "tr"), ("pt_BR", "pt-BR"), ("pt_PT", "pt-BR"),
+        ("zh_HANS", "zh-Hans"), ("zh_HANT", "zh-Hant"), ("zh_CN", "zh-Hans"), ("zh_TW", "zh-Hant"),
+        ("es", "es-ES"), ("es_ES", "es-ES"), ("es_MX", "es-419"), ("es_AR", "es-419"),
+        ("en_US", None), ("ru_RU", None), ("", None), ("DEFAULT", None),
+    ],
+)
+def test_blender_language_codes_map_onto_the_app_catalogs(code, expected):
+    assert i18n.catalog_for(code) == expected
+
+
+def test_there_is_one_catalog_per_built_in_language_and_no_russian():
+    assert sorted(path.stem for path in STRINGS.glob("*.json")) == sorted(CATALOGS)
+
+
+@pytest.mark.parametrize("name", CATALOGS)
+def test_each_catalog_translates_every_source_string_and_keeps_its_placeholders(name):
+    catalog = json.loads((STRINGS / f"{name}.json").read_text(encoding="utf-8"))
+    sources = _source_strings()
+    assert set(catalog) == sources
+    for source, text in catalog.items():
+        assert isinstance(text, str) and text.strip(), source
+        assert sorted(PLACEHOLDER.findall(source)) == sorted(PLACEHOLDER.findall(text)), (source, text)
+        assert "�" not in text and "—" not in text, (source, text)
+        if source not in KEPT:
+            assert text != source, f"{name} left {source!r} in English"
+
+
+def test_tr_uses_the_selected_catalog_and_falls_back_to_the_english_source(monkeypatch):
+    german = json.loads((STRINGS / "de.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(i18n, "_language", lambda: "de_DE")
+    monkeypatch.setattr(i18n, "_catalog", None)
+    assert i18n.tr("Connect") == german["Connect"]
+    assert i18n.tr("Link: {name}", name="Body") == german["Link: {name}"].format(name="Body")
+    assert i18n.tr("A string no catalog has") == "A string no catalog has"
+    monkeypatch.setattr(i18n, "_language", lambda: "en_US")
+    monkeypatch.setattr(i18n, "_catalog", None)
+    assert i18n.tr("Connect") == "Connect"

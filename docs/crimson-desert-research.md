@@ -89,6 +89,7 @@ can be writable without a semantic validator for its contents.
 | Effects | PAE/PAEM reflection, keyed inheritance and constrained authoring are implemented; selected particle shader behaviour is reproduced. | Exact runtime target binding, animated surfaces and complete game appearance remain open. |
 | Packages | Independent packages retain identities, owned resources, explicit requirements and recoverable lifecycle changes. | Typed adapters cover selected domains, not every mod category. |
 | Virtual loading | A guarded launch route has narrow recorded game evidence; native registration has also been investigated. | General redirection, additive native registration and save compatibility cannot be inferred from those results. |
+| Live preview | A local file mailbox with Crimson Live Edit carries ten preview operations, a heartbeat and handoffs; the studios can send an edit to the running game and apply Live Edit's live edits as drafts. A shared verdict-case file pins both readers' behaviour. | No game observation is recorded; how any preview looks in game, and Live Edit's EyeCover, Cutout, Texture cutout and Ghost modes, are unverified. |
 
 ## 3. Archives, resource identity and dependencies
 
@@ -655,7 +656,7 @@ are different mechanisms. The EyeCover investigation found inspected shaders
 reading character/scene buffers and writing render targets. Overlapping
 translucent islands produced a reported game symptom consistent with an
 ordering problem. A specific aliasing hazard or active failing permutation has
-not been proven by that investigation.
+not been proven by that investigation. Crimson Live Edit's per-part transparency modes (Cutout, EyeCover, Translucent, Texture cutout, Ghost, Veil, Clear glass) and the three CDMW maps from them are in Section 12.5.
 
 Ordinary translucency was read from the installed render-pass definitions and
 compiled shaders on 2026-10-26: 12 `PSMainTranslucent`, 16 `RenderRefractionsPS`
@@ -1526,6 +1527,75 @@ no complete skeleton palette. The reference is one modder's interpretation fitte
 an unknown in-game appearance, not ground truth, and this is native-source and asset
 evidence only.
 
+Reviewed 2026-11-24: Morph & Refit gained experimental sources and outputs around the
+authored-body Fit. Each is a source and owned-fixture workflow with read-only corpus
+checks; none has an in-game observation.
+
+*Body sources.* A Fit body can come from the game archives, an installed DMM body mod
+(found by a read-only scan of DMM's library for a character `nude` PAC) or a local `.pac`.
+A chosen body is read with a size and timestamp witness, staged in a process-owned
+copy and marked reference-only, so Build Mod never ships it. It must be a skinned PAC
+whose palette resolves on its rig's skeleton. A read-only run of the DMM scan changed
+nothing in the installed DMM library.
+
+*Cross-body port.* An outfit made for one player rig can be fitted to another rig's body.
+Skeletons match by exact bone name, then by a name key that ignores case and separators,
+then zero padding; a key shared by several bones is ambiguous and never matches, and an
+unmatched bone folds to its nearest matched ancestor. In the corpus 1_phm (448 bones),
+2_phw (462) and 14_ptm (430) share 398 bone names; phm to phw matches 417 exact names plus
+at least 18 aliases with none ambiguous (the commit text records 26 aliases; the test
+asserts the lower bound), and the leftovers are beard, first-person camera and eye IK
+bones. The port has two stages. Fit uses the existing reference-body route: the outfit's
+own body is moved from its skeleton's bind pose into the target's bone by bone, and the
+native fitter turns the remaining surface difference into one smooth displacement field.
+Build Mod then applies Hybrid Smart Retarget: every skin row of each written PAC, at every
+LOD, moves onto palette slots whose bone hash the target skeleton has (exact, alias or
+the nearest ancestor the palette names), within 6 influences or 4 on cloth records whose
+guide lanes are kept. Palettes are not extended or renamed (5.2). Only the skin lanes
+change and the writer checks every other byte unchanged. A row with no slot, or a palette
+slot for a bone the target lacks, refuses the output unless the user turns the strict
+check off, in which case the unused slots are named as unproven. Evidence: synthetic
+solver, lane, cap, cloth and refusal tests; read-only retargeting of up to 120 armour
+PACs per source rig on phm to phw, phm to ptm and phw to phm, where strict acceptance
+agrees with hash palette resolution on every PAC, rows stay within their caps, and
+Damiane's armour is refused for Kliff where it names female-only helper bones. The commit
+records 119 of 119 Kliff armour PACs valid on Damiane and Oongka and 114 of 120 Damiane
+PACs refused for Kliff, from a run whose output is not stored. Open: how the game treats
+a palette slot for a bone the skeleton lacks; skinning, clipping and appearance of a
+ported outfit in game; rigs other than the three player rigs.
+
+*Body hiding.* The game cuts layers under equipment through `partshrinkdesc.xml`: a
+`SkinnedMeshComponent` names a `_shrinkTag`, and the tag's rule lists receiver layers
+(`Nude` is the skin). Pointing an outfit's components at another shipped tag changes only
+the outfit's prefab, so it needs no shared file. The 44 shipped tags group by slot; a
+custom tag cloned from one, with receivers added or removed, ships the shared descriptor
+and conflicts with any other mod that ships it. Prefabs are retagged only when they
+decode completely with a determined walk, and are read back field by field. The session
+stores the choice as a versioned `body_hiding` record that drafts carry, the mod carries
+the prefab tags (and the descriptor for a custom rule), and the mod metadata records the
+choice. Real PHW outfit prefabs retagged exactly or were refused in a read-only run.
+The viewport highlight is an approximate per-slot height band, not the game's shrink
+geometry. Open: what the game hides after a retag; the interaction of two mods that ship
+the descriptor.
+
+*Batch verdict.* A batch fits up to 64 archive outfits to one body with one recipe and
+classifies each from the native fit check's sample: Pass, Pass with warnings (skin
+notes, or a sampled distance below the requested clearance), Needs manual touch-up (the
+check was unavailable, or a sample within 10 mm of the skin lies more than 2 mm behind the
+surface it is nearest to) or Failed. The offset is the check's local normal offset, not an
+inside-body test, and the check samples the garment; even Pass is neither a global
+collision proof nor game behaviour.
+
+Supersedes: nothing in this section contradicts it. The Mesh Editor README's "does not
+align mismatched poses automatically or convert skeletons/weights" now applies to poses and
+animation only, since the port moves skin weights between skeletons.
+Sources: [Morph & Refit port, jiggle transfer and body hiding][mesh-editor],
+[cross-body rules](../cdmw/domain/mesh/cross_body.py),
+[Hybrid Smart Retarget writer](../cdmw/modding/mesh_cross_body.py),
+[body hiding](../cdmw/services/mesh_body_hiding.py),
+[batch classification](../cdmw/domain/mesh/refit_batch.py),
+[port corpus checks](../tests/test_mesh_refit_cross_body_real_game.py).
+
 The exact output policy still applies after fitting. A useful preview does not
 establish absence of clipping during all game animations or compatibility with
 every retained physics profile.
@@ -1552,6 +1622,73 @@ remain outside the established workflow.
 hairstyle behaviour in game remains unverified in the recorded reference.
 
 Sources: [published hair research][hair-reference], [Hair Tools implementation notes][mesh-editor].
+
+### 5.6 Blender Bridge
+
+The Mesh Editor's Blender Bridge links an open mesh to Blender through a bundled extension, **CDMW Bridge**, so an
+edit can go to Blender and come back without the manual export, import and **Open Package in CDMW...** steps.
+It is an interchange and review route, not a new game format. Blender never reads or writes game archives; CDMW
+stays the only writer and checks every return before it touches the working mesh. Messages travel as files in a
+workspace folder (no network port); a return is copied into a CDMW-private folder and verified (digest, GLB
+structure, vertex identity, Part names, influence limits) before import.
+
+**What it establishes, with evidence.**
+
+- *Same-topology return is exact on the tested inputs.* A no-edit round trip through the bridge's own Blender import
+  and export rebuilds PAC, PAM and PAMLOD byte-identical, and a posed Blender sends the Rest mesh back
+  byte-identical. Evidence: byte-exact round trip on owned synthetic fixtures in Blender 5.1.1, recorded at
+  `ab07ab3e7`. Open: real game meshes, other Blender versions.
+- *Topology change is not an edit.* A return whose vertices or faces changed is refused for the edit route and goes
+  to Import Replacement; vertex identity is compared in id space, so Blender grouping a quad as two triangles is
+  not a change. Evidence: source and owned-fixture tests, and a real Blender 5.1.1 case on a synthetic cloth PAC.
+- *Test poses and reference bodies.* Five poses (Idle, Arms Raised, Crouch, Walk Stride, Weapon Swing) plus Rest are
+  sampled as one frame of a shipped `.paa` clip where the path keywords find one, and otherwise from deterministic
+  procedural bone turns labelled as such; Blender previews them, and Send always exports at Rest. Kliff, Damiane
+  and Oongka bodies and rigs are read from the mounted archives, DMM bodies from installed mods, and a body whose
+  palette does not match its rig is refused. Evidence: owned fixtures and fake archive indexes; real Blender 5.1.1
+  proves that the six poses move a rig and that Rest export is unchanged. Open: the real game characters and
+  real clips were not part of any recorded run.
+- *Textures.* Role PNGs (albedo, normal, roughness_metallic, emissive, alpha_cutout) travel both ways; the normal map
+  stays in DirectX orientation in CDMW and is flipped exactly once for Blender-made images. Returned textures enter
+  the Texture Editor's Docked Textures panel, never silently. A glTF metallic-roughness map is refused because it is
+  not laid out like the game's material map. Evidence: unit tests plus a real Blender 5.1.1 round trip for albedo and
+  normal. Open: roughness and metallic, emissive and cut-out alpha from Blender have no real-Blender run; in-game
+  appearance is untested.
+
+**Cloth-physics preservation.** A Part whose PAC records carry a cloth binding is held to at most four bone
+influences in Blender (six otherwise), and a heavy move of such a Part (more than 5 percent of its size) always
+opens Review. On a synthetic PAC with injected cloth records, a real Blender 5.1.1 same-topology edit with moved
+vertices and reweighted vertices rebuilt a PAC whose LOD 0 records keep the skin-gate bits, guide indices, guide
+weights and the four guide-lane bytes while the edited positions and weights are applied; an over-limit weight edit
+was blocked and fixed to four. A topology change cannot keep the binding: Import Replacement applies the replacement
+with the gate disabled and the guide lanes cleared, so those Parts are plain skeletal mesh until cloth is bound
+again. Evidence: owned-fixture and real-Blender background tests at `ab07ab3e7`. The byte check runs through the
+archive-mesh round-trip rebuild, not through Mesh Editor Apply followed by Build Mod, and covers LOD 0 only. Jiggle
+bytes, collision shapes and solver behaviour are not covered by any bridge test. Whether the guide data that
+survives still drives the cloth correctly in game is untested.
+
+**Archive Refit stop.** An Archive Refit that is not a worn set refuses Edit in Blender and refuses to apply a
+return ("Finish this refit first, then edit the result in Blender"), in the panel, the host command, the Review
+and the apply step. The design needs a gate before a refit can take a same-topology return: per-Part topology
+checked against each source asset, the Fit baked, and bake plus replacement committed as one Undo step; the
+slice that would have built it recorded that this would need refit-aware applies and kept the stop instead
+(`d853a275d`). With an active Morph or Fit profile outside an Archive Refit, Apply keeps the profile and commits
+Blender's geometry under it; the Review says so and Fast Apply pauses. Worn sets are not stopped: only the pieces
+Blender changed are applied, copied onto the working mesh so each Part keeps its source-file identity.
+
+**Status:** Experimental. Tested with Blender 5.1.1 only (23 bridge tests in five suites, most of them in a real Blender and one in a
+visible window, owned fixtures, `ab07ab3e7`). Blender 4.5 LTS is the manifest minimum, but no other version has a
+proof; other versions show an "untested version" note. Nothing was observed in game.
+
+**Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
+characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at
+every stored LOD; an Archive Refit return gate; behaviour with a user's own Blender add-ons; Live Link with the
+game (the chain is checked with a stub and the Rust panel only); the add-on's presence in a packaged build; and
+the add-on's translated text (its 12 catalogs are checked without Blender only, and its operator labels and check messages are not yet translatable).
+
+Sources: Blender Bridge service (`cdmw/services/blender_bridge/`), add-on (`cdmw/blender_addon/cdmw_blender_bridge/`),
+pure rules (`cdmw/domain/mesh/blender_bridge.py`), proof (`tests/blender_bridge_proofs/blender-5.1.1.json`),
+[Mesh Editor notes][mesh-editor].
 
 ## 6. Cloth, jiggle and collision physics
 
@@ -1653,6 +1790,26 @@ not proven solver controls.
 **Boundary:** Vertex contribution is not a spring constant or proof that the
 mesh has an active game solver. Bone masks can override the vertex blend.
 Other builds and consumer paths need their own evidence.
+
+Reviewed 2026-11-24: Morph & Refit can copy a body's jiggle onto a fitted outfit as an
+output step. For each outfit vertex, at every stored LOD, the nearest point of the Fit
+body's current surface gives a distance and the body's values; the low four bits of byte 38
+rise towards the body's, scaled by a strength and a smooth distance falloff that reaches
+zero at a cutoff (30 mm by default), and are never lowered. Optionally the outfit's weights
+on the body's jiggle helper bones (`_sub` helpers, chest side and muscle, clavicle body sub,
+breast, butt) rise towards the body's shares, never above them, and only on bones the
+outfit's palette already names; rows keep 6 influences, or 4 on cloth with guide lanes
+kept. Only byte 38's low nibble and the skin lanes can change, and the writer refuses the
+output otherwise. Evidence: synthetic tests of the numerator, falloff, region, rigid
+exclusion, blending and refusals; and a read-only run that strips the low nibble of the
+PGW nude and transfers from the same body, restoring all 1,761 jiggling vertices at LOD 0,
+raising values at every LOD, and moving weight rows by at most 2.5/255 with the weight blend
+on. That run restores a body from itself; it does not measure a transfer onto a real outfit
+or any game motion. The Rust editor previews the Build Mod values on the outfit as fitted
+(LOD 0) through the jiggle region overlay and a vertex-motion preview. **Boundary:** the
+transfer moves the data the traced consumer reads; whether the game's jiggle at runtime
+follows byte 38, the helper-bone weights or a bone mask for the transferred outfit is not
+proven, and the preview is not the game's solver.
 
 Sources: [jiggle contribution and consumer analysis][modding-notes],
 [bone reference][jiggle-bones], [CPU/runtime stages][jiggle-runtime],
@@ -3465,16 +3622,130 @@ Reviewed on 2026-10-21 against `b0c6ad68248b` plus the scoped DMM export patch.
 selection, retained saved choices and complete archive-package export through the
 Rust presentation bridge. These headless checks do not run DMM or the game.
 
+### 12.4 Projects, conflicts and Patch Health
+
+Status, 2026-11-24 (commits `e19e96dea`, `493eb33c3`, `dba286a65`, `c125ed1bd`, `abe4ef5ab`;
+merge `8dac5db8f`): experimental. Evidence: source and owned-fixture tests only; no run against
+the installed game, a real DMM mount or the running game is recorded.
+
+**The `.cdmwproj` format.** A project is a folder holding `cdmwproj.json`
+(`cdmw_project_v1`). Each component is an envelope (enabled, stage order, role, preset
+membership) around the document its owning studio already writes, kept verbatim and read back
+through that owner's loader. Every file reference is a relative POSIX path; a path on the
+author's PC, a drive letter, `..`, a link or `.cdmw-local/` is refused, and where a linked
+draft lives on one PC stays in `.cdmw-local/`. A portable `.cdmwproj.zip` omits that folder,
+Mesh Editor drafts and every file byte-identical to the shipped game file, and keeps those
+files' SHA-256 so an importer's game can be compared. Established: the document, the path
+rules and the export and import refusals, on fixtures (`e19e96dea`). Not established: that the
+shipped-file witnesses stay meaningful across game builds beyond the byte comparison itself.
+
+**The unified build.** Enabled components run in four stages (table recipes, declarative UI &
+HUD and atmosphere edits, audio edits, mod files and item packages) and one writer is
+decided per game path. Identical bytes are kept once. Tables (`.pabgb`/`.pabgh` and
+`.staticinfobody`/`.staticinfoheader` as pairs), `.paloc`, `.pappt`, `.pab`, `meta/0.pathc`,
+the item icon XML and the bone offset table are merged record by record on the shipped file
+with the existing overlay merge; two components changing the same record stop the build with
+the record named. Every other file (meshes, textures, prefabs, action charts) that two
+components write differently blocks the build until one is unticked or a priority winner is
+named for the path; the winner field is read and honoured, but no interface sets it yet. The
+result is one loose DMM mod, published atomically, with a compatibility record in CDMW's
+history store and shipped-file hashes in the mod's manifest. Established on fixtures: the
+decisions above, cancellation before and after the publish, and that an audio component built
+in a project gives the same bytes as the studio's own loose mod (`e19e96dea`, `c125ed1bd`,
+`abe4ef5ab`). **Open:** the composed table, string, part-table, stylesheet, preset and
+sound-bank files are written as whole loose files. Whether DMM mounts such a file as it
+mounts any loose file, whether the game then reads it, and whether a whole-table copy loses a
+DLC layer's rows (the Conflict Inspector itself warns about that case) are unchecked; the
+build's own documentation says loose table serving is not game-proven by these checks.
+
+**Conflict rules.** The Conflict Inspector reads DMM 5's `bin64/dmm/manifest.tsv`,
+`config.json` (`activeBrowserMods`, `definitiveLoadOrder`, `selectedLanguage`),
+`backups/mounted.json` and the `mods/` and `archive_cache/` folders, read only, and falls
+back to the manifest and a folder scan, with a banner, for any field it does not find
+(`493eb33c3`). Layer 1 names, for every game path two or more mods write, the winner the
+manifest serves when the loadout is mounted and otherwise a winner *predicted* from DMM's
+load order (later wins), the shadowed losers, files DMM merges itself, identical copies,
+disabled-only losers and "pick one" sibling variants enabled together. A project's planned
+unified mod can be added last as a Pre-Send Dry-Run, always as a prediction. Layer 2 looks
+only at colliding files: whether copies of a structured file merge record by record against
+the shipped file, mesh, material and texture sets split across mods, global singleton files,
+full copies of files the DLC updates, whole-file replacement of stylesheets and sound banks,
+voice-language notices and `.cdpatch` recipes on one table. A finding hands off to a separate
+CDMW-written mod or an existing studio; no source mod and no DMM setting is changed. The
+report replaces every path on the machine with a placeholder. Established on fixture DMM
+loadouts: the winner and predicted-winner rules, banner fallbacks (missing config, changed
+fields, unknown manifest version, stale mount), the Layer 2 classifiers, caching by size and
+time, and that scans leave DMM's and the game's folders byte-for-byte unchanged. **Not
+established:** that the manifest winner or the predicted winner is what the running game
+loads (the report says so itself), DMM versions other than the fixtures' shape, and the
+heuristic that variant names saying "pick one" are alternatives.
+
+**Patch Health.** Five tiers are assigned against the installed game's identity (the
+`meta/0.paver` build and the executable hash): Verified Healthy, Auto-Rebasable, Stale /
+Review Needed, Incompatible and Unverified Third-Party. A mod CDMW did not write is always
+Unverified Third-Party, whatever heuristics say (DMM's mount older than the build, full copies
+of DLC-updated files, files that no longer read as their format, files older than the game
+executable); an unknown baseline or a build that cannot be compared is never Verified Healthy.
+Projects are judged by the shipped-file hashes recorded at their last build, the owners' own
+verdicts for recipes and audio, and a dry build; CDMW mods by the `.cdpatch`
+contract, the hashes in their manifest (UI & HUD, atmosphere, project-built) or their recorded
+baseline and the 3-way comparison used for mod updates. A review-first rebase previews every
+file off the UI thread, publishes only CDMW-written, Auto-Rebasable entries, refuses if the
+game changed after the preview, rebuilds a packed mod beside the original, and never plans or
+writes a third-party mod (`dba286a65`, `c125ed1bd`, `abe4ef5ab`). Established on fixtures: a
+simulated game build bump and patched shipped files move mods between tiers as described, and
+a third-party mod's bytes and times stay untouched. **Not established:** that the tiers
+predict what a real game update does to a mod in play; a tier is an offline comparison of
+bytes and records, not an in-game check.
+
+**AI tools.** `mods.project_list`, `mods.project_inspect`, `mods.dmm_conflict_scan` and
+`mods.dmm_patch_health_audit` only read. The rebase stays a reviewed step in the interface.
+The conflict scan tool does not yet pass the DLC file list to the Layer 2 pass, so it reports
+no DLC-shadowing findings that the page does.
+
+Open questions:
+
+- Does DMM mount, and the game read, a composed loose table, string table, stylesheet, preset
+  or sound bank from a unified project mod, and does a whole-table copy hide DLC rows?
+- Which winner does the running game use where DMM's manifest and the predicted order differ,
+  and does DMM's `definitiveLoadOrder` match its merge order for every file kind?
+- Do the DMM 5 file layouts the reader depends on (`config.json`, `mounted.json`,
+  `manifest.tsv`) hold on DMM versions beyond the fixtures' shape?
+- Does an Auto-Rebasable verdict after a real game patch turn out right once the rebuilt mod
+  is mounted and played?
+- Priority winners cannot be chosen in the interface yet, and the planned component kinds
+  (combat and moveset, outfit refit, housing, ship parts) are still not buildable.
+
+Tests: [project schema and composition](../tests/test_cdmwproj_domain.py), [workspaces and build](../tests/test_cdmwproj_service.py), [Conflict Inspector](../tests/test_dmm_conflict_inspector.py), [Patch Health](../tests/test_patch_health.py).
+
 Sources: [independent items and composition][independent-items],
 [existing texture modules][independent-textures], [semantic export format][semantic-export],
 [manager/export boundaries][new-item].
+
+### 12.5 Live Link with Crimson Live Edit
+
+**Status: Experimental. Evidence: source and owned-fixture tests only; no game observation.**
+
+Live Link connects CDMW with Crimson Live Edit, a separate in-game companion mod, so that the studios can preview an edit on the running game and take Live Edit's live edits back as drafts. It is a local file mailbox, not a loader: Live Edit publishes `status.json` and answers commands; CDMW reads it, writes its own heartbeat and one command at a time. Only declarative JSON crosses the boundary, plus payload files CDMW stages itself (GLB, PAC, `.pac_xml`, DDS); CDMW carries no Live Edit code, address data or binaries, injects nothing and writes no game archive or save. The mailbox is `%LOCALAPPDATA%\CrimsonLiveEdit\live-link`, outside every game folder. The one write inside a game folder is Setup's two keys, `LiveLink` and `CdmwDirectory`, in `bin64\CrimsonLiveEdit.ini`, after a confirmation and under a named permit. Reviewed 2026-11-24 against commits `7ae540bcf` to `6ba4205dc`, merged as `8ea6ac498`.
+
+**Contract.** Format `live_link_v1`, published as [`schemas/live_link_v1.json`](../schemas/live_link_v1.json) with the runtime reader in [`cdmw/domain/live_link/protocol.py`](../cdmw/domain/live_link/protocol.py). Documents are strict UTF-8 JSON with closed key sets; a duplicated key, a BOM, NaN, deep nesting or trailing bytes is refused. A command carries Live Edit's session token and epoch, a deadline on Live Edit's tick, the game build (`meta/0.paver` and exe size) and, for previews, the focused item's source hash. Live Edit claims it with a receipt and answers it once; neither side resends it, and an unanswered preview is reported as possibly still applying once. There are ten operations: `import`, `original`, `material`, `placement`, `draw`, `stow`, `speed_live`, `effect_apply`, `clear`, `test_field`; each is one of Live Edit's ordinary editor admission routes, and its private acceptance driver's operations are not part of the contract. A staged file's path must fit the game's 150 plain-ASCII characters, which CDMW checks before writing.
+
+**What is verified.** The shared verdict cases, [`tests/fixtures/live_link_v1/cases.json`](../tests/fixtures/live_link_v1/cases.json) (155 cases, sha256 `a2e210e8...16007b`), run through CDMW's Python reader in [`tests/test_live_link_protocol.py`](../tests/test_live_link_protocol.py) and through Live Edit's C++ reader; both repositories pin the same digest (read on Live Edit's `feat/live-link-v1` branch, `tests/live_link/live_link_tests.cpp`). A mailbox test drives CDMW's sender against Live Edit's real C++ service with a scripted host in place of the game ([`tests/test_live_link_mailbox_e2e.py`](../tests/test_live_link_mailbox_e2e.py)): each operation is admitted once, the driver operations are unreachable, and the paused, busy, held, stale-token, session and build fences refuse plainly. This establishes that the two readers agree on the files and that the protocol, folders and fences behave as specified. It does not establish that any preview looks right in the game.
+
+**What has been observed live.** Nothing recorded. No CDMW commit, test or document of this feature records a run against the game, and Live Edit's own notes say the same ("Not seen in game"; "These are offline checks"). The earlier finding that chart speed windows and the chart speed rate work in game concerns Live Edit's own speed page, not `speed_live` over Live Link.
+
+**Shader modes.** Live Edit's per-part transparency modes are Inherit 0, Opaque 1, Cutout 2, EyeCover 3, Translucent 4, TextureCutout 5, Ghost 6, Veil 7 and ClearGlass 8 (its `PartTransparency` enum; the contract carries 0 to 15). CDMW has shader families for three of them, and *Apply Materials in Mesh Editor* maps Translucent to `SkinnedMeshTranslucent` (Equipment glass), Veil to `SkinnedMeshTransparency` (Sheer net veil) and ClearGlass to `SkinnedMeshGlass` (Layered glass), selecting the family with empty values, so Live Edit's per-part numbers are not carried. Cutout, EyeCover, Texture cutout and Ghost, other mode numbers, and Live Edit's surface smoothness and metallic have no mapping and stay Live Edit only; Apply names them and changes nothing. CDMW does define a `SkinnedMeshEyeCover` family of its own, but Apply does not map Live Edit's EyeCover mode to it and nothing recorded shows the two equivalent. Live Edit's glow multiplier is applied as strength = multiplier x 4 on CDMW's 0 to 20 scale, an estimate not measured in game. CDMW's own viewport preview of the three mapped families is approximate by its own notes (Equipment glass does not show shadow colour strength, Layered glass sorts triangles by depth, Sheer net veil approximates backlight glow and sheen) and each says to test in game; Section 4.4 holds the static reading of the translucency passes, which no game run confirms. Evidence level: source and owned-fixture tests ([`tests/test_live_link_studio_apply.py`](../tests/test_live_link_studio_apply.py)); the mapping is a design decision, not a measured equivalence.
+
+**Open.** Whether Live Edit's import treats a texture-only mod as intended; whether each preview (geometry, painted material, texture, model, placement, draw and stow, move speed, effect) looks right in the game and `Clear Live Preview` restores the item; the frame of Live Edit's placement offset (it is applied after the attachment and added to the child socket, exact only for a zero pivot); whether the three mapped families look like Live Edit's modes; whether `speed_live` and `effect_apply` work in game (Live Edit reports the effect stem and move speeds only for what it applied while CDMW was connected). A Live Edit build with Live Link was found only on a feature branch, with no release tag.
+
+Sources: [Live Link README](../cdmw/ui/live_link/README.md), [promotion record](../cdmw/domain/live_link/promotion.py), [Studio apply](../cdmw/ui/live_link/studio_apply.py); confirming commits `7ae540bcf` (contract), `5600ebf6f` (speed factors object, geometry preview, studio apply), `6ba4205dc` (apply fixes), `e534df768` (Blender Bridge chain).
 
 ## 13. Virtual loading, native resources and saves
 
 **Retired.** CDMW no longer loads anything into the game itself; items reach the game
 through DMM. The virtual loader's native sources and research notes were removed from
 the repository on 2026-11-19; the links below point at the last revision that held them.
-What follows is the historical record of that route, kept for its findings.
+What follows is the historical record of that route, kept for its findings. Live Link (Section 12.5) previews edits through Crimson Live Edit's own editor admission and is not a revival of this route.
 
 ### 13.1 Guarded launch and recorded game evidence
 
@@ -4375,6 +4646,7 @@ This is a research register, not a promised delivery schedule.
 | Question | Established starting point | Evidence needed to close it |
 | --- | --- | --- |
 | Can every relevant prefab be structurally edited? | Header/type grammar and constrained heap/relocation rules | Resolve ambiguous groups/lengths without permissive fallback; independent edited-asset game checks |
+| Do Live Link previews and the mapped transparency modes look right in game? | `live_link_v1` contract with 155 shared verdict cases pinned in both repositories; scripted-host mailbox tests; Translucent, Veil and ClearGlass mapped to Equipment glass, Sheer net veil and Layered glass | A controlled run with a Live Edit build that includes Live Link: a geometry, painted-material and texture preview on a focused item, `Clear Live Preview`, and the three mapped modes beside Live Edit's own rendering |
 | What do the high-volume string-only binaries contain? | `.pampg` (24,639) starts `PAM ` version 5 and names impostor `.pat` files; about half of 200 sampled also hold byte patterns shaped like 64-bit process addresses. `.binarygimmick` (15,713 interactive-object charts) repeats a 4-byte marker and keys its records by 32-bit hashes with no type table. `.pbd` (636 world-object rope and cloth files) starts `PBD ` and a version-like u32 (three values in 25 sampled files); the two files dumped continue with repeated 12-byte groups. `.imp` leaves ten floats unidentified | A record grammar checked against every file of each format, with any address-like or hashed fields explained |
 | Can exact mesh authoring be broadened? | Operation/LOD-specific writer gates | Source-preserving layouts, lower-LOD correspondence and physics/skin retention for each new operation |
 | Do imported authored-weight garments animate correctly in game? | New Item preserves compatible authored skin with explicit loss/transfer policies. The internal source/PAB-bound 93-to-95 extension passed complete Rosa primary output, materials and independently decoded four-LOD skin records. Current 1.0.0.2976 executable analysis confirms the counted reader, count-sized CPU remap, 1,024-entry/index bounds and remap-resource preparation. Sixty D3D12 captures compare four/six-weight LOD0 outputs with the original under seven controlled poses and three decoded PHW motion samples; six weights is closer, with localized reduction loss still present. | Final resource stride, matrix/upload/draw/shader and special-physics consumers; artist approval of the six-influence source; exact PABC/item/companion appearance, full playback, lower-LOD deformation and packaged/game animation comparisons |

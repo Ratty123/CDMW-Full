@@ -126,6 +126,10 @@ Python 3.14. Reference-count cleanup and explicit worker `deleteLater()` ownersh
 unchanged. The previous automatic-GC state is restored when Qt destroys the
 collector during application teardown, not at `aboutToQuit`.
 
+## Live Link chip and menu entry
+
+`menus.py` builds `LiveLinkStatusChip` (owned by `cdmw/ui/live_link/`) and a `Window > Live Link...` action. The chip stays hidden until Crimson Live Edit is found in the game folder. In Compact, `CompactWorkspace` moves the chip into the bottom status strip beside Activity (`CompactBottomStatusStrip.add_status_widget`); the menu bar is hidden there, so the action is reached through the sidebar's `More > Window`. `app_window.py` calls `install_live_link(self)` once after the tools are built; the first check runs off the UI thread and starts no poller when Live Edit is absent or off. The controller registers with the close controller, so closing CDMW stops the poll thread without waiting on the UI thread. The behaviour, contract and limits are in `cdmw/ui/live_link/README.md`.
+
 ## Ownership boundaries
 
 Keep this package focused on application frame behavior. Feature tabs belong in
@@ -299,7 +303,7 @@ inspection when those surfaces change; they are outside routine CI.
 ## Focused checks
 
 Related tests: `tests/test_shell_app_startup.py`, `tests/test_shell_close_controller.py`
-and `tests/test_workspace_ownership.py`.
+and `tests/test_workspace_ownership.py`. `tests/test_live_link_ui.py` constructs the real shell and checks the Live Link chip, the menu entry and the registered controller.
 
 `tests/test_new_item_model_apply.py::test_apply_placement_collects_gui_cycles_without_stopping_worker`
 covers Qt ownership through Apply placement and its real worker.

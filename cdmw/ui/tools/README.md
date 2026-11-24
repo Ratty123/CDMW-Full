@@ -99,6 +99,64 @@ Game-update comparisons handle both added and replaced textures while preserving
 unrelated texture registrations.
 The shell tracks the tab's operations, lookups and overlay preview during shutdown.
 
+## Conflict Inspector and Patch Health (experimental)
+
+**Mod Management** also has two whole-loadout tabs, **Conflict Inspector** and **Patch
+Health**. Both are shown whatever `MOD_FOLDER_TOOLS_ENABLED` says, run on a cancellable
+`ProjectJobRunner` (one job at a time; a newer start, **Cancel** or closing the tab rejects
+a late result), and read DMM, the game and every mod; only **Apply Rebase** writes, and
+only mods CDMW wrote. DMM's own settings are never changed: a fix in DMM is given as steps,
+and **Copy DMM Steps** copies them.
+
+**Conflict Inspector** (`conflict_inspector_page.py`, rules in
+`cdmw/domain/conflicts/dmm_conflict_rules.py`, service in
+`cdmw/services/dmm_conflict_service.py`, DMM reader in
+`cdmw/services/dmm_inventory_service.py`). **Scan Loadout** lists every game file that two
+or more mods write: its **Game file**, **Conflict outcome** (Shadowed, Identical copies,
+Merged by DMM, Only disabled mods lose, Sibling mistake), **Serving mod** and **Decided by**
+(DMM's manifest when the loadout is mounted, otherwise Predicted from DMM's order, where the
+later entry wins). **Include disabled mods** adds mods DMM has off; they never win. A second
+pass then checks the colliding files (or every file with **Deep Scan All**): whether the
+copies merge record by record against the shipped file, mesh, material and texture sets
+split across mods, global singleton files, full copies of files the DLC updates, stylesheets
+and sound banks that are replaced whole, voice-language notices and `.cdpatch` recipes on
+one table. It is cached by each copy's size and modification time. A drop-down and **Open**
+carry a finding on: Combine, Mounted in DMM for the Mesh Editor, UI & HUD Studio, a merge of
+table recipes into a new mod, or the project's priority rules (which only opens Drafts & Mods
+today). Each result is a separate mod; no source mod is changed. **Dry-Run in Conflict
+Inspector** in Drafts & Mods opens this page and adds the project's planned unified mod as
+the last mod (**Clear Dry-Run** removes it). **Export Report...** saves a Markdown or JSON
+report with every path on this PC replaced by a placeholder.
+
+DMM's files are read through guards: a missing or changed `config.json`,
+`backups/mounted.json` or `manifest.tsv` field adds a banner and falls back to the manifest
+and a folder scan instead of guessing.
+
+**Patch Health** (`patch_health_page.py`, `cdmw/domain/conflicts/patch_health_rules.py`,
+`cdmw/services/patch_health_service.py`). **Audit Loadout** gives every known `.cdmwproj`
+project and every DMM mod one tier against the installed game build: Verified Healthy,
+Auto-Rebasable, Stale / Review Needed, Incompatible or Unverified Third-Party. A mod CDMW did
+not write is always Unverified Third-Party, with labelled heuristics that never promote it;
+an unknown baseline or a build that cannot be compared is never Verified Healthy. Only
+CDMW-written, Auto-Rebasable entries can be ticked. **Preview Rebase** lists, off the UI
+thread, every file a rebuild would change, add or remove, and why a step cannot apply;
+changing the ticks voids the preview. **Apply Rebase** publishes each step atomically and
+refuses when the game changed since the preview. A loose CDMW mod is rebuilt in place; a
+packed one is rebuilt into `<name> - rebased` beside it and the original stays. UI & HUD
+Studio, Atmosphere & Weather and `.cdpatch` mods are rebuilt through their own exporters.
+**Open Failing Component** opens Drafts & Mods but does not select the project.
+**Export Report...** saves the sanitized Patch Health Report.
+
+Evidence limits: fixture DMM loadouts, a fixture game with simulated updates and headless
+Qt checks cover both pages. They do not show how a real DMM mounts a unified mod, which copy
+the game reads, or what a game update does to a mod in play. The visible Mod Management
+window is the Rust presentation over `ModManagementTab`; these pages' rendering there has
+not been checked.
+
+Tests: `tests/test_dmm_conflict_inspector.py`, `tests/test_conflict_inspector_ui.py`,
+`tests/test_patch_health.py`, `tests/test_patch_health_studio_rebase.py`,
+`tests/test_patch_health_ui.py`, `tests/test_mcp_project_tools.py`.
+
 ## Retrofit and Repackage
 
 **Mod Management > Prepare packages > Convert** converts existing folders or ZIPs for supported managers.
