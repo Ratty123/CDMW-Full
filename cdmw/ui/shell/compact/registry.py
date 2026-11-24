@@ -27,6 +27,7 @@ COMPACT_TOOL_SPECS = (
     CompactToolSpec("game_tables", "Game Tables", "Authoring", "table"),
     CompactToolSpec("prefabs_world", "Prefabs & World", "Authoring", "droplet"),
     CompactToolSpec("textures", "Textures", "Authoring", "brush"),
+    CompactToolSpec("ui_hud_studio", "UI & HUD Studio", "Authoring", "image"),
     CompactToolSpec("mod_management", "Mod Management", "Utilities", "package"),
     CompactToolSpec("format_explorer", "Inspect File Formats", "Utilities", "document"),
     CompactToolSpec("translation_studio", "Edit Translations", "Utilities", "globe"),

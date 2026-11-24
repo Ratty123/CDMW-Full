@@ -73,5 +73,10 @@ class ArchiveWorkspaceLayoutMixin:
 
         install_atmosphere_command(self)
 
+        # UI & HUD Studio (experimental) as a command, for the palette and AI tools.
+        from cdmw.ui.archive_browser.ui_hud_actions import install_ui_hud_command
+
+        install_ui_hud_command(self)
+
 
 __all__ = ["ArchiveWorkspaceLayoutMixin"]

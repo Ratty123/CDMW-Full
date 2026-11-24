@@ -461,6 +461,10 @@
     "browse.open_in_atmosphere": {
       "tool": "app.run_command",
       "class": "read"
+    },
+    "browse.ui_hud_studio": {
+      "tool": "app.run_command",
+      "class": "read"
     }
   },
   "command_patterns": [
@@ -540,6 +544,41 @@
       "what": "Open NPC Finder and use its Browse Archives, Mesh Editor and Create New Item buttons (experimental)",
       "class": "edit",
       "tool": "npcs.open"
+    },
+    {
+      "id": "ui_hud.state",
+      "area": "UI & HUD Studio",
+      "what": "Read the HUD recipe, Undo/Redo and the approximate HUD Canvas boxes for 16:9, 16:10, 21:9 or 32:9",
+      "class": "read",
+      "tool": "ui_hud.state"
+    },
+    {
+      "id": "ui_hud.layout",
+      "area": "UI & HUD Studio",
+      "what": "List compiled .uibinary layouts and read one layout's element tree",
+      "class": "read",
+      "tool": "ui_hud.layout"
+    },
+    {
+      "id": "ui_hud.edit",
+      "area": "UI & HUD Studio",
+      "what": "Quick-Tweak a HUD component, set a stylesheet property, record a layout edit, start from a preset, clear, undo, redo or set the canvas view (experimental)",
+      "class": "edit",
+      "tool": "ui_hud.edit"
+    },
+    {
+      "id": "ui_hud.export",
+      "area": "UI & HUD Studio",
+      "what": "Export the HUD recipe as a DMM loose mod folder (experimental, untested in game)",
+      "class": "output",
+      "tool": "ui_hud.export"
+    },
+    {
+      "id": "ui_hud.save_recipe",
+      "area": "UI & HUD Studio",
+      "what": "Save the HUD recipe as a JSON recipe file",
+      "class": "output",
+      "tool": "ui_hud.save_recipe"
     },
     {
       "id": "characters.finder_buttons",
@@ -4550,6 +4589,22 @@
     {
       "key": "menu:cdmw/ui/prefabs_world/atmosphere_page.py|Use in Batch Apply",
       "tool": "atmosphere.workspace_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/ui_hud_actions.py|Open in UI & HUD Studio (Experimental)...",
+      "command": "browse.ui_hud_studio"
+    },
+    {
+      "key": "menu:cdmw/ui/ui_hud_studio/workspace.py|<f'{preset.label} (experimental)'>",
+      "tool": "ui_hud.edit"
+    },
+    {
+      "key": "menu:cdmw/ui/ui_hud_studio/workspace.py|Empty recipe",
+      "tool": "ui_hud.edit"
+    },
+    {
+      "key": "rail_page:ui_hud_studio",
+      "tool": "ui_hud.state"
     }
   ]
 }

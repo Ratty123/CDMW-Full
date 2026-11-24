@@ -23,6 +23,7 @@ _TOOL_CONTAINER_ATTRIBUTES = {
     "speed_prefabs": "speed_prefabs_tab",
     "game_tables": "game_tables_tab",
     "prefabs_world": "prefabs_world_tab",
+    "ui_hud_studio": "ui_hud_studio_tab",
     "mod_management": "mod_management_tab",
     "format_explorer": "format_explorer_tab",
     "translation_studio": "translation_studio_tab",
@@ -402,6 +403,13 @@ def _prefabs_world_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     return _snapshot(key, f"{count:,} edited") if count else _snapshot(key)
 
 
+def _ui_hud_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
+    workspace = created_tool_widget(_attribute(owner, "ui_hud_studio_tab"))
+    recipe = _attribute(workspace, "recipe")
+    css = _attribute(recipe, "css")
+    return _snapshot(key, f"{len(css)} edits") if css else _snapshot(key)
+
+
 _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] = {
     "archive_browser": _archive_snapshot,
     "model_library": _model_library_snapshot,
@@ -413,6 +421,7 @@ _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] =
     "speed_prefabs": _speed_prefabs_snapshot,
     "game_tables": _game_tables_snapshot,
     "prefabs_world": _prefabs_world_snapshot,
+    "ui_hud_studio": _ui_hud_studio_snapshot,
     "textures": _textures_snapshot,
     "mod_management": lambda owner, key: _snapshot(key),
     "format_explorer": lambda owner, key: _table_snapshot(owner, key, "formats"),
