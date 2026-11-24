@@ -4727,12 +4727,17 @@
     {
       "key": "menu:cdmw/ui/live_link/drawer.py|<text.replace('&', '&&')>",
       "gap": "accepted",
-      "reason": "Accepted 2026-11-25: applying a promoted Live Edit record works each studio's own controls (Create New Item, Placement & Animations, Speed & Prefabs, the Mesh Editor), which their own AI tools already reach; live_link.gear reads the same live edits."
+      "reason": "Accepted 2026-11-24: applying a promoted Live Edit record works each studio's own controls (Create New Item, Placement & Animations, Speed & Prefabs, the Mesh Editor), which their own AI tools already reach; live_link.gear reads the same live edits."
     },
     {
       "key": "menu:cdmw/ui/live_link/drawer.py|Open Promoted Record...",
       "gap": "user_only",
       "reason": "Opens a file chooser for a record in the user's own Drafts & Mods folder; a tool reads files with its own paths instead."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/drawer.py|Use Live Edit's Current Edits Again",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: switches the drawer back from an opened promoted record to the live state; live_link.gear always reads the live state."
     }
   ]
 }

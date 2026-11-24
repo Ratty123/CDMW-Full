@@ -89,6 +89,9 @@ class LiveLinkDrawer(QDialog):
         promote_menu.addSeparator()
         open_action = promote_menu.addAction("Open Promoted Record...")
         open_action.triggered.connect(self.open_record)
+        self.live_state_action = promote_menu.addAction("Use Live Edit's Current Edits Again")
+        self.live_state_action.triggered.connect(self.use_live_state)
+        self.live_state_action.setEnabled(False)
         self.promote_button.setMenu(promote_menu)
         buttons.addButton(self.promote_button, QDialogButtonBox.ActionRole)
         self.setup_button = buttons.addButton("Setup...", QDialogButtonBox.ActionRole)
@@ -167,8 +170,25 @@ class LiveLinkDrawer(QDialog):
             if not path:
                 return ""
         message = controller.open_promoted_record(path)
+        self._show_record_source(controller)
         self.result_label.setText(translate_active_ui_text(message))
         return message
+
+    def use_live_state(self) -> str:
+        controller = live_link_hub().controller
+        if controller is None:
+            return "no controller"
+        controller.forget_promoted_record()
+        self._show_record_source(controller)
+        message = "Promote and Apply use Live Edit's current edits again."
+        self.result_label.setText(translate_active_ui_text(message))
+        return message
+
+    def _show_record_source(self, controller) -> None:
+        record = getattr(controller, "loaded_record", None)
+        self.live_state_action.setEnabled(record is not None)
+        self.promote_button.setText(translate_active_ui_text(
+            f"Promote Live Edits (record: {record.label})" if record is not None else "Promote Live Edits"))
 
     def promote(self, target: str) -> str:
         controller = live_link_hub().controller

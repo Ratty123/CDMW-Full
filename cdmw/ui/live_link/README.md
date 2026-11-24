@@ -46,7 +46,7 @@ Live Link connects CDMW with Crimson Live Edit, an in-game companion mod that is
 
 - Equipped items carry an archive path only when Live Edit has them focused in its editor.
 - Live Edit's placement is an offset applied after the attachment; Placement & Animations adds it to the child socket (exact for weapons, whose pivot is zero), and has no scale field (Create New Item takes the scale). The frame has not been checked in game.
-- Live Edit's Cutout, EyeCover, Texture cutout and Ghost modes and its surface smoothness/metallic have no Mesh Editor equivalent and stay Live Edit only; parts are matched by index.
+- Live Edit's Cutout, EyeCover, Texture cutout and Ghost modes and its surface smoothness/metallic have no Mesh Editor equivalent and stay Live Edit only. Parts are matched by index, and only parts the shader-control panel offers are changed. The glow strength (Live Edit's multiplier x 4 on CDMW's 0-20 scale) is an estimate, not measured in game. The drawer reports what it sent; the Mesh Editor's undo history shows what it took.
 - Live Edit reports an effect's stem and the move-speed factors only for what it applied while CDMW was connected (it keeps no stem for effects applied earlier in the session).
 - How Live Edit's import treats a texture-only mod, and whether each preview looks right, have not been seen in game.
 

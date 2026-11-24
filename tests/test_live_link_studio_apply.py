@@ -192,6 +192,7 @@ def test_placement_routes_the_hands_carries_the_stowed_side_and_moves_the_child_
 def test_speed_and_prefabs_opens_the_set_with_the_factors(app) -> None:
     class Workspace:
         loading = False
+        _chart = SimpleNamespace(path="actionchart/player/run.paac")
 
         def __init__(self):
             self.opened, self.applied = [], []
@@ -332,6 +333,7 @@ def test_a_kept_record_is_opened_again_and_applied_from_the_drawer(app, tmp_path
     class Workspace:
         loading = False
         applied = []
+        _chart = SimpleNamespace(path="actionchart/player/run.paac")
 
         def open_set(self, path):
             return True
@@ -364,5 +366,172 @@ def test_a_kept_record_is_opened_again_and_applied_from_the_drawer(app, tmp_path
     message = drawer.apply_record("speed")
     assert "set factor 1.25" in message and Workspace.applied[0].moves == {"character/action/player/run_f.paa": 1.5}
     assert "could not be read" in controller.open_promoted_record(tmp_path / "missing.json")
+    drawer.close()
+    controller.request_shutdown()
+
+
+def test_the_geometry_preview_rebuilds_a_real_exact_session_with_its_unfinished_edit(app, tmp_path) -> None:
+    """A real MeshService and RustMeshAuthoringSession (the exact-output fixture): the shadow path carries
+    an edit the authoritative session does not have yet; the controller path rebuilds the document."""
+
+    from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection
+    from cdmw.modding.mesh_parser import parse_pac
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    source, service, editor = _open_exact_session(tmp_path / "session")
+    target = lambda: SimpleNamespace(path="owned-rust-exact.pac")
+    try:
+        controller_tab = SimpleNamespace(standalone_rust_authoring_session=None, _current_target_entry=target,
+                                         standalone_controller=SimpleNamespace(
+                                             mesh_service=service, active_session_id=editor.authoritative_session_id))
+        files = SP.mesh_geometry_spec(controller_tab).prepare(tmp_path, None)
+        assert files[0][0] == "owned-rust-exact.pac" and files[0][1] == source  # No edit: the exact bytes.
+        deleted = editor.shadow_service.apply_command(editor.shadow_session_id, MeshEditCommand(
+            "delete", selection=MeshEditSelection.from_maps(vertices_by_submesh={0: (0,)}),
+            params={"_include_preview_deltas": False}, mode="edit"))
+        assert deleted.ok
+        shadow_tab = SimpleNamespace(standalone_rust_authoring_session=editor, _current_target_entry=target)
+        edited = SP.mesh_geometry_spec(shadow_tab).prepare(tmp_path, None)
+        assert edited[0][0] == "owned-rust-exact.pac" and edited[0][1] != source
+        before = len(parse_pac(source, "owned-rust-exact.pac").submeshes[0].vertices)
+        after = len(parse_pac(edited[0][1], "owned-rust-exact.pac").submeshes[0].vertices)
+        assert after == before - 1  # The unfinished delete is in the preview.
+        # The authoritative document is untouched: the preview publishes nothing.
+        assert SP.mesh_geometry_spec(controller_tab).prepare(tmp_path, None)[0][1] == source
+    finally:
+        editor.close() if hasattr(editor, "close") else None
+
+
+def test_review_fixes_weapon_match_repeat_apply_speed_wait_template_failure_and_record_source(app) -> None:
+    from tools.placement_studio.model import Socket, Vec3
+
+    # The weapon is found by its model path even when the list shows another label.
+    box = QComboBox()
+    box.addItem("(none)", None)
+    box.addItem("Longsword of the North", SimpleNamespace(weapon_id="sword_0039", mesh_path=ITEM["archive_path"]))
+    assert A._select_weapon(box, record()) and box.currentIndex() == 1
+
+    # Applying the same record twice does not add the offset twice.
+    class Edits:
+        def __init__(self):
+            self.sockets = {("w.xml", "C"): Socket("C", translation=Vec3(0.1, 0, 0))}
+
+        def socket(self, path, name):
+            return self.sockets.get((path, name))
+
+        @contextlib.contextmanager
+        def undo_step(self):
+            yield
+
+        def set_rotation_quaternion(self, path, name, value):
+            self.sockets[(path, name)] = Socket(name, rotation=value, translation=self.sockets[(path, name)].translation)
+
+        def set_translation(self, path, name, value):
+            self.sockets[(path, name)] = Socket(name, rotation=self.sockets[(path, name)].rotation, translation=value)
+
+    studio = SimpleNamespace(_session=SimpleNamespace(bindings=lambda: [SimpleNamespace(
+        part_name="Blade", part=SimpleNamespace(out_child_socket="C", in_child_socket=""))]))
+    studio._edits, studio._weapon_box = Edits(), box
+    studio._part_box = QComboBox()
+    studio._part_box.addItem("Blade", "Blade")
+    studio._selected_part = "Blade"
+    studio._mesh_role_box, studio._carry_box = QComboBox(), QComboBox()
+    studio._socket_file_of = lambda name: "w.xml"
+    studio._after_edit = lambda: None
+    window = SimpleNamespace(_tool_widgets_by_key={"placement_studio": SimpleNamespace(_studio=studio)},
+                             _activate_tool_key=lambda key: None)
+    only_offset = R.from_live(ITEM, {"placement": TWEAKS["placement"]})
+    A.apply_to_placement(window, only_offset)
+    first = studio._edits.sockets[("w.xml", "C")].translation
+    A.apply_to_placement(window, only_offset)
+    assert studio._edits.sockets[("w.xml", "C")].translation == first == Vec3(0.11, 0.02, 0.03)
+
+    # Speed & Prefabs still reading its sets: the factors wait until the set is shown.
+    class Workspace:
+        loading = True
+        _pending_set = ""
+        _chart = None
+
+        def __init__(self):
+            self.applied = []
+
+        def open_set(self, path):
+            self._pending_set = path
+            return True
+
+        def apply_factors(self, factors, linked=None):
+            self.applied.append(factors)
+
+    workspace = Workspace()
+    window = SimpleNamespace(_tool_widgets_by_key={"speed_prefabs": workspace}, _activate_tool_key=lambda key: None)
+    done = []
+    assert "once it is shown" in A.apply_speed(window, record(), done.append)[0]
+    wait_until(app, lambda: False, timeout=0.3)
+    assert workspace.applied == [] and done == []
+    workspace.loading, workspace._pending_set = False, ""
+    workspace._chart = SimpleNamespace(path="actionchart/player/run.paac")
+    assert wait_until(app, lambda: done)
+    assert workspace.applied[0].set == 1.25 and "1 clip factors" in done[0][0]
+
+    # A template that fails to load drops the waiting apply: picking it later by hand applies nothing.
+    class Controller(QObject):
+        template_changed = Signal(object)
+        template_failed = Signal(str)
+
+        def __init__(self):
+            super().__init__()
+            self.draft, self.snapshot, self.placements = SimpleNamespace(template_key=None), object(), []
+
+        def set_model_placement(self, placement):
+            self.placements.append(placement)
+
+        def commit_effect_workspace(self, state):
+            return True
+
+    controller = Controller()
+    workflow = SimpleNamespace(controller=controller, prefill_template=lambda key: None)
+    window = SimpleNamespace(_tool_widgets_by_key={"new_item_studio": workflow}, _activate_tool_key=lambda key: None)
+    reports = []
+    A.apply_to_new_item(window, record(), reports.append)
+    controller.template_failed.emit("not in the catalogue")
+    assert "could not read template 240026" in reports[-1][0]
+    controller.draft.template_key = 240026
+    controller.template_changed.emit(None)
+    assert controller.placements == []
+
+    # The shader panel's own parts decide which parts get a shader.
+    commands, lines = A.mesh_commands(record(), PARTS, shader_part_ids={"p3"})
+    assert [arguments["part_ids"] for command, arguments in commands if command == "replacement_shader_controls"] == [["p3"]]
+    assert any("takes no shader controls" in line for line in lines)
+
+
+def test_the_drawer_says_which_record_it_applies_and_goes_back_to_the_live_state(app, tmp_path) -> None:
+    from PySide6.QtCore import QThreadPool
+
+    from cdmw.services.live_link_promotion import promote_to_draft
+    from cdmw.ui.live_link.controller import LiveLinkController
+    from cdmw.ui.live_link.drawer import LiveLinkDrawer
+    from cdmw.workers.live_link_worker import LiveLinkPoller
+
+    kept = promote_to_draft(record(), tmp_path / "drafts").path
+
+    class Shell(QObject):
+        archive = None
+
+        def _mesh_saved_work_root(self):
+            return tmp_path / "drafts"
+
+        def set_status_message(self, message, *, error=False, source=""):
+            pass
+
+    shell = Shell()
+    controller = LiveLinkController(shell, poller=LiveLinkPoller(pool=QThreadPool()))
+    drawer = LiveLinkDrawer(shell)
+    assert not drawer.live_state_action.isEnabled()
+    drawer.open_record(str(kept))
+    assert "record: Sword" in drawer.promote_button.text() and drawer.live_state_action.isEnabled()
+    drawer.use_live_state()
+    assert controller.loaded_record is None and drawer.promote_button.text() == "Promote Live Edits"
+    assert "no focused item" in controller.promotion_record()
     drawer.close()
     controller.request_shutdown()

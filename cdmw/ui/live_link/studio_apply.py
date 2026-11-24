@@ -65,19 +65,37 @@ class _NewItemApply(QObject):
         super().__init__()
         self._workflow, self._record, self._done = workflow, record, done
         self._controller = workflow.controller
+        for other in tuple(_NewItemApply.waiting):  # A newer apply replaces one still waiting.
+            other._drop()
         self._controller.template_changed.connect(self._template_ready)
+        failed = getattr(self._controller, "template_failed", None)
+        if failed is not None:
+            failed.connect(self._template_failed)
         _NewItemApply.waiting.add(self)
+
+    def _drop(self) -> None:
+        _NewItemApply.waiting.discard(self)
+        for signal, slot in ((self._controller.template_changed, self._template_ready),
+                             (getattr(self._controller, "template_failed", None), self._template_failed)):
+            if signal is None:
+                continue
+            try:
+                signal.disconnect(slot)
+            except (RuntimeError, TypeError):
+                pass
+
+    def _template_failed(self, message: str = "") -> None:
+        # The record is not applied to a template the user picks later by hand.
+        if self in _NewItemApply.waiting:
+            self._drop()
+            self._done([f"Create New Item could not read template {self._record.item.get('item_key')}: {message}"])
 
     def _template_ready(self, *_args) -> None:
         if self not in _NewItemApply.waiting:
             return
         if getattr(self._controller.draft, "template_key", None) != int(self._record.item["item_key"]):
             return
-        try:
-            self._controller.template_changed.disconnect(self._template_ready)
-        except (RuntimeError, TypeError):
-            pass
-        _NewItemApply.waiting.discard(self)
+        self._drop()
         self._done(apply_new_item_values(self._controller, self._record))
 
 
@@ -142,6 +160,30 @@ def _select_text(box, text: str) -> bool:
     return False
 
 
+def _select_weapon(box, record: PromotionRecord) -> bool:
+    """The record's item in the weapon box: by model path, then by its stem, then by name."""
+
+    from pathlib import PurePosixPath
+
+    path = str(record.item.get("archive_path", "")).replace("\\", "/").strip("/").casefold()
+    stem = PurePosixPath(path).stem if path else ""
+    tests = []
+    if path:
+        tests.append(lambda data, _text: str(getattr(data, "mesh_path", "") or "").replace("\\", "/").strip("/").casefold() == path)
+    if stem:
+        tests.append(lambda data, _text: str(getattr(data, "weapon_id", "") or "").casefold() == stem)
+    name = str(record.item.get("name", "")).casefold()
+    if name:
+        tests.append(lambda _data, text: text.casefold() == name)
+    for test in tests:
+        for index in range(box.count()):
+            data = box.itemData(index)
+            if data is not None and test(data, box.itemText(index)):
+                box.setCurrentIndex(index)
+                return True
+    return False
+
+
 def placement_delta(socket, position, degrees):
     """The child socket after Live Edit's placement offset: rotated, then moved, in the socket's frame."""
 
@@ -163,8 +205,9 @@ def apply_to_placement(window, record: PromotionRecord) -> list[str]:
     if studio is None or getattr(studio, "_session", None) is None or getattr(studio, "_edits", None) is None:
         return ["Placement & Animations is still preparing. Apply the record again once it shows the character."]
     name = str(record.item.get("name", ""))
-    if not _select_text(studio._weapon_box, name):
-        return [f"Placement & Animations lists no weapon named {name!r}; select it there, then apply again."]
+    if not _select_weapon(studio._weapon_box, record):
+        return [f"Placement & Animations lists no weapon for {record.item.get('archive_path') or name!r}; "
+                "select it there, then apply again."]
     if not studio._part_box.count():
         return ["The item has no part Placement & Animations can place."]
     if not getattr(studio, "_selected_part", ""):
@@ -198,7 +241,14 @@ def apply_to_placement(window, record: PromotionRecord) -> list[str]:
         if socket is None:
             lines.append("Placement: the item has no child socket for that pose, so the offset was not applied.")
         else:
-            rotation, translation = placement_delta(socket, placement.get("position", (0, 0, 0)),
+            # Live Edit's offset is relative to the game's socket: apply it to the socket as it was before the
+            # first apply in this session, so applying the record again does not add it twice.
+            baselines = getattr(studio, "_live_link_socket_baselines", None)
+            if baselines is None:
+                baselines = {}
+                setattr(studio, "_live_link_socket_baselines", baselines)
+            base = baselines.setdefault((id(studio._session), path, child), socket)
+            rotation, translation = placement_delta(base, placement.get("position", (0, 0, 0)),
                                                     placement.get("degrees", (0, 0, 0)))
             with studio._edits.undo_step():
                 studio._edits.set_rotation_quaternion(path, child, rotation)
@@ -214,7 +264,58 @@ def apply_to_placement(window, record: PromotionRecord) -> list[str]:
 
 # --- Speed & Prefabs -------------------------------------------------------------------------
 
-def apply_speed(window, record: PromotionRecord) -> list[str]:
+def _shows_set(workspace, path: str) -> bool:
+    chart = getattr(workspace, "_chart", None)
+    return chart is not None and str(chart.path).replace("\\", "/").casefold() == path.replace("\\", "/").casefold()
+
+
+class _SpeedApply(QObject):
+    """Waits until Speed & Prefabs has read its sets and shows the record's set, then fills the factors.
+
+    The set list is read in the background and the chosen set opens when it lands (showing a set
+    resets its factors to the set's own), so the factors go in only after that, never before.
+    """
+
+    waiting: set["_SpeedApply"] = set()
+
+    def __init__(self, workspace, path: str, factors, done: Callable[[list[str]], None], *,
+                 interval_ms: int = 100, timeout_ms: int = 60000) -> None:
+        super().__init__()
+        self._workspace, self._path, self._factors, self._done = workspace, path, factors, done
+        self._remaining_ms = timeout_ms
+        self._timer = QTimer(self)
+        self._timer.setInterval(interval_ms)
+        self._timer.timeout.connect(self._check)
+        for other in tuple(_SpeedApply.waiting):  # A newer apply replaces one still waiting.
+            other._stop()
+        _SpeedApply.waiting.add(self)
+        self._timer.start()
+
+    def _stop(self) -> None:
+        self._timer.stop()
+        _SpeedApply.waiting.discard(self)
+
+    def _check(self) -> None:
+        self._remaining_ms -= self._timer.interval()
+        try:
+            loading = bool(getattr(self._workspace, "loading", False))
+            ready = not loading and _shows_set(self._workspace, self._path)
+            if ready:
+                self._stop()
+                self._workspace.apply_factors(self._factors, False)
+                self._done([f"Move speed: {self._path} with set factor {self._factors.set} and "
+                            f"{len(self._factors.moves)} clip factors."])
+            elif not loading and getattr(self._workspace, "_pending_set", "") == "" and not _shows_set(self._workspace, self._path):
+                self._stop()
+                self._done([f"Move speed: Speed & Prefabs lists no set {self._path}; nothing was changed."])
+            elif self._remaining_ms <= 0:
+                self._stop()
+                self._done(["Move speed: Speed & Prefabs did not finish reading its sets; nothing was changed."])
+        except RuntimeError:  # The tab was closed.
+            self._stop()
+
+
+def apply_speed(window, record: PromotionRecord, done: Callable[[list[str]], None] | None = None) -> list[str]:
     from cdmw.services.animation_speed_service import SpeedFactors
 
     speed = record.sections.get("speed")
@@ -224,26 +325,38 @@ def apply_speed(window, record: PromotionRecord) -> list[str]:
     workspace = _tool(window, "speed_prefabs")
     if workspace is None:
         return ["Speed & Prefabs is not available in this window."]
-    if not workspace.open_set(str(speed["path"])):
-        return [f"Speed & Prefabs lists no set {speed['path']}."]
+    path = str(speed["path"])
+    if not workspace.open_set(path):
+        return [f"Speed & Prefabs lists no set {path}."]
     factors = SpeedFactors(set=float(speed.get("rate_factor", 1.0)), moves=dict(speed.get("factors") or {}))
-    if getattr(workspace, "loading", False):
-        QTimer.singleShot(0, lambda: workspace.apply_factors(factors, False))
-        return [f"Move speed: {speed['path']} opens with Live Edit's factors once the sets are read."]
-    workspace.apply_factors(factors, False)
-    return [f"Move speed: {speed['path']} with set factor {factors.set} and {len(factors.moves)} clip factors."]
+    if not getattr(workspace, "loading", False) and _shows_set(workspace, path):
+        workspace.apply_factors(factors, False)
+        return [f"Move speed: {path} with set factor {factors.set} and {len(factors.moves)} clip factors."]
+    _SpeedApply(workspace, path, factors, done or (lambda _lines: None))
+    return [f"Move speed: Speed & Prefabs is reading its sets; {path} gets Live Edit's factors once it is shown."]
 
 
 # --- Mesh Editor -----------------------------------------------------------------------------
 
-def mesh_commands(record: PromotionRecord, parts: list[dict]) -> tuple[list[tuple[str, dict]], list[str]]:
-    """The Mesh Editor replacement commands for the record, by part index, and what has no equivalent."""
+#: Live Edit's glow multiplier (1 = the item's own glow) on CDMW's 0-20 glow strength, whose default is 4.
+#: A guess at the same brightness, not measured in game.
+GLOW_STRENGTH_PER_MULTIPLIER = 4.0
+
+
+def mesh_commands(record: PromotionRecord, parts: list[dict], *, shader_part_ids=None) -> tuple[list[tuple[str, dict]], list[str]]:
+    """The Mesh Editor replacement commands for the record, by part index, and what has no equivalent.
+
+    Parts are matched by index (Live Edit's material regions follow the model's part order).
+    ``shader_part_ids`` are the parts the shader-control panel offers; others are left alone.
+    The lines say what is *sent*: the editor shows each change in its own undo history, or refuses it.
+    """
 
     from cdmw.domain.mesh.emission import EmissionChoice
 
     commands: list[tuple[str, dict]] = []
     lines: list[str] = []
     ids = [str(part.get("id", "")) for part in parts]
+    offered = set(ids) if shader_part_ids is None else set(shader_part_ids)
     for index, mode in enumerate((record.sections.get("transparency") or {}).get("modes") or ()):
         if not mode or mode == 1:
             continue
@@ -255,16 +368,19 @@ def mesh_commands(record: PromotionRecord, parts: list[dict]) -> tuple[list[tupl
         if shader is None:
             lines.append(f"Transparency: {name} on part {index + 1} has no CDMW shader; it stays Live Edit only.")
             continue
+        if ids[index] not in offered:
+            lines.append(f"Transparency: part {index + 1} takes no shader controls in the Mesh Editor; left as it is.")
+            continue
         commands.append(("replacement_shader_controls", {"part_ids": [ids[index]],
                                                           "shader_controls": {"shader": shader, "values": {}}}))
-        lines.append(f"Transparency: part {index + 1} ({parts[index].get('name', '')}) gets {name}.")
+        lines.append(f"Transparency: {name} for part {index + 1} ({parts[index].get('name', '')}) sent.")
     material = record.sections.get("material") or {}
     if material.get("emissive_enabled") and material.get("emissive_color_override") and ids:
         tint = tuple(min(1.0, max(0.0, float(value))) for value in material.get("emissive_tint", (1.0, 1.0, 1.0)))
-        strength = min(20.0, max(0.0, float(material.get("emissive_multiplier", 1.0)) * 4.0))
+        strength = min(20.0, max(0.0, float(material.get("emissive_multiplier", 1.0)) * GLOW_STRENGTH_PER_MULTIPLIER))
         commands.append(("replacement_emission", {"part_ids": ids,
                                                   "emission": EmissionChoice(color=tint, intensity=strength).to_dict()}))
-        lines.append(f"Glow: every part glows {tint} at {strength:g}.")
+        lines.append(f"Glow: {tint} at strength {strength:g} for every part sent (the strength is an estimate).")
     if any(key in material for key in ("smoothness", "metallic")):
         lines.append("Surface: smoothness and metallic are set at import in the Mesh Editor; they stay Live Edit only.")
     return commands, lines
@@ -339,10 +455,19 @@ def apply_to_mesh(window, record: PromotionRecord, done: Callable[[list[str]], N
     state = replacement_ui_state(session) if session is not None else {"available": False, "reason": "No editing session."}
     if not state.get("available"):
         return [f"The Mesh Editor cannot change materials here: {state.get('reason', '')}"]
-    commands, lines = mesh_commands(record, list(state.get("parts", ())))
+    shader_ids = None
+    try:
+        from cdmw.services.mesh_shader_controls import shader_controls_ui_state
+
+        shader_ui = shader_controls_ui_state(session, state)
+        shader_ids = {str(part.get("id", "")) for part in shader_ui.get("parts", ())} if shader_ui.get("available") else set()
+    except Exception:  # The panel's own check runs again when the command arrives.
+        shader_ids = None
+    commands, lines = mesh_commands(record, list(state.get("parts", ())), shader_part_ids=shader_ids)
     if not commands:
         return lines or ["Nothing in the record applies to the Mesh Editor."]
-    MeshPromotionApplier(tab, commands, lambda problems: done(lines + problems))
+    MeshPromotionApplier(tab, commands, lambda problems: done(
+        lines + problems + ["Each change is in the Mesh Editor's undo history; one it refused says why there."]))
     return [f"Sending {len(commands)} change(s) to the Mesh Editor..."]
 
 

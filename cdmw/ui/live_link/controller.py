@@ -189,7 +189,7 @@ class LiveLinkController(QObject):
         if target == "placement":
             lines = studio_apply.apply_to_placement(self.window, record)
         elif target == "speed":
-            lines = studio_apply.apply_speed(self.window, record)
+            lines = studio_apply.apply_speed(self.window, record, report)
         elif target == "mesh":
             lines = studio_apply.apply_to_mesh(self.window, record, report)
         else:
