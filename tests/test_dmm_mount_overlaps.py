@@ -236,7 +236,7 @@ def test_mod_management_mounted_tab_rust_projection_overlaps_and_open_overridden
     dialogs.active = True
     bridge = NewItemPresentationBridge(tab, dialogs=dialogs.dialogs)
     try:
-        assert [tab.pages.tabText(i) for i in range(tab.pages.count())] == ["Item Packages", "Mounted in DMM"]
+        assert [tab.pages.tabText(i) for i in range(tab.pages.count())] == ["Item Packages", "Mounted in DMM", "Conflict Inspector"]
         assert tab.pages.tabBar().isVisibleTo(tab) or not tab.pages.tabBar().isHidden()
         assert tab._current_page() is tab.mods_page
         # Lazy load: Mounted in DMM did not scan before being opened.
