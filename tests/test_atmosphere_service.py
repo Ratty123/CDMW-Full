@@ -80,6 +80,12 @@ def test_batch_apply_sets_what_is_stored_and_explains_the_rest(library) -> None:
     assert edits.of(WEATHER)["presence"] == {"WeatherConstant._precipitation": True}
     bad = service.batch_apply(library, edits, [WEATHER], "WeatherConstant._cloudiness", "cloudy")
     assert "finite number" in bad[0].outcome
+    # weather.prefab stores _windSpeed with its check flag stored off (00).
+    off = service.batch_apply(library, edits, [WEATHER], "WeatherConstant._windSpeed", 4.0)
+    assert off[0].outcome == service.SET_CHECK_OFF and off[0].changed
+    on = service.batch_apply(library, edits, [WEATHER], "WeatherConstant._windSpeed", 4.0, override=True)
+    assert on[0].outcome == service.SWITCHED_ON
+    assert edits.of(WEATHER)["presence"]["WeatherConstant._windSpeed"] is True
 
 
 def test_starters_and_copy_from_another_preset(library) -> None:
@@ -127,7 +133,10 @@ def test_edits_json_round_trip_and_refuse_strangers() -> None:
 def test_recipe_round_trip_warns_when_a_source_changed(library) -> None:
     edits = service.AtmosphereEdits()
     edits.set_value(WEATHER, "WeatherConstant._cloudiness", 0.75)
+    edits.set_texture_file("texture/moon.dds", "C:/Users/someone/moon.dds")
     text = service.recipe_to_json(edits, library, title="Mine")
+    assert "someone" not in text  # local file paths stay on this computer
+    edits.set_texture_file("texture/moon.dds", None)
     again, warnings = service.recipe_from_json(text, library)
     assert again.to_data() == edits.to_data() and warnings == ()
     changed = json.loads(text)
@@ -157,11 +166,8 @@ def test_build_applies_values_xml_and_textures_and_refuses_what_it_cannot(librar
     edits.set_texture(WEATHER, "texture:WeatherConstant._climateTexture1", "texture/climate_texture_2.dds")
     edits.set_value(catalog.LIGHT_PRESET_XML, "light:Lux.Sun.Value", 1200)
     edits.set_value(catalog.POSTPROCESS_XML, "texture:material:PostProcessSky._moonTexture", "texture/my_moon.dds")
-    dds = tmp_path / "moon.dds"
-    dds.write_bytes(b"DDS " + b"\0" * 124 + b"pixels")
-    edits.set_texture_file("texture/moon.dds", str(dds))
     outputs = {item.path: item for item in service.build_outputs(library, edits)}
-    assert set(outputs) == {WEATHER, catalog.LIGHT_PRESET_XML, catalog.POSTPROCESS_XML, "texture/moon.dds"}
+    assert set(outputs) == {WEATHER, catalog.LIGHT_PRESET_XML, catalog.POSTPROCESS_XML}
     from cdmw.core.environment_prefab import read_environment_prefab
 
     rebuilt = read_environment_prefab(outputs[WEATHER].data)
@@ -172,8 +178,12 @@ def test_build_applies_values_xml_and_textures_and_refuses_what_it_cannot(librar
     edits.set_value(WEATHER, "WeatherConstant._precipitation", 0.5)  # inherited, no Override
     problems = service.check_edits(library, edits)
     assert problems and "inherited" in problems[0]
-    dds.write_bytes(b"not a dds")
-    assert any("not a DDS" in line for line in service.check_edits(library, edits))
+    edits.clear_value(WEATHER, "WeatherConstant._precipitation")
+    # A replacement DDS is not shipped yet (DMM needs its mip sizes and flags normalised): refused.
+    edits.set_texture_file("texture/moon.dds", str(tmp_path / "moon.dds"))
+    assert any("not exported" in line for line in service.check_edits(library, edits))
+    with pytest.raises(service.AtmosphereError, match="Texture Editor"):
+        service.build_outputs(library, edits)
 
 
 def test_export_writes_a_dmm_mod_that_reopens(library, tmp_path) -> None:

@@ -73,8 +73,12 @@ def _library(context, stop_event=None):
 def _edits(arguments):
     from cdmw.services.atmosphere_service import AtmosphereEdits, AtmosphereError
 
+    given = dict(arguments.get("edits") or {})
+    if given.get("texture_files"):
+        raise ToolError(INVALID_ARGUMENTS, "texture_files names local files and is not taken from a tool; "
+                                           "swap texture paths with textures instead.")
     try:
-        return AtmosphereEdits.from_data({"version": 1, **dict(arguments.get("edits") or {})})
+        return AtmosphereEdits.from_data({"version": 1, **given})
     except AtmosphereError as exc:
         raise ToolError(INVALID_ARGUMENTS, str(exc)) from None
 
@@ -267,7 +271,7 @@ def _workspace(call):
 def _workspace_edit(call):
     from cdmw.domain.atmosphere import catalog
     from cdmw.mcp.rail_actions import page, required, ui
-    from cdmw.services.atmosphere_service import AtmosphereError, AtmosphereEdits
+    from cdmw.services.atmosphere_service import AtmosphereEdits
 
     arguments = call.arguments
     action = arguments["action"]
@@ -318,11 +322,7 @@ def _workspace_edit(call):
             if not atmosphere.swap_texture(path, str(required(arguments, "key")), str(arguments.get("new_path") or "")):
                 raise ToolError(INVALID_ARGUMENTS, atmosphere.status.text())
         elif action == "load_edits":
-            try:
-                atmosphere.set_edits(AtmosphereEdits.from_data({"version": 1, **dict(arguments.get("edits") or {})}),
-                                     "Edits loaded by an AI connection; review them before exporting.")
-            except AtmosphereError as exc:
-                raise ToolError(INVALID_ARGUMENTS, str(exc)) from None
+            atmosphere.set_edits(_edits(arguments), "Edits loaded by an AI connection; review them before exporting.")
         elif action == "discard_all":
             atmosphere.set_edits(AtmosphereEdits(), "All edits discarded.")
         return _page_state(atmosphere)
@@ -351,8 +351,8 @@ def atmosphere_tools() -> list[Tool]:
              "ui:AtmospherePage", _workspace, {"open": {"type": "boolean", "default": True}, "path": _TEXT},
              keywords=("atmosphere", "weather", "experimental", "prefabs & world")),
         tool("atmosphere.workspace_edit", EDIT, EXPERIMENTAL + "Work the Atmosphere & Weather page's controls so the "
-             "user sees the same edits: set_value (path, key, value), override (path, key, present: add an "
-             "inherited value or remove a set one), reset (path, key), batch (key, value, paths, override), "
+             "user sees the same edits: set_value (path, key, value), override (path, key, present: true adds "
+             "an inherited value or switches on one whose check flag is stored off, false removes it), reset (path, key), batch (key, value, paths, override), "
              "starter (starter, paths, override), copy_from (source into path), swap_texture (path, key, "
              "new_path; empty resets), load_edits (edits) or discard_all. Nothing is written: the user reviews "
              "and presses Export Mod.",

@@ -41,6 +41,25 @@ def _oracle(data: bytes) -> int:
             assert set_member_presence(added, field.owner_type, field.member, None, occurrence=occurrence) == data, \
                 field.key
         done += 1
+    # The check companions too: each is a one-byte inline member the writer must splice exactly.
+    document = decode_prefab_binary(data)
+    counts: dict[str, int] = {}
+    for layout in sorted(document.pointee_layouts, key=lambda item: item.start):
+        if layout.type_name not in presence.PRESENCE_TYPES:
+            continue
+        occurrence = counts.get(layout.type_name, 0)
+        counts[layout.type_name] = occurrence + 1
+        for span in layout.members:
+            if not span.name.startswith("_check__"):
+                continue
+            if span.selected:
+                raw = data[span.start:span.end]
+                removed = set_member_presence(data, layout.type_name, span.name, None, occurrence=occurrence)
+                assert set_member_presence(removed, layout.type_name, span.name, raw, occurrence=occurrence) == data
+            else:
+                added = set_member_presence(data, layout.type_name, span.name, b"\x00", occurrence=occurrence)
+                assert set_member_presence(added, layout.type_name, span.name, None, occurrence=occurrence) == data
+            done += 1
     return done
 
 
@@ -91,6 +110,9 @@ def test_build_adds_removes_and_sets_in_one_call() -> None:
     assert preset.field("WeatherConstant._rain").value == pytest.approx(0.4)
     assert not preset.field("WeatherConstant._cloudiness").present
     assert preset.field("WeatherConstant._windSpeed").value == 5.0
+    # Override switched it on: the stored 00 check is gone (the value-only shape shipped presets have).
+    assert read_environment_prefab(data).field("WeatherConstant._windSpeed").check == "stored"
+    assert preset.field("WeatherConstant._windSpeed").check == "absent"
     assert preset.texture("texture:WeatherConstant._climateTexture1").path == "texture/climate_texture_2.dds"
 
 

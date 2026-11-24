@@ -92,6 +92,8 @@ def test_check_batch_export_and_mod(run, tmp_path) -> None:
         "WeatherConstant._precipitation": True}
     with pytest.raises(ToolError, match="not one of the files"):
         run("atmosphere.check", edits={"files": {"object/elsewhere.prefab": {}}})
+    with pytest.raises(ToolError, match="local files"):
+        run("atmosphere.check", edits={"files": {}, "texture_files": {"texture/moon.dds": "C:/x/moon.dds"}})
 
 
 def _tab(library, tmp_path):

@@ -81,7 +81,12 @@ def test_five_sections_show_set_and_inherited_values(app, page) -> None:
     cloudiness = page.find_row("WeatherConstant._cloudiness")
     assert cloudiness is not None and cloudiness.text(1) == "0.5" and cloudiness.text(2).startswith("Set")
     wind = page.find_row("WeatherConstant._windSpeed")
-    assert "editor check stored" in wind.text(2)
+    assert "check flag stored off" in wind.text(2)
+    from PySide6.QtCore import Qt
+
+    from cdmw.ui.prefabs_world.atmosphere_page import COLUMN_OVERRIDE
+
+    assert wind.checkState(COLUMN_OVERRIDE) == Qt.CheckState.PartiallyChecked
     rain = page.find_row("WeatherConstant._precipitation")
     assert rain.text(2) == "Inherited / not set in this preset" and rain.text(1) == "—"
     post = page.find_row("ScenePostProcessing._filmGrainRatio")
@@ -188,6 +193,7 @@ def test_override_column_adds_and_removes_values(app, page, library) -> None:
     row = page.find_row("ScenePostProcessing._vignettingRatio")
     assert row.flags() & Qt.ItemFlag.ItemIsUserCheckable and row.checkState(COLUMN_OVERRIDE) == Qt.CheckState.Unchecked
     row.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Checked)  # the person ticks Override
+    app.processEvents()  # the page acts one event-loop turn later
     own = page.edits.of(OUTDOOR)
     assert own["presence"] == {"ScenePostProcessing._vignettingRatio": True}
     assert own["values"]["ScenePostProcessing._vignettingRatio"] == pytest.approx(0.3)  # seeded from weather.prefab
@@ -196,6 +202,7 @@ def test_override_column_adds_and_removes_values(app, page, library) -> None:
     assert page.set_value_text(OUTDOOR, "ScenePostProcessing._vignettingRatio", "float", "0")
     film = page.find_row("ScenePostProcessing._filmGrainRatio")
     film.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Unchecked)  # remove a value the preset sets
+    app.processEvents()
     assert page.edits.of(OUTDOOR)["presence"]["ScenePostProcessing._filmGrainRatio"] is False
     assert page.find_row("ScenePostProcessing._filmGrainRatio").text(2).startswith("Inherited: removed by this mod")
     assert service.check_edits(library, page.edits) == ()
@@ -214,6 +221,40 @@ def test_override_column_adds_and_removes_values(app, page, library) -> None:
     outcomes = page.apply_batch("WeatherConstant._precipitation", 0.2, page.checked_paths(),
                                 override=page.batch_override())
     assert {item.outcome for item in outcomes} == {service.ADDED}
+
+
+def test_typing_in_a_value_cell_commits_through_the_real_editor(app, page) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLineEdit
+
+    page.show()
+    page.select_file(WEATHER)
+    page.sections.setCurrentIndex(0)
+    tree = page.trees[catalog.WEATHER]
+    row = page.find_row("WeatherConstant._cloudiness")
+    tree.scrollToItem(row)
+    tree.setCurrentItem(row, 1)
+    tree.editItem(row, 1)
+    app.processEvents()
+    editor = tree.viewport().findChild(QLineEdit) or tree.findChild(QLineEdit)
+    assert editor is not None
+    editor.selectAll()
+    QTest.keyClicks(editor, "0.65")
+    QTest.keyClick(editor, Qt.Key.Key_Return)
+    for _ in range(5):
+        app.processEvents()
+    assert page.edits.of(WEATHER)["values"] == {"WeatherConstant._cloudiness": 0.65}
+    assert page.find_row("WeatherConstant._cloudiness").text(1) == "0.65"
+    # The switched-off wind speed: ticking Override switches it on.
+    wind = page.find_row("WeatherConstant._windSpeed")
+    from cdmw.ui.prefabs_world.atmosphere_page import COLUMN_OVERRIDE
+
+    wind.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Checked)
+    app.processEvents()
+    assert page.edits.of(WEATHER)["presence"] == {"WeatherConstant._windSpeed": True}
+    assert page.find_row("WeatherConstant._windSpeed").text(2).startswith("Override: switched on")
+    page.hide()
 
 
 def test_loading_and_failure_states(app) -> None:

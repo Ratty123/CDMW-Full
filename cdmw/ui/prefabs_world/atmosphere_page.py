@@ -379,19 +379,16 @@ class AtmospherePage(QWidget):
 
     def _build_textures(self) -> QWidget:
         page = QWidget()
-        self.texture_table = QTableWidget(0, 3)
+        self.texture_table = QTableWidget(0, 2)
         self.texture_table.setObjectName("atmosphereTextureTable")
-        self.texture_table.setHorizontalHeaderLabels(["Linked texture", "Used by", "Replacement DDS"])
+        self.texture_table.setHorizontalHeaderLabels(["Linked texture", "Used by"])
         self.texture_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.texture_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.texture_table.horizontalHeader().setStretchLastSection(True)
         edit = QPushButton("Edit in Texture Editor")
+        edit.setToolTip("Open this texture in the Texture Editor and export it from there. This page does not "
+                        "ship replacement DDS files yet; it can point a preset at another game texture.")
         edit.clicked.connect(self._edit_texture)
-        use = QPushButton("Use DDS File…")
-        use.setToolTip("Ship a DDS you made (for example in the Texture Editor) in place of this texture.")
-        use.clicked.connect(self._choose_texture_file)
-        clear = QPushButton("Clear")
-        clear.clicked.connect(lambda: self._set_texture_file(""))
         self.path_table = QTableWidget(0, 3)
         self.path_table.setObjectName("atmospherePathTable")
         self.path_table.setHorizontalHeaderLabels(["Texture slot", "Path", "Shipped path"])
@@ -413,8 +410,7 @@ class AtmospherePage(QWidget):
         layout.addWidget(QLabel("Sky & Climate Textures"))
         layout.addWidget(self.texture_table, 2)
         row = QHBoxLayout()
-        for button in (edit, use, clear):
-            row.addWidget(button)
+        row.addWidget(edit)
         row.addStretch(1)
         layout.addLayout(row)
         layout.addWidget(QLabel("Texture paths in the selected preset"))
@@ -583,7 +579,7 @@ class AtmospherePage(QWidget):
                 group = catalog.group_for(field.owner_type, field.member)
                 note = ""
                 if field.check == CHECK_STORED:
-                    note = "editor check stored (00)"
+                    note = "check flag stored off (00): the game may ignore this value"
                 if field.material:
                     group = f"Materials ({field.material})"
                 yield (catalog.section_for(field.owner_type), group, field.key,
@@ -658,12 +654,21 @@ class AtmospherePage(QWidget):
             flags |= Qt.ItemFlag.ItemIsUserCheckable
         row.setFlags(flags)
         row.setData(COLUMN_FIELD, PRESENCE_ROLE, bool(presence))
+        switched_off = present and requested is None and bool(note) and note.startswith("check flag")
         if presence:
-            row.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Checked if effective else Qt.CheckState.Unchecked)
+            state_mark = (Qt.CheckState.PartiallyChecked if switched_off
+                          else Qt.CheckState.Checked if effective else Qt.CheckState.Unchecked)
+            row.setCheckState(COLUMN_OVERRIDE, state_mark)
         if requested is True and not present:
             row.setText(COLUMN_VALUE, value_text(kind, value))
             row.setIcon(COLUMN_VALUE, _swatch(kind, value))
             state = "Override: added by this mod"
+            note = ""
+        elif requested is True and present:
+            row.setText(COLUMN_VALUE, value_text(kind, value))
+            row.setIcon(COLUMN_VALUE, _swatch(kind, value))
+            state = "Override: switched on by this mod (its check flag removed)"
+            note = ""
         elif requested is False and present:
             row.setText(COLUMN_VALUE, "—")
             state = f"Inherited: removed by this mod (shipped {value_text(kind, shipped)})"
@@ -709,10 +714,14 @@ class AtmospherePage(QWidget):
         kind = row.data(COLUMN_FIELD, KIND_ROLE)
         if not key:
             return
+        # Act one event-loop turn later: the edit refills the tree, and clearing it while the
+        # cell editor is still committing would pull the item out from under the view.
         if column == COLUMN_OVERRIDE and row.data(COLUMN_FIELD, PRESENCE_ROLE):
-            self.set_override(path, key, row.checkState(COLUMN_OVERRIDE) == Qt.CheckState.Checked)
+            checked = row.checkState(COLUMN_OVERRIDE) == Qt.CheckState.Checked
+            QTimer.singleShot(0, lambda: self.set_override(path, key, checked))
         elif column == COLUMN_VALUE:
-            self.set_value_text(path, key, kind, row.text(COLUMN_VALUE))
+            text = row.text(COLUMN_VALUE)
+            QTimer.singleShot(0, lambda: self.set_value_text(path, key, kind, text))
 
     def _seed_value(self, key: str, kind: str) -> object:
         """A starting value for a value being added: what another preset sets, else zero."""
@@ -726,7 +735,11 @@ class AtmospherePage(QWidget):
                 "float4": (0.0, 0.0, 0.0, 0.0)}.get(kind, 0.0)
 
     def set_override(self, path: str, key: str, present: bool) -> bool:
-        """Tick (add the value to the preset) or untick (remove it, so it is inherited)."""
+        """Tick (the preset sets and applies the value) or untick (remove it, so it is inherited).
+
+        Ticking adds a value the preset omits, or switches on one whose check flag is stored
+        off (00) by removing that flag. Experimental: the flag's meaning is corpus-inferred.
+        """
 
         item = self.library.file(path) if self.library is not None else None
         field = item.prefab.field(key) if item is not None and item.prefab is not None else None
@@ -741,7 +754,11 @@ class AtmospherePage(QWidget):
             self.set_status(problems[0], error=True)
             self._fill_sections()
             return False
-        if present == field.present:
+        if present and field.present and field.check == CHECK_STORED:
+            self.edits.set_presence(path, key, True)
+            note = (f"{key} switched on in {item.label}: its stored check flag is removed "
+                    "(experimental, untested in game).")
+        elif present == field.present:
             self.edits.set_presence(path, key, None)
             if not present:
                 self.edits.clear_value(path, key)
@@ -970,8 +987,7 @@ class AtmospherePage(QWidget):
         for index, path in enumerate(catalog.LINKED_TEXTURES):
             found = path in self.library.textures
             cells = (path + ("" if found else "  (not in this game)"),
-                     ", ".join(sorted(set(users.get(path, ()))))[:200] or "—",
-                     self.edits.texture_files.get(path, ""))
+                     ", ".join(sorted(set(users.get(path, ()))))[:200] or "—")
             for column, text in enumerate(cells):
                 cell = QTableWidgetItem(text)
                 cell.setData(PATH_ROLE, path)
@@ -989,22 +1005,6 @@ class AtmospherePage(QWidget):
         path = self._selected_texture()
         if path and self.actions.open_texture is not None:
             self.actions.open_texture(path)
-
-    def _choose_texture_file(self) -> None:
-        path = self._selected_texture()
-        if not path:
-            self.set_status("Select a linked texture first.", error=True)
-            return
-        chosen, _filter = QFileDialog.getOpenFileName(self, "Use DDS File", "", "DDS textures (*.dds)")
-        if chosen:
-            self._set_texture_file(chosen, path)
-
-    def _set_texture_file(self, local: str, texture: str = "") -> None:
-        texture = texture or self._selected_texture()
-        if not texture:
-            return
-        self.edits.set_texture_file(texture, local or None)
-        self._edits_touched()
 
     def _fill_paths(self) -> None:
         item = self.current_file

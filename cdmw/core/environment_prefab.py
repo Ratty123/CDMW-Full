@@ -26,11 +26,15 @@ member):
 A key that repeats in one file (no shipped preset has one) takes ``#2``,
 ``#3``, ... in file order.
 
-``_check__<member>`` companions are editor flags. Every one serialised in the
-32 shipped presets stores ``00``, and whether one is present is independent of
-whether its value is (2026-11-24 corpus survey: 761 check-only, 69 both, 92
-value-only). They are reported as a state of their value field, never offered
-as something to edit.
+``_check__<member>`` companions are reported as a state of their value
+field (``check``), never as fields of their own. Every one serialised in the 32
+shipped presets stores ``00`` (2026-11-24 survey: 761 check-only, 69 with a
+value, 92 values without one). The values that carry a stored check are the
+generic ones ``weather.prefab`` also holds (``_cloudiness`` 0.5, ``_windSpeed``
+2.0, ``_cloudFadeRange`` 5000, ``_seaBaseline`` 350); the values a preset is
+evidently for (Seraphim's wind 60, ``ocean_tornado``'s rain and wind, the
+outdoor presets' aerosol values) carry none. So a stored ``00`` check most
+likely switches its value off. That is corpus-inferred and unproven in game.
 
 Writes are fail-closed: a file whose walk does not complete, whose layout is
 not determined, or that was not read by the group-list rules is refused.
@@ -103,7 +107,7 @@ class EnvironmentField:
     offset: int
     size: int
     present: bool = True
-    #: The ``_check__`` companion's state (``CHECK_*``).
+    #: The ``_check__`` companion's state (``CHECK_*``); ``stored`` (00) likely switches the value off.
     check: str = CHECK_NONE
     #: ``list/material`` for a material parameter, else ``""``.
     material: str = ""

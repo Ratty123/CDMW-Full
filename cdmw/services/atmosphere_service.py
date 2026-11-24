@@ -16,6 +16,11 @@ Edits are a plain JSON shape, so recipes, drafts and the manifest share it::
                                   "textures": {"<texture key>": "<new .dds path>", ...}}},
      "texture_files": {"<linked .dds path>": "<local .dds file>"}}
 
+``texture_files`` stays local: replacement DDS files are not exported yet (a
+DDS shipped to DMM needs its stored mip sizes and archive flags normalised, as
+the hair exporter does), so export refuses them and recipes leave them out.
+Edit a linked texture in the Texture Editor instead, or swap the path.
+
 Values are JSON numbers, booleans, lists of numbers, or ``"#RRGGBBAA"`` for a
 colour. ``presence`` (Override / Inherited) is the Slice 2 presence-mask edit.
 """
@@ -425,16 +430,6 @@ def build_file(item: AtmosphereFile, edits: AtmosphereEdits) -> bytes:
         raise AtmosphereError(f"{item.label}: {exc}") from exc
 
 
-def _dds_bytes(local: str) -> bytes:
-    try:
-        data = Path(local).read_bytes()
-    except OSError as exc:
-        raise AtmosphereError(f"The texture file {local} could not be read: {exc}") from exc
-    if len(data) < 128 or data[:4] != b"DDS ":
-        raise AtmosphereError(f"{local} is not a DDS texture.")
-    return data
-
-
 @dataclass(frozen=True)
 class AtmosphereOutput:
     path: str
@@ -456,11 +451,11 @@ def build_outputs(library: AtmosphereLibrary, edits: AtmosphereEdits,
         data = build_file(item, edits)
         if data != item.data:
             outputs.append(AtmosphereOutput(item.path, item.entry, data, item.dlc))
-    for texture, local in sorted(edits.texture_files.items()):
-        entry = library.textures.get(texture)
-        if entry is None:
-            raise AtmosphereError(f"{texture} is not in the game archives this studio read.")
-        outputs.append(AtmosphereOutput(texture, entry, _dds_bytes(local), _package_of(entry).startswith("dlc")))
+    if edits.texture_files:
+        raise AtmosphereError(
+            "Replacement DDS files are not exported from Atmosphere & Weather yet: "
+            + ", ".join(sorted(edits.texture_files)) + ". Edit the texture in the Texture Editor and export it "
+            "there, or swap the path to another game texture.")
     return tuple(outputs)
 
 
@@ -524,6 +519,8 @@ def diff_presets(library: AtmosphereLibrary, left: str, right: str,
 
 SET = "set"
 ADDED = "added"
+SWITCHED_ON = "set and switched on (its stored check flag removed)"
+SET_CHECK_OFF = "set, but its check flag is stored off, so the game may ignore it (use Override)"
 INHERITED = "inherited: turn on Override to add it"
 NOT_DECLARED = "not in this preset"
 
@@ -535,7 +532,7 @@ class BatchOutcome:
 
     @property
     def changed(self) -> bool:
-        return self.outcome in (SET, ADDED)
+        return self.outcome in (SET, ADDED, SWITCHED_ON, SET_CHECK_OFF)
 
 
 def batch_apply(library: AtmosphereLibrary, edits: AtmosphereEdits, paths: Sequence[str], key: str,
@@ -581,6 +578,14 @@ def batch_apply(library: AtmosphereLibrary, edits: AtmosphereEdits, paths: Seque
             outcomes.append(BatchOutcome(path, ADDED))
             continue
         edits.set_value(path, key, normalized_value(kind, checked))
+        found = item.prefab.field(key) if item.prefab is not None else None
+        if found is not None and found.check == "stored" and own["presence"].get(key) is not True:
+            if override and found.presence_editable:
+                edits.set_presence(path, key, True)
+                outcomes.append(BatchOutcome(path, SWITCHED_ON))
+            else:
+                outcomes.append(BatchOutcome(path, SET_CHECK_OFF))
+            continue
         outcomes.append(BatchOutcome(path, SET))
     return tuple(outcomes)
 
@@ -621,6 +626,7 @@ def recipe_to_json(edits: AtmosphereEdits, library: Optional[AtmosphereLibrary] 
     """A standalone recipe: the edits plus each source file's hash, so a game update is noticed."""
 
     data = edits.to_data()
+    data.pop("texture_files", None)  # local file paths stay on this computer
     sources = {}
     if library is not None:
         for path in data.get("files", {}):  # type: ignore[union-attr]
@@ -673,11 +679,9 @@ def check_edits(library: AtmosphereLibrary, edits: AtmosphereEdits) -> tuple[str
             build_file(item, edits)
         except AtmosphereError as exc:
             problems.append(str(exc))
-    for texture, local in edits.texture_files.items():
-        try:
-            _dds_bytes(local)
-        except AtmosphereError as exc:
-            problems.append(f"{texture}: {exc}")
+    if edits.texture_files:
+        problems.append("Replacement DDS files are not exported from Atmosphere & Weather yet: "
+                        + ", ".join(sorted(edits.texture_files)) + ".")
     return tuple(problems)
 
 
@@ -929,6 +933,8 @@ __all__ = [
     "NOT_DECLARED",
     "RECIPE_FORMAT",
     "SET",
+    "SET_CHECK_OFF",
+    "SWITCHED_ON",
     "apply_starter",
     "batch_apply",
     "build_file",

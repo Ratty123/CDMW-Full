@@ -22,11 +22,14 @@ collection member is refused. So is any file the walk does not read
 completely and unambiguously, any pointee whose length field the file does not
 pin down, and a ``Color`` member no shipped preset stores.
 
-The ``_check__<member>`` companion is deliberately left alone. Every one
-serialised in the 32 shipped presets stores ``00`` and its presence is
-independent of its value's (2026-11-24 survey: 761 check-only, 69 both, 92
-value-only), so toggling only the value bit always yields a shape the game
-ships. That reading is corpus-inferred and unproven in game.
+Override (``True``) also removes a stored ``_check__<member>``. Every check
+serialised in the 32 shipped presets stores ``00``, and the values that carry
+one are generic defaults while the values a preset is evidently for carry none
+(see :mod:`cdmw.core.environment_prefab`), so a stored ``00`` most likely
+switches the value off. Override therefore writes the value-only shape, which
+92 shipped values have; it never writes a check of ``01``. Inherited
+(``False``) removes only the value, leaving a check-only or empty shape, both
+of which ship. The reading is corpus-inferred and unproven in game.
 
 The result is decoded again and checked by key: the member reads back
 selected (or not) with the bytes given, every other value is unchanged, the
@@ -40,6 +43,8 @@ from dataclasses import dataclass
 from typing import Mapping, Optional
 
 from cdmw.core.environment_prefab import (
+    CHECK_PREFIX,
+    CHECK_STORED,
     PRESENCE_TYPES,
     EnvironmentPrefabError,
     EnvironmentPreset,
@@ -227,11 +232,14 @@ def _occurrence(key: str) -> tuple[str, int]:
 
 
 def apply_presence_changes(data: bytes, presence: Mapping[str, bool], values: Mapping[str, object]) -> bytes:
-    """Add (``True``) or remove (``False``) environment values by key; an added one takes ``values[key]``.
+    """Override (``True``) or inherit (``False``) environment values by key; an added one takes ``values[key]``.
 
-    Each change is made and verified on its own, then the whole result is read
-    again by key: added values read back as given, removed ones are inherited,
-    and every other value is unchanged.
+    Override adds the value when the preset omits it and removes a stored
+    ``_check__`` companion, giving the value-only shape. Inherited removes the
+    value. Each change is made and verified on its own, then the whole result
+    is read again by key: added values read back as given, removed ones are
+    inherited, switched-on ones carry no stored check, and every other value
+    is unchanged.
     """
 
     data = bytes(data)
@@ -240,6 +248,7 @@ def apply_presence_changes(data: bytes, presence: Mapping[str, bool], values: Ma
         raise PrefabPresenceError(f"This preset cannot be changed: {before.state}.")
     added: dict[str, object] = {}
     removed: set[str] = set()
+    switched_on: set[str] = set()
     current = data
     for key, present in presence.items():
         field = before.field(str(key))
@@ -261,12 +270,19 @@ def apply_presence_changes(data: bytes, presence: Mapping[str, bool], values: Ma
                 raise PrefabPresenceError(f"{key}: {exc}") from None
             current = set_member_presence(current, field.owner_type, field.member, raw, occurrence=occurrence)
             added[field.key] = value
+        if present and field.check == CHECK_STORED:
+            check = CHECK_PREFIX + field.member.lstrip("_")
+            current = set_member_presence(current, field.owner_type, check, None, occurrence=occurrence)
+            switched_on.add(field.key)
         elif not present and field.present:
             current = set_member_presence(current, field.owner_type, field.member, None, occurrence=occurrence)
             removed.add(field.key)
     if current == data:
         return data
-    verify_environment(current, before, values=added, added=added, removed=removed)
+    after = verify_environment(current, before, values=added, added=added, removed=removed)
+    for key in switched_on | set(added):
+        if after.field(key).check == CHECK_STORED:
+            raise PrefabPresenceError(f"{key} still carries a stored check flag.")
     return current
 
 
