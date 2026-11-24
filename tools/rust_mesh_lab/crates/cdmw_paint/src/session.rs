@@ -915,6 +915,7 @@ impl PaintSession {
         dirty_tiles: Option<&[DirtyTileRect]>,
     ) -> Result<(), PaintError> {
         let channels = next.active_channels();
+        let mut marked: Option<&[DirtyTileRect]> = None;
         match dirty_tiles {
             Some(rects) if !rects.is_empty() => {
                 next.compose_dirty_into(
@@ -923,7 +924,7 @@ impl PaintSession {
                     rects,
                     self.baked.as_ref(),
                 )?;
-                self.mark_dirty_rects(rects);
+                marked = Some(rects);
             }
             _ => {
                 self.cached_composite = next.compose_all(self.baked.as_ref())?;
@@ -931,6 +932,10 @@ impl PaintSession {
             }
         }
         self.stack = next.clone();
+        // Marked against the new stack: its first height stroke widens the upload too.
+        if let Some(rects) = marked {
+            self.mark_dirty_rects(rects);
+        }
         self.history.push(next);
         self.revision += 1;
         Ok(())

@@ -1529,3 +1529,91 @@ fn stencil_masks_the_brush_channels_and_leaves_base_colour_alone() {
         comp[&ChannelId::BaseColor].get_pixel(px, py)[3] == 0
     });
 }
+
+/// Upload the session's pending dirty tiles of `channel` over `initial` on a headless
+/// D3D12 texture and return the readback.
+fn gpu_readback_after_dirty_tiles(
+    session: &PaintSession,
+    channel: ChannelId,
+    initial: &[u8],
+    dirty: &[cdmw_texel::DirtyTileRect],
+) -> Vec<u8> {
+    let rects: Vec<DirtyTilePixelRect> = session
+        .extract_dirty_tile_pixels(channel, dirty)
+        .into_iter()
+        .map(|tile| DirtyTilePixelRect {
+            x: tile.rect.x,
+            y: tile.rect.y,
+            width: tile.rect.width,
+            height: tile.rect.height,
+            rgba8: tile.pixels,
+        })
+        .collect();
+    let (readback, delta) = pollster::block_on(run_headless_dirty_tile_upload_on_image(
+        256, 256, initial, &rects,
+    ))
+    .expect("D3D12 dirty tile upload");
+    assert_eq!(delta.tiles_uploaded as usize, rects.len());
+    readback
+}
+
+#[test]
+fn height_normal_and_decal_tiles_reach_the_gpu_texture_whole() {
+    use cdmw_paint::{DecalImage, DecalMode, DecalPlacement};
+
+    // Height to normal: the bump on a tile edge also moves the neighbour tile's normals,
+    // and those tiles are uploaded too.
+    let normal = [128_u8, 128, 255, 255].repeat(256 * 256);
+    let stack = TextureSetStack::from_crimson_desert_maps(256, 256, None, Some(&normal), None)
+        .expect("stack");
+    let mut session = PaintSession::new(make_disjoint_seam_snapshot(), stack, false).expect("session");
+    session
+        .add_paint_layer("bump".to_owned(), "Bump".to_owned(), BTreeMap::new(), 1.0)
+        .expect("layer");
+    session
+        .set_height_to_normal(Some(cdmw_texel::HeightToNormal::default()))
+        .expect("height to normal");
+    let initial = session.cached_composite()[&ChannelId::Normal].to_rgba8();
+    let _ = session.take_dirty_tiles();
+    let brush = PaintBrush {
+        world_radius: 0.2,
+        uv_radius_px: 10.0,
+        hardness: 0.3,
+        opacity: 1.0,
+        flow: 1.0,
+        spacing: 0.25,
+        backface_cull: false,
+        occlusion_cull: false,
+        channels: BTreeMap::from([(ChannelId::Height, [1.0, 1.0, 1.0, 1.0])]),
+        target_layer_id: "bump".to_owned(),
+        paint_mask: false,
+        erase: false,
+        symmetry_x: false,
+    };
+    let out = session.stroke_2d(&brush, &[[0.25, 0.375]]).expect("stroke");
+    let dirty = session.take_dirty_tiles().expect("dirty");
+    assert!(dirty.len() > out.dirty_tiles.len(), "neighbour tiles are uploaded too");
+    let readback = gpu_readback_after_dirty_tiles(&session, ChannelId::Normal, &initial, &dirty);
+    assert_eq!(readback, session.cached_composite()[&ChannelId::Normal].to_rgba8());
+    assert_ne!(readback, initial);
+
+    // A stamped decal's Base Color tiles.
+    let mut session = decal_session();
+    let initial = vec![0_u8; 256 * 256 * 4];
+    let _ = session.take_dirty_tiles();
+    let decal = DecalImage::new(2, 2, [40_u8, 200, 90, 255].repeat(4)).expect("decal");
+    let placement = DecalPlacement {
+        world_size: 0.6,
+        mode: DecalMode::Decal,
+        ..DecalPlacement::default()
+    };
+    session
+        .stamp_decal_3d(&front_facing_camera(), &decal_brush(BTreeMap::new()), &decal, &placement, [128.0, 128.0])
+        .expect("decal");
+    let dirty = session.take_dirty_tiles().expect("dirty");
+    let readback = gpu_readback_after_dirty_tiles(&session, ChannelId::BaseColor, &initial, &dirty);
+    assert_eq!(readback, session.cached_composite()[&ChannelId::BaseColor].to_rgba8());
+    let (px, py) = front_texel(0.0, 0.0);
+    let off = ((py * 256 + px) * 4) as usize;
+    assert_eq!(&readback[off..off + 4], &[40, 200, 90, 255]);
+}

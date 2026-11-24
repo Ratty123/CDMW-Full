@@ -4629,4 +4629,113 @@ mod tests {
         let top_right = turned[1];
         assert!((top_right.x - 95.0).abs() < 1e-3 && (top_right.y - 80.0).abs() < 1e-3, "{top_right:?}");
     }
+
+    /// Two quads facing the camera on the same UV square; the second is mirrored in u,
+    /// so its UV triangles run the other way: a mirrored island.
+    fn mirrored_island_front_facing() -> DrawSnapshot {
+        let lo = 2.5 / 16.0;
+        let hi = 13.5 / 16.0;
+        let quad = [[lo, lo], [hi, lo], [hi, hi], [lo, hi]];
+        let mirrored: Vec<[f32; 2]> = quad.iter().map(|uv| [lo + hi - uv[0], uv[1]]).collect();
+        DrawSnapshot {
+            mesh_identity: 12,
+            draw_revision: 1,
+            topology_generation: 1,
+            positions: vec![
+                [-2.2, -1.0, 0.0],
+                [-0.2, -1.0, 0.0],
+                [-0.2, 1.0, 0.0],
+                [-2.2, 1.0, 0.0],
+                [0.2, -1.0, 0.0],
+                [2.2, -1.0, 0.0],
+                [2.2, 1.0, 0.0],
+                [0.2, 1.0, 0.0],
+            ],
+            normals: vec![[0.0, 0.0, 1.0]; 8],
+            uvs: quad.iter().copied().chain(mirrored).collect(),
+            shader_masks: Vec::new(),
+            tangents: Vec::new(),
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
+            triangle_materials: vec![0; 4],
+            selected_vertices: Vec::new(),
+            fingerprint: "mirrored-island-front".to_owned(),
+        }
+    }
+
+    /// Top-down 32-bit BGRA BMP as the headless capture writes it, back to RGBA rows.
+    fn read_capture_bmp(path: &Path) -> (u32, u32, Vec<[u8; 4]>) {
+        let bytes = std::fs::read(path).expect("capture bmp");
+        assert_eq!(&bytes[..2], b"BM");
+        let width = u32::from_le_bytes(bytes[18..22].try_into().expect("width"));
+        let height = i32::from_le_bytes(bytes[22..26].try_into().expect("height")).unsigned_abs();
+        let pixels = bytes[54..]
+            .chunks_exact(4)
+            .map(|px| [px[2], px[1], px[0], px[3]])
+            .collect();
+        (width, height, pixels)
+    }
+
+    #[test]
+    #[ignore = "requires a local Direct3D 12 adapter"]
+    fn offscreen_d3d12_render_shows_the_uv_overlap_view_on_the_mesh() {
+        use cdmw_render_wgpu::{
+            HeadlessMaterialCaptureOptions, HeadlessMaterialCaptureOutput, HeadlessMaterialFactors,
+            HeadlessMaterialTexture, run_headless_material_capture,
+        };
+        use cdmw_texture::{TextureRole, encode_rgba8_dds};
+
+        let snapshot = mirrored_island_front_facing();
+        let bvh = MeshBvh::build(&snapshot).expect("bvh");
+        let gbuffer = UvGBuffer::build(&bvh, 16, 16, false).expect("gbuffer");
+        assert_eq!(gbuffer.overlap.mirrored_texels, gbuffer.overlap.overlap_texels);
+        assert!(gbuffer.overlap.overlap_texels > 0);
+        // What the UV Overlap view channel uploads as the part's base colour.
+        let picture = gbuffer.overlap_highlight_rgba8();
+        let dds = encode_rgba8_dds(16, 16, &picture, TextureRole::BaseColor).expect("dds");
+        let ownership = vec![vec![0_u32]];
+        let textures = [HeadlessMaterialTexture {
+            bytes: &dds,
+            role: TextureRole::BaseColor,
+            material_indices_by_lod: &ownership,
+        }];
+        let factors: [HeadlessMaterialFactors<'_>; 0] = [];
+        let root = tempfile::tempdir().expect("temp dir");
+        let base_bmp = root.path().join("base-color.bmp");
+        let report = pollster::block_on(run_headless_material_capture(
+            &snapshot,
+            &textures,
+            &factors,
+            HeadlessMaterialCaptureOptions {
+                width: 160,
+                height: 96,
+                lod_index: 0,
+                ..HeadlessMaterialCaptureOptions::default()
+            },
+            HeadlessMaterialCaptureOutput {
+                textured_bmp: &root.path().join("textured.bmp"),
+                base_color_bmp: &base_bmp,
+                part_id_bmp: &root.path().join("part-id.bmp"),
+                normal_map: None,
+                material_response: None,
+                layer_mask: None,
+            },
+        ))
+        .expect("D3D12 capture");
+        assert!(report.base_color.non_background_pixels > 0);
+        let (_w, _h, pixels) = read_capture_bmp(&base_bmp);
+        let magenta = pixels
+            .iter()
+            .filter(|px| px[0] > 150 && px[2] > 150 && px[1] < 140)
+            .count();
+        let stacked = pixels
+            .iter()
+            .filter(|px| px[0] > 200 && px[1] < 140 && px[2] < 100)
+            .count();
+        assert!(
+            magenta * 2 > report.base_color.non_background_pixels,
+            "mirrored overlap shows on the mesh: {magenta} of {}",
+            report.base_color.non_background_pixels
+        );
+        assert_eq!(stacked, 0, "no stacked-overlap colour on a purely mirrored island");
+    }
 }
