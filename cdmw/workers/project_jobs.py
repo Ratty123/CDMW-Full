@@ -7,6 +7,11 @@ generation, so a late result is rejected (and the job stops at its next cancella
 check instead of running to the end). Request data must be immutable or copied before
 `start`; nothing here touches widgets off the GUI thread.
 
+A job started with `commits=True` writes something whose publish is a commit point. A
+cancel then only asks it to stop: the page keeps waiting and reports what really
+happened (cancelled before the commit, or finished), never "Cancelled." for a write that
+landed.
+
 `request_shutdown` never blocks; `wait` lets a test or the application's shutdown
 observe the thread ending.
 """
@@ -45,6 +50,7 @@ class ProjectJobRunner(QObject):
         self._stop: Optional[threading.Event] = None
         self._thread: Optional[threading.Thread] = None
         self._job_name = ""
+        self._commits = False
         self._closed = False
         self._relay = _Relay(self)
         self._relay.done.connect(self._delivered)
@@ -62,11 +68,17 @@ class ProjectJobRunner(QObject):
     def job_name(self) -> str:
         return self._job_name if self.busy else ""
 
-    def start(self, job_name: str, job: Job) -> int:
+    @property
+    def stopping(self) -> bool:
+        """A committing job was asked to stop and has not reported yet."""
+
+        return self._stop is not None and self._stop.is_set()
+
+    def start(self, job_name: str, job: Job, *, commits: bool = False) -> int:
         """Run `job` off the GUI thread; a running job is cancelled first."""
 
-        if self._closed:
-            return 0
+        if self._closed or (self._commits and self.busy):
+            return 0  # a write is still finishing; it is never superseded mid-commit
         was_busy = self.busy
         self._cancel_running()
         self._generation += 1
@@ -74,6 +86,7 @@ class ProjectJobRunner(QObject):
         stop = threading.Event()
         self._stop = stop
         self._job_name = job_name
+        self._commits = bool(commits)
         relay = self._relay
 
         def log(message: str) -> None:
@@ -90,7 +103,7 @@ class ProjectJobRunner(QObject):
                 result, ok = "cancelled", False
             except Exception as exc:  # noqa: BLE001 - reported to the page, never raised into Qt
                 result, ok = f"{exc}" or type(exc).__name__, False
-            if stop.is_set() and ok:
+            if stop.is_set() and ok and not commits:
                 result, ok = "cancelled", False
             try:
                 relay.done.emit(generation, job_name, ok, result)
@@ -114,6 +127,9 @@ class ProjectJobRunner(QObject):
         if self._stop is None:
             return
         self._cancel_running()
+        if self._commits:
+            self.log.emit("Stopping... a write already under way finishes or rolls back first.")
+            return
         generation, name = self._generation, self._job_name
         self._generation += 1
         self._stop = None
@@ -146,6 +162,7 @@ class ProjectJobRunner(QObject):
         if generation != self._generation or self._closed:
             return  # stale: a newer job, a cancel or shutdown replaced it
         self._stop = None
+        self._commits = False
         self.busy_changed.emit(False)
         if ok:
             self.finished.emit(generation, job_name, result)

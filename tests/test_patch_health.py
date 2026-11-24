@@ -227,3 +227,51 @@ def test_classify_never_promotes_unknown_or_third_party_evidence():
     assert rules.classify(no_game)[0] == rules.STALE_REVIEW_NEEDED
     healthy = rules.HealthEvidence(rules.SUBJECT_CDMW_MOD, True, True, "same")
     assert rules.verdict("k", "n", healthy).tier == rules.VERIFIED_HEALTHY and not rules.verdict("k", "n", healthy).rebasable
+
+
+def test_a_packed_cdmw_mod_is_rebased_into_a_folder_beside_it(world, monkeypatch):
+    from tests.test_dmm_conflict_inspector import packed
+
+    folder = world.loadout.mod("Packed Strings", {"0036/0.pamt": b"PAMT", "0036/0.paz": b"PAZ"},
+                               manifest={"title": "Packed Strings", "generator": GENERATOR,
+                                         "structure": "archive_group"})
+    mod_bytes = strings(a="Packed apple", b="Bread")
+    write_compatibility(folder, compatibility_from_payloads({PALOC: mod_bytes}, {PALOC: strings(a="Apple", b="Bread")},
+                                                            target_game=game_identity(world.game)))
+    world.loadout.save()
+    packed(monkeypatch, {folder.resolve(): {PALOC: mod_bytes}})
+    world.patch(paloc=strings(a="Apple", b="Bread", c="Cake"))
+    ctx, audit = world.audit()
+    verdict = audit.verdict("mod:Packed Strings")
+    assert verdict.tier == rules.AUTO_REBASABLE and verdict.rebasable
+    original = fingerprint(folder)
+    plan = health.plan_batch_rebase(audit, ctx, [verdict.key])
+    (outcome,) = health.apply_batch_rebase(plan, ctx)
+    assert outcome.ok and outcome.folder.name == "Packed Strings - rebased" and "in place of" in outcome.message
+    assert fingerprint(folder) == original, "the packed original is left exactly as it was"
+    rebased = parse_paloc(outcome.folder.joinpath(*PALOC.split("/")).read_bytes())
+    assert {entry.key: entry.text for entry in rebased.entries} == {"a": "Packed apple", "b": "Bread", "c": "Cake"}
+    manifest = json.loads((outcome.folder / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["title"] == "Packed Strings - rebased" and manifest["structure"] == "loose"
+
+
+from tests.test_cdpatch_integration import written  # noqa: E402,F401  (the fixture)
+
+
+def test_an_owned_recipe_mod_rebases_through_the_cdpatch_contract(world, tmp_path, written):
+    from cdmw.services.dmm_inventory_service import InventoryMod
+    from cdmw.services.game_table_edits import GENERATOR as TABLE_GENERATOR
+    from tests.test_cdpatch_integration import bags, game as tables, install
+
+    folder = install(world.loadout.mods, "Bags", [bags()], generator=TABLE_GENERATOR)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    ctx = context(world.game)
+    ctx.table_layers = lambda _names: tables()
+    verdict = health.audit_dmm_mod(InventoryMod("Bags", "Bags", folder, True, 0, {}, True, False, manifest), ctx)
+    assert verdict.tier == rules.AUTO_REBASABLE and verdict.rebasable and verdict.details["route"] == "cdpatch"
+    audit = health.HealthAudit(dict(ctx.identity), (verdict,))
+    plan = health.plan_batch_rebase(audit, ctx, [verdict.key])
+    (step,) = plan.steps
+    assert step.route == "cdpatch" and step.can_apply
+    (outcome,) = health.apply_batch_rebase(plan, ctx)
+    assert outcome.ok and outcome.folder == folder and written, "rebuilt in place through apply_rebase"

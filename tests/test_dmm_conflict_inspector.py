@@ -338,3 +338,44 @@ def test_anonymize_prefers_the_named_roots():
     out = rules.anonymize(r"E:\Games\Crimson Desert\bin64\dmm\manifest.tsv and e:/games/crimson desert/x",
                           [("<GAME_ROOT>", r"E:\Games\Crimson Desert")])
     assert out.count("<GAME_ROOT>") == 2 and "Games" not in out
+
+
+# --------------------------------------------------------------------------- packed mods
+
+
+def packed(monkeypatch, folders: dict):
+    """Make `mod_folder_payloads` list packed files for the given folders (others read for real)."""
+
+    from types import SimpleNamespace
+
+    import cdmw.services.new_item_mod_base as base
+
+    real = base.mod_folder_payloads
+
+    def fake(folder, **kwargs):
+        files = folders.get(Path(folder).resolve())
+        if files is None:
+            return real(folder, **kwargs)
+        table = Path(folder) / "0036" / "0.pamt"
+        return {path: base.ModFolderPayload(entry=SimpleNamespace(path=path, pamt_path=table, orig_size=len(data)),
+                                            data=data) for path, data in files.items()}
+
+    monkeypatch.setattr(base, "mod_folder_payloads", fake)
+
+
+def test_a_packed_mod_dmm_has_not_extracted_is_listed_from_its_own_tables(loadout, monkeypatch):
+    folder = loadout.mod("Packed", {"0036/0.pamt": b"PAMT", "0036/0.paz": b"PAZ"})
+    loadout.mod("Loose", {PAC: b"LOOSE"})
+    loadout.save()
+    packed(monkeypatch, {folder.resolve(): {PAC: b"PACKED"}})
+    inventory = loadout.inventory()
+    assert set(inventory.mod("Packed").files) == {PAC}
+    (conflict,) = conflicts.scan_conflicts(inventory).conflicts
+    assert {conflict.winner.mod, conflict.losers[0].mod} == {"Packed", "Loose"} and not conflict.identical
+
+
+def test_a_mod_whose_files_cannot_be_listed_gets_a_banner(loadout):
+    loadout.mod("Empty", {"readme.txt": b"nothing here"})
+    loadout.save()
+    inventory = loadout.inventory()
+    assert any("could not list any game file of Empty" in line for line in inventory.banners)

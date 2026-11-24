@@ -194,7 +194,7 @@ class PatchHealthPage(QWidget):
             return "applied", apply_batch_rebase(plan, context, stop_event=stop, on_log=log)
 
         self._set_status(self.tr("Rebuilding..."))
-        self.jobs.start("apply", job)
+        self.jobs.start("apply", job, commits=True)
 
     def _job_finished(self, _generation: int, _name: str, result: object) -> None:
         kind, payload = result

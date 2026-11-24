@@ -169,3 +169,53 @@ def test_drafts_and_mods_hosts_the_project_workspace(app, tmp_path):
         page.project_workspace.request_shutdown()
         page.close()
         page.deleteLater()
+
+
+def test_a_cancelled_write_reports_its_real_outcome(app):
+    from cdmw.workers.project_jobs import ProjectJobRunner
+
+    runner = ProjectJobRunner()
+    finished, cancelled = [], []
+    runner.finished.connect(lambda generation, name, result: finished.append(result))
+    runner.cancelled.connect(lambda generation, name: cancelled.append(name))
+    committed, release = threading.Event(), threading.Event()
+
+    def write(stop, _log):
+        committed.set()  # past the commit point: the write has landed
+        release.wait(2.0)
+        return "written"
+
+    runner.start("build", write, commits=True)
+    assert committed.wait(2.0)
+    runner.cancel()
+    assert runner.busy and runner.stopping, "a committing job is asked to stop, not abandoned"
+    assert runner.start("other", lambda _s, _l: "x") == 0, "nothing supersedes a write mid-commit"
+    release.set()
+    assert pump(app, lambda: finished)
+    assert finished == ["written"] and cancelled == [] and not runner.busy
+    runner.request_shutdown()
+    runner.wait(2.0)
+
+
+def test_closing_drafts_and_mods_stops_a_running_project_job(app, tmp_path):
+    from cdmw.ui.mesh_editor.saved_work_page import SavedWorkPage
+
+    page = SavedWorkPage(draft_root=tmp_path / "drafts")
+    started, stopped = threading.Event(), threading.Event()
+
+    def held(stop, _log):
+        started.set()
+        while not stop.is_set():
+            time.sleep(0.005)
+        stopped.set()
+        from cdmw.domain.cancellation import RunCancelled
+
+        raise RunCancelled("stopped")
+
+    page.project_workspace.jobs.start("build", held)
+    assert started.wait(2.0)
+    page.request_shutdown()
+    assert stopped.wait(2.0)
+    page.shutdown()
+    assert page.project_workspace.jobs.wait(0.1)
+    page.deleteLater()

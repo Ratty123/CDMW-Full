@@ -238,10 +238,10 @@ class ProjectWorkspacePanel(QFrame):
                 ids.append(str(item.data(Qt.ItemDataRole.UserRole)))
         return ids
 
-    def _run(self, name: str, job) -> None:
+    def _run(self, name: str, job, *, commits: bool = False) -> None:
         self.log.clear()
         self._set_status(self.tr("Working..."), False)
-        self.jobs.start(name, job)
+        self.jobs.start(name, job, commits=commits)
 
     # ------------------------------------------------------------ workspaces
 
@@ -324,7 +324,7 @@ class ProjectWorkspacePanel(QFrame):
             result = import_archive(archive, folder, read_game=reader, draft_root=root, stop_event=stop)
             return "imported", result
 
-        self._run("import", job)
+        self._run("import", job, commits=True)
 
     def _upgrade_tag(self) -> None:
         saved = str(self._selected_saved_project() or "")
@@ -529,7 +529,7 @@ class ProjectWorkspacePanel(QFrame):
         def job(stop, log):
             from cdmw.services.cdmwproj_build import default_build_context, execute_build, plan_build
 
-            context = default_build_context(game or None, stop_event=stop)
+            context = default_build_context(game or None, stop_event=stop, compose_item_packages=write)
             plan = plan_build(folder, project, context, stop_event=stop, on_log=log)
             if not write or plan.blocked:
                 return "plan", plan
@@ -537,7 +537,7 @@ class ProjectWorkspacePanel(QFrame):
                                    on_log=log)
             return "built", (plan, result)
 
-        self._run("build", job)
+        self._run("build", job, commits=write)
 
     def _dry_run(self) -> None:
         if self.project_dir is not None:
@@ -560,7 +560,7 @@ class ProjectWorkspacePanel(QFrame):
             reader = ArchiveGameReader(game, stop_event=stop) if game else None
             return "exported", export_archive(folder, target, read_game=reader, stop_event=stop, on_log=log)
 
-        self._run("export", job)
+        self._run("export", job, commits=True)
 
     def _describe_plan(self, plan) -> None:
         for decision in plan.composition.decisions:
@@ -600,6 +600,10 @@ class ProjectWorkspacePanel(QFrame):
         elif kind == "exported":
             for line in payload.skipped:
                 self.log.appendPlainText(line)
+            if not payload.checked:
+                self._set_status(self.tr("Exported {name}, but no game folder is set, so shipped game files were "
+                                         "not checked for and may be inside.").format(name=payload.archive.name), True)
+                return
             self._set_status(self.tr("Exported {name} ({count} files; {stripped} shipped game files left out).")
                              .format(name=payload.archive.name, count=payload.files, stripped=len(payload.stripped)))
         elif kind == "plan":

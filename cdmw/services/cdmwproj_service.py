@@ -398,7 +398,29 @@ def adopt_folder(project_dir: Path | str, project: CdmwProject, kind: str, title
     component = ProjectComponent(component_id, kind, title or source.name, True, 0, "",
                                  ComponentSource(SOURCE_ADOPTED, folder), {"layout": "mod_folder"})
     updated = add_component(project, component)
+    if kind == "mesh_draft":
+        updated = _attach_pbr_paint(updated, component, target, ComponentSource(SOURCE_ADOPTED, folder))
     return save_project(root, updated), updated.component(component_id)
+
+
+def _attach_pbr_paint(project: CdmwProject, draft: ProjectComponent, draft_root: Path,
+                      source: ComponentSource) -> CdmwProject:
+    """A Mesh Editor draft that keeps 3D PBR Paint layers (#8c) brings them in as their own
+    `pbr_paint_edit` component over the same folder; its regenerable bake cache stays in
+    the draft's `.cdmw-local/` and is never part of it."""
+
+    from cdmw.services.mesh_pbr_paint_edit import PbrPaintEditError, pbr_paint_edit_hooks
+
+    try:
+        hooks = pbr_paint_edit_hooks(draft_root)
+    except (PbrPaintEditError, OSError, ValueError):
+        return project
+    if not hooks.component:
+        return project
+    component_id = new_component_id(f"{draft.title} paint", (item.id for item in project.components))
+    paint = ProjectComponent(component_id, "pbr_paint_edit", f"{draft.title} (3D PBR Paint layers)", True, 0,
+                             f"Layers of {draft.id}", source, dict(hooks.component))
+    return add_component(project, paint)
 
 
 def adopt_file(project_dir: Path | str, project: CdmwProject, kind: str, title: str, source_file: Path | str,
@@ -445,8 +467,17 @@ def link_saved_work(project_dir: Path | str, project: CdmwProject, row) -> tuple
     component = ProjectComponent(component_id, kind, row.display_name, True, 0, "",
                                  ComponentSource(SOURCE_LINKED, "", row.kind, row.row_id, row.display_name), document)
     updated = add_component(project, component)
+    if kind == "mesh_draft" and target.is_dir():
+        before = {item.id for item in updated.components}
+        updated = _attach_pbr_paint(updated, component, target, ComponentSource(
+            SOURCE_LINKED, "", row.kind, row.row_id, row.display_name))
+        paint = [item.id for item in updated.components if item.id not in before]
+    else:
+        paint = []
     saved = save_project(root, updated)
     _write_binding(root, component_id, target)
+    for paint_id in paint:
+        _write_binding(root, paint_id, target)
     return saved, saved.component(component_id)
 
 
@@ -528,6 +559,9 @@ class ExportResult:
     #: (component id, game path) of shipped game files left out; the archive keeps their SHA-256.
     stripped: tuple[tuple[str, str], ...]
     skipped: tuple[str, ...]
+    #: Whether the files were checked against a game at all (False without a game folder:
+    #: then no shipped file could be recognised and left out).
+    checked: bool = True
 
 
 def _portable_files(project_dir: Path, component: ProjectComponent, read_game, stop_event
@@ -646,7 +680,7 @@ def export_archive(project_dir: Path | str, target: Path | str, *,
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (stat.S_IFREG | 0o644) << 16
                 archive.writestr(info, members[name])
-    return ExportResult(target, len(members), tuple(stripped_all), tuple(skipped))
+    return ExportResult(target, len(members), tuple(stripped_all), tuple(skipped), read_game is not None)
 
 
 def _member_name(info: zipfile.ZipInfo) -> str:

@@ -372,7 +372,7 @@ class ConflictInspectorPage(QWidget):
             return "merge", ("written", (str(export.result.folder),))
 
         self._set_status(self.tr("Merging the table recipes..."))
-        self.jobs.start("merge", job)
+        self.jobs.start("merge", job, commits=True)
 
     def _copy_steps(self) -> None:
         if self.scan is not None:

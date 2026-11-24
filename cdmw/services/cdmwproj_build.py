@@ -163,11 +163,17 @@ class BuildContext:
     item_packages: Optional[Callable[[Sequence[Path], str], tuple[Mapping[str, bytes], tuple]]] = None
     #: DMM's selected voice language, for the audio language notice.
     dmm_language: Optional[str] = None
+    #: Item packages are left out of this (non-writing) plan and composed when the mod is built.
+    item_packages_deferred: bool = False
 
 
-def default_build_context(game_root: Path | str | None, *, stop_event: Optional[threading.Event] = None
-                          ) -> BuildContext:
-    """Readers over the installed game; built lazily on the worker that runs the build."""
+def default_build_context(game_root: Path | str | None, *, stop_event: Optional[threading.Event] = None,
+                          compose_item_packages: bool = False) -> BuildContext:
+    """Readers over the installed game; built lazily on the worker that runs the build.
+
+    Composing item packages records their item identities and CDMW history (as Send to
+    DMM does), so it happens only for a real build (`compose_item_packages`); a check, a
+    dry-run, an audit or an AI read leaves item packages out and says so."""
 
     if not game_root:
         return BuildContext()
@@ -197,7 +203,8 @@ def default_build_context(game_root: Path | str | None, *, stop_event: Optional[
             files = {path: payload.read_bytes() for path, payload in mod_folder_payloads(result.folder).items()}
             return files, tuple(read_operations(result.folder) or ())
 
-    return BuildContext(root, reader, tables, None, atmosphere, packages)
+    return BuildContext(root, reader, tables, None, atmosphere, packages if compose_item_packages else None,
+                        item_packages_deferred=not compose_item_packages)
 
 
 # --------------------------------------------------------------------------- checking a component
@@ -511,7 +518,10 @@ def _files(project_dir: Path, components: Sequence[ProjectComponent], context: B
             continue
         outputs.append(StagedOutput((component.id,), component.title, STAGE_FILES, files, operations))
     if packages:
-        if context.item_packages is None:
+        if context.item_packages is None and context.item_packages_deferred:
+            issues.extend(ComponentIssue(item.id, item.title, "Item packages are composed when the mod is built; "
+                                         "this check leaves them out.", False) for item, _path in packages)
+        elif context.item_packages is None:
             issues.extend(ComponentIssue(item.id, item.title, "Set the game folder: item packages are planned on its "
                                          "tables.") for item, _path in packages)
         else:
@@ -642,6 +652,9 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
 
     if plan.blocked:
         raise ProjectServiceError("The project cannot be built:\n" + "\n".join(plan.problems()))
+    if plan.context is not None and plan.context.item_packages_deferred and any(
+            item.kind == "item_package" for item in plan.components if item.enabled):
+        raise ProjectServiceError("This plan left the item packages out; build again to compose them.")
     log = on_log or (lambda _message: None)
     project = plan.project
     title = project.build_title
@@ -650,7 +663,9 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
     check_writable(folder)
     folder.parent.mkdir(parents=True, exist_ok=True)
     files = dict(plan.composition.files)
-    stage = folder.parent / f".cdmw-project-{uuid.uuid4().hex[:12]}"
+    # DMM lists every folder in its mods folder, so a send stages beside that folder, not in it.
+    staging_parent = folder.parent.parent if dmm_install else folder.parent
+    stage = staging_parent / f".cdmw-project-{uuid.uuid4().hex[:12]}"
     stage.mkdir()  # an ordinary folder inherits the destination's permissions
     try:
         for path, data in sorted(files.items()):
@@ -695,9 +710,9 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
     if read is not None:
         for path in files:
             before[game_path(path)] = read(path)
-    identity = game_identity(context.game_root, stop_event) if context.game_root else game_identity(None)
-    write_compatibility(folder, compatibility_from_payloads(files, before, target_game=identity),
-                        stop_event=stop_event)
+    # The publish is the commit point: what follows records it and is never cancelled.
+    identity = game_identity(context.game_root) if context.game_root else game_identity(None)
+    write_compatibility(folder, compatibility_from_payloads(files, before, target_game=identity))
     witness = ProjectWitness({key: identity.get(key, "") for key in ("build", "executable_sha256", "paver_sha256")},
                              dict(plan.witnesses), time.time())
     saved = save_project(plan.project_dir, replace(project, witness=witness))

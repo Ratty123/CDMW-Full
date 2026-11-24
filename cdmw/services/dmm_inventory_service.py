@@ -36,9 +36,15 @@ _SKIP_TOP = frozenset({"_asi", "_lang", "_language", "_textures", "_backup", "ba
 @dataclass(frozen=True, slots=True)
 class ModFile:
     game_path: str
+    #: The loose file, or the package table a packed file is listed in.
     source: Path
     size: int
     mtime_ns: int
+    #: A packed file (`new_item_mod_base.ModFolderPayload` over an archive entry); read it with `read_bytes`.
+    payload: object = None
+
+    def read_bytes(self) -> bytes:
+        return self.payload.read_bytes() if self.payload is not None else Path(self.source).read_bytes()
 
 
 @dataclass(frozen=True)
@@ -173,6 +179,35 @@ def scan_mod_files(folder: Path, *, stop_event: Optional[threading.Event] = None
     return found, False
 
 
+def packed_mod_files(folder: Path, *, stop_event: Optional[threading.Event] = None) -> dict[str, ModFile]:
+    """{game path: file} for a mod's own archive groups (`NNNN/0.pamt` + `0.paz`) when DMM has
+    no extracted copy of them. Only the package tables are read here."""
+
+    from cdmw.services.dmm_mount_overlaps import _dir_has_container_archives
+    from cdmw.services.dmm_runtime_mount import normalized_game_path
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    if not _dir_has_container_archives(folder):
+        return {}
+    found: dict[str, ModFile] = {}
+    try:
+        payloads = mod_folder_payloads(folder, stop_event=stop_event)
+    except (OSError, ValueError):
+        return found
+    for path, payload in payloads.items():
+        entry = getattr(payload, "entry", None)
+        if entry is None:
+            continue
+        table = Path(getattr(entry, "pamt_path", folder))
+        try:
+            stamp = table.stat().st_mtime_ns
+        except OSError:
+            stamp = 0
+        key = normalized_game_path(path)
+        found[key] = ModFile(key, table, int(getattr(entry, "orig_size", -1) or -1), stamp, payload)
+    return found
+
+
 def _mod_manifest(folder: Optional[Path]) -> tuple[dict, bool]:
     from cdmw.services.dmm_send import _written_by_cdmw
 
@@ -287,6 +322,7 @@ def read_dmm_inventory(game_root: Path | str | None, *, dmm_folder: str = "", in
                     continue
                 entries.append((child.name, False if config_ok else None))
     mods: list[InventoryMod] = []
+    unlisted: list[str] = []
     budget = [MAX_FILES]
     truncated = False
     for key, enabled in entries:
@@ -298,11 +334,18 @@ def read_dmm_inventory(game_root: Path | str | None, *, dmm_folder: str = "", in
             truncated |= cut
             cache_dirs = _archive_cache_matches(install, key.split("/", 1)[0], mount) if mount is not None else []
             exact = _safe_child(install / "archive_cache", key) if (install / "archive_cache").is_dir() else None
-            for cache in ([exact] if exact is not None and exact.is_dir() else []) + list(cache_dirs):
+            caches = ([exact] if exact is not None and exact.is_dir() else []) + list(cache_dirs)
+            for cache in caches:
                 extra, cut = scan_mod_files(cache, stop_event=stop_event, budget=budget)
                 truncated |= cut
                 for path, item in extra.items():
                     files.setdefault(path, item)
+            if not caches:
+                # A packed mod DMM has not extracted: list its archive groups' own tables.
+                for path, item in packed_mod_files(folder, stop_event=stop_event).items():
+                    files.setdefault(path, item)
+            if not files:
+                unlisted.append(key)
         else:
             folder = None
         manifest, written = _mod_manifest(folder)
@@ -311,8 +354,11 @@ def read_dmm_inventory(game_root: Path | str | None, *, dmm_folder: str = "", in
                                  any(_clean_entry(item).casefold() == key.casefold() for item in skipped), manifest))
     if truncated:
         banners.append("The mods folder holds more files than one scan reads; the list stops early.")
+    if unlisted:
+        banners.append("CDMW could not list any game file of " + ", ".join(unlisted[:8])
+                       + (" and more" if len(unlisted) > 8 else "") + "; their conflicts are not shown.")
     return DmmInventory(game, install, mods_folder, mount, mount_problem, tuple(mods), tuple(order or ()), active,
                         skipped, mounted_at, fingerprint, language, config_ok, mounted_ok, tuple(banners), truncated)
 
 
-__all__ = ["DmmInventory", "InventoryMod", "ModFile", "read_dmm_inventory", "scan_mod_files"]
+__all__ = ["DmmInventory", "InventoryMod", "ModFile", "packed_mod_files", "read_dmm_inventory", "scan_mod_files"]

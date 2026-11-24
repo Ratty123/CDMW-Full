@@ -218,8 +218,8 @@ def _third_party_heuristics(mod, inventory, ctx: HealthContext) -> tuple[str, ..
     for path, item in list(mod.files.items())[:2000]:
         if path.endswith((".paloc", ".pappt", ".pabgb", ".pabgh", ".staticinfobody", ".staticinfoheader")):
             try:
-                loose[path] = Path(item.source).read_bytes()
-            except OSError:
+                loose[path] = item.read_bytes() if hasattr(item, "read_bytes") else Path(item.source).read_bytes()
+            except (OSError, ValueError):
                 continue
     for path in _parse_failures(loose):
         notes.append(f"Heuristic: {path} does not read as its format.")
@@ -439,8 +439,18 @@ def _plan_baseline_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_e
         folder, ctx, stop_event)
     reasons = tuple(conflicts) if conflicts else (() if status in ("changed", "unchanged") else
                                                   ("Its baseline is incomplete; rebuild it in its studio.",))
+    target = rebase_target(folder)
+    if target != folder and not reasons:
+        reasons = () if not target.exists() or _owned(target) else (
+            f"{target.name} already exists and CDMW did not write it.",)
     return RebaseStep(verdict.key, verdict.name, "baseline", _file_changes(payloads, output), reasons,
                       (folder, output, baseline, dependencies))
+
+
+def _owned(folder: Path) -> bool:
+    from cdmw.services.dmm_send import _written_by_cdmw
+
+    return _written_by_cdmw(folder)
 
 
 def _plan_recipe_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
@@ -495,10 +505,39 @@ class RebaseOutcome:
     message: str
 
 
+def is_packed_mod(folder: Path) -> bool:
+    """Whether a mod ships archive groups (`NNNN/0.pamt`); those are never rewritten in place."""
+
+    from cdmw.core.archive_format import discover_pamt_files
+
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    if isinstance(manifest, dict) and manifest.get("structure") == "archive_group":
+        return True
+    try:
+        return bool(list(discover_pamt_files(folder)))
+    except (OSError, ValueError):
+        return False
+
+
+def rebase_target(folder: Path) -> Path:
+    """Where a rebased CDMW mod goes: in place for a loose mod; beside a packed one, in a
+    folder of its own (the packed original, with its entry flags, is left as it is)."""
+
+    from cdmw.domain.packages.layout import sanitize_mod_package_folder_name
+
+    if not is_packed_mod(folder):
+        return folder
+    return folder.parent / sanitize_mod_package_folder_name(f"{folder.name} - rebased")
+
+
 def _rewrite_owned_mod(folder: Path, output: Mapping[str, bytes], baseline: Mapping[str, bytes], dependencies,
-                       ctx: HealthContext, stop_event) -> None:
-    """Replace a CDMW mod with its rebased files as a loose mod, atomically, then file its
-    new baseline. Only a folder CDMW wrote is ever replaced."""
+                       ctx: HealthContext, stop_event) -> Path:
+    """Write a CDMW mod's rebased files as a loose mod, atomically, then file its new
+    baseline. A loose mod is replaced in place; a packed mod's rebuild goes beside it
+    (`rebase_target`). Only a folder CDMW wrote is ever replaced. Returns the folder."""
 
     from cdmw.core.atomic_file import atomic_publish_directory
     from cdmw.core.mod_compatibility import build_label, compatibility_from_payloads, write_compatibility
@@ -507,34 +546,54 @@ def _rewrite_owned_mod(folder: Path, output: Mapping[str, bytes], baseline: Mapp
 
     if not _written_by_cdmw(folder):
         raise ValueError(f"CDMW did not write {folder.name}; it is never replaced.")
-    check_writable(folder)
-    stage = folder.parent / f".cdmw-rebase-{uuid.uuid4().hex[:12]}"
+    target = rebase_target(folder)
+    if target != folder and target.exists() and not _written_by_cdmw(target):
+        raise ValueError(f"{target.name} already exists and CDMW did not write it; nothing was written.")
+    check_writable(target)
+    # DMM lists every folder in its mods folder, so the rebuild stages beside that folder.
+    stage = folder.parent.parent / f".cdmw-rebase-{uuid.uuid4().hex[:12]}"
     stage.mkdir()
     try:
         for child in folder.iterdir():
             if child.is_file() and not child.is_symlink() and child.name not in ("manifest.json",):
                 shutil.copy2(child, stage / child.name)
+        if target != folder:
+            for name in ("modinfo.json",):
+                info = stage / name
+                if info.is_file():
+                    try:
+                        data = json.loads(info.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        data = None
+                    if isinstance(data, dict):
+                        data["title"] = data["name"] = f"{data.get('title') or folder.name} - rebased"
+                        info.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         for path, data in sorted(output.items()):
             raise_if_cancelled(stop_event, "The rebase was cancelled.")
-            target = stage.joinpath(*path.split("/"))
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            written = stage.joinpath(*path.split("/"))
+            written.parent.mkdir(parents=True, exist_ok=True)
+            written.write_bytes(data)
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         for stale in ("archive_group", "file_count", "overrides"):
             manifest.pop(stale, None)
         manifest.update(structure="loose", kind="loose_mod", file_count=len(output), overrides=sorted(output),
                         rebased_for=build_label(ctx.identity))
+        if target != folder:
+            title = f"{manifest.get('title') or folder.name} - rebased"
+            manifest.update(title=title, name=title, rebased_from=folder.name)
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
                                             encoding="utf-8")
         raise_if_cancelled(stop_event, "The rebase was cancelled.")
-        if not _written_by_cdmw(folder):
+        if not _written_by_cdmw(folder) or (target != folder and target.exists() and not _written_by_cdmw(target)):
             raise ValueError(f"{folder.name} changed owner during the rebase; nothing was written.")
-        atomic_publish_directory(stage, folder, replace_existing=True)
+        atomic_publish_directory(stage, target, replace_existing=True)
     finally:
         if stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
-    write_compatibility(folder, compatibility_from_payloads(output, baseline, target_game=dict(ctx.identity),
-                                                            dependencies=dependencies), stop_event=stop_event)
+    # The publish is the commit point: recording its baseline is never cancelled.
+    write_compatibility(target, compatibility_from_payloads(output, baseline, target_game=dict(ctx.identity),
+                                                            dependencies=dependencies))
+    return target
 
 
 def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event: Optional[threading.Event] = None,
@@ -573,9 +632,12 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                 outcomes.append(RebaseOutcome(step.key, step.name, export.result.folder, True, "Rebuilt."))
             else:
                 folder, output, baseline, dependencies = step.payload
-                _rewrite_owned_mod(folder, output, baseline, dependencies, ctx, stop_event)
+                written = _rewrite_owned_mod(folder, output, baseline, dependencies, ctx, stop_event)
                 log(f"Rebased {step.name}.")
-                outcomes.append(RebaseOutcome(step.key, step.name, folder, True, "Rebuilt on the current game."))
+                message = ("Rebuilt on the current game." if written == folder else
+                           f"Rebuilt into {written.name}; enable it in DMM in place of {folder.name}, which is "
+                           "left as it was.")
+                outcomes.append(RebaseOutcome(step.key, step.name, written, True, message))
         except (OSError, ValueError) as exc:
             outcomes.append(RebaseOutcome(step.key, step.name, None, False, str(exc)))
     return tuple(outcomes)

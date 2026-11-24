@@ -657,6 +657,17 @@ class SavedWorkPage(QWidget):
 
     # ------------------------------------------------------------ projects
 
+    def request_shutdown(self) -> None:
+        """Nonblocking: stop the project workspace's job (the shell's close path calls this)."""
+
+        self.project_workspace.request_shutdown()
+
+    def shutdown(self) -> None:
+        """Final teardown: give a running project job a bounded moment to roll back or finish."""
+
+        self.request_shutdown()
+        self.project_workspace.jobs.wait(5.0)
+
     def _selected_saved_project_id(self) -> str:
         """The Drafts & Mods project tag selected on the left ("" for All work / No project)."""
 

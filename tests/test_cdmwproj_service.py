@@ -434,3 +434,92 @@ def test_crash_recovery_offers_studio_autosaves_in_the_window(tmp_path):
     heartbeat = {"started_at": str(now - 60), "last_beat_epoch": now}
     (offer,) = autosaves_saved_during(heartbeat, [("UI & HUD Studio", draft)])
     assert offer.kind == KIND_STUDIO_AUTOSAVE and offer.display_name == "UI & HUD Studio"
+
+
+def test_a_cancel_after_the_publish_still_records_the_build(tmp_path, game, monkeypatch):
+    import threading
+
+    from cdmw.core import atomic_file
+    from cdmw.core.mod_compatibility import read_compatibility
+
+    folder, project, first, _second = two_armours(tmp_path)
+    project = svc.save_project(folder, set_priority_winner(project, PAC, first.id))
+    plan = build.plan_build(folder, project, build.BuildContext(game, build.LooseGameReader(game)))
+    stop = threading.Event()
+    real = atomic_file.atomic_publish_directory
+
+    def publish_then_cancel(*args, **kwargs):
+        result = real(*args, **kwargs)
+        stop.set()  # the user clicks Cancel just after the swap
+        return result
+
+    monkeypatch.setattr(atomic_file, "atomic_publish_directory", publish_then_cancel)
+    result = build.execute_build(plan, parent=tmp_path / "out", stop_event=stop)
+    assert read_compatibility(result.folder) is not None, "the published mod's baseline is recorded"
+    assert svc.open_project(folder).witness.files, "and the project's witness"
+    assert json.loads((folder / LOCAL_DIRNAME / "last_build.json").read_text(encoding="utf-8"))["folder"]
+
+
+def test_a_check_or_dry_run_never_composes_item_packages(tmp_path, game):
+    folder, project = new(tmp_path)
+    package = tmp_path / "Blade.cdmw"
+    package.write_bytes(b"package")
+    project, _item = svc.adopt_file(folder, project, "item_package", "Blade", package)
+    context = build.default_build_context(game)
+    assert context.item_packages is None and context.item_packages_deferred
+    plan = build.plan_build(folder, project, context)
+    assert any("composed when the mod is built" in line for line in plan.notes())
+
+
+def test_a_painted_draft_brings_its_pbr_layers_in_and_shares_only_the_portable_files(tmp_path):
+    from cdmw.services.mesh_pbr_paint_edit import keep_session_edit, portable_component_files
+    from tests.test_mesh_pbr_paint_edit import _draft, _session
+
+    draft = _draft(tmp_path / "drafts", now=time.time())
+    keep_session_edit(_session(tmp_path), draft)
+    assert (draft / LOCAL_DIRNAME / "pbr_paint_cache").is_dir(), "the fixture draft has a bake cache"
+    folder, project = new(tmp_path)
+    project, mesh = svc.adopt_folder(folder, project, "mesh_draft", "Gauntlet", draft)
+    paint = next(item for item in project.components if item.kind == "pbr_paint_edit")
+    assert paint.source.path == mesh.source.path and paint.document["type"] == "pbr_paint_edit"
+    from cdmw.services.cdmwproj_build import check_component
+
+    check_component(folder, paint)
+    adopted = folder / "components" / mesh.id
+    assert not (adopted / LOCAL_DIRNAME).exists(), "the regenerable bake cache is not adopted"
+    plan = build.plan_build(folder, project, build.BuildContext())
+    assert any("Mesh Editor" in line for line in plan.notes())
+    result = svc.export_archive(folder, tmp_path / "paint.cdmwproj.zip")
+    with zipfile.ZipFile(result.archive) as archive:
+        names = archive.namelist()
+    expected = {f"components/{paint.id}/{item}" for item in portable_component_files(adopted)}
+    assert expected and expected <= set(names)
+    assert not any(LOCAL_DIRNAME in name or name.endswith(".bkm") for name in names)
+    assert not any(name.startswith(f"components/{mesh.id}/") for name in names), "the draft itself stays local"
+
+
+def test_atmosphere_components_join_and_a_disagreement_blocks(tmp_path):
+    from cdmw.services.atmosphere_service import load_atmosphere_library
+    from tests.test_atmosphere_page import _located
+    from tests.test_atmosphere_service import WEATHER
+
+    located, payloads = _located(tmp_path)
+    library = load_atmosphere_library(located, lambda entry: payloads[entry.path])
+    folder, project = new(tmp_path)
+
+    def edits(**values):
+        return {"atmosphere_edits": {"version": 1, "files": {WEATHER: {"values": values}}}}
+
+    project, _cloudy = svc.add_document_component(folder, project, "atmosphere_edit", "Clear sky",
+                                                  edits(**{"WeatherConstant._cloudiness": 0.1}))
+    project, _again = svc.add_document_component(folder, project, "atmosphere_edit", "Same sky",
+                                                 edits(**{"WeatherConstant._cloudiness": 0.1}))
+    context = build.BuildContext(atmosphere_library=lambda: library)
+    plan = build.plan_build(folder, project, context)
+    assert not plan.blocked, plan.problems()
+    (output,) = plan.outputs
+    assert output.stage == "declarative" and WEATHER in plan.composition.files and len(output.owners) == 2
+    project, _storm = svc.add_document_component(folder, project, "atmosphere_edit", "Storm",
+                                                 edits(**{"WeatherConstant._cloudiness": 0.9}))
+    blocked = build.plan_build(folder, project, context)
+    assert blocked.blocked and any("0.1" in line and "0.9" in line for line in blocked.problems())

@@ -90,6 +90,31 @@ class ConflictScan:
         return tuple(dict.fromkeys(steps))
 
 
+def _digest_of(source, claim, stop_event) -> str:
+    """The SHA-256 of one copy: dry-run bytes, a packed file, or a loose file."""
+
+    if isinstance(source, (bytes, bytearray)):
+        return hashlib.sha256(source).hexdigest()
+    if getattr(source, "payload", None) is not None:
+        raise_if_cancelled(stop_event, "The conflict scan was cancelled.")
+        return hashlib.sha256(source.read_bytes()).hexdigest()
+    return _sha_file(Path(getattr(source, "source", claim.source)), stop_event)
+
+
+def copy_bytes(scan: "ConflictScan", claim, path: str) -> Optional[bytes]:
+    """One copy's bytes, wherever it is held; None when it cannot be read."""
+
+    source = scan.sources.get((claim.mod, path))
+    try:
+        if isinstance(source, (bytes, bytearray)):
+            return bytes(source)
+        if source is not None and hasattr(source, "read_bytes"):
+            return bytes(source.read_bytes())
+        return Path(claim.source).read_bytes()
+    except (OSError, ValueError):
+        return None
+
+
 def _project_claim_source(dry: DryRun, path: str) -> str:
     return f"(dry-run) {dry.title}/{path}"
 
@@ -112,9 +137,10 @@ def scan_conflicts(inventory: DmmInventory, *, dry_run: Optional[DryRun] = None,
         order = mod.order if mod.order >= 0 else index
         mod_paths[mod.key] = tuple(sorted(mod.files))
         for path, item in mod.files.items():
-            claims.setdefault(path, []).append(rules.Claim(mod.key, mod.name, str(item.source), order,
+            shown = str(item.source) if item.payload is None else f"{item.source}::{path}"
+            claims.setdefault(path, []).append(rules.Claim(mod.key, mod.name, shown, order,
                                                            mod.enabled is not False, rules.ORIGIN_MOD, "", item.size))
-            sources[(mod.key, path)] = item.source
+            sources[(mod.key, path)] = item
     if dry_run is not None:
         key = f"project:{dry_run.title}"
         mod_paths[key] = tuple(sorted(dry_run.files))
@@ -145,8 +171,8 @@ def scan_conflicts(inventory: DmmInventory, *, dry_run: Optional[DryRun] = None,
                 hashed.append(item)
                 continue
             try:
-                digest = _sha_file(Path(item.source), stop_event)
-            except OSError:
+                digest = _digest_of(sources.get((item.mod, path)), item, stop_event)
+            except (OSError, ValueError):
                 digest = ""
             hashed.append(rules.Claim(item.mod, item.name, item.source, item.order, item.enabled, item.origin, digest,
                                       item.size))
@@ -243,12 +269,7 @@ def _merge_check(conflict: rules.PathConflict, scan: ConflictScan, read_game: Op
     copies = []
     for claim in ([conflict.winner] if conflict.winner is not None else []) + [item for item in conflict.losers
                                                                                if item.enabled]:
-        data = scan.sources.get((claim.mod, path))
-        if not isinstance(data, (bytes, bytearray)):
-            try:
-                data = Path(claim.source).read_bytes()
-            except OSError:
-                data = None
+        data = copy_bytes(scan, claim, path)
         if data is not None:
             copies.append((claim, bytes(data)))
     current = {path: bytes(shipped)}

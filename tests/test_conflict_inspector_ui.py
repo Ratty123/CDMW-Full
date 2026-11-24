@@ -222,3 +222,19 @@ def test_layer_two_shows_a_clean_merge_for_the_selected_file(app, tmp_path, monk
         page.request_shutdown()
         page.jobs.wait(2.0)
         page.deleteLater()
+
+
+def test_the_dry_run_deep_link_opens_the_conflict_inspector_on_the_project(tmp_path):
+    from types import SimpleNamespace
+
+    from cdmw.ui.mesh_editor.saved_work_bridge import MeshEditorSavedWorkBridgeMixin
+    from cdmw.ui.shell.workbench import _LAZY_BRIDGE_ATTRS
+
+    assert _LAZY_BRIDGE_ATTRS["_open_conflict_dry_run"][1] == "MeshEditorSavedWorkBridgeMixin"
+    opened, dry_runs, activated = [], [], []
+    page = SimpleNamespace(dry_run_project=dry_runs.append)
+    tab = SimpleNamespace(open_page=opened.append, workflow=SimpleNamespace(conflicts_page=page))
+    container = SimpleNamespace(when_created=lambda show: show(tab))
+    window = SimpleNamespace(mod_management_tab=container, _activate_tool_widget=activated.append)
+    MeshEditorSavedWorkBridgeMixin._open_conflict_dry_run(window, tmp_path / "project")
+    assert activated == [container] and opened == ["conflicts"] and dry_runs == [tmp_path / "project"]

@@ -360,6 +360,8 @@ class ModManagementTab(QWidget):
     def shutdown(self):
         self.request_shutdown()
         self.controller.shutdown()
+        for page in (self.conflicts_page, self.health_page):
+            page.jobs.wait(5.0)
 
     def closeEvent(self, event):
         self.request_shutdown()
