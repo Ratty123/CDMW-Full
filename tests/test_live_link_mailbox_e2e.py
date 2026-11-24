@@ -46,7 +46,11 @@ class LiveEdit:
         (self.game / "bin64").mkdir(parents=True)
         (self.game / "bin64" / "CrimsonLiveEdit.asi").write_bytes(b"MZ")
         (self.game / "bin64" / "CrimsonLiveEdit.ini").write_text("[CrimsonLiveEdit]\nLiveLink=1\n", encoding="utf-8")
-        self.mailbox = tmp_path / "ll"
+        # A short folder, as a real %LOCALAPPDATA% is: a deep pytest base would break the 150-character rule.
+        import tempfile
+
+        self._short = Path(tempfile.mkdtemp(prefix="ll"))
+        self.mailbox = self._short / "ll"
         self.control = tmp_path / "control"
         self.control.mkdir()
         self.process = subprocess.Popen([str(HOST), str(self.mailbox), str(self.control), "60"],
@@ -93,6 +97,11 @@ class LiveEdit:
             self.process.kill()
             self.process.wait(timeout=5)
 
+    def remove(self) -> None:
+        import shutil
+
+        shutil.rmtree(self._short, ignore_errors=True)
+
 
 @pytest.fixture
 def live_edit(tmp_path):
@@ -101,6 +110,7 @@ def live_edit(tmp_path):
         yield host
     finally:
         host.close()
+        host.remove()
 
 
 def _glb(work: Path, _stop) -> list:

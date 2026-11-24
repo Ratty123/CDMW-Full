@@ -327,6 +327,12 @@ def test_the_real_shell_carries_the_chip_the_menu_entry_and_a_registered_control
         assert window.live_link_chip.isHidden()  # No Live Edit in this game folder: nothing shows.
         assert not window.live_link.poller.polling
         assert window.archive.archive_live_link_pick_button.isHidden()
+        # Installed but off: the chip shows wherever this shell put it (Classic corner or Compact strip).
+        live_link_hub().publish(S.LiveLinkSnapshot("disabled", "Live Link is off."))
+        assert not window.live_link_chip.isHidden() and window.live_link_chip.text() == "Live Link: Off"
+        compact = getattr(window, "compact_workspace", None)
+        expected_parent = compact.status_strip if compact is not None else window.menu_corner_widget
+        assert window.live_link_chip.parentWidget() is expected_parent
         assert any(reference() is window.live_link for reference in window._transient_worker_controller_refs)
         assert list(iter_transient_shutdown_workers(window)) == []
         drawer = window.live_link.show_drawer()

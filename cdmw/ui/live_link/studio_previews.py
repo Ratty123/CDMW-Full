@@ -26,6 +26,23 @@ from cdmw.services.live_link_service import PreviewSpec
 SINGLE_FILE_MODELS = (".glb", ".zip")
 
 
+def _focused_fence() -> tuple[str, str]:
+    """(source hash, archive path) of the item Live Edit has focused. A preview names the item it was
+    made for; Live Edit refuses it when another item is focused by the time it arrives."""
+
+    from cdmw.ui.live_link.hub import live_link_hub
+
+    focused = live_link_hub().snapshot.focused or {}
+    return str(focused.get("source_hash", "") or ""), str(focused.get("archive_path", "") or "")
+
+
+def _same_path(left: str, right: str) -> bool:
+    def key(value: str) -> str:
+        return str(value or "").replace("\\", "/").strip("/").casefold()
+
+    return key(left) == key(right)
+
+
 def mesh_painted_material_spec(tab) -> PreviewSpec | str:
     from cdmw.services.mesh_pbr_paint_edit import pbr_paint_edit_hooks
 
@@ -38,6 +55,12 @@ def mesh_painted_material_spec(tab) -> PreviewSpec | str:
         return "The painted material has no part CDMW can write for this model."
     if plan.blocked:
         return "The painted material cannot be previewed: " + "; ".join(plan.blocked)
+    fence, focused_path = _focused_fence()
+    target = tab._current_target_entry() if hasattr(tab, "_current_target_entry") else None
+    model_path = str(getattr(target, "path", "") or "")
+    if model_path and focused_path and not _same_path(model_path, focused_path):
+        return (f"Live Edit has {focused_path} focused, but this document is {model_path}. Focus the same item in "
+                "Live Edit's editor, then preview again.")
 
     def prepare(work: Path, stop_event):
         from cdmw.services.mesh_pbr_paint_output import encode_baked_pbr_material_outputs
@@ -46,7 +69,7 @@ def mesh_painted_material_spec(tab) -> PreviewSpec | str:
         return ([(str(patch.entry.path), patch.payload_data) for patch in patches]
                 + [(str(addition.path), addition.payload_data) for addition in additions])
 
-    return PreviewSpec("import", {}, label="painted material", stage="mod", prepare=prepare)
+    return PreviewSpec("import", {}, label="painted material", source_hash=fence, stage="mod", prepare=prepare)
 
 
 def texture_spec(tab) -> PreviewSpec | str:
@@ -77,7 +100,10 @@ def texture_spec(tab) -> PreviewSpec | str:
             path.unlink(missing_ok=True)
         return [(game_path, data)]
 
-    return PreviewSpec("import", {}, label=f"texture {PurePosixPath(game_path).name}", stage="mod", prepare=prepare)
+    # A texture names no model, so only the fence ties it to the item Live Edit had focused.
+    fence, _focused_path = _focused_fence()
+    return PreviewSpec("import", {}, label=f"texture {PurePosixPath(game_path).name}", source_hash=fence, stage="mod",
+                       prepare=prepare)
 
 
 def new_item_model_spec(tab) -> PreviewSpec | str:
@@ -95,7 +121,8 @@ def new_item_model_spec(tab) -> PreviewSpec | str:
     def prepare(_work: Path, _stop_event):
         return [(path.name, path)]
 
-    return PreviewSpec("import", {}, label=f"model {path.name}", stage="model", prepare=prepare)
+    fence, _focused_path = _focused_fence()
+    return PreviewSpec("import", {}, label=f"model {path.name}", source_hash=fence, stage="model", prepare=prepare)
 
 
 def draw_spec(_tab=None) -> PreviewSpec:

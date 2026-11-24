@@ -192,6 +192,15 @@ def test_studio_providers_capture_on_the_ui_thread_and_prepare_later(app, tmp_pa
     assert spec.op == "import" and spec.stage == "mod"
     assert spec.prepare(tmp_path, None) == [("character/model/weapon/sword_0039.pac_xml", b"<xml/>"),
                                             ("character/texture/custom/p0_b.dds", b"DDS ")]
+    assert spec.source_hash == ""  # Nothing focused in Live Edit: no fence to name.
+    # Focused in Live Edit: the preview carries that item's fence, and another model is refused.
+    focused = dict(status_doc()["focused"])
+    live_link_hub().publish(S.LiveLinkSnapshot("ready", "", status=status_doc()))
+    MeshTab._current_target_entry = lambda self: type("Entry", (), {"path": focused["archive_path"].upper()})()
+    assert SP.mesh_painted_material_spec(MeshTab()).source_hash == focused["source_hash"]
+    MeshTab._current_target_entry = lambda self: type("Entry", (), {"path": "character/model/armor/helm.pac"})()
+    assert "Focus the same item" in SP.mesh_painted_material_spec(MeshTab())
+    del MeshTab._current_target_entry
     plan.blocked = ("no wrapper",)
     assert "no wrapper" in SP.mesh_painted_material_spec(MeshTab())
 
@@ -204,6 +213,7 @@ def test_studio_providers_capture_on_the_ui_thread_and_prepare_later(app, tmp_pa
     controller.last_model_import_path = model
     spec = SP.new_item_model_spec(tab)
     assert spec.stage == "model" and spec.prepare(tmp_path, None) == [("sword.glb", model)]
+    assert spec.source_hash == status_doc()["focused"]["source_hash"]
     controller.last_model_import_path = tmp_path / "sword.gltf"
     assert "GLB" in SP.new_item_model_spec(tab)
 
@@ -211,9 +221,13 @@ def test_studio_providers_capture_on_the_ui_thread_and_prepare_later(app, tmp_pa
     assert SP.draw_spec().args == {"weapon": "current"} and SP.stow_spec().op == "stow"
 
 
-def test_stage_payload_publishes_a_whole_mod_and_refuses_links(tmp_path) -> None:
+def test_stage_payload_publishes_a_whole_mod_and_refuses_links(request) -> None:
     import _winapi
+    import shutil
+    import tempfile
 
+    tmp_path = Path(tempfile.mkdtemp(prefix="ll"))  # Short, as a real %LOCALAPPDATA% is (150-character rule).
+    request.addfinalizer(lambda: shutil.rmtree(tmp_path, ignore_errors=True))
     root = tmp_path / "ll"
     root.mkdir()
     spec = S.PreviewSpec("import", {}, label="t", stage="mod",
