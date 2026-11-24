@@ -121,3 +121,42 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
         if not session.closed:
             session.cancel()
         service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
+
+
+_CONNECT = """
+import sys, bpy
+ui = next(m for n, m in list(sys.modules.items()) if n.endswith("cdmw_blender_bridge.ui"))
+session = next(m for n, m in list(sys.modules.items()) if n.endswith("cdmw_blender_bridge.session"))
+registry = next(m for n, m in list(sys.modules.items()) if n.endswith("cdmw_blender_bridge.core.registry"))
+root = ui.bridge_root()
+links = registry.live_links(root, ui._pid_alive)
+print("LINKS=" + ",".join(row["link_id"] for row in links))
+bpy.ops.cdmw.bridge_connect(link_id=links[0]["link_id"])
+current = session.active_sessions()[0]
+current.pump()
+print("STATE=" + current.state)
+"""
+
+
+def test_the_installed_extension_finds_and_joins_an_open_cdmw_link(tmp_path):
+    """cdmw_home.json -> links.json -> Connect, in a throwaway profile."""
+    blender = blender_executable()
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+
+    hub = BlenderBridgeHub(tmp_path / "ws")
+    try:
+        profile = tmp_path / "profile"
+        env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(profile)}
+        staged = launcher.stage_addon(tmp_path / "source", bridge_root=hub.link.bridge_root)
+        archive = launcher.build_extension(blender, staged, tmp_path / "dist")
+        launcher.install_extension(blender, archive, env=env)
+        run = subprocess.run([blender, "--background", "--python-expr", _CONNECT], capture_output=True, text=True,
+                             timeout=120, env=env)
+        assert f"LINKS={hub.link.link_id}" in run.stdout, run.stdout[-2000:] + run.stderr[-2000:]
+        assert "STATE=waiting_package" in run.stdout
+        events = hub.poll()
+        # The background Blender says hello, then goodbye as it quits; the hub waits for the next one.
+        assert [e["kind"] for e in events] == ["hello", "blender_closed"]
+        assert hub.link.status.state == "waiting_hello"
+    finally:
+        hub.close()

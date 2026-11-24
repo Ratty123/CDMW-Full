@@ -13,7 +13,7 @@ from pathlib import Path
 import bpy
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 
-from . import autofix, blender_io, session
+from . import autofix, blender_io, poses, session
 from .core import checks, registry
 from .i18n import tr
 
@@ -184,6 +184,51 @@ class CDMW_OT_select(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class CDMW_OT_pose(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_pose"
+    bl_label = "Test Pose"
+    bl_description = "Preview a CDMW Test Pose; Send always exports at Rest"
+    bl_options = {"REGISTER", "UNDO"}
+    pose: StringProperty()
+
+    def execute(self, context):
+        current = _current()
+        if current is None:
+            return {"CANCELLED"}
+        try:
+            poses.apply_pose(blender_io.tagged_parts(current.link_id), current.package, self.pose)
+        except KeyError as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
+class CDMW_OT_pull_rig(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_pull_rig"
+    bl_label = "Pull Target Rig & Reference Body from CDMW"
+    bl_description = "Bring the game rig and a non-selectable reference body into this scene"
+    target: StringProperty()
+
+    def execute(self, context):
+        current = _current()
+        if current is None:
+            self.report({"ERROR"}, tr("Connect to CDMW first."))
+            return {"CANCELLED"}
+        current.pull_rig(self.target)
+        self.report({"INFO"}, tr("Asked CDMW for {target}.", target=self.target))
+        return {"FINISHED"}
+
+
+def _link_targets(link_id: str) -> list[str]:
+    root = bridge_root()
+    if root is None:
+        return []
+    for row in registry.read_registry(root):
+        if row["link_id"] == link_id:
+            return [str(t) for t in row.get("targets") or ()]
+    return []
+
+
 # -- the panel ------------------------------------------------------------------
 
 def _badges(row) -> str:
@@ -220,6 +265,22 @@ class CDMW_PT_bridge(bpy.types.Panel):
             box.label(text=tr("Last send: {outcome}", outcome=result.get("outcome", "")))
             for reason in result.get("reasons", [])[:3]:
                 box.label(text=str(reason), icon="INFO")
+        names = poses.pose_names(current.package)
+        if len(names) > 1:
+            box = layout.box()
+            box.label(text=tr("Test Pose: {pose}", pose=poses.active_pose(blender_io.tagged_parts(current.link_id))))
+            grid = box.grid_flow(columns=3, align=True)
+            for name in names:
+                grid.operator("cdmw.bridge_pose", text=tr(name)).pose = name
+        targets = _link_targets(current.link_id)
+        if targets:
+            box = layout.box()
+            box.label(text=tr("Pull Target Rig & Reference Body from CDMW"))
+            for target in targets:
+                box.operator("cdmw.bridge_pull_rig", text=tr(target)).target = target
+            if current.rig:
+                box.label(text=tr("Rig: {target}", target=current.rig.get("target")), icon="ARMATURE_DATA")
+            box.operator("cdmw.bridge_send", text=tr("Send to Create New Item")).route = "new_item"
         parts = layout.box()
         parts.label(text=tr("Parts"))
         for row in current.package.get("parts", []):
@@ -262,16 +323,20 @@ class CDMW_PT_bridge(bpy.types.Panel):
 
 
 CLASSES = (CDMW_OT_connect, CDMW_OT_disconnect, CDMW_OT_check, CDMW_OT_send, CDMW_OT_autofix, CDMW_OT_select,
-           CDMW_PT_bridge)
+           CDMW_OT_pose, CDMW_OT_pull_rig, CDMW_PT_bridge)
 
 
 def register() -> None:
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    if session.on_depsgraph_update not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(session.on_depsgraph_update)
     ensure_timer()
 
 
 def unregister() -> None:
+    if session.on_depsgraph_update in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(session.on_depsgraph_update)
     if bpy.app.timers.is_registered(session.pump_all):
         bpy.app.timers.unregister(session.pump_all)
     for current in session.active_sessions():

@@ -123,6 +123,72 @@ def act(action):
         cdmw_side = core_mailbox.Mailbox(state["session"].root, state["link_id"], outbox=core_protocol.TO_BLENDER,
                                          inbox=core_protocol.TO_CDMW)
         cdmw_side.send("package_ready", json.loads(Path(action["body"]).read_text(encoding="utf-8")))
+    elif kind == "pose":
+        from cdmw_blender_bridge import poses
+
+        report.setdefault("posed", []).append(
+            poses.apply_pose(blender_io.tagged_parts(), state["package"], action["name"]))
+    elif kind == "select_part":
+        obj = part(action.get("part", 0), action.get("asset"))
+        for other in bpy.context.view_layer.objects:
+            other.select_set(False)
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        if action.get("edit_mode"):
+            bpy.ops.object.mode_set(mode="EDIT")
+    elif kind == "pose_state":
+        from cdmw_blender_bridge import poses
+
+        parts = blender_io.tagged_parts()
+        armature = poses.armatures_of(parts)[0]
+        report.setdefault("pose_states", []).append({
+            "pose": poses.active_pose(parts), "mode": bpy.context.mode,
+            "active": bpy.context.view_layer.objects.active.name if bpy.context.view_layer.objects.active else "",
+            "selected": sorted(o.name for o in bpy.context.view_layer.objects if o.select_get()),
+            "posed_bones": sum(1 for b in armature.pose.bones
+                               if any(abs(b.matrix_basis[r][c] - (1.0 if r == c else 0.0)) > 1e-6
+                                      for r in range(4) for c in range(4))),
+            "pose_position": armature.data.pose_position})
+    elif kind == "load_reference":
+        blender_io.load_reference(action["path"])
+    elif kind == "collections":
+        rows = {}
+        for collection in bpy.data.collections:
+            rows[collection.name] = {"objects": sorted(o.name for o in collection.objects),
+                                     "hide_select": bool(collection.hide_select)}
+        report["collections"] = rows
+        report["dirty"] = state["session"].dirty_assets() if "session" in state else []
+    elif kind == "pull_rig":
+        import time as _time
+
+        state["session"].pull_rig(action["target"])
+        deadline = _time.time() + float(action.get("timeout", 60))
+        while _time.time() < deadline and not state["session"].rig and not state["session"].last_error:
+            state["session"].pump()
+            _time.sleep(0.2)
+        report.setdefault("rigs", []).append({"rig": state["session"].rig, "error": state["session"].last_error})
+    elif kind == "make_user_model":
+        rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and o.get("cdmw_rig"))
+        bone = action.get("bone") or rig.data.bones[0].name
+        mesh = bpy.data.meshes.new("Gauntlet")
+        mesh.from_pydata([(0, 0, 0), (0.1, 0, 0), (0, 0.1, 0), (0, 0, 0.1)], [], [(0, 1, 2), (0, 2, 3), (0, 3, 1)])
+        mesh.update()
+        obj = bpy.data.objects.new("Gauntlet", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.parent = rig
+        obj.modifiers.new("Armature", "ARMATURE").object = rig
+        obj.vertex_groups.new(name=bone).add([0, 1, 2, 3], 1.0, "REPLACE")
+        for other in bpy.context.view_layer.objects:
+            other.select_set(False)
+        obj.select_set(True)
+    elif kind == "wait_result":
+        import time as _time
+
+        deadline = _time.time() + float(action.get("timeout", 60))
+        while _time.time() < deadline and not state["session"].last_result:
+            state["session"].pump()
+            _time.sleep(0.2)
+        report["result"] = state["session"].last_result
     elif kind == "goodbye":
         state["session"].goodbye()
     else:

@@ -10493,12 +10493,12 @@ class RustMeshAuthoringSession:
                 "Finish or cancel neutral face editing before loading a different source mesh."
             )
         from cdmw.services.mesh_asset_context import is_item_set
-        if is_item_set(shadow_session.archive_refit_context) and command in {"import_editable_package", "refit_load_mesh",
-                                                                          "blender_bridge_apply", "blender_bridge_edit"}:
+        if is_item_set(shadow_session.archive_refit_context) and command in {"import_editable_package", "refit_load_mesh"}:
             if command == "refit_load_mesh":
                 raise RustMeshValidationError("Open one piece separately before loading a Refit source")
             raise RustMeshValidationError("Open one piece separately before importing a replacement")
-        if shadow_session.archive_refit_context is not None and command in {"blender_bridge_apply", "blender_bridge_edit"}:
+        if (shadow_session.archive_refit_context is not None and not is_item_set(shadow_session.archive_refit_context)
+                and command in {"blender_bridge_apply", "blender_bridge_edit"}):
             raise RustMeshValidationError("Finish this refit first, then edit the result in Blender.")
         if shadow_session.archive_refit_context is not None and not is_item_set(shadow_session.archive_refit_context) and command in {
             "topology", "layer_delete", "layer_paste", "import_editable_package", "refit_load_mesh",

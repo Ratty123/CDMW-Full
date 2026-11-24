@@ -245,16 +245,62 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                                                                              or p.get("weights"))}
 
 
-def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None) -> dict[str, Any]:
+#: Channels a same-topology Blender edit may change on a worn-set Part.
+EDITED_CHANNELS = ("vertices", "normals", "uvs", "bone_indices", "bone_weights")
+
+
+def dirty_part_indices(package_rows: Sequence[Mapping[str, Any]], dirty_pieces: Sequence[str] | None) -> set[int]:
+    if not dirty_pieces:
+        return {int(row["part_index"]) for row in package_rows}
+    wanted = set(map(str, dirty_pieces))
+    return {int(row["part_index"]) for row in package_rows if str(row.get("piece")) in wanted}
+
+
+def copy_edited_channels(working, edited, parts: set[int]):
+    """The working mesh with Blender's channels on `parts`; every other Part and attribute unchanged.
+
+    Worn-set Parts carry their source file's identity in private attributes a
+    GLB cannot hold, so the edit is copied onto a copy of the working mesh
+    rather than replacing it.
+    """
+
+    import copy
+
+    from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+
+    edited = recover_returned_vertex_splits(edited, working)
+    if len(edited.submeshes) != len(working.submeshes):
+        raise ReturnRefused("PART_MISSING", "The edit does not hold every Part of the set.")
+    out = copy.deepcopy(working)
+    for index in sorted(parts):
+        before, after = out.submeshes[index], edited.submeshes[index]
+        name = str(before.name)
+        if len(after.vertices) != len(before.vertices) or [tuple(f) for f in after.faces] != [tuple(f) for f in before.faces]:
+            raise ReturnRefused("TOPOLOGY_CHANGED", f"{name}: vertices or faces changed. Send it as a Replacement.")
+        for channel in EDITED_CHANNELS:
+            values = list(getattr(after, channel, ()) or ())
+            if values and len(values) == len(before.vertices):
+                setattr(before, channel, [tuple(v) if isinstance(v, (list, tuple)) else v for v in values])
+    return out
+
+
+def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, package_rows=(),
+                      dirty_pieces=None) -> dict[str, Any]:
     """Commit a verified same-topology edit as one Mesh Editor Undo step."""
+
+    from cdmw.services.mesh_asset_context import is_item_set
 
     if staged.route != "edit" or len(staged.assets) != 1:
         raise ReturnRefused("RETURN_ROUTE", "Only a same-topology edit of one asset applies here.")
     service = authoring.shadow_service
     session = service._session(authoring.shadow_session_id)
-    if session.archive_refit_context is not None:
+    context = session.archive_refit_context
+    if context is not None and not is_item_set(context):
         raise ReturnRefused("ARCHIVE_REFIT", "Finish this refit first, then edit the result in Blender.")
     mesh = import_staged_edit(staged.assets[0])
+    if context is not None:
+        working = service.working_mesh(authoring.shadow_session_id, clone=True)
+        mesh = copy_edited_channels(working, mesh, dirty_part_indices(package_rows, dirty_pieces))
     authoring._raise_if_cancelled(stop_event)
     prepared = service.prepare_working_mesh_replacement(authoring.shadow_session_id, mesh)
     admitted = authoring._preflight_mesh_document_capacity(prepared.working_mesh)

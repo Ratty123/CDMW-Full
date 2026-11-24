@@ -62,6 +62,9 @@ class BridgeSession:
         self._last_status = 0.0
         self._last_dirty: bool | None = None
         self._send_count = 0
+        self.rig: dict[str, Any] = {}
+        #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
+        self.touched: set[str] = set()
         _sessions[link_id] = self
 
     # -- lifecycle ---------------------------------------------------------
@@ -121,6 +124,7 @@ class BridgeSession:
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
                 self.baseline = self._fingerprints()
+                self.touched = set()
                 self.sync = "in_sync"
             elif body.get("outcome") == "superseded":
                 self.sync = "cdmw_changed"
@@ -135,9 +139,22 @@ class BridgeSession:
             self.goodbye("cdmw_closed")
 
     def _load_package(self, body: Mapping[str, Any]) -> None:
+        if body.get("error"):
+            # A rig or body CDMW could not send; nothing in the scene changes.
+            self.last_error = str(body["error"])
+            self.state = "connected"
+            return
         refs = {str(ref.get("role")): ref for ref in body.get("files", ()) if ref.get("role") in {"package", "reference"}}
         package_path = protocol.resolve_payload(self.root, refs["package"])
         package = json.loads(package_path.read_text(encoding="utf-8"))
+        if package.get("kind") == "rig":
+            blender_io.load_rig(protocol.resolve_payload(self.root, refs["reference"]))
+            self.rig = {"target": package.get("target"), "bones": list(package.get("rig_bones") or ())}
+            self.last_error = ""
+            self.state = "connected"
+            self.mailbox.send("loaded", {"generation": int(package["generation"]), "assets": [], "parts": [],
+                                         "rig": package.get("target")})
+            return
         asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
         generation = int(package["generation"])
         existing = blender_io.tagged_parts(self.link_id)
@@ -162,6 +179,7 @@ class BridgeSession:
         self.generation = generation
         self.synced_revision = int(package.get("mesh_revision", 0) or 0)
         self.baseline = self._fingerprints()
+        self.touched = set()
         self.sync = "in_sync"
         self.state = "connected"
         self.mailbox.send("loaded", {
@@ -174,7 +192,8 @@ class BridgeSession:
     def _fingerprints(self) -> dict[str, str]:
         rows: dict[str, hashlib._Hash] = {}
         for obj in blender_io.tagged_parts(self.link_id):
-            digest = rows.setdefault(str(obj["cdmw_asset_id"]), hashlib.sha256())
+            # Keyed by worn-set piece, so only the pieces the artist touched go back.
+            digest = rows.setdefault(str(obj.get("cdmw_piece") or obj["cdmw_asset_id"]), hashlib.sha256())
             mesh = obj.data
             coords = [0.0] * (len(mesh.vertices) * 3)
             mesh.vertices.foreach_get("co", coords)
@@ -199,20 +218,33 @@ class BridgeSession:
         if now - self._last_status < STATUS_SECONDS:
             return
         self._last_status = now
-        dirty = self._dirty()
+        # The depsgraph handler marks touched pieces; no per-vertex walk runs on Blender's main
+        # thread each second. Send and Check compare exact fingerprints.
+        dirty = bool(self.touched)
         if dirty != self._last_dirty:
             self._last_dirty = dirty
             if dirty and self.sync == "in_sync":
                 self.sync = "edited_in_blender"
             elif dirty and self.sync == "cdmw_changed":
                 self.sync = "both_changed"
-            self.mailbox.send("status", {"dirty": dirty, "sync": self.sync, "dirty_assets": self.dirty_assets()})
+            self.mailbox.send("status", {"dirty": dirty, "sync": self.sync, "dirty_assets": sorted(self.touched)})
 
     # -- sending -----------------------------------------------------------------
+    def worn_set(self) -> bool:
+        return len({str(p.get("piece")) for p in self.package.get("parts", ())}) > 1
+
     def check(self, route: str = "edit") -> dict[str, Any]:
-        dirty = self.dirty_assets() if route == "edit" and len(self.package.get("assets", ())) > 1 else None
+        if route == "new_item":
+            return blender_io.run_new_item_checks(blender_io.user_models(self.link_id), self.rig.get("bones", ()))
+        dirty = (self.dirty_assets() or None) if route == "edit" and self.worn_set() else None
         return blender_io.run_checks(blender_io.tagged_parts(self.link_id), self.package, route,
                                      link_id=self.link_id, dirty_assets=dirty)
+
+    def pull_rig(self, target: str) -> dict[str, Any]:
+        """Ask CDMW for a target rig and reference body (Blender-first)."""
+
+        self.last_error, self.rig = "", {}
+        return self.mailbox.send("rig_pull_request", {"target": str(target)})
 
     def send_return(self, route: str = "edit", *, include_textures: bool = False) -> dict[str, Any]:
         if route not in protocol.RETURN_ROUTES:
@@ -222,10 +254,25 @@ class BridgeSession:
             raise SendRefused(summary)
         self._send_count += 1
         folder = self.root / "returns" / f"{self.mailbox.last_sent + 1:06d}"
+        if route == "new_item":
+            models = blender_io.user_models(self.link_id)
+            if not models:
+                raise SendRefused({"blocking_codes": ["PART_MISSING"], "findings": [], "route": route,
+                                   "blocked": True})
+            target = folder / "model.glb"
+            blender_io.export_objects(models, target)
+            message = self.mailbox.send("return_ready", {
+                "route": route, "generation": self.generation, "include_textures": False,
+                "files": [protocol.file_ref(self.root, target, role="asset", asset_id="model")],
+                "rig": self.rig.get("target"),
+                "checks": {"blocking_codes": summary["blocking_codes"],
+                           "findings": [f for f in summary["findings"] if f["severity"] != checks.INFO][:32]},
+            })
+            self.sync = "return_waiting"
+            return message
         parts = blender_io.tagged_parts(self.link_id)
         assets = [a["asset_id"] for a in self.package.get("assets", ())]
-        if route == "edit" and len(assets) > 1:
-            assets = self.dirty_assets() or assets
+        dirty_pieces = self.dirty_assets() if self.worn_set() else []
         files = []
         for asset_id in assets:
             mine = [o for o in parts if str(o["cdmw_asset_id"]) == str(asset_id)]
@@ -240,6 +287,7 @@ class BridgeSession:
             files.extend(textures.export_role_textures(self, folder, parts))
         message = self.mailbox.send("return_ready", {
             "route": route, "generation": self.generation, "files": files, "include_textures": include_textures,
+            "dirty_pieces": dirty_pieces,
             "checks": {"blocking_codes": summary["blocking_codes"],
                        "findings": [f for f in summary["findings"] if f["severity"] != checks.INFO][:32]},
         })
@@ -263,6 +311,24 @@ def open_link(link_root: Path | str, link_id: str) -> BridgeSession:
     session = BridgeSession(link_root, link_id)
     session.hello()
     return session
+
+
+def on_depsgraph_update(scene, depsgraph) -> None:
+    """Mark the pieces whose tagged objects changed geometry (registered by `ui.register`)."""
+
+    if not _sessions:
+        return
+    for update in depsgraph.updates:
+        if not update.is_updated_geometry:
+            continue
+        datablock = getattr(update.id, "original", update.id)
+        objects = [datablock] if isinstance(datablock, bpy.types.Object) else [
+            obj for obj in bpy.data.objects if getattr(obj, "data", None) == datablock]
+        for obj in objects:
+            link_id = obj.get("cdmw_link_id") if "cdmw_part_index" in obj.keys() else None
+            current = _sessions.get(link_id) if link_id else None
+            if current is not None and current.state == "connected":
+                current.touched.add(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
 
 
 def pump_all() -> float | None:

@@ -19,6 +19,7 @@ ID_ATTRIBUTE = glb_verify.VERTEX_ID_ATTRIBUTE
 TAG_KEYS = ("cdmw_link_id", "cdmw_generation", "cdmw_asset_id", "cdmw_part_index", "cdmw_role")
 FLIP_NODE_LABEL = "CDMW DirectX to OpenGL normal"
 REFERENCE_COLLECTION = "CDMW Reference"
+RIG_COLLECTION = "CDMW Rig"
 ROOT_COLLECTION = "CDMW"
 
 
@@ -131,14 +132,41 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
 
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
                generation: int) -> list:
+    """Import one package GLB; each worn-set piece gets its own `CDMW/<piece>` collection."""
+
     created = import_glb(glb_path)
     root = _collection(ROOT_COLLECTION)
     target = _collection(f"{ROOT_COLLECTION}/{asset.get('stem') or asset['asset_id']}", root)
     _move_to(created, target)
     tagged = tag_objects(created, package, asset, link_id=link_id, generation=generation)
+    rows = {int(r["part_index"]): r for r in _part_rows(package, str(asset["asset_id"]))}
+    pieces = {str(r.get("piece_stem") or "") for r in rows.values()}
     for obj in tagged:
-        wire_pbr_material(obj, _part_rows(package, str(asset["asset_id"])))
+        row = rows.get(int(obj["cdmw_part_index"]), {})
+        obj["cdmw_piece"] = str(row.get("piece") or asset["asset_id"])
+        if len(pieces) > 1:
+            _move_to([obj], _collection(f"{ROOT_COLLECTION}/{row.get('piece_stem') or obj['cdmw_piece']}", root))
+        wire_pbr_material(obj, rows.values())
     return tagged
+
+
+def load_rig(glb_path: Path | str) -> list:
+    """A pulled rig: its armature is selectable (`CDMW Rig`), its body a non-selectable reference."""
+
+    created = import_glb(glb_path)
+    armatures = [obj for obj in created if obj.type == "ARMATURE"]
+    rig = _collection(RIG_COLLECTION)
+    _move_to(armatures, rig)
+    reference = _collection(REFERENCE_COLLECTION)
+    others = [obj for obj in created if obj.type != "ARMATURE"]
+    _move_to(others, reference)
+    reference.hide_select = True
+    for obj in others:
+        obj["cdmw_reference"] = True
+        obj.hide_select = True
+    for obj in armatures:
+        obj["cdmw_rig"] = True
+    return created
 
 
 def load_reference(glb_path: Path | str) -> list:
@@ -255,6 +283,27 @@ def _insert_green_flip(tree, source, target) -> int:
 # -- export -------------------------------------------------------------------------
 
 @contextmanager
+def object_mode():
+    """Read mesh data in Object Mode, then give the artist their mode and active object back.
+
+    Edit Mode keeps its changes in a BMesh; mesh data (UV loops above all)
+    is stale or empty until the mode is left.
+    """
+
+    mode = bpy.context.mode
+    active = bpy.context.view_layer.objects.active
+    switched = mode != "OBJECT" and bpy.ops.object.mode_set.poll()
+    if switched:
+        bpy.ops.object.mode_set(mode="OBJECT")
+    try:
+        yield
+    finally:
+        if switched and mode == "EDIT_MESH" and active is not None and active.name in bpy.context.view_layer.objects:
+            bpy.context.view_layer.objects.active = active
+            bpy.ops.object.mode_set(mode="EDIT")
+
+
+@contextmanager
 def _rest_pose(objects: Iterable):
     armatures = {obj.find_armature() for obj in objects if obj.type == "MESH"} - {None}
     saved = {arm: arm.data.pose_position for arm in armatures}
@@ -336,6 +385,46 @@ def export_parts(parts: list, path: Path | str) -> dict[str, Any]:
         raise RuntimeError("Blender's glTF exporter did not finish.")
     expected = [{"mesh": str(obj["cdmw_mesh_name"])} for obj in parts]
     return glb_verify.verify_glb_file(path, expected_parts=expected)
+
+
+def user_models(link_id: str) -> list:
+    """Meshes the artist made: selected ones first, never a CDMW Part or reference."""
+
+    candidates = [obj for obj in bpy.data.objects if obj.type == "MESH" and "cdmw_part_index" not in obj.keys()
+                  and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects]
+    selected = [obj for obj in candidates if obj.select_get()]
+    return selected or candidates
+
+
+def export_objects(objects: list, path: Path | str) -> dict[str, Any]:
+    """Export the artist's own models (and their armature) at Rest Pose, then verify the GLB."""
+
+    require_features()
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    armatures = {obj.find_armature() for obj in objects} - {None}
+    with _rest_pose(objects), _selection([*objects, *armatures]):
+        result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_EXPORT)
+    if "FINISHED" not in result:
+        raise RuntimeError("Blender's glTF exporter did not finish.")
+    return glb_verify.verify_glb_file(path)
+
+
+def run_new_item_checks(objects: list, rig_bones: Iterable[str]) -> dict[str, Any]:
+    """Weight and palette diagnostics for Send to Create New Item (no CDMW vertex ids)."""
+
+    palette = list(rig_bones)
+    findings = []
+    with object_mode():
+        snaps = [(obj, snapshot(obj)) for obj in objects]
+    for obj, snap in snaps:
+        snap["vertex_ids"] = [0.0] * len(snap["positions"])
+        expected = {"name": obj.name, "vertex_count": -1, "skinned": obj.find_armature() is not None,
+                    "palette": palette, "max_influences": checks.ORDINARY_MAX_INFLUENCES}
+        findings.extend(f for f in checks.check_part(snap, expected)
+                        if f.code not in {"ID_INVALID", "TOPOLOGY_CHANGED", "UV_SEAM_ADDED", "HARD_EDGE",
+                                          "LOOSE_VERTICES", "ID_MISSING"})
+    return checks.summarize(findings, "new_item")
 
 
 # -- snapshots for the checks ---------------------------------------------------------
@@ -426,7 +515,8 @@ def run_checks(parts: list, package: Mapping[str, Any], route: str, *, link_id: 
         package_parts = [{**row, "vertex_count": -1, "topology": None, "max_influences":
                           checks.ORDINARY_MAX_INFLUENCES if route == "replacement" else row.get("max_influences")}
                          for row in package_parts]
-    snapshots = [snapshot(obj) for obj in parts]
+    with object_mode():
+        snapshots = [snapshot(obj) for obj in parts]
     if route != "edit":
         for snap in snapshots:
             snap["vertex_ids"] = [0.0] * len(snap["positions"]) if snap["vertex_ids"] is None else snap["vertex_ids"]

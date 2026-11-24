@@ -67,7 +67,7 @@ def companion_return(private: Path, asset_id: str, returned: Path) -> Path:
 
 
 def publish_link(workspace: Path, mesh, *, asset_id: str = "asset", stem: str = "source", original_data=None,
-                 part_facts=None, mesh_revision: int = 0):
+                 part_facts=None, mesh_revision: int = 0, extras=None):
     """A CDMW link that has published one package, as Edit in Blender does before Blender joins."""
 
     from cdmw.modding.mesh_glb_interchange import export_glb
@@ -82,7 +82,8 @@ def publish_link(workspace: Path, mesh, *, asset_id: str = "asset", stem: str = 
     prepared = prepare_asset_glb(glb.read_bytes(), asset_id=asset_id, stem=stem, part_facts=facts)
     generation = link.next_generation()
     body = write_package(link.root, link.private_root, generation, [prepared],
-                         sidecars={asset_id: Path(str(glb) + ".meta.json")}, extras={"mesh_revision": mesh_revision})
+                         sidecars={asset_id: Path(str(glb) + ".meta.json")},
+                         extras={"mesh_revision": mesh_revision, **dict(extras or {})})
     link.mark_attach()
     link.publish_package(body, link.load_package_json(generation), mesh_revision=mesh_revision)
     return link, prepared
@@ -155,7 +156,7 @@ class FakeBlender:
         got = self.mailbox.receive()
         self.inbox.extend(got)
         for message in got:
-            if message["type"] == "package_ready":
+            if message["type"] == "package_ready" and not message["body"].get("error"):
                 refs = {r["role"]: r for r in message["body"]["files"] if r["role"] == "package"}
                 self.package = _json.loads(protocol.resolve_payload(self.root, refs["package"]).read_text())
                 self.generation = int(self.package["generation"])
@@ -166,7 +167,7 @@ class FakeBlender:
     def results(self) -> list[dict]:
         return [m["body"] for m in self.inbox if m["type"] == "return_result"]
 
-    def send_glb(self, data: bytes, *, route: str = "edit", asset_id: str = "asset", generation=None) -> dict:
+    def send_glb(self, data: bytes, *, route: str = "edit", asset_id: str = "asset", generation=None, **extra) -> dict:
         from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
 
         folder = self.root / "returns" / f"{self.mailbox.last_sent + 1:06d}"
@@ -176,7 +177,21 @@ class FakeBlender:
         ref = protocol.file_ref(self.root, target, role="asset", asset_id=asset_id)
         return self.mailbox.send("return_ready", {"route": route, "files": [ref],
                                                   "generation": self.generation if generation is None else generation,
-                                                  "checks": {"blocking_codes": [], "findings": []}})
+                                                  "checks": {"blocking_codes": [], "findings": []}, **extra})
 
     def original_glb(self, asset_id: str = "asset") -> bytes:
         return Path(self.assets[asset_id]).read_bytes()
+
+
+def start_driver(root: Path, actions, *, link_root: Path, link_id: str):
+    """Run the driver without waiting, for tests where CDMW must answer while Blender runs."""
+
+    root.mkdir(parents=True, exist_ok=True)
+    job = root / "job.json"
+    report = root / "report.json"
+    job.write_text(json.dumps({"addon_parent": str(ADDON_PARENT), "package": "", "actions": list(actions),
+                               "report": str(report), "link_id": link_id, "link_root": str(link_root)}))
+    process = subprocess.Popen([blender_executable(), "--background", "--factory-startup", "--python-exit-code", "31",
+                                "--python", str(DRIVER), "--", str(job)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return process, report

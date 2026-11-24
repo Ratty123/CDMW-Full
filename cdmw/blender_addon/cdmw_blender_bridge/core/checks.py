@@ -371,10 +371,13 @@ def check_scene(snapshots: Sequence[Mapping[str, Any]], package_parts: Sequence[
     by_key: dict[tuple[str, int], list[Mapping[str, Any]]] = {}
     for snap in snapshots:
         by_key.setdefault((str(snap.get("asset_id", "")), int(snap.get("part_index", -1))), []).append(snap)
+    piece_of = {(str(p.get("asset_id", "")), int(p.get("part_index", -1))): str(p.get("piece") or p.get("asset_id", ""))
+                for p in package_parts}
     for part in package_parts:
         key = (str(part.get("asset_id", "")), int(part.get("part_index", -1)))
         label = str(part.get("name") or f"Part {key[1]}")
-        if dirty is not None and key[0] not in dirty:
+        # A worn set returns only its dirty pieces; `dirty_only` names pieces (or assets).
+        if dirty is not None and piece_of[key] not in dirty:
             continue
         rows = by_key.pop(key, [])
         if not rows:
@@ -386,7 +389,7 @@ def check_scene(snapshots: Sequence[Mapping[str, Any]], package_parts: Sequence[
             continue
         out.extend(check_part(rows[0], part))
     for (asset, index), rows in by_key.items():
-        if dirty is not None and asset not in dirty:
+        if dirty is not None and piece_of.get((asset, index), asset) not in dirty:
             continue
         label = str(rows[0].get("object") or f"Part {index}")
         out.append(finding("PART_DUPLICATED", label, f"{label}: tagged for a Part the package does not have."))

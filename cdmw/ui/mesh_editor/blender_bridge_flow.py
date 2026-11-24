@@ -196,5 +196,138 @@ def shutdown(tab) -> None:
             pass
 
 
-__all__ = ["after_command", "helper_supports_bridge", "prepare_blender_bridge_event", "push_state", "shutdown",
+# -- the Blender-first hub ------------------------------------------------------------
+
+class _Hub:
+    """One per process: the hub link, its poll worker, and the tab that answers New Item sends."""
+
+    def __init__(self) -> None:
+        self.hub = None
+        self.worker = None
+        self.thread = None
+        self.receiver = None
+        self.tab = None
+
+
+_HUB = _Hub()
+
+
+class _HubReceiver(QObject):
+    @Slot(int, object)
+    def changed(self, _generation, payload) -> None:
+        for event in payload.get("events", ()):
+            if event.get("kind") == "new_item_ready":
+                _hand_to_new_item(event)
+            elif event.get("kind") in {"rig_refused", "refused"} and _HUB.tab is not None:
+                _HUB.tab.status_message_requested.emit(f"Blender Bridge: {event.get('text', '')}", True)
+
+    @Slot(int, str)
+    def failed(self, _generation, text) -> None:
+        if _HUB.tab is not None:
+            _HUB.tab.status_message_requested.emit(f"Blender Bridge hub stopped: {text}", True)
+
+
+def open_asset_resolver(tab):
+    """`open_asset`: the mesh open in this Mesh Editor, with its skeleton."""
+
+    def resolve(target):
+        from cdmw.services.blender_bridge.hub import OPEN_ASSET
+
+        session = getattr(tab, "standalone_rust_authoring_session", None)
+        if target != OPEN_ASSET:
+            return ("CDMW cannot read that body from the game archive yet. Open it in the Mesh Editor, "
+                    "then pull Open asset.")
+        if session is None:
+            return "No mesh is open in the Mesh Editor."
+        service, session_id = session.shadow_service, session.shadow_session_id
+        mesh = service.working_mesh(session_id, clone=True)
+        skeleton = getattr(service._session(session_id), "skeleton", None) or getattr(mesh, "interchange_skeleton", None)
+        if skeleton is None:
+            return "The open mesh has no skeleton to send."
+        return mesh, skeleton
+
+    return resolve
+
+
+def ensure_hub(tab):
+    """Start the hub once a Mesh Editor helper that draws the bridge is open."""
+
+    if _HUB.hub is not None:
+        _HUB.tab = tab
+        return _HUB.hub
+    if not helper_supports_bridge(tab):
+        return None
+    from PySide6.QtCore import QCoreApplication
+
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
+    from cdmw.workers.thread_lifetime import release_worker_after_thread
+
+    _HUB.tab = tab
+    _HUB.hub = BlenderBridgeHub(workspace_for(tab), resolve_body=open_asset_resolver(tab))
+    _HUB.receiver = _HubReceiver()
+    worker = BlenderBridgePollWorker(_HUB.hub, 1, interval=0.5)
+    thread = QThread()
+    worker.moveToThread(thread)
+    thread.started.connect(worker.run)
+    worker.changed.connect(_HUB.receiver.changed)
+    worker.failed.connect(_HUB.receiver.failed)
+    worker.finished.connect(thread.quit)
+    release_worker_after_thread(thread, worker)
+    thread.finished.connect(thread.deleteLater)
+    _HUB.worker, _HUB.thread = worker, thread
+    app = QCoreApplication.instance()
+    if app is not None:
+        app.aboutToQuit.connect(stop_hub)
+    thread.start(QThread.LowPriority)
+    return _HUB.hub
+
+
+def stop_hub() -> None:
+    worker, hub = _HUB.worker, _HUB.hub
+    _HUB.worker = _HUB.thread = _HUB.hub = None
+    if worker is not None:
+        worker.stop()
+    if hub is not None:
+        try:
+            hub.close()
+        except OSError:
+            pass
+
+
+def send_to_create_new_item(window, path) -> str:
+    """Open Blender's model in Create New Item with Keep Imported Weights; "" or why not."""
+
+    from pathlib import Path as _Path
+
+    from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
+
+    shell = getattr(window, "shell", None)
+    tab = created_tool_widget(getattr(shell, "new_item_studio_tab", None))
+    page = getattr(tab, "workflow", None)
+    if page is None or not getattr(page, "_panels_built", False):
+        return "Open Create New Item first, then send the model from Blender again."
+    if getattr(page.controller, "busy", False):
+        return "Create New Item is busy; send the model again when it finishes."
+    panel = page.model_panel
+    index = panel.import_skin_policy.findData("preserve")
+    if index >= 0:
+        panel.import_skin_policy.setCurrentIndex(index)
+    panel.import_model.setChecked(True)
+    panel._start_import(_Path(path), panel.import_skin_policy.currentData())
+    return ""
+
+
+def _hand_to_new_item(event) -> None:
+    hub, tab = _HUB.hub, _HUB.tab
+    if hub is None:
+        return
+    window = tab.window() if tab is not None else None
+    problem = send_to_create_new_item(window, event["path"]) if window is not None else "CDMW's window is closed."
+    hub.complete_new_item(accepted=not problem, reason=problem)
+    if tab is not None:
+        tab.status_message_requested.emit(problem or "Opened Blender's model in Create New Item.", bool(problem))
+
+
+__all__ = ["after_command", "ensure_hub", "open_asset_resolver", "send_to_create_new_item", "stop_hub", "helper_supports_bridge", "prepare_blender_bridge_event", "push_state", "shutdown",
            "start_polling", "stop_polling", "workspace_for"]

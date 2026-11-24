@@ -125,6 +125,9 @@ def prepare_asset_glb(data: bytes, *, asset_id: str, stem: str, part_facts: Sequ
             "has_cloth_binding": bool(facts.get("has_cloth_binding", False)),
             "has_jiggle": bool(facts.get("has_jiggle", False)),
             "normal_space": str(facts.get("normal_space", "directx")),
+            # A worn set is one GLB; each Part names the piece (source PAC) it belongs to.
+            "piece": str(facts.get("piece") or asset_id),
+            "piece_stem": str(facts.get("piece_stem") or stem),
         }
         row["max_influences"] = int(facts.get("max_influences") or checks.max_influences_for(row))
         parts.append(row)

@@ -712,6 +712,9 @@ class MeshEditorRustProcessMixin:
         ) if RUST_HOST_EDITOR_CONTROLS_CAPABILITY in capability_set and isinstance(controls, (list, tuple)) else frozenset()
         self.standalone_rust_capabilities = tuple(sorted(capability_set))
         self.standalone_rust_highlight_part_supported = RUST_HOST_HIGHLIGHT_PART_CAPABILITY in capability_set
+        from cdmw.ui.mesh_editor.blender_bridge_flow import ensure_hub
+
+        ensure_hub(self)
         session = self.standalone_rust_authoring_session
         if session is not None and (
             session.hair_start_mode

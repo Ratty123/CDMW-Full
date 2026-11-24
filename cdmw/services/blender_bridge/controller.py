@@ -55,6 +55,8 @@ class BlenderBridgeController:
         self.version_note = ""
         self.pending_cloth_drop = False
         self.handoff_seq: int | None = None
+        #: skeleton -> PoseSet; None sends Rest only (no clips known).
+        self.pose_source = None
         self.asset_id = "asset"
 
     # -- facts the Mesh Editor gives us ------------------------------------------
@@ -62,11 +64,15 @@ class BlenderBridgeController:
     def availability_facts(authoring, *, blender: str, busy: bool = False) -> dict[str, Any]:
         service = authoring.shadow_service
         session = service._session(authoring.shadow_session_id)
+        from cdmw.services.mesh_asset_context import is_item_set
+
         hair = getattr(session, "hair_state", None)
+        context = session.archive_refit_context
         return {
             "blender_configured": bool(blender),
             "session_open": True,
-            "archive_refit": session.archive_refit_context is not None,
+            # A worn set edits in Blender; an Archive Refit keeps its documented stop.
+            "archive_refit": context is not None and not is_item_set(context),
             "hair_unconverted": bool(hair is not None and not hair.payload.get("converted")),
             "replacement_pending": getattr(authoring, "pending_replacement", None) is not None,
             "busy": busy,
@@ -110,9 +116,13 @@ class BlenderBridgeController:
         prepared = prepare_asset_glb(glb.read_bytes(), asset_id=self.asset_id, stem=stem,
                                      part_facts=self._part_facts(authoring, working, session))
         revision = int(service.session_view(session_id).revision)
+        extras: dict[str, Any] = {"mesh_revision": revision, "source": stem,
+                                  "pieces": self._pieces(session, prepared.parts)}
+        poses = self._poses(working, session)
+        if poses is not None:
+            extras["test_poses"] = poses
         body = write_package(link.root, link.private_root, generation, [prepared],
-                             sidecars={self.asset_id: Path(result["metadata_path"])},
-                             extras={"mesh_revision": revision, "source": stem})
+                             sidecars={self.asset_id: Path(result["metadata_path"])}, extras=extras)
         with self._lock:
             link.publish_package(body, link.load_package_json(generation), mesh_revision=revision)
             self.staged, self.review, self.pending_cloth_drop = None, None, False
@@ -135,8 +145,43 @@ class BlenderBridgeController:
             return {"blender_bridge": self.state(), "launched": True}
 
     @staticmethod
+    def _pieces(session, parts) -> list[dict[str, Any]]:
+        rows: dict[str, dict[str, Any]] = {}
+        for part in parts:
+            row = rows.setdefault(part["piece"], {"piece": part["piece"], "stem": part["piece_stem"], "parts": []})
+            row["parts"].append(int(part["part_index"]))
+        return list(rows.values())
+
+    def _poses(self, working, session) -> dict[str, Any] | None:
+        skeleton = getattr(session, "skeleton", None) or getattr(working, "interchange_skeleton", None)
+        if skeleton is None or self.pose_source is None:
+            return None
+        try:
+            return self.pose_source(skeleton).payload()
+        except Exception as exc:  # noqa: BLE001 - poses are a preview aid; the edit still opens
+            return {"poses": {"Rest": {}}, "order": ["Rest"], "sources": {}, "missing": {"*": str(exc)}}
+
+    @staticmethod
     def _part_facts(authoring, working, session) -> list[dict[str, Any]]:
+        from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, is_item_set
+
         facts = pac_part_facts(working, getattr(session, "original_data", None))
+        context = session.archive_refit_context
+        if is_item_set(context):
+            # Each Part's piece is the source PAC it came from; the set's own PAC bytes are per piece.
+            assets = {asset.asset_id: asset for asset in context.assets}
+            order = {asset.asset_id: index for index, asset in enumerate(context.assets)}
+            for index, part in enumerate(working.submeshes):
+                owner = str(getattr(part, ASSET_ATTRIBUTE, ""))
+                asset = assets.get(owner)
+                if asset is None or index >= len(facts):
+                    continue
+                piece_facts = pac_part_facts(asset.source.mesh, getattr(asset.source, "original_data", None))
+                source_index = min(index, len(piece_facts) - 1) if piece_facts else -1
+                if source_index >= 0:
+                    facts[index].update(piece_facts[source_index])
+                facts[index]["piece"] = f"piece{order[owner]}"
+                facts[index]["piece_stem"] = Path(str(getattr(asset.entry, "path", "") or f"piece{order[owner]}")).stem
         try:
             from cdmw.services.mesh_rust_jiggle import jiggle_ui_state
 
@@ -215,8 +260,10 @@ class BlenderBridgeController:
                                              "version.")
             if staged.route != "edit":
                 raise BlenderBridgeError("Topology changed: continue in Import Replacement.")
+            package_rows = list(link.package.get("parts", ()))
+            dirty = (link.return_waiting or {}).get("body", {}).get("dirty_pieces")
         try:
-            result = apply_staged_edit(authoring, staged, stop_event)
+            result = apply_staged_edit(authoring, staged, stop_event, package_rows=package_rows, dirty_pieces=dirty)
         except (ReturnRefused, ValueError, RuntimeError) as exc:
             with self._lock:
                 link.send_result("refused", seq=staged.seq, reasons=[str(exc)])
