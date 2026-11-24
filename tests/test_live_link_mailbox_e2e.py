@@ -61,9 +61,17 @@ class LiveEdit:
         (self.control / "scenario.txt").write_text("\n".join(words), encoding="utf-8")
         time.sleep(0.3)
 
-    def admitted(self) -> list[str]:
+    def admitted(self, count: int | None = None) -> list[str]:
+        """What Live Edit admitted ("op id" pairs); the host appends them every 50 ms, so wait for ``count``."""
+
         log = self.control / "admitted.log"
-        return log.read_text(encoding="utf-8").split() if log.exists() else []
+
+        def read() -> list[str]:
+            return log.read_text(encoding="utf-8").split() if log.exists() else []
+
+        if count is not None:
+            self.wait(lambda: len(read()) >= 2 * count, timeout=3)
+        return read()
 
     def preview(self, spec: S.PreviewSpec, **kwargs) -> S.PreviewOutcome:
         return S.run_preview(self.request, self.snapshot(), spec, **kwargs)
@@ -117,7 +125,7 @@ def test_every_tier_one_preview_is_admitted_once_and_answered(live_edit) -> None
     for spec in specs:
         outcome = live_edit.preview(spec)
         assert outcome.accepted, (spec.op, outcome)
-    admitted = live_edit.admitted()
+    admitted = live_edit.admitted(len(specs))
     assert [line for line in admitted[0::2]] == [spec.op for spec in specs]
     assert len(set(admitted[1::2])) == len(specs)  # Each command id once.
     staged = sorted((live_edit.mailbox / "staging").iterdir())
@@ -155,7 +163,7 @@ def test_a_late_answer_is_never_followed_by_a_second_send(live_edit) -> None:
     answer = S.await_response(live_edit.mailbox, command_id, live_edit.snapshot().token, timeout_s=8)
     assert answer["code"] == "failed" and answer["automatic_replay"] is False
     time.sleep(0.5)
-    assert live_edit.admitted() == ["speed_live", command_id]
+    assert live_edit.admitted(1) == ["speed_live", command_id]
     assert sorted(path.stem for path in (live_edit.mailbox / "consumed").iterdir()) == [command_id]
 
 
@@ -183,3 +191,18 @@ def test_clear_after_a_preview_and_live_edit_closing(live_edit) -> None:
     live_edit.close()
     assert live_edit.wait(lambda: live_edit.snapshot().state == "waiting", timeout=6)
     assert live_edit.preview(S.PreviewSpec("clear")).code == "not_ready"
+
+
+def test_a_promoted_record_goes_back_to_live_edit_as_ordinary_previews(live_edit) -> None:
+    from cdmw.domain.live_link.promotion import from_live, parse_document, preview_commands
+
+    snapshot = live_edit.snapshot()
+    tweaks = {"placement": {"profile": 1, "position": [0, 0.2, 0], "degrees": [0, 45, 0], "scale": 1.1},
+              "material": {"smoothness": 0.5, "metallic": 0.2},
+              "transparency": {"modes": [0, 2]}}
+    record = parse_document(from_live(snapshot.focused, tweaks, build=snapshot.status["build"]).dumps())
+    commands, _kept = preview_commands(record)
+    for op, args in commands:
+        outcome = live_edit.preview(S.PreviewSpec(op, args))
+        assert outcome.accepted, (op, args, outcome)
+    assert live_edit.admitted(3)[0::2] == ["placement", "material", "material"]

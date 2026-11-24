@@ -1944,6 +1944,34 @@
       "tool": "app.dmm_mounted_mods"
     },
     {
+      "id": "live_link.status",
+      "area": "Live Link",
+      "what": "Read whether Crimson Live Edit is installed, turned on and connected, its state (ready, busy, paused, lease held), game build, character, the previews it takes and DMM's runtime mount (experimental)",
+      "class": "read",
+      "tool": "live_link.status"
+    },
+    {
+      "id": "live_link.gear",
+      "area": "Live Link",
+      "what": "Read the items Crimson Live Edit reports (focused item with its model path, equipped gear) and the focused item's live edits (experimental)",
+      "class": "read",
+      "tool": "live_link.gear"
+    },
+    {
+      "id": "live_link.preview",
+      "area": "Live Link",
+      "what": "Preview in Live Edit: send one Tier-1 preview (model, original, material, placement, draw, stow, move speed, effect, clear, test field) to the running game through Live Edit's ordinary admission, sent once and never replayed (experimental)",
+      "class": "edit",
+      "tool": "live_link.preview"
+    },
+    {
+      "id": "live_link.clear",
+      "area": "Live Link",
+      "what": "Clear Live Preview: put the item in the running game back through Crimson Live Edit (experimental)",
+      "class": "edit",
+      "tool": "live_link.clear"
+    },
+    {
       "id": "app.dmm_added_files",
       "area": "Browse Archives",
       "what": "Files DMM adds: find the files DMM's mounted mods add that the game lacks, list them, open a mesh in the Mesh Editor (experimental)",
@@ -4662,8 +4690,7 @@
     },
     {
       "key": "dialog:cdmw/ui/live_link/drawer.py|LiveLinkDrawer",
-      "gap": "accepted",
-      "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+      "tool": "live_link.status"
     },
     {
       "key": "dialog:cdmw/ui/live_link/setup_dialog.py|LiveLinkSetupDialog",
@@ -4673,7 +4700,7 @@
     {
       "key": "menu:cdmw/ui/live_link/pick_button.py|<label>",
       "gap": "accepted",
-      "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+      "reason": "Accepted 2026-11-24: Pick from Game is navigation; live_link.gear names the item and its model path, and the studios' own tools open it."
     },
     {
       "key": "menu:cdmw/ui/live_link/pick_button.py|Nothing equipped in Live Edit",
@@ -4682,18 +4709,20 @@
     },
     {
       "key": "menu:cdmw/ui/shell/menus.py|Live Link...",
-      "gap": "accepted",
-      "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+      "tool": "live_link.status"
     },
     {
       "key": "menu:cdmw/ui/live_link/preview.py|<text>",
-      "gap": "accepted",
-      "reason": "Accepted 2026-11-24: Live Link previews (Slice 2) push an edit to the running game through Crimson Live Edit; their user-approved MCP tool follows in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+      "tool": "live_link.preview"
     },
     {
       "key": "menu:cdmw/ui/live_link/preview.py|Clear Live Preview",
+      "tool": "live_link.clear"
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/drawer.py|<text>",
       "gap": "accepted",
-      "reason": "Accepted 2026-11-24: Live Link previews (Slice 2) push an edit to the running game through Crimson Live Edit; their user-approved MCP tool follows in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+      "reason": "Accepted 2026-11-24: Promote Live Edits writes a promotion record into the user's own Drafts & Mods folder or copies a previewed mod; it stays a user action, and live_link.gear reads the same live edits."
     }
   ]
 }

@@ -38,6 +38,9 @@ class LiveLinkPreviews(QObject):
         self.lane.cancelled.connect(lambda _generation: self._report(service.PreviewOutcome("cancelled", "Preview cancelled.")))
         self.lane.busy_changed.connect(self.busy_changed.emit)
         self.last: service.PreviewOutcome | None = None
+        #: The newest accepted preview that staged a mod: "Keep Last Preview as a Mod" promotes it.
+        self.last_staged_mod: tuple[str, str] | None = None
+        self._labels: dict[int, str] = {}
 
     @property
     def busy(self) -> bool:
@@ -56,7 +59,9 @@ class LiveLinkPreviews(QObject):
             return service.run_preview(request, snapshot, spec, stop_event=stop_event, log=log)
 
         report_status(self._window(), f"Sending {spec.label or spec.op} to Crimson Live Edit...")
-        return self.lane.submit(task)
+        generation = self.lane.submit(task)
+        self._labels = {generation: spec.label or spec.op}
+        return generation
 
     def clear(self) -> int:
         return self.send(service.PreviewSpec("clear", {}, label="Clear Live Preview"))
@@ -72,6 +77,8 @@ class LiveLinkPreviews(QObject):
 
     def _completed(self, generation: int, outcome) -> None:
         if self.lane.is_current(generation):
+            if outcome.accepted and outcome.staged_path.casefold().endswith("manifest.json"):
+                self.last_staged_mod = (outcome.staged_path, self._labels.get(generation, "Live preview"))
             self._report(outcome)
 
     def _failed(self, generation: int, message: str) -> None:

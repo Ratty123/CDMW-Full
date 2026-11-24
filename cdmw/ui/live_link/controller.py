@@ -117,6 +117,79 @@ class LiveLinkController(QObject):
             except RuntimeError:
                 pass
 
+    # ----------------------------------------------------------------- promotion
+
+    def promotion_record(self):
+        """Live Edit's live edits of the focused item now, else of the last item it handed over."""
+
+        from cdmw.domain.live_link.promotion import PromotionError, from_live
+
+        snapshot = self.hub.snapshot
+        status = snapshot.status or {}
+        attempts = []
+        if snapshot.connected and snapshot.focused:
+            attempts.append((snapshot.focused, snapshot.tweaks, "status", int(status.get("written_unix_ms", 0))))
+        if self.last_handoff:
+            attempts.append((self.last_handoff.get("item", {}), self.last_handoff.get("tweaks", {}), "handoff",
+                             int(self.last_handoff.get("written_unix_ms", 0))))
+        problem = "Crimson Live Edit reports no focused item with live edits."
+        for item, tweaks, source, stamp in attempts:
+            try:
+                return from_live(item, tweaks, build=status.get("build"), captured_unix_ms=stamp, source=source)
+            except PromotionError as exc:
+                problem = str(exc)
+        return problem
+
+    def draft_root(self):
+        finder = getattr(self.window, "_mesh_saved_work_root", None)
+        return finder() if callable(finder) else None
+
+    def promote(self, target: str, *, on_done=None, pool=None) -> str:
+        """Promote Live Edits: "draft", "new_item" or "mod". Returns what started, or why not."""
+
+        from PySide6.QtCore import QThreadPool
+
+        from cdmw.services import live_link_promotion as promotion
+        from cdmw.workers.live_link_worker import LiveLinkTask
+
+        def report(message: str, error: bool = False) -> None:
+            report_status(self.window, message, error=error)
+            if on_done is not None:
+                on_done(message, error)
+
+        if target == "mod":
+            staged = getattr(self.previews, "last_staged_mod", None)
+            if not staged:
+                report("Send a painted material or texture preview to Live Edit first; that preview becomes the mod.", True)
+                return "nothing staged"
+            path, label = staged
+
+            def work():
+                return promotion.promote_preview_to_mod(path, output_root=promotion.promoted_mods_root(),
+                                                        draft_root=self.draft_root(), title=f"Live preview {label}")
+        else:
+            record = self.promotion_record()
+            if isinstance(record, str):
+                report(record, True)
+                return record
+            if target == "new_item":
+                item = GameItem.from_document(record.item, focused=True)
+                opened, message = open_item(self.window, "new_item", item)
+                report(message, not opened)
+                return message
+            root = self.draft_root()
+            if root is None:
+                report("This window has no Drafts & Mods folder.", True)
+                return "no drafts folder"
+
+            def work():
+                return promotion.promote_to_draft(record, root)
+        task = LiveLinkTask(work)
+        task.signals.completed.connect(lambda result: report(result.message))
+        task.signals.failed.connect(lambda message: report(f"Live edits were not promoted: {message}", True))
+        (pool or QThreadPool.globalInstance()).start(task)
+        return "started"
+
     # ----------------------------------------------------------------- shutdown
 
     def request_shutdown(self) -> None:

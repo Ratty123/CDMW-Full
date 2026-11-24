@@ -54,6 +54,31 @@ class LiveLinkProbeTask(QRunnable):
             release(self.signals)
 
 
+class _TaskSignals(QObject):
+    completed = Signal(object)
+    failed = Signal(str)
+
+
+class LiveLinkTask(QRunnable):
+    """One blocking Live Link job (a promotion) on the thread pool."""
+
+    def __init__(self, work) -> None:
+        super().__init__()
+        self.work = work
+        self.signals = application_owned(_TaskSignals)
+
+    def run(self) -> None:
+        try:
+            try:
+                result = self.work()
+            except Exception as exc:
+                self.signals.failed.emit(str(exc))
+            else:
+                self.signals.completed.emit(result)
+        finally:
+            release(self.signals)
+
+
 class LiveLinkPollWorker(QObject):
     """Lives on the poll thread; owns the timer and the session."""
 
@@ -248,4 +273,5 @@ class LiveLinkPoller(QObject):
             self._configure_worker.emit(self._generation, self._request)
 
 
-__all__ = ["CONNECTED_INTERVAL_MS", "LiveLinkPollWorker", "LiveLinkPoller", "LiveLinkProbeTask", "WAITING_INTERVAL_MS"]
+__all__ = ["CONNECTED_INTERVAL_MS", "LiveLinkPollWorker", "LiveLinkPoller", "LiveLinkProbeTask", "LiveLinkTask",
+           "WAITING_INTERVAL_MS"]

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem,
+    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QMenu, QPushButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -72,6 +72,17 @@ class LiveLinkDrawer(QDialog):
         self.clear_button.setObjectName("LiveLinkClearPreview")
         self.clear_button.setToolTip("Put the item in the running game back as it was before CDMW's previews.")
         self.clear_button.clicked.connect(self.clear_preview)
+        self.promote_button = QPushButton("Promote Live Edits")
+        self.promote_button.setObjectName("LiveLinkPromote")
+        self.promote_button.setToolTip("Bring Live Edit's live edits of the focused item into CDMW: a draft, Create New "
+                                       "Item, or the last previewed mod as a CDMW mod. Live Edit's own export is unchanged.")
+        promote_menu = QMenu(self.promote_button)
+        for text, target in (("To a CDMW Draft", "draft"), ("To Create New Item", "new_item"),
+                             ("Keep Last Preview as a Mod", "mod")):
+            action = promote_menu.addAction(text)
+            action.triggered.connect(lambda _checked=False, chosen=target: self.promote(chosen))
+        self.promote_button.setMenu(promote_menu)
+        buttons.addButton(self.promote_button, QDialogButtonBox.ActionRole)
         self.setup_button = buttons.addButton("Setup...", QDialogButtonBox.ActionRole)
         self.refresh_button = buttons.addButton("Check Again", QDialogButtonBox.ActionRole)
         buttons.addButton(QDialogButtonBox.Close)
@@ -125,6 +136,14 @@ class LiveLinkDrawer(QDialog):
         for button in self.jump_buttons.values():
             button.setEnabled(enabled)
         self.clear_button.setEnabled(bool(snapshot.connected and "clear" in snapshot.ops))
+
+    def promote(self, target: str) -> str:
+        controller = live_link_hub().controller
+        if controller is None:
+            return "no controller"
+        self.result_label.setText(translate_active_ui_text("Promoting the live edits..."))
+        return controller.promote(target, on_done=lambda message, _error: self.result_label.setText(
+            translate_active_ui_text(message)))
 
     def clear_preview(self) -> int:
         from cdmw.ui.live_link.preview import previews

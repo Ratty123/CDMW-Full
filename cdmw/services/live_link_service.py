@@ -557,6 +557,8 @@ class PreviewOutcome:
     reason: str
     command_id: str = ""
     timed_out: bool = False
+    #: The staged file the command named (manifest.json of a mod, or a model), when it staged one.
+    staged_path: str = ""
 
     @property
     def accepted(self) -> bool:
@@ -742,8 +744,10 @@ def run_preview(request: LiveLinkRequest, snapshot: LiveLinkSnapshot, spec: Prev
     answer = await_response(root, command["id"], snapshot.token, timeout_s=wait, stop_event=stop_event)
     if answer is None:
         return PreviewOutcome("unknown", "Crimson Live Edit has not answered. It may still apply the preview once; "
-                                         "CDMW does not send it again.", command["id"], timed_out=True)
-    return PreviewOutcome(str(answer.get("code", "failed")), str(answer.get("reason", "")), command["id"])
+                                         "CDMW does not send it again.", command["id"], timed_out=True,
+                              staged_path=str(args.get("path", "")))
+    return PreviewOutcome(str(answer.get("code", "failed")), str(answer.get("reason", "")), command["id"],
+                          staged_path=str(args.get("path", "")) if spec.stage else "")
 
 
 # --- items for "Pick from Game" ---------------------------------------------------------------
