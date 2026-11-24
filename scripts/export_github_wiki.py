@@ -560,7 +560,7 @@ def _compact_code_library(intro: str, locale: str) -> str:
     """The Error Code Library as the manual page shows it.
 
     Every code and every translated explanation stays on the page. The verbatim messages
-    and source links, identical in all fourteen manuals and more than half of each page,
+    and source links, identical in every manual and more than half of each page,
     are in the group's reference file (`build_reference_assets`), linked from the group.
     """
 
