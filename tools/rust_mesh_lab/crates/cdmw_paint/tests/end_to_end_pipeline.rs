@@ -1346,3 +1346,186 @@ fn pen_pressure_scales_opacity_and_size_and_mouse_paints_as_before() {
     ));
     assert!(small_texels < full_texels / 2, "{small_texels} vs {full_texels}");
 }
+
+/// A front quad (z = 0, facing the camera, UV u in 0..0.5) with a back quad behind it
+/// (z = -0.5, facing away, UV u in 0.5..1).
+fn front_and_back_quads() -> DrawSnapshot {
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut uvs = Vec::new();
+    for (z, nz, u0) in [(0.0_f32, 1.0_f32, 0.0_f32), (-0.5, -1.0, 0.5)] {
+        for (x, y) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            positions.push([x, y, z]);
+            normals.push([0.0, 0.0, nz]);
+            uvs.push([u0 + (x + 1.0) / 4.0, (y + 1.0) / 2.0]);
+        }
+    }
+    DrawSnapshot {
+        mesh_identity: 41,
+        draw_revision: 1,
+        topology_generation: 1,
+        positions,
+        normals,
+        uvs,
+        shader_masks: Vec::new(),
+        tangents: Vec::new(),
+        indices: vec![0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6],
+        triangle_materials: vec![0; 4],
+        selected_vertices: Vec::new(),
+        fingerprint: "decal-quads".to_owned(),
+    }
+}
+
+fn decal_session() -> PaintSession {
+    let stack = TextureSetStack::new(256, 256).expect("stack");
+    let mut session = PaintSession::new(front_and_back_quads(), stack, false).expect("session");
+    session
+        .add_paint_layer("paint_0".to_owned(), "Paint".to_owned(), BTreeMap::new(), 1.0)
+        .expect("layer");
+    session
+}
+
+/// The texel a front-quad world point (x, y) paints at 256 x 256.
+fn front_texel(x: f32, y: f32) -> (u32, u32) {
+    (((x + 1.0) / 4.0 * 256.0) as u32, ((y + 1.0) / 2.0 * 256.0) as u32)
+}
+
+fn decal_brush(channels: BTreeMap<ChannelId, [f32; 4]>) -> PaintBrush {
+    PaintBrush {
+        world_radius: 0.1,
+        uv_radius_px: 8.0,
+        hardness: 1.0,
+        opacity: 1.0,
+        flow: 1.0,
+        spacing: 0.25,
+        backface_cull: false,
+        occlusion_cull: true,
+        channels,
+        target_layer_id: "paint_0".to_owned(),
+        paint_mask: false,
+        erase: false,
+        symmetry_x: false,
+    }
+}
+
+#[test]
+fn png_decal_projects_its_colours_inside_its_box_and_only_on_front_faces() {
+    use cdmw_paint::{DecalImage, DecalMode, DecalPlacement};
+
+    // 4 x 4: opaque red, with a transparent right-hand column.
+    let mut rgba = Vec::new();
+    for _y in 0..4 {
+        for x in 0..4 {
+            rgba.extend_from_slice(if x == 3 { &[0, 255, 0, 0] } else { &[255, 0, 0, 255] });
+        }
+    }
+    let decal = DecalImage::new(4, 4, rgba).expect("decal");
+    assert!(DecalImage::new(4, 4, vec![0; 3]).is_err());
+    assert!(DecalImage::new(0, 4, Vec::new()).is_err());
+    let placement = DecalPlacement {
+        world_size: 0.5,
+        rotation: 0.0,
+        aspect_lock: false,
+        opacity: 1.0,
+        mode: DecalMode::Decal,
+    };
+    let mut session = decal_session();
+    let camera = front_facing_camera();
+    let out = session
+        .stamp_decal_3d(&camera, &decal_brush(BTreeMap::new()), &decal, &placement, [128.0, 128.0])
+        .expect("decal");
+    assert!(out.texels_touched > 0);
+    let base = &session.cached_composite()[&ChannelId::BaseColor];
+    let at = |x: f32, y: f32| {
+        let (px, py) = front_texel(x, y);
+        base.get_pixel(px, py).map(u16_to_f32)
+    };
+    let centre = at(0.0, 0.0);
+    assert!(centre[0] > 0.95 && centre[1] < 0.05 && centre[3] > 0.95, "{centre:?}");
+    assert!(at(0.4, 0.0)[3] < 1e-3, "outside the decal box");
+    assert!(at(0.0, 0.4)[3] < 1e-3, "outside the decal box");
+    assert!(at(0.22, 0.0)[3] < 0.05, "the transparent column stays clear");
+    // Nothing reaches the back quad behind it.
+    for x in 128..256 {
+        for y in 0..256 {
+            assert_eq!(base.get_pixel(x, y)[3], 0, "back quad texel ({x}, {y})");
+        }
+    }
+    session.undo().expect("undo");
+    assert!(session.cached_composite()[&ChannelId::BaseColor].get_pixel(64, 128)[3] == 0);
+
+    // A miss stamps nothing.
+    let miss = session
+        .stamp_decal_3d(&camera, &decal_brush(BTreeMap::new()), &decal, &placement, [2.0, 2.0])
+        .expect("miss");
+    assert_eq!(miss.texels_touched, 0);
+}
+
+#[test]
+fn decal_rotation_and_aspect_lock_turn_its_footprint() {
+    use cdmw_paint::{DecalImage, DecalMode, DecalPlacement};
+
+    // A wide strip: 8 x 2 (height is a quarter of the width).
+    let decal = DecalImage::new(8, 2, [255_u8, 255, 255, 255].repeat(16)).expect("decal");
+    let camera = front_facing_camera();
+    let painted = |rotation: f32, aspect_lock: bool, x: f32, y: f32| {
+        let mut session = decal_session();
+        let placement = DecalPlacement {
+            world_size: 0.8,
+            rotation,
+            aspect_lock,
+            opacity: 1.0,
+            mode: DecalMode::Decal,
+        };
+        session
+            .stamp_decal_3d(&camera, &decal_brush(BTreeMap::new()), &decal, &placement, [128.0, 128.0])
+            .expect("decal");
+        let (px, py) = front_texel(x, y);
+        session.cached_composite()[&ChannelId::BaseColor].get_pixel(px, py)[3] > 0
+    };
+    assert!(painted(0.0, true, 0.3, 0.0));
+    assert!(!painted(0.0, true, 0.0, 0.3));
+    let quarter = std::f32::consts::FRAC_PI_2;
+    assert!(!painted(quarter, true, 0.3, 0.0));
+    assert!(painted(quarter, true, 0.0, 0.3));
+    // Without the aspect lock the strip is stretched to a square.
+    assert!(painted(0.0, false, 0.0, 0.3));
+}
+
+#[test]
+fn stencil_masks_the_brush_channels_and_leaves_base_colour_alone() {
+    use cdmw_paint::{DecalImage, DecalMode, DecalPlacement};
+
+    // White on the left half, black on the right: only the left half lets paint through.
+    let mut rgba = Vec::new();
+    for _y in 0..4 {
+        for x in 0..4 {
+            let v = if x < 2 { 255 } else { 0 };
+            rgba.extend_from_slice(&[v, v, v, 255]);
+        }
+    }
+    let stencil = DecalImage::new(4, 4, rgba).expect("stencil");
+    let placement = DecalPlacement {
+        world_size: 0.8,
+        rotation: 0.0,
+        aspect_lock: true,
+        opacity: 1.0,
+        mode: DecalMode::Stencil,
+    };
+    let mut session = decal_session();
+    let brush = decal_brush(BTreeMap::from([(ChannelId::Roughness, [0.1, 0.1, 0.1, 1.0])]));
+    session
+        .stamp_decal_3d(&front_facing_camera(), &brush, &stencil, &placement, [128.0, 128.0])
+        .expect("stencil");
+    let comp = session.cached_composite();
+    let rough = |x: f32| {
+        let (px, py) = front_texel(x, 0.0);
+        u16_to_f32(comp[&ChannelId::Roughness].get_pixel(px, py)[0])
+    };
+    assert!(rough(-0.2) < 0.15, "white part of the stencil paints: {}", rough(-0.2));
+    assert!((rough(0.25) - 0.5).abs() < 0.02, "black part keeps the default: {}", rough(0.25));
+    assert!(!comp.contains_key(&ChannelId::BaseColor) || {
+        let (px, py) = front_texel(-0.2, 0.0);
+        comp[&ChannelId::BaseColor].get_pixel(px, py)[3] == 0
+    });
+}

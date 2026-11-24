@@ -2,6 +2,7 @@
 
 pub mod brush;
 pub mod camera;
+pub mod decal;
 pub mod protocol;
 pub mod session;
 
@@ -10,6 +11,7 @@ pub use brush::{
     normalize_pen_pressure,
 };
 pub use camera::{PaintCamera, is_point_visible_from_camera};
+pub use decal::{DecalFrame, DecalImage, DecalMode, DecalPlacement, MAX_DECAL_DIMENSION, apply_3d_decal};
 pub use protocol::{MaskGeneratorSpec, PAINT_PROTOCOL_VERSION, PaintCommand, PaintResponse};
 pub use session::{PackedExportMaps, PaintSession};
 

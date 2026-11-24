@@ -413,6 +413,40 @@ impl PaintSession {
         Ok(outcome)
     }
 
+    /// Stamp a PNG decal or stencil where the ray through `screen_point` meets the mesh,
+    /// as one undoable step.
+    pub fn stamp_decal_3d(
+        &mut self,
+        camera: &PaintCamera,
+        brush: &PaintBrush,
+        decal: &crate::decal::DecalImage,
+        placement: &crate::decal::DecalPlacement,
+        screen_point: [f32; 2],
+    ) -> Result<StrokeOutcome, PaintError> {
+        let mut next = self.stack.clone();
+        let target = next
+            .layers
+            .iter_mut()
+            .find(|layer| layer.id == brush.target_layer_id)
+            .ok_or_else(|| {
+                PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
+            })?;
+        let outcome = crate::decal::apply_3d_decal(
+            camera,
+            &self.bvh,
+            &self.uv_gbuffer,
+            target,
+            brush,
+            decal,
+            placement,
+            screen_point,
+        )?;
+        if outcome.texels_touched > 0 {
+            self.commit_stack(next, Some(&outcome.dirty_tiles))?;
+        }
+        Ok(outcome)
+    }
+
     pub fn stroke_2d(
         &mut self,
         brush: &PaintBrush,
@@ -908,7 +942,14 @@ impl PaintSession {
         mut target: TextureSetStack,
     ) -> Result<Vec<DirtyTileRect>, PaintError> {
         target.height_to_normal = self.stack.height_to_normal;
-        let channels = target.active_channels();
+        // A channel the restored stack no longer paints (the first stroke created it) is
+        // recomposed too, back to its default, instead of keeping the undone pixels.
+        let mut channels = target.active_channels();
+        for ch in prev.active_channels() {
+            if !channels.contains(&ch) {
+                channels.push(ch);
+            }
+        }
         if let Some(dirty) = diff_single_paint_layer_tiles(prev, &target) {
             if !dirty.is_empty() {
                 target.compose_dirty_into(
@@ -922,7 +963,7 @@ impl PaintSession {
             self.revision += 1;
             return Ok(dirty);
         }
-        let next_comp = target.compose_all(self.baked.as_ref())?;
+        let next_comp = target.compose_tiles(&channels, None, self.baked.as_ref())?;
         let mut dirty_set = BTreeSet::new();
         for (ch, img) in &next_comp {
             let diff = match self.cached_composite.get(ch) {

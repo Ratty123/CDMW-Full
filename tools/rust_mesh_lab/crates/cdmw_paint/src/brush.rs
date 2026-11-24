@@ -352,7 +352,24 @@ pub fn apply_2d_uv_stroke(
     })
 }
 
-fn commit_stroke_coverage(
+/// Straight-alpha source-over of `color` at `weight` coverage onto `dst`.
+pub(crate) fn source_over(dst: [f32; 4], color: [f32; 4], weight: f32) -> [f32; 4] {
+    let src_a = (color[3] * weight).clamp(0.0, 1.0);
+    let dst_a = dst[3].clamp(0.0, 1.0);
+    let out_a = src_a + dst_a * (1.0 - src_a);
+    if out_a <= 1e-6 {
+        [dst[0], dst[1], dst[2], 0.0]
+    } else {
+        [
+            ((color[0] * src_a + dst[0] * dst_a * (1.0 - src_a)) / out_a).clamp(0.0, 1.0),
+            ((color[1] * src_a + dst[1] * dst_a * (1.0 - src_a)) / out_a).clamp(0.0, 1.0),
+            ((color[2] * src_a + dst[2] * dst_a * (1.0 - src_a)) / out_a).clamp(0.0, 1.0),
+            out_a,
+        ]
+    }
+}
+
+pub(crate) fn commit_stroke_coverage(
     width: u32,
     height: u32,
     layer: &mut Layer,
@@ -443,22 +460,7 @@ fn commit_stroke_coverage(
                     let x = tidx % width;
                     let y = tidx / width;
                     let dst = tile_img.get_pixel(x, y).map(u16_to_f32);
-                    let src_a = (color[3] * weight).clamp(0.0, 1.0);
-                    let dst_a = dst[3].clamp(0.0, 1.0);
-                    let out_a = src_a + dst_a * (1.0 - src_a);
-                    let out_px = if out_a <= 1e-6 {
-                        [dst[0], dst[1], dst[2], 0.0]
-                    } else {
-                        [
-                            ((color[0] * src_a + dst[0] * dst_a * (1.0 - src_a)) / out_a)
-                                .clamp(0.0, 1.0),
-                            ((color[1] * src_a + dst[1] * dst_a * (1.0 - src_a)) / out_a)
-                                .clamp(0.0, 1.0),
-                            ((color[2] * src_a + dst[2] * dst_a * (1.0 - src_a)) / out_a)
-                                .clamp(0.0, 1.0),
-                            out_a,
-                        ]
-                    };
+                    let out_px = source_over(dst, color, weight);
                     tile_img.set_pixel(x, y, out_px.map(f32_to_u16));
                     dirty_coords.insert((x / TILE_SIZE, y / TILE_SIZE));
                 }

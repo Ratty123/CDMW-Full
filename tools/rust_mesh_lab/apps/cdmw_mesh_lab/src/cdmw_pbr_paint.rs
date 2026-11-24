@@ -12,7 +12,8 @@ use crate::cdmw_pbr_paint_apply::{
 use crate::cdmw_ui::PartHoverTarget;
 use cdmw_bake::{BakeConfig, MeshBvh, UvGBuffer, bake_mesh_maps};
 use cdmw_paint::{
-    MOUSE_PRESSURE, PaintBrush, PaintCamera, PaintSession, PenPressureCurve, normalize_pen_pressure,
+    DecalImage, DecalMode, DecalPlacement, MOUSE_PRESSURE, PaintBrush, PaintCamera, PaintSession,
+    PenPressureCurve, normalize_pen_pressure,
 };
 use cdmw_render_wgpu::tile_upload::DirtyTilePixelRect;
 use cdmw_render_wgpu::{DETAIL_MASK_SLOT, OVERLAY_SLOT};
@@ -164,6 +165,7 @@ pub(super) enum PbrBrushTool {
     Erase,
     LayerMask,
     Eyedropper,
+    Decal,
 }
 
 impl PbrBrushTool {
@@ -173,6 +175,7 @@ impl PbrBrushTool {
             Self::Erase => "Erase",
             Self::LayerMask => "Layer Mask",
             Self::Eyedropper => "Eyedropper",
+            Self::Decal => "Decal",
         }
     }
 }
@@ -234,6 +237,10 @@ pub(super) struct PbrPaintView {
     /// Whether the current stroke has had a pen sample with pressure.
     pub pen_seen: bool,
     pub pressure_curve: PenPressureCurve,
+    /// The PNG the Decal tool stamps, with its file name.
+    pub decal_image: Option<DecalImage>,
+    pub decal_name: String,
+    pub decal_placement: DecalPlacement,
     pub backface_cull: bool,
     pub occlusion_cull: bool,
     pub active_layer_id: String,
@@ -323,6 +330,9 @@ impl Default for PbrPaintView {
             pen_pressure: MOUSE_PRESSURE,
             pen_seen: false,
             pressure_curve: PenPressureCurve::default(),
+            decal_image: None,
+            decal_name: String::new(),
+            decal_placement: DecalPlacement::default(),
             backface_cull: false,
             occlusion_cull: true,
             active_layer_id: "paint_1".to_owned(),
@@ -950,6 +960,51 @@ fn resolve_eye_cover_source<'a>(
         ));
     }
     None
+}
+
+/// Decode a PNG file into straight-alpha RGBA8 for a decal or stencil.
+pub(super) fn decode_png_rgba8(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|err| err.to_string())?;
+    let size = reader
+        .output_buffer_size()
+        .ok_or_else(|| "the PNG is too large".to_owned())?;
+    let mut buffer = vec![0; size];
+    let info = reader.next_frame(&mut buffer).map_err(|err| err.to_string())?;
+    let data = &buffer[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::Rgb => data
+            .chunks_exact(3)
+            .flat_map(|px| [px[0], px[1], px[2], 255])
+            .collect(),
+        png::ColorType::Grayscale => data.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => data
+            .chunks_exact(2)
+            .flat_map(|px| [px[0], px[0], px[0], px[1]])
+            .collect(),
+        png::ColorType::Indexed => return Err("indexed PNG was not expanded".to_owned()),
+    };
+    Ok((info.width, info.height, rgba))
+}
+
+/// The decal footprint's corners on screen, centred on `centre`, for a preview outline.
+/// Screen y points down, so a counter-clockwise turn on screen is a negative angle here.
+pub(super) fn decal_footprint_corners(
+    centre: egui::Pos2,
+    half_width_px: f32,
+    half_height_px: f32,
+    rotation: f32,
+) -> [egui::Pos2; 4] {
+    let (sin, cos) = (-rotation).sin_cos();
+    let turn = |x: f32, y: f32| centre + egui::vec2(x * cos - y * sin, x * sin + y * cos);
+    [
+        turn(-half_width_px, -half_height_px),
+        turn(half_width_px, -half_height_px),
+        turn(half_width_px, half_height_px),
+        turn(-half_width_px, half_height_px),
+    ]
 }
 
 /// The force of the latest pen or touch sample still in contact this frame: `Some(None)`
@@ -2680,6 +2735,10 @@ impl LabApplication {
                     return true;
                 }
 
+                if self.cdmw_pbr_paint.tool == PbrBrushTool::Decal {
+                    self.stamp_pbr_decal(&paint_cam, rel);
+                    return true;
+                }
                 self.ensure_active_paint_layer();
                 let events = self.egui_context.input(|input| input.events.clone());
                 self.cdmw_pbr_paint.take_pen_pressure(&events, true);
@@ -2793,6 +2852,78 @@ impl LabApplication {
         }
     }
 
+    /// Stamp the loaded PNG decal or stencil where the cursor ray meets the part.
+    fn stamp_pbr_decal(&mut self, paint_cam: &PaintCamera, rel: [f32; 2]) {
+        let Some(decal) = self.cdmw_pbr_paint.decal_image.clone() else {
+            self.cdmw_pbr_paint.last_message = "Load a PNG decal or stencil first.".to_owned();
+            self.status = self.cdmw_pbr_paint.last_message.clone();
+            return;
+        };
+        self.ensure_active_paint_layer();
+        let brush = self.cdmw_pbr_paint.current_brush();
+        let placement = self.cdmw_pbr_paint.decal_placement;
+        let target_label = self.part_short_label(self.cdmw_pbr_paint.target_material);
+        let result = self
+            .cdmw_pbr_paint
+            .session
+            .as_mut()
+            .map(|session| session.stamp_decal_3d(paint_cam, &brush, &decal, &placement, rel));
+        let texels = match result {
+            Some(Ok(out)) => {
+                self.cdmw_pbr_paint.last_message = if out.texels_touched > 0 {
+                    format!(
+                        "Stamped {} on {target_label} ({} texels)",
+                        self.cdmw_pbr_paint.decal_name, out.texels_touched
+                    )
+                } else if out.stamps_applied > 0 {
+                    format!("Hit {target_label}, but the decal covered no visible texels")
+                } else {
+                    format!("No hit on {target_label} under cursor")
+                };
+                out.texels_touched
+            }
+            Some(Err(err)) => {
+                self.cdmw_pbr_paint.last_message = format!("Decal error: {err}");
+                0
+            }
+            None => 0,
+        };
+        self.status = self.cdmw_pbr_paint.last_message.clone();
+        self.sync_pbr_paint_to_renderer();
+        if texels > 0 && self.cdmw_mode() && self.cdmw_pbr_paint.sync_strokes_to_undo {
+            self.apply_pbr_paint_to_mesh(false, true);
+        }
+    }
+
+    fn load_pbr_decal_png(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter(crate::localization::tr("PNG image"), &["png"])
+            .pick_file()
+        else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let loaded = std::fs::read(&path)
+            .map_err(|err| err.to_string())
+            .and_then(|bytes| decode_png_rgba8(&bytes))
+            .and_then(|(w, h, rgba)| DecalImage::new(w, h, rgba).map_err(|err| err.to_string()));
+        match loaded {
+            Ok(image) => {
+                self.cdmw_pbr_paint.last_message =
+                    format!("Loaded decal {name} ({}x{})", image.width(), image.height());
+                self.cdmw_pbr_paint.decal_image = Some(image);
+                self.cdmw_pbr_paint.decal_name = name;
+                self.cdmw_pbr_paint.tool = PbrBrushTool::Decal;
+            }
+            Err(err) => {
+                self.cdmw_pbr_paint.last_message = format!("Could not load {name}: {err}");
+            }
+        }
+        self.status = self.cdmw_pbr_paint.last_message.clone();
+    }
+
     fn finish_pbr_paint_stroke(&mut self) {
         self.cdmw_pbr_paint.stroke_in_flight = false;
         let committed = self
@@ -2849,11 +2980,26 @@ impl LabApplication {
             let px_radius = (self.cdmw_pbr_paint.world_radius
                 / self.camera.world_units_per_pixel(rectangle).max(1e-6))
             .clamp(6.0, 180.0);
-            painter.circle_stroke(
-                pos,
-                px_radius,
-                egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 220, 130, 210)),
-            );
+            if self.cdmw_pbr_paint.tool == PbrBrushTool::Decal {
+                let units_per_px = self.camera.world_units_per_pixel(rectangle).max(1e-6);
+                let placement = &self.cdmw_pbr_paint.decal_placement;
+                let half_w = (placement.world_size * 0.5 / units_per_px).clamp(3.0, 2_000.0);
+                let ratio = match (&self.cdmw_pbr_paint.decal_image, placement.aspect_lock) {
+                    (Some(image), true) => image.aspect(),
+                    _ => 1.0,
+                };
+                let corners = decal_footprint_corners(pos, half_w, half_w * ratio, placement.rotation);
+                painter.add(egui::Shape::closed_line(
+                    corners.to_vec(),
+                    egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(130, 220, 255, 220)),
+                ));
+            } else {
+                painter.circle_stroke(
+                    pos,
+                    px_radius,
+                    egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 220, 130, 210)),
+                );
+            }
         }
     }
 
@@ -3374,6 +3520,7 @@ impl LabApplication {
                 PbrBrushTool::Erase,
                 PbrBrushTool::LayerMask,
                 PbrBrushTool::Eyedropper,
+                PbrBrushTool::Decal,
             ] {
                 ui.selectable_value(
                     &mut self.cdmw_pbr_paint.tool,
@@ -3529,6 +3676,53 @@ impl LabApplication {
                 ui.small(format!("{:.0}%", self.cdmw_pbr_paint.pen_pressure * 100.0));
             }
         });
+        if self.cdmw_pbr_paint.tool == PbrBrushTool::Decal {
+            ui.separator();
+            ui.label(egui::RichText::new(crate::localization::tr("Decal / Stencil")).strong());
+            let mut load_clicked = false;
+            ui.horizontal_wrapped(|ui| {
+                load_clicked = ui.button(crate::localization::tr("Load PNG...")).clicked();
+                if self.cdmw_pbr_paint.decal_image.is_some() {
+                    ui.small(&self.cdmw_pbr_paint.decal_name);
+                } else {
+                    ui.small(crate::localization::tr("No image loaded"));
+                }
+            });
+            if load_clicked {
+                self.load_pbr_decal_png();
+            }
+            let placement = &mut self.cdmw_pbr_paint.decal_placement;
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut placement.mode, DecalMode::Decal, crate::localization::tr("Decal"))
+                    .on_hover_text(crate::localization::tr(
+                        "Paint the image's colours into Base Color; the other brush channels follow its alpha.",
+                    ));
+                ui.selectable_value(&mut placement.mode, DecalMode::Stencil, crate::localization::tr("Stencil"))
+                    .on_hover_text(crate::localization::tr(
+                        "Use the image (brightness times alpha) as a mask for the brush channels.",
+                    ));
+            });
+            let min_size = (self.cdmw_pbr_paint.mesh_diag * 0.005).max(1e-4);
+            let max_size = (self.cdmw_pbr_paint.mesh_diag * 0.6).max(0.2);
+            placement.world_size = placement.world_size.clamp(min_size, max_size);
+            ui.add(
+                egui::Slider::new(&mut placement.world_size, min_size..=max_size)
+                    .logarithmic(true)
+                    .text(crate::localization::tr("Decal Size")),
+            );
+            let mut degrees = placement.rotation.to_degrees();
+            if ui
+                .add(egui::Slider::new(&mut degrees, -180.0..=180.0).text(crate::localization::tr("Rotation")))
+                .changed()
+            {
+                placement.rotation = degrees.to_radians();
+            }
+            ui.add(egui::Slider::new(&mut placement.opacity, 0.0..=1.0).text(crate::localization::tr("Decal Opacity")));
+            ui.checkbox(&mut placement.aspect_lock, crate::localization::tr("Keep aspect ratio"));
+            ui.small(crate::localization::tr(
+                "Click the part to stamp. The decal faces the view and lands only on front faces the camera sees.",
+            ));
+        }
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.cdmw_pbr_paint.backface_cull, "Backface Cull");
             ui.checkbox(&mut self.cdmw_pbr_paint.occlusion_cull, "Occlusion Cull");
@@ -4383,5 +4577,56 @@ mod tests {
         view.take_pen_pressure(&[], true);
         assert_eq!(view.pen_pressure, MOUSE_PRESSURE);
         assert_eq!(latest_pen_force(&[]), None);
+    }
+
+    fn png_bytes(width: u32, height: u32, color: png::ColorType, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, width, height);
+            encoder.set_color(color);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .expect("png header")
+                .write_image_data(data)
+                .expect("png data");
+        }
+        out
+    }
+
+    #[test]
+    fn decal_png_decodes_every_colour_type_to_straight_rgba() {
+        let rgba = [10_u8, 20, 30, 40, 50, 60, 70, 80];
+        assert_eq!(
+            decode_png_rgba8(&png_bytes(2, 1, png::ColorType::Rgba, &rgba)).expect("rgba"),
+            (2, 1, rgba.to_vec())
+        );
+        assert_eq!(
+            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::Rgb, &[1, 2, 3])).expect("rgb").2,
+            vec![1, 2, 3, 255]
+        );
+        assert_eq!(
+            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::Grayscale, &[9])).expect("grey").2,
+            vec![9, 9, 9, 255]
+        );
+        assert_eq!(
+            decode_png_rgba8(&png_bytes(1, 1, png::ColorType::GrayscaleAlpha, &[9, 99]))
+                .expect("grey alpha")
+                .2,
+            vec![9, 9, 9, 99]
+        );
+        assert!(decode_png_rgba8(b"not a png").is_err());
+        assert_eq!(PbrBrushTool::Decal.label(), "Decal");
+    }
+
+    #[test]
+    fn decal_footprint_preview_turns_counter_clockwise_on_screen() {
+        let centre = egui::pos2(100.0, 100.0);
+        let flat = decal_footprint_corners(centre, 20.0, 5.0, 0.0);
+        assert_eq!(flat[1], egui::pos2(120.0, 95.0));
+        let turned = decal_footprint_corners(centre, 20.0, 5.0, std::f32::consts::FRAC_PI_2);
+        // A quarter turn counter-clockwise takes the right-hand edge to the top.
+        let top_right = turned[1];
+        assert!((top_right.x - 95.0).abs() < 1e-3 && (top_right.y - 80.0).abs() < 1e-3, "{top_right:?}");
     }
 }
