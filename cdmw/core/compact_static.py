@@ -103,13 +103,116 @@ _CONDITION_SWITCH_3663 = (*_CONDITION_SWITCH[:-1], MappingProxyType({
 }))
 
 
+# 1.0.0.3732 layouts (patch register P-31, P-35). Each new field is placed from the
+# executable's read-failure labels ("<Owner>의 <field>를 읽어들이는데 실패했다"), which sit
+# in reverse field order beside their owner (`tools/diff_static_schemas.py` lists them),
+# and every placement decodes every shipped 1.0.0.3732 base and DLC row. Where several
+# positions inside a run of equal-width reads decode alike, the labels decide; where the
+# labels name a field the bytes do not show, it is a label for a read the 1.0.0.3446
+# schema already has under another name, and the schema's names are kept
+# (AutoSpawnTargetData._spawnTerrainType, PatrolGroupSetData._navigationMoveType,
+# SequencerStageChartDesc_SpawnDesc._voxelType). The earlier layout stays accepted for
+# older packages; a row must match exactly one.
+def _reader_of(owner, name):
+    found = [index for index, op in enumerate(READERS) if op[0] == "seq"
+             and any(isinstance(child, tuple) and child[:3] == ("field", owner, name) for child in op[1:])]
+    assert len(found) == 1, (owner, name, found)
+    return found[0]
+
+
+def _with_fields(program, owner, after, *fields):
+    """`program` with new ("field", owner, name, op) entries after the last read of `after`
+    (the start when `after` is empty)."""
+    ops = list(program[1:])
+    at = 0 if not after else max(i for i, op in enumerate(ops)
+                                 if isinstance(op, tuple) and op[:3] == ("field", owner, after)) + 1
+    return ("seq", *ops[:at], *(("field", owner, name, op) for name, op in fields), *ops[at:])
+
+
+def _without_field(program, owner, name):
+    assert sum(1 for op in program[1:] if isinstance(op, tuple) and op[:3] == ("field", owner, name)) == 1
+    return ("seq", *(op for op in program[1:] if not (isinstance(op, tuple) and op[:3] == ("field", owner, name))))
+
+
+def _renamed(program, owner, old, new):
+    assert sum(1 for op in program[1:] if isinstance(op, tuple) and op[:3] == ("field", owner, old)) == 1
+    return ("seq", *((op[0], owner, new, op[3]) if isinstance(op, tuple) and op[:3] == ("field", owner, old) else op
+                     for op in program[1:]))
+
+
+def _root(kind):
+    program = READERS[TABLE_READERS[kind]]
+    assert program[0] == "seq"
+    return program
+
+
+_DETECT_SENSE = _reader_of("DetectSenseData", "_frontDistance")
+# DetectDetailInfo's 64-entry DetectSenseData run, retired as a table after 1.0.0.3576, now
+# rides in DetectInfo behind a presence byte (absent on 25 of the 44 shipped rows).
+_DETECTINFO_3732 = (*_root("detectinfo"), ("field", "DetectInfo", "_detectDetailData", ("presence", (
+    "seq", ("field", "DetectDetailData", "_detectDetailDataListNew", ("repeat", 64, ("call", _DETECT_SENSE)))))))
+# SkillGroupInfo gains a one-byte _groupType; the u32 skill list is now labelled _skillInfoList.
+_SKILLGROUP_3732 = _renamed(_with_fields(_root("skillgroupinfo"), "SkillGroupInfo", "_isBlocked",
+                                         ("_groupType", ("raw", 1))),
+                            "SkillGroupInfo", "_skillKeyList", "_skillInfoList")
+# A one-byte switch before the trailing hash; 0 or 1 on every shipped row only in this position.
+_SPAWNPOOL_3732 = _with_fields(_root("spawningpoolautospawninfo"), "SpawningPoolAutoSpawnInfo", "_meshNameList",
+                               ("_useSceneCollectSpawn", ("raw", 1)))
+# _isMovingPlatform is gone, _platformZIndex is now _platformIconZIndex, and two float pairs
+# (icon size, icon centre offset) follow the scale range.
+_UIMAP_3732 = _with_fields(
+    _renamed(_without_field(_root("uimaptextureinfo"), "UIMapTextureInfo", "_isMovingPlatform"),
+             "UIMapTextureInfo", "_platformZIndex", "_platformIconZIndex"),
+    "UIMapTextureInfo", "_maxScale", ("_platformIconSize", ("raw", 8)), ("_platformIconCenterOffset", ("raw", 8)))
+# Three AI movement multipliers (floats, 0.7-1 on shipped rows) in a status's frame events.
+_FRAME_EVENT = _reader_of("FrameEventAttribute", "_moveSpeed")
+_FRAME_EVENT_3732 = _with_fields(
+    _with_fields(READERS[_FRAME_EVENT], "FrameEventAttribute", "_moveSpeed",
+                 ("_aiMoveAcc", ("raw", 4)), ("_aiMoveDcc", ("raw", 4))),
+    "FrameEventAttribute", "_jumpHeight", ("_aiMoveSpeed", ("raw", 4)))
+# A patrol group now opens with its group type and formation (they also stay on each party).
+_PATROL_GROUP = _reader_of("PatrolGroupSetData", "_partyDataList")
+_PATROL_GROUP_3732 = _with_fields(READERS[_PATROL_GROUP], "PatrolGroupSetData", "",
+                                  ("_spawnGroupType", ("raw", 1)), ("_formationInfo", ("raw", 4)))
+# A mission result names a level gimmick scene object (u32, 0 on every shipped result).
+_MISSION_RESULT = _reader_of("MissionResultData", "_missionResultType")
+_MISSION_RESULT_3732 = _with_fields(READERS[_MISSION_RESULT], "MissionResultData", "_completeStageInfo",
+                                    ("_levelGimmickSceneObjectInfo", ("raw", 4)))
+# Each entry of a stage's game event map carries a further u32 after its GameEventExecuteData
+# (whose own four reads are unchanged: ItemInfo decodes them as before). The entry has no labels.
+_SEQUENCER_STAGE = _reader_of("StageInfo_SequencerStage", "_stageGameEventDataList")
+_STAGE_EVENTS = next(op[3][1] for op in READERS[_SEQUENCER_STAGE][1:]
+                     if isinstance(op, tuple) and op[:3] == ("field", "StageInfo_SequencerStage", "_stageGameEventDataList"))
+assert READERS[_STAGE_EVENTS][0] == "array" and READERS[_STAGE_EVENTS][2][1] == ("raw", 4), READERS[_STAGE_EVENTS]
+_STAGE_EVENTS_3732 = ("array", 4, (*READERS[_STAGE_EVENTS][2], ("raw", 4)))
+
+_NO_OVERRIDES = MappingProxyType({})
+_LAYOUTS_3732 = {
+    "detectinfo": (_DETECTINFO_3732, {}),
+    "skillgroupinfo": (_SKILLGROUP_3732, {}),
+    "spawningpoolautospawninfo": (_SPAWNPOOL_3732, {}),
+    "uimaptextureinfo": (_UIMAP_3732, {}),
+    "statusinfo": (_root("statusinfo"), {_FRAME_EVENT: _FRAME_EVENT_3732}),
+    "factionspawndatainfo": (_root("factionspawndatainfo"), {_PATROL_GROUP: _PATROL_GROUP_3732}),
+    "missioninfo": (_root("missioninfo"), {_MISSION_RESULT: _MISSION_RESULT_3732}),
+    "stageinfo": (_root("stageinfo"), {_STAGE_EVENTS: _STAGE_EVENTS_3732}),
+}
+#: (label, root program, reader overrides) per table, oldest first; tables not listed have one.
+TABLE_GENERATIONS = MappingProxyType({
+    "iteminfo": tuple((label, program, _NO_OVERRIDES) for label, program in ITEMINFO_GENERATIONS),
+    "gimmickinfo": (("pre-3663", _GIMMICKINFO_BASE, _NO_OVERRIDES), ("3663", _GIMMICKINFO_3663, _NO_OVERRIDES)),
+    **{kind: (("pre-3732", _root(kind), _NO_OVERRIDES), ("3732", program, MappingProxyType(overrides)))
+       for kind, (program, overrides) in _LAYOUTS_3732.items()},
+})
+
+
+def table_generations(kind):
+    """(label, root program, reader overrides) for every layout `kind` is read with, oldest first."""
+    return TABLE_GENERATIONS.get(kind) or ((kind, READERS[TABLE_READERS[kind]], _NO_OVERRIDES),)
+
+
 def read_compact_layout(raw, kind="iteminfo"):
-    if kind == "iteminfo":
-        programs = ITEMINFO_GENERATIONS
-    elif kind == "gimmickinfo":
-        programs = (("pre-3663", _GIMMICKINFO_BASE), ("3663", _GIMMICKINFO_3663))
-    else:
-        programs = ((kind, None),)
+    programs = TABLE_GENERATIONS.get(kind) or ((kind, None, _NO_OVERRIDES),)
     candidates, errors, failures = [], [], []
     try:
         return _select_compact_layout(raw, kind, programs, candidates, errors, failures)
@@ -121,7 +224,7 @@ def read_compact_layout(raw, kind="iteminfo"):
 
 
 def _select_compact_layout(raw, kind, programs, candidates, errors, failures):
-    for label, program in programs:
+    for label, program, overrides in programs:
         drop_seen = set()
         for enchant_width in (2, 3):
             # A row without DropInfoData has identical layouts. Do not walk it twice.
@@ -134,7 +237,8 @@ def _select_compact_layout(raw, kind, programs, candidates, errors, failures):
                 try:
                     selected = _DROPSET_3663 if kind == "dropsetinfo" and enchant_width == 3 else program
                     layout = _read_compact_layout(raw, kind, selected, enchant_width=enchant_width, drop_seen=drop_seen,
-                                                  conditions_3663=conditions_3663, condition_seen=condition_seen)
+                                                  conditions_3663=conditions_3663, condition_seen=condition_seen,
+                                                  overrides=overrides)
                     if layout not in candidates:
                         candidates.append(layout)
                 except (RecordError, UnicodeError) as exc:
@@ -152,7 +256,7 @@ def _select_compact_layout(raw, kind, programs, candidates, errors, failures):
 
 
 def _read_compact_layout(raw, kind, program=None, *, enchant_width=2, drop_seen=None,
-                         conditions_3663=False, condition_seen=None):
+                         conditions_3663=False, condition_seen=None, overrides=None):
     from cdmw.core.item_layout import ItemLayout, Member, Span
 
     size_limit, step_limit = _RECORD_LIMITS.get(kind, _DEFAULT_LIMITS)
@@ -182,13 +286,16 @@ def _read_compact_layout(raw, kind, program=None, *, enchant_width=2, drop_seen=
             if op[1] == _CONDITION_TYPES and conditions_3663:
                 walk(_CONDITION_SWITCH_3663, path, depth + 1)
             else:
-                walk(READERS[op[1]], path, depth + 1)
+                walk(overrides[op[1]] if overrides and op[1] in overrides else READERS[op[1]], path, depth + 1)
         elif code in ("optional", "presence"):
             present = cursor.unpack("B")
             if present not in (0, 1):
                 raise RecordError("Invalid compact static presence flag.")
             if present:
-                walk(READERS[op[1]] if code == "optional" else op[1], path, depth + 1)
+                if code == "optional":
+                    walk(overrides[op[1]] if overrides and op[1] in overrides else READERS[op[1]], path, depth + 1)
+                else:
+                    walk(op[1], path, depth + 1)
         elif code in ("array", "repeat"):
             count = int.from_bytes(cursor.take(op[1]), "little") if code == "array" else op[1]
             if not 0 <= count <= 65536:
@@ -258,10 +365,10 @@ def _find_field_shape(op, field):
 
 def _field_shape(kind, field):
     op = _find_field_shape(READERS[TABLE_READERS[kind]], field)
-    if op is None and kind == "iteminfo":
-        op = _find_field_shape(_ITEMINFO_3527, field) or _find_field_shape(_ITEMINFO_3732, field)
-    if op is None and kind == "gimmickinfo":
-        op = _find_field_shape(_GIMMICKINFO_3663, field)
+    for _label, program, _overrides in reversed(TABLE_GENERATIONS.get(kind, ())):
+        if op is not None:
+            break
+        op = _find_field_shape(program, field)
     if op is None:
         raise RecordError("This compact static generation has no such field.")
     while op[0] == "call" or op[0] == "seq" and len(op) == 2:

@@ -258,18 +258,20 @@ def _experimental_rule(name: str, width: int) -> FieldRule:
                      f"Experimental: an unsigned {width * 8}-bit value; its meaning is unknown.", (), True)
 
 
-def _programs(kind):
-    """The table root's programs: the schema's, plus the later generations `compact_static` reads."""
+def _generations(kind):
+    """(root program, reader overrides) for every layout `compact_static` reads `kind` with."""
 
     from cdmw.core import compact_static
 
-    if kind == "iteminfo":
-        return tuple(program for _label, program in compact_static.ITEMINFO_GENERATIONS)
-    if kind == "gimmickinfo":
-        return (compact_static._GIMMICKINFO_BASE, compact_static._GIMMICKINFO_3663)
     if kind == "dropsetinfo":
-        return (compact_static._DROPSET_BASE, compact_static._DROPSET_3663)
-    return (READERS[TABLE_READERS[kind]],)
+        return ((compact_static._DROPSET_BASE, {}), (compact_static._DROPSET_3663, {}))
+    return tuple((program, overrides) for _label, program, overrides in compact_static.table_generations(kind))
+
+
+def _programs(kind):
+    """The table root's programs: the schema's, plus the later generations `compact_static` reads."""
+
+    return tuple(program for program, _overrides in _generations(kind))
 
 
 def _program_ops(program):
@@ -292,8 +294,15 @@ def _member_shapes():
 
     if _MEMBER_SHAPES:
         return _MEMBER_SHAPES
+    from cdmw.core import compact_static
+
     found: dict[tuple[str, str], set] = _MEMBER_SHAPES
-    for op in READERS:
+    extra = []
+    for generations in compact_static.TABLE_GENERATIONS.values():
+        for _label, program, overrides in generations:
+            extra.append(program)
+            extra.extend(overrides.values())
+    for op in (*READERS, *extra):
         stack = [op]
         while stack:
             node = stack.pop()
@@ -312,12 +321,17 @@ def _member_shapes():
 def _reachable_members(kind):
     """(owner, member) pairs nested anywhere under the table root, top-level fields excluded."""
 
-    seen_readers: set[int] = set()
     found: set[tuple[str, str]] = set()
+    for program, overrides in _generations(kind):
+        _walk_members(program, overrides, found)
+    return found
+
+
+def _walk_members(program, overrides, found):
+    seen_readers: set[int] = set()
     stack: list = []
-    for program in _programs(kind):
-        for op in _program_ops(program):
-            stack.append(op[3] if op[0] == "field" else op)
+    for op in _program_ops(program):
+        stack.append(op[3] if op[0] == "field" else op)
     while stack:
         node = stack.pop()
         if isinstance(node, (dict, MappingProxyType)):
@@ -329,14 +343,13 @@ def _reachable_members(kind):
         if code in ("call", "optional"):
             if node[1] not in seen_readers:
                 seen_readers.add(node[1])
-                stack.append(READERS[node[1]])
+                stack.append(overrides.get(node[1], READERS[node[1]]))
             continue
         if code == "field":
             found.add((node[1], node[2]))
             stack.append(node[3])
             continue
         stack.extend(child for child in node[1:] if isinstance(child, (tuple, dict, MappingProxyType)))
-    return found
 
 
 _SCALAR_CACHE: dict[str, tuple] = {}
@@ -512,11 +525,15 @@ def root_ops(kind):
 
 
 def _top_level_shapes(kind):
-    """Each top-level member's consecutive reads; some members are two or more reads."""
+    """Each top-level member's consecutive reads; some members are two or more reads. A field a
+    later generation adds or reshapes takes that generation's reads."""
     shapes = {}
-    for op in root_ops(kind):
-        if op[0] == "field":
-            shapes.setdefault(op[2], []).append(_resolved_shape(op[3]))
+    for program in _programs(kind):
+        reads = {}
+        for op in _program_ops(program):
+            if op[0] == "field":
+                reads.setdefault(op[2], []).append(_resolved_shape(op[3]))
+        shapes.update(reads)
     return shapes
 
 

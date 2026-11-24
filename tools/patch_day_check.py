@@ -17,6 +17,8 @@ procedure and every past break; worktrees do not carry it):
 3. For each new failure, decide: real break (the app's own path fails on this build)
    or stale test (the test asserts an old name or layout the app already handles).
    For an ItemInfo row break, run `tools/probe_iteminfo_layout.py --game <root>` first.
+   For any gameplay table that refuses rows, `tools/diff_static_schemas.py --game <root>`
+   lists the fields the executable's labels add, drop or rename, class by class.
 4. Walk the register's manual and gap entries; this command cannot check them.
 5. Update the register: *Last OK* on what passed, new breaks with symptom, cause, fix
    and guard. When the new state is understood, refresh the baseline with

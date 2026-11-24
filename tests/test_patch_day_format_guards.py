@@ -428,15 +428,20 @@ def static_pairs(game) -> dict[str, dict[str, bytes]]:
     return pairs
 
 
+#: Tables whose shipped rows use a deliberately unqualified variant (a ConditionData type with
+#: no proven payload), with the most such rows a layer may have: 1.0.0.3732 figures.
+CLOSED_REFUSALS = {"conditioninfo": 2, "interactioninfo": 11}
+
+
 @pytest.mark.parametrize("table", _decoded_tables())
 def test_static_table_decodes(static_pairs, table):
-    """Each gameplay table the app has a schema for decodes, base and DLC layer ([P-08], [P-31]).
+    """Each gameplay table the app has a schema for decodes, base and DLC layer ([P-08], [P-31], [P-35]).
 
     `test_static_table_records.py` stops at the first table with an open refusal, so one known
     break hid every later one. Here each table is its own result, and the patch-day baseline
-    lists the tables already known to refuse rows. 1.0.0.3732: 305,276 rows decode; the open
-    refusals are in detectinfo, factionspawndatainfo, missioninfo, skillgroupinfo,
-    spawningpoolautospawninfo, stageinfo, statusinfo and uimaptextureinfo.
+    lists the tables already known to refuse rows. 1.0.0.3732: 309,966 of 309,979 rows decode
+    (`compact_static.TABLE_GENERATIONS` holds the eight 1.0.0.3732 layouts); the other 13 are
+    the closed refusals of `CLOSED_REFUSALS`. Every other table must decode every row.
     """
 
     from cdmw.core.static_table_records import LEGACY_TABLE_STEMS, decode_static_table
@@ -455,3 +460,4 @@ def test_static_table_decodes(static_pairs, table):
         open_refusals = collections.Counter(reason for _key, reason in result.refused if reason not in closed)
         print(f"{stem}: {len(result.records)} decoded, {len(result.refused)} refused")
         assert not open_refusals, (stem, len(result.records), dict(open_refusals.most_common(3)))
+        assert len(result.refused) <= CLOSED_REFUSALS.get(table, 0), (stem, len(result.records), result.refused[:3])
