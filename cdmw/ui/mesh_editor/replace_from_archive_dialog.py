@@ -258,6 +258,11 @@ class ReplaceFromArchivePickerDialog(QDialog):
 
     preview_workers_idle = Signal()
 
+    def _choose_other_body_source(self, source: str) -> None:
+        """The dropdown's DMM or local body: close the archive picker and say which."""
+        self.alternate_body_source = source
+        self.reject()
+
     def __init__(
         self,
         service: ArchiveCatalogueService,
@@ -376,6 +381,26 @@ class ReplaceFromArchivePickerDialog(QDialog):
                 self.choose_button.setText("Use as Hair Reference")
         cancel_button = QPushButton("Cancel")
         self.choose_button.setEnabled(False)
+        #: "dmm" or "local" when the dropdown chose another body source; the picker then closes.
+        self.alternate_body_source = ""
+        if refit_role == "body":
+            from PySide6.QtWidgets import QMenu, QToolButton
+
+            self.other_body_button = QToolButton(self)
+            self.other_body_button.setObjectName("refit_body_other_source")
+            self.other_body_button.setText(self.tr("Other Body Source"))
+            self.other_body_button.setToolTip(self.tr(
+                "Load the body from an installed DMM body mod or a local .pac file instead (read only)."))
+            self.other_body_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(self.other_body_button)
+            dmm_action = menu.addAction(self.tr("DMM Body Mod..."))
+            dmm_action.setObjectName("refit_body_source_menu_dmm")
+            local_action = menu.addAction(self.tr("Local .pac File..."))
+            local_action.setObjectName("refit_body_source_menu_local")
+            dmm_action.triggered.connect(lambda _checked=False: self._choose_other_body_source("dmm"))
+            local_action.triggered.connect(lambda _checked=False: self._choose_other_body_source("local"))
+            self.other_body_button.setMenu(menu)
+            buttons.addWidget(self.other_body_button)
         buttons.addWidget(self.choose_button)
         buttons.addWidget(cancel_button)
         layout.addLayout(buttons)

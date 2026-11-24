@@ -265,3 +265,12 @@ def test_a_stored_body_hiding_choice_stands_until_the_tags_load(app):
     assert _pump(lambda: panel.current_rule() is not None)
     assert panel.choice() == BodyHidingChoice("Shoulder")
     panel.close_panel()
+
+
+def test_the_chooser_opens_on_the_dropdowns_source_without_the_archive_option(app):
+    from cdmw.ui.mesh_editor.refit_body_source_dialog import RefitBodySourceDialog
+
+    dialog = RefitBodySourceDialog(None, initial_source="local", allow_archive=False)
+    assert dialog.source() == "local" and dialog.archive_option.isHidden()
+    plain = RefitBodySourceDialog(None)
+    assert plain.source() == "archive" and not plain.archive_option.isHidden()

@@ -96,7 +96,8 @@ def stage_body_task(candidate, rig: str, dependencies, read, staging_root, stop_
 class RefitBodySourceDialog(QDialog):
     """Modal chooser; ``choice`` is set when accepted."""
 
-    def __init__(self, parent: QWidget | None = None, *, dependencies=None, read=None, dmm_folder: str = ""):
+    def __init__(self, parent: QWidget | None = None, *, dependencies=None, read=None, dmm_folder: str = "",
+                 initial_source: str = "archive", allow_archive: bool = True):
         super().__init__(parent)
         self.setObjectName("refit_body_source_dialog")
         self.setWindowTitle(self.tr("Load body"))
@@ -124,7 +125,10 @@ class RefitBodySourceDialog(QDialog):
         for button in (self.archive_option, self.dmm_option, self.local_option):
             self.options.addButton(button)
             layout.addWidget(button)
-        self.archive_option.setChecked(True)
+        # Opened from the archive picker's dropdown, the archive source is already behind the user.
+        self.archive_option.setVisible(allow_archive)
+        {"dmm": self.dmm_option, "local": self.local_option}.get(
+            initial_source, self.archive_option if allow_archive else self.dmm_option).setChecked(True)
         self.dmm_list = QListWidget(self)
         self.dmm_list.setObjectName("refit_body_dmm_list")
         self.dmm_list.setMinimumHeight(140)
@@ -264,8 +268,15 @@ class RefitBodySourceDialog(QDialog):
         super().done(result)
 
 
-def choose_refit_body_source(parent, *, dependencies=None, read=None, dmm_folder: str = "") -> RefitBodyChoice:
-    dialog = RefitBodySourceDialog(parent, dependencies=dependencies, read=read, dmm_folder=dmm_folder)
+def choose_refit_body_source(parent, *, dependencies=None, read=None, dmm_folder: str = "",
+                             initial_source: str = "archive", allow_archive: bool = True,
+                             browse_now: bool = False) -> RefitBodyChoice:
+    dialog = RefitBodySourceDialog(parent, dependencies=dependencies, read=read, dmm_folder=dmm_folder,
+                                   initial_source=initial_source, allow_archive=allow_archive)
+    if browse_now and initial_source == "local":
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, dialog, dialog._browse)
     try:
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.choice is None:
             raise ValueError("Body selection cancelled; loaded meshes are unchanged")

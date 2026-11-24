@@ -271,12 +271,16 @@ class MeshEditorDirectOutputMixin:
         port_strict = None
         from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
 
-        if bodies and all(is_reference_body_entry(item) for item in bodies):
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        editing_set = is_item_set(getattr(controller.mesh_service._session(session_id), "archive_refit_context", None))
+        if bodies and (editing_set or all(is_reference_body_entry(item) for item in bodies)):
             # A DMM or local body is a read-only reference: Build Mod never ships it.
             dialog.include_body.setChecked(False)
             dialog.include_body.setEnabled(False)
             dialog.include_body_hint.setText(dialog.tr(
-                "The body comes from a DMM mod or a local file. It drives the fit and is never written into the mod."))
+                "The body drives the fit and is never written into the mod (a body loaded into a worn set, "
+                "or one from a DMM mod or a local file)."))
         try:
             if dialog.exec() != dialog.DialogCode.Accepted:
                 return
@@ -375,8 +379,8 @@ class MeshEditorDirectOutputMixin:
             state = service.cached_morph_state(session_id)
             context = getattr(session, "archive_refit_context", None)
             garments = set(getattr(getattr(state, "refit", None), "garment_submesh_indices", ()) or ())
-            # Only a Morph & Refit outfit with one Fit body and bound garments.
-            if context is None or is_item_set(context) or not garments or len(archive_refit_body_assets(context, state)) != 1:
+            # Only a Morph & Refit outfit or worn set with one Fit body and bound garments.
+            if context is None or not garments or len(archive_refit_body_assets(context, state)) != 1:
                 return None
             history = copy.deepcopy(session_history(service, session_id))
             names = tuple(dict.fromkeys(part.name for index, part in enumerate(session.working_mesh.submeshes)
@@ -429,7 +433,13 @@ class MeshEditorDirectOutputMixin:
         window = self.window()
         owner = getattr(window, "owner", window)
         opener = getattr(owner, "open_new_item_studio", None)
-        if not model.is_file() or not callable(opener):
+        if not model.is_file():
+            # An archive-group package keeps the PAC inside its archive; Create New Item opens a loose file.
+            self.status_message_requested.emit(
+                f"The ported outfit was built, but this mod has no loose copy of {model.name} to open in Create "
+                "New Item. Build it as a DMM loose mod to send it.", True)
+            return
+        if not callable(opener):
             self.status_message_requested.emit(
                 "The ported outfit was built, but Create New Item could not be opened from here.", True)
             return

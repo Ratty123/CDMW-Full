@@ -3118,6 +3118,16 @@
       "tool": "item_icons.change"
     },
     {
+      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|DMM Body Mod...",
+      "tool": "mesh.refit_body_sources"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|Local .pac File...",
+      "gap": "generic_only",
+      "item": 8,
+      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+    },
+    {
       "key": "menu:cdmw/ui/mesh_editor/textures_panel.py|<f'{texture_role_label(row.role)}: {row.file_name}'>",
       "gap": "generic_only",
       "item": 8,

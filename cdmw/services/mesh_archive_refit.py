@@ -76,7 +76,12 @@ def transform_archive_refit_mesh(mesh, context, *, to_neutral):
 def append_archive_refit(current, primary_entry, incoming, entry, role, preview_lease=None,
                          *, primary_source=None, primary_appearance=None, incoming_appearance=None):
     if is_item_set(current.archive_refit_context):
-        raise ValueError("Open one piece separately before loading a Refit source")
+        if role != "body":
+            raise ValueError("Open one piece separately before loading a Refit source")
+        # A worn set takes a body so every piece can be fitted (and ported) together.
+        from cdmw.services.mesh_item_set_editing import append_item_set_body
+
+        return append_item_set_body(current, incoming, entry, preview_lease, incoming_appearance=incoming_appearance)
     if role not in {"body", "armor"}:
         raise ValueError("Archive Refit role must be body or armor")
     from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
@@ -132,8 +137,12 @@ def archive_refit_body_assets(context, morph_state=None):
     is a reference for an outfit mod rather than part of it. A file that also
     holds bound garment Parts is never one.
     """
-    if not isinstance(context, ArchiveRefitContext) or is_item_set(context):
+    if not isinstance(context, ArchiveRefitContext):
         return ()
+    if is_item_set(context):
+        from cdmw.services.mesh_item_set_editing import item_set_body_assets
+
+        return item_set_body_assets(context)
     drivers = set(getattr(morph_state, "driver_submesh_indices", ()) or ())
     garments = set(getattr(getattr(morph_state, "refit", None), "garment_submesh_indices", ()) or ())
     return tuple(

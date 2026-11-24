@@ -461,6 +461,55 @@ def compose_item_set(sources, *, pre_neutralized=None):
     return combined, context
 
 
+def append_item_set_body(current, incoming, entry, preview_lease=None, *, incoming_appearance=None):
+    """Load body into an open worn set: the body joins as a reference asset of the set.
+
+    Its Parts get their own stable identities, so every set rule (ownership,
+    topology per file, drafts) holds, and the body is never written: Build Mod
+    always omits a set's body asset, whatever its Include checkboxes say. Every
+    set piece can then be bound and fitted to it, and a cross-body port retargets
+    the pieces together.
+    """
+    from cdmw.domain.archives.filters import archive_entry_game_root
+    from cdmw.services.mesh_archive_refit import _clone
+    from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+    context = current.archive_refit_context
+    if not is_item_set(context):
+        raise ValueError("No editable item set is open")
+    if any(asset.role == "body" for asset in context.assets):
+        raise ValueError("This set already has a body; Clear Refit before loading another")
+    if str(entry.path).replace("\\", "/").casefold() in {
+            str(asset.entry.path).replace("\\", "/").casefold() for asset in context.assets}:
+        raise ValueError("This archive mesh is already part of the set")
+    if not incoming.original_data or not incoming.mesh.submeshes:
+        raise ValueError("Archive Refit needs a parsed game asset with original source bytes")
+    if not is_reference_body_entry(entry) and archive_entry_game_root(context.assets[0].entry) != archive_entry_game_root(entry):
+        raise ValueError("Archive Refit assets must belong to the same loaded game archive root")
+    combined = _clone(current.mesh)
+    imported = incoming_appearance.to_neutral(incoming.mesh) if incoming_appearance is not None else _clone(incoming.mesh)
+    first = len(combined.submeshes)
+    indices = tuple(range(first, first + len(imported.submeshes)))
+    asset = MeshAsset(copy.copy(entry), replace(incoming, archive_refit_context=None), indices, "body",
+                      preview_lease, incoming_appearance)
+    for index, part in enumerate(imported.submeshes):
+        setattr(part, ASSET_ATTRIBUTE, asset.asset_id)
+        setattr(part, PART_ATTRIBUTE, asset.source_part_id(index))
+        setattr(part, ORIGIN_ATTRIBUTE, asset.source_part_id(index))
+    combined.submeshes.extend(imported.submeshes)
+    combined.has_bones = combined.has_bones or imported.has_bones
+    combined.has_uvs = combined.has_uvs or imported.has_uvs
+    refresh_mesh_totals(combined)
+    updated = replace(context, assets=(*context.assets, asset))
+    item_set_bindings(combined, updated)
+    return combined, updated, indices
+
+
+def item_set_body_assets(context):
+    """The set's body (loaded with Load body): a fitting reference, never output."""
+    return tuple(asset for asset in getattr(context, "assets", ()) if asset.role == "body")
+
+
 def transform_item_set_mesh(mesh, context, *, to_neutral):
     from cdmw.services.mesh_archive_refit import _clone
 
@@ -606,8 +655,10 @@ def guard_item_set_topology(session, mesh, action, selection, params):
 def item_set_omitted_assets(snapshot):
     context = snapshot.archive_refit_context
     bindings = item_set_bindings(snapshot.mesh, context)
+    # A body loaded into the set is a fitting reference: never output, whatever Include says.
     return {asset.entry.identity for asset in context.assets
-            if all(getattr(snapshot.mesh.submeshes[index], PART_ATTRIBUTE) in context.excluded_part_ids
+            if asset.role == "body"
+            or all(getattr(snapshot.mesh.submeshes[index], PART_ATTRIBUTE) in context.excluded_part_ids
                    for index in bindings[asset.asset_id])}
 
 

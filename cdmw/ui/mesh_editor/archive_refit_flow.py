@@ -42,8 +42,8 @@ class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
             dependencies = archive_workflow_dependency_context(owner, target_entry)
         return dependencies
 
-    def choose_body_source(self, target_entry):
-        """Game archives, an installed DMM body mod or a local PAC (read-only, staged)."""
+    def choose_body_source(self, target_entry, *, initial_source: str = "archive", allow_archive: bool = True):
+        """An installed DMM body mod or a local PAC (read-only, staged); None for the game archives."""
         from cdmw.services.archive_read_service import read_archive_entry_data
         from cdmw.ui.mesh_editor.refit_body_source_dialog import choose_refit_body_source
 
@@ -54,7 +54,8 @@ class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
         dmm = _saved_dmm_folder(self._owner)
         choice = choose_refit_body_source(
             self._owner, dependencies=dependencies, read=lambda entry: read_archive_entry_data(entry)[0],
-            dmm_folder=dmm,
+            dmm_folder=dmm, initial_source=initial_source, allow_archive=allow_archive,
+            browse_now=initial_source == "local",
         )
         if choice.kind == "archive":
             return None
@@ -62,16 +63,20 @@ class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
             raise ValueError("Open a game archive mesh before loading a DMM or local body")
         return choice.staged.entry, merged_body_dependencies(dependencies, choice.staged)
 
+    def _other_body_source(self, target_entry, source: str):
+        chosen = self.choose_body_source(target_entry, initial_source=source, allow_archive=False)
+        if chosen is None:
+            raise ValueError("Body selection cancelled; loaded meshes are unchanged")
+        return chosen
+
     def choose(self, target_entry, role):
-        if role == "body":
-            # Load body first offers the game archives, an installed DMM body mod or a local PAC.
-            chosen = self.choose_body_source(target_entry)
-            if chosen is not None:
-                return chosen
         owner = self._owner
         service = getattr(getattr(owner, "archive", None), "archive_catalogue_service", None)
         session = getattr(service, "current_session", None)
         if session is None:
+            if role == "body":
+                # Without the archive catalogue a DMM or local body can still drive the fit.
+                return self._other_body_source(target_entry, "dmm")
             raise ValueError("Load the game archive catalogue before choosing a Refit mesh")
         dependencies = self.target_dependencies(target_entry)
         picker = ReplaceFromArchivePickerDialog(
@@ -81,6 +86,10 @@ class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
         self._active_picker = picker
         try:
             accepted = picker.exec() == QDialog.Accepted
+            alternate = str(getattr(picker, "alternate_body_source", "") or "")
+            if not accepted and role == "body" and alternate:
+                # Load Body's dropdown: an installed DMM body mod or a local PAC.
+                return self._other_body_source(target_entry, alternate)
             if not accepted:
                 raise ValueError("Archive selection cancelled; loaded meshes are unchanged")
             if service.current_session is not session:
