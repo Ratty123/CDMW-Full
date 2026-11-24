@@ -7,6 +7,7 @@ import copy
 import hashlib
 from pathlib import Path
 
+from cdmw.domain.archives.filters import archive_entry_game_root
 from cdmw.domain.mesh.export_validation import MeshExportValidationReport
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
@@ -91,7 +92,8 @@ def append_archive_refit(current, primary_entry, incoming, entry, role, preview_
         raise ValueError("This archive mesh is already loaded; select its Parts instead")
     if not incoming.original_data or not incoming.mesh.submeshes:
         raise ValueError("Archive Refit needs a parsed game asset with original source bytes")
-    if Path(primary_entry.pamt_path).resolve().parent.parent != Path(entry.pamt_path).resolve().parent.parent:
+    # Base and DLC groups (0009 beside dlc/dlc_01/0009) share one install.
+    if archive_entry_game_root(primary_entry) != archive_entry_game_root(entry):
         raise ValueError("Archive Refit assets must belong to the same loaded game archive root")
     for source in (primary_source or current, incoming) if context is None else (incoming,):
         base = source.base_mesh

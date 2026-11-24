@@ -22,8 +22,8 @@ from tests.test_mesh_rust_authoring_exact_output import (
 )
 
 
-def _entry(root, name, source):
-    group = root / "game/character"
+def _entry(root, name, source, group="game/character"):
+    group = root / group
     group.mkdir(parents=True, exist_ok=True)
     pamt, paz = group / "0.pamt", group / "0.paz"
     pamt.write_bytes(b"owned archive index")
@@ -33,7 +33,7 @@ def _entry(root, name, source):
 
 def _load_pair(tmp_path, *, assign_body=True, texture_paths=None,
                primary_appearance=None, incoming_appearance=None, role="armor", distinct_material=False,
-               edit_before_append=False, primary_mesh_path=None):
+               edit_before_append=False, primary_mesh_path=None, groups=("game/character", "game/character")):
     # ``primary_mesh_path`` opens the primary at its archive entry's path, as an
     # archive open does; the default keeps the fixture's short name.
     source, authority, session = _open_exact_session(
@@ -50,8 +50,8 @@ def _load_pair(tmp_path, *, assign_body=True, texture_paths=None,
                 selection=MeshEditSelection.from_maps(vertices_by_submesh={0: tuple(range(count))})))
         assert changed.ok
         assert session.shadow_service._session(session.shadow_session_id).edit_operations
-    primary = _entry(tmp_path, "owned-rust-exact.pac", source)
-    armor = _entry(tmp_path, "armor.pac", source)
+    primary = _entry(tmp_path, "owned-rust-exact.pac", source, groups[0])
+    armor = _entry(tmp_path, "armor.pac", source, groups[1])
     other = MeshService()
     mesh = other.load_mesh_bytes(source, armor.path, run_roundtrip=True)
     if distinct_material:
@@ -154,6 +154,26 @@ def test_fit_body_assets_follow_the_load_role_and_the_driver():
     assert archive_refit_body_assets(context, state((0,), (1,))) == (body,)
     # A file with bound garment Parts belongs in the mod, whatever its role.
     assert archive_refit_body_assets(context, state((0, 1), (2,))) == (outfit,)
+
+
+@pytest.mark.parametrize("groups", [
+    # A DLC armour (dlc/dlc_01/0009) with the base game's body (0009): one install.
+    ("game/dlc/dlc_01/0009", "game/0009"),
+    ("game/0009", "game/dlc/dlc_01/0009"),
+])
+def test_load_body_accepts_base_and_dlc_groups_of_one_install(tmp_path, groups):
+    _source, authority, session, _primary, _body, loaded = _load_pair(
+        tmp_path, assign_body=False, role="body", groups=groups)
+    try:
+        assert len(loaded["state"]["archive_refit_assets"]) == 2
+    finally:
+        session.cancel()
+        authority.close_edit_session("authoritative-rust-exact", force_without_saving=True)
+
+
+def test_load_body_still_refuses_another_install(tmp_path):
+    with pytest.raises(ValueError, match="same loaded game archive root"):
+        _load_pair(tmp_path, assign_body=False, role="body", groups=("game/0009", "other/0009"))
 
 
 @pytest.mark.parametrize("include_body", [False, True])

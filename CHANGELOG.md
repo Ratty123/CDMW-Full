@@ -18,10 +18,12 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Changed
 
 - **Edit Game Table Values** (Browse Archives) offers more values to change: item durability and maximum stack, sharpness, shop sell shares and restock limits, buff levels and stat changes, skill levels, mercenary slot expansions, royal supply quantities, status switches, vehicle speeds and the house placement limit. Create New Item still offers only the tables it offered before.
+- Mesh Editor's **Keep layers underneath** (experimental) in **Build Mod** now offers **Nude**, so a trimmed or revealing garment can stop cutting the skin it now leaves bare. Only the garment's own cut changes: whole-part hide rules, from this or other equipment, can still hide skin. Test in game.
 
 ### Fixed
 
 - **Game tables after the 1.0.0.3732 patch:** eight tables the patch changed (detection, faction spawns, missions, skill groups, spawning pools, stages, status effects and map icons) could not be read at all; every one of their rows reads again, so they show in Game Tables and Edit Game Table Values and their values can be changed where CDMW offers them.
+- Mesh Editor's **Morph & Refit > Load body** no longer refuses a base-game body, such as Damiane's, while you edit DLC armour; it said the files did not belong to the same game archive root.
 - The **Values** page and tab label now reads as data values in Japanese, Korean and Chinese (it was translated as values in the sense of principles), in Game Tables and the HKX physics editor.
 
 ### Docs

@@ -3719,14 +3719,17 @@ folders and ZIPs are never overwritten; folder names containing dots keep their 
 name in the sibling ZIP.
 
 **Keep layers underneath (experimental)** stops an edited garment cutting the
-clothing layers you tick where it used to cover them, for example `Lowerbody` to show
-pants under a shortened coat. It is off by default. The build reads the mounted
+layers you tick where it used to cover them, for example `Lowerbody` to show
+pants under a shortened coat, or `Nude` for the skin a trimmed garment now leaves
+bare. It is off by default. The build reads the mounted
 prefabs and `character/descriptors/partshrinkdesc.xml` on the output worker
 (read-only), finds every prefab component that binds the edited PAC, and gives those
 components an output-owned shrink tag of the same byte length. The descriptor gains
 a copy of each original rule without the kept layers. A replacement keeps its item
 identity, so whole-part hide conditions, which match prefab name suffixes shared with
-other items, stay unchanged; skin and hair are therefore not offered. Layers match
+other items, stay unchanged. Ticking `Nude` therefore changes only this garment's
+geometry cut: a whole-part hide rule, from this item or other equipment, can still
+hide skin. Hair is not offered, since a helmet's hair hiding is mostly whole-part. Layers match
 the rule's spelling regardless of case. A ticked layer the garment's rules never cut
 is reported after the build and changes nothing. If none of the ticked layers is cut
 (for example Lowerbody on the pants themselves), or no prefab binds the mesh, the mod

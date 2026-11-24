@@ -23,11 +23,15 @@ from cdmw.services.new_item_body_visibility import (
 )
 
 PREFAB_ROOT = "character/bin__/prefab/"
-# Clothing receivers in the shipped descriptor (game 2.04), grouped by body region.
-# Skin and hair are left out: their whole-part hide rules cannot be isolated here.
+# Receivers in the shipped descriptor (game 2.04) a garment may stop cutting:
+# the body's skin (Nude) first, then clothing grouped by body region. Keeping Nude
+# changes only this garment's geometry cut; the whole-part hide rules that can also
+# hide skin match names shared with other items, so they stay unchanged. Hair is
+# left out: a helmet's hair hiding is mostly whole-part, which cannot be isolated here.
 # The *_Hair upper-body names are shirt layers, not hair. Matching ignores case,
 # so Shoulder_Belt also keeps the rule spelling Shoulder_belt.
 CLOTHING_LAYERS = (
+    "Nude",
     "Underwear",
     "Upperbody", "Upperbody_Up", "Upperbody_Belt", "Upperbody_Acc", "Upperbody_Hair", "Upperbody_Up_Hair",
     "Vest", "Vest_Belt", "Vest_Acc", "Jacket", "Jacket_Belt", "Jacket_Acc",

@@ -188,6 +188,23 @@ def test_mesh_output_retags_every_prefab_binding_the_mesh_and_clones_the_rule():
     assert any("ships its own partshrinkdesc.xml" in note for note in out.notes)
 
 
+def test_mesh_output_keeps_skin_by_dropping_only_nude_from_the_cloned_rule():
+    # Issue report: a trimmed DLC armour still cut the skin it now leaves bare,
+    # because Nude was not offered and <Shrink>Nude</Shrink> stayed in the rule.
+    files = mesh_files()
+    entries, read = mesh_entries(files)
+    out = prepare_layer_visibility(PAC, ("Nude",), entries, read)
+    patched = {entry.path: data for entry, data in out.patches}
+    assert set(patched) == {SHRINK_PATH, "character/bin__/prefab/1_pc/test/garment.prefab",
+                            "character/bin__/prefab/1_pc/test/garment_set.prefab"}
+    profile, = out.record["profiles"]
+    assert receivers(patched[SHRINK_PATH], profile["tag"]) == {"Underwear"}
+    assert receivers(patched[SHRINK_PATH], "Hand") == {"Nude", "Underwear"}
+    assert out.record["keep_layers"] == ["Nude"]
+    assert any("Whole-part hide rules are unchanged" in note for note in out.notes)
+    assert not any("changes nothing" in note for note in out.notes)
+
+
 def test_mesh_output_refuses_without_layers_or_a_binding_prefab():
     entries, read = mesh_entries(mesh_files())
     with pytest.raises(ValueError, match="at least one layer"):
@@ -224,7 +241,8 @@ def test_mesh_output_builds_unchanged_when_no_kept_layer_is_cut():
     assert out.patches == ()
     assert out.record["profiles"] == [] and "Lowerbody, Lowerbody_Up" in out.record["unchanged"]
     assert out.notes[-1].startswith("Keep layers underneath changed nothing:")
-    assert "do not cut Lowerbody, Lowerbody_Up; they cut Underwear." in out.notes[-1]
+    # Nude is a choice too, so the note names it among the layers the rule cuts.
+    assert "do not cut Lowerbody, Lowerbody_Up; they cut Nude, Underwear." in out.notes[-1]
 
 
 def test_mesh_output_matches_the_rules_spelling_of_a_layer():

@@ -6881,7 +6881,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 199,
+          "line": 203,
           "sink": "ValueError"
         }
       ]
@@ -36256,7 +36256,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 102,
+          "line": 106,
           "sink": "ValueError"
         }
       ]
@@ -68926,7 +68926,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 111,
+          "line": 115,
           "sink": "on_log"
         }
       ]
@@ -90467,7 +90467,7 @@
       ]
     },
     {
-      "key": "Keep layers underneath (experimental) in the Build Mod window stops an edited garment cutting the clothing layers you tick, such as Lowerbody for pants under a shortened coat. Whole-part hiding is unchanged. The mod ships partshrinkdesc.xml, so it conflicts with other mods that ship that file. Test in game; the preview does not show it.",
+      "key": "Keep layers underneath (experimental) in the Build Mod window stops an edited garment cutting the layers you tick, such as Lowerbody for pants under a shortened coat, or Nude for skin a trimmed garment now leaves bare. Whole-part hiding is unchanged, so other equipment can still hide those layers. The mod ships partshrinkdesc.xml, so it conflicts with other mods that ship that file. Test in game; the preview does not show it.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -92336,12 +92336,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 117,
+          "line": 121,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 202,
+          "line": 206,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -115971,7 +115971,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 78,
+          "line": 82,
           "sink": "ValueError"
         },
         {
@@ -188096,7 +188096,7 @@
         },
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 204,
+          "line": 208,
           "sink": "ValueError"
         }
       ]
@@ -189496,7 +189496,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 105,
+          "line": 109,
           "sink": "ValueError"
         }
       ]
@@ -243846,7 +243846,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_visibility.py",
-          "line": 132,
+          "line": 136,
           "sink": "ValueError"
         }
       ]

@@ -1150,8 +1150,9 @@ def mesh_tools() -> list[Tool]:
                                          "keep_layers": {"type": "array", "maxItems": 32,
                                                          "items": {"type": "string", "maxLength": 64},
                                                          "description": "Keep layers underneath "
-                                                                        "(experimental): the clothing layers "
-                                                                        "this garment stops cutting."},
+                                                                        "(experimental): the layers this "
+                                                                        "garment stops cutting, Nude for skin "
+                                                                        "or clothing layers such as Lowerbody."},
                                          "hair_stem": {"type": "string", "maxLength": 64,
                                                        "description": "Hairstyle only: the new hairstyle's ID "
                                                                       "(Hairstyle ID), for hair_add and "

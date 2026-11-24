@@ -7847,7 +7847,7 @@
     "Keep imported weights needs the template's own skeleton, with unchanged rest bones. Use Export rig GLB… to get that rig, or import with Transfer from template to copy its weights. Check the fit afterward.": "保留导入的权重需要模板自身的骨架，且静止姿态的骨骼不能修改。使用导出骨架 GLB…获取该骨架，或用从模板转移导入以复制模板权重。之后请检查贴合情况。",
     "Keep its angle": "保持角度",
     "Keep layers underneath (experimental)": "保留下方的层（实验性）",
-    "Keep layers underneath (experimental) in the Build Mod window stops an edited garment cutting the clothing layers you tick, such as Lowerbody for pants under a shortened coat. Whole-part hiding is unchanged. The mod ships partshrinkdesc.xml, so it conflicts with other mods that ship that file. Test in game; the preview does not show it.": "“构建模组”窗口中的“保留下方的层（实验性）”会让编辑后的服装不再裁切你勾选的服装层，例如改短的外套下的裤子对应 Lowerbody。整件部件的隐藏不变。模组会附带 partshrinkdesc.xml，因此会与其他附带该文件的模组冲突。请在游戏中测试；预览不会显示此效果。",
+    "Keep layers underneath (experimental) in the Build Mod window stops an edited garment cutting the layers you tick, such as Lowerbody for pants under a shortened coat, or Nude for skin a trimmed garment now leaves bare. Whole-part hiding is unchanged, so other equipment can still hide those layers. The mod ships partshrinkdesc.xml, so it conflicts with other mods that ship that file. Test in game; the preview does not show it.": "“构建模组”窗口中的“保留下方的层（实验性）”会让编辑后的服装不再裁切你勾选的层，例如改短的外套下的裤子对应 Lowerbody，改短的服装露出的皮肤对应 Nude。整件部件的隐藏不变，因此其他装备仍可能隐藏这些层。模组会附带 partshrinkdesc.xml，因此会与其他附带该文件的模组冲突。请在游戏中测试；预览不会显示此效果。",
     "Keep model centred": "保持模型居中",
     "Keep original": "保留原始",
     "Keep preserve-first texture policy and automatic rules enabled, preview the plan, and test a small filtered batch before expanding it.": "保持启用保留优先的纹理策略和自动规则，预览计划，并在扩大范围前测试一个经过筛选的小批次。",
