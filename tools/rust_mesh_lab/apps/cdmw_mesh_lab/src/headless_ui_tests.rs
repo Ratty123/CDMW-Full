@@ -15,6 +15,7 @@ use tempfile::tempdir;
 use winit::event::DeviceId;
 
 mod bend;
+mod blender_bridge;
 mod cloth_preview_tests;
 mod free_edit_destination;
 mod free_edit_replacement_tests;

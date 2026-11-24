@@ -157,6 +157,8 @@ const CDMW_UI_SOURCE: &str = concat!(
     "\n",
     include_str!("cdmw_ui/morph_workflow.rs"),
     "\n",
+    include_str!("cdmw_ui/blender_bridge.rs"),
+    "\n",
     include_str!("cdmw_history.rs"),
     "\n",
     include_str!("cdmw_islands.rs"),
@@ -875,6 +877,12 @@ display.host_capture|camera_display|fn capture_host_control|HostEvent::EditorCon
 replacement.fit|transform|"replacement_fit"|UiAction::CdmwCommand
 replacement.reset|transform|"replacement_reset"|UiAction::CdmwCommand
 replacement.preview|camera_display|"replacement_compare"|UiAction::CdmwCommand
+blender_bridge.edit|import_output_export|"blender_bridge_edit"|UiAction::CdmwCommand
+blender_bridge.install|import_output_export|"blender_bridge_install"|UiAction::CdmwCommand
+blender_bridge.review|import_output_export|"blender_bridge_review"|UiAction::CdmwCommand
+blender_bridge.apply|import_output_export|"blender_bridge_apply"|UiAction::CdmwCommand
+blender_bridge.fast_apply|import_output_export|"blender_bridge_fast_apply"|UiAction::CdmwCommand
+blender_bridge.state|import_output_export|fn apply_cdmw_blender_bridge_state|HostEvent::BlenderBridge
 "#;
 
 #[cfg(test)]

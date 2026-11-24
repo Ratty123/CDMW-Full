@@ -1,0 +1,530 @@
+"""One Mesh Editor session's Blender Bridge: Edit in Blender, Review, Apply, Fast Apply.
+
+The Rust Mesh Editor reaches this through `blender_bridge_*` commands, which
+run on the authoring worker thread with the session's shadow service; the
+tab's poll worker calls `poll()`. A lock serializes both.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+from cdmw.domain.mesh.blender_bridge import (
+    LINK_LABELS,
+    SYNC_LABELS,
+    edit_in_blender_availability,
+    fast_apply_decision,
+    sync_state,
+)
+
+from . import launcher
+from .link import CdmwLink, pid_alive
+from .package import pac_part_facts, prepare_asset_glb, write_package
+from .returns import ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return
+
+COMMANDS = frozenset({
+    "blender_bridge_edit", "blender_bridge_review", "blender_bridge_apply", "blender_bridge_discard",
+    "blender_bridge_update_blender", "blender_bridge_fast_apply", "blender_bridge_install",
+    "blender_bridge_close", "blender_bridge_drop_cloth",
+})
+#: Commands that change the working mesh; they take the same guards as `import_editable_package`.
+MESH_CHANGING_COMMANDS = frozenset({"blender_bridge_apply", "blender_bridge_review"})
+
+
+class BlenderBridgeError(ValueError):
+    pass
+
+
+class BlenderBridgeController:
+    def __init__(self, workspace: Path | str, *, clock: Callable[[], float] = time.time,
+                 alive: Callable[[int], bool] = pid_alive, launch: Callable[..., int] | None = None) -> None:
+        self.workspace = Path(workspace)
+        self.clock = clock
+        self.alive = alive
+        self._launch = launch or launcher.launch_detached
+        self._lock = threading.RLock()
+        self.link: CdmwLink | None = None
+        self.fast_apply = False
+        self.staged: StagedReturn | None = None
+        self.review: dict[str, Any] | None = None
+        self.message = ""
+        self.blender_version = ""
+        self.version_note = ""
+        self.pending_cloth_drop = False
+        self.handoff_seq: int | None = None
+        #: Work the UI thread does after an Apply (Docked Textures, Live Edit); taken once.
+        self.after_apply: dict[str, Any] | None = None
+        #: skeleton -> PoseSet; None sends Rest only (no clips known).
+        self.pose_source = None
+        self.asset_id = "asset"
+
+    # -- facts the Mesh Editor gives us ------------------------------------------
+    @staticmethod
+    def availability_facts(authoring, *, blender: str, busy: bool = False) -> dict[str, Any]:
+        service = authoring.shadow_service
+        session = service._session(authoring.shadow_session_id)
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        hair = getattr(session, "hair_state", None)
+        context = session.archive_refit_context
+        return {
+            "blender_configured": bool(blender),
+            "session_open": True,
+            # A worn set edits in Blender; an Archive Refit keeps its documented stop.
+            "archive_refit": context is not None and not is_item_set(context),
+            "hair_unconverted": bool(hair is not None and not hair.payload.get("converted")),
+            "replacement_pending": getattr(authoring, "pending_replacement", None) is not None,
+            "busy": busy,
+        }
+
+    @staticmethod
+    def _morph_active(authoring) -> bool:
+        from cdmw.services.mesh_service import _morph_profile_active
+
+        service = authoring.shadow_service
+        try:
+            return bool(_morph_profile_active(service, service._session(authoring.shadow_session_id)))
+        except Exception:  # noqa: BLE001 - no morph runtime means no profile
+            return False
+
+    # -- Edit in Blender --------------------------------------------------------------
+    def edit_in_blender(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        blender = str(args.get("_blender", "") or "")
+        enabled, reason = edit_in_blender_availability(self.availability_facts(authoring, blender=blender))
+        if not enabled:
+            raise BlenderBridgeError(reason)
+        from cdmw.services.mesh_interchange_export import export_editable_mesh
+
+        service = authoring.shadow_service
+        session_id = authoring.shadow_session_id
+        session = service._session(session_id)
+        working = service.working_mesh(session_id, clone=False)
+        stem = Path(str(getattr(working, "path", "") or "mesh")).name or "mesh"
+        with self._lock:
+            if self.link is None or self.link.status.state in {"closed", "faulted"}:
+                self.link = CdmwLink(self.workspace, stem, asset_label=stem, clock=self.clock, alive=self.alive)
+            link = self.link
+            reuse = link.status.state == "connected" and self.alive(link.status.blender_pid)
+            link.begin_export()
+            generation = link.next_generation()
+        export_dir = link.private_root / "export" / f"{generation:04d}"
+        result = export_editable_mesh(service, session_id, export_dir, name=self.asset_id, formats=("glb",),
+                                      stop_event=stop_event)
+        authoring._raise_if_cancelled(stop_event)
+        glb = Path(result["mesh_path"])
+        prepared = prepare_asset_glb(glb.read_bytes(), asset_id=self.asset_id, stem=stem,
+                                     part_facts=self._part_facts(authoring, working, session))
+        revision = int(service.session_view(session_id).revision)
+        extras: dict[str, Any] = {"mesh_revision": revision, "source": stem,
+                                  "pieces": self._pieces(session, prepared.parts)}
+        poses = self._poses(working, session)
+        if poses is not None:
+            extras["test_poses"] = poses
+        body = write_package(link.root, link.private_root, generation, [prepared],
+                             sidecars={self.asset_id: Path(result["metadata_path"])}, extras=extras)
+        with self._lock:
+            link.publish_package(body, link.load_package_json(generation), mesh_revision=revision)
+            self.staged, self.review, self.pending_cloth_drop = None, None, False
+            if reuse:
+                self.message = "Sent the current mesh to the open Blender."
+                return {"blender_bridge": self.state(), "launched": False}
+            if args.get("attach_only"):
+                link.mark_attach()
+                self.message = "Waiting for a Blender with CDMW Bridge to connect."
+                return {"blender_bridge": self.state(), "launched": False}
+            link.mark_launch()
+        if not blender:
+            raise BlenderBridgeError("Choose Blender's program first (Install / Update Bridge in Blender).")
+        staged_addon = launcher.stage_addon(link.root / "addon", bridge_root=link.bridge_root)
+        command = launcher.launch_command(blender, staged_addon / "launch.py", link.root, link.link_id)
+        pid = self._launch(command)
+        with self._lock:
+            link.mark_launched(pid)
+            self.message = "Starting Blender..."
+            return {"blender_bridge": self.state(), "launched": True}
+
+    @staticmethod
+    def _pieces(session, parts) -> list[dict[str, Any]]:
+        rows: dict[str, dict[str, Any]] = {}
+        for part in parts:
+            row = rows.setdefault(part["piece"], {"piece": part["piece"], "stem": part["piece_stem"], "parts": []})
+            row["parts"].append(int(part["part_index"]))
+        return list(rows.values())
+
+    def _poses(self, working, session) -> dict[str, Any] | None:
+        skeleton = getattr(session, "skeleton", None) or getattr(working, "interchange_skeleton", None)
+        if skeleton is None or self.pose_source is None:
+            return None
+        try:
+            return self.pose_source(skeleton).payload()
+        except Exception as exc:  # noqa: BLE001 - poses are a preview aid; the edit still opens
+            return {"poses": {"Rest": {}}, "order": ["Rest"], "sources": {}, "missing": {"*": str(exc)}}
+
+    @staticmethod
+    def _part_facts(authoring, working, session) -> list[dict[str, Any]]:
+        from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, ORIGIN_ATTRIBUTE, is_item_set
+
+        facts = pac_part_facts(working, getattr(session, "original_data", None))
+        context = session.archive_refit_context
+        if is_item_set(context):
+            # Each Part's piece is the source PAC it came from; the set's own PAC bytes are per piece.
+            assets = {asset.asset_id: asset for asset in context.assets}
+            order = {asset.asset_id: index for index, asset in enumerate(context.assets)}
+            for index, part in enumerate(working.submeshes):
+                owner = str(getattr(part, ASSET_ATTRIBUTE, ""))
+                asset = assets.get(owner)
+                if asset is None or index >= len(facts):
+                    continue
+                piece_facts = pac_part_facts(asset.source.mesh, getattr(asset.source, "original_data", None))
+                origin = str(getattr(part, ORIGIN_ATTRIBUTE, ""))
+                source_index = int(origin.rsplit(":", 1)[1]) if origin.startswith(owner + ":") else -1
+                if 0 <= source_index < len(piece_facts):
+                    facts[index].update(piece_facts[source_index])
+                facts[index]["piece"] = f"piece{order[owner]}"
+                facts[index]["piece_stem"] = Path(str(getattr(asset.entry, "path", "") or f"piece{order[owner]}")).stem
+        try:
+            from cdmw.services.mesh_rust_jiggle import jiggle_ui_state
+
+            jiggle = jiggle_ui_state(authoring, getattr(authoring, "pending_replacement", None))
+            rows = {int(p.get("index", -1)): bool(p.get("bones")) for p in (jiggle or {}).get("parts", ())
+                    if isinstance(p, Mapping)}
+            for index, row in enumerate(facts):
+                row["has_jiggle"] = rows.get(index, False)
+        except Exception:  # noqa: BLE001 - jiggle badges are informational
+            pass
+        return facts
+
+    # -- polling ------------------------------------------------------------------------
+    def poll(self) -> list[dict[str, Any]]:
+        with self._lock:
+            if self.link is None:
+                return []
+            events = self.link.poll()
+            for event in events:
+                if event["kind"] == "hello":
+                    self.blender_version = str(event.get("blender", ""))
+                    self.version_note = str(event.get("note", ""))
+                    self.message = f"Blender {self.blender_version} connected."
+                elif event["kind"] in {"faulted", "blender_missing", "blender_closed"}:
+                    self.message = str(event.get("text", ""))
+            return events
+
+    # -- Review / Apply -------------------------------------------------------------------
+    def review_return(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        """Stage and verify the waiting return; with Fast Apply on and nothing to pause for, apply it."""
+
+        with self._lock:
+            link = self.link
+            message = link.return_waiting if link is not None else None
+            if link is None or message is None:
+                raise BlenderBridgeError("Blender has not sent anything to review.")
+            dirty = message["body"].get("dirty_pieces")
+            if message["body"].get("route") == "edit" and isinstance(dirty, list) and not dirty and len(
+                    {str(p.get("piece")) for p in link.package.get("parts", ())}) > 1:
+                link.send_result("discarded", seq=int(message["seq"]), reasons=["No piece changed in Blender."])
+                self.message = "Blender sent the set back unchanged; nothing to apply."
+                return {"blender_bridge": self.state(), "outcome": "discarded"}
+        try:
+            staged = stage_return(link.root, link.private_root, message, link.package)
+        except ReturnRefused as exc:
+            outcome = "superseded" if exc.code == "SUPERSEDED" else "refused"
+            with self._lock:
+                link.send_result(outcome, seq=int(message["seq"]), reasons=[f"{exc.code}: {exc}"])
+                self.message = f"Blender's return was {outcome}: {exc}"
+                self.staged = self.review = None
+            return {"blender_bridge": self.state(), "outcome": outcome}
+        service = authoring.shadow_service
+        session = service._session(authoring.shadow_session_id)
+        revision = int(service.session_view(authoring.shadow_session_id).revision)
+        conflict = link.cdmw_changed_since_send(revision)
+        original = service.working_mesh(authoring.shadow_session_id, clone=True)
+        edited = import_staged_edit(staged.assets[0]) if staged.route == "edit" else None
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        from .live_link import live_link_available
+
+        context = session.archive_refit_context
+        summary = review_summary(original, edited, link.package.get("parts", ()), route=staged.route,
+                                 conflict=conflict, fit_active=self._morph_active(authoring),
+                                 archive_refit=context is not None and not is_item_set(context),
+                                 textures=staged.textures, live_link=live_link_available())
+        with self._lock:
+            self.staged, self.review = staged, summary
+        apply_now, reasons = fast_apply_decision(enabled=self.fast_apply, route=staged.route,
+                                                 pauses=summary["fast_apply_pauses"])
+        if apply_now:
+            return self.apply_return(authoring, {"token": staged.token, "_fast": True}, stop_event)
+        with self._lock:
+            self.message = "Review Blender's return." if not self.fast_apply else (
+                "Fast Apply paused: " + ", ".join(r for r in reasons if r != "FAST_APPLY_OFF"))
+            return {"blender_bridge": self.state(), "outcome": "review", "pause_reasons": list(reasons)}
+
+    def apply_return(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        with self._lock:
+            staged, review, link = self.staged, self.review, self.link
+            if staged is None or link is None or str(args.get("token", "")) != staged.token:
+                raise BlenderBridgeError("This review is out of date. Review Blender's return again.")
+            if review and "BOTH_CHANGED" in review.get("fast_apply_pauses", ()) and args.get("choice") != "apply_blender":
+                if args.get("_fast"):
+                    raise BlenderBridgeError("Both sides changed; choose in the Review.")
+                if args.get("choice") != "apply_blender":
+                    raise BlenderBridgeError("Both sides changed. Choose Update Blender instead, or Apply Blender's "
+                                             "version.")
+            if staged.route != "edit":
+                raise BlenderBridgeError("Topology changed: continue in Import Replacement.")
+            package_rows = list(link.package.get("parts", ()))
+            dirty = (link.return_waiting or {}).get("body", {}).get("dirty_pieces")
+        try:
+            result = apply_staged_edit(authoring, staged, stop_event, package_rows=package_rows, dirty_pieces=dirty)
+        except (ReturnRefused, ValueError, RuntimeError) as exc:
+            with self._lock:
+                link.send_result("refused", seq=staged.seq, reasons=[str(exc)])
+                self.message = f"Blender's edit was not applied: {exc}"
+                self.staged = self.review = None
+            raise
+        revision = int(result["mesh_revision"])
+        with self._lock:
+            parts = [p["name"] for p in (review or {}).get("parts", ()) if p.get("moved") or p.get("weights")
+                     or p.get("normals") or p.get("uv0")]
+            link.mesh_revision_sent = revision
+            # Nothing bakes the Fit yet: a Morph profile stays live and is only disclosed (fit_active).
+            link.send_result("applied", seq=staged.seq, fit_baked=False,
+                             synced_revision=revision, parts=parts,
+                             reasons=[w["text"] for w in (review or {}).get("warnings", ())])
+            self.message = ("Applied Blender's edit (Fast Apply)." if args.get("_fast")
+                            else "Applied Blender's edit.") + (f" Parts: {', '.join(parts)}" if parts else "")
+            self.staged = self.review = None
+            # The UI thread puts these in the Docked Textures panel (its own Undo step).
+            result["blender_bridge_textures"] = [
+                {"key": key, "path": str(path)} for key, path in sorted(staged.textures.items())]
+            result["blender_bridge_live_edit"] = bool(args.get("live_edit")) and bool((review or {}).get("live_link"))
+            self.after_apply = {"textures": result["blender_bridge_textures"],
+                                "live_edit": result["blender_bridge_live_edit"]}
+            result["blender_bridge"] = self.state()
+            return result
+
+    def send_texture_update(self, entries) -> dict[str, Any]:
+        """Texture-only reload in Blender: role PNGs (normals in DirectX) replace pixels in place."""
+
+        import shutil
+
+        from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import TEXTURE_ROLES, file_ref
+
+        with self._lock:
+            link = self.link
+            if link is None or link.status.state != "connected":
+                raise BlenderBridgeError("Blender is not connected.")
+            folder = link.root / "textures" / f"{link.mailbox.last_sent + 1:06d}"
+            folder.mkdir(parents=True, exist_ok=True)
+            refs = []
+            for index, entry in enumerate(entries):
+                role = str(entry["role"])
+                if role not in TEXTURE_ROLES:
+                    raise BlenderBridgeError(f"Unknown texture role {role!r}.")
+                target = folder / f"t{index}-{role}.png"
+                if "rgba" in entry:
+                    from PIL import Image
+
+                    Image.fromarray(entry["rgba"], "RGBA").save(target)
+                else:
+                    shutil.copyfile(entry["png"], target)
+                refs.append(file_ref(link.root, target, role="texture", texture_role=role,
+                                     asset_id=str(entry.get("asset_id", self.asset_id)),
+                                     part_index=int(entry.get("part_index", 0)), normal_space="directx"))
+            link.mailbox.send("texture_update", {"files": refs})
+            self.message = f"Sent {len(refs)} texture(s) to Blender."
+            return {"blender_bridge": self.state(), "sent": len(refs)}
+
+    def take_after_apply(self) -> dict[str, Any] | None:
+        with self._lock:
+            pending, self.after_apply = self.after_apply, None
+            return pending
+
+    def discard_return(self, args: Mapping[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            link = self.link
+            if link is None or link.return_waiting is None:
+                raise BlenderBridgeError("Blender has not sent anything to discard.")
+            link.send_result("discarded", seq=int(link.return_waiting["seq"]), reasons=["Discarded in CDMW."])
+            self.staged = self.review = None
+            self.message = "Discarded Blender's return."
+            return {"blender_bridge": self.state()}
+
+    def update_blender_instead(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        with self._lock:
+            link = self.link
+            if link is not None and link.return_waiting is not None:
+                link.send_result("superseded", seq=int(link.return_waiting["seq"]),
+                                 reasons=["CDMW sent its newer mesh to Blender instead."])
+            self.staged = self.review = None
+        return self.edit_in_blender(authoring, {**dict(args), "attach_only": True}, stop_event)
+
+    def replacement_handoff(self, token: str) -> StagedReturn:
+        with self._lock:
+            if self.staged is None or self.staged.token != token or self.staged.route != "replacement":
+                raise BlenderBridgeError("This replacement review is out of date. Review Blender's return again.")
+            self.pending_cloth_drop = any(r.get("has_cloth_binding") for r in self.link.package.get("parts", ()))
+            staged = self.staged
+            # Blender hears "applied" only once the replacement is actually applied.
+            self.handoff_seq = staged.seq
+            self.staged = self.review = None
+            self.message = "Continue in Import Replacement."
+            return staged
+
+    def complete_replacement(self, *, applied: bool, reason: str = "") -> None:
+        with self._lock:
+            if self.handoff_seq is None or self.link is None:
+                return
+            seq, self.handoff_seq = self.handoff_seq, None
+            if applied:
+                self.link.send_result("applied", seq=seq, reasons=["Applied in Import Replacement."])
+                self.message = "Applied Blender's model as a replacement."
+            else:
+                self.link.send_result("discarded", seq=seq, reasons=[reason or "Import Replacement was cancelled."])
+                self.pending_cloth_drop = False
+
+    def drop_cloth(self, authoring, stop_event=None) -> dict[str, Any]:
+        from cdmw.services.mesh_rust_replacement import run_replacement_command
+
+        from .handoff import cloth_drop_commands
+
+        commands = cloth_drop_commands(authoring.state_payload(include_document=False))
+        result: dict[str, Any] = {}
+        for name, arguments in commands:
+            result = run_replacement_command(authoring, name, arguments, stop_event) or {}
+        with self._lock:
+            self.pending_cloth_drop = False
+            self.message = "Dropped the old cloth binding; bind cloth again in Cloth / Guides if you need it."
+            out = dict(result) if isinstance(result, Mapping) else {}
+            out["blender_bridge"] = self.state()
+            return out
+
+    def set_fast_apply(self, enabled: bool) -> dict[str, Any]:
+        with self._lock:
+            self.fast_apply = bool(enabled)
+            return {"blender_bridge": self.state()}
+
+    def install(self, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        blender = str(args.get("_blender", "") or "")
+        if not blender:
+            raise BlenderBridgeError("Choose Blender's program first.")
+        from .link import bridge_roots
+
+        bridge_root, _private = bridge_roots(self.workspace)
+        bridge_root.mkdir(parents=True, exist_ok=True)
+        result = launcher.install_or_update(blender, self.workspace / "blender_bridge_install", bridge_root=bridge_root,
+                                            stop_event=stop_event)
+        with self._lock:
+            self.message = "Installed CDMW Bridge in Blender. Restart Blender if it is open."
+            return {"blender_bridge": self.state(), "install": {"archive": Path(result["archive"]).name}}
+
+    def close(self) -> None:
+        with self._lock:
+            if self.link is not None:
+                self.link.close()
+
+    # -- state for the Rust panel (counts only, well under the line limit) -----------------
+    def state(self, *, mesh_revision: int | None = None) -> dict[str, Any]:
+        with self._lock:
+            link = self.link
+            status = link.status if link is not None else None
+            waiting = link.return_waiting if link is not None else None
+            cdmw_changed = bool(link is not None and mesh_revision is not None
+                                and link.cdmw_changed_since_send(mesh_revision))
+            sync = sync_state(blender_dirty=bool(link and link.blender_dirty), cdmw_changed=cdmw_changed,
+                              return_waiting=waiting is not None)
+            review = self.review
+            return {
+                "link": status.state if status else "none",
+                "link_label": LINK_LABELS[status.state if status else "none"],
+                "sync": sync, "sync_label": SYNC_LABELS[sync],
+                "blender": self.blender_version, "version_note": self.version_note,
+                "message": self.message[:400], "fast_apply": self.fast_apply,
+                "return_waiting": None if waiting is None else {"seq": int(waiting["seq"]),
+                                                                  "route": waiting["body"].get("route")},
+                "review": None if review is None or self.staged is None else {
+                    "token": self.staged.token, "route": review["route"],
+                    "parts": [{k: p[k] for k in ("index", "name", "vertices", "moved", "largest_move", "normals",
+                                                  "uv0", "weights", "cloth", "heavy_cloth_displacement") if k in p}
+                              for p in review["parts"][:64]],
+                    "warnings": review["warnings"][:8], "pauses": review["fast_apply_pauses"],
+                    "fit_active": review["fit_active"], "textures": review.get("textures", [])[:16],
+                    "live_link": bool(review.get("live_link"))},
+                "pending_cloth_drop": self.pending_cloth_drop,
+                "link_id": link.link_id if link is not None else "",
+            }
+
+
+def after_replacement_apply(authoring, result, stop_event=None):
+    """A replacement that came from Blender: drop the old cloth binding in the same command.
+
+    The new vertices would otherwise copy the nearest source record's guide
+    lanes, so old guide shapes would pull geometry they were never made for.
+    Runs only for a Blender Bridge hand-off; other replacements are unchanged.
+    """
+
+    controller = getattr(authoring, "blender_bridge", None)
+    if controller is None or getattr(controller, "handoff_seq", None) is None:
+        return result
+    dropped = 0
+    if controller.pending_cloth_drop:
+        from cdmw.services.mesh_rust_replacement import run_replacement_command
+
+        from .handoff import cloth_drop_commands
+
+        for name, arguments in cloth_drop_commands(authoring.state_payload(include_document=False)):
+            result = run_replacement_command(authoring, name, arguments, stop_event) or result
+            dropped += len(arguments["part_ids"])
+        controller.pending_cloth_drop = False
+    controller.complete_replacement(applied=True)
+    with controller._lock:
+        if dropped:
+            controller.message = (f"Applied Blender's model as a replacement and dropped the old cloth binding "
+                                  f"from {dropped} Part(s); bind cloth again in Cloth / Guides if you need it.")
+    out = dict(result) if isinstance(result, Mapping) else {}
+    out["blender_bridge_cloth_dropped"] = dropped
+    return out
+
+
+def run_command(authoring, command: str, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+    """Dispatch one `blender_bridge_*` command for the Mesh Editor authoring session."""
+
+    controller = getattr(authoring, "blender_bridge", None)
+    if controller is None:
+        workspace = args.get("_workspace")
+        if not workspace:
+            from .link import default_workspace
+
+            workspace = default_workspace()
+        controller = BlenderBridgeController(workspace)
+        authoring.blender_bridge = controller
+    if command in {"blender_bridge_edit", "blender_bridge_update_blender"} and "_archive_source" in args:
+        from .bodies import ArchiveBodies
+
+        controller.pose_source = ArchiveBodies(args.get("_archive_source")).pose_source()
+    if command == "blender_bridge_edit":
+        return controller.edit_in_blender(authoring, args, stop_event)
+    if command == "blender_bridge_review":
+        return controller.review_return(authoring, args, stop_event)
+    if command == "blender_bridge_apply":
+        return controller.apply_return(authoring, args, stop_event)
+    if command == "blender_bridge_discard":
+        return controller.discard_return(args)
+    if command == "blender_bridge_update_blender":
+        return controller.update_blender_instead(authoring, args, stop_event)
+    if command == "blender_bridge_fast_apply":
+        return controller.set_fast_apply(bool(args.get("enabled")))
+    if command == "blender_bridge_install":
+        return controller.install(args, stop_event)
+    if command == "blender_bridge_drop_cloth":
+        return controller.drop_cloth(authoring, stop_event)
+    if command == "blender_bridge_close":
+        controller.close()
+        return {"blender_bridge": controller.state()}
+    raise BlenderBridgeError(f"Unknown Blender Bridge command {command!r}.")
+
+
+__all__ = ["BlenderBridgeController", "BlenderBridgeError", "COMMANDS", "MESH_CHANGING_COMMANDS", "run_command"]

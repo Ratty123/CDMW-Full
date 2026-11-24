@@ -6,6 +6,7 @@ from cdmw.mcp.tools import Tool
 
 
 def typed_tools() -> list[Tool]:
+    from cdmw.mcp.blender_bridge_tools import blender_bridge_tools
     from cdmw.mcp.action_chart_tools import action_chart_tools
     from cdmw.mcp.app_read_tools import app_read_tools
     from cdmw.mcp.app_tools import app_tools
@@ -59,4 +60,4 @@ def typed_tools() -> list[Tool]:
             *local_file_tools(), *saved_work_tools(), *mod_management_tools(), *translation_tools(),
             *text_search_tools(), *model_library_tools(), *item_icon_tools(), *research_tools(), *settings_tools(), *setup_tools(),
             *speed_tools(), *atmosphere_tools(), *diagnostics_tools(), *dmm_mount_tools(), *turn_tools(), *npc_tools(), *character_finder_tools(),
-            *ui_hud_tools(), *project_tools()]
+            *ui_hud_tools(), *project_tools(), *blender_bridge_tools()]

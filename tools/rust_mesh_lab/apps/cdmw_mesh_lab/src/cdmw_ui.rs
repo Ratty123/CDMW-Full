@@ -3,6 +3,7 @@
 use super::*;
 use egui::{Button, ComboBox, ScrollArea, Spinner};
 
+mod blender_bridge;
 mod delete_guidance;
 pub(crate) use delete_guidance::driven_by_automation;
 pub(crate) mod keyboard;
@@ -3814,6 +3815,7 @@ impl LabApplication {
         {
             actions.push(UiAction::ChooseCdmwImportPackage);
         }
+        self.draw_cdmw_blender_bridge_section(ui, actions);
     }
 
     /// The current output route as a short mode name and a one-line status.

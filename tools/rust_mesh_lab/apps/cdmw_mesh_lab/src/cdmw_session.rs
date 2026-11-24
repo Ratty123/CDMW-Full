@@ -739,6 +739,8 @@ pub enum HostEvent {
     ToolGroups(Value),
     /// Why the draft's last autosave failed, or "" once a save succeeds again.
     SaveStatus(String),
+    /// CDMW's Blender Bridge state for this session (counts and labels only).
+    BlenderBridge(Value),
     /// The session for an editor that was showing Browse's model (P4 V4): its
     /// manifest and the `open_session` line itself.
     OpenSession(PathBuf, Value),
@@ -822,6 +824,10 @@ pub struct ViewStateChange {
 
 /// Hello capability: the helper takes `highlight_part` (`HostEvent::HighlightPart`).
 pub const HOST_HIGHLIGHT_PART_CAPABILITY: &str = "host_highlight_part_v1";
+
+/// Hello capability: the helper draws the Blender Bridge panel and takes
+/// `blender_bridge` (`HostEvent::BlenderBridge`).
+pub const HOST_BLENDER_BRIDGE_CAPABILITY: &str = "host_blender_bridge_v1";
 
 /// Hello capability: the helper takes `cdmw_command` (`HostEvent::CdmwCommand`).
 pub const HOST_CDMW_COMMAND_CAPABILITY: &str = "host_cdmw_command_v1";
@@ -1131,6 +1137,14 @@ pub fn host_cdmw_output_command(name: &str) -> Option<(&'static str, &'static st
         "morph_export_recipe" => Some(("morph_export_recipe", "Save fitting setup")),
         "morph_export_preset" => Some(("morph_export_preset", "Export morph preset")),
         "replacement_export_rig" => Some(("replacement_export_rig", "Export rig GLB")),
+        // The Blender Bridge panel's buttons (HOST_BLENDER_BRIDGE_CAPABILITY). Install /
+        // Update Bridge in Blender changes the user's Blender profile and stays a click.
+        "blender_bridge_edit" => Some(("blender_bridge_edit", "Edit in Blender")),
+        "blender_bridge_review" => Some(("blender_bridge_review", "Review Blender return")),
+        "blender_bridge_apply" => Some(("blender_bridge_apply", "Apply Blender Edit")),
+        "blender_bridge_discard" => Some(("blender_bridge_discard", "Discard Blender return")),
+        "blender_bridge_update_blender" => Some(("blender_bridge_update_blender", "Update Blender")),
+        "blender_bridge_fast_apply" => Some(("blender_bridge_fast_apply", "Fast Apply")),
         _ => None,
     }
 }
@@ -1775,6 +1789,7 @@ impl CdmwBridge {
                 HOST_VIEW_STATE_CAPABILITY,
                 HOST_VIEW_LOOK_CAPABILITY,
                 HOST_HIGHLIGHT_PART_CAPABILITY,
+                HOST_BLENDER_BRIDGE_CAPABILITY,
                 HOST_EDITOR_CONTROLS_CAPABILITY,
                 translation_transfer::CAPABILITY
             ],
@@ -2763,6 +2778,9 @@ impl CdmwBridge {
                     })
                 }
                 "tool_groups" => Ok(HostEvent::ToolGroups(value.clone())),
+                "blender_bridge" => Ok(HostEvent::BlenderBridge(
+                    value.get("state").cloned().unwrap_or(Value::Null),
+                )),
                 "save_status" => Ok(HostEvent::SaveStatus(
                     value
                         .get("error")

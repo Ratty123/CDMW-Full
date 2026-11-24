@@ -1,0 +1,328 @@
+"""Stage, verify, review and apply what Blender sends back.
+
+A return is copied out of the Blender-writable link folder into CDMW's
+private folder before anything reads it, verified there (size, SHA-256, GLB
+structure, vertex ids, influence limits, Part names), and only then imported.
+The `.meta.json` companion is always CDMW's own copy (`I8`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from cdmw.blender_addon.cdmw_blender_bridge.core import checks, glb_verify
+from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_bytes
+from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import ProtocolError, TEXTURE_ROLES, resolve_payload
+
+#: A cloth-bound Part whose vertices moved further than this share of its size is "heavily displaced".
+CLOTH_DISPLACEMENT_RATIO = 0.05
+MOVE_EPSILON = 1e-6
+
+
+class ReturnRefused(ValueError):
+    """The return cannot be applied; the message names why and which Part."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class StagedAsset:
+    asset_id: str
+    glb: Path
+    companion: Path | None
+    renamed: Mapping[str, str]
+    verification: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class StagedReturn:
+    link_id: str
+    seq: int
+    route: str
+    generation: int
+    token: str
+    folder: Path
+    assets: tuple[StagedAsset, ...]
+    textures: Mapping[str, Path] = field(default_factory=dict)
+    blender_summary: Mapping[str, Any] = field(default_factory=dict)
+    include_textures: bool = False
+
+
+def _package_rows(package: Mapping[str, Any], asset_id: str) -> list[Mapping[str, Any]]:
+    return [row for row in package.get("parts", ()) if str(row.get("asset_id")) == asset_id]
+
+
+def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any], package: Mapping[str, Any]) -> StagedReturn:
+    body = message["body"]
+    route = str(body["route"])
+    generation = int(body.get("generation", -1))
+    folder = Path(private_root) / "returns" / f"{int(message['seq']):06d}"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    assets_by_id = {str(a["asset_id"]): a for a in package.get("assets", ())}
+    asset_order = {asset_id: index for index, asset_id in enumerate(assets_by_id)}
+    if route != "new_item" and generation != int(package.get("generation", -2)):
+        raise ReturnRefused("SUPERSEDED", f"This return was made from package {generation}; CDMW has since sent "
+                                          f"package {package.get('generation')}.")
+    staged_assets = []
+    textures: dict[str, Path] = {}
+    digest = hashlib.sha256(f"{message['link_id']}:{message['seq']}:{route}".encode())
+    try:
+        for ref in body.get("files", ()):
+            role = str(ref.get("role", "asset"))
+            source = resolve_payload(link_root, ref)
+            data = source.read_bytes()
+            if hashlib.sha256(data).hexdigest() != ref["sha256"]:
+                raise ReturnRefused("PAYLOAD_DIGEST", f"{ref['path']} changed while CDMW copied it.")
+            digest.update(ref["sha256"].encode())
+            if role == "texture":
+                texture_role = str(ref.get("texture_role", ""))
+                if texture_role not in TEXTURE_ROLES or not str(ref["path"]).lower().endswith(".png"):
+                    raise ReturnRefused("TEXTURE_ROLE", f"{ref['path']} is not a role-mapped PNG.")
+                asset_id, part_index = str(ref.get("asset_id", "")), ref.get("part_index")
+                if asset_id not in asset_order or type(part_index) is not int or not 0 <= part_index < 4096:
+                    raise ReturnRefused("TEXTURE_ROLE", f"{ref['path']} names no Part CDMW sent.")
+                # Staged names never carry text from the message.
+                target = folder / f"asset{asset_order[asset_id]}-part{part_index}-{texture_role}.png"
+                atomic_write_bytes(target, data)
+                textures[f"{ref.get('asset_id', '')}:{ref.get('part_index', 0)}:{texture_role}"] = target
+                continue
+            asset_id = str(ref.get("asset_id", ""))
+            asset = assets_by_id.get(asset_id)
+            if asset is None and route != "new_item":
+                raise ReturnRefused("PART_MISSING", "The return names an asset CDMW did not send.")
+            if asset is None:
+                asset_id = f"model{len(staged_assets)}"
+            target = folder / (f"asset{asset_order[asset_id]}.glb" if asset is not None else f"{asset_id}.glb")
+            atomic_write_bytes(target, data)
+            rows = _package_rows(package, asset_id)
+            if route == "edit":
+                verification = glb_verify.verify_glb(
+                    target.read_bytes(), require_vertex_ids=True,
+                    expected_parts=[{"mesh": row["mesh"], "vertices": 1} for row in rows],
+                    max_influences={row["mesh"]: checks.max_influences_for(row) for row in rows if row.get("skinned")})
+                _verify_same_parts(verification, rows)
+                _verify_same_topology(target.read_bytes(), rows)
+                companion_source = Path(private_root) / "packages" / f"{generation:04d}" / f"{asset_id}.glb.meta.json"
+                if not companion_source.is_file():
+                    raise ReturnRefused("SUPERSEDED", "CDMW no longer holds the package this edit started from.")
+                companion = Path(str(target) + ".meta.json")
+                shutil.copyfile(companion_source, companion)
+            else:
+                verification = glb_verify.verify_glb(target.read_bytes())
+                companion = None
+            staged_assets.append(StagedAsset(asset_id=asset_id, glb=target, companion=companion,
+                                             renamed=dict((asset or {}).get("renamed") or {}),
+                                             verification=verification))
+    except glb_verify.GlbError as exc:
+        raise ReturnRefused(exc.code, str(exc)) from None
+    except ProtocolError as exc:
+        raise ReturnRefused(exc.code, str(exc)) from None
+    if not staged_assets:
+        raise ReturnRefused("RETURN_FILES", "The return carries no model.")
+    return StagedReturn(link_id=str(message["link_id"]), seq=int(message["seq"]), route=route, generation=generation,
+                        token=digest.hexdigest()[:32], folder=folder, assets=tuple(staged_assets), textures=textures,
+                        blender_summary=dict(body.get("checks") or {}),
+                        include_textures=bool(body.get("include_textures")))
+
+
+def _verify_same_parts(verification: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> None:
+    returned = [m["name"] for m in verification.get("meshes", ())]
+    expected = [str(row["mesh"]) for row in rows]
+    missing = sorted(set(expected) - set(returned))
+    extra = sorted(set(returned) - set(expected))
+    if missing:
+        raise ReturnRefused("PART_MISSING", "The edit lost Parts: " + ", ".join(missing))
+    if extra:
+        raise ReturnRefused("EXTRA_OBJECT", "The edit added Parts CDMW did not send: " + ", ".join(extra)
+                            + ". Send as Replacement instead.")
+
+
+def _verify_same_topology(data: bytes, rows: Sequence[Mapping[str, Any]]) -> None:
+    tables = glb_verify.part_tables(data)
+    for row in rows:
+        table = tables.get(str(row["mesh"]))
+        if table is None:
+            continue
+        if not table["has_vertex_ids"]:
+            raise ReturnRefused("ID_MISSING", f"{row['name']}: the CDMW vertex ids are gone.")
+        if table["vertex_count"] != int(row["vertex_count"]) or table["topology"] != row["topology"]:
+            raise ReturnRefused("TOPOLOGY_CHANGED", f"{row['name']}: vertices or faces changed. "
+                                                    "Send it as a Replacement instead.")
+
+
+# -- importing a staged edit ------------------------------------------------------
+
+def import_staged_edit(asset: StagedAsset):
+    """Read a staged edit with CDMW's companion and give Parts back their source names."""
+
+    from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
+
+    mesh = import_glb_with_sidecar(asset.glb)
+    for part in mesh.submeshes:
+        original = asset.renamed.get(str(part.name))
+        if original is not None:
+            part.name = original
+    return mesh
+
+
+def _distance(a, b) -> float:
+    return math.dist(tuple(map(float, a)), tuple(map(float, b)))
+
+
+def _bbox_diagonal(points) -> float:
+    if not points:
+        return 0.0
+    columns = list(zip(*points))
+    return math.dist([min(c) for c in columns], [max(c) for c in columns])
+
+
+def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[str, Any]], *, route: str,
+                   conflict: bool = False, fit_active: bool = False, archive_refit: bool = False,
+                   textures: Mapping[str, Path] | None = None, live_link: bool = False) -> dict[str, Any]:
+    """Per-Part counts the Review panel shows, plus the reasons Fast Apply must pause."""
+
+    from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+
+    rows_by_index = {int(r["part_index"]): r for r in package_rows}
+    parts = []
+    cloth_heavy, cloth_dropped = [], []
+    if route == "edit":
+        recovered = recover_returned_vertex_splits(edited_mesh, original_mesh)
+        for index, (before, after) in enumerate(zip(original_mesh.submeshes, recovered.submeshes)):
+            row = rows_by_index.get(index, {})
+            moved = [i for i, (a, b) in enumerate(zip(before.vertices, after.vertices)) if _distance(a, b) > MOVE_EPSILON]
+            largest = max((_distance(before.vertices[i], after.vertices[i]) for i in moved), default=0.0)
+            normals = sum(1 for a, b in zip(before.normals or (), after.normals or ()) if _distance(a, b) > 1e-3)
+            uvs = sum(1 for a, b in zip(before.uvs or (), after.uvs or ()) if _distance(a, b) > 1e-5)
+            weights = sum(1 for a, b, c, d in zip(before.bone_indices or (), before.bone_weights or (),
+                                                   after.bone_indices or (), after.bone_weights or ())
+                          if {i: round(float(w), 4) for i, w in zip(a, b) if w} != {i: round(float(w), 4) for i, w in zip(c, d) if w})
+            size = _bbox_diagonal(before.vertices)
+            ratio = largest / size if size > 0 else 0.0
+            heavy = bool(row.get("has_cloth_binding")) and ratio > CLOTH_DISPLACEMENT_RATIO
+            if heavy:
+                cloth_heavy.append(str(before.name))
+            parts.append({"index": index, "name": str(before.name), "vertices": len(before.vertices),
+                          "moved": len(moved), "largest_move": round(largest, 6), "normals": normals, "uv0": uvs,
+                          "weights": weights, "cloth": bool(row.get("has_cloth_binding")),
+                          "jiggle": bool(row.get("has_jiggle")), "heavy_cloth_displacement": heavy})
+    else:
+        for row in package_rows:
+            if row.get("has_cloth_binding"):
+                cloth_dropped.append(str(row.get("name")))
+        for index, part in enumerate(edited_mesh.submeshes if edited_mesh is not None else ()):
+            parts.append({"index": index, "name": str(part.name), "vertices": len(part.vertices),
+                          "faces": len(part.faces)})
+    warnings = []
+    if fit_active:
+        warnings.append({"code": "FIT_BAKE", "text": "A Morph or Fit profile is active. Apply keeps the profile and "
+                         "commits Blender's geometry under it, in one Undo step; check the fitted result."})
+    if cloth_heavy:
+        warnings.append({"code": "CLOTH_DISPLACED", "text": "Cloth-bound Parts moved a long way: "
+                         + ", ".join(cloth_heavy) + ". Check them in Cloth / Guides so the old guide shapes "
+                         "do not pull the edited geometry back."})
+    if cloth_dropped:
+        warnings.append({"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement cannot keep the cloth binding of "
+                         + ", ".join(cloth_dropped) + ". Applying it drops that binding, so those Parts become plain "
+                         "skeletal mesh until you bind cloth again in CDMW."})
+    if conflict:
+        warnings.append({"code": "BOTH_CHANGED", "text": "The mesh also changed in CDMW since it was sent. Choose "
+                         "Update Blender instead, or Apply Blender's version."})
+    if archive_refit:
+        warnings.append({"code": "ARCHIVE_REFIT", "text": "Finish this refit first, then edit the result in Blender."})
+    texture_rows = []
+    for key in sorted(textures or {}):
+        _asset, part, role = key.split(":", 2)
+        texture_rows.append({"part_index": int(part), "role": role})
+    if texture_rows:
+        # A texture from Blender replaces what the Texture Editor holds; Review it, never Fast Apply.
+        warnings.append({"code": "TEXTURE_OVERWRITE", "text": "Blender sent textures: "
+                         + ", ".join(f"{row['role']} (Part {row['part_index']})" for row in texture_rows)
+                         + ". Apply puts them in the Docked Textures panel as one Undo step there."})
+    pause = sorted({w["code"] for w in warnings} | ({"TOPOLOGY"} if route != "edit" else set()))
+    return {"route": route, "parts": parts, "warnings": warnings, "fast_apply_pauses": pause,
+            "textures": texture_rows, "live_link": bool(live_link),
+            "fit_active": bool(fit_active and route == "edit"), "changed_parts": sum(1 for p in parts if p.get("moved")
+                                                                             or p.get("normals") or p.get("uv0")
+                                                                             or p.get("weights"))}
+
+
+#: Channels a same-topology Blender edit may change on a worn-set Part.
+EDITED_CHANNELS = ("vertices", "normals", "uvs", "bone_indices", "bone_weights")
+
+
+def dirty_part_indices(package_rows: Sequence[Mapping[str, Any]], dirty_pieces: Sequence[str] | None) -> set[int]:
+    if not dirty_pieces:
+        return {int(row["part_index"]) for row in package_rows}
+    wanted = set(map(str, dirty_pieces))
+    return {int(row["part_index"]) for row in package_rows if str(row.get("piece")) in wanted}
+
+
+def copy_edited_channels(working, edited, parts: set[int]):
+    """The working mesh with Blender's channels on `parts`; every other Part and attribute unchanged.
+
+    Worn-set Parts carry their source file's identity in private attributes a
+    GLB cannot hold, so the edit is copied onto a copy of the working mesh
+    rather than replacing it.
+    """
+
+    import copy
+
+    from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+
+    edited = recover_returned_vertex_splits(edited, working)
+    if len(edited.submeshes) != len(working.submeshes):
+        raise ReturnRefused("PART_MISSING", "The edit does not hold every Part of the set.")
+    out = copy.deepcopy(working)
+    for index in sorted(parts):
+        before, after = out.submeshes[index], edited.submeshes[index]
+        name = str(before.name)
+        if len(after.vertices) != len(before.vertices) or [tuple(f) for f in after.faces] != [tuple(f) for f in before.faces]:
+            raise ReturnRefused("TOPOLOGY_CHANGED", f"{name}: vertices or faces changed. Send it as a Replacement.")
+        for channel in EDITED_CHANNELS:
+            values = list(getattr(after, channel, ()) or ())
+            if values and len(values) == len(before.vertices):
+                setattr(before, channel, [tuple(v) if isinstance(v, (list, tuple)) else v for v in values])
+    return out
+
+
+def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, package_rows=(),
+                      dirty_pieces=None) -> dict[str, Any]:
+    """Commit a verified same-topology edit as one Mesh Editor Undo step."""
+
+    from cdmw.services.mesh_asset_context import is_item_set
+
+    if staged.route != "edit" or len(staged.assets) != 1:
+        raise ReturnRefused("RETURN_ROUTE", "Only a same-topology edit of one asset applies here.")
+    service = authoring.shadow_service
+    session = service._session(authoring.shadow_session_id)
+    context = session.archive_refit_context
+    if context is not None and not is_item_set(context):
+        raise ReturnRefused("ARCHIVE_REFIT", "Finish this refit first, then edit the result in Blender.")
+    mesh = import_staged_edit(staged.assets[0])
+    if context is not None:
+        working = service.working_mesh(authoring.shadow_session_id, clone=True)
+        mesh = copy_edited_channels(working, mesh, dirty_part_indices(package_rows, dirty_pieces))
+    authoring._raise_if_cancelled(stop_event)
+    prepared = service.prepare_working_mesh_replacement(authoring.shadow_session_id, mesh)
+    admitted = authoring._preflight_mesh_document_capacity(prepared.working_mesh)
+    view = authoring._commit_morph_preserving_replacement(prepared, imported_target=True,
+                                                          history_action="blender_bridge_apply",
+                                                          history_label="Apply Blender Edit")
+    authoring.max_state_document_bytes = max(authoring.max_state_document_bytes, admitted)
+    return {"session_id": view.session_id, "mesh_revision": view.revision,
+            "validation": service.validate_export(authoring.shadow_session_id),
+            "blender_bridge": {"outcome": "applied", "token": staged.token, "seq": staged.seq}}
+
+
+__all__ = ["CLOTH_DISPLACEMENT_RATIO", "ReturnRefused", "StagedAsset", "StagedReturn", "apply_staged_edit",
+           "import_staged_edit", "review_summary", "stage_return"]
