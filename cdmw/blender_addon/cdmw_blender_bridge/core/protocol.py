@@ -1,0 +1,246 @@
+"""Blender Bridge protocol v1: message shapes and validation.
+
+Shared by CDMW and the Blender add-on. Pure Python 3.11: no `bpy`, no `cdmw`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, Mapping
+
+PROTOCOL_VERSION = 1
+#: Largest control message either side accepts, in bytes.
+MAX_MESSAGE_BYTES = 256 * 1024
+#: Largest payload file (GLB, PNG, package.json) either side reads, in bytes.
+MAX_PAYLOAD_BYTES = 1024 * 1024 * 1024
+
+TO_BLENDER = "to_blender"
+TO_CDMW = "to_cdmw"
+DIRECTIONS = (TO_BLENDER, TO_CDMW)
+
+#: Message types each direction may carry.
+BLENDER_TO_CDMW_TYPES = frozenset({
+    "hello", "loaded", "status", "rig_pull_request", "return_ready", "goodbye",
+})
+CDMW_TO_BLENDER_TYPES = frozenset({
+    "package_ready", "texture_update", "return_result", "cdmw_changed", "link_closing",
+})
+MESSAGE_TYPES = {TO_CDMW: BLENDER_TO_CDMW_TYPES, TO_BLENDER: CDMW_TO_BLENDER_TYPES}
+
+#: Return routes a `return_ready` message may name.
+RETURN_ROUTES = ("edit", "replacement", "new_item")
+#: Outcomes CDMW reports in `return_result`.
+RETURN_OUTCOMES = ("applied", "refused", "discarded", "superseded")
+#: Role PNGs either side may carry.
+TEXTURE_ROLES = ("albedo", "normal", "roughness_metallic", "emissive", "alpha_cutout")
+
+#: Link and sync states shown in both UIs.
+LINK_STATES = ("none", "exporting", "launching", "waiting_hello", "connected",
+               "blender_missing", "blender_closed", "closed", "faulted")
+SYNC_STATES = ("in_sync", "edited_in_blender", "return_waiting", "cdmw_changed", "both_changed")
+
+HELLO_TIMEOUT_SECONDS = 60.0
+HEARTBEAT_STALE_SECONDS = 10.0
+
+_LINK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}-[0-9a-f]{8}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class ProtocolError(ValueError):
+    """A message or payload broke the protocol; the link faults."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def is_valid_link_id(value: object) -> bool:
+    return isinstance(value, str) and bool(_LINK_ID.match(value))
+
+
+def make_link_id(asset_stem: str, token_hex8: str) -> str:
+    """`<asset-stem>-<8 hex>`, with the stem reduced to safe filename letters."""
+
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(asset_stem or "asset")).strip("._-") or "asset"
+    token = str(token_hex8).lower()
+    if not re.fullmatch(r"[0-9a-f]{8}", token):
+        raise ProtocolError("LINK_ID", "A link token is eight hexadecimal digits.")
+    link_id = f"{stem[:40]}-{token}"
+    if not is_valid_link_id(link_id):
+        raise ProtocolError("LINK_ID", f"Cannot build a link id from {asset_stem!r}.")
+    return link_id
+
+
+def make_message(direction: str, link_id: str, seq: int, message_type: str,
+                 body: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    message = {
+        "protocol": PROTOCOL_VERSION,
+        "link_id": link_id,
+        "direction": direction,
+        "seq": int(seq),
+        "type": message_type,
+        "body": dict(body or {}),
+    }
+    validate_message(message, direction=direction, link_id=link_id, expected_seq=int(seq))
+    return message
+
+
+def encode_message(message: Mapping[str, Any]) -> bytes:
+    data = json.dumps(message, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if len(data) > MAX_MESSAGE_BYTES:
+        raise ProtocolError("MESSAGE_TOO_LARGE",
+                            f"A {message.get('type')} message is {len(data)} bytes; the limit is {MAX_MESSAGE_BYTES}.")
+    return data
+
+
+def decode_message(data: bytes, *, direction: str, link_id: str, expected_seq: int) -> dict[str, Any]:
+    if len(data) > MAX_MESSAGE_BYTES:
+        raise ProtocolError("MESSAGE_TOO_LARGE", f"A message of {len(data)} bytes exceeds {MAX_MESSAGE_BYTES}.")
+    try:
+        message = json.loads(data.decode("utf-8"), parse_constant=_reject_constant)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ProtocolError("MESSAGE_JSON", f"A message is not valid JSON: {exc}") from None
+    validate_message(message, direction=direction, link_id=link_id, expected_seq=expected_seq)
+    return message
+
+
+def _reject_constant(name: str):
+    raise ValueError(f"non-finite number {name}")
+
+
+def validate_message(message: object, *, direction: str, link_id: str, expected_seq: int) -> None:
+    if not isinstance(message, dict):
+        raise ProtocolError("MESSAGE_SHAPE", "A message is a JSON object.")
+    if message.get("protocol") != PROTOCOL_VERSION:
+        raise ProtocolError("PROTOCOL_VERSION", f"Unsupported protocol {message.get('protocol')!r}; this side speaks 1.")
+    if direction not in DIRECTIONS or message.get("direction") != direction:
+        raise ProtocolError("DIRECTION", f"A message for {message.get('direction')!r} arrived in {direction}.")
+    if message.get("link_id") != link_id or not is_valid_link_id(link_id):
+        raise ProtocolError("LINK_MISMATCH", "A message names a different link.")
+    seq = message.get("seq")
+    if type(seq) is not int or seq != expected_seq:
+        raise ProtocolError("SEQUENCE", f"Expected message {expected_seq}, got {seq!r}.")
+    message_type = message.get("type")
+    if message_type not in MESSAGE_TYPES[direction]:
+        raise ProtocolError("MESSAGE_TYPE", f"{message_type!r} is not a {direction} message.")
+    body = message.get("body")
+    if not isinstance(body, dict):
+        raise ProtocolError("MESSAGE_SHAPE", "A message body is a JSON object.")
+    _validate_body(message_type, body)
+
+
+def _validate_body(message_type: str, body: Mapping[str, Any]) -> None:
+    for ref in body.get("files", ()) or ():
+        validate_file_ref(ref)
+    if message_type == "return_ready":
+        route = body.get("route")
+        if route not in RETURN_ROUTES:
+            raise ProtocolError("RETURN_ROUTE", f"Unknown return route {route!r}.")
+        if not body.get("files"):
+            raise ProtocolError("RETURN_FILES", "A return names the GLB it carries.")
+        for role in (body.get("textures") or {}):
+            if role not in TEXTURE_ROLES:
+                raise ProtocolError("TEXTURE_ROLE", f"Unknown texture role {role!r}.")
+    elif message_type == "return_result":
+        if body.get("outcome") not in RETURN_OUTCOMES:
+            raise ProtocolError("RETURN_OUTCOME", f"Unknown return outcome {body.get('outcome')!r}.")
+    elif message_type == "texture_update":
+        for role in (body.get("textures") or {}):
+            if role not in TEXTURE_ROLES:
+                raise ProtocolError("TEXTURE_ROLE", f"Unknown texture role {role!r}.")
+
+
+def validate_relative_path(value: object) -> str:
+    """Return a normalized forward-slash relative path, or raise."""
+
+    if not isinstance(value, str) or not value or len(value) > 240:
+        raise ProtocolError("PATH", "A payload path is a non-empty relative string.")
+    if "\x00" in value or "\\" in value or ":" in value:
+        raise ProtocolError("PATH", f"Payload path {value!r} is not a plain relative path.")
+    posix = PurePosixPath(value)
+    if posix.is_absolute() or PureWindowsPath(value).is_absolute() or PureWindowsPath(value).drive:
+        raise ProtocolError("PATH", f"Payload path {value!r} is absolute.")
+    parts = value.split("/")
+    if not parts or any(part in {"", ".", ".."} for part in parts):
+        raise ProtocolError("PATH", f"Payload path {value!r} leaves the link folder.")
+    return posix.as_posix()
+
+
+def validate_file_ref(ref: object) -> dict[str, Any]:
+    if not isinstance(ref, dict):
+        raise ProtocolError("FILE_REF", "A payload file reference is an object.")
+    validate_relative_path(ref.get("path"))
+    size = ref.get("size")
+    if type(size) is not int or not 0 <= size <= MAX_PAYLOAD_BYTES:
+        raise ProtocolError("FILE_REF", f"Payload {ref.get('path')!r} has no valid size.")
+    digest = ref.get("sha256")
+    if not isinstance(digest, str) or not _SHA256.match(digest):
+        raise ProtocolError("FILE_REF", f"Payload {ref.get('path')!r} has no SHA-256 digest.")
+    return ref
+
+
+def sha256_file(path: Path, *, limit: int = MAX_PAYLOAD_BYTES) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as handle:
+        while True:
+            block = handle.read(1 << 20)
+            if not block:
+                break
+            size += len(block)
+            if size > limit:
+                raise ProtocolError("PAYLOAD_TOO_LARGE", f"{path.name} exceeds {limit} bytes.")
+            digest.update(block)
+    return size, digest.hexdigest()
+
+
+def file_ref(root: Path, path: Path, **extra: Any) -> dict[str, Any]:
+    """Describe `path` (inside `root`) for a message: relative path, size and digest."""
+
+    relative = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    size, digest = sha256_file(Path(path))
+    ref = {"path": validate_relative_path(relative), "size": size, "sha256": digest}
+    ref.update(extra)
+    return ref
+
+
+def resolve_payload(root: Path, ref: Mapping[str, Any]) -> Path:
+    """Resolve a payload inside `root` and prove its size and digest before anyone reads it."""
+
+    validate_file_ref(dict(ref))
+    base = Path(root).resolve(strict=True)
+    candidate = base.joinpath(*PurePosixPath(str(ref["path"])).parts)
+    if candidate.is_symlink():
+        raise ProtocolError("PATH", f"Payload {ref['path']!r} is a link.")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except FileNotFoundError:
+        raise ProtocolError("PAYLOAD_MISSING", f"Payload {ref['path']!r} does not exist.") from None
+    if resolved != base and base not in resolved.parents:
+        raise ProtocolError("PATH", f"Payload {ref['path']!r} escapes the link folder.")
+    if not resolved.is_file():
+        raise ProtocolError("PAYLOAD_MISSING", f"Payload {ref['path']!r} is not a file.")
+    size, digest = sha256_file(resolved)
+    if size != ref["size"]:
+        raise ProtocolError("PAYLOAD_SIZE", f"Payload {ref['path']!r} is {size} bytes; the message said {ref['size']}.")
+    if digest != ref["sha256"]:
+        raise ProtocolError("PAYLOAD_DIGEST", f"Payload {ref['path']!r} does not match its SHA-256 digest.")
+    return resolved
+
+
+def finite_numbers(values) -> bool:
+    return all(isinstance(v, (int, float)) and math.isfinite(v) for v in values)
+
+
+__all__ = [
+    "BLENDER_TO_CDMW_TYPES", "CDMW_TO_BLENDER_TYPES", "DIRECTIONS", "HEARTBEAT_STALE_SECONDS",
+    "HELLO_TIMEOUT_SECONDS", "LINK_STATES", "MAX_MESSAGE_BYTES", "MAX_PAYLOAD_BYTES", "MESSAGE_TYPES",
+    "PROTOCOL_VERSION", "ProtocolError", "RETURN_OUTCOMES", "RETURN_ROUTES", "SYNC_STATES", "TEXTURE_ROLES",
+    "TO_BLENDER", "TO_CDMW", "decode_message", "encode_message", "file_ref", "finite_numbers",
+    "is_valid_link_id", "make_link_id", "make_message", "resolve_payload", "sha256_file",
+    "validate_file_ref", "validate_message", "validate_relative_path",
+]

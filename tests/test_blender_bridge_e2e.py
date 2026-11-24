@@ -1,0 +1,115 @@
+"""T2/T3 extension and windowed proofs with the installed Blender.
+
+- `extension build` + `validate` + `install-file` into a throwaway profile
+  (`BLENDER_USER_RESOURCES`), never the user's own;
+- a windowed Blender (`visual`) runs the staged add-on, its timers pump the
+  link, and a Send round-trips through CDMW's Review and Apply.
+Set CDMW_TEST_BLENDER_EXE; the windowed test also needs `-m visual`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+from cdmw.services.blender_bridge import launcher
+from tests.blender_bridge_helpers import blender_executable
+
+_EXT_PROBE = "import bpy; print('EXT=' + bpy.utils.user_resource('EXTENSIONS'))"
+_PANEL_PROBE = "import bpy; print('PANEL=' + str(hasattr(bpy.types, 'CDMW_PT_bridge')))"
+
+
+def _tree_fingerprint(root: Path) -> str:
+    digest = hashlib.sha256()
+    if root.is_dir():
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                stat = path.stat()
+                digest.update(f"{path.relative_to(root)}|{stat.st_size}|{stat.st_mtime_ns}".encode())
+    return digest.hexdigest()
+
+
+def _real_extensions_folder(blender: str) -> Path:
+    run = subprocess.run([blender, "--background", "--factory-startup", "--python-expr", _EXT_PROBE],
+                         capture_output=True, text=True, timeout=60, env=launcher.child_environment())
+    line = next(row for row in run.stdout.splitlines() if row.startswith("EXT="))
+    return Path(line[4:])
+
+
+def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tmp_path):
+    blender = blender_executable()
+    real = _real_extensions_folder(blender)
+    before = _tree_fingerprint(real)
+    profile = tmp_path / "profile"
+    env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(profile)}
+    staged = launcher.stage_addon(tmp_path / "source", bridge_root=tmp_path / "bridge")
+    archive = launcher.build_extension(blender, staged, tmp_path / "dist")
+    assert archive.name.startswith("cdmw_blender_bridge-1.0.0")
+    launcher.validate_extension(blender, archive)
+    launcher.install_extension(blender, archive, env=env)
+    installed = profile / "extensions" / "user_default" / "cdmw_blender_bridge"
+    assert (installed / "blender_manifest.toml").is_file()
+    assert json.loads((installed / "cdmw_home.json").read_text())["bridge_root"] == str(tmp_path / "bridge")
+    probe = subprocess.run([blender, "--background", "--python-expr", _PANEL_PROBE],
+                           capture_output=True, text=True, timeout=90, env=env)
+    assert "PANEL=True" in probe.stdout, probe.stdout[-2000:] + probe.stderr[-2000:]
+    assert _tree_fingerprint(real) == before, "the user's own Blender extensions changed"
+
+
+@pytest.mark.visual
+def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_path):
+    blender = blender_executable()
+    from cdmw.services.blender_bridge.controller import BlenderBridgeController
+    from tests.test_blender_bridge_link import run
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    report = tmp_path / "windowed.json"
+    driver = Path(__file__).with_name("blender_bridge_windowed_driver.py")
+    spawned: list[subprocess.Popen] = []
+
+    def launch(command):
+        # Unlike CDMW, the test isolates the profile and owns this process.
+        extra = ["--factory-startup", "--window-geometry", "0", "0", "800", "600", "--no-window-focus"]
+        script = command.index("--python")
+        command = [command[0], *extra, *command[1:script + 2], "--python", str(driver),
+                   *command[script + 2:], "--cdmw-test-report", str(report)]
+        env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(tmp_path / "profile")}
+        process = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        spawned.append(process)
+        return process.pid
+
+    source, service, session = _open_exact_session(tmp_path / "session")
+    controller = BlenderBridgeController(tmp_path / "ws", launch=launch)
+    session.blender_bridge = controller
+    try:
+        before = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0].vertices
+        run(session, "blender_bridge_edit", {"_blender": blender})
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline and controller.link.return_waiting is None:
+            controller.poll()
+            time.sleep(0.2)
+        assert controller.link.return_waiting is not None, "Blender sent nothing"
+        assert controller.link.status.state == "connected"
+        review = run(session, "blender_bridge_review")["result"]
+        run(session, "blender_bridge_apply", {"token": review["blender_bridge"]["review"]["token"]})
+        after = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0].vertices
+        assert after[1] != before[1]
+        assert spawned[0].wait(timeout=60) == 0
+        facts = json.loads(report.read_text())
+        assert facts["background"] is False and facts["panel"] and facts["timer_registered"]
+        assert facts["windows"] >= 1 and not facts["checks"]["blocked"]
+        assert facts["result"]["outcome"] == "applied" and facts["sync"] == "in_sync"
+    finally:
+        for process in spawned:
+            if process.poll() is None:
+                process.terminate()  # only the Blender this test started
+                process.wait(timeout=30)
+        controller.close()
+        if not session.closed:
+            session.cancel()
+        service.close_edit_session(session.authoritative_session_id, force_without_saving=True)

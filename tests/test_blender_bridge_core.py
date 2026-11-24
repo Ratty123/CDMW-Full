@@ -1,0 +1,548 @@
+"""T0: the Blender Bridge's pure core (protocol, mailbox, checks, GLB verify, features).
+
+No Blender, no Qt. These run on every machine.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import math
+import random
+import struct
+from pathlib import Path
+
+import pytest
+
+from cdmw.blender_addon.cdmw_blender_bridge.core import checks, features, glb_verify, mailbox, protocol, registry
+
+ADDON = Path(__file__).resolve().parents[1] / "cdmw" / "blender_addon" / "cdmw_blender_bridge"
+LINK = "Body-0123abcd"
+
+
+# -- I1: isolation and Python 3.11 syntax --------------------------------------
+
+def _imports(tree: ast.AST) -> list[tuple[str, int]]:
+    rows = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            rows.extend((alias.name, 0) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            rows.append((node.module or "", node.level))
+    return rows
+
+
+def test_core_parses_as_python_311_and_imports_neither_bpy_nor_cdmw():
+    files = sorted((ADDON / "core").glob("*.py"))
+    assert {f.name for f in files} >= {"protocol.py", "mailbox.py", "checks.py", "glb_verify.py", "features.py",
+                                      "registry.py"}
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 11))
+        for module, level in _imports(tree):
+            root = module.split(".")[0]
+            assert level > 0 or root not in {"bpy", "cdmw", "bmesh", "mathutils", "numpy", "PySide6"}, (path.name, module)
+
+
+def test_whole_addon_parses_as_python_311_and_never_imports_cdmw():
+    for path in sorted(ADDON.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 11))
+        for module, level in _imports(tree):
+            assert level > 0 or module.split(".")[0] != "cdmw", (path.name, module)
+
+
+# -- protocol ---------------------------------------------------------------------
+
+def test_messages_round_trip_and_refuse_every_identity_fault():
+    message = protocol.make_message(protocol.TO_CDMW, LINK, 1, "hello", {"blender": "5.1.1"})
+    data = protocol.encode_message(message)
+    assert protocol.decode_message(data, direction=protocol.TO_CDMW, link_id=LINK, expected_seq=1) == message
+    faults = {
+        "SEQUENCE": dict(direction=protocol.TO_CDMW, link_id=LINK, expected_seq=2),
+        "LINK_MISMATCH": dict(direction=protocol.TO_CDMW, link_id="Other-0123abcd", expected_seq=1),
+        "DIRECTION": dict(direction=protocol.TO_BLENDER, link_id=LINK, expected_seq=1),
+    }
+    for code, options in faults.items():
+        with pytest.raises(protocol.ProtocolError) as caught:
+            protocol.decode_message(data, **options)
+        assert caught.value.code == code
+    with pytest.raises(protocol.ProtocolError, match="not a to_cdmw"):
+        protocol.make_message(protocol.TO_CDMW, LINK, 1, "package_ready")
+    assert json.loads(data)["protocol"] == 1
+
+
+def test_messages_refuse_oversize_nan_and_bad_versions():
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.encode_message(protocol.make_message(protocol.TO_CDMW, LINK, 1, "status", {"pad": "x" * 300_000}))
+    assert caught.value.code == "MESSAGE_TOO_LARGE"
+    raw = b'{"protocol":1,"link_id":"%s","direction":"to_cdmw","seq":1,"type":"status","body":{"v":NaN}}' % LINK.encode()
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.decode_message(raw, direction=protocol.TO_CDMW, link_id=LINK, expected_seq=1)
+    assert caught.value.code == "MESSAGE_JSON"
+    future = raw.replace(b'"protocol":1', b'"protocol":2').replace(b"NaN", b"1")
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.decode_message(future, direction=protocol.TO_CDMW, link_id=LINK, expected_seq=1)
+    assert caught.value.code == "PROTOCOL_VERSION"
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.make_message(protocol.TO_CDMW, LINK, 1, "return_ready", {"route": "archive", "files": []})
+    assert caught.value.code == "RETURN_ROUTE"
+
+
+@pytest.mark.parametrize("path", ["/etc/x", "C:/x.glb", "C:x.glb", "a/../../x", "..", "a\\b.glb", "", "./a",
+                                  "\\\\server\\share\\x"])
+def test_payload_paths_stay_relative_and_inside_the_link(path):
+    with pytest.raises(protocol.ProtocolError):
+        protocol.validate_relative_path(path)
+
+
+def test_payloads_are_proven_by_size_and_digest_before_reading(tmp_path):
+    payload = tmp_path / "returns" / "edit.glb"
+    payload.parent.mkdir()
+    payload.write_bytes(b"glTF-bytes")
+    ref = protocol.file_ref(tmp_path, payload)
+    assert ref["path"] == "returns/edit.glb"
+    assert protocol.resolve_payload(tmp_path, ref) == payload.resolve()
+    payload.write_bytes(b"glTF-bytez")
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.resolve_payload(tmp_path, ref)
+    assert caught.value.code == "PAYLOAD_DIGEST"
+    payload.write_bytes(b"short")
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.resolve_payload(tmp_path, ref)
+    assert caught.value.code == "PAYLOAD_SIZE"
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.resolve_payload(tmp_path, {**ref, "path": "returns/missing.glb"})
+    assert caught.value.code == "PAYLOAD_MISSING"
+
+
+def test_link_ids_are_stem_plus_eight_hex():
+    assert protocol.make_link_id("cd_phm_00_ub_0001.pac", "DEADBEEF") == "cd_phm_00_ub_0001.pac-deadbeef"
+    assert protocol.make_link_id("weird name/../x", "00000000") == "weird_name_.._x-00000000"
+    assert not protocol.is_valid_link_id("../x-00000000")
+    with pytest.raises(protocol.ProtocolError):
+        protocol.make_link_id("x", "xyz")
+
+
+# -- mailbox --------------------------------------------------------------------
+
+def _pair(root):
+    cdmw = mailbox.Mailbox(root, LINK, outbox=protocol.TO_BLENDER, inbox=protocol.TO_CDMW)
+    blender = mailbox.Mailbox(root, LINK, outbox=protocol.TO_CDMW, inbox=protocol.TO_BLENDER)
+    return cdmw, blender
+
+
+def test_mailbox_delivers_in_order_and_ignores_staged_tmp_files(tmp_path):
+    cdmw, blender = _pair(tmp_path)
+    blender.send("hello", {"n": 1})
+    blender.send("status", {"dirty": True})
+    (tmp_path / protocol.TO_CDMW / "00000003-status.json.4242.tmp").write_text("{")
+    got = cdmw.receive()
+    assert [m["seq"] for m in got] == [1, 2]
+    assert [m["type"] for m in got] == ["hello", "status"]
+    assert cdmw.receive() == []
+
+
+def test_mailbox_resumes_after_either_side_restarts(tmp_path):
+    cdmw, blender = _pair(tmp_path)
+    blender.send("hello")
+    assert len(cdmw.receive()) == 1
+    blender.send("status")
+    restarted_cdmw, restarted_blender = _pair(tmp_path)
+    restarted_blender.send("goodbye")
+    assert [m["seq"] for m in restarted_cdmw.receive()] == [2, 3]
+    assert restarted_cdmw.last_received == 3
+
+
+def test_mailbox_redelivers_when_the_handler_fails(tmp_path):
+    cdmw, blender = _pair(tmp_path)
+    blender.send("hello")
+
+    def boom(_message):
+        raise RuntimeError("handler crashed")
+
+    with pytest.raises(RuntimeError):
+        cdmw.receive(boom)
+    assert [m["seq"] for m in cdmw.receive()] == [1]
+
+
+def test_mailbox_faults_on_a_gap_or_a_forged_file(tmp_path):
+    cdmw, blender = _pair(tmp_path)
+    blender.send("hello")
+    blender.send("status")
+    (tmp_path / protocol.TO_CDMW / "00000001-hello.json").unlink()
+    with pytest.raises(protocol.ProtocolError) as caught:
+        cdmw.receive()
+    assert caught.value.code == "SEQUENCE"
+    forged_root = tmp_path / "forged"
+    cdmw2, _blender2 = _pair(forged_root)
+    (forged_root / protocol.TO_CDMW / "00000001-hello.json").write_text(json.dumps(
+        {"protocol": 1, "link_id": "Other-0123abcd", "direction": "to_cdmw", "seq": 1, "type": "hello", "body": {}}))
+    with pytest.raises(protocol.ProtocolError) as caught:
+        cdmw2.receive()
+    assert caught.value.code == "LINK_MISMATCH"
+    big_root = tmp_path / "big"
+    cdmw3, _ = _pair(big_root)
+    (big_root / protocol.TO_CDMW / "00000001-hello.json").write_bytes(b" " * (protocol.MAX_MESSAGE_BYTES + 1))
+    with pytest.raises(protocol.ProtocolError) as caught:
+        cdmw3.receive()
+    assert caught.value.code == "MESSAGE_TOO_LARGE"
+
+
+def test_mailbox_prunes_old_consumed_messages(tmp_path):
+    cdmw, blender = _pair(tmp_path)
+    for _ in range(mailbox.KEEP_CONSUMED + 5):
+        blender.send("status")
+    cdmw.receive(limit=1000)
+    remaining = sorted((tmp_path / protocol.TO_CDMW).glob("*.json"))
+    assert len(remaining) == mailbox.KEEP_CONSUMED
+    blender.send("status")
+    assert [m["seq"] for m in cdmw.receive()] == [mailbox.KEEP_CONSUMED + 6]
+
+
+def test_heartbeats_report_age(tmp_path):
+    mailbox.write_heartbeat(tmp_path, "blender", pid=123, now=100.0)
+    assert mailbox.read_heartbeat(tmp_path, "blender")["pid"] == 123
+    assert mailbox.heartbeat_age(tmp_path, "blender", now=112.5) == pytest.approx(12.5)
+    assert mailbox.heartbeat_age(tmp_path, "cdmw") is None
+
+
+# -- registry -------------------------------------------------------------------
+
+def test_registry_lists_live_links_and_ignores_malformed_rows(tmp_path):
+    (tmp_path / LINK).mkdir()
+    registry.register_link(tmp_path, link_id=LINK, asset_label="Body", cdmw_pid=10, now=50.0)
+    registry.register_link(tmp_path, link_id="Dead-00000000", asset_label="Dead", cdmw_pid=11, now=50.0)
+    assert {row["link_id"] for row in registry.read_registry(tmp_path)} == {LINK, "Dead-00000000"}
+    live = registry.live_links(tmp_path, lambda pid: pid == 10, now=60.0)
+    assert [row["link_id"] for row in live] == [LINK] and not live[0]["stale"]
+    assert registry.prune_registry(tmp_path, lambda pid: pid == 10) == ["Dead-00000000"]
+    payload = json.loads(registry.registry_path(tmp_path).read_text())
+    payload["links"].append({"link_id": "../escape-00000000", "folder": "../escape-00000000"})
+    payload["links"].append({"link_id": "Ok-00000000", "folder": "../elsewhere"})
+    registry.registry_path(tmp_path).write_text(json.dumps(payload))
+    assert [row["link_id"] for row in registry.read_registry(tmp_path)] == [LINK]
+    registry.unregister_link(tmp_path, LINK)
+    assert registry.read_registry(tmp_path) == []
+
+
+# -- features ---------------------------------------------------------------------
+
+def _props(pinned):
+    rows = {}
+    for name, value in pinned.items():
+        rows[name] = {"type": "ENUM", "enum": [value, "OTHER"]} if isinstance(value, str) else {"type": "BOOLEAN"}
+    return rows
+
+
+def test_pinned_options_are_exactly_12_import_and_30_export():
+    assert len(features.PINNED_IMPORT) == 12
+    assert len(features.PINNED_EXPORT) == 30
+    assert features.PINNED_EXPORT["export_animations"] is False
+    assert features.PINNED_EXPORT["export_try_sparse_sk"] is False
+    assert features.PINNED_IMPORT["import_shading"] == "NORMALS"
+
+
+def test_feature_detection_fails_closed_naming_the_exact_option():
+    imports, exports = _props(features.PINNED_IMPORT), _props(features.PINNED_EXPORT)
+    features.require_options(imports, exports)
+    del exports["export_rest_position_armature"]
+    imports["import_shading"] = {"type": "ENUM", "enum": ["FLAT", "SMOOTH"]}
+    with pytest.raises(features.FeatureError) as caught:
+        features.require_options(imports, exports)
+    assert caught.value.missing == ["import.import_shading=NORMALS", "export.export_rest_position_armature"]
+    # Blender 5.1 builds `export_format` dynamically: no listed items is not a missing value.
+    exports = _props(features.PINNED_EXPORT)
+    exports["export_format"] = {"type": "ENUM", "enum": []}
+    features.require_options(_props(features.PINNED_IMPORT), exports)
+
+
+def test_version_notes():
+    assert "older than 4.5" in features.version_note((4, 2, 0), ["5.1.1"])
+    assert features.version_note((5, 1, 1), ["5.1.1"]) == ""
+    assert "untested" in features.version_note((5, 3, 0), ["5.1.1"])
+
+
+# -- checks -----------------------------------------------------------------------
+
+def _quad_snapshot(**overrides):
+    snapshot = {
+        "object": "Body.001",
+        "asset_id": "a", "part_index": 0,
+        "positions": [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)],
+        "faces": [[0, 1, 2], [0, 2, 3]],
+        "vertex_ids": [0.0, 1.0, 2.0, 3.0],
+        "corner_normals": [(0, 0, 1)] * 6,
+        "corner_uvs": [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)],
+        "weights": [[("Bone0", 1.0)]] * 4,
+        "modifiers": [],
+    }
+    snapshot.update(overrides)
+    if "corner_uvs" not in overrides:
+        uv = {0: (0, 0), 1: (1, 0), 2: (1, 1), 3: (0, 1)}
+        ids = [int(v) for v in snapshot["vertex_ids"]] if snapshot["vertex_ids"] else list(range(4))
+        snapshot["corner_uvs"] = [uv.get(ids[i], (0, 0)) for face in snapshot["faces"] for i in face]
+    if "corner_normals" not in overrides:
+        snapshot["corner_normals"] = [(0, 0, 1)] * sum(len(face) for face in snapshot["faces"])
+    return snapshot
+
+
+def _quad_expected(**overrides):
+    expected = {"name": "Body", "asset_id": "a", "part_index": 0, "vertex_count": 4,
+                "topology": checks.topology_signature([[0, 1, 2], [0, 2, 3]]), "skinned": True,
+                "palette": ["Bone0", "Bone1", "Bone2", "Bone3", "Bone4", "Bone5", "Bone6"], "max_influences": 6,
+                "source_normals": [(0, 0, 1)] * 4}
+    expected.update(overrides)
+    return expected
+
+
+def _codes(findings):
+    return sorted({f.code for f in findings})
+
+
+def test_a_clean_part_passes_every_rule():
+    assert checks.check_part(_quad_snapshot(), _quad_expected()) == []
+
+
+def test_moving_vertices_and_regrouping_faces_is_still_the_same_topology():
+    moved = _quad_snapshot(positions=[(0, 0, 0.5), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
+    assert checks.check_part(moved, _quad_expected()) == []
+    # Blender turned the two triangles into one quad: same triangles in id space.
+    quad = _quad_snapshot(faces=[[0, 1, 2, 3]])
+    assert checks.check_part(quad, _quad_expected()) == []
+
+
+def test_identity_and_topology_codes():
+    assert _codes(checks.check_part(_quad_snapshot(vertex_ids=None), _quad_expected())) == ["ID_MISSING"]
+    assert _codes(checks.check_part(_quad_snapshot(vertex_ids=[0, 1, 2, 9]), _quad_expected())) == ["ID_INVALID"]
+    assert _codes(checks.check_part(_quad_snapshot(vertex_ids=[0, 1, 2, 2.5]), _quad_expected())) == ["ID_INVALID"]
+    flipped = _quad_snapshot(faces=[[0, 2, 1], [0, 2, 3]])
+    assert _codes(checks.check_part(flipped, _quad_expected())) == ["TOPOLOGY_CHANGED"]
+    extra = _quad_snapshot(positions=[*_quad_snapshot()["positions"], (2, 2, 0)], vertex_ids=[0, 1, 2, 3, 3],
+                           weights=[[("Bone0", 1.0)]] * 5, faces=[[0, 1, 2], [0, 2, 3], [3, 2, 4]])
+    assert "TOPOLOGY_CHANGED" in _codes(checks.check_part(extra, _quad_expected()))
+
+
+def test_a_ripped_vertex_that_moved_is_topology_even_with_the_same_signature():
+    # Vertex 3 duplicated (same id) and the copy moved: ids, count and signature all match.
+    ripped = _quad_snapshot(positions=[(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 0.3)],
+                            vertex_ids=[0, 1, 2, 3, 0], weights=[[("Bone0", 1.0)]] * 5,
+                            faces=[[0, 1, 2], [4, 2, 3]])
+    assert checks.topology_signature([[0, 1, 2], [0, 2, 3]]) == _quad_expected()["topology"]
+    assert "TOPOLOGY_CHANGED" in _codes(checks.check_part(ripped, _quad_expected()))
+    # A copy that only differs in its normal is a split CDMW folds back.
+    split = _quad_snapshot(positions=[(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 0)],
+                           vertex_ids=[0, 1, 2, 3, 0], weights=[[("Bone0", 1.0)]] * 5,
+                           faces=[[0, 1, 2], [4, 2, 3]])
+    assert checks.check_part(split, _quad_expected()) == []
+
+
+def test_hard_edges_and_uv_seams():
+    tilt = math.radians(40)
+    hard = _quad_snapshot()
+    hard["corner_normals"] = [(0, 0, 1)] * 3 + [(0, math.sin(tilt), math.cos(tilt))] * 3
+    assert _codes(checks.check_part(hard, _quad_expected(source_normals=[(1, 0, 0)] * 4))) == ["HARD_EDGE"]
+    # One corner still carries the source normal: CDMW keeps it, so this folds.
+    assert checks.check_part(hard, _quad_expected()) == []
+    seam = _quad_snapshot()
+    seam["corner_uvs"] = [(0, 0), (1, 0), (1, 1), (0.5, 0), (1, 1), (0, 1)]
+    assert _codes(checks.check_part(seam, _quad_expected())) == ["UV_SEAM_ADDED"]
+
+
+def test_weight_rules_follow_the_package_limit():
+    six = [[(f"Bone{i}", 1 / 6) for i in range(6)]] * 4
+    five = [[(f"Bone{i}", 0.2) for i in range(5)]] * 4
+    assert checks.check_part(_quad_snapshot(weights=six), _quad_expected()) == []
+    cloth = _quad_expected(max_influences=None, has_cloth_binding=True)
+    found = checks.check_part(_quad_snapshot(weights=five), cloth)
+    assert _codes(found) == ["INFLUENCE_LIMIT"] and "cloth binding keeps 4" in found[0].message
+    assert found[0].fixer == "limit_weights"
+    seven = [[(f"Bone{i}", 1 / 7) for i in range(7)]] * 4
+    assert _codes(checks.check_part(_quad_snapshot(weights=seven), _quad_expected())) == ["INFLUENCE_LIMIT"]
+    zero = _quad_snapshot(weights=[[("Bone0", 0.0)], [("Bone0", 1.0)], [("Bone0", 1.0)], [("Bone0", 1.0)]])
+    assert _codes(checks.check_part(zero, _quad_expected())) == ["ZERO_WEIGHT"]
+    unknown = _quad_snapshot(weights=[[("Spine", 1.0)]] + [[("Bone0", 1.0)]] * 3)
+    assert _codes(checks.check_part(unknown, _quad_expected())) == ["UNKNOWN_BONE"]
+    nan = _quad_snapshot(positions=[(0, 0, float("nan")), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
+    assert "NON_FINITE" in _codes(checks.check_part(nan, _quad_expected()))
+
+
+def test_warnings_and_information_codes():
+    snapshot = _quad_snapshot(
+        positions=[*_quad_snapshot()["positions"], (5, 5, 5)], vertex_ids=[0, 1, 2, 3, 3],
+        weights=[[("Bone0", 1.0)]] * 5,
+        modifiers=[{"type": "SUBSURF", "name": "Subdivision"}, {"type": "DISPLACE", "name": "Displace"},
+                   {"type": "ARMATURE", "name": "Armature"}, {"type": "MIRROR", "enabled": False}],
+        transform_changed=True, shape_keys=[{"name": "Basis", "value": 0.0}, {"name": "Smile", "value": 0.4}],
+        normals_edited=True, unreturned=["UV1", "Color"])
+    codes = _codes(checks.check_part(snapshot, _quad_expected()))
+    assert codes == ["LOOSE_VERTICES", "MODIFIER_NOT_SENT", "MODIFIER_TOPOLOGY", "NORMALS_EDITED", "NOT_RETURNED",
+                     "SHAPE_KEY_ACTIVE", "TOPOLOGY_CHANGED", "TRANSFORM_CHANGED"]
+    assert set(codes) <= set(checks.RULES)
+
+
+def test_scene_rules_find_missing_and_duplicated_parts_and_respect_dirty_pieces():
+    parts = [_quad_expected(), _quad_expected(part_index=1, name="Trim"), _quad_expected(asset_id="b", name="Boots")]
+    snaps = [_quad_snapshot(), _quad_snapshot(part_index=1), _quad_snapshot(part_index=1, object="Trim.001"),
+             _quad_snapshot(asset_id="b", part_index=7)]
+    found = checks.check_scene(snaps, parts, extra_objects=["Cube"])
+    by_code = {f.code: f for f in found}
+    assert set(by_code) == {"PART_DUPLICATED", "PART_MISSING", "EXTRA_OBJECT"}
+    assert by_code["PART_MISSING"].part == "Boots"
+    assert checks.check_scene(snaps[:1], parts, dirty_only=["a"]) [0].code == "PART_MISSING"
+    assert [f.code for f in checks.check_scene(snaps[:2], parts, dirty_only=["a"])] == []
+    summary = checks.summarize(found, "edit")
+    assert summary["blocked"] and summary["blocking_codes"] == ["PART_DUPLICATED", "PART_MISSING"]
+
+
+def test_route_blocking_matches_the_plan_table():
+    assert checks.RULES["TOPOLOGY_CHANGED"][1] == frozenset({"edit"})
+    found = [checks.finding("TOPOLOGY_CHANGED", "Body", "x"), checks.finding("LOOSE_VERTICES", "Body", "y")]
+    assert [f.code for f in checks.blocking(found, "edit")] == ["TOPOLOGY_CHANGED"]
+    assert checks.blocking(found, "replacement") == []
+    assert checks.finding("TOPOLOGY_CHANGED", "Body", "x").suggest_route == "replacement"
+
+
+def test_weight_helpers():
+    limited = checks.limit_and_normalize([("a", 0.4), ("b", 0.3), ("c", 0.2), ("d", 0.05), ("e", 0.05)], 4)
+    assert [n for n, _w in limited] == ["a", "b", "c", "d"]
+    assert sum(w for _n, w in limited) == pytest.approx(1.0)
+    assert checks.limit_and_normalize([("a", 0.0)], 4) == []
+    parents = {"Hand_L": "Forearm_L", "Forearm_L": "UpperArm_L", "UpperArm_L": None}
+    assert checks.remap_to_palette("Hand_L", parents, ["UpperArm_L"]) == "UpperArm_L"
+    assert checks.remap_to_palette("Hand_L", parents, ["Spine"]) is None
+
+
+# -- rule parity with CDMW's importer --------------------------------------------
+
+def test_split_and_influence_rules_match_cdmw():
+    from cdmw.modding import mesh_interchange_identity as identity
+    from cdmw.modding.mesh_pac_skin_contract import pac_skin_row_capacity
+    from cdmw.modding.mesh_parser import PAC_SKIN_GATE_DISABLED, PAC_SKIN_GATE_OFFSET
+
+    assert checks.SOURCE_NORMAL_TOLERANCE == identity._SOURCE_NORMAL_TOLERANCE
+    assert checks.COPY_NORMAL_TOLERANCE == pytest.approx(identity._COPY_NORMAL_TOLERANCE, abs=1e-15)
+    record = bytearray(40)
+    record[PAC_SKIN_GATE_OFFSET] = PAC_SKIN_GATE_DISABLED
+    assert pac_skin_row_capacity(bytes(record), 0) == checks.ORDINARY_MAX_INFLUENCES
+    record[PAC_SKIN_GATE_OFFSET] = 0xC0
+    assert pac_skin_row_capacity(bytes(record), 0) == checks.CLOTH_RETAINED_MAX_INFLUENCES
+
+
+def test_split_normal_folding_agrees_with_cdmw_on_random_corners():
+    from types import SimpleNamespace
+
+    from cdmw.modding.mesh_interchange_identity import _split_normal
+
+    rng = random.Random(7)
+
+    def unit():
+        v = [rng.gauss(0, 1) for _ in range(3)]
+        n = math.hypot(*v)
+        return tuple(x / n for x in v)
+
+    def near(base, degrees):
+        axis = unit()
+        mix = [b + a * math.tan(math.radians(degrees)) for b, a in zip(base, axis)]
+        n = math.hypot(*mix)
+        return tuple(x / n for x in mix)
+
+    agreed = 0
+    for case in range(400):
+        base = unit()
+        copies = [near(base, rng.choice([0.01, 5, 12, 20, 35, 60])) for _ in range(rng.randint(2, 4))]
+        source = rng.choice([base, copies[0], unit(), tuple(-v for v in copies[-1])])
+        part = SimpleNamespace(normals=list(copies))
+        try:
+            _split_normal(part, list(range(len(copies))), source, "Part", 0)
+            cdmw_folds = True
+        except ValueError:
+            cdmw_folds = False
+        assert checks.split_normal_folds(copies, source) is cdmw_folds, case
+        agreed += 1
+    assert agreed == 400
+
+
+# -- glb_verify -------------------------------------------------------------------
+
+def _authored_glb(tmp_path):
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from tests.test_mesh_interchange_authoring import authored_mesh
+
+    files = export_glb(authored_mesh(tmp_path / "source"), tmp_path / "out", "mesh")
+    return Path(files[0]).read_bytes()
+
+
+def _rewrite_json(data: bytes, edit) -> bytes:
+    document, binary = glb_verify.parse_glb(data)
+    edit(document)
+    raw = json.dumps(document).encode()
+    raw += b" " * (-len(raw) % 4)
+    total = 12 + 8 + len(raw) + (8 + len(binary) if binary else 0)
+    out = struct.pack("<III", glb_verify.GLB_MAGIC, 2, total) + struct.pack("<II", len(raw), glb_verify.CHUNK_JSON) + raw
+    if binary:
+        out += struct.pack("<II", len(binary), glb_verify.CHUNK_BIN) + binary
+    return out
+
+
+def test_glb_verify_reads_a_cdmw_export(tmp_path):
+    data = _authored_glb(tmp_path)
+    summary = glb_verify.verify_glb(data, require_vertex_ids=True, expected_parts=[{"mesh": "Body", "vertices": 3}],
+                                    max_influences={"Body": 6})
+    assert summary["meshes"][0]["primitives"][0]["has_vertex_ids"]
+    assert summary["meshes"][0]["primitives"][0]["max_influences"] == 2
+    tables = glb_verify.part_tables(data)
+    assert tables["Body"]["vertex_count"] == 3
+    assert tables["Body"]["topology"] == checks.topology_signature([[0, 1, 2]])
+    assert tables["Body"]["source_normals"][0] == pytest.approx([0, 0, 1])
+
+
+def test_glb_verify_detects_tampering(tmp_path):
+    data = _authored_glb(tmp_path)
+    cases = {
+        "GLB_LENGTH": data[:-4],
+        "GLB_MAGIC": b"xxxx" + data[4:],
+        "GLB_VERSION": data[:4] + struct.pack("<I", 1) + data[8:],
+        "GLB_CHUNK": data[:16] + struct.pack("<I", glb_verify.CHUNK_BIN) + data[20:],
+    }
+    for code, tampered in cases.items():
+        with pytest.raises(glb_verify.GlbError) as caught:
+            glb_verify.verify_glb(tampered)
+        assert caught.value.code == code, code
+
+    def overrun(document):
+        document["accessors"][0]["count"] += 1000
+
+    with pytest.raises(glb_verify.GlbError) as caught:
+        glb_verify.verify_glb(_rewrite_json(data, overrun))
+    assert caught.value.code == "GLB_ACCESSOR"
+
+    def drop_ids(document):
+        del document["meshes"][0]["primitives"][0]["attributes"]["_CDMW_VERTEX_ID"]
+
+    no_ids = _rewrite_json(data, drop_ids)
+    glb_verify.verify_glb(no_ids)
+    with pytest.raises(glb_verify.GlbError) as caught:
+        glb_verify.verify_glb(no_ids, require_vertex_ids=True)
+    assert caught.value.code == "ID_MISSING"
+
+    def rename(document):
+        document["meshes"][0]["name"] = "Body.001"
+
+    with pytest.raises(glb_verify.GlbError) as caught:
+        glb_verify.verify_glb(_rewrite_json(data, rename), max_influences={"Body": 4})
+    assert caught.value.code == "PART_MISSING"
+    with pytest.raises(glb_verify.GlbError) as caught:
+        glb_verify.verify_glb(data, max_influences={"Body": 1})
+    assert caught.value.code == "INFLUENCE_LIMIT"
+
+
+def test_glb_verify_refuses_non_finite_positions(tmp_path):
+    data = bytearray(_authored_glb(tmp_path))
+    document, binary = glb_verify.parse_glb(bytes(data))
+    accessor = document["accessors"][document["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    view = document["bufferViews"][accessor["bufferView"]]
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    offset = 20 + json_length + 8 + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+    struct.pack_into("<f", data, offset, float("nan"))
+    with pytest.raises(glb_verify.GlbError) as caught:
+        glb_verify.verify_glb(bytes(data))
+    assert caught.value.code == "NON_FINITE"

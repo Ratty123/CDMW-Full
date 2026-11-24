@@ -1,0 +1,232 @@
+"""Write the GLB + `package.json` CDMW sends to Blender, and keep CDMW's own companion.
+
+CDMW's editable GLB (`export_glb`) already carries `_CDMW_VERTEX_ID`. The
+bridge copy adds node extras naming each Part (`cdmw_asset_id`,
+`cdmw_part_index`) so Blender identifies Parts by tag, not name (`P9`), and
+gives Parts unique node names so CDMW's name matcher can never fall back to
+positional order. The `.meta.json` companion stays in CDMW's private folder,
+outside anything Blender writes (`I8`).
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+import struct
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from cdmw.blender_addon.cdmw_blender_bridge.core import checks, glb_verify
+from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_bytes, atomic_write_json
+
+PACKAGE_SCHEMA = "cdmw_blender_bridge_package_v1"
+
+
+def rewrite_glb_json(data: bytes, edit) -> bytes:
+    """Return `data` with its JSON chunk replaced by `edit(document)`; BIN is untouched."""
+
+    document, binary = glb_verify.parse_glb(data)
+    edit(document)
+    raw = json.dumps(document, separators=(",", ":")).encode("utf-8")
+    raw += b" " * (-len(raw) % 4)
+    total = 12 + 8 + len(raw) + (8 + len(binary) if binary else 0)
+    out = bytearray(struct.pack("<III", glb_verify.GLB_MAGIC, 2, total))
+    out += struct.pack("<II", len(raw), glb_verify.CHUNK_JSON) + raw
+    if binary:
+        out += struct.pack("<II", len(binary), glb_verify.CHUNK_BIN) + binary
+    return bytes(out)
+
+
+def _part_nodes(document: Mapping[str, Any]) -> dict[int, int]:
+    """glTF mesh index -> the node that instantiates it (first one)."""
+
+    rows: dict[int, int] = {}
+    for node_index, node in enumerate(document.get("nodes") or []):
+        if "mesh" in node:
+            rows.setdefault(int(node["mesh"]), node_index)
+    return rows
+
+
+def unique_part_names(names: Sequence[str]) -> list[str]:
+    seen: dict[str, int] = {}
+    out = []
+    for index, name in enumerate(names):
+        base = str(name or f"Part {index}")
+        if base in seen or names.count(name) > 1:
+            out.append(f"{base} [{index}]")
+        else:
+            out.append(base)
+        seen[base] = seen.get(base, 0) + 1
+    return out
+
+
+@dataclass
+class PreparedAsset:
+    asset_id: str
+    stem: str
+    glb_bytes: bytes
+    parts: list[dict[str, Any]]
+    #: unique bridge node name -> original submesh name
+    renamed: dict[str, str] = field(default_factory=dict)
+
+
+def prepare_asset_glb(data: bytes, *, asset_id: str, stem: str, part_facts: Sequence[Mapping[str, Any]] = ()) -> PreparedAsset:
+    """Tag a CDMW editable GLB for the bridge and describe each Part for `package.json`.
+
+    `part_facts[i]` may carry `has_cloth_binding`, `has_jiggle`,
+    `max_influences` and `normal_space` for glTF mesh `i` (= submesh `i`).
+    """
+
+    document, _binary = glb_verify.parse_glb(data)
+    meshes = document.get("meshes") or []
+    nodes_by_mesh = _part_nodes(document)
+    original = [str(m.get("name") or f"submesh_{i}") for i, m in enumerate(meshes)]
+    unique = unique_part_names(original)
+    renamed = {new: old for new, old in zip(unique, original) if new != old}
+
+    def edit(doc):
+        for index, mesh in enumerate(doc.get("meshes") or []):
+            mesh["name"] = unique[index]
+            # Blender gives a skinned node's extras to an Empty it adds above the mesh object;
+            # mesh extras land on the mesh datablock, so the Part is tagged either way.
+            mesh_extras = dict(mesh.get("extras") or {})
+            mesh_extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
+            mesh["extras"] = mesh_extras
+            node_index = nodes_by_mesh.get(index)
+            if node_index is None:
+                continue
+            node = doc["nodes"][node_index]
+            if str(node.get("name") or "") in {original[index], ""}:
+                node["name"] = unique[index]
+            extras = dict(node.get("extras") or {})
+            extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
+            node["extras"] = extras
+
+    tagged = rewrite_glb_json(data, edit)
+    tables = glb_verify.part_tables(tagged)
+    tagged_document, _ = glb_verify.parse_glb(tagged)
+    parts = []
+    for index, mesh in enumerate(tagged_document.get("meshes") or []):
+        name = str(mesh["name"])
+        node = tagged_document["nodes"][nodes_by_mesh[index]] if index in nodes_by_mesh else {}
+        palette: list[str] = []
+        if "skin" in node:
+            skin = tagged_document["skins"][int(node["skin"])]
+            palette = [str(tagged_document["nodes"][j].get("name") or "") for j in skin.get("joints", [])]
+        facts = dict(part_facts[index]) if index < len(part_facts) else {}
+        table = tables[name]
+        row = {
+            "asset_id": asset_id, "part_index": index, "name": original[index], "mesh": name,
+            "node": str(node.get("name") or name), "vertex_count": table["vertex_count"],
+            "topology": table["topology"], "source_normals": table["source_normals"],
+            "skinned": bool(palette), "palette": palette,
+            "has_cloth_binding": bool(facts.get("has_cloth_binding", False)),
+            "has_jiggle": bool(facts.get("has_jiggle", False)),
+            "normal_space": str(facts.get("normal_space", "directx")),
+        }
+        row["max_influences"] = int(facts.get("max_influences") or checks.max_influences_for(row))
+        parts.append(row)
+    return PreparedAsset(asset_id=asset_id, stem=stem, glb_bytes=tagged, parts=parts, renamed=renamed)
+
+
+def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, Any]]:
+    """Cloth facts per Part from the source PAC's 40-byte records."""
+
+    from cdmw.modding.mesh_pac_skin_contract import pac_skin_row_capacity
+    from cdmw.modding.pac_cloth import decode_pac_cloth_binding
+
+    rows = []
+    for part in getattr(mesh, "submeshes", ()) or ():
+        cloth = False
+        limit = None
+        stride = int(getattr(part, "source_vertex_stride", 0) or 0)
+        offsets = tuple(getattr(part, "source_vertex_offsets", ()) or ())
+        if original_data and stride == 40 and offsets:
+            capacities = set()
+            for offset in offsets:
+                offset = int(offset)
+                if offset < 0 or offset + 40 > len(original_data):
+                    continue
+                capacities.add(pac_skin_row_capacity(original_data, offset))
+                try:
+                    binding = decode_pac_cloth_binding(original_data, offset)
+                except ValueError:
+                    binding = None
+                if binding is not None and any(binding[2]):
+                    cloth = True
+            if capacities:
+                limit = min(capacities)
+        rows.append({"has_cloth_binding": cloth,
+                     "max_influences": checks.CLOTH_RETAINED_MAX_INFLUENCES if cloth else limit})
+    return rows
+
+
+def rename_private_sidecar(sidecar_path: Path, renamed: Mapping[str, str]) -> None:
+    """Give CDMW's own companion the unique bridge names the GLB now carries."""
+
+    if not renamed:
+        return
+    payload = json.loads(Path(sidecar_path).read_text(encoding="utf-8"))
+    by_original: dict[str, list[str]] = {}
+    for new, old in renamed.items():
+        by_original.setdefault(old, []).append(new)
+    for entry in payload.get("submeshes", []) or []:
+        if not isinstance(entry, dict):
+            continue
+        index = entry.get("submesh_index")
+        name = str(entry.get("name", ""))
+        for new in by_original.get(name, []):
+            if new.endswith(f" [{index}]"):
+                entry["name"] = new
+    atomic_write_json(Path(sidecar_path), payload)
+
+
+def write_package(link_root: Path, private_root: Path, generation: int, assets: Sequence[PreparedAsset], *,
+                  sidecars: Mapping[str, Path], extras: Mapping[str, Any] | None = None,
+                  reference_glb: Path | None = None) -> dict[str, Any]:
+    """Publish `packages/<gen>/` in the link folder and CDMW's companions privately.
+
+    Returns the `package_ready` body: file refs plus summary counts.
+    """
+
+    from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import file_ref
+
+    folder = Path(link_root) / "packages" / f"{int(generation):04d}"
+    private = Path(private_root) / "packages" / f"{int(generation):04d}"
+    staging = folder.with_name(folder.name + ".staging")
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    private.mkdir(parents=True, exist_ok=True)
+    package: dict[str, Any] = {"schema": PACKAGE_SCHEMA, "generation": int(generation), "assets": [], "parts": []}
+    package.update(copy.deepcopy(dict(extras or {})))
+    for asset in assets:
+        glb_name = f"{asset.asset_id}.glb"
+        atomic_write_bytes(staging / glb_name, asset.glb_bytes)
+        companion = private / f"{asset.asset_id}.glb.meta.json"
+        shutil.copyfile(sidecars[asset.asset_id], companion)
+        rename_private_sidecar(companion, asset.renamed)
+        (private / f"{asset.asset_id}.glb").write_bytes(asset.glb_bytes)
+        package["assets"].append({"asset_id": asset.asset_id, "stem": asset.stem, "glb": glb_name,
+                                  "renamed": dict(asset.renamed)})
+        package["parts"].extend(asset.parts)
+    if reference_glb is not None:
+        shutil.copyfile(reference_glb, staging / "reference.glb")
+        package["reference"] = "reference.glb"
+    atomic_write_json(staging / "package.json", package)
+    if folder.exists():
+        shutil.rmtree(folder)
+    staging.replace(folder)
+    files = [file_ref(link_root, folder / "package.json", role="package")]
+    for asset in package["assets"]:
+        files.append(file_ref(link_root, folder / asset["glb"], role="asset", asset_id=asset["asset_id"]))
+    if reference_glb is not None:
+        files.append(file_ref(link_root, folder / "reference.glb", role="reference"))
+    return {"generation": int(generation), "files": files, "assets": len(package["assets"]),
+            "parts": len(package["parts"])}
+
+
+__all__ = ["PACKAGE_SCHEMA", "PreparedAsset", "pac_part_facts", "prepare_asset_glb", "rename_private_sidecar",
+           "rewrite_glb_json", "unique_part_names", "write_package"]

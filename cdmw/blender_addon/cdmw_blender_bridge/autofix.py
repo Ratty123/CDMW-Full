@@ -1,0 +1,228 @@
+"""One-click Auto-Fixers for the Send checks.
+
+`run_fixer` does the work; `ui.CDMW_OT_autofix` wraps it in an operator
+registered with `UNDO`, so each click is one Undo step in Blender.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Iterable, Mapping
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+from .core import checks
+
+FIXERS = (
+    "limit_weights", "assign_nearest_weight", "remap_unknown_bones", "smooth_seam_normals", "delete_loose_vertices",
+    "apply_transforms", "reset_shape_keys", "remove_topology_modifiers", "apply_deforming_modifiers",
+    "sanitize_non_finite",
+)
+#: Fixers that delete something and need the user's explicit confirmation first.
+CONFIRM_FIXERS = frozenset({"delete_loose_vertices", "remove_topology_modifiers"})
+
+
+def _row(obj, package: Mapping[str, Any]) -> Mapping[str, Any]:
+    for row in package.get("parts", ()):
+        if str(row.get("asset_id")) == str(obj.get("cdmw_asset_id")) and int(row.get("part_index", -1)) == int(
+                obj.get("cdmw_part_index", -2)):
+            return row
+    return {}
+
+
+def _deform_groups(obj) -> dict[int, str]:
+    armature = obj.find_armature()
+    deform = {bone.name for bone in armature.data.bones if bone.use_deform} if armature else None
+    return {g.index: g.name for g in obj.vertex_groups if deform is None or g.name in deform}
+
+
+def _vertex_weights(obj, vertex, groups) -> list[tuple[str, float]]:
+    return [(groups[g.group], float(g.weight)) for g in vertex.groups if g.group in groups and g.weight > 0.0]
+
+
+def _set_vertex_weights(obj, index: int, rows: Iterable[tuple[str, float]], groups: Mapping[int, str]) -> None:
+    for group_index in list(groups):
+        obj.vertex_groups[group_index].remove([index])
+    for name, weight in rows:
+        group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+        group.add([index], float(weight), "REPLACE")
+
+
+def limit_weights(obj, package) -> int:
+    row = _row(obj, package)
+    limit = checks.max_influences_for(row) if row else checks.ORDINARY_MAX_INFLUENCES
+    groups = _deform_groups(obj)
+    changed = 0
+    for vertex in obj.data.vertices:
+        current = _vertex_weights(obj, vertex, groups)
+        if len([w for _n, w in current if w > checks.WEIGHT_EPSILON]) <= limit:
+            continue
+        _set_vertex_weights(obj, vertex.index, checks.limit_and_normalize(current, limit), groups)
+        changed += 1
+    return changed
+
+
+def assign_nearest_weight(obj, package) -> int:
+    groups = _deform_groups(obj)
+    weighted = {v.index: _vertex_weights(obj, v, groups) for v in obj.data.vertices}
+    donors = [i for i, rows in weighted.items() if sum(w for _n, w in rows) > checks.WEIGHT_EPSILON]
+    row = _row(obj, package)
+    palette = list(row.get("palette") or [])
+    changed = 0
+    for index, rows in weighted.items():
+        if sum(w for _n, w in rows) > checks.WEIGHT_EPSILON:
+            continue
+        co = obj.data.vertices[index].co
+        if donors:
+            nearest = min(donors, key=lambda d: (obj.data.vertices[d].co - co).length_squared)
+            new_rows = weighted[nearest]
+        elif palette:
+            new_rows = [(palette[0], 1.0)]
+        else:
+            continue
+        _set_vertex_weights(obj, index, new_rows, groups)
+        changed += 1
+    return changed
+
+
+def remap_unknown_bones(obj, package) -> int:
+    row = _row(obj, package)
+    palette = list(row.get("palette") or [])
+    armature = obj.find_armature()
+    if not palette or armature is None:
+        return 0
+    parents = {bone.name: (bone.parent.name if bone.parent else None) for bone in armature.data.bones}
+    groups = _deform_groups(obj)
+    changed = 0
+    for vertex in obj.data.vertices:
+        rows = _vertex_weights(obj, vertex, groups)
+        if all(name in palette for name, _w in rows):
+            continue
+        merged: dict[str, float] = {}
+        for name, weight in rows:
+            target = name if name in palette else checks.remap_to_palette(name, parents, palette)
+            if target is not None:
+                merged[target] = merged.get(target, 0.0) + weight
+        _set_vertex_weights(obj, vertex.index, sorted(merged.items()), groups)
+        changed += 1
+    return changed
+
+
+def smooth_seam_normals(obj, package) -> int:
+    """Average the corners of each vertex id whose split cannot fold back."""
+
+    mesh = obj.data
+    attribute = mesh.attributes.get("_CDMW_VERTEX_ID")
+    if attribute is None:
+        return 0
+    ids = [int(round(d.value)) for d in attribute.data]
+    corner_normals = [Vector(n.vector) for n in mesh.corner_normals]
+    by_id: dict[int, list[int]] = {}
+    for loop in mesh.loops:
+        by_id.setdefault(ids[loop.vertex_index], []).append(loop.index)
+    row = _row(obj, package)
+    source = row.get("source_normals") or []
+    changed = 0
+    for vid, loops in by_id.items():
+        copies = [tuple(corner_normals[i]) for i in loops]
+        if len(loops) < 2 or checks.split_normal_folds(copies, source[vid] if vid < len(source) else None):
+            continue
+        mean = sum((corner_normals[i] for i in loops), Vector()).normalized()
+        for i in loops:
+            corner_normals[i] = mean
+        changed += 1
+    if changed:
+        mesh.normals_split_custom_set([tuple(n) for n in corner_normals])
+        mesh.update()
+    return changed
+
+
+def delete_loose_vertices(obj, package) -> int:
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    loose = [v for v in mesh.verts if not v.link_faces]
+    count = len(loose)
+    if loose:
+        bmesh.ops.delete(mesh, geom=loose, context="VERTS")
+        mesh.to_mesh(obj.data)
+        obj.data.update()
+    mesh.free()
+    return count
+
+
+def apply_transforms(obj, package) -> int:
+    """Bake the transform the artist added into the mesh; keep the node transform CDMW sent."""
+
+    baseline = list(obj.get("cdmw_matrix", []))
+    if len(baseline) != 16:
+        return 0
+    sent = Matrix([baseline[i * 4:(i + 1) * 4] for i in range(4)]).transposed()
+    delta = sent.inverted() @ obj.matrix_world
+    if all(abs(delta[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
+        return 0
+    obj.data.transform(delta)
+    obj.matrix_world = sent
+    obj.data.update()
+    return 1
+
+
+def reset_shape_keys(obj, package) -> int:
+    keys = obj.data.shape_keys
+    if keys is None:
+        return 0
+    changed = 0
+    for block in keys.key_blocks[1:]:
+        if abs(block.value) > 1e-6:
+            block.value = 0.0
+            changed += 1
+    return changed
+
+
+def remove_topology_modifiers(obj, package) -> int:
+    doomed = [m for m in obj.modifiers if m.type in checks.TOPOLOGY_MODIFIERS and (m.show_viewport or m.show_render)]
+    for modifier in doomed:
+        obj.modifiers.remove(modifier)
+    return len(doomed)
+
+
+def apply_deforming_modifiers(obj, package) -> int:
+    from .blender_io import _rest_pose
+
+    names = [m.name for m in obj.modifiers if m.type in checks.DEFORM_MODIFIERS and (m.show_viewport or m.show_render)]
+    with _rest_pose([obj]), bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj]):
+        for name in names:
+            bpy.ops.object.modifier_apply(modifier=name)
+    return len(names)
+
+
+def sanitize_non_finite(obj, package) -> int:
+    changed = 0
+    for vertex in obj.data.vertices:
+        if not all(math.isfinite(c) for c in vertex.co):
+            vertex.co = Vector([c if math.isfinite(c) else 0.0 for c in vertex.co])
+            changed += 1
+    groups = _deform_groups(obj)
+    for vertex in obj.data.vertices:
+        rows = _vertex_weights(obj, vertex, groups)
+        if any(not math.isfinite(w) for _n, w in rows):
+            _set_vertex_weights(obj, vertex.index, [(n, w) for n, w in rows if math.isfinite(w)], groups)
+            changed += 1
+    obj.data.update()
+    return changed
+
+
+def run_fixer(fixer: str, objects: Iterable, package: Mapping[str, Any], *, confirmed: bool = False) -> dict[str, Any]:
+    if fixer not in FIXERS:
+        raise ValueError(f"Unknown Auto-Fixer {fixer!r}")
+    if fixer in CONFIRM_FIXERS and not confirmed:
+        raise PermissionError(f"{fixer} deletes geometry or modifiers; confirm it first.")
+    if bpy.context.mode != "OBJECT" and bpy.ops.object.mode_set.poll():
+        bpy.ops.object.mode_set(mode="OBJECT")
+    function = globals()[fixer]
+    changed = {obj.name: function(obj, package) for obj in objects}
+    return {"fixer": fixer, "changed": changed, "total": sum(changed.values())}
+
+
+__all__ = ["CONFIRM_FIXERS", "FIXERS", "run_fixer"]

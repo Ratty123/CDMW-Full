@@ -2675,6 +2675,11 @@ struct LabApplication {
     cdmw_texture_sources: Vec<String>,
     /// Texture edits CDMW sent before the textures were loaded: source hash -> (file, revision).
     cdmw_pending_texture_updates: std::collections::BTreeMap<String, (PathBuf, u64)>,
+    /// CDMW's Blender Bridge state (`HostEvent::BlenderBridge`); not part of `cdmw_state`,
+    /// which each command reply replaces.
+    cdmw_blender_bridge: Value,
+    /// The waiting return Fast Apply already asked CDMW to review.
+    cdmw_blender_bridge_auto_review: Option<u64>,
     /// Layer textures CDMW edited, put into the layered materials (B item 6).
     cdmw_layer_texture_edits: cdmw_live_textures::LayerTextureEdits,
     /// What CDMW was last told an edit shows on (source hash -> LOD 0 parts).
@@ -2956,6 +2961,8 @@ impl LabApplication {
             cdmw_configured_materials_sig: None,
             cdmw_texture_sources: Vec::new(),
             cdmw_pending_texture_updates: std::collections::BTreeMap::new(),
+            cdmw_blender_bridge: Value::Null,
+            cdmw_blender_bridge_auto_review: None,
             cdmw_layer_texture_edits: cdmw_live_textures::LayerTextureEdits::default(),
             cdmw_published_live_textures: None,
             cdmw_textured_mode_available: false,
@@ -4310,6 +4317,14 @@ impl LabApplication {
                     self.cdmw_rail_page = None;
                     self.cancel_active_gesture("The tool is being prepared");
                     self.cdmw_orbit_mode = true;
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            HostEvent::BlenderBridge(state) => {
+                if let Some(action) = self.apply_cdmw_blender_bridge_state(state) {
+                    self.handle_actions(vec![action]);
                 }
                 if let Some(window) = &self.window {
                     window.request_redraw();

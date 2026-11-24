@@ -739,6 +739,8 @@ pub enum HostEvent {
     ToolGroups(Value),
     /// Why the draft's last autosave failed, or "" once a save succeeds again.
     SaveStatus(String),
+    /// CDMW's Blender Bridge state for this session (counts and labels only).
+    BlenderBridge(Value),
     /// The session for an editor that was showing Browse's model (P4 V4): its
     /// manifest and the `open_session` line itself.
     OpenSession(PathBuf, Value),
@@ -822,6 +824,10 @@ pub struct ViewStateChange {
 
 /// Hello capability: the helper takes `highlight_part` (`HostEvent::HighlightPart`).
 pub const HOST_HIGHLIGHT_PART_CAPABILITY: &str = "host_highlight_part_v1";
+
+/// Hello capability: the helper draws the Blender Bridge panel and takes
+/// `blender_bridge` (`HostEvent::BlenderBridge`).
+pub const HOST_BLENDER_BRIDGE_CAPABILITY: &str = "host_blender_bridge_v1";
 
 /// Hello capability: the helper takes `cdmw_command` (`HostEvent::CdmwCommand`).
 pub const HOST_CDMW_COMMAND_CAPABILITY: &str = "host_cdmw_command_v1";
@@ -1775,6 +1781,7 @@ impl CdmwBridge {
                 HOST_VIEW_STATE_CAPABILITY,
                 HOST_VIEW_LOOK_CAPABILITY,
                 HOST_HIGHLIGHT_PART_CAPABILITY,
+                HOST_BLENDER_BRIDGE_CAPABILITY,
                 HOST_EDITOR_CONTROLS_CAPABILITY,
                 translation_transfer::CAPABILITY
             ],
@@ -2763,6 +2770,9 @@ impl CdmwBridge {
                     })
                 }
                 "tool_groups" => Ok(HostEvent::ToolGroups(value.clone())),
+                "blender_bridge" => Ok(HostEvent::BlenderBridge(
+                    value.get("state").cloned().unwrap_or(Value::Null),
+                )),
                 "save_status" => Ok(HostEvent::SaveStatus(
                     value
                         .get("error")

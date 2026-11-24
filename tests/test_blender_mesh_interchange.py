@@ -532,3 +532,43 @@ def test_blender_split_copies_of_a_tilted_face_keep_the_mesh_editor_edit(tmp_pat
         _assert_tilted(service.working_mesh(session_id, clone=True).submeshes[0], source)
     finally:
         service.close_edit_session(session_id, force_without_saving=True)
+
+
+@pytest.mark.parametrize("source_format", ["pac", "pam", "pamlod"])
+def test_bridge_blender_io_no_edit_round_trip_is_byte_identical(tmp_path, source_format):
+    """I4 through the shipped Blender Bridge `blender_io`, with all 42 pinned glTF options."""
+    from tests.blender_bridge_helpers import bridge_package, companion_return, run_driver
+    from tests.test_static_skin_weight_export import _skinned_pac
+    from tests.test_mesh_import_paired_lod import _static_payload
+    from tests.test_archive_mesh_export_fidelity import _entry
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.modding.mesh_pac_builder import _pack_pac_normal
+    from cdmw.core.archive_mesh_import_preview import build_mesh_import_preview
+
+    blender_executable()
+    if source_format == "pac":
+        raw, original = _skinned_pac()
+        raw = bytearray(raw)
+        for offset in original.submeshes[0].source_vertex_offsets:
+            word = struct.unpack_from("<I", raw, offset + 16)[0]
+            struct.pack_into("<I", raw, offset + 16, _pack_pac_normal((0, 0, 1), word))
+        raw = bytes(raw)
+    else:
+        raw = _static_payload(lod=source_format == "pamlod")
+    source_path = tmp_path / f"source.{source_format}"
+    source_path.write_bytes(raw)
+    mesh = parse_mesh(raw, str(source_path))
+    mesh._cdmw_original_data = raw
+    package, private, prepared = bridge_package(tmp_path, mesh, original_data=raw)
+    returned = tmp_path / "returned" / "edit.glb"
+    facts = run_driver(tmp_path / "blender", package, [{"do": "facts"}, {"do": "check"},
+                                                       {"do": "export", "path": str(returned)}])
+    assert facts["missing_options"] == []
+    assert all(row["has_ids"] and row["smooth"] and row["tags"]["cdmw_asset_id"] == "asset" for row in facts["facts"])
+    assert not facts["checks"][0]["blocked"], facts["checks"][0]
+    assert {m["name"] for m in facts["exports"][0]["meshes"]} == {p["mesh"] for p in prepared.parts}
+    companion_return(private, "asset", returned)
+    entry = _entry(tmp_path / "archive", f"object/source.{source_format}", raw)
+    result = build_mesh_import_preview(entry, returned, import_mode="roundtrip")
+    assert result.rebuilt_data == raw
+    assert source_path.read_bytes() == raw

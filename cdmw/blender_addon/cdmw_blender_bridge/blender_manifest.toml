@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+
+id = "cdmw_blender_bridge"
+version = "1.0.0"
+name = "CDMW Bridge"
+tagline = "Two-way link to Crimson Desert Mod Workbench"
+maintainer = "Crimson Desert Mod Workbench"
+type = "add-on"
+tags = ["Import-Export", "Game Engine"]
+
+blender_version_min = "4.5.0"
+
+license = ["SPDX:MIT"]
+
+[permissions]
+files = "Read and write CDMW link folders in the CDMW workspace"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", ".*"]

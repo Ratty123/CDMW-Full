@@ -1,0 +1,183 @@
+use super::*;
+
+fn bridge_ui(state: Value) -> Result<HeadlessUi, Box<dyn std::error::Error>> {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 1_100.0),
+    );
+    ui.application.cdmw_state["authoring_enabled"] = json!(true);
+    ui.application
+        .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
+    ui.settle_layout();
+    Ok(ui)
+}
+
+fn connected() -> Value {
+    json!({"link": "connected", "link_label": "Connected", "sync": "in_sync", "sync_label": "In sync",
+           "blender": "5.1.1", "version_note": "", "message": "Blender 5.1.1 connected.",
+           "fast_apply": false, "return_waiting": null, "review": null, "pending_cloth_drop": false})
+}
+
+fn command_arguments(actions: &[UiAction], expected: &str) -> Option<Value> {
+    actions.iter().find_map(|action| match action {
+        UiAction::CdmwCommand {
+            command, arguments, ..
+        } if *command == expected => Some(arguments.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_helper_announces_and_decodes_the_blender_bridge_event() {
+    let root = tempfile::tempdir().expect("temporary directory");
+    let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "bridge", 1, 0);
+    let messages = bridge.capture_messages_for_test();
+    bridge.announce_hello(0, 0).expect("hello");
+    let hello = messages
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("hello sent");
+    assert!(
+        hello["capabilities"]
+            .as_array()
+            .expect("capabilities")
+            .iter()
+            .any(|value| value == cdmw_session::HOST_BLENDER_BRIDGE_CAPABILITY)
+    );
+    let event = bridge.decode_host_event_for_test(json!({
+        "event": "blender_bridge", "protocol": cdmw_session::PROTOCOL, "session_id": "bridge",
+        "process_generation": 1, "state": {"link": "connected", "sync": "in_sync"}}));
+    let HostEvent::BlenderBridge(state) = event else {
+        panic!("blender_bridge was not decoded: {event:?}");
+    };
+    assert_eq!(state["link"], "connected");
+}
+
+#[test]
+fn the_output_section_shows_the_link_and_starts_edit_in_blender() -> TestResult {
+    let mut ui = bridge_ui(connected())?;
+    ui.reveal("Blender Bridge")?;
+    ui.reveal("Connected · In sync")?;
+    ui.reveal("Blender 5.1.1")?;
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert!(
+        has_host_command(&actions, "blender_bridge_edit"),
+        "{actions:?}"
+    );
+    let actions = ui.actions_from_click("Install / Update Bridge in Blender")?;
+    assert!(has_host_command(&actions, "blender_bridge_install"));
+    let actions = ui.actions_from_click("Fast Apply (clean edits)")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_fast_apply"),
+        Some(json!({"enabled": true}))
+    );
+    Ok(())
+}
+
+#[test]
+fn edit_in_blender_is_disabled_during_an_archive_refit() -> TestResult {
+    let mut ui = bridge_ui(connected())?;
+    ui.application.cdmw_state["archive_refit_assets"] = json!([{"path": "body.pac"}]);
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert!(!has_host_command(&actions, "blender_bridge_edit"));
+    Ok(())
+}
+
+#[test]
+fn a_waiting_return_is_reviewed_and_applied_by_token() -> TestResult {
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 3, "route": "edit"});
+    let mut ui = bridge_ui(state.clone())?;
+    let actions = ui.actions_from_click("Review Blender's return")?;
+    assert!(has_host_command(&actions, "blender_bridge_review"));
+    state["review"] = json!({"token": "abc123", "route": "edit", "pauses": [], "fit_baked": false,
+        "parts": [{"index": 0, "name": "Body", "vertices": 4, "moved": 3, "largest_move": 0.1,
+                   "normals": 1, "uv0": 0, "weights": 2, "cloth": true}],
+        "warnings": [{"code": "CLOTH_DISPLACED", "text": "Cloth-bound Parts moved a long way: Body."}]});
+    ui.application
+        .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
+    ui.settle_layout();
+    ui.reveal("Body: 3 moved, 1 normals, 0 UV0, 2 weights · cloth")?;
+    ui.reveal("Cloth-bound Parts moved a long way: Body.")?;
+    let actions = ui.actions_from_click("Apply")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "abc123"}))
+    );
+    let actions = ui.actions_from_click("Discard")?;
+    assert!(has_host_command(&actions, "blender_bridge_discard"));
+    Ok(())
+}
+
+#[test]
+fn both_changed_offers_the_two_stated_choices() -> TestResult {
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 4, "route": "edit"});
+    state["review"] = json!({"token": "t", "route": "edit", "pauses": ["BOTH_CHANGED"], "parts": [],
+                             "warnings": [], "fit_baked": false});
+    let mut ui = bridge_ui(state)?;
+    assert!(ui.label_rect("Apply").is_none());
+    let actions = ui.actions_from_click("Apply Blender's version")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "t", "choice": "apply_blender"}))
+    );
+    let actions = ui.actions_from_click("Update Blender instead")?;
+    assert!(has_host_command(&actions, "blender_bridge_update_blender"));
+    Ok(())
+}
+
+#[test]
+fn a_replacement_return_continues_in_import_replacement() -> TestResult {
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 5, "route": "replacement"});
+    state["review"] = json!({"token": "r", "route": "replacement", "pauses": ["TOPOLOGY"],
+        "parts": [{"index": 0, "name": "Skirt", "vertices": 9}], "fit_baked": false,
+        "warnings": [{"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement drops the cloth binding of Skirt."}]});
+    let mut ui = bridge_ui(state.clone())?;
+    ui.reveal("Skirt: 9 vertices")?;
+    let actions = ui.actions_from_click("Continue in Import Replacement")?;
+    assert_eq!(
+        command_arguments(&actions, "replacement_choose"),
+        Some(json!({"scope": "entire", "blender_bridge_token": "r"}))
+    );
+    state["review"] = Value::Null;
+    state["return_waiting"] = Value::Null;
+    state["pending_cloth_drop"] = json!(true);
+    ui.application
+        .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Drop old cloth binding")?;
+    assert!(has_host_command(&actions, "blender_bridge_drop_cloth"));
+    Ok(())
+}
+
+#[test]
+fn fast_apply_reviews_each_waiting_return_once() {
+    let mut application = LabApplication::new(None, None);
+    let mut state = connected();
+    state["fast_apply"] = json!(true);
+    state["return_waiting"] = json!({"seq": 7, "route": "edit"});
+    let first = application.apply_cdmw_blender_bridge_state(state.clone());
+    assert!(matches!(
+        first,
+        Some(UiAction::CdmwCommand {
+            command: "blender_bridge_review",
+            ..
+        })
+    ));
+    assert!(
+        application
+            .apply_cdmw_blender_bridge_state(state.clone())
+            .is_none()
+    );
+    state["return_waiting"]["seq"] = json!(8);
+    assert!(
+        application
+            .apply_cdmw_blender_bridge_state(state.clone())
+            .is_some()
+    );
+    state["fast_apply"] = json!(false);
+    state["return_waiting"]["seq"] = json!(9);
+    assert!(application.apply_cdmw_blender_bridge_state(state).is_none());
+}

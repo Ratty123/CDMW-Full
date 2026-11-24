@@ -8132,6 +8132,8 @@ class RustMeshAuthoringSession:
     recovery_project_root: Path | None = None
     # Copied from the opened session: where Finish Edit Mesh sends the edit back to.
     handoff_target: str = ""
+    # The session's Blender Bridge link (`cdmw/services/blender_bridge/controller.py`), made on first use.
+    blender_bridge: object | None = None
     state_cache: RustMeshStateCache = field(default_factory=RustMeshStateCache, repr=False)
     closed: bool = False
     _cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
@@ -10347,6 +10349,9 @@ class RustMeshAuthoringSession:
             )
         elif command == "import_editable_package":
             result = self._import_editable_package_command(args, stop_event)
+        elif command.startswith("blender_bridge_"):
+            from cdmw.services.blender_bridge.controller import run_command as run_blender_bridge_command
+            result = run_blender_bridge_command(self, command, args, stop_event)
         elif command == "refit_load_mesh":
             result = self._load_refit_mesh_command(args, stop_event)
         elif command == "refit_choose_archive":
@@ -10469,7 +10474,8 @@ class RustMeshAuthoringSession:
         if command not in {"state", "select", "undo", "redo", "morph_set_corrections_enabled"}:
             self._ensure_correction_comparison_resolved()
         if (shadow_session.hair_state is not None and not shadow_session.hair_state.payload["converted"]
-                and (command in {"topology", "mesh_action", "import_editable_package", "layer_delete", "layer_paste"}
+                and (command in {"topology", "mesh_action", "import_editable_package", "layer_delete", "layer_paste",
+                                 "blender_bridge_review", "blender_bridge_apply", "blender_bridge_edit"}
                      or command.startswith(("morph_", "refit_"))
                      or command.startswith("replacement_") and command not in {"replacement_compare", "replacement_cancel", "replacement_include"}
                      and not (command == "replacement_apply" and self._hair_import_pending()))):
@@ -10477,20 +10483,23 @@ class RustMeshAuthoringSession:
         if self.replacement_comparison != "edit" and command not in {"state", "replacement_compare", "replacement_cancel"}:
             raise RustMeshValidationError("Return to Edit comparison before changing the mesh.")
         if shadow_session.replacement_state is not None and command in {
-            "import_editable_package", "layer_delete", "layer_paste",
+            "import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply", "blender_bridge_edit",
         }:
             raise RustMeshValidationError("Undo replacement operations before adding geometry layers.")
         if self.neutral_appearance is not None and command in {
-            "refit_load_mesh", "import_editable_package",
+            "refit_load_mesh", "import_editable_package", "blender_bridge_apply", "blender_bridge_edit",
         }:
             raise RustMeshValidationError(
                 "Finish or cancel neutral face editing before loading a different source mesh."
             )
         from cdmw.services.mesh_asset_context import is_item_set
-        if is_item_set(shadow_session.archive_refit_context) and command in {"import_editable_package", "refit_load_mesh"}:
+        if is_item_set(shadow_session.archive_refit_context) and command in {"import_editable_package", "refit_load_mesh",
+                                                                          "blender_bridge_apply", "blender_bridge_edit"}:
             if command == "refit_load_mesh":
                 raise RustMeshValidationError("Open one piece separately before loading a Refit source")
             raise RustMeshValidationError("Open one piece separately before importing a replacement")
+        if shadow_session.archive_refit_context is not None and command in {"blender_bridge_apply", "blender_bridge_edit"}:
+            raise RustMeshValidationError("Finish this refit first, then edit the result in Blender.")
         if shadow_session.archive_refit_context is not None and not is_item_set(shadow_session.archive_refit_context) and command in {
             "topology", "layer_delete", "layer_paste", "import_editable_package", "refit_load_mesh",
         }:

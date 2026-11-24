@@ -1539,6 +1539,13 @@ class MeshEditorRustProcessMixin:
                 preparation_error = preparation_error or "DDS selection cancelled."
             else:
                 event = {**event, "arguments": {**dict(event.get("arguments") or {}), "_dds_path": path}}
+        if str(event.get("command", "")).startswith("blender_bridge_") or dict(event.get("arguments") or {}).get(
+                "blender_bridge_token"):
+            from cdmw.ui.mesh_editor.blender_bridge_flow import prepare_blender_bridge_event
+            try:
+                event = prepare_blender_bridge_event(self, session, event)
+            except Exception as exc:
+                preparation_error = str(exc) or type(exc).__name__
         if event.get("command") in {"replacement_choose", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
             from cdmw.ui.mesh_editor.replacement_flow import prepare_replacement_event
             self._archive_refit_picker_active = True
@@ -1657,6 +1664,9 @@ class MeshEditorRustProcessMixin:
         from cdmw.ui.mesh_editor.shared_history_routing import follow_reply
 
         follow_reply(self)
+        from cdmw.ui.mesh_editor.blender_bridge_flow import after_command
+
+        after_command(self, active_event, response)
         if finish_accepted:
             self._refresh_after_rust_finish(response)
             if self.standalone_rust_process is not None:
@@ -2389,6 +2399,9 @@ class MeshEditorRustProcessMixin:
         return True
 
     def _stop_rust_editor_process(self, *, reason: str = "") -> None:
+        from cdmw.ui.mesh_editor.blender_bridge_flow import shutdown as shutdown_blender_bridge
+
+        shutdown_blender_bridge(self)
         hair_context = getattr(self, "_hair_context_preparation", None)
         self._hair_entry_generation = getattr(self, "_hair_entry_generation", 0) + 1
         if hair_context is not None:

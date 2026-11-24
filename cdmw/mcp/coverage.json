@@ -3611,6 +3611,26 @@
       "tool": "translation.edit"
     },
     {
+      "key": "host_command:blender_bridge_*",
+      "gap": "user_only",
+      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+    },
+    {
+      "key": "host_command:blender_bridge_apply",
+      "gap": "user_only",
+      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+    },
+    {
+      "key": "host_command:blender_bridge_edit",
+      "gap": "user_only",
+      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+    },
+    {
+      "key": "host_command:blender_bridge_review",
+      "gap": "user_only",
+      "reason": "Blender Bridge: the user starts Blender and approves each return in the Mesh Editor until the blender_bridge tools land."
+    },
+    {
       "key": "host_command:cloth_collision_input",
       "tool": "mesh.cloth"
     },
