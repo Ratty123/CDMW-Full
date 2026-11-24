@@ -52,14 +52,30 @@ impl LabApplication {
         None
     }
 
+    /// A closed header by default: one row in Output until the user opens it.
     pub(super) fn draw_cdmw_blender_bridge_section(
         &mut self,
         ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
     ) {
-        let bridge = self.cdmw_blender_bridge.clone();
+        let waiting = self
+            .cdmw_blender_bridge
+            .get("return_waiting")
+            .is_some_and(|value| !value.is_null());
+        let mut title = crate::localization::tr("Blender Bridge");
+        if waiting {
+            title.push_str(" · ");
+            title.push_str(&crate::localization::tr("Return waiting"));
+        }
         ui.separator();
-        ui.strong(crate::localization::tr("Blender Bridge"));
+        egui::CollapsingHeader::new(title)
+            .id_salt("Blender Bridge")
+            .default_open(false)
+            .show(ui, |ui| self.draw_cdmw_blender_bridge_body(ui, actions));
+    }
+
+    fn draw_cdmw_blender_bridge_body(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
+        let bridge = self.cdmw_blender_bridge.clone();
         let link = state_str(&bridge, "link_label").unwrap_or("Not linked");
         let sync = state_str(&bridge, "sync_label").unwrap_or("In sync");
         ui.label(format!(

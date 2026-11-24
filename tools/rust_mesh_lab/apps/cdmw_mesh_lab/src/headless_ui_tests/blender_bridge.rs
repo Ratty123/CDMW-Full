@@ -7,6 +7,12 @@ fn bridge_ui(state: Value) -> Result<HeadlessUi, Box<dyn std::error::Error>> {
     );
     ui.application.cdmw_state["authoring_enabled"] = json!(true);
     ui.application
+        .handle_cdmw_host_event(HostEvent::BlenderBridge(connected()));
+    ui.settle_layout();
+    // The section is a closed header until the user opens it.
+    assert!(ui.label_rect("Edit in Blender").is_none());
+    ui.click("Blender Bridge")?;
+    ui.application
         .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
     ui.settle_layout();
     Ok(ui)

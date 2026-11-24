@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -70,7 +71,7 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
 
     report = tmp_path / "windowed.json"
     driver = Path(__file__).with_name("blender_bridge_windowed_driver.py")
-    spawned: list[subprocess.Popen] = []
+    spawned: list[int] = []
 
     def launch(command):
         # Unlike CDMW, the test isolates the profile and owns this process.
@@ -79,9 +80,10 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
         command = [command[0], *extra, *command[1:script + 2], "--python", str(driver),
                    *command[script + 2:], "--cdmw-test-report", str(report)]
         env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(tmp_path / "profile")}
-        process = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        spawned.append(process)
-        return process.pid
+        # The shipped detached launch, as Edit in Blender uses it.
+        pid = launcher.launch_detached(command, env=env)
+        spawned.append(pid)
+        return pid
 
     source, service, session = _open_exact_session(tmp_path / "session")
     controller = BlenderBridgeController(tmp_path / "ws", launch=launch)
@@ -99,16 +101,22 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
         run(session, "blender_bridge_apply", {"token": review["blender_bridge"]["review"]["token"]})
         after = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0].vertices
         assert after[1] != before[1]
-        assert spawned[0].wait(timeout=60) == 0
+        from cdmw.services.blender_bridge.link import pid_alive
+
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and pid_alive(spawned[0]):
+            time.sleep(0.2)
+        assert not pid_alive(spawned[0]), "Blender did not quit after the answer"
         facts = json.loads(report.read_text())
         assert facts["background"] is False and facts["panel"] and facts["timer_registered"]
         assert facts["windows"] >= 1 and not facts["checks"]["blocked"]
         assert facts["result"]["outcome"] == "applied" and facts["sync"] == "in_sync"
     finally:
-        for process in spawned:
-            if process.poll() is None:
-                process.terminate()  # only the Blender this test started
-                process.wait(timeout=30)
+        from cdmw.services.blender_bridge.link import pid_alive
+
+        for pid in spawned:
+            if pid_alive(pid):
+                os.kill(pid, 9)  # only the Blender this test started
         controller.close()
         if not session.closed:
             session.cancel()

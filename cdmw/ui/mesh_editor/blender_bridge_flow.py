@@ -90,13 +90,23 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
 
 
 def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) -> None:
-    """Start polling once a bridge command created the session's link."""
+    """After a command the helper accepted: push bridge state, and poll once a link exists.
 
-    if not str(event.get("command", "")).startswith("blender_bridge_"):
-        return
+    Failed commands arrive on the worker's error signal, never here, so a
+    finished `replacement_apply` means the handed-off replacement exists.
+    """
+
+    command = str(event.get("command", ""))
     session = getattr(tab, "standalone_rust_authoring_session", None)
     controller = getattr(session, "blender_bridge", None)
-    if controller is None or controller.link is None:
+    if controller is None:
+        return
+    if command in {"replacement_apply", "replacement_cancel"} and getattr(controller, "handoff_seq", None) is not None:
+        controller.complete_replacement(applied=command == "replacement_apply")
+    elif not command.startswith("blender_bridge_"):
+        return
+    push_state(tab, controller.state())
+    if controller.link is None:
         return
     flow = _state(tab)
     if flow.controller is controller and flow.worker is not None and not flow.worker.is_stopping():
@@ -121,7 +131,9 @@ def start_polling(tab, controller) -> None:
             return None
 
     worker = BlenderBridgePollWorker(controller, flow.generation, revision=revision)
-    thread = QThread(tab)
+    # No parent: the reaper (release_worker_after_thread) keeps the thread and worker until the
+    # thread has ended, so a tab closed mid-poll never destroys a running QThread.
+    thread = QThread()
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
     if flow.receiver is None:

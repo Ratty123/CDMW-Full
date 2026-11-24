@@ -68,6 +68,10 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
     assets_by_id = {str(a["asset_id"]): a for a in package.get("assets", ())}
+    asset_order = {asset_id: index for index, asset_id in enumerate(assets_by_id)}
+    if route != "new_item" and generation != int(package.get("generation", -2)):
+        raise ReturnRefused("SUPERSEDED", f"This return was made from package {generation}; CDMW has since sent "
+                                          f"package {package.get('generation')}.")
     staged_assets = []
     textures: dict[str, Path] = {}
     digest = hashlib.sha256(f"{message['link_id']}:{message['seq']}:{route}".encode())
@@ -83,15 +87,21 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
                 texture_role = str(ref.get("texture_role", ""))
                 if texture_role not in TEXTURE_ROLES or not str(ref["path"]).lower().endswith(".png"):
                     raise ReturnRefused("TEXTURE_ROLE", f"{ref['path']} is not a role-mapped PNG.")
-                target = folder / f"{ref.get('asset_id', 'asset')}-{ref.get('part_index', 0)}-{texture_role}.png"
+                asset_id, part_index = str(ref.get("asset_id", "")), ref.get("part_index")
+                if asset_id not in asset_order or type(part_index) is not int or not 0 <= part_index < 4096:
+                    raise ReturnRefused("TEXTURE_ROLE", f"{ref['path']} names no Part CDMW sent.")
+                # Staged names never carry text from the message.
+                target = folder / f"asset{asset_order[asset_id]}-part{part_index}-{texture_role}.png"
                 atomic_write_bytes(target, data)
                 textures[f"{ref.get('asset_id', '')}:{ref.get('part_index', 0)}:{texture_role}"] = target
                 continue
             asset_id = str(ref.get("asset_id", ""))
             asset = assets_by_id.get(asset_id)
-            if asset is None and route == "edit":
-                raise ReturnRefused("PART_MISSING", f"The return names an asset CDMW did not send ({asset_id}).")
-            target = folder / f"{asset_id or 'model'}.glb"
+            if asset is None and route != "new_item":
+                raise ReturnRefused("PART_MISSING", "The return names an asset CDMW did not send.")
+            if asset is None:
+                asset_id = f"model{len(staged_assets)}"
+            target = folder / (f"asset{asset_order[asset_id]}.glb" if asset is not None else f"{asset_id}.glb")
             atomic_write_bytes(target, data)
             rows = _package_rows(package, asset_id)
             if route == "edit":
@@ -213,16 +223,16 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                           "faces": len(part.faces)})
     warnings = []
     if fit_active:
-        warnings.append({"code": "FIT_BAKE", "text": "A Morph or Fit profile is active. Apply commits Blender's "
-                         "geometry as the fitted shape and keeps the profile, in one Undo step."})
+        warnings.append({"code": "FIT_BAKE", "text": "A Morph or Fit profile is active. Apply keeps the profile and "
+                         "commits Blender's geometry under it, in one Undo step; check the fitted result."})
     if cloth_heavy:
         warnings.append({"code": "CLOTH_DISPLACED", "text": "Cloth-bound Parts moved a long way: "
                          + ", ".join(cloth_heavy) + ". Check them in Cloth / Guides so the old guide shapes "
                          "do not pull the edited geometry back."})
     if cloth_dropped:
-        warnings.append({"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement drops the cloth binding of "
-                         + ", ".join(cloth_dropped) + ": those Parts become plain skeletal mesh until you bind "
-                         "them again in CDMW."})
+        warnings.append({"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement cannot keep the cloth binding of "
+                         + ", ".join(cloth_dropped) + ". After you apply it, use Drop old cloth binding so those "
+                         "Parts become plain skeletal mesh until you bind cloth again in CDMW."})
     if conflict:
         warnings.append({"code": "BOTH_CHANGED", "text": "The mesh also changed in CDMW since it was sent. Choose "
                          "Update Blender instead, or Apply Blender's version."})
@@ -230,7 +240,7 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
         warnings.append({"code": "ARCHIVE_REFIT", "text": "Finish this refit first, then edit the result in Blender."})
     pause = sorted({w["code"] for w in warnings} | ({"TOPOLOGY"} if route != "edit" else set()))
     return {"route": route, "parts": parts, "warnings": warnings, "fast_apply_pauses": pause,
-            "fit_baked": bool(fit_active and route == "edit"), "changed_parts": sum(1 for p in parts if p.get("moved")
+            "fit_active": bool(fit_active and route == "edit"), "changed_parts": sum(1 for p in parts if p.get("moved")
                                                                              or p.get("normals") or p.get("uv0")
                                                                              or p.get("weights"))}
 

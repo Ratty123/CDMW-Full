@@ -54,6 +54,7 @@ class BlenderBridgeController:
         self.blender_version = ""
         self.version_note = ""
         self.pending_cloth_drop = False
+        self.handoff_seq: int | None = None
         self.asset_id = "asset"
 
     # -- facts the Mesh Editor gives us ------------------------------------------
@@ -175,11 +176,12 @@ class BlenderBridgeController:
         try:
             staged = stage_return(link.root, link.private_root, message, link.package)
         except ReturnRefused as exc:
+            outcome = "superseded" if exc.code == "SUPERSEDED" else "refused"
             with self._lock:
-                link.send_result("refused", seq=int(message["seq"]), reasons=[f"{exc.code}: {exc}"])
-                self.message = f"Refused Blender's return: {exc}"
+                link.send_result(outcome, seq=int(message["seq"]), reasons=[f"{exc.code}: {exc}"])
+                self.message = f"Blender's return was {outcome}: {exc}"
                 self.staged = self.review = None
-            return {"blender_bridge": self.state(), "outcome": "refused"}
+            return {"blender_bridge": self.state(), "outcome": outcome}
         service = authoring.shadow_service
         session = service._session(authoring.shadow_session_id)
         revision = int(service.session_view(authoring.shadow_session_id).revision)
@@ -226,7 +228,8 @@ class BlenderBridgeController:
             parts = [p["name"] for p in (review or {}).get("parts", ()) if p.get("moved") or p.get("weights")
                      or p.get("normals") or p.get("uv0")]
             link.mesh_revision_sent = revision
-            link.send_result("applied", seq=staged.seq, fit_baked=bool((review or {}).get("fit_baked")),
+            # Nothing bakes the Fit yet: a Morph profile stays live and is only disclosed (fit_active).
+            link.send_result("applied", seq=staged.seq, fit_baked=False,
                              synced_revision=revision, parts=parts,
                              reasons=[w["text"] for w in (review or {}).get("warnings", ())])
             self.message = ("Applied Blender's edit (Fast Apply)." if args.get("_fast")
@@ -259,12 +262,24 @@ class BlenderBridgeController:
             if self.staged is None or self.staged.token != token or self.staged.route != "replacement":
                 raise BlenderBridgeError("This replacement review is out of date. Review Blender's return again.")
             self.pending_cloth_drop = any(r.get("has_cloth_binding") for r in self.link.package.get("parts", ()))
-            self.link.send_result("applied", seq=self.staged.seq,
-                                  reasons=["Continued in Import Replacement; finish it in CDMW."])
             staged = self.staged
+            # Blender hears "applied" only once the replacement is actually applied.
+            self.handoff_seq = staged.seq
             self.staged = self.review = None
             self.message = "Continue in Import Replacement."
             return staged
+
+    def complete_replacement(self, *, applied: bool, reason: str = "") -> None:
+        with self._lock:
+            if self.handoff_seq is None or self.link is None:
+                return
+            seq, self.handoff_seq = self.handoff_seq, None
+            if applied:
+                self.link.send_result("applied", seq=seq, reasons=["Applied in Import Replacement."])
+                self.message = "Applied Blender's model as a replacement."
+            else:
+                self.link.send_result("discarded", seq=seq, reasons=[reason or "Import Replacement was cancelled."])
+                self.pending_cloth_drop = False
 
     def drop_cloth(self, authoring, stop_event=None) -> dict[str, Any]:
         from cdmw.services.mesh_rust_replacement import run_replacement_command
@@ -331,7 +346,7 @@ class BlenderBridgeController:
                                                   "uv0", "weights", "cloth", "heavy_cloth_displacement") if k in p}
                               for p in review["parts"][:64]],
                     "warnings": review["warnings"][:8], "pauses": review["fast_apply_pauses"],
-                    "fit_baked": review["fit_baked"]},
+                    "fit_active": review["fit_active"]},
                 "pending_cloth_drop": self.pending_cloth_drop,
                 "link_id": link.link_id if link is not None else "",
             }

@@ -149,6 +149,11 @@ def test_a_replacement_return_warns_it_drops_cloth_and_goes_to_import_replacemen
     staged = controller.replacement_handoff(token)
     assert staged.assets[0].glb.is_file() and controller.pending_cloth_drop
     assert controller.link.private_root in staged.assets[0].glb.parents
+    peer.receive()
+    assert peer.results() == []  # nothing is applied yet
+    controller.complete_replacement(applied=True)
+    peer.receive()
+    assert peer.results()[-1]["outcome"] == "applied"
 
 
 def test_an_edit_whose_topology_changed_is_refused_by_cdmw_too(linked):
@@ -221,10 +226,11 @@ def test_an_active_fit_profile_discloses_the_bake_and_pauses_fast_apply(linked, 
     review = run(session, "blender_bridge_review")["result"]
     assert review["outcome"] == "review" and "FIT_BAKE" in review["pause_reasons"]
     state = review["blender_bridge"]["review"]
-    assert state["fit_baked"] and "one Undo step" in state["warnings"][0]["text"]
+    assert state["fit_active"] and "one Undo step" in state["warnings"][0]["text"]
     run(session, "blender_bridge_apply", {"token": state["token"]})
     peer.receive()
-    assert peer.results()[-1]["fit_baked"] is True
+    # Nothing bakes the Fit, so Blender is never told it was baked.
+    assert peer.results()[-1]["fit_baked"] is False
 
 
 def test_fast_apply_decision_rules():
@@ -235,3 +241,36 @@ def test_fast_apply_decision_rules():
     assert fast_apply_decision(enabled=True, route="replacement", pauses=[]) == (False, ("TOPOLOGY",))
     for code in ("BOTH_CHANGED", "FIT_BAKE", "CLOTH_DISPLACED", "TEXTURE_OVERWRITE"):
         assert fast_apply_decision(enabled=True, route="edit", pauses=[code]) == (False, (code,))
+
+
+def test_a_return_from_an_older_package_is_superseded(linked):
+    _source, _service, session, controller, peer = linked
+    peer.send_glb(peer.original_glb(), generation=peer.generation - 1)
+    controller.poll()
+    result = run(session, "blender_bridge_review")["result"]
+    assert result["outcome"] == "superseded"
+    peer.receive()
+    assert peer.results()[-1]["outcome"] == "superseded"
+
+
+@pytest.mark.parametrize("field", ["asset_id", "texture"])
+def test_message_text_never_names_a_staged_file(linked, field):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
+    _source, _service, session, controller, peer = linked
+    folder = controller.link.root / "returns" / "evil"
+    folder.mkdir(parents=True)
+    glb = folder / "a.glb"
+    glb.write_bytes(peer.original_glb())
+    files = [protocol.file_ref(controller.link.root, glb, role="asset",
+                               asset_id="../../escape" if field == "asset_id" else "asset")]
+    if field == "texture":
+        png = folder / "albedo.png"
+        png.write_bytes(b"\x89PNG\r\n\x1a\n")
+        files.append(protocol.file_ref(controller.link.root, png, role="texture", texture_role="albedo",
+                                       asset_id="../../escape", part_index=0))
+    peer.mailbox.send("return_ready", {"route": "replacement", "files": files, "generation": peer.generation})
+    controller.poll()
+    result = run(session, "blender_bridge_review")["result"]
+    assert result["outcome"] == "refused"
+    assert not any("escape" in str(p) for p in controller.link.private_root.rglob("*"))
