@@ -1,0 +1,133 @@
+"""The Live Link drawer: what Crimson Live Edit reports, and where to take it in CDMW.
+
+Opened from the header chip or Window > Live Link.... It shows the game build Live Edit
+runs, DMM's runtime mount, the active character, the item focused in Live Edit's editor and
+the equipped gear, each with buttons that open it in a studio ("Pick from Game"), plus Setup.
+It reads the hub's snapshot only; nothing here touches a file.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
+)
+
+from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.services.live_link_service import game_items
+from cdmw.ui.live_link.hub import live_link_hub
+from cdmw.ui.live_link.routing import TARGET_LABELS, TARGETS, open_item, report_status
+
+
+class LiveLinkDrawer(QDialog):
+    def __init__(self, shell, parent: QWidget | None = None, *, on_setup=None, on_refresh=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("LiveLinkDrawer")
+        self.setWindowTitle("Live Link")
+        self.setModal(False)
+        self.resize(640, 460)
+        self._shell = shell
+        self._items = ()
+        layout = QVBoxLayout(self)
+        self.state_label = QLabel()
+        self.state_label.setObjectName("LiveLinkDrawerState")
+        self.state_label.setWordWrap(True)
+        layout.addWidget(self.state_label)
+        facts = QFormLayout()
+        self.build_value = QLabel()
+        self.live_edit_value = QLabel()
+        self.character_value = QLabel()
+        self.dmm_value = QLabel()
+        self.dmm_value.setWordWrap(True)
+        for value in (self.build_value, self.live_edit_value, self.character_value, self.dmm_value):
+            value.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        facts.addRow("Game build", self.build_value)
+        facts.addRow("Crimson Live Edit", self.live_edit_value)
+        facts.addRow("Character", self.character_value)
+        facts.addRow("DMM at run time", self.dmm_value)
+        layout.addLayout(facts)
+        self.gear = QTreeWidget()
+        self.gear.setObjectName("LiveLinkGearList")
+        self.gear.setHeaderLabels(["Item", "Slot", "Key", "Archive path"])
+        self.gear.setRootIsDecorated(False)
+        self.gear.itemSelectionChanged.connect(self._selection_changed)
+        layout.addWidget(self.gear, 1)
+        jumps = QHBoxLayout()
+        self.jump_buttons: dict[str, QPushButton] = {}
+        for target in TARGETS:
+            button = QPushButton(TARGET_LABELS[target].replace("&", "&&"))
+            button.setObjectName(f"LiveLinkOpenIn_{target}")
+            button.setToolTip(f"Open the selected item in {TARGET_LABELS[target]}.")
+            button.clicked.connect(lambda _checked=False, chosen=target: self.open_selected(chosen))
+            jumps.addWidget(button)
+            self.jump_buttons[target] = button
+        layout.addLayout(jumps)
+        self.result_label = QLabel()
+        self.result_label.setObjectName("HintLabel")
+        self.result_label.setWordWrap(True)
+        layout.addWidget(self.result_label)
+        buttons = QDialogButtonBox()
+        self.setup_button = buttons.addButton("Setup...", QDialogButtonBox.ActionRole)
+        self.refresh_button = buttons.addButton("Check Again", QDialogButtonBox.ActionRole)
+        buttons.addButton(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.close)
+        if on_setup is not None:
+            self.setup_button.clicked.connect(on_setup)
+        if on_refresh is not None:
+            self.refresh_button.clicked.connect(on_refresh)
+        layout.addWidget(buttons)
+        hub = live_link_hub()
+        hub.snapshot_changed.connect(self.show_snapshot)
+        self.show_snapshot(hub.snapshot)
+
+    def show_snapshot(self, snapshot) -> None:
+        self.state_label.setText(translate_active_ui_text(f"{snapshot.chip_text()}. {snapshot.message}"))
+        status = snapshot.status or {}
+        build = status.get("build", {})
+        self.build_value.setText(build.get("exe", "") or "-")
+        self.live_edit_value.setText(build.get("mod_version", "") or "-")
+        self.character_value.setText(status.get("character", "") or "-")
+        self.dmm_value.setText(translate_active_ui_text(str(snapshot.dmm.get("message", "")) or "-"))
+        items = game_items(snapshot)
+        if items != self._items:
+            selected = self._selected_key()
+            self._items = items
+            self.gear.clear()
+            for item in items:
+                row = QTreeWidgetItem([("Focused: " if item.focused else "") + (item.name or item.label), item.slot,
+                                       item.item_key, item.archive_path])
+                self.gear.addTopLevelItem(row)
+                if selected and (item.slot, item.item_key) == selected:
+                    row.setSelected(True)
+            if items and not self.gear.selectedItems():
+                self.gear.topLevelItem(0).setSelected(True)
+        self._selection_changed()
+
+    def _selected_key(self):
+        item = self.selected_item()
+        return (item.slot, item.item_key) if item is not None else None
+
+    def selected_item(self):
+        rows = self.gear.selectedItems()
+        if not rows:
+            return None
+        index = self.gear.indexOfTopLevelItem(rows[0])
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def _selection_changed(self) -> None:
+        enabled = self.selected_item() is not None and live_link_hub().snapshot.connected
+        for button in self.jump_buttons.values():
+            button.setEnabled(enabled)
+
+    def open_selected(self, target: str) -> tuple[bool, str]:
+        item = self.selected_item()
+        if item is None:
+            return False, "Select an item first."
+        opened, message = open_item(self._shell, target, item)
+        self.result_label.setText(translate_active_ui_text(message))
+        report_status(self._shell, message, error=not opened)
+        return opened, message
+
+
+__all__ = ["LiveLinkDrawer"]

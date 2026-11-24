@@ -2,3 +2,5 @@
 # The golden Create New Item fixture is hashed byte for byte (its material file has CRLF line
 # endings, as the game ships it). Keep its bytes the same on every checkout.
 tests/fixtures/new_item_golden/** -text
+# The Live Link verdict cases are pinned by digest and shared byte for byte with Crimson Live Edit.
+tests/fixtures/live_link_v1/** -text

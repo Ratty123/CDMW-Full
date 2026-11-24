@@ -4659,6 +4659,31 @@
     {
       "key": "rail_page:audio_studio",
       "tool": "audio.state"
+    },
+    {
+      "key": "dialog:cdmw/ui/live_link/drawer.py|LiveLinkDrawer",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+    },
+    {
+      "key": "dialog:cdmw/ui/live_link/setup_dialog.py|LiveLinkSetupDialog",
+      "gap": "user_only",
+      "reason": "Writes LiveLink and CdmwDirectory into the game folder's CrimsonLiveEdit.ini after the user confirms; a tool never writes into the game folder."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/pick_button.py|<label>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
+    },
+    {
+      "key": "menu:cdmw/ui/live_link/pick_button.py|Nothing equipped in Live Edit",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: a disabled placeholder entry with no action."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Live Link...",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-24: Live Link (Slice 1) is navigation between Crimson Live Edit and the studios; its read-only and preview MCP tools follow in Slice 3 of docs/plans/active/cdmw-live-edit-live-link.md."
     }
   ]
 }

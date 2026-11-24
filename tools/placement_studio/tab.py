@@ -220,6 +220,15 @@ class PlacementStudioTab(QWidget):
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
+        # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
+        from cdmw.ui.live_link.pick_button import PickFromGameButton
+
+        self.live_link_pick_button = PickFromGameButton("placement", shell=window)
+        live_link_row = QHBoxLayout()
+        live_link_row.setContentsMargins(8, 4, 8, 0)
+        live_link_row.addStretch(1)
+        live_link_row.addWidget(self.live_link_pick_button)
+        self._layout.addLayout(live_link_row)
         self._layout.addWidget(self._bootstrap_panel, 1)
 
         QTimer.singleShot(0, self._bootstrap)

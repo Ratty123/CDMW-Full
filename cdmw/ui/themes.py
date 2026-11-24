@@ -766,6 +766,24 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
         border-radius: 4px;
         padding: 3px 6px;
     }}
+    QPushButton#LiveLinkStatusChip {{
+        color: {theme["text"]};
+        background: {theme["field_alt"]};
+        border: 1px solid {theme["border"]};
+        border-radius: 4px;
+        padding: 3px 8px;
+    }}
+    QPushButton#LiveLinkStatusChip[healthState="healthy"],
+    QPushButton#LiveLinkStatusChip[healthState="building"] {{
+        color: {theme["accent"]};
+        border-color: {theme["accent"]};
+        font-weight: 600;
+    }}
+    QPushButton#LiveLinkStatusChip[healthState="unhealthy"] {{
+        color: {theme["error"]};
+        border-color: {theme["error"]};
+        font-weight: 700;
+    }}
     QLabel#HintLabel[healthState="healthy"] {{
         color: {theme["accent"]};
         border-color: {theme["accent"]};

@@ -251,7 +251,16 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         self.character_context_toggle_button.setVisible(False)
         self.character_context_toggle_button.setEnabled(False)
         character_context_toolbar_layout.addWidget(self.character_context_toggle_button)
-        self.character_context_toolbar.setVisible(character_context_service is not None)
+        # Live Link: Pick from Game, shown only while Crimson Live Edit is connected; the row shows for it too.
+        from cdmw.ui.live_link.pick_button import PickFromGameButton
+
+        self.live_link_pick_button = PickFromGameButton("mesh", self.character_context_toolbar)
+        character_context_toolbar_layout.addWidget(self.live_link_pick_button)
+        has_character_context = character_context_service is not None
+        toolbar = self.character_context_toolbar
+        self.live_link_pick_button.availability_changed.connect(
+            lambda available: toolbar.setVisible(has_character_context or available))
+        toolbar.setVisible(has_character_context or self.live_link_pick_button.available)
         root.addWidget(self.character_context_toolbar)
 
         self.empty_state = self._build_empty_state()

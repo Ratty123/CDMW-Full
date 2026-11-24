@@ -8,7 +8,7 @@ import time
 import weakref
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QProcess, QThread, QTimer, Qt, Signal, Slot
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
 from cdmw.services.new_item_rust_protocol import JsonLineReader, PROTOCOL, PresentationProtocolError, encode_message
@@ -107,6 +107,15 @@ class RustNewItemStudioTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
+        from cdmw.ui.live_link.pick_button import PickFromGameButton
+
+        self.live_link_pick_button = PickFromGameButton("new_item", shell=window)
+        live_link_row = QHBoxLayout()
+        live_link_row.setContentsMargins(8, 4, 8, 0)
+        live_link_row.addStretch(1)
+        live_link_row.addWidget(self.live_link_pick_button)
+        layout.addLayout(live_link_row)
         self._host = RustMeshEditorHostFrame()
         self._host.setObjectName("NewItemRustHost")
         self._host.show_loading(f"Preparing {title}…")
