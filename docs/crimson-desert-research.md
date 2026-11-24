@@ -3000,6 +3000,41 @@ side. Those labels rest on that correlation, not on game code; the floats and th
 third integer are not identified. The Archive Browser shows the colour atlas for a
 selected descriptor and lists both atlases in Asset Family.
 
+**Environment presets (Atmosphere & Weather, 2026-11-24).** The installed game
+holds 32 environment `.prefab` presets that set `WeatherComponent` or
+`ScenePostProcessingComponent` values: five under `object/bin__/prefab/preset/`,
+26 under `object/bin__/preset/weatherpostprocess/` and `ocean_tornado.prefab`,
+which only the DLC ships (19 carry a weather component with `WeatherConstant`,
+`AtmosphereConstant` and `SeaConstant`; 30 carry post-processing). Two XML presets,
+`miscellaneous/postprocess/default.xml` and `miscellaneous/lightpreset.xml`, hold
+the global defaults and light units. A pointee serialises only the members its
+presence mask selects and the rest are inherited, so a preset sets few values:
+`weather.prefab` stores 14 numeric weather fields and 4 post-processing fields,
+`preset_outdoor_normal_01.prefab` 66 and 5. A binary `Color` is four bytes in
+**BGRA** order where the XML writes `#RRGGBBAA`; the post-processing presets'
+`_berserkColor` and `_borderColor` bytes agree with `default.xml`'s `_borderColor`
+and `_enemyMaskColor` under that reading. Every `_check__<member>` companion in the
+32 presets stores `00` (761 check-only, 69 beside a value, 92 values without one).
+The values that carry a check are generic defaults `weather.prefab` also holds, and
+the values a preset exists for (a boss's wind, the tornado's rain) carry none, so a
+stored `00` most likely switches its value off. **That reading is inferred from the
+corpus, not proven.** Adding or removing a fixed-width inline member sets or clears
+its presence bit, splices its bytes where declaration order puts them and relocates
+every later pointer and enclosing pointee length. A presence-mask oracle removes and
+re-adds every shipped value (and adds then removes every inherited one) and requires
+the original bytes: 9,306 byte-exact operations over the 32 presets in the recorded
+run, with the PAMT and PAZ fingerprints unchanged.
+
+Evidence scope: file format, offline. The studio's 2D preview applies the tone curve
+and grading maths to a ramp or a screenshot and is approximate. Whether the game
+honours an edited preset, a `00` check or a swapped sky or climate texture, and how
+volumetric sky, cloud, fog and ocean waves then look, is not tested in game. Version 1
+refuses to export a replacement `.dds` file itself (a DDS shipped to DMM needs its
+stored mip sizes and archive flags normalised); texture path swaps and Edit in
+Texture Editor work. Sources: [environment prefab reader](../cdmw/core/environment_prefab.py),
+[presence-mask editor](../cdmw/core/prefab_presence_edit.py),
+[Prefabs & World README](../cdmw/ui/prefabs_world/README.md).
+
 ### 11.2 Projectile research
 
 The PAPROJDESC descriptor has a decoded route. PAPROJ tables remain unresolved.
@@ -3190,6 +3225,32 @@ built-in PCM codec. PCM came to 4.3 and 5.3 times the Vorbis size in the two rea
 cases tried. No shipped
 bank declares PCM, so PCM playback in game is unproven.
 
+**Names and named voice lines (2026-11-24).** The 16 `.pasound` files (eight
+languages under `sound/bin__/windows/` and under `soundcommon/bin__/windows/`) are the
+game's compiled Wwise SoundbanksInfo: a `u16` version (3) and tagged records of audio
+devices, switch and state groups, events, banks, game parameters, triggers and
+auxiliary buses. Each named record carries two keys of its lower-cased name, the Pearl
+Abyss key `hashlittle(name, 0xC5EDE)` (the hash the rest of the game's data uses) and
+the Wwise ShortID (FNV-1 32). The decoder recomputes both for every record and
+refuses a mismatch; all 16 files decode and re-encode byte for byte, and every one of
+the 3,452 banks and all 8,797 HIRC events in them resolve to a name. The event radius
+pair, duration, flags and counted lists, and two switch-group fields, are kept as
+stored and not interpreted; normal buses are not named, only auxiliary ones. Nothing in
+the game reads a modded name from these files, so there is no writer.
+
+A named voice line is `sound/windows/<language>/<speaker>_<paloc_key>.wem`, where the
+key is a record of `aidialog`, `questdialog` or `sequencer` (or a `.dlc_01` copy) under
+`gamedata/stringtable/binary__/<lang>/`; the speaker is everything before the longest
+suffix that is a key. That matches 72,601 of 74,966 English named lines; the rest name
+keys none of those tables holds. Numeric media under `media/<language>/` are
+bank-referenced and have a language but no speaker. Evidence scope: file and codec
+level. Name resolution, subtitle linkage, `vgmstream` decodes and the batch
+replacement routes are checked offline; in-game playback of a replaced voice line, of a
+WwiseConsole Vorbis stream or of a mixer change beyond the 2026-11-02 checks is not.
+Sources: [`.pasound` decoder](../cdmw/core/archive_wwise_pasound.py),
+[voice-line matching](../cdmw/domain/audio/voiceover_matching.py),
+[Audio & Voiceover README](../cdmw/ui/audio_studio/README.md).
+
 ### 11.4 Text, UI and shader resources
 
 Text/XML/JSON inspection and loose-file editing do not validate every engine
@@ -3232,10 +3293,37 @@ point, signatures, bindings, feature flags and root-signature layouts as text,
 font names, metrics and Unicode coverage with a rendered specimen, and cursor
 frames as an enlarged strip.
 
+**UI styling and layouts (2026-11-24).** All 178 shipped `ui/` stylesheets (PA-CSS,
+UTF-8 with a BOM and CRLF) parse and print back unchanged, so an edit changes only the
+declaration it names. All 356 `ui/bin__/*.uibinary` files, the engine's compiled form
+of an `.html` or `.thtml` layout, decode and re-encode byte for byte from one grammar
+that both reads and writes: the element tree with classes, attributes and text, override
+records, component definitions and compiled event actions with their `$...$` templates
+and expression token trees. Unknown node, action, literal and token kinds, truncation,
+trailing bytes, invalid UTF-8 and nesting past 200 levels are refused. An override
+record comes in two dialects: 342 files carry one more byte after its type, and 14
+`_game` files (13 compiled from templates, plus `bossrushpanel_game`) do not. Nothing in
+a file names its dialect; every shipped file with an override record parses under
+exactly one, and the decoder keeps the one that parsed. The writer changes only an
+element's class list, a plain attribute, its id or a plain text entry, refuses
+expressions, events, actions, LocalString keys and override records, and requires the
+written file to read back as asked. Several field names (node tail bytes, the component
+flag, an expression's trailing `u32`) are working labels.
+
+Evidence scope: offline file format. Whether the game loads a loose stylesheet, which of
+a layout's `_game` and `_component_game` copies (templates are copied into the layouts
+that use them) it reads, and whether a `.uibinary` or the `.html` it was compiled from
+wins when both exist, are not tested in game. The HUD Canvas is an approximate preview
+of seven Quick-Tweak components; it ignores the rest of the cascade, runtime visibility
+states, `@material-param` shaders and real text metrics. Sources:
+[`.uibinary` codec](../cdmw/core/uibinary_codec.py),
+[PA-CSS document](../cdmw/domain/ui_hud/css_document.py),
+[UI & HUD Studio README](../cdmw/ui/ui_hud_studio/README.md).
+
 Rare encrypted or unknown resources remain named gaps, including relevant
 binary strings, projectile/attack data and linked scene resources. High-volume
 formats that still preview only as strings include `.pampg` (24,639 files),
-`.binarygimmick` (15,713), `.imp` (1,612) and `.uibinary` (356). A named
+`.binarygimmick` (15,713) and `.imp` (1,612). A named
 extension or recognizable container is not a decoded payload.
 
 Sources: [complete capability inventory][capabilities], [PAT decoder][pat],
@@ -4300,6 +4388,9 @@ This is a research register, not a promised delivery schedule.
 | Can arbitrary package domains compose? | Typed item, field, link and texture subsets | A complete adapter and real consumer for each new domain; explicit conflict semantics |
 | Can save migration/removal be admitted generally? | Identity profiles, backups, receipts and experiment tools | Trusted origin, complete requirements, successful save commitment, controlled absent-provider/load evidence |
 | What do the virtualized condition readers read, and do edited tables load in game? | 140 families decoded with zero misreads; one VM reader recovered by emulating the runtime dump; 13 rows depend on two condition readers that resist emulation | Defeating their anti-emulation checks or devirtualizing them, then corpus walks with zero misreads; in-game checks of edited fields |
+| Do edited environment presets, a stored `00` `_check__` flag and swapped sky textures behave as inferred in game? | 32 presets read and edited byte-exactly, BGRA colour, a 9,306-operation presence-mask oracle | A controlled live check of an edited preset, an Override on a value whose check is stored, and a swapped climate texture; a normalised replacement-DDS export route |
+| Does the game load loose stylesheets and edited layouts, and which copy and format wins? | 178 of 178 stylesheets lossless, 356 of 356 layouts byte-exact, two override dialects | Live checks of a stylesheet-only mod and a layout edit in the `_game` and `_component_game` copies, and of `.uibinary` against `.html` precedence |
+| Do replaced voice lines, a mixer change and WwiseConsole Vorbis streams play in game as the offline checks predict? | `.pasound` v3 exact, name resolution, `<speaker>_<key>` linkage, bank and media round trips | Live playback checks per route; the meaning of the event flags and lists |
 | Which remaining binary resources are encrypted or merely unmodelled? | Capability inventory and inspected container signatures | Algorithm/key evidence or a complete record grammar; readable metadata alone is insufficient |
 
 ### 15.3 Approaches not to repeat without new evidence
@@ -4564,7 +4655,7 @@ Source: [capability manifest](../schemas/archive_content_capabilities.v1.json).
 | `.paseqh` | PA | None | None |
 | `.pasg` | PA | Full | Constrained |
 | `.pashv` | PA | None | None |
-| `.pasound` | PA | None | None |
+| `.pasound` | PA | Full | None |
 | `.pathc` | PA | Full | Constrained |
 | `.pbd` | PA | None | None |
 | `.prefab` | PA | Partial | Constrained |
@@ -4610,7 +4701,7 @@ Source: [capability manifest](../schemas/archive_content_capabilities.v1.json).
 | `.txt` | Open | Full | Full |
 | `.ui` | PA | None | None |
 | `.uianiminit` | PA | Full | None |
-| `.uibinary` | PA | None | None |
+| `.uibinary` | PA | Full | Constrained |
 
 ### Audio and video (18 formats)
 

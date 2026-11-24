@@ -63,6 +63,9 @@ PAGE_TOPICS = {
     "Placement-and-Animations": ("placement_studio",),
     "Speed-and-Prefabs": ("speed_prefabs",),
     "Game-Tables": ("game_tables",),
+    "Prefabs-and-World": ("prefabs_world",),
+    "UI-and-HUD-Studio": ("ui_hud_studio",),
+    "Audio-and-Voiceover": ("audio_studio",),
     "Model-Library": ("model_library",),
     "Item-Icons": ("icon_creator",),
     "Mod-Management": ("mod_management", "mod_package_retrofit", "mod_packaging"),
@@ -95,13 +98,16 @@ PAGE_REFERENCES = {
         "docs/crimson-desert-research.md", "schemas/archive_content_capabilities.v1.json",
     ),
     "Game-Tables": ("schemas/cdpatch.v1.json",),
+    "Prefabs-and-World": ("cdmw/ui/prefabs_world/README.md",),
+    "UI-and-HUD-Studio": ("cdmw/ui/ui_hud_studio/README.md",),
+    "Audio-and-Voiceover": ("cdmw/ui/audio_studio/README.md",),
     "AI-Connections": ("README.md#safety-and-limitations", "cdmw/mcp/coverage.json"),
     "Troubleshooting-and-Reporting": ("README.md#privacy-and-support", "SECURITY.md"),
 }
 MANUAL_GROUPS = (
     ("Start Here", ("Home", "Getting-Started", "Tools-and-Navigation", "FAQ")),
     ("Assets", ("Archive-Browser", "Create-New-Item", "Model-Library", "Item-Icons")),
-    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Game-Tables", "Textures")),
+    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Game-Tables", "Prefabs-and-World", "UI-and-HUD-Studio", "Audio-and-Voiceover", "Textures")),
     ("Utilities", ("Mod-Management", "Independent-Item-Packages", "Translations-and-Text-Search", "Formats-and-Research")),
     ("Help", ("Settings-and-Profiles", "AI-Connections", "Troubleshooting-and-Reporting", "Error-Code-Library", "Contributing")),
 )
@@ -158,6 +164,14 @@ _CONTROLS = (
     "Load Table", "Open Linked Row", "Find Where This Row Is Used", "Add Condition", "Add to Recipe",
     "Save Recipe...", "Open Recipe...", "Export CSV...", "Export JSON...", "Open in Game Tables",
     "Advanced: All Proven Fixed-Width Scalars (Experimental)",
+    "Export Mod...", "Open Mod...", "Batch Apply", "Edit in Texture Editor", "Swap Path...", "Reset Path",
+    "Show in Browse Archives", "Zero Film Grain, Chromatic Aberration & Vignette", "Check All", "Check None",
+    "Reset Every Quick-Tweak", "Start from...", "Save recipe...", "Open recipe...", "Reopen mod...",
+    "Rebase onto current game files", "Replace with a file...", "Edit atlas DDS in Texture Editor",
+    "Copy textureid(...)", "Export to folder", "Send to DMM", "DMM HUD Mod Merger", "Find HUD mods",
+    "Merge the ticked mods", "Remove selected edits", "Remove every edit", "Write Loose Mod...",
+    "Check Batch", "Choose Replacement...", "Match Files from Folder...", "Add to Batch Replace",
+    "Edit Subtitle in Edit Translations", "Export WAV + Script...", "Cancel Export",
 )
 # A sentence that opens with a control's name and describes it is not a step.
 _CONTROL_SUBJECT = re.compile(

@@ -246,7 +246,8 @@ class AboutDialog(QDialog):
             "hkx_physics_editor",
         }:
             return "Assets & Creation"
-        if section_id in {"mesh_editor", "placement_studio", "speed_prefabs", "game_tables"}:
+        if section_id in {"mesh_editor", "placement_studio", "speed_prefabs", "game_tables",
+                          "prefabs_world", "ui_hud_studio", "audio_studio"}:
             return "Mesh & Placement"
         if section_id.startswith("workflow_") or section_id in {
             "dds_output",

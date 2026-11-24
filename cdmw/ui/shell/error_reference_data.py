@@ -2383,6 +2383,7 @@ ERROR_REFERENCE = [
       "Build Variants did not finish in time.",
       "Build Variants wrote nothing; the log says why.",
       "CDMW did not find the head and body in time.",
+      "CDMW will not read {path}: {exc}",
       "Combine into One Mod closed before producing an output.",
       "Combine into One Mod did not finish in time.",
       "Hair Tools did not start in time, so its setup was closed. It said: {text}",
@@ -2409,6 +2410,7 @@ ERROR_REFERENCE = [
       "The archive worker did not answer in time.",
       "The call's safety class could not be worked out.",
       "The draft cannot be saved: {exc}",
+      "The export did not finish in time; ui_hud_state shows its progress.",
       "The export did not start.",
       "The export did not write {path}.",
       "The export did not write {path}. {status}",
@@ -2447,6 +2449,7 @@ ERROR_REFERENCE = [
       "cdmw/mcp/texture_upscale_tools.py",
       "cdmw/mcp/turn_tools.py",
       "cdmw/mcp/ui_actions.py",
+      "cdmw/mcp/ui_hud_tools.py",
       "cdmw/mcp/view_tools.py",
       "cdmw/ui/ai_connections/catalogue_calls.py",
       "cdmw/ui/ai_connections/context.py",
@@ -2476,6 +2479,8 @@ ERROR_REFERENCE = [
       "'role' is {' or '.join(roles)}.",
       "A decal setting is not valid.",
       "A dry run takes at most {DRY_RUN_RECIPES} recipes.",
+      "A layout path looks like 'root/0/2' or 'component/3/0'.",
+      "A layout path's steps after root/component are numbers.",
       "A package holds at most {MAX_PREFAB_REPLACEMENTS} prefabs and {len(edits)} would change; give a category or fewer paths.",
       "A part can be in show_parts or hide_parts, not both.",
       "A point is outside the texture.",
@@ -2524,6 +2529,7 @@ ERROR_REFERENCE = [
       "Give clip, blend or both.",
       "Give either edits (single values) or scale (a factor on every matching row), not both.",
       "Give either factor (with optional offsets or category) or values.",
+      "Give ids (Wwise ShortIDs) or names to resolve.",
       "Give key and path from a search_characters row.",
       "Give key or name",
       "Give key, character_id or appearance_path.",
@@ -2549,6 +2555,7 @@ ERROR_REFERENCE = [
       "Name the control: widget (its id from app_ui) or text (what it says).",
       "Name the file: path, or several with paths.",
       "Name the template: match (text in its row) or row (its number).",
+      "No starter {wanted}; atmosphere_presets lists them.",
       "None of these prefabs holds a speed value that can be scaled; speed_prefabs_preview gives the reason for each.",
       "Only a mesh opens in the Mesh Editor.",
       "Paint points must be within the {width} by {height} mask.",
@@ -2560,6 +2567,7 @@ ERROR_REFERENCE = [
       "Save the decal sequence as a .paseq file.",
       "Save the edited file as a .hkx file.",
       "Save the language file as a .json file.",
+      "Save the recipe as a .json file.",
       "Save the report as a .csv or .json file.",
       "Supply exactly one PNG path or base64 data.",
       "Supply the list of paths to ignore.",
@@ -2604,6 +2612,7 @@ ERROR_REFERENCE = [
       "This action needs '{key}'.",
       "This editor has no tree.",
       "This is not a CDMW language file: {exc}",
+      "This layout edit needs 'value'.",
       "Unknown argument {extra[0]}",
       "Unknown argument {extra[0]} for this command.",
       "Unknown category {category}; use one of {', '.join(CATEGORIES)}.",
@@ -2628,11 +2637,13 @@ ERROR_REFERENCE = [
       "path is required",
       "paths holds 1 to {MAX_PATHS} archive paths.",
       "position, angles and scale take three numbers each.",
+      "root is sound or soundcommon, not {root}.",
       "row applies to a list, table or tree.",
       "row is needed: a row's number or its text.",
       "rows is needed: a list of row numbers or texts.",
       "settings takes fields.",
       "targets takes targets (ids to build) or active (one id).",
+      "texture_files names local files and is not taken from a tool; swap texture paths with textures instead.",
       "value must be a number.",
       "{action} applies to a list, table or tree.",
       "{action} applies to a tree.",
@@ -2664,6 +2675,7 @@ ERROR_REFERENCE = [
     ],
     "sources": [
       "cdmw/mcp/action_chart_tools.py",
+      "cdmw/mcp/atmosphere_tools.py",
       "cdmw/mcp/character_finder_tools.py",
       "cdmw/mcp/control_tools.py",
       "cdmw/mcp/decal_tools.py",
@@ -2709,6 +2721,7 @@ ERROR_REFERENCE = [
       "cdmw/mcp/texture_replace_tools.py",
       "cdmw/mcp/texture_tools.py",
       "cdmw/mcp/texture_upscale_tools.py",
+      "cdmw/mcp/ui_hud_tools.py",
       "cdmw/mcp/ui_menus.py",
       "cdmw/mcp/ui_tree.py",
       "cdmw/mcp/view_tools.py"
@@ -3158,13 +3171,16 @@ ERROR_REFERENCE = [
       "Help has no topic {wanted}. Call app_manual without a topic for the list.",
       "NPC Finder found no row {wanted_key}.",
       "No 3D PBR Paint layers are kept for part {int(wanted)}.",
+      "No HUD component is called {args['target']}.",
       "No NPC or appearance matches {key}.",
+      "No bank {bank_text} is named in .pasound; audio_banks lists them.",
       "No character {character}; speed_sets lists them.",
       "No control choice matches {value}.",
       "No control shown has the text {text}. Call app_ui for the controls shown.",
       "No existing icon target matches {args['target']}.",
       "No format report matches {key}.",
       "No layer has ID {layer_id}.",
+      "No preset is called {args['preset']}.",
       "No raster layer has ID {layer}.",
       "No regular file exists at {path}.",
       "No research note has the key {key}.",
@@ -3215,6 +3231,8 @@ ERROR_REFERENCE = [
       "The loaded {index.table} table has no row {key}.",
       "The mesh has parts 0 to {len(parts) - 1}.",
       "The skeleton has no bone {unknown[0]}; mesh_landmarks lists them.",
+      "The tab lists no preset {arguments['path']}.",
+      "The tab lists no preset {path}.",
       "The tab lists no set {arguments['set']}; speed_sets lists them.",
       "The table has {table.rowCount()} rows.",
       "There is no animation {index}; files_action_chart_state lists them.",
@@ -3252,20 +3270,26 @@ ERROR_REFERENCE = [
       "{clean_label(found.text())} has no submenu.",
       "{dialog.table_combo.itemText(table)} has no entry {old}.",
       "{error}. The archives have: {languages}.",
+      "{file} is not one of the game's stylesheets.",
       "{folder} is not a folder.",
       "{given} is not DMM's folder (the one that contains DMM.exe).",
       "{key} has no variant {variant}.",
+      "{key} is not a value of {path}; atmosphere_preset lists them.",
       "{loaded.table} has no row {key}.",
       "{missing[0]} is not among the matched files; refresh_matches first.",
       "{path} is not in the Files DMM adds list. Use action 'find' first.",
       "{path} is not in the game archives.",
+      "{path} is not one of the game's layouts; ui_hud_layout without 'file' lists them.",
+      "{path} is not one of the presets atmosphere_presets lists.",
       "{table} has no row {key if key is not None else name}.",
+      "{target.file} is not in the game files.",
       "{what}: the mesh has parts 0 to {len(parts) - 1}.",
       "{where} has no entry {part}. It has: {known}."
     ],
     "sources": [
       "cdmw/mcp/action_chart_tools.py",
       "cdmw/mcp/app_read_tools.py",
+      "cdmw/mcp/atmosphere_tools.py",
       "cdmw/mcp/browse_archive_tools.py",
       "cdmw/mcp/control_tools.py",
       "cdmw/mcp/decal_tools.py",
@@ -3304,6 +3328,7 @@ ERROR_REFERENCE = [
       "cdmw/mcp/texture_upscale_tools.py",
       "cdmw/mcp/tools.py",
       "cdmw/mcp/translation_tools.py",
+      "cdmw/mcp/ui_hud_tools.py",
       "cdmw/mcp/ui_menus.py",
       "cdmw/mcp/ui_tree.py",
       "cdmw/mcp/view_tools.py"
@@ -7865,6 +7890,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "A list claims {value} items",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 245
+    }
+  },
+  {
+    "area": "archive",
     "message": "A meta file write needs a relative path inside the package root.",
     "recovery": "write",
     "sources": {
@@ -7873,10 +7906,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "A name is not text: {error}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 257
+    }
+  },
+  {
+    "area": "archive",
     "message": "A new value is not a number: {error}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/sound_bank_editor.py": 256
+      "cdmw/ui/archive_browser/sound_bank_editor.py": 262
     }
   },
   {
@@ -7917,7 +7958,15 @@ MESSAGE_REFERENCE = [
     "message": "A range needs two numbers, minimum then maximum.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/sound_bank_editor.py": 179
+      "cdmw/ui/archive_browser/sound_bank_editor.py": 185
+    }
+  },
+  {
+    "area": "archive",
+    "message": "A record has an empty name",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 252
     }
   },
   {
@@ -9612,6 +9661,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Atmosphere export failed: {message}",
+    "recovery": "write",
+    "sources": {
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 245
+    }
+  },
+  {
+    "area": "archive",
     "message": "Atomic JSON destination has no parent directory.",
     "recovery": "internal",
     "sources": {
@@ -9692,6 +9749,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Bank {bank.name} lists an event the file does not hold",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 366
+    }
+  },
+  {
+    "area": "archive",
     "message": "Blender FBX was skipped because one or more required companion files failed to extract.",
     "recovery": "missing",
     "sources": {
@@ -9728,6 +9793,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/archives/overlay_merge.py": 274
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Browse Archives could not show {path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 197
     }
   },
   {
@@ -10749,7 +10822,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS metadata unavailable: {exc}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 377
+      "cdmw/core/archive_preview_result_builder.py": 392
     }
   },
   {
@@ -10837,7 +10910,7 @@ MESSAGE_REFERENCE = [
     "message": "Decoded preview failed: {exc}",
     "recovery": "preview",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1750
+      "cdmw/core/archive_preview_result_builder.py": 1767
     }
   },
   {
@@ -10862,6 +10935,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_structured_preview.py": 1713
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Device {text} does not carry its Wwise ShortID",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 296
     }
   },
   {
@@ -10990,7 +11071,7 @@ MESSAGE_REFERENCE = [
     "message": "Enter one number for the property.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/sound_bank_editor.py": 185
+      "cdmw/ui/archive_browser/sound_bank_editor.py": 191
     }
   },
   {
@@ -11007,6 +11088,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/core/archive_attachment_iteminfo.py": 169
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Event {event.name} names a bank the file does not list",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 362
     }
   },
   {
@@ -11119,6 +11208,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ExportPathPolicy.cs": 86
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Export failed: {message}",
+    "recovery": "write",
+    "sources": {
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 247
     }
   },
   {
@@ -12306,7 +12403,7 @@ MESSAGE_REFERENCE = [
     "message": "Model preview fallback",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1719
+      "cdmw/core/archive_preview_result_builder.py": 1736
     }
   },
   {
@@ -12764,7 +12861,7 @@ MESSAGE_REFERENCE = [
     "message": "Not found in current index.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/archive_asset_family.py": 321
+      "cdmw/core/archive_asset_family.py": 323
     }
   },
   {
@@ -14115,7 +14212,7 @@ MESSAGE_REFERENCE = [
     "message": "Raw bytes",
     "recovery": "preview",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1764
+      "cdmw/core/archive_preview_result_builder.py": 1781
     }
   },
   {
@@ -14131,7 +14228,7 @@ MESSAGE_REFERENCE = [
     "message": "Read-only placement evidence; XML/binary placement writes remain gated.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/archive_asset_family.py": 798
+      "cdmw/core/archive_asset_family.py": 800
     }
   },
   {
@@ -14651,7 +14748,7 @@ MESSAGE_REFERENCE = [
     "message": "Showing raw stored bytes because the decoded preview path failed.",
     "recovery": "preview",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1764
+      "cdmw/core/archive_preview_result_builder.py": 1781
     }
   },
   {
@@ -15008,6 +15105,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "State {child} names another group",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 319
+    }
+  },
+  {
+    "area": "archive",
     "message": "Static replacement changed the parsed output submesh count after mapped or empty draw sections were rebuilt. This is expected when replacing a mesh with a different part layout; review the static mapping summary if parts are missing.",
     "recovery": "empty",
     "sources": {
@@ -15100,6 +15205,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/archive_browser/appearance_swap.py": 154
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Switch {child} names another group",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 308
     }
   },
   {
@@ -15347,7 +15460,7 @@ MESSAGE_REFERENCE = [
     "message": "The action chart could not be decoded: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1267
+      "cdmw/core/archive_preview_result_builder.py": 1284
     }
   },
   {
@@ -15688,6 +15801,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "The archives hold no {path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/audio_studio_actions.py": 112
+    }
+  },
+  {
+    "area": "archive",
     "message": "The bank already embeds media {variation.media[0]}.",
     "recovery": "internal",
     "sources": {
@@ -15860,7 +15981,7 @@ MESSAGE_REFERENCE = [
     "message": "The colour atlas could not be shown: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 715
+      "cdmw/core/archive_preview_result_builder.py": 732
     }
   },
   {
@@ -16076,7 +16197,7 @@ MESSAGE_REFERENCE = [
     "message": "The file could not be read as a font or cursor: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1267
+      "cdmw/core/archive_preview_result_builder.py": 1284
     }
   },
   {
@@ -16085,6 +16206,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_dlc_metadata_preview.py": 36
+    }
+  },
+  {
+    "area": "archive",
+    "message": "The file ends inside a record",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 231
     }
   },
   {
@@ -16140,7 +16269,7 @@ MESSAGE_REFERENCE = [
     "message": "The impostor descriptor could not be read: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1267
+      "cdmw/core/archive_preview_result_builder.py": 1284
     }
   },
   {
@@ -16420,7 +16549,7 @@ MESSAGE_REFERENCE = [
     "message": "The reflection object could not be decoded: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1267
+      "cdmw/core/archive_preview_result_builder.py": 1284
     }
   },
   {
@@ -16542,7 +16671,7 @@ MESSAGE_REFERENCE = [
     "message": "The shader container could not be read: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1267
+      "cdmw/core/archive_preview_result_builder.py": 1284
     }
   },
   {
@@ -16624,7 +16753,7 @@ MESSAGE_REFERENCE = [
     "message": "This TGA image could not be decoded for preview: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 175
+      "cdmw/core/archive_preview_result_builder.py": 190
     }
   },
   {
@@ -16632,7 +16761,7 @@ MESSAGE_REFERENCE = [
     "message": "This archive DDS is stored as truncated type 1 data. The image shown here is a padded best-effort preview and may be corrupted, noisy, or incomplete.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 401
+      "cdmw/core/archive_preview_result_builder.py": 416
     }
   },
   {
@@ -16730,7 +16859,7 @@ MESSAGE_REFERENCE = [
     "message": "This voice line is chosen by name while the game runs, and the game tells Wwise to decode it as Wwise Vorbis, so only the .wem is replaced and it must be a Wwise Vorbis .wem made with your own Wwise install.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/patch_actions.py": 66
+      "cdmw/ui/archive_browser/patch_actions.py": 77
     }
   },
   {
@@ -16739,6 +16868,14 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/core/archive_audio.py": 307
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Too short to be a .pasound",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 276
     }
   },
   {
@@ -16754,7 +16891,7 @@ MESSAGE_REFERENCE = [
     "message": "Type 1 DDS: Unsupported Preview",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 401
+      "cdmw/core/archive_preview_result_builder.py": 416
     }
   },
   {
@@ -16883,6 +17020,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/archive_browser/attachment_plan.py": 490
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Unknown record tag 0x{ord(tag)}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 347
     }
   },
   {
@@ -17175,10 +17320,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Version {version} is not decoded (only {PASOUND_VERSION})",
+    "recovery": "format",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 279
+    }
+  },
+  {
+    "area": "archive",
     "message": "Visual PAT preview failed to recover geometry: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1482
+      "cdmw/core/archive_preview_result_builder.py": 1499
     }
   },
   {
@@ -17186,7 +17339,7 @@ MESSAGE_REFERENCE = [
     "message": "Visual model preview failed to recover geometry: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1356
+      "cdmw/core/archive_preview_result_builder.py": 1373
     }
   },
   {
@@ -17194,7 +17347,7 @@ MESSAGE_REFERENCE = [
     "message": "Visual preview is not available for this model format yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_preview_result_builder.py": 1485
+      "cdmw/core/archive_preview_result_builder.py": 1502
     }
   },
   {
@@ -17322,7 +17475,7 @@ MESSAGE_REFERENCE = [
     "message": "Weak relationship hint; review before treating as required.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/archive_asset_family.py": 729
+      "cdmw/core/archive_asset_family.py": 731
     }
   },
   {
@@ -18201,7 +18354,7 @@ MESSAGE_REFERENCE = [
     "message": "ignore",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_asset_family.py": 531,
+      "cdmw/core/archive_asset_family.py": 533,
       "cdmw/core/archive_attachment_iteminfo.py": 898,
       "cdmw/core/archive_attachment_patches.py": 919,
       "cdmw/core/archive_filtering.py": 669,
@@ -18921,7 +19074,7 @@ MESSAGE_REFERENCE = [
       "cdmw/core/archive_media_preview.py": 713,
       "cdmw/core/archive_mesh_import_supplemental.py": 557,
       "cdmw/core/archive_name_search.py": 1151,
-      "cdmw/core/archive_preview_result_builder.py": 1174,
+      "cdmw/core/archive_preview_result_builder.py": 1191,
       "cdmw/core/archive_preview_support.py": 377,
       "cdmw/core/archive_reverse_references.py": 216,
       "cdmw/core/archive_scan_cache.py": 608,
@@ -19367,7 +19520,7 @@ MESSAGE_REFERENCE = [
     "message": "{backup_dir} does not contain a backup_manifest.json file.",
     "recovery": "recovery",
     "sources": {
-      "cdmw/ui/archive_browser/patch_actions.py": 251
+      "cdmw/ui/archive_browser/patch_actions.py": 277
     }
   },
   {
@@ -19559,7 +19712,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target} of object {item.object_id} takes a whole number.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/sound_bank_editor.py": 240
+      "cdmw/ui/archive_browser/sound_bank_editor.py": 246
     }
   },
   {
@@ -19908,6 +20061,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "{path} cannot be opened in the Texture Editor from here.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 188
+    }
+  },
+  {
+    "area": "archive",
     "message": "{path} is too small to be a valid .pathc file.",
     "recovery": "limits",
     "sources": {
@@ -19996,6 +20157,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "{text} does not carry its Pearl Abyss key",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 265
+    }
+  },
+  {
+    "area": "archive",
+    "message": "{text} does not carry its Wwise ShortID",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/archive_wwise_pasound.py": 267
+    }
+  },
+  {
+    "area": "archive",
     "message": "{text} is longer than a name record can hold (255 bytes)",
     "recovery": "internal",
     "sources": {
@@ -20007,7 +20184,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/workspace.py": 251
+      "cdmw/ui/archive_browser/workspace.py": 253
     }
   },
   {
@@ -20247,6 +20424,7 @@ MESSAGE_REFERENCE = [
     "message": "A byte outside the edited values changed.",
     "recovery": "internal",
     "sources": {
+      "cdmw/core/environment_prefab.py": 446,
       "cdmw/services/prefab_speed_service.py": 221
     }
   },
@@ -20288,6 +20466,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_binary_edit.py": 575
+    }
+  },
+  {
+    "area": "formats",
+    "message": "A pointer lies inside the bytes being removed; refusing to splice.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 117
     }
   },
   {
@@ -20372,6 +20558,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "Atmosphere & Weather could not open: {text}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/prefabs_world/atmosphere_page.py": 444
+    }
+  },
+  {
+    "area": "formats",
     "message": "Blocked by policy: Havok XML import, array count edits, reference edits, string edits, and topology edits.",
     "recovery": "input",
     "sources": {
@@ -20401,6 +20595,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/prefab_binary_edit.py": 315
+    }
+  },
+  {
+    "area": "formats",
+    "message": "Cannot be edited: {item.state}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/prefabs_world/atmosphere_page.py": 516
     }
   },
   {
@@ -20817,6 +21019,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/prefab_tools.py": 89
+    }
+  },
+  {
+    "area": "formats",
+    "message": "Give {key} a value to add it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 262
     }
   },
   {
@@ -21265,6 +21475,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/core/archive_hkx_structural_edits.py": 134
+    }
+  },
+  {
+    "area": "formats",
+    "message": "No shipped preset stores {field.member}, so adding this colour is refused.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 264
     }
   },
   {
@@ -22191,6 +22409,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "Refusing to add or remove a value here: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 126
+    }
+  },
+  {
+    "area": "formats",
     "message": "Relative array at DATA {word_offset} counts {count}, its item holds {items[target].count}.",
     "recovery": "internal",
     "sources": {
@@ -22211,6 +22437,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_hkx_tagfile_model.py": 377
+    }
+  },
+  {
+    "area": "formats",
+    "message": "Removing the value did not shorten the preset.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 224
     }
   },
   {
@@ -22456,10 +22690,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The added value does not read back as given.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 226
+    }
+  },
+  {
+    "area": "formats",
     "message": "The chosen file cannot be read safely: {candidate.codec_message}",
     "recovery": "unsupported",
     "sources": {
       "cdmw/services/hkx_physics_editor_service.py": 197
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edit changed how many pointees the preset holds.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 214
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edit changed how many pointers the preset holds.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 212
     }
   },
   {
@@ -22484,6 +22742,63 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/independent_prefab_package.py": 154
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset declares {stated} bytes but is {len(result)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 217
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset does not read back with the same fields.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 480
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset does not read back: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 474,
+      "cdmw/core/prefab_presence_edit.py": 206
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset no longer reads all the way through.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 208
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset no longer reads cleanly: {after.state}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 476
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset's layout is no longer determined.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 210
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The edited preset's texture paths do not read back as asked.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 499
     }
   },
   {
@@ -22560,6 +22875,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The omitted {member} still has bytes in the file; refusing.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 189
+    }
+  },
+  {
+    "area": "formats",
     "message": "The output folder does not exist: {folder}",
     "recovery": "missing",
     "sources": {
@@ -22585,6 +22908,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The pointee at 0x{site + 4} straddles the change; refusing to splice.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 129
+    }
+  },
+  {
+    "area": "formats",
     "message": "The pointee at 0x{target} (length field at 0x{field_at}) crosses the element at 0x{start}..0x{end}, so the element is not a whole object; refusing to splice it",
     "recovery": "input",
     "sources": {
@@ -22597,6 +22928,22 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_binary_edit.py": 175
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The pointee's mask does not precede its members; refusing to splice.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 119
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The pointee's mask is not where the walk read it; refusing.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 178
     }
   },
   {
@@ -22661,6 +23008,23 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/independent_prefab_authoring.py": 145
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The preset could not be read: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 227,
+      "cdmw/core/prefab_presence_edit.py": 91
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The removed value still reads back.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 222
     }
   },
   {
@@ -22809,10 +23173,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The texture paths could not be changed: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 539
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The unsaved edits could not be kept as a draft: {error}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/prefabs_world/atmosphere_page.py": 1120
+    }
+  },
+  {
+    "area": "formats",
     "message": "The value at {edit.offset} reads back as {stored}, not {wanted}.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/prefab_speed_service.py": 233
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The walk recorded {span.name} where {member} was expected; refusing.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 174
     }
   },
   {
@@ -22861,6 +23249,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/speed_prefabs/workspace.py": 1552
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This CDMW cannot add or remove preset values (Override / Inherited).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 565
     }
   },
   {
@@ -22949,6 +23345,62 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/prefab_speed_service.py": 197
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset cannot be changed: {before.state}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 248
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset cannot be changed: {preset.state}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 402
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset declares no {type_name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 165
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset holds no {type_name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 105
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset is only partly read, so nothing in it is added or removed.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 93
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset was read by an older set of rules; values are not added to it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 95
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This preset's layout cannot be decided from the file; nothing is added to it.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 97
     }
   },
   {
@@ -23179,6 +23631,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "a Color is 4 bytes, not {len(data)}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/archives/prefab_values.py": 222
+    }
+  },
+  {
+    "area": "formats",
+    "message": "a colour needs exactly 4 channels (red, green, blue, alpha)",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/archives/prefab_values.py": 254
+    }
+  },
+  {
+    "area": "formats",
     "message": "a localization key cannot be empty",
     "recovery": "empty",
     "sources": {
@@ -23222,7 +23690,7 @@ MESSAGE_REFERENCE = [
     "message": "bad member type {member_type} at 0x{member_offset}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 448
+      "cdmw/core/prefab_binary.py": 508
     }
   },
   {
@@ -23230,7 +23698,7 @@ MESSAGE_REFERENCE = [
     "message": "bad string length {length} at 0x{start}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 421
+      "cdmw/core/prefab_binary.py": 481
     }
   },
   {
@@ -23238,7 +23706,7 @@ MESSAGE_REFERENCE = [
     "message": "bad type name {type_name} at 0x{offset}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 436
+      "cdmw/core/prefab_binary.py": 496
     }
   },
   {
@@ -23246,7 +23714,7 @@ MESSAGE_REFERENCE = [
     "message": "blob read of {count} past end at 0x{self.pos}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 665
+      "cdmw/core/prefab_binary.py": 731
     }
   },
   {
@@ -23254,7 +23722,7 @@ MESSAGE_REFERENCE = [
     "message": "blob string length {length} at 0x{offset}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 680
+      "cdmw/core/prefab_binary.py": 746
     }
   },
   {
@@ -23262,7 +23730,7 @@ MESSAGE_REFERENCE = [
     "message": "blob {header.blob_offset}+{header.blob_length} outside a {len(payload)}-byte payload",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1847
+      "cdmw/core/prefab_binary.py": 1932
     }
   },
   {
@@ -23375,6 +23843,14 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/core/papr_block.py": 311
+    }
+  },
+  {
+    "area": "formats",
+    "message": "colour channels are whole numbers from 0 to 255",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/archives/prefab_values.py": 258
     }
   },
   {
@@ -23526,7 +24002,7 @@ MESSAGE_REFERENCE = [
     "message": "expected a collection here but found count {count}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 985
+      "cdmw/core/prefab_binary.py": 1070
     }
   },
   {
@@ -23534,7 +24010,7 @@ MESSAGE_REFERENCE = [
     "message": "expected a collection here but found {_describe_cursor(cursor)} (read count {count}, kind {kind})",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1020
+      "cdmw/core/prefab_binary.py": 1105
     }
   },
   {
@@ -23590,7 +24066,7 @@ MESSAGE_REFERENCE = [
     "message": "group nesting deeper than {_MAX_DEPTH}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1534
+      "cdmw/core/prefab_binary.py": 1619
     }
   },
   {
@@ -23669,7 +24145,7 @@ MESSAGE_REFERENCE = [
     "message": "implausible member count {member_count} for {type_name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 439
+      "cdmw/core/prefab_binary.py": 499
     }
   },
   {
@@ -23685,7 +24161,7 @@ MESSAGE_REFERENCE = [
     "message": "implausible string pool count {pool_count}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 552
+      "cdmw/core/prefab_binary.py": 612
     }
   },
   {
@@ -23693,7 +24169,7 @@ MESSAGE_REFERENCE = [
     "message": "implausible type count {type_count}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 544
+      "cdmw/core/prefab_binary.py": 604
     }
   },
   {
@@ -23717,7 +24193,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid indexed object-list reference on {member.name}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1161
+      "cdmw/core/prefab_binary.py": 1246
     }
   },
   {
@@ -23725,7 +24201,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid member count",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 481
+      "cdmw/core/prefab_binary.py": 541
     }
   },
   {
@@ -23733,7 +24209,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid member span",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 489
+      "cdmw/core/prefab_binary.py": 549
     }
   },
   {
@@ -23741,7 +24217,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid motion object-list reference on {member.name}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1150
+      "cdmw/core/prefab_binary.py": 1235
     }
   },
   {
@@ -23749,7 +24225,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid motion root mask width {width}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1611
+      "cdmw/core/prefab_binary.py": 1696
     }
   },
   {
@@ -23757,7 +24233,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid numeric array {member.name}: {count} elements",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1105
+      "cdmw/core/prefab_binary.py": 1190
     }
   },
   {
@@ -23765,7 +24241,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid object-list preamble on {member.name} at 0x{at}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1224
+      "cdmw/core/prefab_binary.py": 1309
     }
   },
   {
@@ -23773,7 +24249,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid schema span",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/prefab_binary.py": 477
+      "cdmw/core/prefab_binary.py": 537
     }
   },
   {
@@ -23781,7 +24257,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid stated motion component {type_index} for mask 0x{mask}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1503
+      "cdmw/core/prefab_binary.py": 1588
     }
   },
   {
@@ -23829,7 +24305,7 @@ MESSAGE_REFERENCE = [
     "message": "mask 0x{mask} exceeds every candidate component",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1506
+      "cdmw/core/prefab_binary.py": 1591
     }
   },
   {
@@ -23837,7 +24313,7 @@ MESSAGE_REFERENCE = [
     "message": "member {name} at 0x{member_offset} lacks leading underscore",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 445
+      "cdmw/core/prefab_binary.py": 505
     }
   },
   {
@@ -23854,7 +24330,7 @@ MESSAGE_REFERENCE = [
     "message": "more than {_MAX_GROUPS} groups",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1536
+      "cdmw/core/prefab_binary.py": 1621
     }
   },
   {
@@ -23862,7 +24338,7 @@ MESSAGE_REFERENCE = [
     "message": "motion collection count {count} exceeds {_MAX_COUNT}",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/prefab_binary.py": 978
+      "cdmw/core/prefab_binary.py": 1063
     }
   },
   {
@@ -23870,7 +24346,7 @@ MESSAGE_REFERENCE = [
     "message": "motion object length {declared} != {consumed}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1573
+      "cdmw/core/prefab_binary.py": 1658
     }
   },
   {
@@ -23878,7 +24354,7 @@ MESSAGE_REFERENCE = [
     "message": "motion root type is not the first declared type",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1614
+      "cdmw/core/prefab_binary.py": 1699
     }
   },
   {
@@ -23886,7 +24362,7 @@ MESSAGE_REFERENCE = [
     "message": "name pointer is not self-relative",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1429
+      "cdmw/core/prefab_binary.py": 1514
     }
   },
   {
@@ -23894,7 +24370,7 @@ MESSAGE_REFERENCE = [
     "message": "name record entries are out of order",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1446
+      "cdmw/core/prefab_binary.py": 1531
     }
   },
   {
@@ -23942,7 +24418,7 @@ MESSAGE_REFERENCE = [
     "message": "no component type for group",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1547
+      "cdmw/core/prefab_binary.py": 1632
     }
   },
   {
@@ -23958,7 +24434,7 @@ MESSAGE_REFERENCE = [
     "message": "no element header near 0x{base}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1411
+      "cdmw/core/prefab_binary.py": 1496
     }
   },
   {
@@ -23982,7 +24458,7 @@ MESSAGE_REFERENCE = [
     "message": "no name record near 0x{cursor.pos}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1425
+      "cdmw/core/prefab_binary.py": 1510
     }
   },
   {
@@ -24014,7 +24490,7 @@ MESSAGE_REFERENCE = [
     "message": "no pointer record near 0x{cursor.pos}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 846
+      "cdmw/core/prefab_binary.py": 913
     }
   },
   {
@@ -24022,7 +24498,7 @@ MESSAGE_REFERENCE = [
     "message": "non-utf8 string at 0x{start}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 427
+      "cdmw/core/prefab_binary.py": 487
     }
   },
   {
@@ -24038,7 +24514,7 @@ MESSAGE_REFERENCE = [
     "message": "numeric array {member.name} opens with kind {kind}, not 0 or 1",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1100
+      "cdmw/core/prefab_binary.py": 1185
     }
   },
   {
@@ -24046,7 +24522,7 @@ MESSAGE_REFERENCE = [
     "message": "object-list preamble on {member.name} lists {keys} keys",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1232
+      "cdmw/core/prefab_binary.py": 1317
     }
   },
   {
@@ -24166,7 +24642,7 @@ MESSAGE_REFERENCE = [
     "message": "pointee length {declared} != {actual}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 906
+      "cdmw/core/prefab_binary.py": 991
     }
   },
   {
@@ -24174,7 +24650,7 @@ MESSAGE_REFERENCE = [
     "message": "pointer at 0x{cursor.pos} is not self-relative",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 851
+      "cdmw/core/prefab_binary.py": 918
     }
   },
   {
@@ -24337,7 +24813,7 @@ MESSAGE_REFERENCE = [
     "message": "string array {member.name} has {count} elements",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1075
+      "cdmw/core/prefab_binary.py": 1160
     }
   },
   {
@@ -24345,7 +24821,7 @@ MESSAGE_REFERENCE = [
     "message": "string array {member.name} opens with kind {kind}, not 0 or 1",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1040
+      "cdmw/core/prefab_binary.py": 1125
     }
   },
   {
@@ -24585,7 +25061,7 @@ MESSAGE_REFERENCE = [
     "message": "truncated collection header",
     "recovery": "format",
     "sources": {
-      "cdmw/core/prefab_binary.py": 989
+      "cdmw/core/prefab_binary.py": 1074
     }
   },
   {
@@ -24593,7 +25069,7 @@ MESSAGE_REFERENCE = [
     "message": "truncated data header",
     "recovery": "format",
     "sources": {
-      "cdmw/core/prefab_binary.py": 556
+      "cdmw/core/prefab_binary.py": 616
     }
   },
   {
@@ -24649,7 +25125,7 @@ MESSAGE_REFERENCE = [
     "message": "u16 past end at 0x{self.pos}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 405
+      "cdmw/core/prefab_binary.py": 465
     }
   },
   {
@@ -24657,7 +25133,7 @@ MESSAGE_REFERENCE = [
     "message": "u32 past end at 0x{self.pos}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 412
+      "cdmw/core/prefab_binary.py": 472
     }
   },
   {
@@ -24673,7 +25149,7 @@ MESSAGE_REFERENCE = [
     "message": "unexpected magic 0x{magic}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/prefab_binary.py": 526
+      "cdmw/core/prefab_binary.py": 586
     }
   },
   {
@@ -24681,7 +25157,7 @@ MESSAGE_REFERENCE = [
     "message": "unexpected name record header",
     "recovery": "format",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1432
+      "cdmw/core/prefab_binary.py": 1517
     }
   },
   {
@@ -24689,7 +25165,7 @@ MESSAGE_REFERENCE = [
     "message": "unexpected pointee header at 0x{start}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/prefab_binary.py": 854
+      "cdmw/core/prefab_binary.py": 921
     }
   },
   {
@@ -24697,7 +25173,7 @@ MESSAGE_REFERENCE = [
     "message": "unselected {member.name}{where} is not empty at 0x{cursor.pos - 4}",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1270
+      "cdmw/core/prefab_binary.py": 1355
     }
   },
   {
@@ -24705,7 +25181,7 @@ MESSAGE_REFERENCE = [
     "message": "unselected {member.name}{where} is not empty at 0x{cursor.pos}",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1280
+      "cdmw/core/prefab_binary.py": 1365
     }
   },
   {
@@ -24737,7 +25213,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported member kind 0x{flags} on {member.name}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1205
+      "cdmw/core/prefab_binary.py": 1290
     }
   },
   {
@@ -24745,7 +25221,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported motion array header {kind}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1050
+      "cdmw/core/prefab_binary.py": 1135
     }
   },
   {
@@ -24753,7 +25229,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported name count {count}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/prefab_binary.py": 1440
+      "cdmw/core/prefab_binary.py": 1525
     }
   },
   {
@@ -24761,7 +25237,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported prefab version {version}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/prefab_binary.py": 529
+      "cdmw/core/prefab_binary.py": 589
     }
   },
   {
@@ -24794,6 +25270,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/papr_format.py": 559
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{Path(source).name} could not be read as an image.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/prefabs_world/tone_preview.py": 112
     }
   },
   {
@@ -25222,6 +25706,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{item.key} reads back as {now.value}, not {expected}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 494
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{item.key} should read back as {state}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 487
+    }
+  },
+  {
+    "area": "formats",
     "message": "{joint.class_name} has no {key} limit.",
     "recovery": "limits",
     "sources": {
@@ -25234,6 +25734,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_hkx_joint_limits.py": 277
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key} cannot be added or removed (only {', '.join(sorted(PRESENCE_TYPES))}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 258
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key} cannot be added or removed.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/prefabs_world/atmosphere_page.py": 747
     }
   },
   {
@@ -25262,6 +25778,38 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{key} is not a texture this preset links.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 528
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key} is not a value this preset has.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 425
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key} is not a value this preset's types declare.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 256
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key} is not set in this preset (it is inherited); turn on Override to add it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 427
+    }
+  },
+  {
+    "area": "formats",
     "message": "{key} must be between {field.minimum} and {field.maximum}.",
     "recovery": "input",
     "sources": {
@@ -25270,10 +25818,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{key} still carries a stored check flag.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 285
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key} would change size.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 437
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{key}: the value is too large for this field.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 433
+    }
+  },
+  {
+    "area": "formats",
     "message": "{kind} needs exactly {count} numbers",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/archives/prefab_values.py": 232
+      "cdmw/domain/archives/prefab_values.py": 297
     }
   },
   {
@@ -25342,10 +25914,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{member} does not hold {spec.value_size} bytes here; refusing.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 194
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{member} has no bit in this pointee's mask.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 180
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{member} is not a fixed-width value, so it is not added or removed here.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 171
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{member} stores {spec.value_size} bytes, not {len(raw)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 187
+    }
+  },
+  {
+    "area": "formats",
     "message": "{name or 'value'} is not editable",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/archives/prefab_values.py": 256
+      "cdmw/domain/archives/prefab_values.py": 323
     }
   },
   {
@@ -25361,7 +25965,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} holds {limits[0]} to {limits[1]}; {number} does not fit",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/archives/prefab_values.py": 237
+      "cdmw/domain/archives/prefab_values.py": 302
     }
   },
   {
@@ -25494,10 +26098,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{path} is not a texture path (a game path ending in .dds).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 506
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{path} is not a texture path the game can use.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 508
+    }
+  },
+  {
+    "area": "formats",
     "message": "{pointee_type.type_name} pointee length {declared} != {actual}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/prefab_binary.py": 887
+      "cdmw/core/prefab_binary.py": 960
     }
   },
   {
@@ -25766,6 +26386,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{type_name} has no member {member}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_presence_edit.py": 168
+    }
+  },
+  {
+    "area": "formats",
     "message": "{value.member} would change size",
     "recovery": "internal",
     "sources": {
@@ -25782,10 +26410,74 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{value} is not a #RRGGBBAA colour",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/archives/prefab_values.py": 238
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} cannot be edited here.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 384
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} is a colour: four whole numbers from 0 to 255, or #RRGGBBAA.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 364
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} is a whole number.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 368
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} is yes or no (true/false).",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 351
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} must be a finite number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 372
+    }
+  },
+  {
+    "area": "formats",
     "message": "{what} must be finite numbers.",
     "recovery": "input",
     "sources": {
       "cdmw/services/prefab_speed_service.py": 172
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} needs {count} finite numbers.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 382
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{what} needs {count} numbers.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/environment_prefab.py": 379
     }
   },
   {
@@ -75989,6 +76681,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A bank plan is an object.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 214
+    }
+  },
+  {
+    "area": "other",
     "message": "A buff requires a BuffInfo key.",
     "recovery": "input",
     "sources": {
@@ -76053,6 +76753,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A folder named {folder.name} already exists and is not an atmosphere mod CDMW wrote. Choose another mod name.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 745
+    }
+  },
+  {
+    "area": "other",
+    "message": "A folder named {folder.name} already exists and the UI & HUD Studio did not write it. Choose another mod name.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 209
+    }
+  },
+  {
+    "area": "other",
     "message": "A folder named {folder.name} already exists and the game table editor did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
@@ -76073,6 +76789,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/keymap_store.py": 129
+    }
+  },
+  {
+    "area": "other",
+    "message": "A layout path looks like 'root/0/2' or 'component/3/0'.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 94
+    }
+  },
+  {
+    "area": "other",
+    "message": "A layout path's steps after root/component are numbers.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 98
     }
   },
   {
@@ -76221,6 +76953,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A script sheet is CSV or TSV.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/voiceover_matching.py": 206
+    }
+  },
+  {
+    "area": "other",
     "message": "A selected part has no retained cloth bindings in its output. Restore its source skinning before editing cloth.",
     "recovery": "input",
     "sources": {
@@ -76289,6 +77029,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/dmm_mod_base.py": 154
+    }
+  },
+  {
+    "area": "other",
+    "message": "A variation weight is a whole number: {weight}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 240
+    }
+  },
+  {
+    "area": "other",
+    "message": "A yes/no value needs true or false.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 156
     }
   },
   {
@@ -76449,6 +77205,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mod_update_service.py": 76
+    }
+  },
+  {
+    "area": "other",
+    "message": "An audio_edit component needs an id.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 297
     }
   },
   {
@@ -77077,7 +77841,7 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/action_chart_tools.py": 31,
       "cdmw/mcp/decal_tools.py": 35,
       "cdmw/mcp/game_table_tools.py": 55,
-      "cdmw/mcp/sound_tools.py": 29
+      "cdmw/mcp/sound_tools.py": 43
     }
   },
   {
@@ -77170,10 +77934,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Bus {object_id} is not in the init bank.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/bus_mixer.py": 144
+    }
+  },
+  {
+    "area": "other",
     "message": "CDMW cannot ask you now, so the call was declined.",
     "recovery": "input",
     "sources": {
       "cdmw/mcp/approvals.py": 167
+    }
+  },
+  {
+    "area": "other",
+    "message": "CDMW cannot reproduce this layout byte for byte, so it will not edit it",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ui_hud_layout.py": 58
     }
   },
   {
@@ -77318,6 +78098,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/server.py": 391
+    }
+  },
+  {
+    "area": "other",
+    "message": "CDMW will not read {path}: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 113
     }
   },
   {
@@ -77721,6 +78509,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Choose a preset to start from.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 611
+    }
+  },
+  {
+    "area": "other",
     "message": "Choose a rate from {dialog.rate_spin.minimum()} to {dialog.rate_spin.maximum()}.",
     "recovery": "internal",
     "sources": {
@@ -77802,6 +78598,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Choose at least two mods to merge.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_dmm_merge.py": 172
+    }
+  },
+  {
+    "area": "other",
     "message": "Choose how to handle the imported weights. {skin.summary}",
     "recovery": "internal",
     "sources": {
@@ -77814,6 +78618,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/problem_report_service.py": 290
+    }
+  },
+  {
+    "area": "other",
+    "message": "Choose two presets the studio has read.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 503
     }
   },
   {
@@ -78549,7 +79361,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact status providers must cover the stable tool registry.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/snapshots.py": 415
+      "cdmw/ui/shell/compact/snapshots.py": 442
     }
   },
   {
@@ -78573,7 +79385,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact tool categories must match the stable category order.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/registry.py": 40
+      "cdmw/ui/shell/compact/registry.py": 43
     }
   },
   {
@@ -78581,7 +79393,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact tool keys must be unique.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/registry.py": 38
+      "cdmw/ui/shell/compact/registry.py": 41
     }
   },
   {
@@ -78942,6 +79754,14 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/ui/tools/dmm_mounted_mods_page.py": 189
+    }
+  },
+  {
+    "area": "other",
+    "message": "Could not read {path}: {text}",
+    "recovery": "format",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/stylesheet_page.py": 196
     }
   },
   {
@@ -79434,6 +80254,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "DMM was not found. Set its folder in Settings, or export to a folder and add that folder in DMM.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/export_page.py": 101
+    }
+  },
+  {
+    "area": "other",
     "message": "DMM's mods folder {mods} does not exist. Open DMM once, then send again.",
     "recovery": "missing",
     "sources": {
@@ -79470,6 +80298,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/dmm_runtime_mount.py": 260
+    }
+  },
+  {
+    "area": "other",
+    "message": "DMM's selected language could not be read. DMM mounts voice files only for the language it is set to; check it before testing in game.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/voiceover_matching.py": 244
     }
   },
   {
@@ -79730,6 +80566,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 73
+    }
+  },
+  {
+    "area": "other",
+    "message": "Edit Translations is not available here.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/audio_studio/voiceover_page.py": 325
     }
   },
   {
@@ -80144,10 +80988,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Export cancelled; nothing was written.",
+    "recovery": "cancelled",
+    "sources": {
+      "cdmw/ui/audio_studio/voiceover_page.py": 359
+    }
+  },
+  {
+    "area": "other",
     "message": "Export failed: {message}",
     "recovery": "write",
     "sources": {
       "cdmw/ui/character_finder/dialog.py": 849
+    }
+  },
+  {
+    "area": "other",
+    "message": "Export failed: {text}",
+    "recovery": "write",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/export_page.py": 135
     }
   },
   {
@@ -80451,7 +81311,7 @@ MESSAGE_REFERENCE = [
     "message": "Give at most {_MAX_CHANGES} changes in one write.",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 81
+      "cdmw/mcp/sound_tools.py": 95
     }
   },
   {
@@ -80476,6 +81336,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/speed_tools.py": 330
+    }
+  },
+  {
+    "area": "other",
+    "message": "Give ids (Wwise ShortIDs) or names to resolve.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 264
     }
   },
   {
@@ -80595,7 +81463,7 @@ MESSAGE_REFERENCE = [
     "message": "Give values, add or remove: nothing would change.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 79
+      "cdmw/mcp/sound_tools.py": 93
     }
   },
   {
@@ -82194,6 +83062,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Layout edit refused: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 162
+    }
+  },
+  {
+    "area": "other",
     "message": "Lazy tool factory must return QWidget.",
     "recovery": "input",
     "sources": {
@@ -82230,6 +83106,14 @@ MESSAGE_REFERENCE = [
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/mod_compatibility.py": 636
+    }
+  },
+  {
+    "area": "other",
+    "message": "Listing voice lines was cancelled.",
+    "recovery": "cancelled",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 419
     }
   },
   {
@@ -82463,6 +83347,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/painting_records.py": 339
+    }
+  },
+  {
+    "area": "other",
+    "message": "Media {media.source_id} is neither in this bank nor a loose .wem in the archives.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_studio_service.py": 234
+    }
+  },
+  {
+    "area": "other",
+    "message": "Merge failed: {text}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/merger_page.py": 164
     }
   },
   {
@@ -82870,7 +83770,16 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod (at most 120 characters).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 741
+      "cdmw/services/animation_speed_service.py": 741,
+      "cdmw/services/atmosphere_service.py": 739
+    }
+  },
+  {
+    "area": "other",
+    "message": "Name the mod (at most {MAX_TITLE} characters).",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 203
     }
   },
   {
@@ -83029,6 +83938,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "No HUD component is called {args['target']}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 148
+    }
+  },
+  {
+    "area": "other",
     "message": "No Mesh Editor document is ready.",
     "recovery": "internal",
     "sources": {
@@ -83061,6 +83978,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "No UI stylesheets were found under {root}. Is this the game folder?",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_index.py": 176
+    }
+  },
+  {
+    "area": "other",
     "message": "No UV islands were found.",
     "recovery": "internal",
     "sources": {
@@ -83081,6 +84006,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/automation/review_commands.py": 158
+    }
+  },
+  {
+    "area": "other",
+    "message": "No bank {bank_text} is named in .pasound; audio_banks lists them.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 308
     }
   },
   {
@@ -83192,6 +84125,7 @@ MESSAGE_REFERENCE = [
     "message": "No game folder is set: the user sets it in Settings > Paths.",
     "recovery": "configuration",
     "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 55,
       "cdmw/mcp/speed_tools.py": 71
     }
   },
@@ -83237,6 +84171,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "No loose {source_id}.wem is in the game for a variation to copy.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_edit_service.py": 254
+    }
+  },
+  {
+    "area": "other",
     "message": "No matching bodies or faces",
     "recovery": "empty",
     "sources": {
@@ -83257,6 +84199,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/pipeline.py": 688
+    }
+  },
+  {
+    "area": "other",
+    "message": "No preset is called {args['preset']}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 233
     }
   },
   {
@@ -83345,6 +84295,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/speed_tools.py": 552
+    }
+  },
+  {
+    "area": "other",
+    "message": "No starter {wanted}; atmosphere_presets lists them.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 313
     }
   },
   {
@@ -83494,6 +84452,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Nothing to convert.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 242
+    }
+  },
+  {
+    "area": "other",
+    "message": "Nothing to export.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 242
+    }
+  },
+  {
+    "area": "other",
+    "message": "Nothing to export: every edit leaves the game's files as shipped.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 168
+    }
+  },
+  {
+    "area": "other",
     "message": "Nothing was written: {what} did not finish. CDMW's message says why.",
     "recovery": "internal",
     "sources": {
@@ -83513,7 +84495,7 @@ MESSAGE_REFERENCE = [
     "message": "Object {change['object']} cannot take {name}; files_sound_bank_read lists what each object can add.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 97
+      "cdmw/mcp/sound_tools.py": 111
     }
   },
   {
@@ -83521,7 +84503,7 @@ MESSAGE_REFERENCE = [
     "message": "Object {change['object']} has no added property {target} to remove.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 102
+      "cdmw/mcp/sound_tools.py": 116
     }
   },
   {
@@ -83529,7 +84511,7 @@ MESSAGE_REFERENCE = [
     "message": "Object {change['object']} has no value {change['value']}; files_sound_bank_read lists them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 85
+      "cdmw/mcp/sound_tools.py": 99
     }
   },
   {
@@ -84519,6 +85501,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Reading DMM's mods was cancelled.",
+    "recovery": "cancelled",
+    "sources": {
+      "cdmw/services/ui_hud_dmm_merge.py": 89
+    }
+  },
+  {
+    "area": "other",
     "message": "Reading Kliff's Character Creator look was cancelled.",
     "recovery": "cancelled",
     "sources": {
@@ -84531,6 +85521,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/fbx_blender_conversion.py": 334
+    }
+  },
+  {
+    "area": "other",
+    "message": "Reading the game's UI files was cancelled.",
+    "recovery": "cancelled",
+    "sources": {
+      "cdmw/services/ui_hud_index.py": 166
     }
   },
   {
@@ -84699,6 +85697,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/replace_assistant/build.py": 189
+    }
+  },
+  {
+    "area": "other",
+    "message": "Replacement DDS files are not exported from Atmosphere & Weather yet: {detail}. Edit the texture in the Texture Editor and export it there, or swap the path to another game texture.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 455
     }
   },
   {
@@ -84873,6 +85879,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Save the recipe as a .json file.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 291
+    }
+  },
+  {
+    "area": "other",
     "message": "Scan the archives before opening Body & Face Finder.",
     "recovery": "internal",
     "sources": {
@@ -84893,6 +85907,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/npc_tools.py": 141
+    }
+  },
+  {
+    "area": "other",
+    "message": "Scan the game's archives in Browse Archives first; the audio tools read them.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 208
+    }
+  },
+  {
+    "area": "other",
+    "message": "Scan the game's archives in Browse Archives first; voice lines are listed from it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 415
     }
   },
   {
@@ -84997,7 +86027,7 @@ MESSAGE_REFERENCE = [
     "message": "Select {what} in Browse Archives first (view_open selects one).",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 32
+      "cdmw/mcp/sound_tools.py": 46
     }
   },
   {
@@ -85306,10 +86336,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Set the game folder in Archive Browser before opening Atmosphere & Weather.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 305
+    }
+  },
+  {
+    "area": "other",
     "message": "Set the game folder in Browse Archives before opening Game Tables.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/game_table_relation_service.py": 360
+    }
+  },
+  {
+    "area": "other",
+    "message": "Set the game folder in Browse Archives first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_index.py": 161
     }
   },
   {
@@ -85543,6 +86589,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/animation_speed_service.py": 179
+    }
+  },
+  {
+    "area": "other",
+    "message": "Sprites could not be loaded ({message}); plain boxes are drawn.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/hud_canvas.py": 445
     }
   },
   {
@@ -86179,6 +87233,38 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The XML preset closes {tag} out of order.",
+    "recovery": "stale",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 211
+    }
+  },
+  {
+    "area": "other",
+    "message": "The XML preset does not end where its root element does.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 227
+    }
+  },
+  {
+    "area": "other",
+    "message": "The XML preset holds markup this editor does not read.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 203
+    }
+  },
+  {
+    "area": "other",
+    "message": "The XML preset is not well-formed: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 194
+    }
+  },
+  {
+    "area": "other",
     "message": "The action is one of {', '.join(ACTIONS)}.",
     "recovery": "internal",
     "sources": {
@@ -86271,6 +87357,78 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/read_tools.py": 299
+    }
+  },
+  {
+    "area": "other",
+    "message": "The archives hold no .pasound that decodes.",
+    "recovery": "format",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 222
+    }
+  },
+  {
+    "area": "other",
+    "message": "The archives hold no .pasound that decodes: {error}",
+    "recovery": "format",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 222
+    }
+  },
+  {
+    "area": "other",
+    "message": "The archives hold no {item.target_path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 528
+    }
+  },
+  {
+    "area": "other",
+    "message": "The archives hold no {path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_studio_service.py": 133
+    }
+  },
+  {
+    "area": "other",
+    "message": "The archives hold no {path}; scan the game's archives first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_studio_service.py": 176
+    }
+  },
+  {
+    "area": "other",
+    "message": "The archives hold no {target}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 422
+    }
+  },
+  {
+    "area": "other",
+    "message": "The atmosphere edits are not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 167
+    }
+  },
+  {
+    "area": "other",
+    "message": "The atmosphere edits' files are not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 173
+    }
+  },
+  {
+    "area": "other",
+    "message": "The atmosphere edits' texture files are not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 197
     }
   },
   {
@@ -86555,6 +87713,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The edited XML preset does not read back with the same values.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 304
+    }
+  },
+  {
+    "area": "other",
+    "message": "The edits change nothing; there is no mod to write.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 802
+    }
+  },
+  {
+    "area": "other",
+    "message": "The edits of {path} are not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 179
+    }
+  },
+  {
+    "area": "other",
     "message": "The effect catalogue could not be cached: {exc}",
     "recovery": "internal",
     "sources": {
@@ -86579,6 +87761,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The export did not finish in time; ui_hud_state shows its progress.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 284
+    }
+  },
+  {
+    "area": "other",
     "message": "The export did not start.",
     "recovery": "internal",
     "sources": {
@@ -86591,6 +87781,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/character_finder_tools.py": 142
+    }
+  },
+  {
+    "area": "other",
+    "message": "The export was cancelled.",
+    "recovery": "cancelled",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 91
     }
   },
   {
@@ -87003,6 +88201,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The loudness target must be between {low} and {high} LUFS.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 76
+    }
+  },
+  {
+    "area": "other",
     "message": "The manifest's {MANIFEST_RECIPES_KEY} is not a list.",
     "recovery": "input",
     "sources": {
@@ -87047,6 +88253,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/ui_menus.py": 297
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mixer changes only {', '.join(MIXER_PROPERTIES)}, not {prop}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/bus_mixer.py": 146
     }
   },
   {
@@ -87265,7 +88479,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/action_chart_tools.py": 251,
-      "cdmw/mcp/sound_tools.py": 134
+      "cdmw/mcp/sound_tools.py": 148
     }
   },
   {
@@ -87334,6 +88548,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The peak target must be between {low} and {high} dBFS.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 98
+    }
+  },
+  {
+    "area": "other",
     "message": "The picture {source.name} does not exist.",
     "recovery": "missing",
     "sources": {
@@ -87354,6 +88576,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/mcp/speed_tools.py": 546
+    }
+  },
+  {
+    "area": "other",
+    "message": "The presets are still being read; try again shortly.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 285
     }
   },
   {
@@ -87410,6 +88640,38 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/cdpatch_service.py": 286
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe has no edits to export.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 253
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe has no edits yet.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 126
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe is not JSON: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 647
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe is not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 649
     }
   },
   {
@@ -87662,6 +88924,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The shipped cursor is {old.width}x{old.height}; this one is {new.width}x{new.height}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_resources.py": 78
+    }
+  },
+  {
+    "area": "other",
     "message": "The shop and group operations of {Path(folder).name} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
@@ -87742,10 +89012,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The studio is still reading the game's UI files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 35
+    }
+  },
+  {
+    "area": "other",
     "message": "The supplied PBD material XML is malformed.",
     "recovery": "format",
     "sources": {
       "tools/pac_cloth_guide_study.py": 89
+    }
+  },
+  {
+    "area": "other",
+    "message": "The tab lists no preset {arguments['path']}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 265
+    }
+  },
+  {
+    "area": "other",
+    "message": "The tab lists no preset {path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 288
     }
   },
   {
@@ -87863,6 +89157,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The true peak must be -9..0 dBTP and the loudness range 1..20 LU.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 78
+    }
+  },
+  {
+    "area": "other",
     "message": "The turn is no longer adjacent in the {editor.kind} history.",
     "recovery": "internal",
     "sources": {
@@ -87915,6 +89217,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/setup_tools.py": 67
+    }
+  },
+  {
+    "area": "other",
+    "message": "The written mod archive does not read back as the edited files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 824
     }
   },
   {
@@ -88051,7 +89361,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no audio file {source}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 158
+      "cdmw/mcp/sound_tools.py": 172
     }
   },
   {
@@ -88144,10 +89454,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "There is nothing to redo.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 230
+    }
+  },
+  {
+    "area": "other",
     "message": "There is nothing to take a picture of.",
     "recovery": "empty",
     "sources": {
       "cdmw/mcp/control_tools.py": 50
+    }
+  },
+  {
+    "area": "other",
+    "message": "There is nothing to undo.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 228
+    }
+  },
+  {
+    "area": "other",
+    "message": "These atmosphere edits are version {version}; this CDMW reads version 1.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 170
     }
   },
   {
@@ -88235,7 +89569,23 @@ MESSAGE_REFERENCE = [
     "message": "This bank stores nothing the editor can change.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 137
+      "cdmw/mcp/sound_tools.py": 151
+    }
+  },
+  {
+    "area": "other",
+    "message": "This batch needs WwiseConsole, which is not configured.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 517
+    }
+  },
+  {
+    "area": "other",
+    "message": "This build has no HUD Canvas.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 191
     }
   },
   {
@@ -88328,6 +89678,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "This file holds no atmosphere edits.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 654
+    }
+  },
+  {
+    "area": "other",
+    "message": "This file is not an Atmosphere & Weather recipe.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 651
+    }
+  },
+  {
+    "area": "other",
     "message": "This glTF/GLB uses compressed mesh data ({', '.join(compressed)}). Export an uncompressed GLB/glTF before importing.",
     "recovery": "format",
     "sources": {
@@ -88352,10 +89718,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "This is a CFF (OpenType) font; the shipped fonts are TrueType, and the game may not load CFF.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_resources.py": 57
+    }
+  },
+  {
+    "area": "other",
+    "message": "This is a font collection; only its first font would be used, if any.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_resources.py": 59
+    }
+  },
+  {
+    "area": "other",
     "message": "This is not a CDMW language file: {exc}",
     "recovery": "input",
     "sources": {
       "cdmw/mcp/setup_tools.py": 118
+    }
+  },
+  {
+    "area": "other",
+    "message": "This is not an audio_edit component.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 292
     }
   },
   {
@@ -88380,6 +89770,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/item_use_reward.py": 29
+    }
+  },
+  {
+    "area": "other",
+    "message": "This layout edit needs 'value'.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 213
     }
   },
   {
@@ -88536,6 +89934,38 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "This value cannot be edited.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 183
+    }
+  },
+  {
+    "area": "other",
+    "message": "This value is a whole number.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 161
+    }
+  },
+  {
+    "area": "other",
+    "message": "This value must be a finite number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 165
+    }
+  },
+  {
+    "area": "other",
+    "message": "This value needs {count} finite numbers.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 172
+    }
+  },
+  {
+    "area": "other",
     "message": "This will likely be grey in-game for: {detail}",
     "recovery": "internal",
     "sources": {
@@ -88660,6 +90090,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/game_tables/cdpatch_merge.py": 80
+    }
+  },
+  {
+    "area": "other",
+    "message": "Type yes or no.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 906
     }
   },
   {
@@ -88812,6 +90250,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/animation_speed_service.py": 184
+    }
+  },
+  {
+    "area": "other",
+    "message": "Unknown normalization {self.mode}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 70
     }
   },
   {
@@ -89659,6 +91105,38 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "WwiseConsole cannot be given {text}: it has non-ASCII characters or is too long, and Windows offers no short name for it. Choose a work folder with a short, plain path.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 274
+    }
+  },
+  {
+    "area": "other",
+    "message": "WwiseConsole did not write {output_name}.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 388
+    }
+  },
+  {
+    "area": "other",
+    "message": "WwiseConsole {command[1]} failed (exit {code}): {tail}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 382
+    }
+  },
+  {
+    "area": "other",
+    "message": "WwiseConsole.exe was not found. {detail}",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 356
+    }
+  },
+  {
+    "area": "other",
     "message": "XML entities are unsupported.",
     "recovery": "unsupported",
     "sources": {
@@ -89779,6 +91257,86 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a .uibinary is bytes",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 508
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit is an object",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 105
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit needs a property",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 75
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit needs a selector",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 71
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit targets a .css file, not {self.file}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 69
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit's occurrences are whole numbers",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 117
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit's occurrences must match its selector path",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 73
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit's selector is a list of strings",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 110
+    }
+  },
+  {
+    "area": "other",
+    "message": "a CSS edit's value is text or null",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 113
+    }
+  },
+  {
+    "area": "other",
+    "message": "a HUD recipe is a JSON object",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 134
+    }
+  },
+  {
+    "area": "other",
     "message": "a PAPGT header holds the directory count in one byte; {len(directories)} will not fit",
     "recovery": "format",
     "sources": {
@@ -89803,6 +91361,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a block is never closed",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 532
+    }
+  },
+  {
+    "area": "other",
+    "message": "a block needs a selector",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 362
+    }
+  },
+  {
+    "area": "other",
+    "message": "a component path names the component and a child",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 87
+    }
+  },
+  {
+    "area": "other",
     "message": "a factor cannot be negative.",
     "recovery": "input",
     "sources": {
@@ -89815,6 +91397,46 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/protected_roots.py": 250
+    }
+  },
+  {
+    "area": "other",
+    "message": "a layout edit is an object",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 163
+    }
+  },
+  {
+    "area": "other",
+    "message": "a layout edit's path is a list",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 166
+    }
+  },
+  {
+    "area": "other",
+    "message": "a layout path is a list of child positions",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 85
+    }
+  },
+  {
+    "area": "other",
+    "message": "a layout path starts with 'root' or 'component'",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 82
+    }
+  },
+  {
+    "area": "other",
+    "message": "a list at byte {at} claims {count} items, more than the file holds",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 248
     }
   },
   {
@@ -89875,10 +91497,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a recipe's base is a map of game path to SHA-256",
+    "recovery": "integrity",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 157
+    }
+  },
+  {
+    "area": "other",
+    "message": "a recipe's css, replacements and dom are lists",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 144
+    }
+  },
+  {
+    "area": "other",
+    "message": "a recipe's tweaks are a map of target to control values",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 161
+    }
+  },
+  {
+    "area": "other",
     "message": "a repeated attribute",
     "recovery": "internal",
     "sources": {
       "cdmw/core/bone_offset_table.py": 156
+    }
+  },
+  {
+    "area": "other",
+    "message": "a replacement is an object",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 72
     }
   },
   {
@@ -89915,10 +91569,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a string at byte {r.pos - 4} runs past the end of the file",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 184
+    }
+  },
+  {
+    "area": "other",
     "message": "a string table holds at most 65,535 strings",
     "recovery": "internal",
     "sources": {
       "cdmw/core/action_chart_binary.py": 683
+    }
+  },
+  {
+    "area": "other",
+    "message": "a stylesheet holds no NUL characters",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 542
+    }
+  },
+  {
+    "area": "other",
+    "message": "a stylesheet is text",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 540
     }
   },
   {
@@ -89935,6 +91613,30 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/bone_offset_table.py": 122
+    }
+  },
+  {
+    "area": "other",
+    "message": "a text edit names the text entry by its position",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 122
+    }
+  },
+  {
+    "area": "other",
+    "message": "a {self.name} is missing {key}",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 313
+    }
+  },
+  {
+    "area": "other",
+    "message": "a {self.name} must be a mapping",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 307
     }
   },
   {
@@ -90211,6 +91913,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "apply_css_edits patches one file at a time",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 88
+    }
+  },
+  {
+    "area": "other",
     "message": "approx_polygon takes int32 or float32 points, as OpenCV does.",
     "recovery": "internal",
     "sources": {
@@ -90259,6 +91969,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "audio_edit schema {document.get('schema')} is not one this CDMW reads.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 294
+    }
+  },
+  {
+    "area": "other",
     "message": "blob {header.blob_offset}+{header.blob_length} outside a {len(body)}-byte body",
     "recovery": "format",
     "sources": {
@@ -90271,6 +91989,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/pathc_format.py": 229
+    }
+  },
+  {
+    "area": "other",
+    "message": "block {normalize_prelude(block.prelude)} is never closed",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 517
     }
   },
   {
@@ -90311,6 +92037,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/action_chart_binary.py": 716
+    }
+  },
+  {
+    "area": "other",
+    "message": "cancelled",
+    "recovery": "cancelled",
+    "sources": {
+      "cdmw/services/ui_hud_layout.py": 94
     }
   },
   {
@@ -90411,10 +92145,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "could not be read: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 349
+    }
+  },
+  {
+    "area": "other",
     "message": "current.json has no fingerprint field.",
     "recovery": "internal",
     "sources": {
       "cdmw/automation/review_commands.py": 96
+    }
+  },
+  {
+    "area": "other",
+    "message": "declaration without a colon: {raw}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 104
     }
   },
   {
@@ -90515,10 +92265,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "expected exactly {self.count} items",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 269
+    }
+  },
+  {
+    "area": "other",
     "message": "expected one {_SECTION.decode()} section, found {len(sections)}",
     "recovery": "format",
     "sources": {
       "cdmw/core/bone_offset_table.py": 169
+    }
+  },
+  {
+    "area": "other",
+    "message": "expected {self.size} raw bytes",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 176
     }
   },
   {
@@ -90536,6 +92302,14 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/mcp/errors.py": 17,
       "cdmw/mcp/jobs.py": 30
+    }
+  },
+  {
+    "area": "other",
+    "message": "ffmpeg could not read {source.name}: {(stderr or '').strip()[-300:]}",
+    "recovery": "format",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 252
     }
   },
   {
@@ -92181,6 +93955,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "not a .uibinary this CDMW can read ({detail})",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 520
+    }
+  },
+  {
+    "area": "other",
     "message": "not a complete DDS header",
     "recovery": "format",
     "sources": {
@@ -92189,10 +93971,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "not a font this game can load: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ui_hud_resources.py": 46
+    }
+  },
+  {
+    "area": "other",
     "message": "not a pose-modifier descriptor{where}",
     "recovery": "input",
     "sources": {
       "cdmw/core/posemodifier_xml.py": 147
+    }
+  },
+  {
+    "area": "other",
+    "message": "not a property name: {name}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 268
+    }
+  },
+  {
+    "area": "other",
+    "message": "not a property value: {value}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 275
+    }
+  },
+  {
+    "area": "other",
+    "message": "not a selector: {prelude}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 284
     }
   },
   {
@@ -92209,6 +94023,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/problem_report_diagnostics.py": 103
+    }
+  },
+  {
+    "area": "other",
+    "message": "not in the archives",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 181
     }
   },
   {
@@ -92293,6 +94115,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "path and occurrences differ in length",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 329
+    }
+  },
+  {
+    "area": "other",
     "message": "path is required",
     "recovery": "input",
     "sources": {
@@ -92333,6 +94163,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "presence flag {flag} at byte {at} is neither 0 nor 1",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 228
+    }
+  },
+  {
+    "area": "other",
     "message": "prices are u32",
     "recovery": "internal",
     "sources": {
@@ -92361,6 +94199,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/shell/problem_report_dialog.py": 724
+    }
+  },
+  {
+    "area": "other",
+    "message": "recipe version {version} is not one this CDMW reads",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 139
     }
   },
   {
@@ -92438,6 +94284,7 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/read_tools.py": 363,
       "cdmw/modding/working_mod_recipe.py": 123,
       "cdmw/services/animation_speed_service.py": 539,
+      "cdmw/services/audio_studio_service.py": 376,
       "cdmw/services/diagnostic_bundle_service.py": 107,
       "cdmw/services/diagnostics_service.py": 233,
       "cdmw/services/old_install_removal.py": 596,
@@ -92451,6 +94298,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/effect_binary.py": 479
+    }
+  },
+  {
+    "area": "other",
+    "message": "root is sound or soundcommon, not {root}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/sound_tools.py": 229
     }
   },
   {
@@ -92981,6 +94836,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "texture_files names local files and is not taken from a tool; swap texture paths with textures instead.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 78
+    }
+  },
+  {
+    "area": "other",
     "message": "the .pabgh directory does not parse{where}: {exc}",
     "recovery": "format",
     "sources": {
@@ -93077,6 +94940,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "the edited layout does not encode: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_layout.py": 76
+    }
+  },
+  {
+    "area": "other",
     "message": "the effect did not decode fully ({document.walk_note}); it is not edited",
     "recovery": "format",
     "sources": {
@@ -93101,10 +94972,58 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "the file ends early at byte {self.pos}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 99
+    }
+  },
+  {
+    "area": "other",
     "message": "the file ends inside a tag",
     "recovery": "internal",
     "sources": {
       "cdmw/core/bone_offset_table.py": 130
+    }
+  },
+  {
+    "area": "other",
+    "message": "the file is empty",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 511
+    }
+  },
+  {
+    "area": "other",
+    "message": "the font maps no characters",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_resources.py": 48
+    }
+  },
+  {
+    "area": "other",
+    "message": "the layout nests deeper than {MAX_DEPTH} levels",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 326
+    }
+  },
+  {
+    "area": "other",
+    "message": "the layout nests too deeply to read",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 498
+    }
+  },
+  {
+    "area": "other",
+    "message": "the layout nests too deeply to write",
+    "recovery": "write",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 530
     }
   },
   {
@@ -93141,6 +95060,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "the parser did not keep the text exactly",
+    "recovery": "format",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 548
+    }
+  },
+  {
+    "area": "other",
     "message": "the per-record tag prefix {table.tag_prefix.hex(' ')} is not a supported part-prefab layout",
     "recovery": "input",
     "sources": {
@@ -93161,6 +95088,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/action_chart_binary.py": 718
+    }
+  },
+  {
+    "area": "other",
+    "message": "the recipe holds more edits than CDMW reads",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 146
+    }
+  },
+  {
+    "area": "other",
+    "message": "the recipe is not JSON: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 176
     }
   },
   {
@@ -93245,6 +95188,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "the string at byte {start - 4} is not UTF-8",
+    "recovery": "format",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 189
+    }
+  },
+  {
+    "area": "other",
+    "message": "the stylesheet is larger than {MAX_CSS_BYTES // (1024 * 1024)} MiB",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 60
+    }
+  },
+  {
+    "area": "other",
+    "message": "the stylesheet is not UTF-8 ({exc.reason} at byte {exc.start})",
+    "recovery": "format",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 64
+    }
+  },
+  {
+    "area": "other",
     "message": "the template has a description key; give the clone one",
     "recovery": "internal",
     "sources": {
@@ -93301,6 +95268,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "this is not a CDMW UI & HUD recipe",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 136
+    }
+  },
+  {
+    "area": "other",
     "message": "this value only takes Set: its number type is unknown or it is a switch.",
     "recovery": "internal",
     "sources": {
@@ -93325,6 +95300,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "unbalanced '}' at offset {index}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 510
+    }
+  },
+  {
+    "area": "other",
+    "message": "unbalanced quote in value: {value}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 277
+    }
+  },
+  {
+    "area": "other",
     "message": "unknown key(s) {', '.join(map(repr, unknown))}; a recipe holds data, not code.",
     "recovery": "internal",
     "sources": {
@@ -93333,10 +95324,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "unknown layout edit {self.op}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 109
+    }
+  },
+  {
+    "area": "other",
     "message": "unknown operation {op}; use one of {', '.join(OPERATION_OPS)}. A recipe cannot run code.",
     "recovery": "input",
     "sources": {
       "cdmw/domain/game_tables/cdpatch_schema.py": 382
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown override dialect {document.dialect}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 525
     }
   },
   {
@@ -93353,6 +95360,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/game_tables/cdpatch_schema.py": 312
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown {self.what} {value}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 214
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown {self.what} {value} at byte {at}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 209
     }
   },
   {
@@ -93385,6 +95408,22 @@ MESSAGE_REFERENCE = [
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/pappt_format.py": 203
+    }
+  },
+  {
+    "area": "other",
+    "message": "unterminated comment at offset {index}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 478
+    }
+  },
+  {
+    "area": "other",
+    "message": "unterminated string at offset {index}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/css_document.py": 484
     }
   },
   {
@@ -93433,6 +95472,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/dmm_dlc_tables.py": 169
+    }
+  },
+  {
+    "area": "other",
+    "message": "{Path(folder).name} is not an atmosphere mod CDMW wrote.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 875
+    }
+  },
+  {
+    "area": "other",
+    "message": "{Path(folder).name} was not written by the UI & HUD Studio.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 305
     }
   },
   {
@@ -93525,6 +95580,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{asset} is not a .wem; the project keeps the finished replacement.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 316
+    }
+  },
+  {
+    "area": "other",
     "message": "{basename} is at {len(paths)} archive paths; CDMW cannot tell which one the game loads.",
     "recovery": "input",
     "sources": {
@@ -93545,6 +95608,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/character_finder_tools.py": 107
+    }
+  },
+  {
+    "area": "other",
+    "message": "{catalog.preset_label(path)} changed since this recipe was made (a game update); edits that still fit are kept.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 664
     }
   },
   {
@@ -93597,6 +95668,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{colour_to} is not a #rrggbb colour",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/quick_tweaks.py": 225
+    }
+  },
+  {
+    "area": "other",
     "message": "{command.id} is not a {context} helper command",
     "recovery": "input",
     "sources": {
@@ -93609,6 +95688,38 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/automation/bridge.py": 327
+    }
+  },
+  {
+    "area": "other",
+    "message": "{component.title}: the game has no {edit.path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_edit_service.py": 241
+    }
+  },
+  {
+    "area": "other",
+    "message": "{component.title}: the game has no {item.target} to replace.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_edit_service.py": 267
+    }
+  },
+  {
+    "area": "other",
+    "message": "{component.title}: {edit.path} no longer takes this plan. {detail}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_edit_service.py": 244
+    }
+  },
+  {
+    "area": "other",
+    "message": "{component.title}: {item.asset} changed since it was added; add it again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/audio_edit_service.py": 270
     }
   },
   {
@@ -93665,6 +95776,46 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/action_chart_tools.py": 215
+    }
+  },
+  {
+    "area": "other",
+    "message": "{edit.describe()}: a value cannot contain braces, ';' or comments",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/css_delta.py": 287
+    }
+  },
+  {
+    "area": "other",
+    "message": "{edit.describe()}: the patched file lost the rule",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 118
+    }
+  },
+  {
+    "area": "other",
+    "message": "{edit.describe()}: the patched file reads back {found}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 116
+    }
+  },
+  {
+    "area": "other",
+    "message": "{edit.describe()}: the property is still set after the patch",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 114
+    }
+  },
+  {
+    "area": "other",
+    "message": "{edit.describe_target()}: the edit did not read back from the written layout",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_layout.py": 81
     }
   },
   {
@@ -93901,6 +96052,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{file} is not a compiled game layout (ui/bin__/*.uibinary)",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 105
+    }
+  },
+  {
+    "area": "other",
+    "message": "{file} is not one of the game's stylesheets.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 171
+    }
+  },
+  {
+    "area": "other",
     "message": "{float(value)} is not a whole number; choose a rounding.",
     "recovery": "input",
     "sources": {
@@ -93925,6 +96092,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{folder.name} holds no stylesheet changes CDMW can read.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 330
+    }
+  },
+  {
+    "area": "other",
     "message": "{folder.name} is another kind of mod CDMW wrote, not an action chart mod. Choose another mod name.",
     "recovery": "input",
     "sources": {
@@ -93938,6 +96113,14 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/action_chart_edit_service.py": 973,
       "cdmw/services/animation_speed_service.py": 1114
+    }
+  },
+  {
+    "area": "other",
+    "message": "{folder} has no readable manifest.json: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 873
     }
   },
   {
@@ -93990,10 +96173,90 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{item.key} reads back as {now.text if now else None}, not {expected}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 309
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.path} cannot be changed: {item.state}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 419
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.path}: XML presets have no Override/Inherited values.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 423
+    }
+  },
+  {
+    "area": "other",
     "message": "{item.table} {field} is not a game table speed field.",
     "recovery": "input",
     "sources": {
       "cdmw/services/game_table_speed.py": 100
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.target} is not in the game archives.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 146
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.target}: the replacement file {source} is missing or too large.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 100
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.target}: the replacement is the shipped file, so it is not exported.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 151
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.target}: {source.name} changed since it was added. Add it again.",
+    "recovery": "stale",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 105
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.target}: {source.name} is not a valid {item.kind} ({exc}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 112
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.target}: {source} cannot be read ({exc}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 103
+    }
+  },
+  {
+    "area": "other",
+    "message": "{key} cannot be edited.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 289
     }
   },
   {
@@ -94038,10 +96301,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{key} is not a value of {path}; atmosphere_preset lists them.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 295
+    }
+  },
+  {
+    "area": "other",
+    "message": "{key} is not a value this XML preset has.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 287
+    }
+  },
+  {
+    "area": "other",
+    "message": "{key} is not in the game archives",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_index.py": 100
+    }
+  },
+  {
+    "area": "other",
     "message": "{key}: schema revision 14 containers are read-only.",
     "recovery": "stale",
     "sources": {
       "cdmw/core/effect_writer.py": 82
+    }
+  },
+  {
+    "area": "other",
+    "message": "{key}: the value holds a character an attribute cannot.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 295
     }
   },
   {
@@ -94150,10 +96445,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{label} is not a SHA-256: {value}.",
+    "recovery": "integrity",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 255
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label} is not a Wwise object id: {value}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 179
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label} is not a finite number: {value}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 173
+    }
+  },
+  {
+    "area": "other",
     "message": "{label} is not a number: {text}",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/sound_tools.py": 66
+      "cdmw/mcp/sound_tools.py": 80
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label} is not a number: {value}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 171
     }
   },
   {
@@ -94230,6 +96557,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{len(data) - reader.pos} unread bytes after the layout at byte {reader.pos}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 500
+    }
+  },
+  {
+    "area": "other",
     "message": "{len(data) - stream.pos} bytes follow the last chart section",
     "recovery": "internal",
     "sources": {
@@ -94274,6 +96609,30 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/game_tables/cdpatch_compiler.py": 343
+    }
+  },
+  {
+    "area": "other",
+    "message": "{len(plan.refused)} item(s) are refused; remove them first. {plan.refused[0].refusal}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 515
+    }
+  },
+  {
+    "area": "other",
+    "message": "{len(result.writable)} ready, {warned} with warnings, {refused} refused.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/audio_studio/batch_page.py": 320
+    }
+  },
+  {
+    "area": "other",
+    "message": "{len(result.writable)} ready, {warned} with warnings, {refused} refused. Remove or fix the refused rows to write.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/ui/audio_studio/batch_page.py": 320
     }
   },
   {
@@ -94374,6 +96733,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{mod.name}: {game_path} is too large to be a stylesheet.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/services/ui_hud_dmm_merge.py": 144
+    }
+  },
+  {
+    "area": "other",
+    "message": "{mods_folder} is not a folder.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ui_hud_dmm_merge.py": 85
+    }
+  },
+  {
+    "area": "other",
     "message": "{names[index]}, LOD {rule.source_lod}: all {plan.flat[index] + collapsed[index]} triangles are too thin to store as guide faces, so there is nothing to build guides from. Choose another source LOD or leave this part out.",
     "recovery": "empty",
     "sources": {
@@ -94386,6 +96761,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/modding/pac_cloth_guide_builder.py": 651
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name} changes {path}, which the game does not ship",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ui_css_patch.py": 151
     }
   },
   {
@@ -94406,10 +96789,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{name} is not a class name (letters, digits, '-', '_', an optional leading '!')",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 74
+    }
+  },
+  {
+    "area": "other",
     "message": "{name} is not a number a recipe may use.",
     "recovery": "input",
     "sources": {
       "cdmw/domain/game_tables/cdpatch_schema.py": 191
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name} is not a plain file name.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_batch_plan.py": 248
     }
   },
   {
@@ -94742,6 +97141,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{path} did not read back as written.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 260
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} has two plans in one component; merge them into one.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 303
+    }
+  },
+  {
+    "area": "other",
     "message": "{path} is missing; reinstall Character Creator.",
     "recovery": "missing",
     "sources": {
@@ -94774,11 +97189,28 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{path} is not in the game archives",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_layout.py": 96
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} is not in the game archives this studio read.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 450
+    }
+  },
+  {
+    "area": "other",
     "message": "{path} is not in the game archives.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/speed_tools.py": 291,
-      "cdmw/services/animation_speed_service.py": 507
+      "cdmw/services/animation_speed_service.py": 507,
+      "cdmw/services/ui_hud_export.py": 131
     }
   },
   {
@@ -94787,6 +97219,38 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/action_chart_edit_service.py": 1214
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} is not in this game's archives; its edits will not apply.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 662
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} is not one of the files the Atmosphere & Weather studio edits.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 177
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} is not one of the game's layouts; ui_hud_layout without 'file' lists them.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 109
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} is not one of the presets atmosphere_presets lists.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/atmosphere_tools.py": 89
     }
   },
   {
@@ -94847,10 +97311,58 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{path}: presence of {key} must be true or false.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 189
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path}: texture {key} must be a path.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 193
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path}: the edits leave the shipped file unchanged, so it is not exported.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ui_hud_export.py": 140
+    }
+  },
+  {
+    "area": "other",
     "message": "{path}: {PurePosixPath(clip).name} would get a speed rate of {new}; a chart holds at most {MAX_RATE}. Use a smaller factor.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/animation_speed_service.py": 640
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path}: {part} is not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 183
+    }
+  },
+  {
+    "area": "other",
+    "message": "{prop} of {bus.label} is not a number: {text}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/audio_studio/mixer_page.py": 116
+    }
+  },
+  {
+    "area": "other",
+    "message": "{prop} of {row.label} must be between {low} and {high} dB.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/bus_mixer.py": 150
     }
   },
   {
@@ -94890,6 +97402,7 @@ MESSAGE_REFERENCE = [
     "message": "{relative} goes through a link; a project keeps its own files.",
     "recovery": "internal",
     "sources": {
+      "cdmw/services/audio_edit_service.py": 83,
       "cdmw/services/cdpatch_integration.py": 137
     }
   },
@@ -94898,6 +97411,7 @@ MESSAGE_REFERENCE = [
     "message": "{relative} is outside the project.",
     "recovery": "internal",
     "sources": {
+      "cdmw/services/audio_edit_service.py": 86,
       "cdmw/services/cdpatch_integration.py": 140
     }
   },
@@ -94938,6 +97452,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is not a project folder.",
     "recovery": "input",
     "sources": {
+      "cdmw/services/audio_edit_service.py": 78,
       "cdmw/services/cdpatch_integration.py": 132
     }
   },
@@ -94947,6 +97462,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/tools/dmm_mounted_mods_page.py": 292
+    }
+  },
+  {
+    "area": "other",
+    "message": "{row.label} cannot take {prop}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/bus_mixer.py": 158
     }
   },
   {
@@ -94971,6 +97494,30 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/services/translucency_surface.py": 41
+    }
+  },
+  {
+    "area": "other",
+    "message": "{row.target.file} is not in the game files; {row.target.label} cannot be tweaked.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/quick_tweaks_page.py": 224
+    }
+  },
+  {
+    "area": "other",
+    "message": "{self.key} is not an attribute name",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 114
+    }
+  },
+  {
+    "area": "other",
+    "message": "{self.value} is not an element id (letters, digits and '_')",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 119
     }
   },
   {
@@ -95011,6 +97558,30 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/painting_picture.py": 185
+    }
+  },
+  {
+    "area": "other",
+    "message": "{source.name} is {have_channels} channel(s), {8 * width}-bit, {rate} Hz; without ffmpeg it must already be {channels} channel(s), 16-bit, {sample_rate} Hz.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 258
+    }
+  },
+  {
+    "area": "other",
+    "message": "{source.name} needs ffmpeg to be converted; only WAV is read without it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/voiceover_service.py": 255
+    }
+  },
+  {
+    "area": "other",
+    "message": "{source.name} was not added: {error}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/resources_page.py": 141
     }
   },
   {
@@ -95208,6 +97779,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{target.file} is not in the game files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_hud_tools.py": 151
+    }
+  },
+  {
+    "area": "other",
     "message": "{target_path} already exists in the archive; a new item needs a new icon path",
     "recovery": "conflict",
     "sources": {
@@ -95216,10 +97795,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{target} cannot be added or removed; only property: and range: targets can.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 223
+    }
+  },
+  {
+    "area": "other",
     "message": "{target} is inside a game folder.",
     "recovery": "internal",
     "sources": {
       "cdmw/automation/review_commands.py": 63
+    }
+  },
+  {
+    "area": "other",
+    "message": "{target} is not a game font or cursor CDMW can replace",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 62
+    }
+  },
+  {
+    "area": "other",
+    "message": "{target} is not a replaceable game cursor",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 60
+    }
+  },
+  {
+    "area": "other",
+    "message": "{target} is not a replaceable game font",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/recipe.py": 58
     }
   },
   {
@@ -95248,6 +97859,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{target} is replaced twice in one component.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 312
+    }
+  },
+  {
+    "area": "other",
+    "message": "{target} takes [min, max].",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 229
+    }
+  },
+  {
+    "area": "other",
+    "message": "{texture} is not a linked sky or climate texture.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 200
+    }
+  },
+  {
+    "area": "other",
     "message": "{text} and {queued} both hash to 0x{key}",
     "recovery": "integrity",
     "sources": {
@@ -95264,10 +97899,34 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{text} is not a game {suffix} path under sound/ or soundcommon/.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 69
+    }
+  },
+  {
+    "area": "other",
+    "message": "{text} is not a number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/atmosphere_service.py": 916
+    }
+  },
+  {
+    "area": "other",
     "message": "{text} is not a path inside the project.",
     "recovery": "input",
     "sources": {
       "cdmw/services/cdpatch_integration.py": 121
+    }
+  },
+  {
+    "area": "other",
+    "message": "{text} is not a sound bank value target.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 186
     }
   },
   {
@@ -95480,6 +98139,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{value} is not a byte",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 143
+    }
+  },
+  {
+    "area": "other",
     "message": "{value} is not a gimmick prefab path of the shipped shape.",
     "recovery": "input",
     "sources": {
@@ -95488,10 +98155,74 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{value} is not a list",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 253
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not a name/value pair",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 280
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not a texture path (a game path ending in .dds).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 179
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not a texture path the game can use.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/reflect_xml_edit.py": 181
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not a u32",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 153
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not a {what} inside the project.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/audio/audio_edit.py": 58
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not an i32",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 163
+    }
+  },
+  {
+    "area": "other",
     "message": "{value} is not an integer.",
     "recovery": "input",
     "sources": {
       "cdmw/core/static_table_records.py": 627
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not text",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/uibinary_codec.py": 193
     }
   },
   {
@@ -95584,6 +98315,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{what} holds a $...$ expression, which CDMW cannot compile",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 61
+    }
+  },
+  {
+    "area": "other",
+    "message": "{what} holds control characters",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 65
+    }
+  },
+  {
+    "area": "other",
+    "message": "{what} is longer than {MAX_TEXT} characters",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 63
+    }
+  },
+  {
+    "area": "other",
     "message": "{what} is written inside the run's own profile folder only.",
     "recovery": "internal",
     "sources": {
@@ -95604,6 +98359,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/animation_speed_service.py": 332
+    }
+  },
+  {
+    "area": "other",
+    "message": "{what} must be text",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ui_hud/layout_edits.py": 59
     }
   },
   {
@@ -103716,6 +106479,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
+    "message": "Could not open {Path(path).name}: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/workspace.py": 488
+    }
+  },
+  {
+    "area": "settings",
     "message": "Could not read packaged UI language catalog {path.name}: {exc}",
     "recovery": "format",
     "sources": {
@@ -103728,6 +106499,30 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/ui/shell/profile_controller.py": 157
+    }
+  },
+  {
+    "area": "settings",
+    "message": "Could not read the game's UI files: {message}",
+    "recovery": "format",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/workspace.py": 319
+    }
+  },
+  {
+    "area": "settings",
+    "message": "Could not save the draft: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/workspace.py": 462
+    }
+  },
+  {
+    "area": "settings",
+    "message": "Could not save the recipe: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/workspace.py": 505
     }
   },
   {
@@ -104204,6 +106999,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
+    "message": "Rebase failed: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/ui_hud_studio/workspace.py": 562
+    }
+  },
+  {
+    "area": "settings",
     "message": "Select every part sharing this physics profile assignment.",
     "recovery": "input",
     "sources": {
@@ -104256,6 +107059,22 @@ MESSAGE_REFERENCE = [
     "recovery": "configuration",
     "sources": {
       "cdmw/mcp/settings_tools.py": 109
+    }
+  },
+  {
+    "area": "settings",
+    "message": "The archives hold no .pasound that decodes; ids are shown without names.",
+    "recovery": "format",
+    "sources": {
+      "cdmw/ui/audio_studio/workspace.py": 281
+    }
+  },
+  {
+    "area": "settings",
+    "message": "The archives hold no .pasound that decodes; ids are shown without names. ({error})",
+    "recovery": "format",
+    "sources": {
+      "cdmw/ui/audio_studio/workspace.py": 281
     }
   },
   {
@@ -104480,6 +107299,14 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "cdmw/ui/shell/workspace_controller.py": 60
+    }
+  },
+  {
+    "area": "settings",
+    "message": "Wwise names could not be read: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/audio_studio/workspace.py": 311
     }
   },
   {
@@ -110231,9 +113058,11 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/archive_browser/actions.py",
     "cdmw/ui/archive_browser/appearance_composite.py",
     "cdmw/ui/archive_browser/appearance_swap.py",
+    "cdmw/ui/archive_browser/atmosphere_actions.py",
     "cdmw/ui/archive_browser/attachment_batch.py",
     "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py",
     "cdmw/ui/archive_browser/attachment_plan.py",
+    "cdmw/ui/archive_browser/audio_studio_actions.py",
     "cdmw/ui/archive_browser/character_dependency_export.py",
     "cdmw/ui/archive_browser/character_dependency_live.py",
     "cdmw/ui/archive_browser/context_commands.py",
@@ -110354,10 +113183,12 @@ DYNAMIC_REFERENCE = {
     "cdmw/core/archive_hkx_tagfile_model.py",
     "cdmw/core/archive_hkx_types.py",
     "cdmw/core/archive_hkx_xml_export_physics.py",
+    "cdmw/core/environment_prefab.py",
     "cdmw/core/prefab_binary.py",
     "cdmw/core/prefab_binary_edit.py",
     "cdmw/core/prefab_json_apply.py",
     "cdmw/core/prefab_json_validation.py",
+    "cdmw/core/prefab_presence_edit.py",
     "cdmw/mcp/hkx_tools.py",
     "cdmw/mcp/prefab_tools.py",
     "cdmw/services/hkx_edit_service.py",
@@ -110371,6 +113202,8 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/archive_browser/prefab_inspector_structure.py",
     "cdmw/ui/archive_browser/prefab_inspector_widgets.py",
     "cdmw/ui/archive_browser/prefab_json_actions.py",
+    "cdmw/ui/prefabs_world/atmosphere_page.py",
+    "cdmw/ui/prefabs_world/tone_preview.py",
     "native/cd_hkx/src/editing.rs",
     "native/cd_hkx/src/main.rs",
     "native/cd_hkx/src/no_edit.rs",
@@ -110782,19 +113615,27 @@ DYNAMIC_REFERENCE = {
     "cdmw/core/pathc_format.py",
     "cdmw/core/pipeline.py",
     "cdmw/core/recolor_variants.py",
+    "cdmw/core/reflect_xml_edit.py",
     "cdmw/core/replace_assistant.py",
     "cdmw/core/source_mix.py",
     "cdmw/core/static_table_records.py",
     "cdmw/core/temp_cache.py",
     "cdmw/core/text_search.py",
+    "cdmw/core/ui_css_patch.py",
+    "cdmw/core/uibinary_codec.py",
     "cdmw/core/upscale_postprocess.py",
+    "cdmw/domain/audio/audio_batch_plan.py",
     "cdmw/domain/cancellation.py",
     "cdmw/domain/character_creator.py",
     "cdmw/domain/game_tables/cdpatch_schema.py",
     "cdmw/domain/hair_registration.py",
     "cdmw/domain/library/scene_selection.py",
+    "cdmw/domain/ui_hud/fonts.py",
+    "cdmw/domain/ui_hud/layout_edits.py",
+    "cdmw/domain/ui_hud/recipe.py",
     "cdmw/mcp/action_chart_tools.py",
     "cdmw/mcp/activity.py",
+    "cdmw/mcp/atmosphere_tools.py",
     "cdmw/mcp/bridge.py",
     "cdmw/mcp/character_finder_tools.py",
     "cdmw/mcp/control_tools.py",
@@ -110817,6 +113658,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/mcp/tools.py",
     "cdmw/mcp/transport.py",
     "cdmw/mcp/ui_actions.py",
+    "cdmw/mcp/ui_hud_tools.py",
     "cdmw/mcp/ui_menus.py",
     "cdmw/mcp/ui_tree.py",
     "cdmw/mcp/view_tools.py",
@@ -110828,6 +113670,9 @@ DYNAMIC_REFERENCE = {
     "cdmw/services/animation_speed_service.py",
     "cdmw/services/application_shutdown_service.py",
     "cdmw/services/asset_authoring_service.py",
+    "cdmw/services/atmosphere_service.py",
+    "cdmw/services/audio_edit_service.py",
+    "cdmw/services/audio_studio_service.py",
     "cdmw/services/cdpatch_integration.py",
     "cdmw/services/cdpatch_service.py",
     "cdmw/services/character_context_service.py",
@@ -110848,9 +113693,15 @@ DYNAMIC_REFERENCE = {
     "cdmw/services/process_job_service.py",
     "cdmw/services/replace_assistant_service.py",
     "cdmw/services/text_search_service.py",
+    "cdmw/services/ui_hud_dmm_merge.py",
+    "cdmw/services/ui_hud_export.py",
+    "cdmw/services/ui_hud_layout.py",
+    "cdmw/services/ui_hud_resources.py",
+    "cdmw/services/voiceover_service.py",
     "cdmw/ui/ai_connections/catalogue_calls.py",
     "cdmw/ui/ai_connections/context.py",
     "cdmw/ui/ai_connections/executor.py",
+    "cdmw/ui/audio_studio/mixer_page.py",
     "cdmw/ui/character_finder/creator_look.py",
     "cdmw/ui/character_finder/dialog.py",
     "cdmw/ui/commands/registry.py",
@@ -110876,6 +113727,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/tools/dmm_mounted_mods_page.py",
     "cdmw/ui/widgets.py",
     "cdmw/workers/asset_authoring_workers.py",
+    "cdmw/workers/audio_studio_workers.py",
     "cdmw/workers/character_context_workers.py",
     "cdmw/workers/character_finder_export_worker.py",
     "cdmw/workers/character_finder_workers.py",
@@ -110886,6 +113738,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/workers/item_icon_workers.py",
     "cdmw/workers/problem_report_network.py",
     "cdmw/workers/problem_report_workers.py",
+    "cdmw/workers/ui_hud_workers.py",
     "cdmw/workers/utility_workers.py",
     "cdmw_app.py",
     "tools/diff_static_schemas.py",
@@ -111567,6 +114420,9 @@ SOURCE_COVERAGE = {
   "cdmw/core/archive_wwise_hirc.py": {
     "raise": 7
   },
+  "cdmw/core/archive_wwise_pasound.py": {
+    "raise": 14
+  },
   "cdmw/core/archive_wwise_stream.py": {
     "diagnostic_field": 1
   },
@@ -111632,6 +114488,10 @@ SOURCE_COVERAGE = {
   },
   "cdmw/core/effect_writer.py": {
     "raise": 25
+  },
+  "cdmw/core/environment_prefab.py": {
+    "assertion": 1,
+    "raise": 27
   },
   "cdmw/core/equipment_visibility.py": {
     "raise": 17
@@ -111919,6 +114779,9 @@ SOURCE_COVERAGE = {
   "cdmw/core/prefab_json_validation.py": {
     "raise": 23
   },
+  "cdmw/core/prefab_presence_edit.py": {
+    "raise": 35
+  },
   "cdmw/core/prefab_recovery.py": {},
   "cdmw/core/protected_roots.py": {
     "raise": 2,
@@ -111936,6 +114799,9 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 19,
     "finding": 10,
     "raise": 15
+  },
+  "cdmw/core/reflect_xml_edit.py": {
+    "raise": 17
   },
   "cdmw/core/replace_assistant.py": {
     "diagnostic_field": 1,
@@ -112079,6 +114945,13 @@ SOURCE_COVERAGE = {
     "raise": 18
   },
   "cdmw/core/texture_pipeline/workspace.py": {},
+  "cdmw/core/ui_css_patch.py": {
+    "raise": 10
+  },
+  "cdmw/core/uibinary_codec.py": {
+    "finding": 1,
+    "raise": 28
+  },
   "cdmw/core/upscale_postprocess.py": {
     "assertion": 8,
     "raise": 4
@@ -112152,7 +115025,7 @@ SOURCE_COVERAGE = {
   "cdmw/domain/archives/prefab_glossary.py": {},
   "cdmw/domain/archives/prefab_speed.py": {},
   "cdmw/domain/archives/prefab_values.py": {
-    "raise": 4
+    "raise": 8
   },
   "cdmw/domain/archives/reference_sources.py": {},
   "cdmw/domain/archives/relationships.py": {},
@@ -112165,6 +115038,25 @@ SOURCE_COVERAGE = {
     "raise": 7
   },
   "cdmw/domain/archives/weapon_swap.py": {},
+  "cdmw/domain/atmosphere/__init__.py": {},
+  "cdmw/domain/atmosphere/catalog.py": {},
+  "cdmw/domain/atmosphere/tone_curves.py": {},
+  "cdmw/domain/audio/__init__.py": {},
+  "cdmw/domain/audio/audio_batch_plan.py": {
+    "diagnostic_field": 2,
+    "raise": 8
+  },
+  "cdmw/domain/audio/audio_edit.py": {
+    "raise": 17
+  },
+  "cdmw/domain/audio/bus_mixer.py": {
+    "raise": 4
+  },
+  "cdmw/domain/audio/hirc_tree.py": {},
+  "cdmw/domain/audio/voiceover_matching.py": {
+    "raise": 1,
+    "validation": 1
+  },
   "cdmw/domain/camera_bindings.py": {},
   "cdmw/domain/cancellation.py": {
     "raise": 1
@@ -112513,6 +115405,28 @@ SOURCE_COVERAGE = {
   "cdmw/domain/textures/uv_wireframe_and_dilation.py": {
     "raise": 7
   },
+  "cdmw/domain/ui_hud/__init__.py": {},
+  "cdmw/domain/ui_hud/atlas.py": {},
+  "cdmw/domain/ui_hud/css_delta.py": {
+    "raise": 9
+  },
+  "cdmw/domain/ui_hud/css_document.py": {
+    "raise": 17
+  },
+  "cdmw/domain/ui_hud/fonts.py": {
+    "failure": 1,
+    "finding": 1
+  },
+  "cdmw/domain/ui_hud/layout_edits.py": {
+    "raise": 16
+  },
+  "cdmw/domain/ui_hud/layout_engine.py": {},
+  "cdmw/domain/ui_hud/quick_tweaks.py": {
+    "raise": 1
+  },
+  "cdmw/domain/ui_hud/recipe.py": {
+    "raise": 15
+  },
   "cdmw/domain/virtual_loader.py": {},
   "cdmw/domain/workspace.py": {},
   "cdmw/domain/xml_text.py": {
@@ -112541,6 +115455,10 @@ SOURCE_COVERAGE = {
   "cdmw/mcp/archive_tools.py": {
     "raise": 2,
     "report": 1
+  },
+  "cdmw/mcp/atmosphere_tools.py": {
+    "code": 11,
+    "raise": 15
   },
   "cdmw/mcp/audit.py": {},
   "cdmw/mcp/bridge.py": {
@@ -112798,9 +115716,10 @@ SOURCE_COVERAGE = {
     "report": 3
   },
   "cdmw/mcp/sound_tools.py": {
-    "code": 9,
-    "raise": 13,
-    "report": 2
+    "code": 12,
+    "diagnostic_field": 1,
+    "raise": 22,
+    "report": 5
   },
   "cdmw/mcp/speed_tools.py": {
     "code": 30,
@@ -112880,6 +115799,11 @@ SOURCE_COVERAGE = {
     "log": 1,
     "raise": 1,
     "report": 1
+  },
+  "cdmw/mcp/ui_hud_tools.py": {
+    "code": 16,
+    "raise": 22,
+    "report": 3
   },
   "cdmw/mcp/ui_menus.py": {
     "code": 8,
@@ -113407,7 +116331,19 @@ SOURCE_COVERAGE = {
     "report": 6,
     "validation": 1
   },
+  "cdmw/services/atmosphere_service.py": {
+    "diagnostic_field": 3,
+    "finding": 2,
+    "raise": 30
+  },
   "cdmw/services/atomic_file_service.py": {},
+  "cdmw/services/audio_edit_service.py": {
+    "raise": 10
+  },
+  "cdmw/services/audio_studio_service.py": {
+    "diagnostic_field": 1,
+    "raise": 5
+  },
   "cdmw/services/bundled_helper_availability.py": {},
   "cdmw/services/cache_layout.py": {},
   "cdmw/services/cache_service.py": {},
@@ -114248,11 +117184,33 @@ SOURCE_COVERAGE = {
   "cdmw/services/transparency_masks.py": {
     "raise": 16
   },
+  "cdmw/services/ui_hud_dmm_merge.py": {
+    "raise": 5
+  },
+  "cdmw/services/ui_hud_export.py": {
+    "diagnostic_field": 2,
+    "finding": 2,
+    "raise": 21
+  },
+  "cdmw/services/ui_hud_index.py": {
+    "raise": 4
+  },
+  "cdmw/services/ui_hud_layout.py": {
+    "raise": 8
+  },
+  "cdmw/services/ui_hud_resources.py": {
+    "diagnostic_field": 4,
+    "finding": 4
+  },
   "cdmw/services/virtual_loader_composition.py": {
     "raise": 1
   },
   "cdmw/services/virtual_loader_state.py": {
     "raise": 36
+  },
+  "cdmw/services/voiceover_service.py": {
+    "finding": 4,
+    "raise": 12
   },
   "cdmw/services/workspace_layout.py": {},
   "cdmw/ui/__init__.py": {},
@@ -114331,6 +117289,11 @@ SOURCE_COVERAGE = {
     "validation": 1
   },
   "cdmw/ui/archive_browser/asset_family_references.py": {},
+  "cdmw/ui/archive_browser/atmosphere_actions.py": {
+    "dialog": 3,
+    "display": 4,
+    "failure": 2
+  },
   "cdmw/ui/archive_browser/attachment_batch.py": {
     "diagnostic_field": 9,
     "display": 2,
@@ -114390,6 +117353,10 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/attachment_visual_geometry.py": {},
   "cdmw/ui/archive_browser/attachment_visual_payload.py": {},
   "cdmw/ui/archive_browser/attachment_visual_preview.py": {},
+  "cdmw/ui/archive_browser/audio_studio_actions.py": {
+    "diagnostic_field": 1,
+    "raise": 1
+  },
   "cdmw/ui/archive_browser/binary_sidecar_actions.py": {
     "dialog": 1,
     "display": 3,
@@ -115212,6 +118179,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/archive_browser/static_replacement_virtual_texture_contract.py": {},
   "cdmw/ui/archive_browser/ui_formatting.py": {},
+  "cdmw/ui/archive_browser/ui_hud_actions.py": {},
   "cdmw/ui/archive_browser/virtual_path_lookup.py": {
     "display": 4
   },
@@ -115231,6 +118199,25 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/workspace_layout.py": {},
   "cdmw/ui/archive_ignored_folders.py": {},
   "cdmw/ui/archive_performance_settings_io.py": {},
+  "cdmw/ui/audio_studio/__init__.py": {},
+  "cdmw/ui/audio_studio/audition.py": {},
+  "cdmw/ui/audio_studio/batch_page.py": {
+    "display": 2
+  },
+  "cdmw/ui/audio_studio/config_page.py": {},
+  "cdmw/ui/audio_studio/hirc_page.py": {},
+  "cdmw/ui/audio_studio/mixer_page.py": {
+    "dialog": 1,
+    "raise": 1
+  },
+  "cdmw/ui/audio_studio/voiceover_page.py": {
+    "dialog": 1,
+    "display": 1
+  },
+  "cdmw/ui/audio_studio/workspace.py": {
+    "display": 1,
+    "report": 3
+  },
   "cdmw/ui/character_context_panel.py": {
     "display": 2
   },
@@ -115959,6 +118946,19 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/ui/policy_preview_dialog.py": {},
+  "cdmw/ui/prefabs_world/__init__.py": {},
+  "cdmw/ui/prefabs_world/atmosphere_page.py": {
+    "assertion": 3,
+    "diagnostic_field": 1,
+    "dialog": 2,
+    "display": 3,
+    "report": 1
+  },
+  "cdmw/ui/prefabs_world/tone_preview.py": {
+    "display": 1,
+    "raise": 1
+  },
+  "cdmw/ui/prefabs_world/workspace.py": {},
   "cdmw/ui/preview/__init__.py": {},
   "cdmw/ui/preview/child_window_mover.py": {},
   "cdmw/ui/preview/dotnet_host.py": {
@@ -116404,6 +119404,30 @@ SOURCE_COVERAGE = {
     "display": 1
   },
   "cdmw/ui/tools/rust_mod_management.py": {},
+  "cdmw/ui/ui_hud_studio/__init__.py": {},
+  "cdmw/ui/ui_hud_studio/dom_page.py": {},
+  "cdmw/ui/ui_hud_studio/edits_page.py": {},
+  "cdmw/ui/ui_hud_studio/export_page.py": {
+    "display": 2
+  },
+  "cdmw/ui/ui_hud_studio/hud_canvas.py": {
+    "display": 1
+  },
+  "cdmw/ui/ui_hud_studio/merger_page.py": {
+    "display": 1
+  },
+  "cdmw/ui/ui_hud_studio/quick_tweaks_page.py": {
+    "display": 1
+  },
+  "cdmw/ui/ui_hud_studio/resources_page.py": {
+    "display": 1
+  },
+  "cdmw/ui/ui_hud_studio/stylesheet_page.py": {
+    "display": 1
+  },
+  "cdmw/ui/ui_hud_studio/workspace.py": {
+    "display": 5
+  },
   "cdmw/ui/wheel_guard.py": {},
   "cdmw/ui/widgets.py": {
     "raise": 1
@@ -116450,6 +119474,9 @@ SOURCE_COVERAGE = {
   },
   "cdmw/workers/attachment_loose_workers.py": {
     "diagnostic_field": 4
+  },
+  "cdmw/workers/audio_studio_workers.py": {
+    "signal": 1
   },
   "cdmw/workers/character_context_workers.py": {
     "diagnostic_field": 4,
@@ -116605,6 +119632,10 @@ SOURCE_COVERAGE = {
     "signal": 2
   },
   "cdmw/workers/thread_lifetime.py": {},
+  "cdmw/workers/ui_hud_canvas_assets.py": {},
+  "cdmw/workers/ui_hud_workers.py": {
+    "signal": 3
+  },
   "cdmw/workers/utility_workers.py": {
     "diagnostic_field": 1,
     "log": 1,

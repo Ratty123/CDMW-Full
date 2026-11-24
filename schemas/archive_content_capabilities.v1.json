@@ -45,66 +45,66 @@
       "note": "Engine formats are the ones CDMW had to reverse engineer. Open formats are counted separately because decoding them is not the project's work. The shipped bucket drops engine formats the build does not actually contain, which is the number that reflects what a modder can reach.",
       "shipped_engine_formats": {
         "extensions": 86,
-        "decode_percent": 54.7,
-        "write_percent": 33.1,
+        "decode_percent": 57.0,
+        "write_percent": 33.7,
         "decode": {
-          "full": 35,
-          "none": 21,
+          "full": 37,
+          "none": 19,
           "partial": 10,
           "surface": 20
         },
         "write": {
-          "constrained": 17,
+          "constrained": 18,
           "full": 20,
-          "none": 49
+          "none": 48
         }
       },
       "engine_formats": {
         "extensions": 100,
-        "decode_percent": 53.5,
-        "write_percent": 34.0,
+        "decode_percent": 55.5,
+        "write_percent": 34.5,
         "decode": {
-          "full": 40,
-          "none": 27,
+          "full": 42,
+          "none": 25,
           "partial": 12,
           "surface": 21
         },
         "write": {
-          "constrained": 20,
+          "constrained": 21,
           "full": 24,
-          "none": 56
+          "none": 55
         }
       },
       "proprietary_formats": {
         "extensions": 92,
-        "decode_percent": 53.8,
-        "write_percent": 34.8,
+        "decode_percent": 56.0,
+        "write_percent": 35.3,
         "decode": {
-          "full": 39,
-          "none": 25,
+          "full": 41,
+          "none": 23,
           "partial": 7,
           "surface": 21
         },
         "write": {
-          "constrained": 16,
+          "constrained": 17,
           "full": 24,
-          "none": 52
+          "none": 51
         }
       },
       "all_formats": {
         "extensions": 154,
-        "decode_percent": 60.8,
-        "write_percent": 36.4,
+        "decode_percent": 62.1,
+        "write_percent": 36.7,
         "decode": {
-          "full": 76,
-          "none": 31,
+          "full": 78,
+          "none": 29,
           "partial": 12,
           "surface": 35
         },
         "write": {
-          "constrained": 20,
+          "constrained": 21,
           "full": 46,
-          "none": 88
+          "none": 87
         }
       }
     },
@@ -117,18 +117,18 @@
     "by_origin": {
       "proprietary": {
         "extensions": 92,
-        "decode_percent": 53.8,
-        "write_percent": 34.8,
+        "decode_percent": 56.0,
+        "write_percent": 35.3,
         "decode": {
-          "full": 39,
-          "none": 25,
+          "full": 41,
+          "none": 23,
           "partial": 7,
           "surface": 21
         },
         "write": {
-          "constrained": 16,
+          "constrained": 17,
           "full": 24,
-          "none": 52
+          "none": 51
         }
       },
       "third_party": {
@@ -204,11 +204,11 @@
       },
       "material_metadata": {
         "extensions": 73,
-        "decode_percent": 55.5,
+        "decode_percent": 56.8,
         "write_percent": 34.9,
         "decode": {
-          "full": 33,
-          "none": 21,
+          "full": 34,
+          "none": 20,
           "partial": 6,
           "surface": 13
         },
@@ -250,15 +250,16 @@
       },
       "user_interface_text": {
         "extensions": 18,
-        "decode_percent": 88.9,
-        "write_percent": 72.2,
+        "decode_percent": 94.4,
+        "write_percent": 75.0,
         "decode": {
-          "full": 16,
-          "none": 2
+          "full": 17,
+          "none": 1
         },
         "write": {
+          "constrained": 1,
           "full": 13,
-          "none": 5
+          "none": 4
         }
       }
     },
@@ -347,7 +348,7 @@
     { "extension": ".wmv", "role": "video", "group": "audio_video", "container": "binary", "analyzer": "media", "maturity": "header_only", "readable": true, "structured": false, "references": false, "visual": false, "playback": true, "exports": ["raw"], "origin": "open", "decode": "surface", "write": "none", "priority": "none", "archive_files": 0, "evidence": "header identification; playback delegated to the OS decoder", "remaining": "" },
 
     { "extension": ".cfg", "role": "text", "group": "user_interface_text", "container": "text", "analyzer": "text", "maturity": "proven", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw", "text"], "origin": "open", "decode": "full", "write": "full", "priority": "none", "archive_files": 0, "evidence": "plain text; readable and shippable as a loose mod file", "remaining": "" },
-    { "extension": ".css", "role": "text", "group": "user_interface_text", "container": "text", "analyzer": "text", "maturity": "proven", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw", "text"], "origin": "open", "decode": "full", "write": "full", "priority": "none", "archive_files": 179, "evidence": "the game's UI styling: 176 stylesheets under ui/, editable as text today", "remaining": "" },
+    { "extension": ".css", "role": "text", "group": "user_interface_text", "container": "text", "analyzer": "text", "maturity": "proven", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw", "text"], "origin": "open", "decode": "full", "write": "full", "priority": "none", "archive_files": 179, "evidence": "the game's UI styling. cdmw/domain/ui_hud/css_document.py parses PA-CSS losslessly: parse_css(text).text() equals the file for all 178 shipped ui/ stylesheets (UTF-8 with a BOM and CRLF, read-only sweep 2026-11-24). UI & HUD Studio patches one declaration at a time and writes only the edited rule", "remaining": "Offline proof only: whether the game loads a loose stylesheet, and how the HUD then renders, is untested in game" },
     { "extension": ".csv", "role": "text", "group": "user_interface_text", "container": "text", "analyzer": "text", "maturity": "proven", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw", "text"], "origin": "open", "decode": "full", "write": "full", "priority": "none", "archive_files": 0, "evidence": "plain text; readable and shippable as a loose mod file", "remaining": "" },
     { "extension": ".dae", "role": "text", "group": "model_mesh_physics", "container": "text", "analyzer": "text_model", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "text"], "origin": "open", "decode": "full", "write": "none", "priority": "none", "archive_files": 0, "evidence": "Text-model archive analysis is readable. cdmw/services/fbx_blender_conversion.py and cdmw/ui/new_item/panels_model.py document the native DAE import route alongside OBJ, glTF and GLB.", "remaining": "DAE import is available, but no same-format DAE export action is exposed. Supported working-mesh edits use an explicit output policy, including Free Edit OBJ output." },
     { "extension": ".gltf", "role": "text", "group": "model_mesh_physics", "container": "text", "analyzer": "text_model", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "text"], "origin": "open", "decode": "full", "write": "full", "priority": "none", "archive_files": 0, "evidence": "glTF text is readable. CDMW's mesh import workflows read glTF; available mesh exporters include OBJ, FBX and GLB.", "remaining": "The current mesh UI does not expose a same-format glTF export action. Free Edit writes a separate non-exact OBJ package; text writability is not proof of complete glTF scene round-trip support." },
@@ -466,7 +467,7 @@
     { "extension": ".binarygimmickcacheddata", "role": "metadata", "group": "material_metadata", "container": "binary", "analyzer": "generic_binary", "maturity": "measured", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "partial", "write": "none", "priority": "low", "archive_files": 2, "evidence": "Three u32 header fields, the first a record count (base 14,210, dlc_01 1,503), then records whose first 64 bytes match in both layers. Archive Browser shows the header (2026-11-01, game 1.0.0.3446).", "remaining": "The record layout is not decoded. It is probably built from the .binarygimmick charts, so a mod that changes those charts may need it rebuilt." },
     { "extension": ".binarygimmickframeevent", "role": "metadata", "group": "material_metadata", "container": "binary", "analyzer": "generic_binary", "maturity": "raw_only", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "none", "write": "none", "priority": "low", "archive_files": 0, "evidence": "magic 300c0000; 4.9 MB of gimmick frame events", "remaining": "container identified, record layout unknown" },
 
-    { "extension": ".uibinary", "role": "metadata", "group": "user_interface_text", "container": "binary", "analyzer": "generic_binary", "maturity": "raw_only", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "none", "write": "none", "priority": "low", "archive_files": 356, "evidence": "Encrypted with the standard filename-derived ChaCha20 key; decrypted LZ4 payloads expand to exactly their declared sizes (2026-10-31 review, game 1.0.0.3446). Earlier extraction failures came from the Python reader's content check, not from the key.", "remaining": "record layout not parsed" },
+    { "extension": ".uibinary", "role": "metadata", "group": "user_interface_text", "container": "binary", "analyzer": "generic_binary", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "full", "write": "constrained", "priority": "low", "archive_files": 356, "evidence": "cdmw/core/uibinary_codec.py decodes the engine's compiled form of an .html/.thtml layout (element tree, classes, attributes, text, component definitions, compiled event actions with their $...$ templates and expression token trees) from one grammar that both reads and writes. All 356 shipped ui/bin__/*.uibinary files decode and re-encode byte for byte (2026-11-24). Nodes, actions, literal and token kinds, truncation, trailing bytes, invalid UTF-8 and nesting past 200 levels are refused, never guessed. Override records come in two dialects (an extra byte after the type in 342 files, none in 14 _game files, 13 of them compiled from templates); nothing in a file names the dialect, so the decoder keeps the one that parsed. Archive layer: encrypted with the filename-derived ChaCha20 key and LZ4-compressed, expanding to the declared sizes", "remaining": "Writing is limited to an element's class list, a plain attribute, its id or a plain text entry, and every edit must read back from the written file; $...$ expressions, events, actions, LocalString keys and override records are refused. Several field names (node tail bytes, the component flag, an expression's trailing u32) are working labels and unexplained. Each layout ships as a _game and a _component_game copy and templates are copied into the layouts that use them; which copy, and whether a .uibinary or its .html wins when both exist, is unknown in game. The HUD Canvas is an approximate offline preview, not the game's layout" },
     { "extension": ".pars", "role": "metadata", "group": "material_metadata", "container": "binary", "analyzer": "generic_binary", "maturity": "proven", "readable": true, "structured": true, "references": false, "visual": false, "playback": false, "exports": ["raw"], "origin": "third_party", "decode": "full", "write": "none", "priority": "low", "archive_files": 246, "evidence": "Encrypted DXBC container with one RTS0 chunk, a serialized D3D12 root signature (version 1.1). Archive Browser decodes the parameters, descriptor ranges and static samplers of all 246 shipped files (2026-10-31, game 1.0.0.3446).", "remaining": "Which pipelines use each root signature is not recorded in the file; there is no writer." },
     { "extension": ".admeta", "role": "metadata", "group": "material_metadata", "container": "binary", "analyzer": "generic_binary", "maturity": "measured", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "full", "write": "none", "priority": "low", "archive_files": 1, "evidence": "Added by the DLC update: dlc_01.admeta holds a u32 length, the DLC id dlc_01 and one u32 (1). Archive Browser shows the id and value (2026-11-01, game 1.0.0.3446).", "remaining": "What the value after the id means is not known; there is no writer." },
     { "extension": ".contentgroupkeymap", "role": "metadata", "group": "material_metadata", "container": "binary", "analyzer": "generic_binary", "maturity": "measured", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "full", "write": "none", "priority": "low", "archive_files": 2, "evidence": "A u32 count and that many u32 keys: base lists 999000, 998003, 0, 8, 10, 11; dlc_01 lists 1001, 1002, 1003, 1005, 1006, 998002. Archive Browser lists the keys (2026-11-01, game 1.0.0.3446).", "remaining": "Which content groups the keys select is not known; there is no writer." },

@@ -149,7 +149,7 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
                   <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Placement &amp; Animations</a>, <a href="topic:speed_prefabs">Speed &amp; Prefabs</a>, <a href="topic:game_tables">Game Tables</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
+                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Placement &amp; Animations</a>, <a href="topic:speed_prefabs">Speed &amp; Prefabs</a>, <a href="topic:game_tables">Game Tables</a>, <a href="topic:prefabs_world">Prefabs &amp; World</a>, <a href="topic:ui_hud_studio">UI &amp; HUD Studio</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
                   <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
@@ -1018,6 +1018,99 @@ class AboutDocumentationEnglishMixin:
                 <p>Export CSV... and Export JSON... save the rows the filter shows, with their names and copies.</p>
                 <p>To see a row from Edit Game Table Values... in Browse Archives, or from the Game tables page of Speed &amp; Prefabs, click Open in Game Tables there.</p>
                 <div class="doc-callout doc-warning"><b>Experimental:</b> mods written from game table recipes have not been tested in game. A preview shows what changes in the tables, not how the game plays; check the mod in game. AI apps can read links, Used By and recipe dry runs through the game table tools, which change nothing.</div>
+                """,
+            },
+            {
+                "id": "prefabs_world",
+                "title": "Prefabs & World",
+                "summary": "Edit the game's weather, sky, ocean, post-processing and light presets and write them as a DMM mod (experimental).",
+                "keywords": "prefabs world atmosphere weather ocean sea sky sun moon fog cloud rain snow wind post processing tonemapping aces hable grading bloom vignette film grain color temperature lux lumen lightpreset default.xml preset override inherited check batch apply compare start from recipe draft climate texture dmm mod experimental",
+                "html": """
+                <p><b>Prefabs &amp; World</b> (Authoring) holds world-level prefab tools. Its one page, Atmosphere &amp; Weather, edits the game's environment presets (weather, sky, fog, ocean, post-processing and global lights) and writes them as a DMM mod. The game's files are only read, and opening the tab reads just the presets listed here: it does not scan the game's prefabs.</p>
+                <p><b>What it edits</b></p>
+                <ul>
+                  <li>32 environment presets (<code>.prefab</code>): the weather, housing and cut-scene presets and 26 post-processing presets, plus the DLC's ocean tornado.</li>
+                  <li>Two global XML presets: <code>miscellaneous/postprocess/default.xml</code> and <code>miscellaneous/lightpreset.xml</code>.</li>
+                  <li>The sky and climate textures the presets link to, on the Textures page.</li>
+                </ul>
+                <p><b>Change a preset</b></p>
+                <ol>
+                  <li>Choose a preset on the left. Its values are in five sections: Weather &amp; Precipitation, Sky, Sun, Moon &amp; Fog, Ocean &amp; Underwater, Post-Processing, Tonemapping &amp; Grading, and Global Lights.</li>
+                  <li>Change a value. A changed value is marked, and Preview draws the tone curve and the grading on a gradient or on a screenshot you load.</li>
+                  <li>A preset stores only the values it overrides. A value it leaves out is marked Inherited, which means the game's own default or another preset decides it. Tick its Override box to add that value, or untick the box of a stored value to return it to Inherited. Only single numbers, yes/no values, vectors and colours can be added or removed.</li>
+                  <li>Use Compare to see two presets side by side (Only differences hides the rest). Batch Apply sets one value across every checked preset, and Zero Film Grain, Chromatic Aberration &amp; Vignette does that in one click. Check All and Check None choose the presets.</li>
+                  <li>Start from offers starter changes. Recipe imports and exports your edits as a JSON file, and unsaved edits from an earlier session can be recovered.</li>
+                </ol>
+                <p><b>Write the mod</b></p>
+                <ol>
+                  <li>Click Export Mod... and choose the folder, whether to send it to DMM and whether to make a ZIP.</li>
+                  <li>Enable the mod in DMM and click Mount. Open Mod... continues a mod CDMW wrote, because its manifest.json keeps the edits.</li>
+                </ol>
+                <p><b>Textures</b></p>
+                <p>The Textures page lists the sky and climate textures a preset links to. Edit in Texture Editor opens one for painting, Swap Path... points the preset at another texture in the archives, Reset Path undoes that, and Show in Browse Archives finds it. Version 1 does not export a replacement .dds file from this page: the texture you edit has to be added to the mod from the Texture Editor, and a path swap needs a texture the game already has.</p>
+                <p>CDMW refuses to write a preset it cannot read to the end, or one whose layout it cannot determine, and it reads each edit back from the written file.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> atmosphere mods have not been tested in game. Colours are stored differently in the binary presets (blue, green, red, alpha) and the XML presets (#RRGGBBAA); CDMW converts them. Some values have a "check" flag beside them that is stored as 00 in every shipped preset; CDMW reads that as switching the value off, which is inferred from the shipped files and not proven, and adding a value with Override writes it without that flag. The preview is a two-dimensional approximation of the tone curve and grading: it does not show volumetric sky, clouds, fog or ocean waves, so check the mod in game. AI apps can read, compare and check presets and write the mod through the experimental atmosphere tools.</div>
+                """,
+            },
+            {
+                "id": "ui_hud_studio",
+                "title": "UI & HUD Studio",
+                "summary": "Change the HUD's stylesheets and layouts as small edits and write them as a DMM mod (experimental).",
+                "keywords": "ui hud studio interface css stylesheet pa-css uibinary layout quick tweaks minimap quest tracker gauges quick slots crosshair boss bar play guide opacity scale offset safe zone ultrawide 21:9 font size larger text merger dmm hud mod fonts cursors sprite atlas textureid canvas recipe rebase undo redo experimental",
+                "html": """
+                <p><b>UI &amp; HUD Studio</b> (Authoring) changes the game's HUD as small edits instead of whole-file overwrites, and writes them as one DMM mod. The game's files are only read: each edit names one declaration or one element, and the mod is rebuilt from the game's current files plus those edits.</p>
+                <p><b>Quick changes</b></p>
+                <ol>
+                  <li>Open Quick Tweaks. Seven HUD parts are listed: minimap, quest tracker, health and stamina gauges, item quick slots, crosshair, boss health bar and play guide panel.</li>
+                  <li>For each part, tick Hide, or set its opacity, scale, horizontal and vertical offset and anchor. Reset Every Quick-Tweak puts them back.</li>
+                  <li>Start from... applies a ready-made set (Minimal HUD, Compact HUD, Ultrawide at 21:9 or 16:9, Larger text, No crosshair), and Empty recipe clears the edits.</li>
+                  <li>Open HUD Canvas to see the parts on a 16:9, 16:10, 21:9 or 32:9 screen. Drag a part to move it and drag a corner to scale it; the sliders follow. A screenshot can be loaded as the backdrop.</li>
+                </ol>
+                <p><b>Precise changes</b></p>
+                <ul>
+                  <li>Stylesheets lists the game's 178 interface stylesheets. Select a rule, then Set a property, Add rule or Remove property. Each edit changes only the declaration you name, and a value with braces, semicolons or comments is refused.</li>
+                  <li>Layouts (.uibinary) shows a screen's elements. You can set an element's classes, id, an attribute or a plain text. Expressions, events, actions and the other special records are locked, and an edit that would move other elements is refused instead of editing the wrong one.</li>
+                  <li>All Edits lists everything in the recipe; Remove selected edits or Remove every edit takes them out. Undo and Redo (Ctrl+Z, Ctrl+Y) step through every change, whichever page made it.</li>
+                  <li>Fonts &amp; Cursors replaces a font or a cursor with a file you choose (Replace with a file...). A font has to cover the shipped font's characters. Sprite Atlases shows the interface's sprites; Edit atlas DDS in Texture Editor opens one and Copy textureid(...) copies a sprite's reference.</li>
+                </ul>
+                <p><b>Write and reopen</b></p>
+                <ol>
+                  <li>Open Export, choose the folder, and click Export to folder or Send to DMM. Also make a ZIP adds a copy.</li>
+                  <li>Save recipe... keeps the edits as a file, Open recipe... reads one back, and Reopen mod... continues a mod the studio wrote. Rebase onto current game files rebuilds it on the game's current files after a patch and lists what moved.</li>
+                  <li>DMM HUD Mod Merger compares HUD mods side by side (Find HUD mods, then Merge the ticked mods). Edits that agree or do not overlap merge; a property set two ways is a conflict you resolve before using the merged edits.</li>
+                </ol>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> HUD mods have not been tested in game. CDMW has checked that it reads all 178 stylesheets and rewrites them unchanged, and that it reads and rewrites all 356 compiled layouts byte for byte; it has not checked that the game loads a loose stylesheet or an edited layout, which copy of a layout it reads, or what it does when both a compiled layout and its .html exist. HUD Canvas is approximate: it ignores the rest of the cascade, the game's own visibility states, shaders and real text sizes. AI apps can read the studio and change only its recipe through the experimental HUD tools.</div>
+                """,
+            },
+            {
+                "id": "audio_studio",
+                "title": "Audio & Voiceover",
+                "summary": "Browse the game's sounds by name, mix its buses, work with voice lines and subtitles, and replace audio as a DMM mod (experimental).",
+                "keywords": "audio voiceover voice lines wwise wem bnk hirc events banks bus mixer init volume busvolume pasound names subtitles paloc speaker script csv wav export audition waveform batch replace wwiseconsole vorbis pcm soundconfig dmm loose mod experimental",
+                "html": """
+                <p><b>Audio &amp; Voiceover</b> (Authoring) shows the game's Wwise audio with readable names and turns sound edits into DMM mods. The game's archives are only read; the pages write only through the loose-mod export.</p>
+                <p><b>HIRC &amp; Events</b></p>
+                <ol>
+                  <li>Choose a sound bank by name. Names come from the game's own sound name files, so an event shows its name and not only a number.</li>
+                  <li>Open an event to see its actions, containers, sounds and media. Select a sound to audition it: the waveform shows loop points and cue markers, and Play and Stop control it.</li>
+                </ol>
+                <p><b>Bus Mixer</b></p>
+                <p>Bus Mixer lists the buses of the game's runtime sound bank. Change a bus's own gain (BusVolume) or the volume of the sounds routed straight to it (Volume), then click Write Loose Mod.... Reload reads the bank again.</p>
+                <p><b>Voiceover &amp; Script</b></p>
+                <ol>
+                  <li>Filter voice lines by speaker, language and Base or DLC; Named lines only hides numbered sounds. Each named line's file name is the speaker, an underscore and the key of its subtitle, so the subtitle shows beside it.</li>
+                  <li>Play listens to a line. Edit Subtitle in Edit Translations opens its text. Export WAV + Script... saves WAV files and a script sheet; Cancel Export stops it.</li>
+                  <li>Add to Batch Replace sends a line to the next page.</li>
+                </ol>
+                <p><b>Batch &amp; Configs</b></p>
+                <ol>
+                  <li>On Batch Replace, the voice lines you sent with Add to Batch Replace are listed. Choose Replacement... for each one, or Match Files from Folder... to pair files by name; Remove drops a line.</li>
+                  <li>A replacement can be a .wem you made, or a WAV that CDMW writes as 16-bit PCM. Voice lines are played by the game as Wwise Vorbis, so a voice line replaced by anything but a .wem needs your own Wwise installation: set or Detect its WwiseConsole.exe path, and tick the Vorbis option if you want sound effects and music encoded as Vorbis too. Without it such a replacement is refused.</li>
+                  <li>Check Batch lists what each item will do and any problem; then Write Loose Mod... makes the DMM mod.</li>
+                  <li>Sound Configs shows the game's sound configuration files for reading only.</li>
+                </ol>
+                <p>CDMW does not bundle a Wwise encoder or change DMM's settings.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> audio mods from this tool have not been tested in game, beyond earlier checks that bank volumes and the init bank's bus gain take effect. CDMW has checked that it reads every sound name file and resolves every bank and event name, and that it matches 72,601 of 74,966 English voice lines to a subtitle key; it has not checked how a replaced voice line, a WwiseConsole stream or a mixer change plays in the running game. Name files are read only, because the game does not read modded names from them. AI apps can read names, events, banks, buses and voice lines through the experimental audio tools.</div>
                 """,
             },
             {

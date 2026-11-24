@@ -418,5 +418,239 @@
     "symbol": "SessionRecorder.eventFilter",
     "source": "wheel",
     "reason": "Machine-readable input event kind written to the session recording, never displayed."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/resources_page.py",
+    "symbol": "run",
+    "source": "atlases",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/workspace.py",
+    "symbol": "submit",
+    "source": "audition",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/workspace.py",
+    "symbol": "submit",
+    "source": "bank",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/npc_finder/dialog.py",
+    "symbol": "_submit",
+    "source": "build",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/hud_canvas.py",
+    "symbol": "run",
+    "source": "canvas-assets",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/dom_page.py",
+    "symbol": "_record",
+    "source": "classes",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/workspace.py",
+    "symbol": "submit",
+    "source": "configs",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/stylesheet_page.py",
+    "symbol": "run",
+    "source": "css",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/game_tables/studio.py",
+    "symbol": "_submit",
+    "source": "detail",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/dom_page.py",
+    "symbol": "run",
+    "source": "dom",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/game_tables/studio.py",
+    "symbol": "_submit",
+    "source": "exported",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/character_finder/creator_look.py",
+    "symbol": "_submit",
+    "source": "files",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/game_tables/studio.py",
+    "symbol": "_submit",
+    "source": "files",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/dom_page.py",
+    "symbol": "_record",
+    "source": "id",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/app/single_instance.py",
+    "symbol": "encode",
+    "source": "ignore",
+    "reason": "Python str.encode/decode error-handling mode, not interface text."
+  },
+  {
+    "path": "cdmw/services/archive_failure_report.py",
+    "symbol": "decode",
+    "source": "ignore",
+    "reason": "Python str.encode/decode error-handling mode, not interface text."
+  },
+  {
+    "path": "cdmw/services/dmm_runtime_mount.py",
+    "symbol": "encode",
+    "source": "ignore",
+    "reason": "Python str.encode/decode error-handling mode, not interface text."
+  },
+  {
+    "path": "cdmw/services/mesh_refit_reference_lookup.py",
+    "symbol": "decode",
+    "source": "ignore",
+    "reason": "Python str.encode/decode error-handling mode, not interface text."
+  },
+  {
+    "path": "cdmw/ui/character_finder/creator_look.py",
+    "symbol": "decode",
+    "source": "ignore",
+    "reason": "Python str.encode/decode error-handling mode, not interface text."
+  },
+  {
+    "path": "cdmw/ui/shell/tool_tabs.py",
+    "symbol": "request",
+    "source": "imports",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/workspace.py",
+    "symbol": "run",
+    "source": "index",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/workspace.py",
+    "symbol": "submit",
+    "source": "mixer",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/game_tables/studio.py",
+    "symbol": "_submit",
+    "source": "mod",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/workspace.py",
+    "symbol": "submit",
+    "source": "names",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/game_tables/studio.py",
+    "symbol": "_submit",
+    "source": "names",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/npc_finder/dialog.py",
+    "symbol": "_submit",
+    "source": "names",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/npc_finder/dialog.py",
+    "symbol": "_submit",
+    "source": "outfit",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/character_finder/creator_look.py",
+    "symbol": "_submit",
+    "source": "prefabs",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/character_finder/creator_look.py",
+    "symbol": "_submit",
+    "source": "read",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/workspace.py",
+    "symbol": "run",
+    "source": "rebase",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/workspace.py",
+    "symbol": "run",
+    "source": "reopen",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/npc_finder/dialog.py",
+    "symbol": "_submit",
+    "source": "search",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/shell/archive_backend_client.py",
+    "symbol": "decode",
+    "source": "strict",
+    "reason": "Python str.encode/decode error-handling mode, not interface text."
+  },
+  {
+    "path": "cdmw/ui/game_tables/studio.py",
+    "symbol": "_submit",
+    "source": "table",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/npc_finder/dialog.py",
+    "symbol": "_submit",
+    "source": "wearers",
+    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/hud_canvas.py",
+    "symbol": "addItem",
+    "source": "combined",
+    "reason": "Combo item data value that code compares; the visible text is the item's first argument."
+  },
+  {
+    "path": "cdmw/ui/ui_hud_studio/merger_page.py",
+    "symbol": "addItem",
+    "source": "vanilla",
+    "reason": "Combo item data value that code compares; the visible text is the item's first argument."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/batch_page.py",
+    "symbol": "addItem",
+    "source": "peak",
+    "reason": "Combo item data value that code compares; the visible text is the item's first argument."
+  },
+  {
+    "path": "cdmw/ui/audio_studio/batch_page.py",
+    "symbol": "addItem",
+    "source": "loudnorm",
+    "reason": "Combo item data value that code compares; the visible text is the item's first argument."
   }
 ]

@@ -2004,6 +2004,28 @@ def build_manifest() -> dict[str, object]:
                     "sink": "python-data:TextureEditorDdsPreset",
                 })
 
+    # Prefabs & World, UI & HUD Studio: labels the pages take from their domain catalogues.
+    # Only the curated, finite sets are declared; labels derived from reflection member names
+    # (`member_label`) are not enumerable without the game and stay as the game names them.
+    from cdmw.domain.atmosphere import catalog as atmosphere_catalog
+    from cdmw.domain.ui_hud import quick_tweaks as hud_quick_tweaks
+
+    for text in (
+        *(title for _key, title in atmosphere_catalog.SECTIONS),
+        *(text for starter in atmosphere_catalog.STARTERS for text in (starter.title, starter.description)),
+        *atmosphere_catalog.LABELS.values(),
+    ):
+        origins.setdefault(text, []).append({
+            "path": "cdmw/domain/atmosphere/catalog.py", "line": 1, "sink": "python-data:AtmosphereCatalog",
+        })
+    for text in (
+        *(target.label for target in hud_quick_tweaks.TWEAK_TARGETS),
+        *(text for preset in hud_quick_tweaks.PRESETS for text in (preset.label, preset.description)),
+        *(label for _key, label, _width in hud_quick_tweaks.SAFE_ZONE_CHOICES),
+    ):
+        origins.setdefault(text, []).append({
+            "path": "cdmw/domain/ui_hud/quick_tweaks.py", "line": 1, "sink": "python-data:HudQuickTweaks",
+        })
     # One view-mode list for Browse's preview and the Mesh Editor (P4 V3): both draw these names.
     from cdmw.domain.preview_view_modes import SHARED_VIEW_MODES
 
