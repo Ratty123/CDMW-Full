@@ -249,6 +249,71 @@ def test_with_no_active_project_the_studio_asks_for_a_project_folder(app, tmp_pa
         app.processEvents()
 
 
+def test_the_main_window_names_the_drafts_root_the_active_project_is_read_from(app, tmp_path, drafts, project,
+                                                                               named):
+    from PySide6.QtWidgets import QMainWindow
+
+    from cdmw.ui.prefabs_world.atmosphere_page import AtmosphereActions, AtmospherePage
+    from tests.test_studio_project_components import _edits
+
+    class Window(QMainWindow):
+        def _mesh_saved_work_root(self):
+            return drafts
+
+    window = Window()
+    page = AtmospherePage(AtmosphereActions())
+    window.setCentralWidget(page)
+    try:
+        page._set_ready(True)
+        page.edits = _edits()
+        statuses = []
+        page.project_action.status.connect(lambda text, error: statuses.append((text, error)))
+        page.project_action.button.click()
+        assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added")), statuses
+        assert [item.kind for item in _components(project)] == ["atmosphere_edit"]
+    finally:
+        page.shutdown()
+        page.project_action.wait(5.0)
+        window.deleteLater()
+        app.processEvents()
+
+
+def test_batch_replace_adds_the_checked_batch_as_finished_media(app, tmp_path, drafts, project, named, monkeypatch):
+    from cdmw.domain.audio.audio_batch_plan import TARGET_NAMED_VOICE, ReplacementInput, plan_batch
+    from cdmw.domain.audio.audio_edit import component_from_document
+    from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace
+    from tests.test_archive_wwise_bank_structure import vorbis
+    from tests.test_audio_studio_domain import _Entry
+    from tests.test_audio_voiceover import NAMED
+
+    monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data",
+                        lambda entry, **_kw: (entry.data, False, ""))
+    entry = _Entry(NAMED, vorbis(8, 32))
+    mapping = {NAMED.casefold(): (entry,)}
+    workspace = AudioStudioWorkspace(AudioStudioHost(entries_by_normalized_path=lambda: mapping,
+                                                     archive_entries=lambda: (entry,), cache_dir=tmp_path / "cache"))
+    try:
+        page = workspace.batch_page.replacer
+        statuses = _wire(page.project_action, drafts)
+        page.project_action.button.click()
+        assert "Check the batch first" in page.status_label.text() and not named
+        user_wem = tmp_path / "mine.wem"
+        user_wem.write_bytes(vorbis(4, 16))
+        page.plan = plan_batch([ReplacementInput(NAMED, str(user_wem), TARGET_NAMED_VOICE)], wwise_available=False)
+        page.project_action.button.click()
+        assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added")), statuses
+        (component,) = _components(project)
+        (media,) = component_from_document(component.document).media
+        assert media.target.casefold() == NAMED.casefold()
+        assert (project / media.asset).read_bytes() == user_wem.read_bytes()
+    finally:
+        workspace.shutdown()
+        workspace.batch_page.replacer.project_action.wait(5.0)
+        workspace.runner.wait_for_done(5000)
+        workspace.deleteLater()
+        app.processEvents()
+
+
 def test_the_studios_stop_their_add_jobs_on_shutdown(app, tmp_path):
     from cdmw.ui.prefabs_world.atmosphere_page import AtmosphereActions, AtmospherePage
 
