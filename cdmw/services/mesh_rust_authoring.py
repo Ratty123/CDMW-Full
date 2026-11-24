@@ -9737,7 +9737,7 @@ class RustMeshAuthoringSession:
         from cdmw.services.mesh_rust_jiggle import jiggle_ui_state
         state["jiggle"] = jiggle_ui_state(self, state["replacement"])
         from cdmw.services.mesh_rust_refit_extensions import jiggle_refit_overlay, refit_extensions_ui_state
-        state["morph_refit_extensions"] = refit_extensions_ui_state(self)
+        state["morph_refit_extensions"] = refit_extensions_ui_state(self, morph_state)
         if state["jiggle"].get("blocked_by") == "morph_refit":
             # Show jiggle regions and Jiggle motion preview follow the transfer's live preview.
             state["jiggle"]["refit_transfer"] = jiggle_refit_overlay(self)

@@ -226,3 +226,20 @@ def test_a_helper_without_the_capability_gets_no_batch_events(app, tmp_path, que
     assert tab.sent == []
     flow.after_command(tab, {"command": "refit_batch"})
     assert tab.sent == []
+
+
+def test_a_reopened_editor_sees_a_running_batch_but_no_queue_is_made_for_it(app, tmp_path, monkeypatch):
+    from cdmw.workers.mesh_refit_batch_worker import _SHARED_ATTRIBUTE
+
+    session, _garment = _authoring()
+    tab = StubTab(session, tmp_path)
+    monkeypatch.delattr(app, _SHARED_ATTRIBUTE, raising=False)
+    monkeypatch.setattr(flow, "_queue", lambda: pytest.fail("no queue may be created on open"))
+    assert flow.push_on_ready(tab) is False and tab.sent == []
+    running = FakeQueue()
+    running.busy = True
+    running._closed = False
+    monkeypatch.setattr(app, _SHARED_ATTRIBUTE, running, raising=False)
+    monkeypatch.setattr(flow, "_queue", lambda: running)
+    assert flow.push_on_ready(tab) is True
+    assert tab.sent[-1]["event"] == "refit_batch" and tab.sent[-1]["state"]["busy"] is True

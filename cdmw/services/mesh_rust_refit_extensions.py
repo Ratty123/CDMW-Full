@@ -65,9 +65,14 @@ def _context(authoring):
     return context
 
 
-def _morph_state(authoring):
+def _morph_state(authoring, *, query: bool = True):
+    """The morph state the last query remembered; a command may ask the runtime when none is."""
+    service, sid = authoring.shadow_service, authoring.shadow_session_id
     try:
-        return authoring.shadow_service.cached_morph_state_from_runtime(authoring.shadow_session_id)
+        cached = service.cached_morph_state(sid)
+        if cached is not None or not query:
+            return cached
+        return service.cached_morph_state_from_runtime(sid)
     except (KeyError, RuntimeError, TypeError, ValueError):
         return None
 
@@ -235,15 +240,24 @@ def jiggle_refit_overlay(authoring) -> dict[str, Any] | None:
 # ----- the state payload -------------------------------------------------------------------------
 
 
-def refit_extensions_ui_state(authoring) -> dict[str, Any]:
-    """Cheap: settings records, history flags and cached text; nothing is computed here."""
+def refit_extensions_ui_state(authoring, morph_state=None) -> dict[str, Any]:
+    """Cheap: settings records, history flags and cached text; nothing is computed or queried.
+
+    ``morph_state`` is the one ``state_payload`` already holds: a mapping while an
+    opening editor's morph query has not answered (or failed), else the state.
+    """
     from cdmw.services.mesh_service_morph_jiggle import JiggleTransferHistory
 
     try:
         context = _context(authoring)
     except RefitExtensionError as exc:
         return {"available": False, "reason": str(exc)}
-    morph_state = _morph_state(authoring)
+    if isinstance(morph_state, Mapping):
+        return {"available": False, "preparing": bool(morph_state.get("preparing")),
+                "reason": "Morph data is still being prepared." if morph_state.get("preparing")
+                else str(morph_state.get("reason", "") or "Morph & Refit is unavailable.")}
+    if morph_state is None:
+        morph_state = _morph_state(authoring, query=False)
     bodies, outfits, garments = _bodies_and_garments(context, morph_state)
     reason = ""
     if len(bodies) != 1:

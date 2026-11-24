@@ -44,8 +44,11 @@ class _Service:
     def _session(self, _sid):
         return self.session
 
-    def cached_morph_state_from_runtime(self, _sid):
+    def cached_morph_state(self, _sid):
         return self.morph
+
+    def cached_morph_state_from_runtime(self, _sid):
+        raise AssertionError("the remembered morph state is enough")
 
 
 def _authoring(*, garment_offset=0.0, body=None, garment=None):
@@ -310,3 +313,65 @@ def test_an_edit_session_can_hold_the_jiggle_history():
     from cdmw.services.mesh_service_state import _MeshEditSession
 
     assert "jiggle_transfer_history" in {item.name for item in fields(_MeshEditSession)}
+
+
+# -- a real authoring session ---------------------------------------------------------------------
+
+
+def test_the_commands_run_in_a_real_session_and_their_records_survive_finish_and_undo(tmp_path):
+    """Load body + outfit in a real Rust authoring session: dispatch, reply state, Undo, Finish."""
+    from tests.test_mesh_archive_refit import _load_pair
+    from tests.test_mesh_rust_authoring_exact_output import _request, _rig_command
+
+    _source, authority, editor, _outfit, _body, loaded = _load_pair(tmp_path, assign_body=False, role="body")
+    try:
+        parts = loaded["state"]["archive_refit_assets"]
+        outfit_parts = next(row["part_indices"] for row in parts if row["role"] != "body")
+        _rig_command(editor, 3, "refit_bind", {"submesh_indices": outfit_parts})
+        reply = _rig_command(editor, 4, "refit_port_outfit", {"action": "choose", "_cross_body": PORT})
+        assert reply["state"]["morph_refit_extensions"]["cross_body"]["settings"]["target_rig"].endswith("2_phw")
+        reply = _rig_command(editor, 5, "refit_body_hiding", {"action": "set", "choice": {"tag": "Upperbody"}})
+        assert reply["state"]["morph_refit_extensions"]["body_hiding"]["choice"]["tag"] == "Upperbody"
+        reply = _rig_command(editor, 6, "refit_jiggle_transfer", {"action": "apply", "settings": {"strength": 0.5}})
+        extensions = reply["state"]["morph_refit_extensions"]
+        assert extensions["available"] and extensions["jiggle_transfer"]["settings"]["strength"] == 0.5
+        assert extensions["jiggle_transfer"]["can_undo"]
+        jiggle = reply["state"]["jiggle"]
+        assert jiggle["blocked_by"] == "morph_refit"
+        # The owned fixture body carries no jiggle: the preview says why instead of guessing.
+        assert jiggle["refit_transfer"]["available"] is False and jiggle["refit_transfer"]["reason"]
+        # Settings commands never change the mesh, so mesh Undo leaves them as they are.
+        undone = _rig_command(editor, 7, "undo", {})
+        assert undone["state"]["morph_refit_extensions"]["jiggle_transfer"]["settings"]["strength"] == 0.5
+        assert undone["state"]["morph_refit_extensions"]["body_hiding"]["choice"]["tag"] == "Upperbody"
+        _rig_command(editor, 8, "redo", {})
+        editor.finish(_request(editor, "finish_request", 9))
+        context = authority._session(editor.authoritative_session_id).archive_refit_context
+        assert context.refit_extension(JIGGLE_TRANSFER_KEY)["strength"] == 0.5
+        assert context.refit_extension(BODY_HIDING_KEY)["tag"] == "Upperbody"
+        assert context.refit_extension(CROSS_BODY_KEY)["source_rig"].endswith("1_phm")
+    finally:
+        editor.cancel()
+        authority.close_edit_session("authoritative-rust-exact", force_without_saving=True)
+
+
+def test_an_unfitted_garment_is_shown_at_its_pac_lod0_positions(tmp_path):
+    """The preview measures the editor's positions as PAC LOD 0 records: both must agree before a Fit."""
+    from cdmw.services.mesh_archive_refit import archive_refit_body_assets
+    from tests.test_mesh_archive_refit import _load_pair
+
+    _source, authority, editor, _outfit, _body, _loaded = _load_pair(tmp_path, assign_body=False, role="body")
+    try:
+        session = editor.shadow_service._session(editor.shadow_session_id)
+        context = session.archive_refit_context
+        bodies = {asset.entry.identity for asset in archive_refit_body_assets(context, None)}
+        for asset in context.assets:
+            levels = pac_cloth_lods(asset.source.original_data)
+            lod = levels[0] if asset.neutral_appearance is None else asset.neutral_appearance.to_neutral(levels[0])
+            for session_index, part in zip(asset.part_indices, lod.submeshes, strict=True):
+                shown = np.asarray(session.working_mesh.submeshes[session_index].vertices, dtype=np.float64)
+                assert np.allclose(shown, np.asarray(part.vertices, dtype=np.float64), atol=1e-5), (
+                    asset.entry.identity in bodies, session_index)
+    finally:
+        editor.cancel()
+        authority.close_edit_session("authoritative-rust-exact", force_without_saving=True)

@@ -43,8 +43,8 @@ def _body_and_outfit(session):
     context, service, sid = _shadow_context(session)
     if context is None:
         raise ValueError("Load a body and garments in Morph & Refit first.")
-    try:
-        morph = service.cached_morph_state_from_runtime(sid)
+    try:  # the state the worker's last reply remembered: no runtime query on the UI thread
+        morph = service.cached_morph_state(sid)
     except (KeyError, RuntimeError, TypeError, ValueError):
         morph = None
     bodies = tuple(archive_refit_body_assets(context, morph) or ())
@@ -287,6 +287,24 @@ def prepare_refit_extension_event(tab, session, event) -> dict[str, Any]:
     return event
 
 
+def push_on_ready(tab) -> bool:
+    """An editor that (re)opens while a batch runs, or after one finished, shows it at once.
+
+    Never creates the application's queue: without one there is nothing to show.
+    """
+    from PySide6.QtCore import QCoreApplication
+
+    from cdmw.workers.mesh_refit_batch_worker import _SHARED_ATTRIBUTE
+
+    bridge = getattr(tab, _BRIDGE_ATTR, None)
+    if bridge is None:
+        queue = getattr(QCoreApplication.instance(), _SHARED_ATTRIBUTE, None)
+        if queue is None or getattr(queue, "_closed", False) or not (queue.busy or queue.last_report):
+            return False
+        bridge = batch_bridge(tab)
+    return bridge.push()
+
+
 def after_command(tab, event: Mapping[str, Any]) -> None:
     """After a batch list edit, show the helper the new list with the queue's state."""
     if str(event.get("command", "")) != "refit_batch":
@@ -297,4 +315,4 @@ def after_command(tab, event: Mapping[str, Any]) -> None:
 
 
 __all__ = ["PREPARED_BATCH_ACTIONS", "RefitBatchBridge", "after_command", "batch_bridge",
-           "prepare_refit_extension_event"]
+           "prepare_refit_extension_event", "push_on_ready"]

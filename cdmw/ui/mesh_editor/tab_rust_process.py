@@ -1447,6 +1447,9 @@ class MeshEditorRustProcessMixin:
         self._release_background_warmups()
         self._query_deferred_rust_morph_state()
         self._start_rust_save_status_watch()
+        from cdmw.ui.mesh_editor.refit_extensions_flow import push_on_ready
+
+        push_on_ready(self)  # a batch that kept running while the editor reopened
         became_ready = getattr(self, "became_ready", None)  # the live-edit component's signal
         if became_ready is not None and hasattr(became_ready, "emit"):
             became_ready.emit()
