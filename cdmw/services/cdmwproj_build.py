@@ -701,6 +701,12 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
     witness = ProjectWitness({key: identity.get(key, "") for key in ("build", "executable_sha256", "paver_sha256")},
                              dict(plan.witnesses), time.time())
     saved = save_project(plan.project_dir, replace(project, witness=witness))
+    from cdmw.services.cdmwproj_service import _write_json, ensure_local
+
+    # Where the unified mod went stays on this PC (Patch Health rebuilds it there).
+    _write_json(ensure_local(plan.project_dir) / "last_build.json",
+                {"built_at": time.time(), "dmm_install": str(Path(dmm_install).resolve()) if dmm_install else "",
+                 "folder": str(folder.resolve()), "title": title})
     guidance = [f"Open DMM and enable \"{title}\"."]
     if plan.composition.operations:
         guidance.append(f"Also enable \"{title} (item registrations)\"; DMM lists it beside the mod.")

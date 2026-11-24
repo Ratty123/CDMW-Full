@@ -79,7 +79,12 @@ class ModManagementTab(QWidget):
                                                     get_dmm_folder=self._saved_dmm_folder)
         self.conflicts_page.activity.connect(self._append_activity)
         self.conflicts_page.handoff_requested.connect(self._conflict_handoff)
-        self.health_page = None
+        from cdmw.ui.tools.patch_health_page import PatchHealthPage
+
+        self.health_page = PatchHealthPage(self, get_game_root=self._get_package_root,
+                                           get_dmm_folder=self._saved_dmm_folder, get_draft_root=self._draft_root)
+        self.health_page.activity.connect(self._append_activity)
+        self.health_page.open_project_requested.connect(self._open_project_from_health)
         #: The name earlier callers and tests use for the Mods page.
         self.virtual_page = self.mods_page
         self.mods_page.activity.connect(self._append_activity)
@@ -95,6 +100,7 @@ class ModManagementTab(QWidget):
             'merge': self.merge_page,
             'updates': self.update_page,
             'conflicts': self.conflicts_page,
+            'health': self.health_page,
         }
         # Preserve existing entry-point attributes for callers; navigation is
         # through the inline pages, not launcher buttons and child windows.
@@ -158,6 +164,8 @@ class ModManagementTab(QWidget):
             self.mounted_page.refresh_if_needed()
         elif self._current_page() is self.conflicts_page:
             self.conflicts_page.refresh_if_needed()
+        elif self._current_page() is self.health_page:
+            self.health_page.refresh_if_needed()
         if self._current_page() is not self.repackage_page or self.repackage_ui is not None:
             return
         if self._repackage_owner is None:
@@ -274,6 +282,19 @@ class ModManagementTab(QWidget):
         except (AttributeError, RuntimeError, TypeError):
             return ''
 
+    def _draft_root(self):
+        getter = getattr(self._window, '_mesh_saved_work_root', None)
+        try:
+            return getter() if callable(getter) else ''
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return ''
+
+    def _open_project_from_health(self, _folder):
+        opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
+        if callable(opener):
+            opener('')
+        self._append_activity(self.tr('Open the project in Drafts & Mods to review its failing component.'))
+
     def _conflict_handoff(self, handoff):
         """Carry out a Conflict Inspector handoff; each one writes a separate mod, never a source mod."""
         from cdmw.domain.conflicts import dmm_conflict_rules as rules
@@ -331,8 +352,7 @@ class ModManagementTab(QWidget):
         self.mods_page.request_shutdown()
         self.mounted_page.request_shutdown()
         self.conflicts_page.request_shutdown()
-        if self.health_page is not None:
-            self.health_page.request_shutdown()
+        self.health_page.request_shutdown()
         for page in (self.merge_page, self.update_page):
             page._finished(0)
         self.controller.request_shutdown()

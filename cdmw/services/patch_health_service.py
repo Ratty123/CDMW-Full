@@ -1,0 +1,631 @@
+"""Whole-loadout Patch Health and the Review-First Batch Rebase (plan `#6` D5, M3).
+
+`audit_loadout` gives every `.cdmwproj` workspace and every mod of the DMM loadout one of
+the five tiers (`cdmw/domain/conflicts/patch_health_rules.py`) against the installed
+game (`mod_compatibility.game_identity`):
+
+- **projects**: the build witness in `cdmwproj.json` (target game and the SHA-256 of
+  every shipped file the last build read), the owners' own verdicts
+  (`cdpatch_integration.audit_recipe` for `patch_recipe`,
+  `audio_edit_service.rebase_audio_component` for `audio_edit`) and a dry build;
+- **CDMW mods**: `.cdpatch` mods through `cdpatch_integration.audit_mod`; UI & HUD,
+  atmosphere and project-built mods through the shipped-file hashes their manifest
+  records; any other CDMW mod through its `cdmw-compatibility.json` baseline and the
+  same 3-way comparison `mod_update_service` uses;
+- **third-party mods**: always **Unverified Third-Party**, with labelled heuristics
+  (stale DMM mount, DLC-layer shadowing, files that no longer parse, files older than
+  the game executable).
+
+`plan_batch_rebase` previews, off the UI thread, exactly what a rebuild would write for
+the selected CDMW-owned, Auto-Rebasable subjects; `apply_batch_rebase` publishes each one
+atomically. A third-party mod is never planned, never written and never touched.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Callable, Mapping, Optional, Sequence
+
+from cdmw.domain.cancellation import raise_if_cancelled
+from cdmw.domain.conflicts import patch_health_rules as health
+from cdmw.domain.conflicts.dmm_conflict_rules import dlc_shadowing, report_markdown, sanitize  # noqa: F401
+from cdmw.domain.projects.project_schema import game_path
+
+ReadGame = Callable[[str], Optional[bytes]]
+LAST_BUILD_FILE = "last_build.json"
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@dataclass
+class HealthContext:
+    game_root: Optional[Path] = None
+    read_game: Optional[ReadGame] = None
+    identity: Mapping[str, object] = field(default_factory=dict)
+    table_layers: Optional[Callable] = None
+    #: The unified build's context, for projects.
+    build_context: object = None
+    dlc_paths: tuple[str, ...] = ()
+    exe_mtime: float = 0.0
+
+
+def health_context(game_root: Path | str | None, *, stop_event: Optional[threading.Event] = None) -> HealthContext:
+    """Readers over the installed game (built on the worker that audits)."""
+
+    from cdmw.core.mod_compatibility import game_identity
+    from cdmw.services.cdmwproj_build import _in_dlc, default_build_context
+
+    if not game_root:
+        return HealthContext(identity=game_identity(None))
+    root = Path(game_root)
+    context = default_build_context(root, stop_event=stop_event)
+    reader = context.read_game
+    try:
+        dlc = tuple(path for path, entry in reader.entries().items() if _in_dlc(entry))
+    except (OSError, ValueError):
+        dlc = ()
+    from cdmw.core.archive_scan_cache import resolve_crimson_desert_executable
+
+    exe = resolve_crimson_desert_executable(root)
+    return HealthContext(root, reader, game_identity(root, stop_event), context.table_layers, context, dlc,
+                         exe.stat().st_mtime if exe is not None and exe.is_file() else 0.0)
+
+
+# --------------------------------------------------------------------------- projects
+
+
+def _build_status(recorded: Mapping, ctx: HealthContext) -> str:
+    from cdmw.core.mod_compatibility import build_status
+
+    return build_status(recorded, ctx.identity) if recorded and ctx.identity else "unknown"
+
+
+def _changed_witnesses(witnesses: Mapping[str, str], ctx: HealthContext, stop_event) -> tuple[str, ...]:
+    if ctx.read_game is None:
+        return ()
+    changed = []
+    for path, digest in sorted(witnesses.items()):
+        raise_if_cancelled(stop_event, "The Patch Health audit was cancelled.")
+        current = ctx.read_game(path)
+        if current is None or _sha(bytes(current)) != digest:
+            changed.append(game_path(path))
+    return tuple(changed)
+
+
+def _project_component_tiers(project_dir: Path, project, ctx: HealthContext, stop_event
+                             ) -> tuple[list[str], list[str], dict]:
+    from cdmw.domain.projects.project_schema import selected_components
+
+    tiers, reasons, rebased = [], [], {}
+    for component in selected_components(project):
+        raise_if_cancelled(stop_event, "The Patch Health audit was cancelled.")
+        try:
+            if component.kind == "patch_recipe" and ctx.table_layers is not None:
+                from cdmw.services.cdpatch_integration import audit_recipe, load_component
+
+                loaded = load_component(project_dir, component.document)
+                verdict = audit_recipe(loaded.recipe, ctx.table_layers(loaded.recipe.tables()), stop_event=stop_event)
+                tiers.append(verdict.tier)
+                if verdict.tier != health.VERIFIED_HEALTHY:
+                    reasons.append(f"{component.title}: {health.TIER_LABELS[verdict.tier]}.")
+            elif component.kind == "audio_edit" and ctx.read_game is not None:
+                from cdmw.services.audio_edit_service import load_component, rebase_audio_component
+
+                loaded = load_component(project_dir, component.document)
+                result = rebase_audio_component(loaded.component, ctx.read_game, project_dir)
+                tiers.append(result.tier)
+                if result.changed:
+                    rebased[component.id] = result.component.document()
+                for item in result.items:
+                    if item.problems:
+                        reasons.append(f"{component.title}: {item.path}: {' '.join(item.problems)}")
+        except (OSError, ValueError) as exc:
+            tiers.append(health.STALE_REVIEW_NEEDED)
+            reasons.append(f"{component.title}: {exc}")
+    return tiers, reasons, rebased
+
+
+def audit_project(project_dir: Path | str, ctx: HealthContext, *, stop_event: Optional[threading.Event] = None
+                  ) -> health.HealthVerdict:
+    from cdmw.domain.projects.project_schema import STAGE_FILES
+    from cdmw.services.cdmwproj_build import plan_build
+    from cdmw.services.cdmwproj_service import open_project
+
+    folder = Path(project_dir)
+    try:
+        project = open_project(folder)
+    except (OSError, ValueError) as exc:
+        return health.verdict(f"project:{folder.name}", folder.name, health.HealthEvidence(
+            health.SUBJECT_PROJECT, True, False, parse_failures=("cdmwproj.json",), reasons=(str(exc),)),
+            folder=str(folder))
+    witness = project.witness
+    has_baseline = bool(witness.files) or bool(witness.built_at)
+    changed = _changed_witnesses(witness.files, ctx, stop_event)
+    tiers, reasons, _rebased = _project_component_tiers(folder, project, ctx, stop_event)
+    rebuildable: list[str] = []
+    if ctx.build_context is not None:
+        plan = plan_build(folder, project, ctx.build_context, stop_event=stop_event)
+        if plan.blocked:
+            tiers.append(health.STALE_REVIEW_NEEDED)
+            reasons.extend(plan.problems())
+        stage_of = {}
+        for output in plan.outputs:
+            for path in output.files:
+                stage_of.setdefault(game_path(path), output.stage)
+        rebuildable = [path for path in changed if stage_of.get(path, STAGE_FILES) != STAGE_FILES]
+        missing = [path for path in changed if path not in stage_of]
+        reasons.extend(f"{path}: the project no longer writes this file." for path in missing if ctx.read_game)
+    if not has_baseline:
+        reasons.append("The project has not been built yet; build it to record what it was made from.")
+    evidence = health.HealthEvidence(
+        health.SUBJECT_PROJECT, True, has_baseline, _build_status(witness.target_game, ctx) if has_baseline
+        else "unknown", changed, tuple(rebuildable), (), (), (), (), tuple(tiers), tuple(reasons))
+    return health.verdict(f"project:{project.id}", project.name, evidence, folder=str(folder),
+                          details={"components": len(project.components), "witnesses": len(witness.files)})
+
+
+# --------------------------------------------------------------------------- DMM mods
+
+
+def _payloads(folder: Path, stop_event) -> dict[str, bytes]:
+    from cdmw.core.mod_compatibility import payload_path
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    found = {}
+    for raw, item in mod_folder_payloads(folder, stop_event=stop_event).items():
+        path = payload_path(raw)
+        if path == "meta/0.papgt" or (path.startswith("meta/") and path != "meta/0.pathc"):
+            continue
+        found[path] = item.read_bytes()
+    return found
+
+
+def _parse_failures(files: Mapping[str, bytes]) -> tuple[str, ...]:
+    from cdmw.services.mod_merge_service import _group, _validate_group
+
+    failures = []
+    for paths in sorted({_group(path) for path in files}):
+        if any(path not in files for path in paths):
+            continue
+        try:
+            _validate_group(paths, files)
+        except Exception:  # noqa: BLE001 - any parser refusal is the finding
+            failures.append(paths[0])
+    return tuple(failures)
+
+
+def _third_party_heuristics(mod, inventory, ctx: HealthContext) -> tuple[str, ...]:
+    notes = []
+    if inventory is not None and inventory.mount_problem:
+        notes.append("Heuristic: DMM's mount does not match the installed game build; mount again in DMM.")
+    for finding in dlc_shadowing({mod.name: tuple(mod.files)}, ctx.dlc_paths):
+        notes.append(f"Heuristic: {finding.path}: ships a full copy of a file the DLC updates.")
+    if ctx.exe_mtime and mod.files:
+        newest = max(item.mtime_ns for item in mod.files.values()) / 1e9
+        if newest < ctx.exe_mtime:
+            notes.append("Heuristic: every file is older than the installed game executable, so the mod was made "
+                         "before the latest game update.")
+    loose = {}
+    for path, item in list(mod.files.items())[:2000]:
+        if path.endswith((".paloc", ".pappt", ".pabgb", ".pabgh", ".staticinfobody", ".staticinfoheader")):
+            try:
+                loose[path] = Path(item.source).read_bytes()
+            except OSError:
+                continue
+    for path in _parse_failures(loose):
+        notes.append(f"Heuristic: {path} does not read as its format.")
+    return tuple(notes)
+
+
+def _hash_record_evidence(name: str, recorded: Mapping[str, str], ctx: HealthContext, stop_event,
+                          *, rebuildable: bool, owner_known: bool = True) -> health.HealthEvidence:
+    changed = _changed_witnesses(recorded, ctx, stop_event)
+    status = "changed" if changed else ("same" if ctx.read_game is not None else "unknown")
+    reasons = () if owner_known else (f"Rebuild {name} from its project or studio.",)
+    return health.HealthEvidence(health.SUBJECT_CDMW_MOD, True, bool(recorded), status, changed,
+                                 changed if rebuildable else (), reasons=reasons)
+
+
+def audit_dmm_mod(mod, ctx: HealthContext, *, inventory=None, stop_event: Optional[threading.Event] = None
+                  ) -> health.HealthVerdict:
+    """One DMM mod's tier. Nothing in its folder is written."""
+
+    key, name = f"mod:{mod.key}", mod.name
+    folder = Path(mod.folder) if mod.folder is not None else None
+    if folder is None:
+        return health.verdict(key, name, health.HealthEvidence(
+            health.SUBJECT_THIRD_PARTY, False, False, reasons=("DMM lists this mod but its folder was not found.",)))
+    manifest = dict(mod.manifest or {})
+    if not mod.written_by_cdmw and not manifest.get("cdpatch_recipes"):
+        return health.verdict(key, name, health.HealthEvidence(
+            health.SUBJECT_THIRD_PARTY, False, False, heuristics=_third_party_heuristics(mod, inventory, ctx)),
+            folder=str(folder))
+    if manifest.get("cdpatch_recipes") and ctx.table_layers is not None:
+        from cdmw.services.cdpatch_integration import audit_mod, read_installed_mod
+
+        installed = read_installed_mod(folder)
+        tables = set().union(*(recipe.tables() for recipe in installed.recipes)) if installed.recipes else set()
+        result = audit_mod(installed, ctx.table_layers(tables), current_build=str(ctx.identity.get("build") or ""),
+                           stop_event=stop_event)
+        if result is not None:
+            heuristics = () if installed.written_by_cdmw else _third_party_heuristics(mod, inventory, ctx)
+            return health.HealthVerdict(key, name, health.SUBJECT_CDMW_MOD if installed.written_by_cdmw
+                                        else health.SUBJECT_THIRD_PARTY, result.tier, tuple(result.reasons),
+                                        heuristics, result.rebasable, str(folder), {"route": "cdpatch"})
+    if not mod.written_by_cdmw:
+        return health.verdict(key, name, health.HealthEvidence(
+            health.SUBJECT_THIRD_PARTY, False, False, heuristics=_third_party_heuristics(mod, inventory, ctx)),
+            folder=str(folder))
+    from cdmw.domain.ui_hud.recipe import MANIFEST_KEY as HUD_KEY
+    from cdmw.services.atmosphere_service import ATMOSPHERE_MANIFEST_KEY
+
+    project = manifest.get("cdmw_project")
+    if isinstance(project, Mapping) and isinstance(project.get("witnesses"), Mapping):
+        evidence = _hash_record_evidence(name, project["witnesses"], ctx, stop_event, rebuildable=False,
+                                         owner_known=False)
+        return health.verdict(key, name, evidence, folder=str(folder), details={"route": "project",
+                                                                                 "project_id": project.get("id")})
+    hud = manifest.get(HUD_KEY)
+    if isinstance(hud, Mapping) and isinstance(hud.get("base"), Mapping):
+        evidence = _hash_record_evidence(name, hud["base"], ctx, stop_event, rebuildable=True)
+        return health.verdict(key, name, replace(evidence, reasons=evidence.reasons), folder=str(folder),
+                              details={"route": "ui_hud"})
+    if ATMOSPHERE_MANIFEST_KEY in manifest and isinstance(manifest.get("sources"), Mapping):
+        evidence = _hash_record_evidence(name, manifest["sources"], ctx, stop_event, rebuildable=True)
+        return health.verdict(key, name, evidence, folder=str(folder), details={"route": "atmosphere"})
+    return _audit_with_baseline(key, name, folder, ctx, stop_event)
+
+
+def compare_with_baseline(folder: Path, ctx: HealthContext, stop_event):
+    """`mod_update_service`'s 3-way comparison: (record, payloads, output, new baseline,
+    comparisons, conflicts, dependencies, status); record is None without a baseline."""
+
+    from cdmw.core.mod_compatibility import read_compatibility
+    from cdmw.services.mod_update_service import _compare
+
+    record = read_compatibility(folder, stop_event=stop_event)
+    payloads = _payloads(folder, stop_event)
+    if record is None or ctx.read_game is None:
+        return record, payloads, {}, {}, (), (), (), "unknown"
+    output, baseline, comparisons, conflicts, dependencies, status = _compare(
+        payloads, {path: 0 for path in payloads}, record, ctx.read_game, stop_event)
+    return record, payloads, output, baseline, comparisons, conflicts, dependencies, status
+
+
+def _audit_with_baseline(key: str, name: str, folder: Path, ctx: HealthContext, stop_event) -> health.HealthVerdict:
+    try:
+        record, payloads, _output, _baseline, comparisons, conflicts, _deps, status = compare_with_baseline(
+            folder, ctx, stop_event)
+    except (OSError, ValueError) as exc:
+        return health.verdict(key, name, health.HealthEvidence(
+            health.SUBJECT_CDMW_MOD, True, False, reasons=(f"Its baseline cannot be read: {exc}",)), folder=str(folder))
+    if record is None:
+        return health.verdict(key, name, health.HealthEvidence(
+            health.SUBJECT_CDMW_MOD, True, False, parse_failures=_parse_failures(payloads)), folder=str(folder))
+    changed = tuple(path for path, value in comparisons if value == "changed")
+    conflict_paths = tuple(path for path, value in comparisons if value in ("conflict", "unknown"))
+    dependency = tuple(path for path, value in comparisons if value == "dependency_changed")
+    evidence = health.HealthEvidence(
+        health.SUBJECT_CDMW_MOD, True, True, _build_status(record.target_game, ctx), changed, (), changed,
+        tuple(conflicts) if conflict_paths or (conflicts and not dependency) else (), dependency,
+        _parse_failures(payloads))
+    return health.verdict(key, name, evidence, folder=str(folder), details={"route": "baseline", "status": status})
+
+
+# --------------------------------------------------------------------------- the whole loadout
+
+
+@dataclass(frozen=True)
+class HealthAudit:
+    identity: Mapping[str, object]
+    verdicts: tuple[health.HealthVerdict, ...]
+    banners: tuple[str, ...] = ()
+    audited_at: float = 0.0
+
+    def counts(self) -> dict[str, int]:
+        found = {tier: 0 for tier in health.TIERS}
+        for item in self.verdicts:
+            found[item.tier] += 1
+        return found
+
+    def verdict(self, key: str) -> Optional[health.HealthVerdict]:
+        return next((item for item in self.verdicts if item.key == key), None)
+
+
+def audit_loadout(ctx: HealthContext, *, inventory=None, project_dirs: Sequence[Path | str] = (),
+                  stop_event: Optional[threading.Event] = None, on_log: Optional[Callable[[str], None]] = None
+                  ) -> HealthAudit:
+    log = on_log or (lambda _message: None)
+    verdicts = []
+    for folder in project_dirs:
+        raise_if_cancelled(stop_event, "The Patch Health audit was cancelled.")
+        log(f"Checking project {Path(folder).name}...")
+        verdicts.append(audit_project(folder, ctx, stop_event=stop_event))
+    banners = list(getattr(inventory, "banners", ()) or ())
+    for mod in getattr(inventory, "mods", ()) or ():
+        raise_if_cancelled(stop_event, "The Patch Health audit was cancelled.")
+        log(f"Checking {mod.name}...")
+        verdicts.append(audit_dmm_mod(mod, ctx, inventory=inventory, stop_event=stop_event))
+    if not ctx.identity.get("build") and not ctx.identity.get("executable_sha256"):
+        banners.append("The game folder is not set or not readable, so nothing can be verified against it.")
+    return HealthAudit(dict(ctx.identity), tuple(verdicts), tuple(banners), time.time())
+
+
+# --------------------------------------------------------------------------- review-first batch rebase
+
+
+@dataclass(frozen=True)
+class RebaseStep:
+    key: str
+    name: str
+    route: str
+    #: (game path, "changed" | "added" | "same" | "removed") the rebuild would write.
+    files: tuple[tuple[str, str], ...]
+    reasons: tuple[str, ...] = ()
+    payload: object = field(default=None, repr=False, compare=False)
+
+    @property
+    def can_apply(self) -> bool:
+        return not self.reasons
+
+
+@dataclass(frozen=True)
+class BatchRebasePlan:
+    steps: tuple[RebaseStep, ...]
+    #: (name, why it is not rebuilt)
+    skipped: tuple[tuple[str, str], ...]
+    identity: Mapping[str, object] = field(default_factory=dict)
+
+
+def _last_build(project_dir: Path) -> Optional[dict]:
+    path = project_dir / ".cdmw-local" / LAST_BUILD_FILE
+    try:
+        value = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _file_changes(old: Mapping[str, bytes], new: Mapping[str, bytes]) -> tuple[tuple[str, str], ...]:
+    rows = []
+    for path in sorted(set(old) | set(new)):
+        if path not in old:
+            rows.append((path, "added"))
+        elif path not in new:
+            rows.append((path, "removed"))
+        else:
+            rows.append((path, "same" if old[path] == new[path] else "changed"))
+    return tuple(rows)
+
+
+def _plan_project(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
+    from cdmw.services.cdmwproj_build import plan_build
+    from cdmw.services.cdmwproj_service import open_project
+
+    folder = Path(verdict.folder)
+    project = open_project(folder)
+    _tiers, _reasons, rebased = _project_component_tiers(folder, project, ctx, stop_event)
+    if rebased:
+        project = replace(project, components=tuple(replace(item, document=rebased.get(item.id, item.document))
+                                                    for item in project.components))
+    plan = plan_build(folder, project, ctx.build_context, stop_event=stop_event)
+    last = _last_build(folder) or {}
+    old: dict[str, bytes] = {}
+    output = Path(str(last.get("folder") or "")) if last.get("folder") else None
+    if output is not None and output.is_dir():
+        for path in plan.composition.files:
+            target = output.joinpath(*path.split("/"))
+            if target.is_file():
+                old[path] = target.read_bytes()
+    reasons = tuple(plan.problems()) if plan.blocked else ()
+    if not reasons and output is None:
+        reasons = ("The project's last unified mod is not recorded on this PC; build it once from Drafts & Mods.",)
+    return RebaseStep(verdict.key, verdict.name, "project", _file_changes(old, plan.composition.files), reasons,
+                      (plan, last))
+
+
+def _plan_baseline_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
+    folder = Path(verdict.folder)
+    _record, payloads, output, baseline, _comparisons, conflicts, dependencies, status = compare_with_baseline(
+        folder, ctx, stop_event)
+    reasons = tuple(conflicts) if conflicts else (() if status in ("changed", "unchanged") else
+                                                  ("Its baseline is incomplete; rebuild it in its studio.",))
+    return RebaseStep(verdict.key, verdict.name, "baseline", _file_changes(payloads, output), reasons,
+                      (folder, output, baseline, dependencies))
+
+
+def _plan_recipe_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
+    from cdmw.services.cdpatch_integration import plan_rebase, read_installed_mod
+
+    installed = read_installed_mod(Path(verdict.folder))
+    tables = set().union(*(recipe.tables() for recipe in installed.recipes))
+    layers = ctx.table_layers(tables)
+    plan = plan_rebase(installed, layers, current_build=str(ctx.identity.get("build") or ""), stop_event=stop_event)
+    files = tuple((f"{recipe_id}/{rule_id}", "changed") for recipe_id, rule_id, _before, _after in plan.repinned)
+    return RebaseStep(verdict.key, verdict.name, "cdpatch", files, tuple(plan.reasons), (plan, layers))
+
+
+def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence[str], *,
+                      stop_event: Optional[threading.Event] = None) -> BatchRebasePlan:
+    """Preview every selected rebuild; nothing is written. Third-party mods and anything
+    not Auto-Rebasable are skipped, with the reason."""
+
+    steps, skipped = [], []
+    wanted = set(selected)
+    for verdict in audit.verdicts:
+        if verdict.key not in wanted:
+            continue
+        raise_if_cancelled(stop_event, "The rebase preview was cancelled.")
+        if verdict.subject_kind == health.SUBJECT_THIRD_PARTY or verdict.tier == health.UNVERIFIED_THIRD_PARTY:
+            skipped.append((verdict.name, "CDMW did not write this mod; it is only read, never rebuilt."))
+            continue
+        if not verdict.rebasable:
+            skipped.append((verdict.name, f"It is {verdict.label}, not Auto-Rebasable."))
+            continue
+        route = verdict.details.get("route") if verdict.subject_kind == health.SUBJECT_CDMW_MOD else "project"
+        try:
+            if route == "project":
+                steps.append(_plan_project(verdict, ctx, stop_event))
+            elif route == "cdpatch":
+                steps.append(_plan_recipe_mod(verdict, ctx, stop_event))
+            elif route == "baseline":
+                steps.append(_plan_baseline_mod(verdict, ctx, stop_event))
+            else:
+                skipped.append((verdict.name, "Rebuild it from its studio (UI & HUD or Atmosphere & Weather)."))
+        except (OSError, ValueError) as exc:
+            skipped.append((verdict.name, str(exc)))
+    return BatchRebasePlan(tuple(steps), tuple(skipped), dict(audit.identity))
+
+
+@dataclass(frozen=True)
+class RebaseOutcome:
+    key: str
+    name: str
+    folder: Optional[Path]
+    ok: bool
+    message: str
+
+
+def _rewrite_owned_mod(folder: Path, output: Mapping[str, bytes], baseline: Mapping[str, bytes], dependencies,
+                       ctx: HealthContext, stop_event) -> None:
+    """Replace a CDMW mod with its rebased files as a loose mod, atomically, then file its
+    new baseline. Only a folder CDMW wrote is ever replaced."""
+
+    from cdmw.core.atomic_file import atomic_publish_directory
+    from cdmw.core.mod_compatibility import build_label, compatibility_from_payloads, write_compatibility
+    from cdmw.core.protected_roots import check_writable
+    from cdmw.services.dmm_send import _written_by_cdmw
+
+    if not _written_by_cdmw(folder):
+        raise ValueError(f"CDMW did not write {folder.name}; it is never replaced.")
+    check_writable(folder)
+    stage = folder.parent / f".cdmw-rebase-{uuid.uuid4().hex[:12]}"
+    stage.mkdir()
+    try:
+        for child in folder.iterdir():
+            if child.is_file() and not child.is_symlink() and child.name not in ("manifest.json",):
+                shutil.copy2(child, stage / child.name)
+        for path, data in sorted(output.items()):
+            raise_if_cancelled(stop_event, "The rebase was cancelled.")
+            target = stage.joinpath(*path.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        for stale in ("archive_group", "file_count", "overrides"):
+            manifest.pop(stale, None)
+        manifest.update(structure="loose", kind="loose_mod", file_count=len(output), overrides=sorted(output),
+                        rebased_for=build_label(ctx.identity))
+        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                                            encoding="utf-8")
+        raise_if_cancelled(stop_event, "The rebase was cancelled.")
+        if not _written_by_cdmw(folder):
+            raise ValueError(f"{folder.name} changed owner during the rebase; nothing was written.")
+        atomic_publish_directory(stage, folder, replace_existing=True)
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage, ignore_errors=True)
+    write_compatibility(folder, compatibility_from_payloads(output, baseline, target_game=dict(ctx.identity),
+                                                            dependencies=dependencies), stop_event=stop_event)
+
+
+def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event: Optional[threading.Event] = None,
+                       on_log: Optional[Callable[[str], None]] = None) -> tuple[RebaseOutcome, ...]:
+    """Publish each previewed rebuild; a step that cannot apply is reported, not forced."""
+
+    from cdmw.core.mod_compatibility import game_identity
+
+    log = on_log or (lambda _message: None)
+    if ctx.game_root is not None and dict(game_identity(ctx.game_root, stop_event)) != dict(plan.identity):
+        raise ValueError("The game changed since the preview. Preview the rebase again.")
+    outcomes = []
+    for step in plan.steps:
+        raise_if_cancelled(stop_event, "The rebase was cancelled.")
+        if not step.can_apply:
+            outcomes.append(RebaseOutcome(step.key, step.name, None, False, " ".join(step.reasons)))
+            continue
+        try:
+            if step.route == "project":
+                from cdmw.services.cdmwproj_build import execute_build
+
+                build_plan, last = step.payload
+                folder = Path(str(last["folder"]))
+                if last.get("dmm_install"):
+                    result = execute_build(build_plan, dmm_install=last["dmm_install"], stop_event=stop_event,
+                                           on_log=log)
+                else:
+                    result = execute_build(build_plan, parent=folder.parent, stop_event=stop_event, on_log=log)
+                outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True, "Rebuilt."))
+            elif step.route == "cdpatch":
+                from cdmw.services.cdpatch_integration import apply_rebase
+
+                rebase_plan, layers = step.payload
+                export = apply_rebase(rebase_plan, layers, parent=rebase_plan.mod.folder.parent,
+                                      game_root=ctx.game_root, on_log=log, stop_event=stop_event)
+                outcomes.append(RebaseOutcome(step.key, step.name, export.result.folder, True, "Rebuilt."))
+            else:
+                folder, output, baseline, dependencies = step.payload
+                _rewrite_owned_mod(folder, output, baseline, dependencies, ctx, stop_event)
+                log(f"Rebased {step.name}.")
+                outcomes.append(RebaseOutcome(step.key, step.name, folder, True, "Rebuilt on the current game."))
+        except (OSError, ValueError) as exc:
+            outcomes.append(RebaseOutcome(step.key, step.name, None, False, str(exc)))
+    return tuple(outcomes)
+
+
+def health_report(audit: HealthAudit, *, game_root: str = "", dmm_root: str = "", project_dirs: Sequence[str] = (),
+                  users: Sequence[str] = ()) -> dict:
+    """The Patch Health Report as a sanitized JSON-ready document (`report_markdown` renders it)."""
+
+    import getpass
+
+    from cdmw.core.mod_compatibility import build_label
+
+    sections = []
+    for tier in health.TIERS:
+        rows = []
+        for item in audit.verdicts:
+            if item.tier != tier:
+                continue
+            text = f"{item.name} ({item.subject_kind.replace('_', ' ')})"
+            if item.reasons:
+                text += ": " + " ".join(item.reasons)
+            if item.heuristics:
+                text += " Heuristics: " + " ".join(item.heuristics)
+            rows.append(text)
+        sections.append({"title": health.TIER_LABELS[tier], "rows": rows})
+    document = {
+        "title": "CDMW Patch Health Report",
+        "generated": time.strftime("%Y-%m-%d %H:%M"),
+        "game_build": build_label(audit.identity),
+        "banners": list(audit.banners),
+        "counts": {health.TIER_LABELS[tier]: count for tier, count in audit.counts().items()},
+        "verdicts": [{"name": item.name, "kind": item.subject_kind, "tier": item.tier, "label": item.label,
+                      "reasons": list(item.reasons), "heuristics": list(item.heuristics),
+                      "rebasable": item.rebasable} for item in audit.verdicts],
+        "sections": sections,
+        "footer": "Generated by CDMW. Offline inspection only: Unverified Third-Party mods are never verified, and "
+                  "no tier proves in-game behaviour.",
+    }
+    roots = [(placeholder, path) for placeholder, path in (("<GAME_ROOT>", game_root), ("<DMM_ROOT>", dmm_root))
+             if path]
+    roots.extend(("<PROJECT_ROOT>", path) for path in project_dirs if path)
+    roots.extend(("<PROJECT_ROOT>", item.folder) for item in audit.verdicts
+                 if item.subject_kind == health.SUBJECT_PROJECT and item.folder)
+    roots.append(("<HOME>", str(Path.home())))
+    return sanitize(document, roots, tuple(users) or (getpass.getuser(),))
+
+
+__all__ = [
+    "BatchRebasePlan", "HealthAudit", "HealthContext", "LAST_BUILD_FILE", "RebaseOutcome", "RebaseStep",
+    "apply_batch_rebase", "audit_dmm_mod", "audit_loadout", "audit_project", "compare_with_baseline",
+    "health_context", "health_report", "plan_batch_rebase",
+]

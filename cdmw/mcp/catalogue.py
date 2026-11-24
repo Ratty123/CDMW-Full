@@ -16,6 +16,7 @@ def typed_tools() -> list[Tool]:
     from cdmw.mcp.decal_tools import decal_tools
     from cdmw.mcp.diagnostics_tools import diagnostics_tools
     from cdmw.mcp.dmm_mount_tools import dmm_mount_tools
+    from cdmw.mcp.project_tools import project_tools
     from cdmw.mcp.game_table_tools import game_table_tools
     from cdmw.mcp.hkx_tools import hkx_tools
     from cdmw.mcp.item_icon_tools import item_icon_tools
@@ -58,4 +59,4 @@ def typed_tools() -> list[Tool]:
             *local_file_tools(), *saved_work_tools(), *mod_management_tools(), *translation_tools(),
             *text_search_tools(), *model_library_tools(), *item_icon_tools(), *research_tools(), *settings_tools(), *setup_tools(),
             *speed_tools(), *atmosphere_tools(), *diagnostics_tools(), *dmm_mount_tools(), *turn_tools(), *npc_tools(), *character_finder_tools(),
-            *ui_hud_tools()]
+            *ui_hud_tools(), *project_tools()]

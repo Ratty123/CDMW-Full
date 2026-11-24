@@ -2494,6 +2494,34 @@
       "tool": "mods.export"
     },
     {
+      "id": "mods.project_list",
+      "area": "Drafts & Mods",
+      "what": "List the .cdmwproj project workspaces and the Drafts & Mods project tags not upgraded yet (read-only)",
+      "class": "read",
+      "tool": "mods.project_list"
+    },
+    {
+      "id": "mods.project_inspect",
+      "area": "Drafts & Mods",
+      "what": "Read a .cdmwproj project's components, presets, priority winners and build witness, and plan its unified build without writing (read-only)",
+      "class": "read",
+      "tool": "mods.project_inspect"
+    },
+    {
+      "id": "mods.dmm_conflict_scan",
+      "area": "Mod Management",
+      "what": "Conflict Inspector: winners, shadowed losers, DMM-merged and identical files, sibling mistakes, semantic findings, Pre-Send Dry-Run and the sanitized report (read-only)",
+      "class": "read",
+      "tool": "mods.dmm_conflict_scan"
+    },
+    {
+      "id": "mods.dmm_patch_health_audit",
+      "area": "Mod Management",
+      "what": "Patch Health: the five tiers for every project and DMM mod against the installed game, with the sanitized report (read-only)",
+      "class": "read",
+      "tool": "mods.dmm_patch_health_audit"
+    },
+    {
       "id": "speed.sets",
       "area": "Speed Tuning",
       "what": "Characters and their animation speed sets (experimental)",
