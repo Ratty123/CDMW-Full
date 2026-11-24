@@ -179,6 +179,43 @@ def test_recipes_drafts_and_export_request(app, page, tmp_path, library) -> None
         app.processEvents()
 
 
+def test_override_column_adds_and_removes_values(app, page, library) -> None:
+    from PySide6.QtCore import Qt
+
+    from cdmw.ui.prefabs_world.atmosphere_page import COLUMN_OVERRIDE
+
+    page.select_file(OUTDOOR)
+    row = page.find_row("ScenePostProcessing._vignettingRatio")
+    assert row.flags() & Qt.ItemFlag.ItemIsUserCheckable and row.checkState(COLUMN_OVERRIDE) == Qt.CheckState.Unchecked
+    row.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Checked)  # the person ticks Override
+    own = page.edits.of(OUTDOOR)
+    assert own["presence"] == {"ScenePostProcessing._vignettingRatio": True}
+    assert own["values"]["ScenePostProcessing._vignettingRatio"] == pytest.approx(0.3)  # seeded from weather.prefab
+    row = page.find_row("ScenePostProcessing._vignettingRatio")
+    assert row.text(2) == "Override: added by this mod" and row.flags() & Qt.ItemFlag.ItemIsEditable
+    assert page.set_value_text(OUTDOOR, "ScenePostProcessing._vignettingRatio", "float", "0")
+    film = page.find_row("ScenePostProcessing._filmGrainRatio")
+    film.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Unchecked)  # remove a value the preset sets
+    assert page.edits.of(OUTDOOR)["presence"]["ScenePostProcessing._filmGrainRatio"] is False
+    assert page.find_row("ScenePostProcessing._filmGrainRatio").text(2).startswith("Inherited: removed by this mod")
+    assert service.check_edits(library, page.edits) == ()
+    built = {item.path: item for item in service.build_outputs(library, page.edits)}
+    from cdmw.core.environment_prefab import read_environment_prefab
+
+    rebuilt = read_environment_prefab(built[OUTDOOR].data)
+    assert rebuilt.field("ScenePostProcessing._vignettingRatio").value == 0.0
+    assert not rebuilt.field("ScenePostProcessing._filmGrainRatio").present
+    assert not page.set_override(OUTDOOR, "WeatherComponent._priority", False)  # a component's own member
+    assert not page.set_override(OUTDOOR, "WeatherConstant._mieScatterColor", True)  # an unseen colour
+    page.reset_value(OUTDOOR, "ScenePostProcessing._vignettingRatio")
+    assert "ScenePostProcessing._vignettingRatio" not in page.edits.of(OUTDOOR)["presence"]
+    page.batch_override_box.setChecked(True)
+    page.set_checked([OUTDOOR, WEATHER])
+    outcomes = page.apply_batch("WeatherConstant._precipitation", 0.2, page.checked_paths(),
+                                override=page.batch_override())
+    assert {item.outcome for item in outcomes} == {service.ADDED}
+
+
 def test_loading_and_failure_states(app) -> None:
     from cdmw.ui.prefabs_world.atmosphere_page import AtmosphereActions, AtmospherePage
 

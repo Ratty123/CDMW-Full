@@ -67,11 +67,12 @@ from cdmw.services.atmosphere_service import (
 from cdmw.ui.prefabs_world.tone_preview import TonePreview
 
 EXPERIMENTAL = ("Experimental: these edits have not been tested in game. Values a preset does not set are "
-                "inherited from the game; this page changes only values a preset already stores.")
+                "inherited from the game; tick Override to add one to the preset, untick it to remove one.")
 KEY_ROLE = Qt.ItemDataRole.UserRole
 PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 KIND_ROLE = Qt.ItemDataRole.UserRole + 2
-COLUMN_FIELD, COLUMN_VALUE, COLUMN_STATE = 0, 1, 2
+COLUMN_FIELD, COLUMN_VALUE, COLUMN_STATE, COLUMN_OVERRIDE = 0, 1, 2, 3
+PRESENCE_ROLE = Qt.ItemDataRole.UserRole + 3
 
 
 def _noop(*_args, **_kwargs) -> None:
@@ -260,8 +261,10 @@ class AtmospherePage(QWidget):
         for key, label in catalog.SECTIONS:
             tree = QTreeWidget()
             tree.setObjectName(f"atmosphereSection_{key}")
-            tree.setColumnCount(3)
-            tree.setHeaderLabels(["Field", "Value", "State"])
+            tree.setColumnCount(4)
+            tree.setHeaderLabels(["Field", "Value", "State", "Override"])
+            tree.headerItem().setToolTip(COLUMN_OVERRIDE, "Ticked: this preset sets the value. Unticked: the "
+                                         "value is inherited. Changing it adds or removes the value.")
             tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
             tree.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
                                  | QAbstractItemView.EditTrigger.EditKeyPressed)
@@ -361,6 +364,11 @@ class AtmospherePage(QWidget):
         layout.addWidget(QLabel("Value"))
         layout.addWidget(self.batch_value)
         self.batch_options = QHBoxLayout()
+        self.batch_override_box = QCheckBox("Override inherited values (add them)")
+        self.batch_override_box.setObjectName("atmosphereBatchOverride")
+        self.batch_override_box.setToolTip("A checked preset that inherits the field gets it added, where its "
+                                           "type allows that. Without this it is left out and named.")
+        self.batch_options.addWidget(self.batch_override_box)
         self.batch_options.addWidget(apply)
         self.batch_options.addStretch(1)
         layout.addLayout(self.batch_options)
@@ -641,11 +649,26 @@ class AtmospherePage(QWidget):
     def _show_row(self, row, source, key, kind, shipped, present, note, presence, own) -> None:
         edited = key in own["values"]
         value = own["values"].get(key, shipped)
+        requested = own["presence"].get(key)
+        effective = present if requested is None else bool(requested)
         flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-        if present and not source.state:
+        if effective and not source.state:
             flags |= Qt.ItemFlag.ItemIsEditable
+        if presence and not source.state:
+            flags |= Qt.ItemFlag.ItemIsUserCheckable
         row.setFlags(flags)
-        if not present:
+        row.setData(COLUMN_FIELD, PRESENCE_ROLE, bool(presence))
+        if presence:
+            row.setCheckState(COLUMN_OVERRIDE, Qt.CheckState.Checked if effective else Qt.CheckState.Unchecked)
+        if requested is True and not present:
+            row.setText(COLUMN_VALUE, value_text(kind, value))
+            row.setIcon(COLUMN_VALUE, _swatch(kind, value))
+            state = "Override: added by this mod"
+        elif requested is False and present:
+            row.setText(COLUMN_VALUE, "—")
+            state = f"Inherited: removed by this mod (shipped {value_text(kind, shipped)})"
+            row.setForeground(COLUMN_FIELD, QBrush(QColor(140, 140, 140)))
+        elif not present:
             row.setText(COLUMN_VALUE, "—")
             state = "Inherited / not set in this preset"
             row.setForeground(COLUMN_FIELD, QBrush(QColor(140, 140, 140)))
@@ -679,14 +702,61 @@ class AtmospherePage(QWidget):
         return None
 
     def _item_changed(self, row: QTreeWidgetItem, column: int) -> None:
-        if self._filling or column != COLUMN_VALUE:
+        if self._filling:
             return
         key = row.data(COLUMN_FIELD, KEY_ROLE)
         path = row.data(COLUMN_FIELD, PATH_ROLE)
         kind = row.data(COLUMN_FIELD, KIND_ROLE)
         if not key:
             return
-        self.set_value_text(path, key, kind, row.text(COLUMN_VALUE))
+        if column == COLUMN_OVERRIDE and row.data(COLUMN_FIELD, PRESENCE_ROLE):
+            self.set_override(path, key, row.checkState(COLUMN_OVERRIDE) == Qt.CheckState.Checked)
+        elif column == COLUMN_VALUE:
+            self.set_value_text(path, key, kind, row.text(COLUMN_VALUE))
+
+    def _seed_value(self, key: str, kind: str) -> object:
+        """A starting value for a value being added: what another preset sets, else zero."""
+
+        if self.library is not None:
+            for item in self.library.presets:
+                stored = item.values().get(key)
+                if stored is not None:
+                    return stored
+        return {"bool": False, "int": 0, "float": 0.0, "float2": (0.0, 0.0), "float3": (0.0, 0.0, 0.0),
+                "float4": (0.0, 0.0, 0.0, 0.0)}.get(kind, 0.0)
+
+    def set_override(self, path: str, key: str, present: bool) -> bool:
+        """Tick (add the value to the preset) or untick (remove it, so it is inherited)."""
+
+        item = self.library.file(path) if self.library is not None else None
+        field = item.prefab.field(key) if item is not None and item.prefab is not None else None
+        if field is None or not field.presence_editable:
+            self.set_status(f"{key} cannot be added or removed.", error=True)
+            self._fill_sections()
+            return False
+        from cdmw.core.prefab_presence_edit import presence_preview
+
+        problems = presence_preview(item.prefab, {key: present}) if present else ()
+        if problems:
+            self.set_status(problems[0], error=True)
+            self._fill_sections()
+            return False
+        if present == field.present:
+            self.edits.set_presence(path, key, None)
+            if not present:
+                self.edits.clear_value(path, key)
+            note = f"{key}: back to the shipped state."
+        elif present:
+            self.edits.set_presence(path, key, True)
+            self.edits.set_value(path, key, normalized_value(field.kind, self._seed_value(key, field.kind)))
+            note = f"{key} added to {item.label}; set its value (experimental, untested in game)."
+        else:
+            self.edits.set_presence(path, key, False)
+            self.edits.clear_value(path, key)
+            note = f"{key} removed from {item.label}: the game's inherited value applies."
+        self.set_status(note)
+        self._edits_touched()
+        return True
 
     def set_value_text(self, path: str, key: str, kind: str, text: str) -> bool:
         """Set ``key`` from the text a person typed; ``False`` (and the reason shown) when it does not fit."""
@@ -711,6 +781,8 @@ class AtmospherePage(QWidget):
 
     def reset_value(self, path: str, key: str) -> None:
         self.edits.clear_value(path, key)
+        if self.edits.of(path)["presence"].get(key) is True:
+            self.edits.set_presence(path, key, None)  # an added value without a value is not added
         self._edits_touched()
 
     def _tree_menu(self, tree: QTreeWidget, point) -> None:
@@ -830,7 +902,7 @@ class AtmospherePage(QWidget):
 
     def batch_override(self) -> bool:
         """Whether Batch Apply adds values a preset inherits (presence-mask authoring)."""
-        return False
+        return self.batch_override_box.isChecked()
 
     def apply_batch(self, key: str, value: object, paths: Sequence[str], *, override: bool = False):
         if self.library is None:

@@ -192,7 +192,7 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._export_current_archive_prefab_edit_json()),
     ContextCommand("prefab_edit_import_json", "Import Prefab Edit JSON...", "edit", _only(".prefab"),
                    lambda b, e: b._import_current_archive_prefab_edit_json()),
-    ContextCommand("atmosphere_studio", "Open in Atmosphere & Weather...", "edit", _atmosphere,
+    ContextCommand("open_in_atmosphere", "Open in Atmosphere & Weather...", "read", _atmosphere,
                    lambda b, e: b._open_current_archive_atmosphere()),
     ContextCommand("add_bones", "Add Bones...", "edit", _only(".pab"),
                    lambda b, e: b._open_current_archive_pab_bone_editor()),

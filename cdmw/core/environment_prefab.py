@@ -562,8 +562,9 @@ def build_environment_prefab(
                 from None
 
         data = apply_presence_changes(data, presence, values)
-        # An added value was written with its value; a removed one has none left to set.
-        values = {key: value for key, value in values.items() if key not in presence}
+        # A removed value has nothing left to set. An added one was written with its value, and
+        # setting it again is a no-op; one already present is set below like any other.
+        values = {key: value for key, value in values.items() if presence.get(key) is not False}
     if values:
         data = apply_environment_values(data, values)
     if textures:
