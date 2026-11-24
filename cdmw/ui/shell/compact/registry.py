@@ -24,6 +24,7 @@ COMPACT_TOOL_SPECS = (
     CompactToolSpec("saved_work", "Drafts & Mods", "Authoring", "layers"),
     CompactToolSpec("placement_studio", "Placement & Animations", "Authoring", "person"),
     CompactToolSpec("speed_prefabs", "Speed & Prefabs", "Authoring", "speed"),
+    CompactToolSpec("game_tables", "Game Tables", "Authoring", "table"),
     CompactToolSpec("textures", "Textures", "Authoring", "brush"),
     CompactToolSpec("mod_management", "Mod Management", "Utilities", "package"),
     CompactToolSpec("format_explorer", "Inspect File Formats", "Utilities", "document"),

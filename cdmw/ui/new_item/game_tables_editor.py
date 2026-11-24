@@ -39,6 +39,9 @@ class _CardFrame(QFrame):
 
 #: Speed Tuning's tables (experimental); offered in Edit Game Table Values, not in Create New Item.
 SPEED_TABLES = ("aimovespeedinfo", "gimmickinfo")
+#: The tables Create New Item offers (`include_speed=False`); see `new_item_table_edits.NEW_ITEM_TABLES`.
+NEW_ITEM_TABLES = ("characterinfo", "dropsetinfo", "gameplayvariableinfo", "inventory", "mercenaryinfo", "skill",
+                   "wantedinfo")
 
 
 def table_names(*, include_speed: bool = True) -> dict[str, str]:
@@ -52,10 +55,18 @@ def table_names(*, include_speed: bool = True) -> dict[str, str]:
         "wantedinfo": translate_active_ui_text("Bounties"),
         "aimovespeedinfo": translate_active_ui_text("AI movement speeds (experimental)"),
         "gimmickinfo": translate_active_ui_text("Gimmicks (experimental)"),
+        "iteminfo": translate_active_ui_text("Items"),
+        "storeinfo": translate_active_ui_text("Shops"),
+        "buffinfo": translate_active_ui_text("Buffs"),
+        "statusinfo": translate_active_ui_text("Status values"),
+        "statchangeinfo": translate_active_ui_text("Stat changes"),
+        "skilltreeinfo": translate_active_ui_text("Skill trees"),
+        "vehicleinfo": translate_active_ui_text("Vehicles and mounts"),
+        "royalsupply": translate_active_ui_text("Royal supply"),
+        "houseinfo": translate_active_ui_text("Houses"),
     }
     if not include_speed:
-        for kind in SPEED_TABLES:
-            names.pop(kind, None)
+        names = {kind: label for kind, label in names.items() if kind in NEW_ITEM_TABLES}
     return names
 
 
@@ -83,6 +94,25 @@ def _field_names() -> dict[str, str]:
         "_targetMoveSpeed": translate_active_ui_text("move speed"),
         "_minMoveSpeed": translate_active_ui_text("minimum move speed"),
         "_maxRotationSpeed": translate_active_ui_text("turn speed"),
+        "_maxStackCount": translate_active_ui_text("Maximum stack"),
+        "_maxEndurance": translate_active_ui_text("Durability"),
+        "_sellPercents": translate_active_ui_text("Sell share (raw)"),
+        "_isFullRecoverWhenRevived": translate_active_ui_text("Refilled on revive"),
+        "_isResetOnRevive": translate_active_ui_text("Reset on revive"),
+        "_decreaseOnItemBroken": translate_active_ui_text("Lowered when an item breaks"),
+        "_removeFogRadius": translate_active_ui_text("Fog clearing radius"),
+        "_checkDistanceToGround": translate_active_ui_text("Ground check distance"),
+        "_overridePlacementLimit": translate_active_ui_text("Placement limit override"),
+        "_maxSharpness": translate_active_ui_text("maximum sharpness"),
+        "_minPricePercent": translate_active_ui_text("lowest price share (raw)"),
+        "_maxPricePercent": translate_active_ui_text("highest price share (raw)"),
+        "_maxRefillCount": translate_active_ui_text("restock limit"),
+        "_valuePerLevel": translate_active_ui_text("change per level (raw)"),
+        "_varyStatAmount": translate_active_ui_text("resource change (raw)"),
+        "_maxStatRate": translate_active_ui_text("highest stat rate"),
+        "_skillLevel": translate_active_ui_text("skill level"),
+        "_expandSlotCount": translate_active_ui_text("extra slots"),
+        "_count": translate_active_ui_text("quantity"),
     }
 
 
@@ -92,6 +122,14 @@ def _group_names() -> dict[str, str]:
         "CharacterEquipmentData": translate_active_ui_text("Equipment"),
         "CharacterLevelData": translate_active_ui_text("Level"),
         "AIMoveSpeedData": translate_active_ui_text("Speed entry"),
+        "ItemInfo_SharpnessData": translate_active_ui_text("Sharpness"),
+        "StockData": translate_active_ui_text("Stock line"),
+        "GraphData": translate_active_ui_text("Level curve"),
+        "UseResourceStat": translate_active_ui_text("Resource use"),
+        "StatChangeRangeData": translate_active_ui_text("Range"),
+        "SkillNode": translate_active_ui_text("Node"),
+        "MercenaryExpandSlotData": translate_active_ui_text("Slot expansion"),
+        "RoyalSupplyRandomData": translate_active_ui_text("Supply entry"),
     }
 
 
@@ -135,6 +173,9 @@ class GameTablesEditor(QWidget):
     edits_changed = Signal(object)
     #: The rows the filter matches changed: the number of matches, not capped at the rows listed.
     rows_changed = Signal(int)
+    #: (table, row key): a host offers "Open in Game Tables"; the editor adds no widget for it,
+    #: so Create New Item's Rust interface projects this editor unchanged.
+    open_in_game_tables = Signal(str, int)
 
     def __init__(self, parent=None, *, include_speed: bool = False, side_by_side: bool = False):
         super().__init__(parent)
@@ -427,6 +468,16 @@ class GameTablesEditor(QWidget):
         fit_resizable_columns(self.rows)
         self._fill_values()
         self.rows_changed.emit(len(matches))
+
+    def request_open_in_game_tables(self) -> bool:
+        """Ask the host to show the loaded table (at the selected row) in Game Tables."""
+
+        table = self.loaded_table()
+        if not table:
+            return False
+        row = self._selected_row()
+        self.open_in_game_tables.emit(table, int(row.key) if row is not None else -1)
+        return True
 
     def _selected_row(self):
         if self._index is None:

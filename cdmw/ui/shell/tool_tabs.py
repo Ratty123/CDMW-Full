@@ -93,6 +93,7 @@ _LAZY_TOOL_UI_MODULES: dict[str, tuple[str, ...]] = {
     "placement_studio": ("tools.placement_studio.tab", "tools.placement_studio.window"),
     "format_explorer": ("tools.format_explorer.tab",),
     "translation_studio": ("tools.translation_studio.tab",),
+    "game_tables": ("cdmw.ui.game_tables.studio",),
     "research": ("cdmw.ui.research",),
     "text_search": ("cdmw.ui.text_search",),
     "settings": ("cdmw.ui.settings_tab",),
@@ -553,6 +554,45 @@ class ShellToolTabsMixin:
 
         return self.archive.create_speed_workspace()
 
+    def _create_game_tables_tab(self) -> QWidget:
+        """Relational game tables and `.cdpatch` recipes. Building it reads nothing: the
+        service is made, and the archives scanned, on the studio's first table read."""
+
+        from cdmw.ui.game_tables.studio import GameTablesStudio
+
+        def service():
+            from cdmw.services.game_table_relation_service import for_game
+
+            archive = getattr(self, "archive", None)
+            root_edit = getattr(archive, "archive_package_root_edit", None)
+            root = str(root_edit.text() if root_edit is not None else "").strip()
+            entries = tuple(getattr(archive, "archive_entries", ()) or ())
+            return for_game(root, entries=entries or None)
+
+        tab = GameTablesStudio(service_factory=service)
+        tab.setObjectName("game_tables")
+        return tab
+
+    def open_game_tables(self, table: str, key: int | None = None) -> None:
+        """Show Game Tables at `table` (and row `key`), building the tab if needed."""
+
+        container = getattr(self, "game_tables_tab", None)
+        if container is None:
+            return
+
+        def apply_request(widget: QWidget) -> None:
+            if key is not None and hasattr(widget, "open_row"):
+                widget.open_row(str(table), int(key))
+            elif hasattr(widget, "open_table"):
+                widget.open_table(str(table))
+
+        self._activate_tool_widget(container)
+        if isinstance(container, LazyToolTab):
+            container.when_created(apply_request)
+            container.request_widget()
+        else:
+            apply_request(container)
+
     def _create_format_explorer_tab(self) -> QWidget:
         """What every game file format can and cannot do, and which tool does it.
 
@@ -897,6 +937,11 @@ class ShellToolTabsMixin:
             "speed_prefabs",
             self._create_speed_prefabs_tab,
         )
+        self.game_tables_tab = self._add_lazy_shell_tool(
+            "Game Tables",
+            "game_tables",
+            self._create_game_tables_tab,
+        )
         self.format_explorer_tab = self._add_lazy_shell_tool(
             "Format Explorer",
             "format_explorer",
@@ -929,6 +974,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Placement & Animations")
         self._register_detachable_tool("speed_prefabs", self.speed_prefabs_tab, "Speed & Prefabs")
+        self._register_detachable_tool("game_tables", self.game_tables_tab, "Game Tables")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(
             "format_explorer",

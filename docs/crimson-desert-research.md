@@ -335,18 +335,45 @@ later patch adds a field, the reader still needs a named update; the probe
 `tools/probe_iteminfo_layout.py` narrows the candidates. This is source and
 corpus evidence, not archive mutation or in-game acceptance.
 
-**19 November 2026 generic table read on `1.0.0.3732`:** the generic gameplay-table
-reader decodes 305,276 rows and refuses 4,703, all in eight tables (DetectInfo,
+**24 November 2026 generic table read on `1.0.0.3732`:** the eight tables the generic
+gameplay-table reader refused on 19 November (4,703 rows in DetectInfo,
 FactionSpawnDataInfo, MissionInfo, SkillGroupInfo, SpawningPoolAutoSpawnInfo, StageInfo,
-StatusInfo, UIMapTextureInfo). DetectInfo is a confirmed layout change: the `1.0.0.3576`
-executable has no `DetectInfo._detectDetailData`, and the `1.0.0.3732` one lists it after
-`_detectSenseData` with a new `DetectDetailData` record holding
-`_detectDetailDataListNew`, the list the retired DetectDetailInfo table carried. A
-presence byte before a counted list decodes the 25 of 44 rows that have no detail data;
-the list element is still unplaced, so all 44 stay refused. The other seven tables' causes
-and start builds are not established. Corpus and executable-label evidence only.
-`tools/patch_day_check.py` now runs every `real_game` guard after a patch and compares
-the result with `tests/patch_day_baseline.json`.
+StatusInfo and UIMapTextureInfo) now decode every row; 309,966 of the 309,979 rows in
+all closed tables decode. The 13 left are the known virtualized condition rows in
+ConditionInfo (2) and InteractionInfo (11). Each change was placed from the executable's
+field labels (`"<Owner>의 <field>를 읽어들이는데 실패했다"`, stored roughly in reverse field
+order) and confirmed by byte traces of the installed rows:
+
+- DetectInfo: `_detectDetailData` is a presence byte followed by the 64-entry
+  DetectSenseData run the retired DetectDetailInfo table carried (25 rows absent,
+  19 present).
+- FactionSpawnDataInfo: PatrolGroupSetData opens with `_spawnGroupType` (u8) and
+  `_formationInfo` (u32).
+- MissionInfo: MissionResultData gains `_levelGimmickSceneObjectInfo` (u32, 0 in every
+  row) after `_completeStageInfo`.
+- SkillGroupInfo: `_groupType` (u8) after `_isBlocked`; the key list is labelled
+  `_skillInfoList`.
+- SpawningPoolAutoSpawnInfo: `_useSceneCollectSpawn` (u8, 0 or 1) before
+  `_spawningPoolData`.
+- StageInfo: each stage game event entry ends with a further u32.
+- StatusInfo: FrameEventAttribute gains `_aiMoveAcc`, `_aiMoveDcc` and `_aiMoveSpeed`
+  (floats from 0.7 to 1).
+- UIMapTextureInfo: `_isMovingPlatform` is gone, `_platformZIndex` is now
+  `_platformIconZIndex`, and two float pairs (`_platformIconSize`,
+  `_platformIconCenterOffset`) follow `_maxScale`.
+
+Inside a run of equal-width reads the bytes cannot place a field (MissionInfo decodes at
+12 positions, SkillGroupInfo at two); the label order decides. Three labels match no
+bytes and the reader keeps its earlier names for them:
+`AutoSpawnTargetData._spawnTerrainType`, `PatrolGroupSetData._navigationMoveType` and
+`SequencerStageChartDesc_SpawnDesc._voxelType`. The older layouts still read, and every
+row must match exactly one layout. `tools/diff_static_schemas.py --game <root>` compares
+every table's schema with the installed executable's labels and names each new, missing
+or renamed field. `tools/patch_day_check.py` runs every `real_game` guard after a patch,
+compares the result with `tests/patch_day_baseline.json`, and points to the differ for a
+table that refuses rows. The game now ships 141 tables in 212 non-empty base and DLC
+pairs (DetectDetailInfo is retired); 139 have a closed schema. This is corpus and
+executable-label evidence; no changed table has been loaded by the game.
 
 Numbered archive groups pair a `.pamt` index with numbered `.paz` payloads.
 The index records paths, payload locations, stored/original sizes and flags.
@@ -2309,7 +2336,7 @@ read/write limits.
 | MultiChangeInfo | Supported enhancement transitions and known item-reference locations | Other payload fields retain their opaque/source-preserving treatment. |
 | Recipe and reward families | Current bounded recipe, item-reward and ItemUse reward codecs and their verified connections | Unknown connections, missing ingredients/tools/rewards and unmodelled consumers block a complete item plan. |
 | PAPPT and icon registries | Supported part/prefab bindings and icon registrations | Registry structure, stem/hash identity, referenced assets and source conflicts must all agree. |
-| 130 further game tables | Closed field layouts for skills, characters, NPCs, inventories, knowledge, missions, quests, stages, gimmicks, conditions, interactions, effects, regions, factions, mercenaries, vehicles, bounties, AI and UI tables; constrained in-place edits of whitelisted fixed-width fields | 13 rows use virtualized condition readers and are refused; BitmapPosition is boundaries only; no edited table has been loaded by the game. |
+| 130 further game tables | Closed field layouts for skills, characters, NPCs, inventories, knowledge, missions, quests, stages, gimmicks, conditions, interactions, effects, regions, factions, mercenaries, vehicles, bounties, AI and UI tables; constrained in-place edits of whitelisted fixed-width fields, and of any other fixed-width scalar the layout proves when the experimental option is on (Set only; keys, counts, indexes, types, variant tags and presence flags stay locked) | 13 rows use virtualized condition readers and are refused; BitmapPosition is boundaries only; no edited table has been loaded by the game. |
 
 Targeted decoder correction, 2026-10-23, against `9d542c85` plus the scoped
 ItemInfo patch: stack counts use the full eight-byte field; the earlier u8 item

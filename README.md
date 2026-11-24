@@ -29,6 +29,7 @@ see the smaller, read-only [CDMW Lite](https://github.com/Ratty123/CDMW-Lite).
 - **[Mesh Editor](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mesh-editor)** — Edit meshes, materials, textures, UVs, cloth/physics, hair, and body refits (`OBJ`/`FBX`/`GLB` export; `OBJ`/`FBX`/`DAE`/`glTF`/`GLB` import).
 - **[Placement & Animations](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-placement-and-animations)** — Move weapon carry sockets, swap or edit animations, and adjust hand-off timing.
 - **[Speed & Prefabs](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-speed-and-prefabs)** *(experimental)* — Tune character action-chart speeds, prefab values, and movement tables as DMM mods.
+- **[Game Tables](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-game-tables)** *(experimental)* — Browse the game's data tables as linked rows with Used By, and write recipes of value changes as DMM mods.
 - **[Textures](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-textures)** — Edit layered textures, replace files in bulk, recolour, upscale, and export DDS.
 
 **Utilities**
@@ -51,7 +52,7 @@ Settings stay beside the executable, and app-managed files (caches, projects, an
 
 - **Never writes into the game folder.** Browsing, previewing, and extracting are read-only; outputs are written as DMM mod folders or `.cdmw` packages sent via **Mod Management**. **Browse Archives > Restore Backup...** and **Remove What an Older CDMW Installed...** ask first before undoing older CDMW installs.
 - **DMM-only mod output.** DMM (Definitive Mod Manager) is the supported mod manager after the October 2026 DLC; CDMW game overlays and direct archive patching are disabled.
-- **Experimental authoring needs in-game testing.** Hair Tools, generated cloth guides and weapon colliders, material/shader experiments, mesh texture editing, **Speed & Prefabs**, and item stats, perks, recipes, and rewards are experimental; previews approximate the game and do not guarantee in-game behavior.
+- **Experimental authoring needs in-game testing.** Hair Tools, generated cloth guides and weapon colliders, material/shader experiments, mesh texture editing, **Speed & Prefabs**, **Game Tables**, and item stats, perks, recipes, and rewards are experimental; previews approximate the game and do not guarantee in-game behavior.
 - **AI connections are experimental.** `Settings > AI connections` lets local AI apps operate CDMW's controls; review every change, test in game, and keep approval prompts on. No AI tool writes into the game folder, and calls log to `workspace\logs\ai-calls.log`. [AI Connections (MCP)](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-ai-connections) explains what works, how to connect an AI app and what it may do without asking.
 - **Format support is operation-specific.** Reading a file does not mean every part of it can be edited; check **Inspect File Formats** or the [capability manifest](schemas/archive_content_capabilities.v1.json).
 

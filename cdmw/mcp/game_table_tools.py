@@ -12,18 +12,30 @@ The same editor sits on the Game tables page of the Speed & Prefabs tab
 points the three tools at that page instead of the dialog. That page alone can
 multiply one speed value on every row the filter matches (action ``scale``).
 
-Nothing here reads or writes a table itself: loading and writing run on the
+Those three read or write no table themselves: loading and writing run on the
 shell's worker as the dialog's buttons start them.
+
+The Game Tables page (Authoring) has four read-only tools. ``tables.relations``,
+``tables.used_by`` and ``tables.cdpatch_dry_run`` read the game's tables on the
+tool's worker thread through the relation service the page uses (a row's links,
+its Used By rows, and a `.cdpatch` dry run with Patch Health and conflicts); none
+of them writes anything. ``tables.studio_state`` reads the page itself.
 """
 
 from __future__ import annotations
 
+import os
+import re
+import threading
+from collections import OrderedDict
+from collections.abc import Mapping
 from types import SimpleNamespace
 from pathlib import Path
 
-from cdmw.mcp.errors import INVALID_ARGUMENTS, NOT_FOUND, REFUSED, UNAVAILABLE, ToolError
+from cdmw.mcp.errors import FAILED, INVALID_ARGUMENTS, NOT_FOUND, REFUSED, UNAVAILABLE, ToolError
 from cdmw.mcp.names import EDIT, OUTPUT, READ
 from cdmw.mcp.rail_actions import BOOL, PATH, ROW, TEXT, choices, page, press, required, tool, ui, window
+from cdmw.mcp.tools import ON_WORKER
 
 PAGE = 100
 #: The changes one state lists; a multiply can add thousands.
@@ -389,8 +401,336 @@ def _remember_dmm_folder(given, settings=None):
     request_settings_sync(settings)
 
 
+# ----- Game Tables (Authoring): relations, Used By, recipe dry runs and the page (read-only) ----------
+#
+# These read the game's tables themselves, on the tool's worker thread, through the same relation
+# service the Game Tables page uses: one service per game folder and language, kept while the
+# game's build files are unchanged, so a Used By index built once answers later calls quickly.
+
+_RELATION_SERVICES: "OrderedDict[tuple, object]" = OrderedDict()
+_LOADED_TABLES: "OrderedDict[tuple, object]" = OrderedDict()
+_CACHE_LOCK = threading.Lock()
+#: Loaded tables kept between calls (questinfo alone is tens of megabytes decoded).
+LOADED_KEPT = 6
+#: Linked tables read for names in one relations call.
+NAMED_TARGETS = 4
+#: Recipes one dry run takes.
+DRY_RUN_RECIPES = 16
+#: Changes and differences a result lists; the counts are always complete.
+LISTED = 200
+_LANGUAGE = {"type": "string", "maxLength": 16, "default": "eng",
+             "description": "The string table language of the names, as the game names its folders (eng, kor ...)."}
+_LANGUAGE_NAME = re.compile(r"[a-z]{2,4}(-[a-z]{2,4})?")
+_TABLE = {"type": "string", "minLength": 1, "maxLength": 64}
+_RECIPE = {"type": "object", "description": "A cdmw_cdpatch_v1 recipe document."}
+
+
+def _stamp(root: Path) -> tuple:
+    """What changes when the game is patched: the build files' sizes and times."""
+
+    stamp = []
+    for name in ("meta/0.paver", "meta/0.papgt"):
+        try:
+            info = (root / name).stat()
+            stamp.append((name, info.st_size, info.st_mtime_ns))
+        except OSError:
+            stamp.append((name, None, None))
+    return tuple(stamp)
+
+
+def _relation_service(call):
+    from cdmw.mcp.read_tools import _game_root
+    from cdmw.services.game_table_relation_service import for_game
+
+    root = _game_root(call)
+    language = str(call.arguments.get("language") or "eng").strip().casefold()
+    if not _LANGUAGE_NAME.fullmatch(language):
+        raise ToolError(INVALID_ARGUMENTS, f"{language!r} is not a language folder name such as eng or kor.")
+    key = (str(root).casefold(), language)
+    stamp = _stamp(root)
+    with _CACHE_LOCK:
+        cached = _RELATION_SERVICES.get(key)
+        if cached is not None and cached[0] == stamp:
+            _RELATION_SERVICES.move_to_end(key)
+            return cached[1]
+    try:
+        service = for_game(root, language=language)
+    except ValueError as exc:
+        raise ToolError(UNAVAILABLE, str(exc)) from None
+    with _CACHE_LOCK:
+        for stale in [k for k in _LOADED_TABLES if k[:2] == key]:
+            del _LOADED_TABLES[stale]
+        _RELATION_SERVICES[key] = (stamp, service)
+        while len(_RELATION_SERVICES) > 2:
+            _RELATION_SERVICES.popitem(last=False)
+    return service
+
+
+def _loaded(call, service, table: str):
+    from cdmw.core.static_table_records import DECODED_TABLES
+
+    if table not in DECODED_TABLES:
+        raise ToolError(INVALID_ARGUMENTS, f"CDMW does not decode {table}.", {"tables": sorted(DECODED_TABLES)})
+    key = (str(service.game_root).casefold(), service.language, table)
+    with _CACHE_LOCK:
+        found = _LOADED_TABLES.get(key)
+        if found is not None:
+            _LOADED_TABLES.move_to_end(key)
+            return found
+    call.check_cancelled()
+    try:
+        loaded = service.load(table, stop_event=call.cancel_event)
+    except ValueError as exc:
+        raise ToolError(NOT_FOUND, str(exc)) from None
+    with _CACHE_LOCK:
+        _LOADED_TABLES[key] = loaded
+        while len(_LOADED_TABLES) > LOADED_KEPT:
+            _LOADED_TABLES.popitem(last=False)
+    return loaded
+
+
+def _game_row(loaded, key: int):
+    row = loaded.row(key)
+    if row is None:
+        if key in loaded.view.refused:
+            raise ToolError(FAILED, f"{loaded.table} row {key} is there, but CDMW cannot decode the copy the game "
+                                    "reads.")
+        raise ToolError(NOT_FOUND, f"{loaded.table} has no row {key}.")
+    return row
+
+
+def _plain(value):
+    if isinstance(value, (bool, int, float, str)) or value is None:
+        return value
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return str(value)
+
+
+def _relations(call):
+    from cdmw.services.game_table_relation_service import BADGE_OVERRIDE, badge
+
+    args = call.arguments
+    table, key = str(args["table"]).strip().casefold(), int(args["key"])
+    service = _relation_service(call)
+    loaded = _loaded(call, service, table)
+    row = _game_row(loaded, key)
+    names = service.display_names(loaded, stop_event=call.cancel_event)
+    references = service.references(loaded, key)
+    listed, targets, unnamed = [], {}, set()
+    for reference in references:
+        relation = reference.relation
+        entry = {"value": relation.label, "path": _plain(reference.path), "table": relation.target,
+                 "key": reference.value}
+        if args.get("names", True) and relation.target not in unnamed:
+            if relation.target not in targets and len(targets) >= NAMED_TARGETS:
+                unnamed.add(relation.target)
+            else:
+                if relation.target not in targets:
+                    try:
+                        linked = _loaded(call, service, relation.target)
+                        targets[relation.target] = (linked, service.display_names(linked,
+                                                                                   stop_event=call.cancel_event))
+                    except ToolError:
+                        targets[relation.target] = None
+                found = targets[relation.target]
+                if found is not None:
+                    linked_row = found[0].row(reference.value)
+                    entry["found"] = linked_row is not None
+                    if linked_row is not None:
+                        entry["name"] = found[1].get(reference.value, linked_row.string_key)
+        listed.append(entry)
+    result: dict[str, object] = {
+        "table": table, "key": key, "name": names.get(key, row.string_key), "string_key": row.string_key,
+        "copy": badge(row), "references": listed,
+    }
+    if unnamed:
+        result["names_not_read"] = sorted(unnamed)
+    if badge(row) == BADGE_OVERRIDE:
+        versions = service.layer_versions(loaded, key)
+        if len(versions) >= 2:
+            base, dlc = versions[0].values, versions[-1].values
+            differs = [{"value": name, "base": _plain(base.get(name)), "dlc_01": _plain(dlc.get(name))}
+                       for name in sorted(set(base) | set(dlc)) if base.get(name) != dlc.get(name)]
+            result["dlc_differences"] = differs[:LISTED]
+            result["dlc_difference_count"] = len(differs)
+    return result
+
+
+def _used_by(call):
+    args = call.arguments
+    table, key = str(args["table"]).strip().casefold(), int(args["key"])
+    service = _relation_service(call)
+    _game_row(_loaded(call, service, table), key)
+    ready = service.used_by_ready(table)
+
+    def progress(done, total, current):
+        call.progress(done, total, f"Reading {current}" if current else "")
+
+    found = service.used_by(table, key, stop_event=call.cancel_event, progress=progress)
+    return {"table": table, "key": key, "index_was_built": not ready,
+            "used_by": [{"table": item.source, "key": item.key, "string_key": item.string_key, "value": item.field}
+                        for item in found]}
+
+
+def _dry_run_recipes(call):
+    from cdmw.domain.game_tables.cdpatch_schema import CdpatchError, parse_recipe
+    from cdmw.core.static_table_records import DECODED_TABLES
+    from cdmw.services.cdpatch_integration import OwnedRecipe, read_installed_mod
+    from cdmw.services.cdpatch_service import CdpatchServiceError, read_recipe
+
+    args = call.arguments
+    given = [name for name in ("recipe", "recipes", "recipe_path", "mod_folders") if args.get(name)]
+    if len(given) != 1:
+        raise ToolError(INVALID_ARGUMENTS, "Give one of recipe, recipes, recipe_path or mod_folders.")
+    owned = []
+    try:
+        if args.get("recipe") or args.get("recipes"):
+            documents = [args["recipe"]] if args.get("recipe") else list(args["recipes"])
+            for position, document in enumerate(documents, 1):
+                try:
+                    owned.append(OwnedRecipe(f"recipe {position}", parse_recipe(document, tables=DECODED_TABLES)))
+                except CdpatchError as exc:
+                    raise ToolError(INVALID_ARGUMENTS, f"Recipe {position} is not valid: {exc}") from None
+        elif args.get("recipe_path"):
+            owned.append(OwnedRecipe(Path(args["recipe_path"]).name, read_recipe(_absolute(args["recipe_path"]))))
+        else:
+            for folder in args["mod_folders"]:
+                mod = read_installed_mod(_absolute(folder, folder=True))
+                if mod.error:
+                    raise ToolError(INVALID_ARGUMENTS, f"{mod.name}: {mod.error}")
+                owned.extend(OwnedRecipe(mod.name, recipe) for recipe in mod.recipes)
+            if not owned:
+                raise ToolError(NOT_FOUND, "None of these mods carries recipes.")
+    except CdpatchServiceError as exc:
+        raise ToolError(INVALID_ARGUMENTS, str(exc)) from None
+    if len(owned) > DRY_RUN_RECIPES:
+        raise ToolError(INVALID_ARGUMENTS, f"A dry run takes at most {DRY_RUN_RECIPES} recipes.")
+    return owned
+
+
+def _absolute(text, *, folder=False) -> Path:
+    path = Path(str(text))
+    if not path.is_absolute() or (os.name == "nt" and not path.drive):
+        raise ToolError(INVALID_ARGUMENTS, "The path must be absolute.")
+    if not (path.is_dir() if folder else path.is_file()):
+        raise ToolError(NOT_FOUND, f"No {'folder' if folder else 'file'} exists at {path}.")
+    return path
+
+
+def _dry_run(call):
+    from cdmw.services.cdpatch_integration import TIER_LABELS, build_combined, tier_of
+    from cdmw.services.cdpatch_service import CdpatchServiceError
+
+    args = call.arguments
+    owned = _dry_run_recipes(call)
+    service = _relation_service(call)
+    tables = sorted(set().union(*(item.recipe.tables() for item in owned)))
+    layers = {}
+    for table in tables:
+        call.check_cancelled()
+        try:
+            layers[table] = service.table_layers(table, stop_event=call.cancel_event)
+        except ValueError:
+            continue  # the recipe's rules on it compile as incompatible
+    try:
+        merged = build_combined(owned, layers, stack_relative=bool(args.get("stack_relative")),
+                                  priority_owners=[str(owner) for owner in args.get("priority") or ()],
+                                  stop_event=call.cancel_event)
+    except CdpatchServiceError as exc:
+        raise ToolError(INVALID_ARGUMENTS, str(exc)) from None
+    build, combined = merged.build, merged.combined
+    recipes = []
+    for item in build.compiled:
+        recipes.append({
+            "owner": combined.owners.get(item.recipe.id, ""),
+            "id": combined.recipe_ids.get(item.recipe.id, item.recipe.id),
+            "health": TIER_LABELS[tier_of(item.health)],
+            "rules": [{"id": report.rule_id, "table": report.table, "health": TIER_LABELS[tier_of(report.health)],
+                       "rows_matched": report.matched_rows, "values_changed": report.changed,
+                       "values_unchanged": report.unchanged, "values_clamped": report.clamped,
+                       "skipped": dict(report.skipped), "messages": list(report.messages)}
+                      for report in item.reports]})
+    changes = [{"table": value.table, "key": value.key, "string_key": value.string_key,
+                "value": value.target if isinstance(value.target, str) else "/".join(map(str, value.target)),
+                "copy": "DLC_01" if "." in value.layer else "Base", "before": _plain(value.vanilla),
+                "after": _plain(value.after), "by": [combined.owners.get(recipe_id, recipe_id)
+                                                     for recipe_id, _rule in value.contributors],
+                "stacked": value.stacked}
+               for value in build.merge.values]
+    return {"health": TIER_LABELS[tier_of(build.health)], "blocked": build.blocked, "recipes": recipes,
+            "changes": changes, "change_count": len(changes),
+            "conflicts": [conflict.explanation() for conflict in merged.conflicts],
+            "problems": list(merged.problems()),
+            "kept_once": [{"owner": owner, "recipe": recipe_id, "used_from": kept}
+                          for owner, recipe_id, kept in combined.kept_once],
+            "note": "A dry run reads the game's tables and writes nothing. Its numbers are not proof of how "
+                    "the game plays."}
+
+
+def _studio_state(call):
+    def read():
+        studio = page(call, "game_tables")
+        state: dict[str, object] = {"table": studio.current_table(), "message": studio.message.text(),
+                                    "experimental": studio.experimental.isChecked(),
+                                    "busy": any(lane.busy for lane in studio.lanes.values()),
+                                    "filter": studio.filter.text(), "breadcrumbs": studio.breadcrumbs.text(),
+                                    "history": [{"table": table, "key": key} for table, key in studio.history],
+                                    "history_position": studio.history_index,
+                                    "recipe": {"title": studio.recipe_title.text(), "rules": list(studio.rules)}}
+        if studio.loaded is not None:
+            state["row_count"] = len(studio.loaded.view.rows)
+            state["shown_rows"] = len(studio.rows_model.visible_rows())
+            row = studio.current_row()
+            if row is not None:
+                state["row"] = {"key": row.key, "name": studio.names.get(row.key, row.string_key),
+                                "string_key": row.string_key, "copy": studio.layer_badge.text()}
+                state["links"] = [{"value": item.relation.label, "table": item.relation.target, "key": item.value}
+                                  for item in studio._links if item is not None][:LISTED]
+                state["used_by"] = [{"table": item.source, "key": item.key, "value": item.field}
+                                    for item in studio._used][:LISTED]
+        return state
+
+    return ui(call, read)
+
+
 def game_table_tools():
     return [
+        tool("tables.relations", READ,
+             "One row of a game table with the rows it links to in other tables (a value that holds another "
+             "table's key), their names, which copy the game reads (Base, DLC_01 Override or DLC_01 Only) and, "
+             "for a DLC override, the values that differ from the base copy. Reads the game's tables; the "
+             "first call on a table takes seconds.",
+             "service:GameTableRelationService.references", _relations,
+             {"table": _TABLE, "key": _KEY, "language": _LANGUAGE,
+              "names": {"type": "boolean", "default": True,
+                        "description": "Read the linked tables for the linked rows' names (slower)."}},
+             ("table", "key"), runs_on=ON_WORKER, paged="references"),
+        tool("tables.used_by", READ,
+             "Every row of any game table that refers to this row (Used By), as Game Tables' Find Where This "
+             "Row Is Used lists them. The first call for a table builds its index, which can take half a "
+             "minute; later calls answer from it until the game is patched.",
+             "service:GameTableRelationService.used_by", _used_by,
+             {"table": _TABLE, "key": _KEY}, ("table", "key"), runs_on=ON_WORKER, paged="used_by"),
+        tool("tables.cdpatch_dry_run", READ,
+             "Dry-run .cdpatch recipes (cdmw_cdpatch_v1) against the installed game: give one recipe, several, "
+             "a .cdpatch file, or installed mod folders whose manifest.json carries cdpatch_recipes. Says what "
+             "each rule matches and changes (before and after), the Patch Health of each recipe, and the values "
+             "two recipes or mods change differently. priority (owners, lowest first) settles those, the last "
+             "winning; stack_relative stacks relative rules instead. Nothing is written.",
+             "service:cdpatch_integration.build_combined", _dry_run,
+             {"recipe": _RECIPE, "recipes": {"type": "array", "items": _RECIPE, "minItems": 1,
+                                             "maxItems": DRY_RUN_RECIPES},
+              "recipe_path": PATH, "mod_folders": {"type": "array", "items": PATH, "minItems": 1, "maxItems": 32},
+              "priority": {"type": "array", "items": TEXT, "maxItems": 64}, "stack_relative": BOOL,
+              "language": _LANGUAGE},
+             runs_on=ON_WORKER, paged="changes"),
+        tool("tables.studio_state", READ,
+             "Read the Game Tables page (Authoring): the loaded table, the selected row with its links and "
+             "Used By list, the Back/Forward history, the experimental toggle and the recipe's rules.",
+             "ui:GameTablesStudio", _studio_state),
         tool("tables.editor_state", READ,
              "Read Browse Archives' Edit Game Table Values dialog: the loaded table, its rows in pages (query "
              "filters by name or key), one row's values with row, and the changes in this mod. where "

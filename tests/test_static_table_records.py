@@ -322,3 +322,85 @@ def test_every_editable_member_has_its_rule_width_somewhere_in_the_schema():
     for kind, rules in EDITABLE_MEMBERS.items():
         for (owner, name), rule in rules.items():
             assert widths(owner, name) == {("raw", rule.width)}, (kind, owner, name)
+
+
+# --------------------------------------------------------------------------- experimental scalars
+
+
+def _resolved(shape):
+    while shape[0] == "call" or (shape[0] == "seq" and len(shape) == 2):
+        shape = READERS[shape[1]] if shape[0] == "call" else shape[1]
+    return shape
+
+
+@pytest.mark.parametrize("kind", sorted(DECODED_TABLES))
+def test_experimental_rules_are_plain_schema_reads_with_keys_counts_and_references_locked(kind):
+    from cdmw.core.static_table_records import ALWAYS_LOCKED, EDITABLE_MEMBERS, proven_scalar_rules, scalar_locked
+    from cdmw.core.static_table_records import _member_shapes, _program_ops, _programs
+
+    fields, members = proven_scalar_rules(kind)
+    curated, curated_members = EDITABLE_FIELDS.get(kind, {}), EDITABLE_MEMBERS.get(kind, {})
+    reads = {}
+    for program in _programs(kind):
+        for op in _program_ops(program):
+            if op[0] == "field":
+                reads.setdefault(op[2], []).append(_resolved(op[3]))
+    for name, rule in fields.items():
+        assert name not in ALWAYS_LOCKED
+        if name in curated:
+            assert rule is curated[name]
+            continue
+        assert rule.experimental and not scalar_locked(name), (kind, name)
+        assert reads[name][:1] == [("raw", rule.width)] and rule.width in (1, 2, 4, 8), (kind, name)
+        assert rule.kind in ("raw", "bool") and (rule.kind == "raw" or rule.width == 1)
+    for (owner, name), rule in members.items():
+        if (owner, name) in curated_members:
+            continue
+        assert rule.experimental and not scalar_locked(name), (kind, owner, name)
+        assert len(_member_shapes()[(owner, name)]) == 1, (kind, owner, name)
+        assert ("raw", rule.width) in _member_shapes()[(owner, name)], (kind, owner, name)
+
+
+def test_shop_counts_indexes_and_references_stay_locked_even_experimentally():
+    from cdmw.core.static_table_records import proven_scalar_rules
+
+    fields, members = proven_scalar_rules("storeinfo")
+
+    for name in ("_key", "_stringKey", "_buyableStockCount", "_sellableStockCount", "_exchangeItemInfoForBuy", "_storeType"):
+        assert name not in fields
+    for member in (("StockData", "_stockIndex"), ("StockData", "_storeInfo"), ("StockData", "_orderIndex"),
+                   ("DropInfoData", "_keyRaw"), ("DropInfoData", "_enchantLevel")):
+        assert member not in members
+    assert fields["_resetDay"].kind == "raw" and fields["_isBlocked"].kind == "bool"
+    assert members[("StockData", "_maxRefillCount")] is EDITABLE_MEMBERS_STORE()
+
+
+def EDITABLE_MEMBERS_STORE():
+    from cdmw.core.static_table_records import EDITABLE_MEMBERS
+
+    return EDITABLE_MEMBERS["storeinfo"][("StockData", "_maxRefillCount")]
+
+
+def test_caller_rules_replace_the_whitelist_but_never_unlock_the_row_identity():
+    from cdmw.core.static_table_records import FieldRule
+
+    body, header = table([(1, inventory_row(1, "Money", 20, 240))], width=2)
+    signed = {"_maxSlotCount": FieldRule("int", 2, -100, 1000, "")}
+
+    edit = apply_field_edits("inventory", header, body, {(1, "_maxSlotCount"): -5}, field_rules=signed)
+
+    row = decode_static_table("inventory", header, edit.body).records[0]
+    assert row.field("_maxSlotCount").value == 0xFFFB and edit.changes[0].after == -5
+    with pytest.raises(StaticTableError, match="identifies the row"):
+        apply_field_edits("inventory", header, body, {(1, "_key"): 2},
+                          field_rules={"_key": FieldRule("uint", 2, 0, 65535, "")})
+    with pytest.raises(StaticTableError, match="no editable fields"):
+        apply_field_edits("inventory", header, body, {(1, "_maxSlotCount"): 5}, field_rules={}, member_rules={})
+
+
+def test_typed_values_read_signed_and_float_storage():
+    from cdmw.core.static_table_records import FieldRule, typed_value
+
+    assert typed_value(FieldRule("int", 8, -1, 1, ""), (1 << 64) - 10000) == -10000
+    assert typed_value(FieldRule("uint", 8, 0, 1, ""), 5) == 5
+    assert typed_value(FieldRule("float32", 4, 0, 1, ""), struct.unpack("<I", struct.pack("<f", 0.5))[0]) == 0.5

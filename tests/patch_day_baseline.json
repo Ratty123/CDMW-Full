@@ -347,46 +347,6 @@
       "reason": "still expects CD_MainWeapon_Sword_R (P-18)",
       "message": "AssertionError: Lists differ: ['MainWeapon_Sword_R'] != ['CD_MainWeapon_Sword_R']"
     },
-    "test_patch_day_format_guards::test_static_table_decodes[detectinfo]": {
-      "entry": "P-35",
-      "reason": "DetectInfo gained _detectDetailData after 1.0.0.3576; first bad table of P-31",
-      "message": "AssertionError: ('detectinfo', 0, {'Unproven static record boundary': 44})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[factionspawndatainfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('factionspawndatainfo', 23, {\"Compact static list exceeds the supported bound at ('_patrolSpawnData', '_patrolGroupDataList', 0, '_partyDataList', 0, '_characterSpawnList').\": 40, 'Truncated static record': 68})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[missioninfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('missioninfo', 5077, {\"Compact static list exceeds the supported bound at ('_uiDesc', '_targetStageInfoList').\": 187, 'Static record list exceeds the supported bound': 926, 'Truncated static record': 300})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[skillgroupinfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('skillgroupinfo', 0, {'Truncated static record': 27})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[spawningpoolautospawninfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('spawningpoolautospawninfo', 0, {'Unproven static record boundary': 148})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[stageinfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('stageinfo', 53301, {'Invalid compact static presence flag.': 11})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[statusinfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('statusinfo', 83, {\"Compact static list exceeds the supported bound at ('_minPassiveSkillList',).\": 7})"
-    },
-    "test_patch_day_format_guards::test_static_table_decodes[uimaptextureinfo]": {
-      "entry": "P-31",
-      "reason": "generic table reader still refuses rows on this table",
-      "message": "AssertionError: ('uimaptextureinfo', 0, {'Static record list exceeds the supported bound': 1892, 'Truncated static record': 198})"
-    },
     "test_posemodifier_xml::VanillaDescriptorTests::test_editing_one_value_changes_one_value": {
       "entry": "P-32",
       "reason": "the descriptor is a stub pointing to PoseModifierData_Common",
@@ -406,11 +366,6 @@
       "entry": "P-32",
       "reason": "the descriptor is a stub pointing to PoseModifierData_Common",
       "message": "AssertionError: False is not true"
-    },
-    "test_static_table_records::test_every_installed_row_decodes_or_is_refused_by_a_closed_variant": {
-      "entry": "P-35",
-      "reason": "DetectInfo gained _detectDetailData after 1.0.0.3576; first bad table of P-31",
-      "message": "AssertionError: ('detectinfo', ((1, 'Unproven static record boundary'), (2, 'Unproven static record boundary'), (9, 'Unproven static record boundary')))"
     }
   },
   "expected_skips": {

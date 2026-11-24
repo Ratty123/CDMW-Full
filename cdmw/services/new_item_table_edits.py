@@ -23,6 +23,14 @@ from cdmw.services.game_table_edits import (
 )
 
 
+#: Tables a Create New Item plan may change values in. The wider curated whitelist (items,
+#: shops and the rest) is edited from Browse Archives or Game Tables instead: a New Item DMM
+#: export turns its own shop and item changes into DMM operations, and an edited copy of a
+#: shipped row there is not proven to survive that.
+NEW_ITEM_TABLES = frozenset({"characterinfo", "dropsetinfo", "gameplayvariableinfo", "inventory", "mercenaryinfo",
+                             "skill", "wantedinfo", "aimovespeedinfo", "gimmickinfo"})
+
+
 def _stem(pair) -> str:
     name = pair.payload_entry.path.replace("\\", "/").rsplit("/", 1)[-1]
     return name[: -len(".staticinfobody")] if name.lower().endswith(".staticinfobody") else name
@@ -59,7 +67,13 @@ def plan_table_edits(planner) -> None:
             "Game table edits are written to DMM mod folders only. Clear them on the Game tables tab "
             "to write an item package.")
     try:
-        for table, table_edits in group_edits(edits).items():
+        grouped = group_edits(edits)
+        outside = sorted(set(grouped) - NEW_ITEM_TABLES)
+        if outside:
+            raise NewItemPlanError(
+                f"Create New Item does not change values in {', '.join(outside)}. Edit them in Game Tables or in "
+                "Browse Archives (Edit Game Table Values), which write their own DMM mod.")
+        for table, table_edits in grouped.items():
             layers = snapshot_layers(planner.snapshot, table, planner.table_data)
             composed = compose_table_edits(table, layers, table_edits)
             planner.patch(composed.source.payload_entry, composed.body,
@@ -72,4 +86,4 @@ def plan_table_edits(planner) -> None:
         raise NewItemPlanError(str(exc)) from exc
 
 
-__all__ = ["load_snapshot_table_index", "plan_table_edits", "snapshot_layers"]
+__all__ = ["NEW_ITEM_TABLES", "load_snapshot_table_index", "plan_table_edits", "snapshot_layers"]

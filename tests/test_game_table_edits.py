@@ -159,6 +159,19 @@ def test_create_new_item_plans_table_edits_into_the_base_table():
     assert set(patched) == {ROOT + "inventory.staticinfobody", ROOT + "inventory.staticinfoheader"}
 
 
+def test_create_new_item_keeps_to_the_tables_its_export_can_carry():
+    from cdmw.services.new_item_planning import NewItemPlanError
+    from cdmw.services.new_item_table_edits import NEW_ITEM_TABLES, plan_table_edits
+    from cdmw.ui.new_item.game_tables_editor import NEW_ITEM_TABLES as OFFERED, SPEED_TABLES, table_names
+
+    planner, patched = _planner([TableFieldEdit("iteminfo", 2, "_maxStackCount", 99)])
+    with pytest.raises(NewItemPlanError, match="does not change values in iteminfo"):
+        plan_table_edits(planner)
+    assert patched == {}
+    assert set(table_names(include_speed=False)) == set(OFFERED) == NEW_ITEM_TABLES - set(SPEED_TABLES)
+    assert {"iteminfo", "storeinfo"} <= set(table_names(include_speed=True))
+
+
 def test_create_new_item_refuses_table_edits_for_item_packages():
     from cdmw.services.new_item_planning import NewItemPlanError
     from cdmw.services.new_item_table_edits import plan_table_edits

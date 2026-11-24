@@ -2417,6 +2417,7 @@ ERROR_REFERENCE = [
       "The reference search did not finish in time.",
       "The {editor.kind} editor did not finish the history step.",
       "The {editor.kind} history moved outside the turn.",
+      "{loaded.table} row {key} is there, but CDMW cannot decode the copy the game reads.",
       "{table} row {key} is in {stem}, but CDMW cannot decode it: {reason}",
       "{title} did not finish in time. {status}",
       "{what} did not finish in time.",
@@ -2427,6 +2428,7 @@ ERROR_REFERENCE = [
       "cdmw/mcp/character_finder_tools.py",
       "cdmw/mcp/decal_tools.py",
       "cdmw/mcp/editor_control.py",
+      "cdmw/mcp/game_table_tools.py",
       "cdmw/mcp/hkx_tools.py",
       "cdmw/mcp/jobs.py",
       "cdmw/mcp/mesh_archive_choice.py",
@@ -2473,6 +2475,7 @@ ERROR_REFERENCE = [
     "messages": [
       "'role' is {' or '.join(roles)}.",
       "A decal setting is not valid.",
+      "A dry run takes at most {DRY_RUN_RECIPES} recipes.",
       "A package holds at most {MAX_PREFAB_REPLACEMENTS} prefabs and {len(edits)} would change; give a category or fewer paths.",
       "A part can be in show_parts or hide_parts, not both.",
       "A point is outside the texture.",
@@ -2486,6 +2489,7 @@ ERROR_REFERENCE = [
       "An AI connection is not shown the archive picker: give 'archive_path', the file's path in the game archives (search_archive finds it).",
       "An edge of part {part} is not two of its vertices 0 to {count - 1}.",
       "At most {MAX_ROWS * 8} rows at once.",
+      "CDMW does not decode {table}.",
       "CDMW does not decode {table}. It decodes: {', '.join(sorted(DECODED_TABLES))}",
       "CDMW does not know DMM's folder yet. Give dmm_folder: the folder that contains DMM.exe.",
       "Choose a factor from {box.minimum()} to {box.maximum()}.",
@@ -2525,6 +2529,7 @@ ERROR_REFERENCE = [
       "Give key, character_id or appearance_path.",
       "Give key, keys or search",
       "Give mod_folder: the folder of a speed mod CDMW wrote.",
+      "Give one of recipe, recipes, recipe_path or mod_folders.",
       "Give path, set or ticked_parts, not more than one.",
       "Give paths (chart paths of the sets) or character.",
       "Give paths or character, not both.",
@@ -2550,6 +2555,7 @@ ERROR_REFERENCE = [
       "Part {part} has triangles 0 to {count - 1}.",
       "Part {part} has vertices 0 to {count - 1}.",
       "Piece 0 ({names[0]}) is the one being edited; switch to 1 to {len(contexts) - 1}.",
+      "Recipe {position} is not valid: {exc}",
       "Row {row} is not a mirror model; only those have file URLs.",
       "Save the decal sequence as a .paseq file.",
       "Save the edited file as a .hkx file.",
@@ -2578,6 +2584,7 @@ ERROR_REFERENCE = [
       "The output folder does not exist: {folder}",
       "The output folder does not exist: {target}",
       "The package path must end in {PACKAGE_EXTENSION}.",
+      "The path must be absolute.",
       "The pixel lies outside the texture ({width} x {height}).",
       "The region holds {total} vertices; narrow it below {_MAX_REGION_VERTICES}.",
       "The requested region extends outside the image.",
@@ -2633,6 +2640,7 @@ ERROR_REFERENCE = [
       "{args['action']} requires {key}.",
       "{args['action']} takes {minimum} to {maximum} points.",
       "{label} is not a number: {text}",
+      "{language} is not a language folder name such as eng or kor.",
       "{len(found)} controls have the text {text}; name one by its widget id.",
       "{name} is a colour such as #C85A30.",
       "{name} is a whole number from {control.minimum()} to {control.maximum()}.",
@@ -3166,6 +3174,8 @@ ERROR_REFERENCE = [
       "No source folder has that row.",
       "No variant {a['variant']}.",
       "No vertex is in that region; mesh_landmarks gives the bones and bounds.",
+      "No {'folder' if folder else 'file'} exists at {path}.",
+      "None of these mods carries recipes.",
       "Object {change['object']} cannot take {name}; files_sound_bank_read lists what each object can add.",
       "Object {change['object']} has no added property {target} to remove.",
       "Object {change['object']} has no value {change['value']}; files_sound_bank_read lists them.",
@@ -3245,6 +3255,7 @@ ERROR_REFERENCE = [
       "{folder} is not a folder.",
       "{given} is not DMM's folder (the one that contains DMM.exe).",
       "{key} has no variant {variant}.",
+      "{loaded.table} has no row {key}.",
       "{missing[0]} is not among the matched files; refresh_matches first.",
       "{path} is not in the Files DMM adds list. Use action 'find' first.",
       "{path} is not in the game archives.",
@@ -7978,7 +7989,7 @@ MESSAGE_REFERENCE = [
     "message": "Add {count} changes? Writing a mod with this many changes can take minutes and cannot be stopped part-way.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/game_table_actions.py": 176
+      "cdmw/ui/archive_browser/game_table_actions.py": 184
     }
   },
   {
@@ -12375,7 +12386,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before writing it.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/game_table_actions.py": 312
+      "cdmw/ui/archive_browser/game_table_actions.py": 326
     }
   },
   {
@@ -27800,7 +27811,7 @@ MESSAGE_REFERENCE = [
     "message": "0 or 1",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 122
+      "cdmw/ui/new_item/game_tables_editor.py": 160
     }
   },
   {
@@ -28689,6 +28700,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "Create New Item does not change values in {', '.join(outside)}. Edit them in Game Tables or in Browse Archives (Edit Game Table Values), which write their own DMM mod.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/new_item_table_edits.py": 73
+    }
+  },
+  {
+    "area": "items",
     "message": "Create New Item is not open yet: app_open_tool new_item_studio shows it; ask again when it is built.",
     "recovery": "internal",
     "sources": {
@@ -29208,7 +29227,7 @@ MESSAGE_REFERENCE = [
     "message": "Game table edits are written to DMM mod folders only. Clear them on the Game tables tab to write an item package.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/new_item_table_edits.py": 58
+      "cdmw/services/new_item_table_edits.py": 66
     }
   },
   {
@@ -31864,7 +31883,7 @@ MESSAGE_REFERENCE = [
     "message": "The game archives have no {table} table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_table_edits.py": 47
+      "cdmw/services/new_item_table_edits.py": 55
     }
   },
   {
@@ -33099,7 +33118,7 @@ MESSAGE_REFERENCE = [
     "message": "This row exists only in the DLC copy; a DMM mod cannot change it.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 489
+      "cdmw/ui/new_item/game_tables_editor.py": 540
     }
   },
   {
@@ -34587,7 +34606,7 @@ MESSAGE_REFERENCE = [
     "message": "{int(rule.minimum)} to {int(rule.maximum)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 124
+      "cdmw/ui/new_item/game_tables_editor.py": 162
     }
   },
   {
@@ -35100,7 +35119,7 @@ MESSAGE_REFERENCE = [
     "message": "{rule.minimum} to {rule.maximum}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 114
+      "cdmw/ui/new_item/game_tables_editor.py": 152
     }
   },
   {
@@ -76018,6 +76037,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A dry run takes at most {DRY_RUN_RECIPES} recipes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 610
+    }
+  },
+  {
+    "area": "other",
     "message": "A folder named {folder.name} already exists and CDMW did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
@@ -76029,7 +76056,7 @@ MESSAGE_REFERENCE = [
     "message": "A folder named {folder.name} already exists and the game table editor did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/game_table_edits.py": 315
+      "cdmw/services/game_table_edits.py": 356
     }
   },
   {
@@ -76098,6 +76125,54 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A recipe holds at most {MAX_APPENDS} DMM appends.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 221
+    }
+  },
+  {
+    "area": "other",
+    "message": "A recipe holds at most {MAX_RULES} rules.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 209
+    }
+  },
+  {
+    "area": "other",
+    "message": "A recipe is limited to {MAX_BYTES // (1024 * 1024)} MiB.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 167
+    }
+  },
+  {
+    "area": "other",
+    "message": "A recipe must be JSON ({exc}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 177
+    }
+  },
+  {
+    "area": "other",
+    "message": "A recipe must be UTF-8 text ({exc}).",
+    "recovery": "format",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 171
+    }
+  },
+  {
+    "area": "other",
+    "message": "A recipe needs at least one rule or DMM append.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 230
+    }
+  },
+  {
+    "area": "other",
     "message": "A render cloth binding refers outside this PAC's guide matrices.",
     "recovery": "internal",
     "sources": {
@@ -76133,7 +76208,7 @@ MESSAGE_REFERENCE = [
     "message": "A required static field cannot be absent.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/compact_static.py": 285
+      "cdmw/core/compact_static.py": 392
     }
   },
   {
@@ -76189,7 +76264,7 @@ MESSAGE_REFERENCE = [
     "message": "A static table's header and body must come from the same archive.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/static_table_records.py": 219
+      "cdmw/core/static_table_records.py": 510
     }
   },
   {
@@ -76309,7 +76384,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous compact static field.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 219
+      "cdmw/core/compact_static.py": 326
     }
   },
   {
@@ -77001,7 +77076,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/mcp/action_chart_tools.py": 31,
       "cdmw/mcp/decal_tools.py": 35,
-      "cdmw/mcp/game_table_tools.py": 43,
+      "cdmw/mcp/game_table_tools.py": 55,
       "cdmw/mcp/sound_tools.py": 29
     }
   },
@@ -77127,6 +77202,30 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "CDMW did not write {plan.mod.name}, so it is only read; name another mod.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 613
+    }
+  },
+  {
+    "area": "other",
+    "message": "CDMW did not write {plan.mod.name}; name the new mod its rebuild goes into.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 609
+    }
+  },
+  {
+    "area": "other",
+    "message": "CDMW does not decode {table}.",
+    "recovery": "format",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 473
+    }
+  },
+  {
+    "area": "other",
     "message": "CDMW does not decode {table}. It decodes: {', '.join(sorted(DECODED_TABLES))}",
     "recovery": "format",
     "sources": {
@@ -77138,7 +77237,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW does not know DMM's folder yet. Give dmm_folder: the folder that contains DMM.exe.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 362
+      "cdmw/mcp/game_table_tools.py": 374
     }
   },
   {
@@ -77194,7 +77293,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW has no proven values to edit in the {table} table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 195
+      "cdmw/mcp/game_table_tools.py": 207
     }
   },
   {
@@ -78434,7 +78533,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact static list exceeds the supported bound at {path}.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/compact_static.py": 195
+      "cdmw/core/compact_static.py": 302
     }
   },
   {
@@ -78442,7 +78541,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact static record exceeds the layout limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/compact_static.py": 169
+      "cdmw/core/compact_static.py": 273
     }
   },
   {
@@ -78450,7 +78549,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact status providers must cover the stable tool registry.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/snapshots.py": 401
+      "cdmw/ui/shell/compact/snapshots.py": 415
     }
   },
   {
@@ -78474,7 +78573,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact tool categories must match the stable category order.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/registry.py": 39
+      "cdmw/ui/shell/compact/registry.py": 40
     }
   },
   {
@@ -78482,7 +78581,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact tool keys must be unique.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/registry.py": 37
+      "cdmw/ui/shell/compact/registry.py": 38
     }
   },
   {
@@ -79303,6 +79402,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "DMM appends go to {', '.join(DMM_APPEND_FILES)} only.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 440
+    }
+  },
+  {
+    "area": "other",
     "message": "DMM item exports can add parts, but cannot replace existing parts or private heads.",
     "recovery": "input",
     "sources": {
@@ -79622,7 +79729,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Game Table Values is not open. Open it with tables_editor_edit action open.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 61
+      "cdmw/mcp/game_table_tools.py": 73
     }
   },
   {
@@ -79630,7 +79737,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit of row {key} changed bytes outside its fields.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 402
+      "cdmw/core/static_table_records.py": 723
     }
   },
   {
@@ -80413,6 +80520,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Give one of recipe, recipes, recipe_path or mod_folders.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 587
+    }
+  },
+  {
+    "area": "other",
     "message": "Give paths (chart paths of the sets) or character.",
     "recovery": "internal",
     "sources": {
@@ -80472,7 +80587,7 @@ MESSAGE_REFERENCE = [
     "message": "Give the table, or the archive path of a .staticinfobody or .staticinfoheader file.",
     "recovery": "format",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 192
+      "cdmw/mcp/game_table_tools.py": 204
     }
   },
   {
@@ -81080,7 +81195,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid compact static presence flag.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/compact_static.py": 189
+      "cdmw/core/compact_static.py": 293
     }
   },
   {
@@ -81585,7 +81700,7 @@ MESSAGE_REFERENCE = [
     "message": "Inventory {key}: default slots exceed the maximum.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/static_table_records.py": 396
+      "cdmw/core/static_table_records.py": 717
     }
   },
   {
@@ -81834,7 +81949,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo.{name} at row offset 0x{start}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 212
+      "cdmw/core/compact_static.py": 319
     }
   },
   {
@@ -82130,7 +82245,7 @@ MESSAGE_REFERENCE = [
     "message": "Load a table first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 283
+      "cdmw/mcp/game_table_tools.py": 295
     }
   },
   {
@@ -82619,7 +82734,7 @@ MESSAGE_REFERENCE = [
     "message": "Multiplying a value on every matching row is offered on the Game tables page of the Speed & Prefabs tab only; give where speed_prefabs.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 279
+      "cdmw/mcp/game_table_tools.py": 291
     }
   },
   {
@@ -82771,7 +82886,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before writing it.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 355,
+      "cdmw/services/game_table_edits.py": 410,
       "cdmw/services/game_table_speed.py": 102
     }
   },
@@ -82978,6 +83093,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "No closed schema for: {', '.join(unknown)}",
+    "recovery": "configuration",
+    "sources": {
+      "tools/diff_static_schemas.py": 228
+    }
+  },
+  {
+    "area": "other",
     "message": "No command {command_id}",
     "recovery": "internal",
     "sources": {
@@ -83013,7 +83136,7 @@ MESSAGE_REFERENCE = [
     "message": "No edits were requested.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 358
+      "cdmw/core/static_table_records.py": 675
     }
   },
   {
@@ -83189,7 +83312,7 @@ MESSAGE_REFERENCE = [
     "message": "No row matches that text.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 295
+      "cdmw/mcp/game_table_tools.py": 307
     }
   },
   {
@@ -83266,6 +83389,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "No {'folder' if folder else 'file'} exists at {path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 619
+    }
+  },
+  {
+    "area": "other",
     "message": "Non-item reward result type {kind} is not decoded",
     "recovery": "format",
     "sources": {
@@ -83294,6 +83425,15 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/character_finder/creator_look.py": 197
+    }
+  },
+  {
+    "area": "other",
+    "message": "None of these mods carries recipes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 606,
+      "cdmw/services/cdpatch_integration.py": 398
     }
   },
   {
@@ -84443,6 +84583,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Recipe {index + 1} in the manifest is not valid: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 384
+    }
+  },
+  {
+    "area": "other",
+    "message": "Recipe {position} is not valid: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 596
+    }
+  },
+  {
+    "area": "other",
     "message": "Recolor analysis cancelled.",
     "recovery": "cancelled",
     "sources": {
@@ -84671,7 +84827,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {key} is not listed in the dialog.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 167
+      "cdmw/mcp/game_table_tools.py": 179
     }
   },
   {
@@ -84679,7 +84835,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {row.key} has values 0 to {len(row.values) - 1}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 178
+      "cdmw/mcp/game_table_tools.py": 190
     }
   },
   {
@@ -85145,7 +85301,15 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before editing game tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 263
+      "cdmw/services/game_table_edits.py": 304
+    }
+  },
+  {
+    "area": "other",
+    "message": "Set the game folder in Browse Archives before opening Game Tables.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/game_table_relation_service.py": 360
     }
   },
   {
@@ -85698,7 +85862,7 @@ MESSAGE_REFERENCE = [
     "message": "That adds {asked[0]} changes; writing them can take minutes. Give confirm to add them.",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 304
+      "cdmw/mcp/game_table_tools.py": 316
     }
   },
   {
@@ -85786,7 +85950,7 @@ MESSAGE_REFERENCE = [
     "message": "That value is not listed in the dialog.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 183
+      "cdmw/mcp/game_table_tools.py": 195
     }
   },
   {
@@ -85994,7 +86158,7 @@ MESSAGE_REFERENCE = [
     "message": "The Speed & Prefabs tab offers these tables: {detail}. Other tables open in the dialog.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 152
+      "cdmw/mcp/game_table_tools.py": 164
     }
   },
   {
@@ -86287,6 +86451,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The component is not a {PATCH_RECIPE}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 162
+    }
+  },
+  {
+    "area": "other",
     "message": "The connection to CDMW closed.",
     "recovery": "internal",
     "sources": {
@@ -86354,7 +86526,7 @@ MESSAGE_REFERENCE = [
     "message": "The dialog lists no table {table}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 220
+      "cdmw/mcp/game_table_tools.py": 232
     }
   },
   {
@@ -86546,7 +86718,7 @@ MESSAGE_REFERENCE = [
     "message": "The game archives have no {table} table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 281
+      "cdmw/services/game_table_edits.py": 322
     }
   },
   {
@@ -86663,6 +86835,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The id {append.id} is used twice.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 226
+    }
+  },
+  {
+    "area": "other",
     "message": "The installed armor mod has no supported replacement descriptor.",
     "recovery": "empty",
     "sources": {
@@ -86719,6 +86899,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The key {name} appears twice in one object.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 185
+    }
+  },
+  {
+    "area": "other",
     "message": "The list did not take that value.",
     "recovery": "internal",
     "sources": {
@@ -86762,7 +86950,7 @@ MESSAGE_REFERENCE = [
     "message": "The loaded {editor.loaded_table()} table offers: no value to multiply.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 290
+      "cdmw/mcp/game_table_tools.py": 302
     }
   },
   {
@@ -86770,7 +86958,7 @@ MESSAGE_REFERENCE = [
     "message": "The loaded {editor.loaded_table()} table offers: {detail}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 290
+      "cdmw/mcp/game_table_tools.py": 302
     }
   },
   {
@@ -86778,7 +86966,7 @@ MESSAGE_REFERENCE = [
     "message": "The loaded {index.table} table has no row {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 139
+      "cdmw/mcp/game_table_tools.py": 151
     }
   },
   {
@@ -86811,6 +86999,14 @@ MESSAGE_REFERENCE = [
     "recovery": "limits",
     "sources": {
       "cdmw/mcp/local_file_tools.py": 65
+    }
+  },
+  {
+    "area": "other",
+    "message": "The manifest's {MANIFEST_RECIPES_KEY} is not a list.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 378
     }
   },
   {
@@ -86859,6 +87055,32 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/mod_export_history.py": 218
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod manifest already sets {', '.join(taken)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/game_table_edits.py": 366
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod manifest cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 359,
+      "cdmw/services/cdpatch_service.py": 366
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod manifest is not a JSON object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 361,
+      "cdmw/services/cdpatch_service.py": 368
     }
   },
   {
@@ -87104,6 +87326,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The path must be absolute.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 617
+    }
+  },
+  {
+    "area": "other",
     "message": "The picture {source.name} does not exist.",
     "recovery": "missing",
     "sources": {
@@ -87160,10 +87390,50 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The priority must list every recipe being combined exactly once.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_merge.py": 85
+    }
+  },
+  {
+    "area": "other",
     "message": "The prompt {name} needs {', '.join(missing)}.",
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/protocol_surface.py": 185
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe does not compile: {detail}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 286
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipes cannot be combined: {detail}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 246
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipes cannot be exported: {detail}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 457
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipes change no value of the current game.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 459
     }
   },
   {
@@ -87227,7 +87497,15 @@ MESSAGE_REFERENCE = [
     "message": "The row's inline key differs from its directory key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 303
+      "cdmw/core/static_table_records.py": 610
+    }
+  },
+  {
+    "area": "other",
+    "message": "The rule id {rule.id} is used twice.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 214
     }
   },
   {
@@ -87488,6 +87766,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The task failed.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/workers/game_table_workers.py": 145
+    }
+  },
+  {
+    "area": "other",
     "message": "The template hair choice does not exist.",
     "recovery": "missing",
     "sources": {
@@ -87596,7 +87882,7 @@ MESSAGE_REFERENCE = [
     "message": "The values could not be multiplied.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 307
+      "cdmw/mcp/game_table_tools.py": 319
     }
   },
   {
@@ -87636,7 +87922,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the edited tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 374
+      "cdmw/services/game_table_edits.py": 429
     }
   },
   {
@@ -87700,7 +87986,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no edits for {table_label(table)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 193
+      "cdmw/services/game_table_edits.py": 232
     }
   },
   {
@@ -87709,6 +87995,15 @@ MESSAGE_REFERENCE = [
     "recovery": "empty",
     "sources": {
       "cdmw/mcp/action_chart_tools.py": 226
+    }
+  },
+  {
+    "area": "other",
+    "message": "There are no recipes to build.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 308,
+      "cdmw/services/cdpatch_service.py": 226
     }
   },
   {
@@ -87724,7 +88019,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no table edits to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 357
+      "cdmw/services/game_table_edits.py": 412
     }
   },
   {
@@ -87764,7 +88059,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no change with that number; tables_editor_state lists them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 230
+      "cdmw/mcp/game_table_tools.py": 242
     }
   },
   {
@@ -87964,7 +88259,7 @@ MESSAGE_REFERENCE = [
     "message": "This compact static generation has no such field.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/compact_static.py": 266
+      "cdmw/core/compact_static.py": 373
     }
   },
   {
@@ -87972,7 +88267,7 @@ MESSAGE_REFERENCE = [
     "message": "This compact static variant has not been qualified.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 172
+      "cdmw/core/compact_static.py": 276
     }
   },
   {
@@ -88132,7 +88427,7 @@ MESSAGE_REFERENCE = [
     "message": "This row exists only in the DLC copy; a DMM mod cannot change it.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 248
+      "cdmw/mcp/game_table_tools.py": 260
     }
   },
   {
@@ -88361,6 +88656,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Two recipes share an id; give each recipe its own id before combining them.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_merge.py": 80
+    }
+  },
+  {
+    "area": "other",
     "message": "Unavailable",
     "recovery": "missing",
     "sources": {
@@ -88460,7 +88763,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown compact static layout operation.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 234
+      "cdmw/core/compact_static.py": 341
     }
   },
   {
@@ -88780,7 +89083,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported compact static discriminant.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 229
+      "cdmw/core/compact_static.py": 336
     }
   },
   {
@@ -88788,7 +89091,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported compact static record.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 160
+      "cdmw/core/compact_static.py": 264
     }
   },
   {
@@ -89006,7 +89309,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or ambiguous compact ItemInfo layout ({detail}).",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 150
+      "cdmw/core/compact_static.py": 254
     }
   },
   {
@@ -89014,7 +89317,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or ambiguous compact static layout.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 148
+      "cdmw/core/compact_static.py": 252
     }
   },
   {
@@ -89452,6 +89755,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "_stringKey compares with text.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 311
+    }
+  },
+  {
+    "area": "other",
     "message": "_subMeshResources IdBase {idbase} is lower than source-owned material wrapper ItemID {required} in {PurePosixPath(sidecar_path).name}.",
     "recovery": "missing",
     "sources": {
@@ -89492,6 +89803,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a factor cannot be negative.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 398
+    }
+  },
+  {
+    "area": "other",
     "message": "a folder CDMW could not look into ({current}: {error.strerror or error})",
     "recovery": "internal",
     "sources": {
@@ -89508,10 +89827,50 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a part registration has the shape CDMW's DMM export writes.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 459
+    }
+  },
+  {
+    "area": "other",
+    "message": "a path ends with a member name such as '_percent'.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 366
+    }
+  },
+  {
+    "area": "other",
+    "message": "a path segment is a name, an index or '*'.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 356
+    }
+  },
+  {
+    "area": "other",
+    "message": "a path starts with a field name or an owner class.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 369
+    }
+  },
+  {
+    "area": "other",
     "message": "a prefab entry without PrefabName",
     "recovery": "internal",
     "sources": {
       "cdmw/core/bone_offset_table.py": 174
+    }
+  },
+  {
+    "area": "other",
+    "message": "a query rule pins an object of row keys.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 423
     }
   },
   {
@@ -89532,6 +89891,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a row rule pins one value or a list, not an object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 413
+    }
+  },
+  {
+    "area": "other",
     "message": "a stock entry carries five flag bytes",
     "recovery": "internal",
     "sources": {
@@ -89540,10 +89907,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "a stock line is an object.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 455
+    }
+  },
+  {
+    "area": "other",
     "message": "a string table holds at most 65,535 strings",
     "recovery": "internal",
     "sources": {
       "cdmw/core/action_chart_binary.py": 683
+    }
+  },
+  {
+    "area": "other",
+    "message": "a switch is 0 or 1.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 200
     }
   },
   {
@@ -89664,6 +90047,30 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/item_icon_registry.py": 141
+    }
+  },
+  {
+    "area": "other",
+    "message": "an index must be 0-65535.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 359
+    }
+  },
+  {
+    "area": "other",
+    "message": "an item group member is an item key.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 452
+    }
+  },
+  {
+    "area": "other",
+    "message": "an owner path is exactly [Owner, '*', member].",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 371
     }
   },
   {
@@ -89972,6 +90379,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "clamp needs min, max or both.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 404
+    }
+  },
+  {
+    "area": "other",
     "message": "collision rows are 24 bytes",
     "recovery": "internal",
     "sources": {
@@ -90071,7 +90486,7 @@ MESSAGE_REFERENCE = [
     "message": "error",
     "recovery": "internal",
     "sources": {
-      "tools/patch_day_check.py": 224
+      "tools/patch_day_check.py": 226
     }
   },
   {
@@ -90129,6 +90544,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/modding/scene_import_result_ops.py": 287
+    }
+  },
+  {
+    "area": "other",
+    "message": "format must be {FORMAT}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 199
     }
   },
   {
@@ -91141,6 +91564,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "is nested too deeply.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 465
+    }
+  },
+  {
+    "area": "other",
+    "message": "is too long.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 473
+    }
+  },
+  {
+    "area": "other",
     "message": "item group {name} ({row_key}): expected the NUL and 08 80 tag after the name",
     "recovery": "input",
     "sources": {
@@ -91225,6 +91664,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/iteminfo_row.py": 638
+    }
+  },
+  {
+    "area": "other",
+    "message": "keys are decimal row keys.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 419
     }
   },
   {
@@ -91317,6 +91764,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "low must not exceed high.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 327
+    }
+  },
+  {
+    "area": "other",
     "message": "max stack count must be a positive u32",
     "recovery": "input",
     "sources": {
@@ -91365,6 +91820,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "min must not exceed max.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 392
+    }
+  },
+  {
+    "area": "other",
     "message": "mismatched end tag",
     "recovery": "input",
     "sources": {
@@ -91377,6 +91840,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/services/asset_authoring_service.py": 1147
+    }
+  },
+  {
+    "area": "other",
+    "message": "missing key(s) {', '.join(map(repr, missing))}.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 242
     }
   },
   {
@@ -91450,6 +91921,166 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/multichangeinfo_table.py": 80
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be 1-64 characters: {rule_text}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 248
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be [low, high].",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 324
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a field name or a path of 2-12 segments.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 350
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a field name such as '_maxStackCount'.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 345
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a finite number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 262
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a list of 1-{MAX_IN_VALUES} values.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 317
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a list of at most {MAX_PREDICATES} predicates.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 304
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a list.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 207
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 260
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a table name such as 'iteminfo'.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 273
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be a whole row key.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 447
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be an object whose kind is one of {', '.join(SELECTOR_KINDS)}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 291
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be an object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 236
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be at most {magnitude} in size.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 264
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be one of {', '.join(LAYERS)}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 278
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be one of {', '.join(ROUNDING)}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 388
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be one of {', '.join(VANILLA_POLICIES)}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 284
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be text of at most {MAX_TEXT} characters.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 254
+    }
+  },
+  {
+    "area": "other",
+    "message": "must be true or false.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 204
+    }
+  },
+  {
+    "area": "other",
+    "message": "must hold only numbers or only text.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 320
     }
   },
   {
@@ -91582,6 +92213,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "object keys are short text.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 469
+    }
+  },
+  {
+    "area": "other",
     "message": "offset is past the end ({len(data)} bytes)",
     "recovery": "internal",
     "sources": {
@@ -91666,6 +92305,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/view_tools.py": 91
+    }
+  },
+  {
+    "area": "other",
+    "message": "pins too many rows.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 415
+    }
+  },
+  {
+    "area": "other",
+    "message": "pins too many values.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 430
     }
   },
   {
@@ -91787,7 +92442,7 @@ MESSAGE_REFERENCE = [
       "cdmw/services/diagnostics_service.py": 233,
       "cdmw/services/old_install_removal.py": 596,
       "cdmw/services/problem_report_diagnostics.py": 61,
-      "tools/patch_day_check.py": 147
+      "tools/patch_day_check.py": 149
     }
   },
   {
@@ -91911,6 +92566,38 @@ MESSAGE_REFERENCE = [
     "recovery": "integrity",
     "sources": {
       "cdmw/core/stringinfo_table.py": 94
+    }
+  },
+  {
+    "area": "other",
+    "message": "row {row.key} exists only in the DLC copy of {view.table}, and DMM does not take a mod's copy of a DLC table.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 404
+    }
+  },
+  {
+    "area": "other",
+    "message": "row {row.key} has no value at {_label(rule.target)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 399
+    }
+  },
+  {
+    "area": "other",
+    "message": "row {selector.key} could not be read with the closed schema.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 347
+    }
+  },
+  {
+    "area": "other",
+    "message": "row {selector.key} is now {row.string_key}, not {selector.string_key}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 345
     }
   },
   {
@@ -92614,6 +93301,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "this value only takes Set: its number type is unknown or it is a switch.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 205
+    }
+  },
+  {
+    "area": "other",
     "message": "tool",
     "recovery": "internal",
     "sources": {
@@ -92626,6 +93321,38 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/errors.py": 13
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown key(s) {', '.join(map(repr, unknown))}; a recipe holds data, not code.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 239
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown operation {op}; use one of {', '.join(OPERATION_OPS)}. A recipe cannot run code.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 382
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown predicate {op}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 293
+    }
+  },
+  {
+    "area": "other",
+    "message": "unknown predicate {op}; use one of {', '.join(PREDICATE_OPS)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 312
     }
   },
   {
@@ -92710,6 +93437,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{Path(recipe_file).name} is not inside the project folder.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 151
+    }
+  },
+  {
+    "area": "other",
     "message": "{Path(virtual_path).name}: no renderable PAT draw records",
     "recovery": "internal",
     "sources": {
@@ -92738,6 +93473,30 @@ MESSAGE_REFERENCE = [
     "recovery": "recovery",
     "sources": {
       "cdmw/services/old_install_removal.py": 758
+    }
+  },
+  {
+    "area": "other",
+    "message": "{_label(predicate.field)} is a number; compare it with numbers.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 314
+    }
+  },
+  {
+    "area": "other",
+    "message": "{_label(rule.target)} is an experimental value; the recipe must set experimental_scalars to change it.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 414
+    }
+  },
+  {
+    "area": "other",
+    "message": "{_label(rule.target)} is not an editable value of {view.table}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 412
     }
   },
   {
@@ -92969,7 +93728,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.table} is not an editable table name.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 237
+      "cdmw/services/game_table_edits.py": 278
     }
   },
   {
@@ -93142,6 +93901,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{float(value)} is not a whole number; choose a rounding.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 161
+    }
+  },
+  {
+    "area": "other",
     "message": "{folder.name} has no {group}/0.pamt.",
     "recovery": "internal",
     "sources": {
@@ -93186,7 +93953,15 @@ MESSAGE_REFERENCE = [
     "message": "{given} is not DMM's folder (the one that contains DMM.exe).",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 358
+      "cdmw/mcp/game_table_tools.py": 370
+    }
+  },
+  {
+    "area": "other",
+    "message": "{health} is not a recipe health.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 81
     }
   },
   {
@@ -93282,7 +94057,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} has no closed record schema.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/static_table_records.py": 273
+      "cdmw/core/static_table_records.py": 369
     }
   },
   {
@@ -93290,7 +94065,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} has no editable fields.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 356
+      "cdmw/core/static_table_records.py": 673
     }
   },
   {
@@ -93298,7 +94073,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} has no row with key {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 373
+      "cdmw/core/static_table_records.py": 694
     }
   },
   {
@@ -93314,7 +94089,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} lists key {key} more than once.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 375
+      "cdmw/core/static_table_records.py": 696
     }
   },
   {
@@ -93322,7 +94097,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} row {key} carries a different inline key; the header does not match the body.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/static_table_records.py": 379
+      "cdmw/core/static_table_records.py": 700
     }
   },
   {
@@ -93330,7 +94105,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} row {key} has {len(found)} values at {target}; exactly one is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 335
+      "cdmw/core/static_table_records.py": 645
     }
   },
   {
@@ -93338,7 +94113,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} {member.owner}.{member.name} does not have the proven {rule.width}-byte width.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 341
+      "cdmw/core/static_table_records.py": 651
     }
   },
   {
@@ -93346,7 +94121,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} {member.owner}.{member.name} is not an editable field.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 339
+      "cdmw/core/static_table_records.py": 649
     }
   },
   {
@@ -93354,7 +94129,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind}.{field} does not have the proven {rule.width}-byte width in row {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 385
+      "cdmw/core/static_table_records.py": 706
     }
   },
   {
@@ -93362,7 +94137,15 @@ MESSAGE_REFERENCE = [
     "message": "{kind}.{field} is not an editable field.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 371
+      "cdmw/core/static_table_records.py": 692
+    }
+  },
+  {
+    "area": "other",
+    "message": "{kind}.{name} identifies the row and cannot be edited.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/static_table_records.py": 679
     }
   },
   {
@@ -93439,6 +94222,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{language} is not a language folder name such as eng or kor.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 448
+    }
+  },
+  {
+    "area": "other",
     "message": "{len(data) - stream.pos} bytes follow the last chart section",
     "recovery": "internal",
     "sources": {
@@ -93479,10 +94270,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{len(named)} rows are named {selector.string_key}; the key no longer decides.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 343
+    }
+  },
+  {
+    "area": "other",
     "message": "{len(stream.data) - stream.pos} bytes follow the descriptor",
     "recovery": "internal",
     "sources": {
       "cdmw/core/action_chart_binary.py": 658
+    }
+  },
+  {
+    "area": "other",
+    "message": "{len(view.refused)} rows of {view.table} could not be read with the closed schema; a query would miss them.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 388
+    }
+  },
+  {
+    "area": "other",
+    "message": "{loaded.table} has no row {key}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 498
+    }
+  },
+  {
+    "area": "other",
+    "message": "{loaded.table} row {key} is there, but CDMW cannot decode the copy the game reads.",
+    "recovery": "format",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 496
     }
   },
   {
@@ -93543,6 +94366,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{mod.name} carries no recipes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 574
+    }
+  },
+  {
+    "area": "other",
     "message": "{names[index]}, LOD {rule.source_lod}: all {plan.flat[index] + collapsed[index]} triangles are too thin to store as guide faces, so there is nothing to build guides from. Choose another source LOD or leave this part out.",
     "recovery": "empty",
     "sources": {
@@ -93575,6 +94406,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{name} is not a number a recipe may use.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 191
+    }
+  },
+  {
+    "area": "other",
     "message": "{name} is not an editable numeric or string field.",
     "recovery": "input",
     "sources": {
@@ -93603,6 +94442,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/character_creator.py": 95
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name} takes op {op} on field {member}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 444
     }
   },
   {
@@ -93754,7 +94601,7 @@ MESSAGE_REFERENCE = [
     "message": "{number} is outside {rule.minimum}-{rule.maximum}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 315
+      "cdmw/core/static_table_records.py": 622
     }
   },
   {
@@ -93839,10 +94686,42 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{path.name} cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 93
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path.name} is larger than a recipe may be.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 89
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path.name} is not a recipe file.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 87
+    }
+  },
+  {
+    "area": "other",
     "message": "{path.name} is not there to convert.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/fbx_blender_conversion.py": 339
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path[-1]} identifies the row; keys are never edited.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 373
     }
   },
   {
@@ -93867,6 +94746,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/ui/character_finder/creator_look.py": 40
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} is not a mod manifest CDMW can read.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 362
     }
   },
   {
@@ -93976,6 +94863,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{recipe.id}/{append.id}: the stock line names another shop.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 407
+    }
+  },
+  {
+    "area": "other",
     "message": "{record} at {base} would end before it starts",
     "recovery": "internal",
     "sources": {
@@ -93988,6 +94883,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/old_install_removal.py": 681
+    }
+  },
+  {
+    "area": "other",
+    "message": "{relative} goes through a link; a project keeps its own files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 137
+    }
+  },
+  {
+    "area": "other",
+    "message": "{relative} is outside the project.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 140
     }
   },
   {
@@ -94020,6 +94931,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/old_install_removal.py": 384
+    }
+  },
+  {
+    "area": "other",
+    "message": "{root} is not a project folder.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 132
     }
   },
   {
@@ -94219,7 +95138,7 @@ MESSAGE_REFERENCE = [
     "message": "{stem} has no closed record schema.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/static_table_records.py": 211
+      "cdmw/core/static_table_records.py": 502
     }
   },
   {
@@ -94235,7 +95154,7 @@ MESSAGE_REFERENCE = [
     "message": "{table_label(table)} has no editable fields.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 157
+      "cdmw/services/game_table_edits.py": 195
     }
   },
   {
@@ -94243,7 +95162,7 @@ MESSAGE_REFERENCE = [
     "message": "{table_label(table)} needs exactly one base table copy; found {len(base)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 196
+      "cdmw/services/game_table_edits.py": 235
     }
   },
   {
@@ -94251,7 +95170,16 @@ MESSAGE_REFERENCE = [
     "message": "{table_label(table)} row {edit.key} exists only in the DLC copy of the table, and DMM does not take a mod's copy of a DLC table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 210
+      "cdmw/services/game_table_edits.py": 249
+    }
+  },
+  {
+    "area": "other",
+    "message": "{table} has no closed record schema.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/services/cdpatch_service.py": 119,
+      "cdmw/services/game_table_relation_service.py": 158
     }
   },
   {
@@ -94260,6 +95188,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/read_tools.py": 485
+    }
+  },
+  {
+    "area": "other",
+    "message": "{table} is not a table CDMW has a closed schema for.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 275
     }
   },
   {
@@ -94288,10 +95224,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{target} is not a whole number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 197
+    }
+  },
+  {
+    "area": "other",
     "message": "{target} is outside the run's own profile folder.",
     "recovery": "internal",
     "sources": {
       "cdmw/automation/review_commands.py": 58
+    }
+  },
+  {
+    "area": "other",
+    "message": "{target} is outside the safe range {rule.minimum} to {rule.maximum}.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 202
     }
   },
   {
@@ -94308,6 +95260,22 @@ MESSAGE_REFERENCE = [
     "recovery": "integrity",
     "sources": {
       "cdmw/core/stringinfo_table.py": 130
+    }
+  },
+  {
+    "area": "other",
+    "message": "{text} is not a path inside the project.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 121
+    }
+  },
+  {
+    "area": "other",
+    "message": "{text} is not a {RECIPE_SUFFIX} file.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdpatch_integration.py": 123
     }
   },
   {
@@ -94472,6 +95440,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{value} does not fit a float32 value.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 177
+    }
+  },
+  {
+    "area": "other",
     "message": "{value} does not fit a u16",
     "recovery": "internal",
     "sources": {
@@ -94488,6 +95464,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{value} does not fit in {rule.width} bytes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/static_table_records.py": 633
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} identifies the row; keys are never edited.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 347
+    }
+  },
+  {
+    "area": "other",
     "message": "{value} is not a gimmick prefab path of the shipped shape.",
     "recovery": "input",
     "sources": {
@@ -94499,7 +95491,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} is not an integer.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 320
+      "cdmw/core/static_table_records.py": 627
     }
   },
   {
@@ -94507,7 +95499,15 @@ MESSAGE_REFERENCE = [
     "message": "{value} is outside {int(rule.minimum)}-{int(rule.maximum)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 322
+      "cdmw/core/static_table_records.py": 629
+    }
+  },
+  {
+    "area": "other",
+    "message": "{view.table} has no row {selector.key}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 348
     }
   },
   {
@@ -109790,6 +110790,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/core/upscale_postprocess.py",
     "cdmw/domain/cancellation.py",
     "cdmw/domain/character_creator.py",
+    "cdmw/domain/game_tables/cdpatch_schema.py",
     "cdmw/domain/hair_registration.py",
     "cdmw/domain/library/scene_selection.py",
     "cdmw/mcp/action_chart_tools.py",
@@ -109827,6 +110828,8 @@ DYNAMIC_REFERENCE = {
     "cdmw/services/animation_speed_service.py",
     "cdmw/services/application_shutdown_service.py",
     "cdmw/services/asset_authoring_service.py",
+    "cdmw/services/cdpatch_integration.py",
+    "cdmw/services/cdpatch_service.py",
     "cdmw/services/character_context_service.py",
     "cdmw/services/dmm_dlc_tables.py",
     "cdmw/services/dmm_runtime_mount.py",
@@ -109851,6 +110854,8 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/character_finder/creator_look.py",
     "cdmw/ui/character_finder/dialog.py",
     "cdmw/ui/commands/registry.py",
+    "cdmw/ui/game_tables/query_builder.py",
+    "cdmw/ui/game_tables/studio.py",
     "cdmw/ui/item_icons/tab.py",
     "cdmw/ui/item_icons/workers.py",
     "cdmw/ui/npc_finder/dialog.py",
@@ -109877,11 +110882,13 @@ DYNAMIC_REFERENCE = {
     "cdmw/workers/d3d11_package_workers.py",
     "cdmw/workers/directory_scan_workers.py",
     "cdmw/workers/effect_catalogue_worker.py",
+    "cdmw/workers/game_table_workers.py",
     "cdmw/workers/item_icon_workers.py",
     "cdmw/workers/problem_report_network.py",
     "cdmw/workers/problem_report_workers.py",
     "cdmw/workers/utility_workers.py",
     "cdmw_app.py",
+    "tools/diff_static_schemas.py",
     "tools/dump_body_region_map.py",
     "tools/pac_cloth_guide_study.py",
     "tools/pac_midpoint_derivation_study.py",
@@ -110597,7 +111604,7 @@ SOURCE_COVERAGE = {
     "raise": 6
   },
   "cdmw/core/compact_static.py": {
-    "assertion": 3,
+    "assertion": 10,
     "diagnostic_field": 1,
     "finding": 2,
     "raise": 15
@@ -110976,7 +111983,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/core/startup_splash_protocol.py": {},
   "cdmw/core/static_table_records.py": {
-    "raise": 21
+    "raise": 24
   },
   "cdmw/core/storeinfo_compact.py": {
     "raise": 6
@@ -111169,6 +112176,17 @@ SOURCE_COVERAGE = {
   "cdmw/domain/character_finder.py": {
     "raise": 1
   },
+  "cdmw/domain/game_tables/__init__.py": {},
+  "cdmw/domain/game_tables/cdpatch_compiler.py": {
+    "raise": 18
+  },
+  "cdmw/domain/game_tables/cdpatch_merge.py": {
+    "raise": 2
+  },
+  "cdmw/domain/game_tables/cdpatch_schema.py": {
+    "raise": 65
+  },
+  "cdmw/domain/game_tables/relation_graph.py": {},
   "cdmw/domain/hair_characters.py": {
     "raise": 1
   },
@@ -111570,9 +112588,9 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/mcp/game_table_tools.py": {
-    "code": 22,
-    "raise": 26,
-    "report": 5
+    "code": 36,
+    "raise": 41,
+    "report": 9
   },
   "cdmw/mcp/hkx_tools.py": {
     "code": 13,
@@ -112394,6 +113412,13 @@ SOURCE_COVERAGE = {
   "cdmw/services/cache_layout.py": {},
   "cdmw/services/cache_service.py": {},
   "cdmw/services/cancellable_file_service.py": {},
+  "cdmw/services/cdpatch_integration.py": {
+    "diagnostic_field": 3,
+    "raise": 14
+  },
+  "cdmw/services/cdpatch_service.py": {
+    "raise": 19
+  },
   "cdmw/services/character_context_service.py": {
     "failure": 1,
     "signal": 9
@@ -112492,7 +113517,10 @@ SOURCE_COVERAGE = {
     "raise": 4
   },
   "cdmw/services/game_table_edits.py": {
-    "raise": 12
+    "raise": 13
+  },
+  "cdmw/services/game_table_relation_service.py": {
+    "raise": 4
   },
   "cdmw/services/game_table_speed.py": {
     "raise": 8
@@ -113089,7 +114117,7 @@ SOURCE_COVERAGE = {
     "raise": 4
   },
   "cdmw/services/new_item_table_edits.py": {
-    "raise": 3
+    "raise": 4
   },
   "cdmw/services/new_item_tables.py": {
     "raise": 3
@@ -114252,6 +115280,16 @@ SOURCE_COVERAGE = {
   "cdmw/ui/empty_states.py": {
     "log": 1
   },
+  "cdmw/ui/game_tables/__init__.py": {},
+  "cdmw/ui/game_tables/query_builder.py": {
+    "raise": 2
+  },
+  "cdmw/ui/game_tables/rows_model.py": {},
+  "cdmw/ui/game_tables/studio.py": {
+    "failure": 1,
+    "raise": 1
+  },
+  "cdmw/ui/game_tables/templates.py": {},
   "cdmw/ui/item_icons/__init__.py": {},
   "cdmw/ui/item_icons/controller.py": {
     "dialog": 1
@@ -115445,6 +116483,9 @@ SOURCE_COVERAGE = {
     "signal": 1
   },
   "cdmw/workers/game_executable_fingerprint.py": {},
+  "cdmw/workers/game_table_workers.py": {
+    "signal": 3
+  },
   "cdmw/workers/hair_catalogue_icons.py": {
     "raise": 1
   },
@@ -116017,6 +117058,10 @@ SOURCE_COVERAGE = {
   "tools/__init__.py": {},
   "tools/check_material_authority_report.py": {
     "raise": 1
+  },
+  "tools/diff_static_schemas.py": {
+    "log": 1,
+    "raise": 2
   },
   "tools/dotnet_archive_backend/src/Cdmw.Archive.Content/ArchiveContentAnalyzer.cs": {
     "native_handoff": 1

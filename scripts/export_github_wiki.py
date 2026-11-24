@@ -62,6 +62,7 @@ PAGE_TOPICS = {
     ),
     "Placement-and-Animations": ("placement_studio",),
     "Speed-and-Prefabs": ("speed_prefabs",),
+    "Game-Tables": ("game_tables",),
     "Model-Library": ("model_library",),
     "Item-Icons": ("icon_creator",),
     "Mod-Management": ("mod_management", "mod_package_retrofit", "mod_packaging"),
@@ -93,13 +94,14 @@ PAGE_REFERENCES = {
     "Formats-and-Research": (
         "docs/crimson-desert-research.md", "schemas/archive_content_capabilities.v1.json",
     ),
+    "Game-Tables": ("schemas/cdpatch.v1.json",),
     "AI-Connections": ("README.md#safety-and-limitations", "cdmw/mcp/coverage.json"),
     "Troubleshooting-and-Reporting": ("README.md#privacy-and-support", "SECURITY.md"),
 }
 MANUAL_GROUPS = (
     ("Start Here", ("Home", "Getting-Started", "Tools-and-Navigation", "FAQ")),
     ("Assets", ("Archive-Browser", "Create-New-Item", "Model-Library", "Item-Icons")),
-    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Textures")),
+    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Game-Tables", "Textures")),
     ("Utilities", ("Mod-Management", "Independent-Item-Packages", "Translations-and-Text-Search", "Formats-and-Research")),
     ("Help", ("Settings-and-Profiles", "AI-Connections", "Troubleshooting-and-Reporting", "Error-Code-Library", "Contributing")),
 )
@@ -153,6 +155,9 @@ _CONTROLS = (
     "Collision sources", "Cloth profile",
     "Fit to Original", "Reset Placement", "Keep Original Materials", "Quick turn", "Open Package in CDMW...",
     "Import custom hair mesh...", "Apply edited DDS...", "Apply hair color", "Reference pieces",
+    "Load Table", "Open Linked Row", "Find Where This Row Is Used", "Add Condition", "Add to Recipe",
+    "Save Recipe...", "Open Recipe...", "Export CSV...", "Export JSON...", "Open in Game Tables",
+    "Advanced: All Proven Fixed-Width Scalars (Experimental)",
 )
 # A sentence that opens with a control's name and describes it is not a step.
 _CONTROL_SUBJECT = re.compile(
@@ -560,9 +565,10 @@ def _title(page: str, sections: dict, translate) -> str:
 def _compact_code_library(intro: str, locale: str) -> str:
     """The Error Code Library as the manual page shows it.
 
-    Every code and every translated explanation stays on the page. The verbatim messages
-    and source links, identical in every manual and more than half of each page,
-    are in the group's reference file (`build_reference_assets`), linked from the group.
+    Every code stays on the page, under its group's translated guidance. A code's own
+    explanation, its verbatim messages and its source links are in the group's reference
+    file (`build_reference_assets`), linked from the group; a manual reached GitHub's page
+    budget with the explanations on the page (2026-11-24).
     """
 
     def code(name: str) -> str:
@@ -574,17 +580,17 @@ def _compact_code_library(intro: str, locale: str) -> str:
         parts.append(f'<h4 id="errors-{group}">{html.escape(title)}</h4>{guide}')
         parts.append(f'<p><a href="{WIKI_RAW}reference/{locale}/codes-{group}.txt">'
                      f'{WIKI_REFERENCE_FILES["codes"]}</a></p>')
-        for row in rows:
-            if row['code'] in CODE_GUIDANCE:
-                parts.append(f'<p><b>{code(row["code"])}</b></p>'
-                             f'<p>{html.escape(CODE_GUIDANCE[row["code"]])}</p>')
+        explained = [row['code'] for row in rows if row['code'] in CODE_GUIDANCE]
+        if explained:
+            parts.append(f'<p>{WIKI_REFERENCE_FILES["explained_codes"]} '
+                         + ', '.join(code(name) for name in explained) + '</p>')
         rest = [row for row in rows if row['code'] not in CODE_GUIDANCE]
         if group == 'native_tools':
             # Each of these is explained by its recovery step, so list them under it.
             for key, (label, _remedy) in RECOVERY_GUIDANCE.items():
                 codes = [row['code'] for row in rest if row['recovery'] == key]
                 if codes:
-                    parts.append(f'<p><a href="#errors-recovery-{key}">{html.escape(label)}</a>: '
+                    parts.append(f'<p><a href="{WIKI_RAW}reference/{locale}/recovery.txt">{html.escape(label)}</a>: '
                                  + ', '.join(code(name) for name in codes) + '</p>')
             listed = {row['code'] for row in rest if row['recovery'] in RECOVERY_GUIDANCE}
             rest = [row for row in rest if row['code'] not in listed]
@@ -723,8 +729,10 @@ def build_pages() -> dict[str, str]:
                 else:
                     parts.extend([heading, markdown])
                 if topic == 'external_errors':
-                    recovery = f'<h4 id="errors-recovery">{WIKI_REFERENCE_FILES["recovery"]}</h4>'
-                    recovery += ''.join(f'<h4 id="errors-recovery-{key}">{html.escape(title)}</h4><p>{html.escape(text)}</p>' for key, (title, text) in RECOVERY_GUIDANCE.items())
+                    # The steps themselves are in the recovery file (`build_reference_assets`).
+                    recovery = (f'<h4 id="errors-recovery">{WIKI_REFERENCE_FILES["recovery"]}</h4>'
+                                f'<p><a href="{WIKI_RAW}reference/{locale}/recovery.txt">'
+                                f'{WIKI_REFERENCE_FILES["recovery_file"]}</a></p>')
                     parts.append(_blocks(DocumentParser(_translate_html(recovery, locale, translations)).root, locale))
             if page == "Independent-Item-Packages":
                 source = sections["new_item_studio"]["html"]
@@ -909,6 +917,10 @@ def build_reference_assets() -> dict[str, str]:
         for area, title in MESSAGE_AREAS.items():
             body = render(sections['error_messages_' + area]['html'])
             assets[f'reference/{locale}/{area}.txt'] = translate(title) + '\n\n' + body + f'\n\nCDMW {APP_VERSION}\n'
+        recovery_body = render(''.join(f'<h4>{html.escape(title)}</h4><p>{html.escape(text)}</p>'
+                                       for title, text in RECOVERY_GUIDANCE.values()))
+        assets[f'reference/{locale}/recovery.txt'] = (translate(WIKI_REFERENCE_FILES['recovery']) + '\n\n'
+                                                      + recovery_body + f'\n\nCDMW {APP_VERSION}\n')
         # Every code of a group with its explanation, messages and source files, as Help has
         # them; the manual page links here instead of carrying them (`_compact_code_library`).
         for group, (title, _guide) in ERROR_REFERENCE_GROUPS.items():

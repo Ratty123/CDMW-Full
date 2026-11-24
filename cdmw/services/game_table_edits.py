@@ -19,8 +19,6 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from cdmw.core.static_table_records import (
-    EDITABLE_FIELDS,
-    EDITABLE_MEMBERS,
     FieldRule,
     StaticTableError,
     TableFieldEdit,
@@ -28,6 +26,8 @@ from cdmw.core.static_table_records import (
     decode_static_table,
     editable_kinds,
     table_kind_for_stem,
+    table_rules,
+    typed_value,
 )
 from cdmw.domain.cancellation import raise_if_cancelled
 
@@ -46,6 +46,15 @@ TABLE_LABELS = {
     "wantedinfo": "Bounties",
     "aimovespeedinfo": "AI movement speeds (experimental)",
     "gimmickinfo": "Gimmicks (experimental)",
+    "iteminfo": "Items",
+    "storeinfo": "Shops",
+    "buffinfo": "Buffs",
+    "statusinfo": "Status values",
+    "statchangeinfo": "Stat changes",
+    "skilltreeinfo": "Skill trees",
+    "vehicleinfo": "Vehicles and mounts",
+    "royalsupply": "Royal supply",
+    "houseinfo": "Houses",
 }
 FIELD_LABELS = {
     "_defaultSlotCount": "Starting slots",
@@ -70,12 +79,39 @@ FIELD_LABELS = {
     "_targetMoveSpeed": "move speed",
     "_minMoveSpeed": "minimum move speed",
     "_maxRotationSpeed": "turn speed",
+    "_maxStackCount": "Maximum stack",
+    "_maxEndurance": "Durability",
+    "_sellPercents": "Sell share (raw)",
+    "_isFullRecoverWhenRevived": "Refilled on revive",
+    "_isResetOnRevive": "Reset on revive",
+    "_decreaseOnItemBroken": "Lowered when an item breaks",
+    "_removeFogRadius": "Fog clearing radius",
+    "_checkDistanceToGround": "Ground check distance",
+    "_overridePlacementLimit": "Placement limit override",
+    "_maxSharpness": "maximum sharpness",
+    "_minPricePercent": "lowest price share (raw)",
+    "_maxPricePercent": "highest price share (raw)",
+    "_maxRefillCount": "restock limit",
+    "_valuePerLevel": "change per level (raw)",
+    "_varyStatAmount": "resource change (raw)",
+    "_maxStatRate": "highest stat rate",
+    "_skillLevel": "skill level",
+    "_expandSlotCount": "extra slots",
+    "_count": "quantity",
 }
 MEMBER_GROUPS = {
     "DropInfoData": "Drop",
     "CharacterEquipmentData": "Equipment",
     "CharacterLevelData": "Level",
     "AIMoveSpeedData": "Speed entry",
+    "ItemInfo_SharpnessData": "Sharpness",
+    "StockData": "Stock line",
+    "GraphData": "Level curve",
+    "UseResourceStat": "Resource use",
+    "StatChangeRangeData": "Range",
+    "SkillNode": "Node",
+    "MercenaryExpandSlotData": "Slot expansion",
+    "RoyalSupplyRandomData": "Supply entry",
 }
 
 
@@ -143,26 +179,28 @@ def target_label(target: str | tuple, owner: str = "") -> str:
 
 
 def _value_of(rule: FieldRule, raw: int):
-    if rule.kind == "float32":
-        import struct
-        return round(struct.unpack("<f", int(raw).to_bytes(4, "little"))[0], 6)
-    return int(raw)
+    value = typed_value(rule, raw)
+    return round(value, 6) if rule.kind == "float32" else int(value)
 
 
 def load_table_index(table: str, layers: Sequence[TableLayer], *,
-                     stop_event: Optional[threading.Event] = None) -> TableEditIndex:
-    """Every row of `table` with its editable values, taken from the copy the game reads."""
+                     stop_event: Optional[threading.Event] = None,
+                     experimental: bool = False) -> TableEditIndex:
+    """Every row of `table` with its editable values, taken from the copy the game reads.
 
-    if table not in editable_kinds():
+    With `experimental`, every proven fixed-width scalar is offered (`proven_scalar_rules`).
+    """
+
+    if table not in editable_kinds() and not experimental:
         raise TableEditError(f"{table_label(table)} has no editable fields.")
+    top, member_rules = table_rules(table, experimental=experimental)
     rows: dict[int, EditableRow] = {}
     refused = 0
     base_keys: set[int] = set()
     for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
         raise_if_cancelled(stop_event, "Table loading cancelled.")
-        decoded = decode_static_table(table, layer.header, layer.body)
+        decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules)
         refused += len(decoded.refused)
-        top = EDITABLE_FIELDS.get(table, {})
         for record in decoded.records:
             values = [EditableValue(field.name, target_label(field.name), _value_of(top[field.name], field.value),
                                     top[field.name])
@@ -177,8 +215,9 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
     return TableEditIndex(table, ordered, refused)
 
 
-def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterable[TableFieldEdit]) -> TableLayer:
-    """The base copy of `table` with `edits` applied.
+def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterable[TableFieldEdit], *,
+                        experimental: bool = False) -> TableLayer:
+    """The base copy of `table` with `edits` applied (`experimental`: see `load_table_index`).
 
     A row the base copy supplies is edited in place. A row a DLC copy replaces is edited
     in the DLC's version and that whole row is put in the base copy: DMM turns a changed
@@ -213,13 +252,15 @@ def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterabl
         else:
             by_dlc.setdefault(layer.stem, {})[(edit.key, edit.target)] = edit.value
     header, body = base.header, base.body
+    field_rules, member_rules = table_rules(table, experimental=experimental)
     try:
         if in_base:
-            result = apply_field_edits(table, header, body, in_base)
+            result = apply_field_edits(table, header, body, in_base, field_rules=field_rules, member_rules=member_rules)
             header, body = result.header, result.body
         for stem, values in by_dlc.items():
             layer = next(item for item in layers if item.stem == stem)
-            edited = apply_field_edits(table, layer.header, layer.body, values)
+            edited = apply_field_edits(table, layer.header, layer.body, values, field_rules=field_rules,
+                                       member_rules=member_rules)
             directory = parse_pabgh_table(edited.header, payload=edited.body)
             spans = {row.row_id: (start, end) for row, start, end in directory.row_spans(len(edited.body))}
             for key in sorted({key for key, _target in values}):
@@ -316,6 +357,16 @@ def mod_destination(parent: Path, title: str) -> tuple[Path, bool]:
                          "Choose another mod name.")
 
 
+def manifest_keys(manifest: Mapping[str, object], extra: Optional[Mapping[str, object]]) -> dict:
+    """`extra` as manifest keys; a key the writer already sets is refused, not replaced."""
+
+    extra = dict(extra or {})
+    taken = sorted(set(extra) & set(manifest))
+    if taken:
+        raise TableEditError(f"The mod manifest already sets {', '.join(taken)}.")
+    return extra
+
+
 def _staging_parent(folder: Path) -> Path:
     above = folder.parent.parent
     if above != folder.parent and above.drive.lower() == folder.parent.drive.lower():
@@ -337,11 +388,15 @@ def write_table_edit_mod(
     game_root: Optional[Path] = None,
     on_log: Optional[Callable[[str], None]] = None,
     stop_event: Optional[threading.Event] = None,
+    manifest_extra: Optional[Mapping[str, object]] = None,
+    stage_hook: Optional[Callable[[Path], None]] = None,
 ) -> TableModResult:
     """Write `composed` ({game path: (archive entry, bytes)}) as a DMM mod folder under `parent`.
 
     Only the edited base table bodies are written; their row directories are unchanged.
-    The archive is read back before the folder is published.
+    The archive is read back before the folder is published. `manifest_extra` adds keys to
+    the root `manifest.json` (it cannot replace the keys this writer sets); `stage_hook`
+    receives the staged folder just before it is published.
     """
 
     from cdmw.core.archive_extraction import read_archive_entry_data
@@ -384,7 +439,9 @@ def write_table_edit_mod(
                              "target": edit.target if isinstance(edit.target, str) else list(edit.target),
                              "value": edit.value} for edit in edits],
         }
-        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        manifest.update(manifest_keys(manifest, manifest_extra))
+        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                                             encoding="utf-8")
         (stage / "modinfo.json").write_text(json.dumps(
             {"name": title, "title": title, "version": "1.0", "author": "", "description": description},
             indent=2) + "\n", encoding="utf-8")
@@ -392,6 +449,8 @@ def write_table_edit_mod(
             f"{title}\n\n{description}\n\n" + "".join(f"  {line}\n" for line in lines) +
             "\nAdd this folder in DMM and enable it there. These values have not been confirmed in game; "
             "disable the mod in DMM to undo it. The game's own files were only read.\n", encoding="utf-8")
+        if stage_hook is not None:
+            stage_hook(stage)
         raise_if_cancelled(stop_event, "Table mod export cancelled.")
         mod_destination(parent, title)
         atomic_publish_directory(stage, folder, replace_existing=True)

@@ -147,6 +147,12 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
         painter.drawRoundedRect(QRectF(2.5, 4.5, 13.0, 11.0), 1.0, 1.0)
         _line(painter, (2.5, 8), (15.5, 8))
         _line(painter, (7, 5), (7, 8), (11, 8), (11, 5))
+    elif key == "table":
+        # A sheet of rows and columns.
+        painter.drawRect(QRectF(2.5, 3.0, 13.0, 12.0))
+        _line(painter, (2.5, 7.0), (15.5, 7.0))
+        _line(painter, (2.5, 11.0), (15.5, 11.0))
+        _line(painter, (7.0, 3.0), (7.0, 15.0))
     elif key == "document":
         path = QPainterPath(QPointF(4, 2))
         path.lineTo(11, 2)
