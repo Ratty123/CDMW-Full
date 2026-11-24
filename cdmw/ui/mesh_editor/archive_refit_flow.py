@@ -106,6 +106,44 @@ def _saved_dmm_folder(owner) -> str:
         return ""
 
 
+def rig_skeleton(dependencies, rig: str, read):
+    """The rig folder's own skeleton from the dependency set, or None."""
+    from cdmw.modding.skeleton_parser import parse_pab
+
+    by_path = dict(getattr(dependencies, "entries_by_normalized_path", {}) or {})
+    names = sorted(key for key in by_path if key.startswith(rig + "/") and key.endswith(".pab")
+                   and key.count("/") == rig.count("/") + 1 and not key.endswith("_bs.pab"))
+    for key in names[:1]:
+        skeleton = parse_pab(read(by_path[key][0]), key)
+        if skeleton.bones:
+            return skeleton
+    return None
+
+
+def choose_cross_body_port(owner, target, entry, dependencies):
+    """Offer the Port Outfit workflow when the body belongs to another rig than the outfit."""
+    from cdmw.services.archive_read_service import read_archive_entry_data
+    from cdmw.services.mesh_refit_cross_body import cross_body_match, detect_cross_body
+    from cdmw.ui.mesh_editor.port_outfit_dialog import choose_port_outfit
+
+    pair = detect_cross_body(getattr(target, "path", ""), getattr(entry, "path", ""))
+    if pair is None:
+        return None
+    source_rig, target_rig = pair
+
+    def read(item):
+        return read_archive_entry_data(item)[0]
+
+    def analyse(stop_event):
+        source = rig_skeleton(dependencies, source_rig, read)
+        destination = rig_skeleton(dependencies, target_rig, read)
+        if source is None or destination is None:
+            raise ValueError("The skeletons are not in the loaded archive set; the Fit compares them when it runs.")
+        return cross_body_match(source, destination)[1]
+
+    return choose_port_outfit(owner, source_rig, target_rig, analyse=analyse)
+
+
 def prepare_archive_refit_event(tab, session, event):
     """Only host-selected archive objects enter the worker; never client paths."""
     controller = getattr(tab, "_archive_refit_picker", None)
@@ -128,6 +166,12 @@ def prepare_archive_refit_event(tab, session, event):
         entry, dependencies = chosen["_archive_entry"], chosen["_archive_dependencies"]
     else:
         entry, dependencies = controller.choose(target, role)
+    cross_body = None
+    if offered is None:
+        # The outfit is whichever side is not the body: the loaded file for Load body,
+        # the incoming file for Load armour onto a body opened first.
+        outfit, body = (target, entry) if role == "body" else (entry, target)
+        cross_body = choose_cross_body_port(getattr(controller, "_owner", None), outfit, body, dependencies)
     if tab.standalone_rust_authoring_session is not session or tab.standalone_rust_closing:
         raise ValueError("The edit session closed while the archive picker was open")
     if tab._current_target_entry().identity != target.identity:
@@ -135,4 +179,5 @@ def prepare_archive_refit_event(tab, session, event):
     return {**event, "arguments": {
         "role": role, "_archive_entry": entry, "_archive_dependencies": dependencies,
         "_primary_entry": target,
+        **({"_cross_body": cross_body.to_dict()} if cross_body is not None else {}),
     }}

@@ -247,6 +247,32 @@ class NewItemModelControllerMixin:
         self.status_message.emit(message, True)
         self.template_failed.emit(str(message))
 
+    def _apply_port_handoff(self, template_key) -> None:
+        """An outfit ported in Mesh Editor ticks its target wearer once, on the first template that allows it."""
+        from cdmw.services.mesh_port_handoff import pending_port_handoff, take_port_handoff
+        from cdmw.services.new_item_wearers import set_wearer_support, wearer_support
+
+        handoff = pending_port_handoff()
+        row = self.snapshot.rows.get(template_key) if handoff is not None and self.snapshot is not None else None
+        if row is None:
+            return
+        name = getattr(self.snapshot, "equip_type_name", None)
+        equip_type = str(name(row) or "") if callable(name) else ""
+        try:
+            support = wearer_support(row, self.draft.behavior_settings, self.snapshot.stringinfo_texts,
+                                     equip_type=equip_type)
+            if support.unrestricted or handoff.wearer in support.selected or handoff.wearer not in support.available:
+                return
+            self.draft.behavior_settings = set_wearer_support(
+                row, self.draft.behavior_settings, self.snapshot.stringinfo_texts, handoff.wearer, True,
+                equip_type=equip_type)
+        except (ValueError, KeyError, TypeError):
+            return
+        take_port_handoff()
+        message = f"Wearable by {handoff.wearer.title()} was ticked for the outfit ported in Mesh Editor."
+        self.log_message.emit(message)
+        self.status_message.emit(message, False)
+
     def _commit_template(self, template_key) -> None:
         self.clear_installed_reference()
         self.reset_variants()
@@ -268,6 +294,7 @@ class NewItemModelControllerMixin:
         if self.skeleton_edits:
             # Skeleton edits are checked against one template's rigs.
             self._set_skeleton_edits(())
+        self._apply_port_handoff(template_key)
         self.template_changed.emit(template_key)
         if had_import:
             self.model_import_changed.emit(None)

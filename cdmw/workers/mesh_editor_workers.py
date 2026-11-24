@@ -844,6 +844,15 @@ class MeshDirectOutputWorker(QObject):
                 requests, jiggle_report = transfer_jiggle_for_build(
                     snapshot, morph, self.jiggle_transfer, requests,
                     body_current=body_current, stop_event=self.stop_event)
+            cross_report = None
+            from cdmw.services.mesh_refit_cross_body import retarget_outfit_for_build, session_cross_body
+
+            cross = session_cross_body(getattr(snapshot, "archive_refit_context", None))
+            if cross is not None:
+                self.progress_changed.emit(self.request_id, 57, "Checking the ported outfit's bones (experimental)...")
+                requests, cross_report = retarget_outfit_for_build(
+                    snapshot, self.service.cached_morph_state(self.session_id), cross, requests,
+                    stop_event=self.stop_event)
             layers = self._layer_visibility(requests, additions) if self.keep_layers else None
             hiding = self._body_hiding_patches(requests, additions, written) if self.body_hiding is not None else None
             if self.stop_event.is_set():
@@ -862,8 +871,10 @@ class MeshDirectOutputWorker(QObject):
                 payload = json.loads(metadata)
                 payload["layer_visibility"] = layers.record
                 metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
-            if jiggle_report is not None or hiding is not None:
+            if jiggle_report is not None or hiding is not None or cross_report is not None:
                 payload = json.loads(metadata)
+                if cross_report is not None:
+                    payload["cross_body"] = {"settings": cross.to_dict(), **cross_report.record()}
                 if jiggle_report is not None:
                     payload["jiggle_transfer"] = {
                         "experimental": True, "settings": self.jiggle_transfer.to_dict(),
@@ -888,7 +899,8 @@ class MeshDirectOutputWorker(QObject):
                 result = self._write_overlay_package(tuple(requests), metadata, report, additions=tuple(additions)) if additions else self._write_overlay_package(tuple(requests), metadata, report)
             else:
                 raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
-            notes = (*(layers.notes if layers is not None else ()), *(hiding.notes if hiding is not None else ()),
+            notes = (*(cross_report.notes if cross_report is not None else ()),
+                     *(layers.notes if layers is not None else ()), *(hiding.notes if hiding is not None else ()),
                      *((jiggle_report.summary(), *jiggle_report.notes) if jiggle_report is not None else ()))
             if notes:
                 result = replace(result, notes=tuple(dict.fromkeys(notes)))

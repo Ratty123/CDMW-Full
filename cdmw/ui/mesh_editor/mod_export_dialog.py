@@ -235,6 +235,28 @@ class MeshModExportDialog(QDialog):
                 choice=refit_panels.get("body_hiding"))
             layout.addWidget(self.jiggle_panel)
             layout.addWidget(self.body_hiding_panel)
+            port = refit_panels.get("cross_body")
+            if port:
+                self.port_summary = QLabel(str(port.get("summary", "")), self)
+                self.port_summary.setObjectName("mesh_refit_port_build_summary")
+                self.port_summary.setWordWrap(True)
+                layout.addWidget(self.port_summary)
+                self.port_strict = QCheckBox(self.tr("Refuse bones the body's skeleton lacks (recommended)"), self)
+                self.port_strict.setObjectName("mesh_refit_port_build_strict")
+                self.port_strict.setChecked(bool(port.get("strict", True)))
+                self.port_strict.setToolTip(self.tr(
+                    "Off: palette slots for bones the body lacks stay in the file, unused. The game's handling of "
+                    "them is unproven; the build names them."))
+                layout.addWidget(self.port_strict)
+                wearer = str(port.get("wearer_label", "") or "")
+                if wearer:
+                    self.port_new_item = QCheckBox(self.tr(
+                        "Then open the outfit in Create New Item, wearable by {name}").format(name=wearer), self)
+                    self.port_new_item.setObjectName("mesh_refit_port_new_item")
+                    layout.addWidget(self.port_new_item)
+                glb = QLabel(self.tr("For Blender touch-up, Finish Edit Mesh also offers a Free Edit / GLB package."), self)
+                glb.setWordWrap(True)
+                layout.addWidget(glb)
             self.jiggle_panel.enabled_box.toggled.connect(self._refresh_destination)
             self.jiggle_panel.region.currentIndexChanged.connect(self._refresh_destination)
             self.jiggle_panel.parts.itemChanged.connect(self._refresh_destination)
@@ -319,6 +341,14 @@ class MeshModExportDialog(QDialog):
 
     def jiggle_transfer_settings(self):
         return None if self.jiggle_panel is None else self.jiggle_panel.settings()
+
+    def port_strict_palette(self):
+        box = getattr(self, "port_strict", None)
+        return None if box is None else box.isChecked()
+
+    def send_to_new_item(self) -> bool:
+        box = getattr(self, "port_new_item", None)
+        return bool(box is not None and box.isChecked())
 
     def jiggle_history(self):
         return None if self.jiggle_panel is None else self.jiggle_panel.history

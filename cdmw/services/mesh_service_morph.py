@@ -1722,10 +1722,17 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                     dependencies=None if archive is None else archive.dependencies,
                 )
             session.refit_reference_reason = lookup.reason if lookup.reference is None else ""
+            from cdmw.services.mesh_refit_cross_body import fit_uses_body_weights, session_cross_body, summary_line
+
+            # A cross-body port's Hybrid retarget keeps the authored weights unless asked otherwise.
+            cross = session_cross_body(session.archive_refit_context) if session.archive_refit_context is not None else None
+            body_weights = fit_uses_body_weights(cross, body_weights)
             if lookup.reference is not None or (not reference_body and state.refit.reference_body is not None):
                 weights, kept = None, []
                 if lookup.reference is not None and body_weights:
                     weights, kept = _refit_weights_for_session(session, lookup)
+                if getattr(lookup, "cross_body", None):
+                    kept = [summary_line(lookup.cross_body), *kept]
                 return self._fit_reference_body_locked(session, settings, lookup.reference, weights=weights, notes=kept)
             report = self._run_morph_command_locked(
                 session, "morph_configure_refit", _refit_settings_batch_payload(settings, include_masks=False),

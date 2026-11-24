@@ -35,6 +35,11 @@ def load_archive_refit(authoring, args, stop_event):
             primary_appearance=authoring.neutral_appearance,
             incoming_appearance=args.get("_archive_neutral_appearance"),
         )
+        cross = args.get("_cross_body")
+        if cross is not None:
+            from cdmw.domain.mesh.cross_body import CROSS_BODY_KEY, CrossBodySettings
+
+            context = context.with_refit_extension(CROSS_BODY_KEY, CrossBodySettings.from_dict(cross).to_dict())
         prepared = service.prepare_working_mesh_replacement(
             session_id, combined, archive_refit_context=context,
         )

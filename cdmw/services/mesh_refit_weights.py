@@ -69,18 +69,21 @@ def _flat(motion: np.ndarray) -> list[float]:
     return np.asarray(motion, dtype=np.float64).ravel().tolist()
 
 
-def driver_bone_slots(target_skeleton: object, source_skeleton: object, palette: Sequence[int]) -> tuple[int, ...]:
+def driver_bone_slots(target_skeleton: object, source_skeleton: object, palette: Sequence[int],
+                      name_map=None) -> tuple[int, ...]:
     """For every driver bone, the garment palette slot that carries it (-1 for none).
 
     ``palette`` maps the garment's slots to ``source_skeleton`` bone ordinals.
     A driver bone the palette does not name uses its nearest ancestor that it does.
+    ``name_map`` (source name -> target name) is a cross-body port's alias match.
     """
     source_bones = tuple(source_skeleton.bones)
     target_bones = tuple(target_skeleton.bones)
     by_name: dict[str, int] = {}
     for slot, ordinal in enumerate(palette):
         if 0 <= int(ordinal) < len(source_bones):
-            by_name.setdefault(str(source_bones[int(ordinal)].name), slot)
+            name = str(source_bones[int(ordinal)].name)
+            by_name.setdefault((name_map or {}).get(name, name), slot)
     slots = []
     for index in range(len(target_bones)):
         current, seen = index, set()
@@ -99,6 +102,7 @@ def build_refit_weight_transfer(
     read,
     *,
     reference: tuple[Sequence[object], Sequence[int]] | None = None,
+    name_map=None,
 ) -> tuple[RefitWeightTransfer | None, str]:
     """The table for ``garments`` (archive Refit assets) onto ``driver``, or why there is none.
 
@@ -124,7 +128,7 @@ def build_refit_weight_transfer(
         if not palette:
             kept.append(f"the bones of {name} do not match its skeleton")
             continue
-        slots = driver_bone_slots(target_skeleton, source_skeleton, palette)
+        slots = driver_bone_slots(target_skeleton, source_skeleton, palette, name_map)
         parts = tuple(getattr(getattr(asset.source, "mesh", None), "submeshes", ()) or ())
         for local, combined in enumerate(asset.part_indices):
             part = parts[local] if local < len(parts) else None

@@ -3437,6 +3437,18 @@
       "tool": "characters.finder"
     },
     {
+      "key": "dialog:cdmw/ui/mesh_editor/port_outfit_dialog.py|PortOutfitDialog",
+      "gap": "generic_only",
+      "item": 8,
+      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+    },
+    {
+      "key": "dialog:cdmw/ui/mesh_editor/refit_body_source_dialog.py|RefitBodySourceDialog",
+      "gap": "generic_only",
+      "item": 8,
+      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+    },
+    {
       "key": "dialog:cdmw/ui/npc_finder/dialog.py|NpcFinderDialog",
       "tool": "npcs.open"
     },

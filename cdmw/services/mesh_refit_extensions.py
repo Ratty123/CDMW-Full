@@ -10,12 +10,14 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 from cdmw.domain.mesh.body_hiding import BODY_HIDING_KEY, BodyHidingChoice
+from cdmw.domain.mesh.cross_body import CROSS_BODY_KEY, CrossBodySettings
 from cdmw.domain.mesh.jiggle_transfer import JIGGLE_TRANSFER_KEY, JiggleTransferSettings
 
 
 _VALIDATORS: dict[str, Callable[[object], object]] = {
     JIGGLE_TRANSFER_KEY: lambda value: JiggleTransferSettings.from_dict(value).to_dict(),
     BODY_HIDING_KEY: lambda value: BodyHidingChoice.from_dict(value).to_dict(),
+    CROSS_BODY_KEY: lambda value: CrossBodySettings.from_dict(value).to_dict(),
 }
 
 
