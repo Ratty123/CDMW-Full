@@ -465,6 +465,10 @@
     "browse.ui_hud_studio": {
       "tool": "app.run_command",
       "class": "read"
+    },
+    "browse.open_audio_studio": {
+      "tool": "app.run_command",
+      "class": "read"
     }
   },
   "command_patterns": [
@@ -2312,6 +2316,48 @@
       "what": "Import WAV as Loose Mod (fills the mod-ready export prompt)",
       "class": "output",
       "tool": "files.audio_import"
+    },
+    {
+      "id": "audio.names",
+      "area": "Audio & Voiceover",
+      "what": "Resolve Wwise ids and names through .pasound (events, banks, switches, states, buses), with guessed bus names marked",
+      "class": "read",
+      "tool": "audio.names"
+    },
+    {
+      "id": "audio.events",
+      "area": "Audio & Voiceover",
+      "what": "List the Wwise events .pasound names, with their bank, attenuation radius and duration",
+      "class": "read",
+      "tool": "audio.events"
+    },
+    {
+      "id": "audio.banks",
+      "area": "Audio & Voiceover",
+      "what": "List the sound banks .pasound names and where the scanned archives hold each",
+      "class": "read",
+      "tool": "audio.banks"
+    },
+    {
+      "id": "audio.buses",
+      "area": "Audio & Voiceover",
+      "what": "Bus Mixer: read the runtime init bank's buses, their stored volumes and what each can add",
+      "class": "read",
+      "tool": "audio.buses"
+    },
+    {
+      "id": "audio.voice_lines",
+      "area": "Audio & Voiceover",
+      "what": "Voiceover & Script: search voice lines by speaker, language, base/DLC and subtitle text",
+      "class": "read",
+      "tool": "audio.voice_lines"
+    },
+    {
+      "id": "audio.state",
+      "area": "Audio & Voiceover",
+      "what": "Read what Audio & Voiceover shows: names loaded, open bank, mixer, voiceover filter, batch targets",
+      "class": "read",
+      "tool": "audio.state"
     },
     {
       "id": "files.action_chart_state",
@@ -4605,6 +4651,14 @@
     {
       "key": "rail_page:ui_hud_studio",
       "tool": "ui_hud.state"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Audio Studio",
+      "command": "browse.open_audio_studio"
+    },
+    {
+      "key": "rail_page:audio_studio",
+      "tool": "audio.state"
     }
   ]
 }

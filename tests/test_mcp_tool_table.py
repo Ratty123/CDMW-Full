@@ -56,7 +56,7 @@ def test_the_reserved_prefixes_are_the_planning_sessions_list() -> None:
         "search.", "files.", "view.", "mesh.", "textures.", "materials.", "saved.", "app.", "commands.",
         "new_item.", "mods.", "tables.", "strings.", "placement.", "local_file.", "translation.", "item_icons.",
         "models.", "research.", "shortcuts.", "npcs.", "speed.", "characters.",
-        "atmosphere.", "ui_hud."}
+        "atmosphere.", "ui_hud.", "audio."}
 
 
 def test_typed_tools_are_checked_when_the_table_is_built() -> None:
