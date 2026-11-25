@@ -844,8 +844,7 @@ class _TabAuthoringMixin:
         self.assertTrue(effects.library_panel.isVisibleTo(effects))
         effects.library_toggle.setChecked(False)
         self.assertIs(effects.placement, resident)
-        tab.perks_panel.tabs.setCurrentWidget(tab.perks_panel.perks_page)
-        self.assertFalse(effects.library_controls.isVisibleTo(tab))
+        # Step 5 holds only the Effects tab now; perks live under Step 4.
         tab.perks_panel.tabs.setCurrentWidget(tab.perks_panel.effects_page)
         self.assertTrue(effects.library_controls.isVisibleTo(tab))
         tab.show_step(5)

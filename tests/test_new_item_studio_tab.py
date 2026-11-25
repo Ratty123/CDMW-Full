@@ -433,12 +433,14 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         model.import_model.setChecked(True)
         for widget in model._import_widgets:
             self.assertFalse(widget.isHidden())
-        self.assertFalse(perks.perk_results.isVisibleTo(perks), "the perk catalogue waits to be asked for")
+        # Step 5 is Visual Effects only; perks, sockets and bonuses moved under Step 4.
+        gameplay = tab.stats_panel.gameplay_page
+        self.assertIs(tab.stats_panel.gameplay_scroll.widget(), perks.perks_page)
+        self.assertFalse(perks.perk_results.isVisibleTo(gameplay), "the perk catalogue waits to be asked for")
         perks.own_perks.setChecked(True)
-        self.assertTrue(perks.perk_results.isVisibleTo(perks))
-        self.assertFalse(perks.catalogue.isVisibleTo(perks), "the legacy combo is data-only")
-        self.assertEqual([perks.tabs.tabText(index) for index in range(perks.tabs.count())], ["Effects", "Experimental Features (Perks, Sockets, Bonuses)"])
-        self.assertIs(perks.tabs.currentWidget(), perks.perks_page, "customizing perks reveals the Perks tab")
+        self.assertTrue(perks.perk_results.isVisibleTo(gameplay))
+        self.assertFalse(perks.catalogue.isVisibleTo(gameplay), "the legacy combo is data-only")
+        self.assertEqual([perks.tabs.tabText(index) for index in range(perks.tabs.count())], ["Effects"])
         perks.tabs.setCurrentWidget(perks.effects_page)
         self.assertFalse(perks._legacy_intro.isVisibleTo(perks), "the retired page intro does not float over the tabs")
         self.assertFalse(perks.effect_primary.isVisibleTo(perks), "the curated/proven selector is not presented")
@@ -1077,23 +1079,27 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         host.resize(1280, 720)
         host.show()
         tab.prefill_template(TEMPLATE)
-        tab.show_step(4)
         perks = tab.perks_panel
+        tab.show_step(3)
+        tab.stats_panel.views.setCurrentWidget(tab.stats_panel.gameplay_page)
         perks.own_perks.setChecked(True)
         for _ in range(3):
             self.app.processEvents()
 
         compact_available = perks.perk_results.height()
         compact_selected = perks.chosen.height()
-        self.assertGreater(compact_available, perks.perk_results.sizeHint().height())
-        self.assertGreater(compact_selected, perks.chosen.sizeHint().height())
+        # Under Step 4 the lists share the step's height with its header; they keep at
+        # least their preferred height instead of a short fixed one.
+        self.assertGreaterEqual(compact_available, perks.perk_results.sizeHint().height())
+        self.assertGreaterEqual(compact_selected, perks.chosen.sizeHint().height())
         self.assertTrue(perks.add_button.isVisibleTo(perks))
         self.assertTrue(perks.remove_button.isVisibleTo(perks))
 
         host.resize(1600, 900)
         self.app.processEvents()
-        self.assertGreater(perks.perk_results.height(), compact_available)
-        self.assertGreater(perks.chosen.height(), compact_selected)
+        # Step 4 scrolls; the lists keep their size rather than stretching (see Slice 5 notes).
+        self.assertGreaterEqual(perks.perk_results.height(), compact_available)
+        self.assertGreaterEqual(perks.chosen.height(), compact_selected)
         tab.request_shutdown()
         tab.shutdown()
         host.close()

@@ -142,13 +142,22 @@ class StatsPanel(QGroupBox):
         self.gameplay_placeholder = QLabel("Perks, sockets and inherent bonuses load when this tab opens.")
         self.gameplay_placeholder.setWordWrap(True)
         self.gameplay_layout.addWidget(self.gameplay_placeholder)
+        self.gameplay_scroll = QScrollArea()
+        self.gameplay_scroll.setObjectName("new_item_step4_gameplay_scroll")
+        self.gameplay_scroll.setWidgetResizable(True)
+        self.gameplay_scroll.setFrameShape(QScrollArea.NoFrame)
+        self.gameplay_scroll.hide()
+        self.gameplay_layout.addWidget(self.gameplay_scroll, 1)
         self.views.addTab(self.gameplay_page, "Perks, Sockets && Bonuses")
         self.crafting_page = QWidget()
         self.crafting_page.setObjectName("new_item_step4_crafting")
         crafting_layout = QVBoxLayout(self.crafting_page)
         crafting_layout.setContentsMargins(0, 0, 0, 0)
         recipes_row = QHBoxLayout()
-        recipes_row.addWidget(QLabel("Enhancement and crafting recipes are edited with the item's distribution."))
+        recipes_note = QLabel("Enhancement and crafting recipes are edited with the item's distribution.")
+        recipes_note.setWordWrap(True)
+        recipes_note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        recipes_row.addWidget(recipes_note, 1)
         self.open_recipes = QPushButton("Open enhancement and crafting recipes…")
         self.open_recipes.setObjectName("new_item_step4_open_recipes")
         recipes_row.addWidget(self.open_recipes)
@@ -601,10 +610,12 @@ class StatsPanel(QGroupBox):
     def mount_gameplay(self, page: QWidget) -> None:
         """Show the perks, sockets and bonuses page under this step (once)."""
 
-        if page.parent() is self.gameplay_page:
+        if self.gameplay_scroll.widget() is page:
             return
         self.gameplay_placeholder.hide()
-        self.gameplay_layout.addWidget(page, 1)
+        # A scroll area keeps the perks page's size from widening the whole step.
+        self.gameplay_scroll.setWidget(page)
+        self.gameplay_scroll.show()
         page.show()
 
     # ------------------------------------------------------------------ companions

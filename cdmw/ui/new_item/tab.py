@@ -724,6 +724,8 @@ class NewItemStudioTab(QWidget):
             panel.effect.currentIndexChanged.connect(self._refresh_summary)
             panel.own_perks.toggled.connect(self._refresh_summary)
             panel.effects_workspace.staged_changed.connect(self._effect_staged_changed)
+            # Step 5 is Visual Effects only: perks, sockets and bonuses live in Step 4.
+            panel.own_perks.toggled.connect(self._show_step4_perks_when_customizing)
         elif index == 5:
             stats = self.stats_panel
             panel = self._placement_panel = PlacementPanel(controller)
@@ -738,6 +740,8 @@ class NewItemStudioTab(QWidget):
         else:
             raise ValueError(f"No deferred page {index}")
         self._panels[index] = panel
+        if index == 4:
+            self._mount_step4_gameplay()
         old = self.pages.widget(index)
         self.pages.removeWidget(old)
         self.pages.insertWidget(index, self._page_for_panel(index, panel))
@@ -860,12 +864,15 @@ class NewItemStudioTab(QWidget):
         if 0 <= int(index) < self.pages.count():
             self.steps.setCurrentRow(int(index))
 
+    def _show_step4_perks_when_customizing(self, checked: bool) -> None:
+        stats = self._stats_panel
+        if checked and stats is not None and stats.isVisible():
+            stats.views.setCurrentWidget(stats.gameplay_page)
+
     def _mount_step4_gameplay(self) -> None:
         """Move the Visual Effects panel's perks, sockets and bonuses page into Step 4."""
 
-        stats, perks = self._stats_panel, self.perks_panel
-        if stats is None:
-            return
+        stats, perks = self.stats_panel, self.perks_panel
         index = perks.tabs.indexOf(perks.perks_page)
         if index >= 0:
             perks.tabs.removeTab(index)

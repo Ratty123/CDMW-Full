@@ -39,6 +39,8 @@ class DyeEditor(QGroupBox):
         self.target.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.target.setMinimumContentsLength(10)
         self.target.setEditable(True)
+        # Typed text is never added as if it were an exported name.
+        self.target.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.target.setToolTip("Use the exact exported submesh name. Names are never matched approximately.")
         form.addRow("Target part:",self.target)
         row = QHBoxLayout()
