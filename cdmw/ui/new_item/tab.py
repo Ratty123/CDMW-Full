@@ -652,6 +652,7 @@ class NewItemStudioTab(QWidget):
         controller.model_part_edit_failed.connect(self._model_part_edit_failed)
         self.model_panel.keep_physics.toggled.connect(self._refresh_model_part_edit_note)
         self.model_panel.part_editor_open_requested.connect(self._open_model_part_editor)
+        self.model_panel.part_editor_tool_requested.connect(self._start_model_part_editor_tool)
         self.model_panel.part_editor_apply_requested.connect(self._use_model_part_editor_changes)
         controller.model_changed.connect(lambda _result: self.identity_panel.refresh_issues())
         self._panels = [self.template_panel, self.identity_panel, self.model_panel,
@@ -1153,6 +1154,23 @@ class NewItemStudioTab(QWidget):
             self.identity_panel.refresh_issues()
 
     # ------------------------------------------------------------------ imported-model part editing
+
+    def _start_model_part_editor_tool(self, kind: str) -> bool:
+        """Edit in Blender starts at once when this model is already open in Mesh Editor and the
+        helper takes CDMW's output commands (``blender_bridge_edit``). 3D PBR Paint has no such
+        command, and a model still opening is not ready for one: those keep the status hint."""
+
+        editor = getattr(self, "_model_part_editor_widget", None)
+        if kind != "blender" or editor is None or not self._model_part_editor_is_open():
+            return False
+        if not getattr(editor, "standalone_rust_host_output_commands_supported", False):
+            return False
+        from cdmw.automation.authoring_commands import _send
+
+        if not _send(editor, "blender_bridge_edit", {}):
+            return False
+        self.controller.status_message.emit("Sent the model to Blender from Mesh Editor (Edit in Blender).", False)
+        return True
 
     def _activate_model_part_editor(self) -> bool:
         window = self._window

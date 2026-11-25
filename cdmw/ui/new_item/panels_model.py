@@ -166,6 +166,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
     _glow_preview_touched = False
 
     part_editor_open_requested = Signal()
+    #: "paint" or "blender": after opening Mesh Editor, start that tool where it can be.
+    part_editor_tool_requested = Signal(str)
 
     def _apply_finish_preset(self, edit) -> None:
         """Set the Surface part's colour, roughness and metallic from a finish preset."""
@@ -232,6 +234,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
 
         self._controller.status_message.emit(BLENDER_HINT if kind == "blender" else PAINT_PBR_HINT, False)
         self.part_editor_open_requested.emit()
+        self.part_editor_tool_requested.emit(kind)
     part_editor_apply_requested = Signal()
 
     def __init__(

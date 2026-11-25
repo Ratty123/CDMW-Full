@@ -313,3 +313,25 @@ def test_appearance_sections_are_collapsible_cards_that_automation_can_reach(app
         assert glow.isCheckable(), "the section keeps its own checkable state"
     finally:
         page.deleteLater()
+
+
+def test_edit_in_blender_starts_directly_only_when_the_model_is_open(app, monkeypatch):
+    from types import MethodType
+
+    import cdmw.automation.authoring_commands as commands
+    from cdmw.ui.new_item.tab import NewItemStudioTab
+
+    sent, messages = [], []
+    monkeypatch.setattr(commands, "_send", lambda tab, command, arguments: sent.append(command) or True)
+    editor = SimpleNamespace(standalone_rust_host_output_commands_supported=True)
+    tab = SimpleNamespace(_model_part_editor_widget=editor, _model_part_editor_is_open=lambda: True,
+                          controller=SimpleNamespace(status_message=SimpleNamespace(
+                              emit=lambda text, error: messages.append(text))))
+    start = MethodType(NewItemStudioTab._start_model_part_editor_tool, tab)
+    assert start("blender") and sent == ["blender_bridge_edit"] and "Blender" in messages[-1]
+    assert not start("paint"), "3D PBR Paint has no helper command: the hint stays"
+    tab._model_part_editor_is_open = lambda: False
+    assert not start("blender") and sent == ["blender_bridge_edit"], "a model still opening is not sent"
+    editor.standalone_rust_host_output_commands_supported = False
+    tab._model_part_editor_is_open = lambda: True
+    assert not start("blender"), "an older helper keeps the hint"
