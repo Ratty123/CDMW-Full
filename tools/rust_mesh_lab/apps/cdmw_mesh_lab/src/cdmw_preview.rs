@@ -2708,8 +2708,12 @@ impl PreviewApplication {
                 .map(|value| value as f32)
                 .unwrap_or(1.0),
         );
+        let (dye_highlight, dye_swatches) =
+            crate::preview_effects::dye_display(self.state.presentation.get("display"));
         if let Some(renderer) = &mut self.renderer {
             renderer.set_effect_point_light(emitter_light);
+            renderer.set_dye_mask_highlight(dye_highlight);
+            renderer.set_dye_test_swatches(dye_swatches);
             let _ = renderer.set_skeleton_lines(&skeleton_lines);
             renderer.set_bone_overlay(skeleton_visible && !skeleton_lines.is_empty());
             let _ = renderer.set_preview_lines(&guide_lines);

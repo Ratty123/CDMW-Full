@@ -84,6 +84,28 @@ class DyeEditor(QGroupBox):
         self.state = QLabel()
         self.state.setWordWrap(True)
         layout.addWidget(self.state)
+        # Exact exported submesh names only (exact_pac safety): the match is shown and
+        # Set mapping waits for one.
+        self.target_status = QLabel()
+        self.target_status.setObjectName("new_item_dye_target_status")
+        self.target_status.setWordWrap(True)
+        layout.insertWidget(layout.indexOf(self.mappings), self.target_status)
+        self.target.currentTextChanged.connect(self._validate_target)
+        from cdmw.ui.new_item.appearance_studio import PAINT_DYE_HINT, DyeTestStudio
+
+        # Test dyes are a viewport aid, usable without customizing assignments: outside
+        # the folding contents, and kept enabled when this checkable group is off.
+        self.test_dyes = DyeTestStudio(lambda: getattr(getattr(panel, "preview", None), "host", None), self)
+        self.layout().addWidget(self.test_dyes)
+        self.test_dyes.setEnabled(True)
+        self.toggled.connect(lambda _checked: self.test_dyes.setEnabled(True))
+        self.test_dyes.paint_requested.connect(lambda: self._handoff(PAINT_DYE_HINT))
+        from cdmw.ui.new_item.authoring_autoload import authoring_autoloader
+
+        self.autoloader = authoring_autoloader(controller)
+        self.autoloader.bind_retry_button("dyes", self.load)
+        # Opening the dye assignments loads the presets off-thread; no Load click.
+        self.toggled.connect(self._autoload)
         layout.addStretch(1)
         controller.authoring_index_ready.connect(self._ready)
         controller.authoring_index_failed.connect(self._failed)
@@ -104,9 +126,34 @@ class DyeEditor(QGroupBox):
         state = self.controller._variant_states.get(identity)
         return state.appearance.dyes if state else ()
 
+    def exported_names(self):
+        return tuple(self.target.itemText(i) for i in range(self.target.count()))
+
+    def _validate_target(self, *_args):
+        from cdmw.domain.new_item.appearance import dye_target_status
+
+        ok, message = dye_target_status(self.target.currentText(), self.exported_names())
+        self.target_status.setText(message)
+        self.add.setEnabled(ok)
+        return ok
+
+    def _autoload(self, checked):
+        if checked:
+            self.autoloader.want("step3-dyes", ("dyes",))
+        else:
+            self.autoloader.release("step3-dyes")
+
+    def _handoff(self, hint):
+        self.controller.status_message.emit(hint, False)
+        signal = getattr(self.panel, "part_editor_open_requested", None)
+        if signal is not None:
+            signal.emit()
+
     def _ready(self,kind,index):
         if kind=="dyes":
             self.index=index
+            from cdmw.domain.new_item.appearance import dye_color_groups
+            self.test_dyes.set_color_groups(dye_color_groups(index))
             self.refresh()
 
     def _failed(self,kind,message):

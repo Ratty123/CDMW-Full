@@ -1,0 +1,154 @@
+"""Step 3 Appearance and Dyes rules: finish presets, dye target validation, the
+viewport-only test dye state and glow feedback. Pure; no Qt.
+
+Test dyes and the mask channel highlight are presentation only. They travel to the
+Rust preview as display keys and are never part of the draft, a package or a DDS.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Iterable, Optional, Sequence, Tuple
+
+from cdmw.domain.new_item.surface import SurfaceEdit
+
+#: id -> (label, sRGB colour, roughness, metallic). Starting points for a part's
+#: surface; the game shader's response still decides the final look.
+FINISH_PRESETS = {
+    "brushed_steel": ("Brushed Steel", (0.62, 0.63, 0.65), 0.35, 1.0),
+    "burnished_gold": ("Burnished Gold", (1.0, 0.77, 0.34), 0.25, 1.0),
+    "matte_leather": ("Matte Leather", (0.36, 0.24, 0.16), 0.75, 0.0),
+    "woven_cloth": ("Woven Cloth", (0.55, 0.52, 0.47), 0.9, 0.0),
+    "dark_obsidian": ("Dark Obsidian", (0.05, 0.05, 0.07), 0.12, 0.0),
+    "glowing_rune": ("Glowing Rune", (0.2, 0.6, 1.0), 0.4, 0.0),
+}
+
+
+def finish_edit(preset: str) -> SurfaceEdit:
+    try:
+        _label, colour, roughness, metallic = FINISH_PRESETS[preset]
+    except KeyError as error:
+        raise ValueError(f"Unknown material finish: {preset}.") from error
+    edit = SurfaceEdit(colour, roughness, metallic)
+    edit.validate()
+    return edit
+
+
+def dye_target_status(name: str, exported: Sequence[str]) -> Tuple[bool, str]:
+    """Whether ``name`` is exactly one of the exported submesh names (exact_pac safety)."""
+
+    name = str(name or "").strip()
+    if not name:
+        return False, "Choose the exported submesh this dye applies to."
+    if name in exported:
+        return True, f"✓ Matches exported submesh “{name}”."
+    folded = [candidate for candidate in exported if candidate.casefold() == name.casefold()]
+    hint = f" Did you mean “{folded[0]}”? Names must match exactly." if folded else ""
+    return False, f"✗ No exported submesh is named “{name}”.{hint}"
+
+
+HIGHLIGHTS: Tuple[Tuple[int, str], ...] = (
+    (0, "Off"), (1, "R / G / B regions"), (2, "Red channel (slot 0)"),
+    (3, "Green channel (slot 1)"), (4, "Blue channel (slot 2)"),
+)
+
+
+@dataclass(frozen=True)
+class DyeTestState:
+    """The viewport's test dye: a swatch per mask channel and the highlight mode."""
+
+    enabled: bool = False
+    swatches: Tuple[Optional[Tuple[float, float, float]], ...] = (None, None, None)
+    highlight: int = 0
+
+
+def _swatch(value) -> Optional[Tuple[float, float, float]]:
+    if value is None:
+        return None
+    values = tuple(float(channel) for channel in value)
+    if len(values) != 3 or not all(math.isfinite(channel) for channel in values):
+        raise ValueError("A test dye swatch needs three finite RGB channels.")
+    return tuple(min(1.0, max(0.0, channel)) for channel in values)  # type: ignore[return-value]
+
+
+def dye_display_patch(state: DyeTestState) -> dict:
+    """The presentation display keys the Rust preview reads (viewport only)."""
+
+    swatches = list(state.swatches) + [None] * (3 - len(state.swatches))
+    return {
+        "dye_mask_highlight": int(min(4, max(0, int(state.highlight)))),
+        "dye_test_swatches": [list(_swatch(value)) if state.enabled and value is not None else None
+                              for value in swatches[:3]],
+    }
+
+
+def dye_color_groups(index) -> Tuple[Tuple[str, Tuple[float, float, float]], ...]:
+    """``(label, sRGB)`` swatches from a loaded dye index, when it carries colour groups."""
+
+    groups = getattr(index, "color_groups", None) or getattr(index, "swatches", None) or ()
+    out = []
+    for entry in groups:
+        label = str(getattr(entry, "name", "") or getattr(entry, "label", "") or "")
+        colour = getattr(entry, "color", None) or getattr(entry, "rgb", None)
+        try:
+            rgb = _swatch(colour)
+        except (TypeError, ValueError):
+            continue
+        if rgb is not None:
+            out.append((label or f"Swatch {len(out) + 1}", rgb))
+    return tuple(out)
+
+
+def glow_feedback(intensity: float, pulse_frequency: float = 0.0) -> str:
+    """What the HDR preview does with this glow: halo above 1, pulsing when animated."""
+
+    intensity = float(intensity)
+    if not math.isfinite(intensity) or intensity <= 0.0:
+        return "No glow: the part does not emit light."
+    halo = "an HDR bloom halo spreads beyond the part" if intensity > 1.0 else "it glows without a bloom halo"
+    pulse = f"; pulses {pulse_frequency:g} time(s) a second" if pulse_frequency > 0 else ""
+    return f"Intensity {intensity:g}: {halo}{pulse}. Viewport preview; verify the glow in game."
+
+
+@dataclass(frozen=True)
+class TextureStripRow:
+    part: str
+    role: str
+    path: str
+    status: str
+    conversion: str = ""
+
+
+ROLE_LABELS = {"base_color": "Base Color", "basecolor": "Base Color", "albedo": "Base Color", "normal": "Normal",
+               "material": "Material", "emissive": "Emissive", "mask": "Mask", "layer_mask": "Mask"}
+
+
+def texture_strip_rows(slots: Iterable[object]) -> Tuple[TextureStripRow, ...]:
+    """Per-part texture map rows from an imported material manifest's slots."""
+
+    rows = []
+    for slot in slots or ():
+        semantic = str(getattr(slot, "semantic", "") or "").casefold()
+        rows.append(TextureStripRow(
+            part=str(getattr(slot, "target_material", "") or ""),
+            role=ROLE_LABELS.get(semantic, semantic.replace("_", " ").title() or "Texture"),
+            path=str(getattr(slot, "source_path", "") or getattr(slot, "target_path", "") or ""),
+            status=str(getattr(getattr(slot, "status", ""), "value", getattr(slot, "status", "")) or ""),
+            conversion=str(getattr(slot, "conversion", "") or ""),
+        ))
+    return tuple(sorted(rows, key=lambda row: (row.part.casefold(), row.role)))
+
+
+__all__ = [
+    "DyeTestState",
+    "FINISH_PRESETS",
+    "HIGHLIGHTS",
+    "TextureStripRow",
+    "dye_color_groups",
+    "dye_display_patch",
+    "dye_target_status",
+    "finish_edit",
+    "glow_feedback",
+    "texture_strip_rows",
+]

@@ -71,6 +71,31 @@ fn curve_sample(value: Option<&Value>, progress: f32, fallback: f32) -> f32 {
     read(lower) + (read(upper) - read(lower)) * scaled.fract()
 }
 
+/// The Dyes studio's viewport-only display: the Layer Mask view's RGB channel
+/// highlight (0 off, 1 RGB, 2/3/4 isolate R/G/B) and a test swatch per mask
+/// channel (`dye_test_swatches`: three `[r, g, b]` sRGB triples or null).
+pub(crate) fn dye_display(display: Option<&Value>) -> (u32, [Option<[f32; 3]>; 3]) {
+    let highlight = display
+        .and_then(|value| value.get("dye_mask_highlight"))
+        .and_then(Value::as_u64)
+        .map_or(0, |value| value.min(4) as u32);
+    let swatches = display
+        .and_then(|value| value.get("dye_test_swatches"))
+        .and_then(Value::as_array);
+    let swatch = |slot: usize| -> Option<[f32; 3]> {
+        let values = swatches?.get(slot)?.as_array()?;
+        if values.len() != 3 {
+            return None;
+        }
+        let mut rgb = [0.0f32; 3];
+        for (out, value) in rgb.iter_mut().zip(values) {
+            *out = value.as_f64().filter(|v| v.is_finite())? as f32;
+        }
+        Some(rgb)
+    };
+    (highlight, [swatch(0), swatch(1), swatch(2)])
+}
+
 /// Visual Effects stage backdrops. Viewport-only clear colours: an additive
 /// effect competes with what is behind it, so the stage offers darker rooms.
 pub(crate) fn effect_backdrop_colour(name: &str) -> Option<&'static str> {
@@ -1181,6 +1206,13 @@ mod tests {
         assert_eq!(bounded.dissolve, 0.0);
         assert_eq!(bounded.distortion, 1.0);
         assert_eq!(bounded.secondary_offset, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn dye_display_reads_the_highlight_and_three_swatches() {
+        let display = json!({"dye_mask_highlight": 9, "dye_test_swatches": [[1.0, 0.5, 0.0], null, [0.1, "x", 0.2]]});
+        assert_eq!(dye_display(Some(&display)), (4, [Some([1.0, 0.5, 0.0]), None, None]));
+        assert_eq!(dye_display(None), (0, [None, None, None]));
     }
 
     #[test]

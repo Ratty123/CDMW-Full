@@ -166,6 +166,23 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
     _glow_preview_touched = False
 
     part_editor_open_requested = Signal()
+
+    def _apply_finish_preset(self, edit) -> None:
+        """Set the Surface part's colour, roughness and metallic from a finish preset."""
+
+        editor = self.surface_editor
+        if editor.part.currentData() is None:
+            self._controller.status_message.emit("Import a model and choose a part under Surface first.", True)
+            return
+        if not editor.isChecked():
+            editor.setChecked(True)
+        editor._set_choice(edit)
+
+    def _appearance_handoff(self, kind: str) -> None:
+        from cdmw.ui.new_item.appearance_studio import BLENDER_HINT, PAINT_PBR_HINT
+
+        self._controller.status_message.emit(BLENDER_HINT if kind == "blender" else PAINT_PBR_HINT, False)
+        self.part_editor_open_requested.emit()
     part_editor_apply_requested = Signal()
 
     def __init__(
@@ -259,9 +276,18 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         appearance_layout = QVBoxLayout(self.appearance_page)
         appearance_layout.setContentsMargins(8, 8, 8, 8)
         appearance_layout.setSpacing(6)
+        from cdmw.ui.new_item.appearance_studio import AppearanceStudioCard
+
+        self.appearance_studio = AppearanceStudioCard(self.appearance_page)
+        appearance_layout.addWidget(self.appearance_studio)
         for widget in (self.plain_pbr, self.own_sheath):
             appearance_layout.addWidget(widget)
         self._build_model_appearance_controls(model, appearance_layout, import_row)
+        self.appearance_studio.finish_chosen.connect(self._apply_finish_preset)
+        self.appearance_studio.paint_requested.connect(lambda: self._appearance_handoff("paint"))
+        self.appearance_studio.blender_requested.connect(lambda: self._appearance_handoff("blender"))
+        self.glow_intensity.valueChanged.connect(lambda value: self.appearance_studio.set_glow(
+            float(value), float(getattr(self._controller.draft.glow_animation, "frequency", 0.0) or 0.0)))
         self.blender_details.layout().insertWidget(0, self.blender_details.toggle)
         appearance_layout.addStretch(1)
         # Model section order: the file, then what prepares it (Mesh Editor, cloth,

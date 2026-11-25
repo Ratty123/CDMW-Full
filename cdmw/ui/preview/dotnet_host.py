@@ -870,6 +870,18 @@ class RustPreviewHostFrame(DotNetPreviewHostLifecycleMixin, DotNetPreviewHostPro
         self._presentation_state.setdefault('display', {}).update(patch)
         return self._remember_presentation_state({"display": patch})
 
+    def set_dye_display(self, state) -> bool:
+        """Dyes studio: test dye swatches per mask channel and the RGB mask highlight.
+
+        ``state`` is a :class:`cdmw.domain.new_item.appearance.DyeTestState`. Viewport-only;
+        nothing reaches an exported texture."""
+
+        from cdmw.domain.new_item.appearance import dye_display_patch
+
+        patch = dye_display_patch(state)
+        self._presentation_state.setdefault("display", {}).update(patch)
+        return self._remember_presentation_state({"display": patch})
+
     def set_effect_stage(self, stage) -> bool:
         """Visual Effects stage: backdrop preset, emitter point light and muted emitters.
 

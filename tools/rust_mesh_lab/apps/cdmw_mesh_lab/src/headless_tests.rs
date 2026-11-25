@@ -4410,6 +4410,16 @@ fn caller_selected_mesh_select_linked_is_selection_only_and_undoable() -> TestRe
 
 #[test]
 #[ignore = "requires a local Direct3D 12 adapter"]
+fn offscreen_dye_mask_highlight_and_test_swatches() -> TestResult {
+    // RGB mask channel separation and isolation in the Layer Mask view, and a
+    // viewport-only test dye that recolours only its channel and turns off cleanly.
+    let report = pollster::block_on(cdmw_render_wgpu::run_headless_dye_mask_proof())?;
+    eprintln!("{report}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a local Direct3D 12 adapter"]
 fn offscreen_effect_hdr_bloom_and_secondary_layers() -> TestResult {
     // The shared Rgba16Float VFX pass: post-blend ACES, multi-mip bloom,
     // dissolve, secondary scroll and texture, Fresnel; 1x and 4x MSAA.

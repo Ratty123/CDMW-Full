@@ -11,6 +11,7 @@ pub use gpu_lifecycle::GpuRecovery;
 mod effect_depth;
 mod effect_hdr;
 mod effect_hdr_proof;
+mod dye_mask_proof;
 mod effect_mesh;
 mod effect_mesh_proof;
 mod effect_mesh_shader;
@@ -21,6 +22,7 @@ pub use effect_mesh::{
     EffectMeshVertex, EffectMeshView, MAX_EFFECT_MESH_TRIANGLES,
 };
 pub use effect_mesh_proof::run_headless_effect_mesh_deformation;
+pub use dye_mask_proof::run_headless_dye_mask_proof;
 pub use effect_hdr_proof::run_headless_effect_hdr_proof;
 mod selection_overlay;
 pub use selection_overlay::verify_face_selection_depth;
@@ -90,6 +92,8 @@ struct CameraUniform {
     // Visual Effects stage point light: xyz position + radius, rgb colour + intensity.
     effect_light_position: vec4<f32>,
     effect_light_colour: vec4<f32>,
+    // Viewport-only test dye per mask channel R/G/B: sRGB colour, w = 1 when on.
+    dye_test: array<vec4<f32>, 3>,
 };
 
 struct VertexOut {
@@ -734,6 +738,22 @@ fn shade_surface_ex(
             texel = vec4<f32>(mix(texel.rgb, tinted, tint_strength), texel.a);
         }
     }
+    if camera.dye_test[0].w + camera.dye_test[1].w + camera.dye_test[2].w > 0.5
+        && (material.flags & MATERIAL_LAYER_MASK) != 0u {
+        // Viewport-only test dye: each enabled swatch recolours its mask channel's
+        // region, keeping the texture's light and dark. Never baked into DDS.
+        let dye_mask = textureSampleBias(layer_mask_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS).rgb;
+        var dyed = texel.rgb;
+        let dye_luma = max(dot(texel.rgb, vec3<f32>(0.299, 0.587, 0.114)), 0.05);
+        let dye_weights = array<f32, 3>(dye_mask.r, dye_mask.g, dye_mask.b);
+        for (var slot = 0u; slot < 3u; slot += 1u) {
+            if camera.dye_test[slot].w > 0.5 {
+                let swatch = srgb_to_linear(clamp(camera.dye_test[slot].rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+                dyed = mix(dyed, min(swatch * min(dye_luma * 1.6, 1.0), vec3<f32>(1.0)), clamp(dye_weights[slot], 0.0, 1.0));
+            }
+        }
+        texel = vec4<f32>(dyed, texel.a);
+    }
     if material.glow_surface_color.a > 0.5 {
         // Explicit imported Glow colour replaces the surface hue, including
         // cyan under red emission. Match the export bake in linear space.
@@ -887,6 +907,19 @@ fn shade_surface_ex(
     }
     if camera.view_mode == 7u {
         if gpu_layered { return present_srgb(layer_surface.mask, 1.0); }
+        // Dye mask channel highlight: R/G/B regions in their own colours (z = 1),
+        // or one channel isolated over grey (z = 2/3/4 for R/G/B).
+        if camera.preview_settings.z > 0.5 && (material.flags & MATERIAL_LAYER_MASK) != 0u {
+            let rgb_mask = textureSampleBias(layer_mask_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS).rgb;
+            let isolate = u32(camera.preview_settings.z + 0.5);
+            if isolate >= 2u && isolate <= 4u {
+                let channel = isolate - 2u;
+                // A selector, not an indexed write: FXC cannot address vector lanes.
+                let highlight = vec3<f32>(f32(channel == 0u), f32(channel == 1u), f32(channel == 2u));
+                return present_srgb(mix(vec3<f32>(0.18), highlight, clamp(dot(rgb_mask, highlight), 0.0, 1.0)), 1.0);
+            }
+            return present_srgb(clamp(rgb_mask, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+        }
         var layer_mask = texel.a;
         if (material.flags & MATERIAL_LAYER_MASK) != 0u {
             let mask = textureSampleBias(layer_mask_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS);
@@ -2002,6 +2035,8 @@ struct CameraUniform {
     effect_light_position: [f32; 4],
     /// rgb: linear colour, w: intensity; 0 turns the light off.
     effect_light_colour: [f32; 4],
+    /// Test dye swatches per mask channel (sRGB, w = enabled). Viewport only.
+    dye_test: [[f32; 4]; 3],
 }
 
 #[repr(C)]
@@ -2071,6 +2106,7 @@ impl CameraUniform {
             preview_settings: [1.0, 0.0, 0.0, 0.0],
             effect_light_position: [0.0, 0.0, 0.0, 1.0],
             effect_light_colour: [0.0; 4],
+            dye_test: [[0.0; 4]; 3],
         }
     }
 }
@@ -4644,7 +4680,13 @@ impl WindowRenderer {
             }
             _ => ([0.0; 4], 1.0),
         };
-        let preview_settings = [strength, veil_spacing_factor.clamp(0.0, 16.0), 0.0, 0.0];
+        // z keeps the dye mask highlight mode (set_dye_mask_highlight).
+        let preview_settings = [
+            strength,
+            veil_spacing_factor.clamp(0.0, 16.0),
+            self.camera_uniform.preview_settings[2],
+            0.0,
+        ];
         if self.camera_uniform.preview_light == preview_light && self.camera_uniform.preview_settings == preview_settings {
             return;
         }
@@ -4926,6 +4968,28 @@ impl WindowRenderer {
         );
         self.effect_textures.push(texture);
         Ok(self.effect_textures.len() - 1)
+    }
+
+    /// Dye mask channel highlight in the Layer Mask view: 0 off (the material's
+    /// own channel), 1 all of R/G/B in their colours, 2/3/4 isolate R/G/B.
+    pub fn set_dye_mask_highlight(&mut self, mode: u32) {
+        let value = mode.min(4) as f32;
+        if self.camera_uniform.preview_settings[2] == value {
+            return;
+        }
+        self.camera_uniform.preview_settings[2] = value;
+        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
+    }
+
+    /// Test dye swatches (sRGB) per mask channel; `None` leaves that channel
+    /// undyed. Viewport only: exported textures never see these colours.
+    pub fn set_dye_test_swatches(&mut self, swatches: [Option<[f32; 3]>; 3]) {
+        let packed = dye_test_uniform(swatches);
+        if self.camera_uniform.dye_test == packed {
+            return;
+        }
+        self.camera_uniform.dye_test = packed;
+        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
     }
 
     /// Light the preview mesh from an effect emitter, or turn the light off.
@@ -10033,6 +10097,14 @@ fn create_procedural_effect_texture(
     )
 }
 
+/// Pack per-channel test dye swatches; non-finite colours turn a slot off.
+fn dye_test_uniform(swatches: [Option<[f32; 3]>; 3]) -> [[f32; 4]; 3] {
+    swatches.map(|swatch| match swatch.filter(|rgb| rgb.iter().all(|v| v.is_finite())) {
+        Some([r, g, b]) => [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 1.0],
+        None => [0.0; 4],
+    })
+}
+
 /// Views whose surfaces respond to the Visual Effects stage's emitter light.
 fn effect_light_lit_mode(mode: ViewMode) -> bool {
     matches!(
@@ -14150,7 +14222,7 @@ mod tests {
 
     #[test]
     fn camera_uniform_matches_the_wgsl_scalar_padding_contract() {
-        assert_eq!(std::mem::size_of::<CameraUniform>(), 352);
+        assert_eq!(std::mem::size_of::<CameraUniform>(), 400);
         let uniform = CameraUniform::new(true);
         // The default leaves the camera-following light and the 1440p veil spacing.
         assert_eq!(uniform.preview_light, [0.0; 4]);

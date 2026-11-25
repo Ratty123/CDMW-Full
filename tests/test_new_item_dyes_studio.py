@@ -1,0 +1,199 @@
+"""Step 3 Dyes and Appearance studio: finish presets, dye target validation, viewport-only
+test dyes, glow feedback, texture map rows and the 3D / Blender handoffs.
+
+Nonvisual. The Rust pixels (RGB mask highlight, test dye tint and a clean switch-off)
+are proved by `offscreen_dye_mask_highlight_and_test_swatches`.
+"""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QApplication, QWidget
+
+from cdmw.domain.new_item.appearance import (
+    FINISH_PRESETS,
+    DyeTestState,
+    dye_color_groups,
+    dye_display_patch,
+    dye_target_status,
+    finish_edit,
+    glow_feedback,
+    texture_strip_rows,
+)
+
+
+@pytest.fixture
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+class _Host:
+    def __init__(self):
+        self.dyes = []
+
+    def set_dye_display(self, state):
+        self.dyes.append(state)
+        return True
+
+
+def test_finish_presets_are_valid_surface_edits():
+    assert set(FINISH_PRESETS) == {"brushed_steel", "burnished_gold", "matte_leather", "woven_cloth",
+                                   "dark_obsidian", "glowing_rune"}
+    steel = finish_edit("brushed_steel")
+    assert (steel.roughness, steel.metallic) == (0.35, 1.0)
+    assert finish_edit("matte_leather").metallic == 0.0
+    with pytest.raises(ValueError):
+        finish_edit("chrome")
+
+
+def test_dye_targets_must_match_an_exported_submesh_exactly():
+    exported = ("Blade_01", "Guard_01")
+    assert dye_target_status("Blade_01", exported)[0]
+    ok, message = dye_target_status("blade_01", exported)
+    assert not ok and "Did you mean “Blade_01”" in message
+    assert not dye_target_status("", exported)[0]
+    assert not dye_target_status("Hilt", exported)[0]
+
+
+def test_test_dyes_are_display_keys_only_and_bounded():
+    off = dye_display_patch(DyeTestState(False, ((1, 0, 0), None, (0, 0, 1)), 9))
+    assert off == {"dye_mask_highlight": 4, "dye_test_swatches": [None, None, None]}
+    on = dye_display_patch(DyeTestState(True, ((2.0, -1.0, 0.5),), 1))
+    assert on == {"dye_mask_highlight": 1, "dye_test_swatches": [[1.0, 0.0, 0.5], None, None]}
+    with pytest.raises(ValueError):
+        dye_display_patch(DyeTestState(True, ((float("nan"), 0, 0), None, None), 0))
+
+
+def test_glow_feedback_texture_rows_and_colour_groups():
+    assert "without a bloom halo" in glow_feedback(0.8)
+    assert "HDR bloom halo" in glow_feedback(4.0, 2.0) and "pulses 2" in glow_feedback(4.0, 2.0)
+    assert glow_feedback(0).startswith("No glow")
+    slots = (SimpleNamespace(target_material="Guard", semantic="normal", source_path="guard_n.png",
+                             status=SimpleNamespace(value="packaged"), conversion="PNG → BC5"),
+             SimpleNamespace(target_material="Blade", semantic="base_color", source_path="blade.png",
+                             status="packaged", conversion=""))
+    rows = texture_strip_rows(slots)
+    assert [(row.part, row.role) for row in rows] == [("Blade", "Base Color"), ("Guard", "Normal")]
+    assert rows[1].conversion == "PNG → BC5" and rows[1].status == "packaged"
+    index = SimpleNamespace(color_groups=(SimpleNamespace(name="Crimson", color=(0.8, 0.1, 0.1)),
+                                          SimpleNamespace(name="Broken", color="red")))
+    assert dye_color_groups(index) == (("Crimson", (0.8, 0.1, 0.1)),)
+    assert dye_color_groups(SimpleNamespace()) == ()
+
+
+def test_dye_test_studio_publishes_to_the_viewport_and_never_to_the_draft(app):
+    from cdmw.ui.new_item.appearance_studio import DyeTestStudio
+    from cdmw.ui.new_item.draft_file import encode_draft
+    from cdmw.ui.new_item.state import NewItemDraft
+
+    draft = NewItemDraft(template_key=1001295, internal_name="Dyed")
+    before = encode_draft(draft)
+    host = _Host()
+    studio = DyeTestStudio(lambda: host)
+    try:
+        painted = []
+        studio.paint_requested.connect(lambda: painted.append(True))
+        studio.enabled.setChecked(True)
+        assert host.dyes[-1].enabled and len(host.dyes[-1].swatches) == 3
+        studio.set_swatch(2, (0.0, 0.0, 1.0))
+        assert host.dyes[-1].swatches[2] == (0.0, 0.0, 1.0)
+        studio.highlight.setCurrentIndex(studio.highlight.findData(3))
+        assert host.dyes[-1].highlight == 3
+        studio.set_color_groups((("Crimson", (0.8, 0.1, 0.1)),))
+        assert not studio.groups.isHidden()
+        studio.groups.activated.emit(0)
+        assert host.dyes[-1].swatches[0] == (0.8, 0.1, 0.1)
+        studio.paint.click()
+        assert painted == [True]
+        studio.enabled.setChecked(False)
+        assert dye_display_patch(host.dyes[-1])["dye_test_swatches"] == [None, None, None]
+        assert encode_draft(draft) == before, "test dyes never enter the draft or its exported textures"
+    finally:
+        studio.deleteLater()
+
+
+def test_appearance_card_presets_glow_maps_and_handoffs(app):
+    from cdmw.ui.new_item.appearance_studio import AppearanceStudioCard
+
+    card = AppearanceStudioCard()
+    try:
+        chosen, handoffs = [], []
+        card.finish_chosen.connect(chosen.append)
+        card.paint_requested.connect(lambda: handoffs.append("paint"))
+        card.blender_requested.connect(lambda: handoffs.append("blender"))
+        card.finish.setCurrentIndex(card.finish.findData("burnished_gold"))
+        card.apply_finish.click()
+        assert chosen[-1].metallic == 1.0 and chosen[-1].color == (1.0, 0.77, 0.34)
+        card.paint.click()
+        card.blender.click()
+        assert handoffs == ["paint", "blender"]
+        card.set_glow(3.0)
+        assert "HDR bloom halo" in card.glow.text()
+        assert card.maps.count() == 1 and "once its materials are prepared" in card.maps.item(0).text()
+        card.set_texture_slots((SimpleNamespace(target_material="Blade", semantic="emissive",
+                                                source_path="glow.png", status="packaged", conversion=""),))
+        assert card.maps.item(0).text().startswith("Blade · Emissive · glow.png")
+        card.setChecked(False)
+        assert card.body.isHidden(), "the card collapses"
+    finally:
+        card.deleteLater()
+
+
+def test_host_merges_the_dye_display_into_presentation_state(app):
+    from cdmw.ui.preview.dotnet_host import RustPreviewHostFrame
+
+    sent = []
+    stub = SimpleNamespace(_presentation_state={"display": {"grid_visible": False}},
+                           _remember_presentation_state=lambda patch: sent.append(patch) or True)
+    assert RustPreviewHostFrame.set_dye_display(stub, DyeTestState(True, ((0, 1, 0), None, None), 2))
+    assert stub._presentation_state["display"]["dye_mask_highlight"] == 2
+    assert sent[-1]["display"]["dye_test_swatches"] == [[0.0, 1.0, 0.0], None, None]
+
+
+class _Panel(QWidget):
+    part_editor_open_requested = Signal()
+
+    def refresh_preview(self):
+        pass
+
+
+def test_dye_editor_validates_targets_autoloads_and_hands_off(tmp_path, app):
+    from cdmw.ui.new_item.controller import NewItemStudioController
+    from cdmw.ui.new_item.dye_editor import DyeEditor
+    from cdmw.ui.new_item.state import NewItemDraft
+    from tests.test_independent_items import setup_game
+
+    service, snapshot, _ = setup_game(tmp_path)
+    controller = NewItemStudioController(service=service, synchronous=True)
+    controller.snapshot = snapshot
+    controller.draft = NewItemDraft(template_key=1001295)
+    panel = _Panel()
+    panel.preview = SimpleNamespace(host=_Host())
+    editor = DyeEditor(controller, panel)
+    try:
+        assert editor.load.isHidden(), "no manual Load button before anything failed"
+        editor.setChecked(True)
+        app.processEvents()
+        assert editor.autoloader.queue.state("dyes") in ("ready", "failed"), "opening the dyes loads them"
+        editor.target.addItem("Blade_01")
+        editor.target.setCurrentText("Blade_01")
+        assert editor.add.isEnabled() and editor.target_status.text().startswith("✓")
+        editor.target.setCurrentText("blade_01")
+        assert not editor.add.isEnabled() and "Did you mean" in editor.target_status.text()
+        opened, messages = [], []
+        panel.part_editor_open_requested.connect(lambda: opened.append(True))
+        controller.status_message.connect(lambda text, _error: messages.append(text))
+        editor.test_dyes.paint.click()
+        assert opened == [True] and "Dye / Layer Mask" in messages[-1]
+        editor.test_dyes.enabled.setChecked(True)
+        assert panel.preview.host.dyes[-1].enabled
+    finally:
+        editor.deleteLater()
+        panel.deleteLater()
