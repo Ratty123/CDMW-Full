@@ -121,3 +121,25 @@ def test_export_needs_applied_edits_and_a_name(charts, tmp_path) -> None:
         "invalid_arguments", "failed")
     assert not any(mods.iterdir())
     assert client.ok("files.action_chart_edit", action="reset")["changes"] == ["No changes yet."]
+
+
+def test_a_combat_events_typed_number_is_set_through_the_editor(charts, monkeypatch) -> None:
+    import struct
+
+    from cdmw.core.action_chart_binary import FRAME_EVENT_KINDS, frame_event_at, event_values
+    from tests import test_action_chart_binary as fixtures
+    from tests.test_combat_payload_codecs import _event
+
+    scale = _event(FRAME_EVENT_KINDS.index("TimeScale"), **{"float +12": 0.25})
+    attack = _event(FRAME_EVENT_KINDS.index("Attack"), **{"attack id": 7})
+    monkeypatch.setattr(fixtures, "frame_events", lambda: scale + attack)
+    client, browser, entry, _written = charts
+    browser.selected = entry
+    client.ok("files.action_chart_edit", action="open")
+    client.ok("files.action_chart_edit", action="set_event", animation=0, event=0, field="float +12", value=0.5)
+    applied = client.ok("files.action_chart_edit", action="apply")
+    assert applied["pending"] == []
+    dialog = browser._action_chart_editors[-1]
+    chart = decode_action_chart(dialog._data, virtual_path=PATH)
+    event = frame_event_at(chart, dialog._data, chart.animations[0].events[0])
+    assert dict(event_values(dialog._data, event))["float +12"] == 0.5

@@ -51,8 +51,9 @@ def combat_chart(monkeypatch):
     data = bytearray(fixtures.chart_bytes())
     chart = decode_action_chart(bytes(data))
     first, second = chart.animations[0].events
-    struct.pack_into("<ff", data, first.offset, 0.3, 0.6)
-    struct.pack_into("<ffI", data, second.offset, 0.1, -1.0, len(attack) // 4)
+    # In begin order, as every shipped chart keeps them: the sound (0.1 s) first, then the Attack.
+    struct.pack_into("<ffI", data, first.offset, 0.1, -1.0, len(attack) // 4)
+    struct.pack_into("<ffI", data, second.offset, 0.3, 0.6, 0)
     return bytes(data)
 
 
@@ -75,7 +76,7 @@ def test_tracks_carry_the_edits_their_edges_make(combat_chart):
     assert speed.label == "x1" and guard.label == "perfect parry" and guard.begin_field == "just_time.start_time"
 
     edit = retime_edit(attack, "end", 0.75)
-    assert edit == {"type": "value", "field": "event.end", "value": 0.75, "animation": 0, "item": 0}
+    assert edit == {"type": "value", "field": "event.end", "value": 0.75, "animation": 0, "item": 1}
     assert with_edit(attack, edit).end == 0.75
     with pytest.raises(ValueError, match="instant"):
         retime_edit(sound, "end", 0.4)
@@ -305,3 +306,18 @@ def test_shipped_charts_build_tracks_graphs_and_skeletons():
         assert len(graph_model(chart).nodes) == len(chart.nodes)
         hierarchy = BoneHierarchy.from_pab(read(index.entry_for_path(entry.skeleton)), entry.skeleton)
         assert len(hierarchy) > 10, entry.skeleton
+
+
+def test_the_inspector_duplicates_and_deletes_through_the_draft(studio):
+    window, draft = studio
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+    attacks = len(window._combat_timeline.tracks().track("attack"))
+    window._combat_timeline.select(window._combat_timeline.tracks().track("attack")[0])
+    assert window._combat_duplicate_button.isEnabled()
+    window._structure_selected("duplicate")
+    assert len(window._combat_timeline.tracks().track("attack")) == attacks + 1
+    window._combat_timeline.select(window._combat_timeline.tracks().track("speed")[0])
+    window._structure_selected("delete")
+    assert not window._combat_timeline.tracks().track("speed")
+    assert [edit["op"] for edit in draft.combat_entries()[0].edits] == ["duplicate_event", "delete_window"]

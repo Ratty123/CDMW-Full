@@ -23,8 +23,11 @@ from cdmw.services.animation_speed_service import SpeedFactors, SpeedTuningError
 
 DRAFT_SCHEMA = 1
 DRAFT_FILE_NAME = "motion_combat_draft.json"
-#: Kinds of combat edit a draft keeps: a chart value (`ChartValueEdit`) or an event field (`EventEdit`).
-COMBAT_EDIT_TYPES = ("value", "event")
+#: Kinds of combat edit a draft keeps: a chart value (`ChartValueEdit`), an event field (`EventEdit`)
+#: or a structural edit (insert, duplicate or delete a frame event or a window).
+COMBAT_EDIT_TYPES = ("value", "event", "structure")
+STRUCTURE_OPS = ("insert_event", "duplicate_event", "delete_event", "insert_window", "duplicate_window",
+                 "delete_window")
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +59,22 @@ def check_combat_edit(value: object) -> dict:
     """A combat edit as plain data, checked for shape (the chart checks the values when it is saved)."""
 
     if not isinstance(value, Mapping) or value.get("type") not in COMBAT_EDIT_TYPES:
-        raise SpeedTuningError("A combat edit needs a type: value or event.")
+        raise SpeedTuningError("A combat edit needs a type: value, event or structure.")
+    if value["type"] == "structure":
+        op = str(value.get("op") or "")
+        if op not in STRUCTURE_OPS:
+            raise SpeedTuningError(f"A structural edit's op is one of {', '.join(STRUCTURE_OPS)}.")
+        out = {"type": "structure", "op": op, "animation": int(value.get("animation", 0)),
+               "item": int(value.get("item", 0))}
+        if "window" in op:
+            out["window"] = str(value.get("window") or "")
+        for key in ("source_animation", "source_item"):
+            if key in value:
+                out[key] = int(value[key])
+        for key in ("begin", "end", "start"):
+            if value.get(key) is not None:
+                out[key] = float(value[key])
+        return out
     out = {"type": value["type"], "field": str(value.get("field") or ""), "value": value.get("value"),
            "animation": int(value.get("animation", 0))}
     if not out["field"]:
@@ -194,12 +212,31 @@ class MotionModDraft:
         """Queue one edit; a later edit of the same field and target replaces the earlier one."""
 
         checked = check_combat_edit(edit)
-        target = {k: v for k, v in checked.items() if k not in ("value", "only_this")}
         entry = self.combat.get(_key(path))
-        kept = tuple(item for item in (entry.edits if entry else ())
-                     if {k: v for k, v in item.items() if k not in ("value", "only_this")} != target)
-        self.combat[_key(path)] = CombatDraftEntry(str(path), str(label or path), kept + (checked,))
+        held = tuple(entry.edits) if entry else ()
+        if checked["type"] != "structure":
+            # Indices name other records after a structural edit, so only edits made since the
+            # last one can be the same target.
+            last = max((i for i, item in enumerate(held) if item["type"] == "structure"), default=-1)
+            target = {k: v for k, v in checked.items() if k not in ("value", "only_this")}
+            held = held[:last + 1] + tuple(item for item in held[last + 1:]
+                                           if {k: v for k, v in item.items() if k not in ("value", "only_this")}
+                                           != target)
+        self.combat[_key(path)] = CombatDraftEntry(str(path), str(label or path), held + (checked,))
         self._changed()
+
+    def undo_combat_edit(self, path: str) -> bool:
+        """Drop the latest combat edit of ``path``; False when there is none."""
+
+        entry = self.combat.get(_key(path))
+        if entry is None or not entry.edits:
+            return False
+        if len(entry.edits) == 1:
+            del self.combat[_key(path)]
+        else:
+            self.combat[_key(path)] = CombatDraftEntry(entry.path, entry.label, entry.edits[:-1])
+        self._changed()
+        return True
 
     def remove_combat(self, paths: Sequence[str]) -> None:
         removed = False
@@ -349,6 +386,7 @@ def forget_shared_drafts() -> None:
 __all__ = [
     "BlendDraftEntry",
     "COMBAT_EDIT_TYPES",
+    "STRUCTURE_OPS",
     "check_blend_edit",
     "CombatDraftEntry",
     "DRAFT_FILE_NAME",

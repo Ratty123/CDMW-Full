@@ -2620,6 +2620,48 @@
       "tool": "mods.dmm_patch_health_audit"
     },
     {
+      "id": "combat.charts",
+      "area": "Motion & Combat",
+      "what": "Every action chart with its resolved skeleton and playable character (experimental)",
+      "class": "read",
+      "tool": "combat.charts"
+    },
+    {
+      "id": "combat.tracks",
+      "area": "Motion & Combat",
+      "what": "One animation's combat timeline: tracks, bars, editable fields and Wwise sound names (experimental)",
+      "class": "read",
+      "tool": "combat.tracks"
+    },
+    {
+      "id": "combat.preview",
+      "area": "Motion & Combat",
+      "what": "Apply value, event and structural combat edits to a copy and report the result (experimental)",
+      "class": "read",
+      "tool": "combat.preview"
+    },
+    {
+      "id": "combat.queue",
+      "area": "Motion & Combat",
+      "what": "Queue checked combat edits in Motion & Combat's draft for Your mod (experimental)",
+      "class": "edit",
+      "tool": "combat.queue"
+    },
+    {
+      "id": "combat.draft",
+      "area": "Motion & Combat",
+      "what": "List the Motion & Combat draft: speed sets, combat and blend space edits (experimental)",
+      "class": "read",
+      "tool": "combat.draft"
+    },
+    {
+      "id": "combat.discard",
+      "area": "Motion & Combat",
+      "what": "Undo or drop queued combat edits in the Motion & Combat draft (experimental)",
+      "class": "edit",
+      "tool": "combat.discard"
+    },
+    {
       "id": "speed.sets",
       "area": "Speed Tuning",
       "what": "Characters and their animation speed sets (experimental)",
@@ -4867,7 +4909,7 @@
     },
     {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Motion & Combat",
-      "tool": "files.action_chart_state"
+      "tool": "combat.tracks"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<scale>",

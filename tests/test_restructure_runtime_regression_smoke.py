@@ -147,6 +147,14 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.window._activate_tool_key("speed_prefabs")  # the page shown last
         self.assertIs(self.window._current_navigation_widget(), registry["prefabs_world"])
 
+    def test_motion_services_resolve_on_a_cold_archive_browser(self) -> None:
+        """The Archive Browser loads its mixins by name: Motion & Combat's services must be listed."""
+
+        services = self.window.archive.motion_services()
+        for name in ("speed_page", "chart_reader", "draft", "sound_cues", "read_file", "sound_names",
+                     "chart_catalog", "audition"):
+            self.assertTrue(callable(getattr(services, name)), name)
+
     def test_the_speed_alias_before_a_page_never_builds_the_rig(self) -> None:
         """The AI tools activate speed_prefabs, then name a page: Motion & Combat stays unbuilt."""
 

@@ -153,7 +153,7 @@ _LAZY_TAB_NAMES = {
         "_clip_list _clip_load_button _clip_lod_box _clip_rig_box _clip_search "
         "_speed_host_layout _speed_note _speed_page "
         "_audition_panel _charts_animation_box _charts_back_button _charts_filter _charts_list "
-        "_charts_play_button _charts_status _combat_apply_all _combat_apply_button _combat_field_box "
+        "_charts_play_button _charts_status _combat_apply_all _combat_apply_button _combat_delete_button _combat_duplicate_button _combat_field_box "
         "_combat_footer _combat_form _combat_mirror _combat_only_this _combat_play_button "
         "_combat_shared _combat_status _combat_timeline _combat_title _combat_value_edit "
         "_timing_filter _timing_measure _timing_move _timing_move_all _timing_plot "

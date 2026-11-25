@@ -194,6 +194,8 @@ def _edit(call):
             value = required(args, "value")
             if hasattr(widget, "setValue"):
                 widget.setValue(float(value))
+            elif not hasattr(widget, "setCurrentText"):
+                widget.setText(str(value))  # a combat event's typed number (float or whole number)
             elif widget.isEditable():
                 widget.setCurrentText(str(value))
             else:

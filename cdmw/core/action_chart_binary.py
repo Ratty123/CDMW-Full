@@ -761,6 +761,321 @@ def event_users(chart: ActionChart, ref: FrameEventRef) -> tuple[int, ...]:
                          for other in animation.events if other.dword_offset == ref.dword_offset}))
 
 
+# --- Tier B: structural edits ---------------------------------------------------------
+#
+# Measured on all 558 shipped charts (game 2.05 + dlc_01, 2026-11-25), and checked again by
+# `check_chart_invariants` before and after every structural edit:
+#   * the AnimationInfo header's 11 (u16 offset, u16 count) slots at +0x70: the offset is the
+#     byte offset of the array from the first array (empty arrays included) and the count's
+#     high byte is never set, so a count is 0..255;
+#   * every byte of `_frameEventBuffer` belongs to an event that an animation or child
+#     instance points at, and every instance points at an event start;
+#   * every animation's instances are sorted by begin and carry their index as `sequence`;
+#     every animation instance's condition is 0x1FFFF;
+#   * no event payload holds a dword offset into the buffer or an instance index (the
+#     `*Switch` kinds were checked; ChildFrameEventSwitch never ships), so moving events
+#     only relocates the two instance lists.
+# Windows (array records) are not ordered by start in 7,783 shipped animations, so a new
+# record goes at the end of its array. New bytes always come from a template record or event
+# of the same kind in the same chart. Which node owns a branchInstanceArray record is not
+# decoded, so branches are never inserted, deleted or duplicated.
+
+#: Arrays whose records are windows a structural edit may insert, duplicate or delete.
+STRUCTURAL_WINDOW_ARRAYS = {
+    "speed": "animationSpeedInfoArray",
+    "parry": "justTimeFrameTagInfo",
+    "defence": "defenceInfoArray",
+}
+BRANCH_STRUCTURE_REFUSAL = ("Combo branches cannot be inserted, deleted or duplicated: which node owns each "
+                            "branchInstanceArray record, and where it leads, is not decoded.")
+ANIMATION_CONDITION = 0x1FFFF
+MAX_ARRAY_RECORDS = 255
+MAX_FRAME_EVENTS = 255
+
+
+def check_chart_invariants(chart: ActionChart, data: bytes) -> None:
+    """Raise `ActionChartError` naming the first broken structural invariant (see above)."""
+
+    if chart.layout != LAYOUT_CHART or chart.frame_event_buffer is None:
+        raise ActionChartError("only standard charts have a structure to check")
+    buffer = chart.frame_event_buffer
+    events = walk_frame_events(data, buffer)
+    starts = {(event.offset - buffer.offset) // 4 for event in events}
+    refs = {ref.dword_offset for animation in chart.animations for ref in animation.events}
+    refs |= {ref.dword_offset for ref in chart.child_events}
+    if refs - starts:
+        raise ActionChartError(f"instances point inside events at dwords {sorted(refs - starts)[:5]}")
+    if starts - refs:
+        raise ActionChartError(f"events at dwords {sorted(starts - refs)[:5]} are not used by any instance")
+    for animation in chart.animations:
+        header = animation.offset
+        running = 0
+        for slot, array in enumerate(animation.arrays):
+            offset, count = struct.unpack_from("<HH", data, header + 0x70 + 4 * slot)
+            if offset != running or count >> 8 or count != array.count:
+                raise ActionChartError(f"animation {animation.index}: {array.name} header slot does not match its records")
+            running += array.count * array.width
+        begins = [ref.begin for ref in animation.events]
+        if begins != sorted(begins):
+            raise ActionChartError(f"animation {animation.index}: frame events are not in begin order")
+        if any(ref.sequence != index for index, ref in enumerate(animation.events)):
+            raise ActionChartError(f"animation {animation.index}: frame event sequences are not their indices")
+
+
+def _animation_layout(chart: ActionChart, data: bytes, index: int) -> tuple[int, int, int]:
+    """(first array byte, count byte offset, instances end) of one AnimationInfo."""
+
+    animation = chart.animations[index]
+    first = animation.offset + ANIMATION_HEADER_SIZE
+    arrays = sum(array.count * array.width for array in animation.arrays)
+    count_at = first + arrays
+    return first, count_at, count_at + 1 + data[count_at] * FRAME_EVENT_INSTANCE_SIZE
+
+
+def _structural(data: bytes, virtual_path: str) -> ActionChart:
+    chart = _require_chart(data, virtual_path)
+    check_chart_invariants(chart, data)
+    return chart
+
+
+def _finish(patched: bytes, virtual_path: str) -> bytes:
+    after = _decode_chart(bytes(patched))
+    check_chart_invariants(after, bytes(patched))
+    return bytes(patched)
+
+
+def _write_instances(data: bytearray, chart: ActionChart, animation: int, rows: Sequence[tuple]) -> bytearray:
+    """Replace one animation's instance list with ``rows`` (begin, end, dword, condition), sorted."""
+
+    rows = sorted(rows, key=lambda row: row[0])  # stable: equal begins keep their order
+    if len(rows) > MAX_FRAME_EVENTS:
+        raise ActionChartError(f"an animation holds at most {MAX_FRAME_EVENTS} frame events")
+    _first, count_at, end = _animation_layout(chart, bytes(data), animation)
+    block = bytes([len(rows)]) + b"".join(
+        struct.pack("<ffIII", begin, finish, dword, sequence, condition)
+        for sequence, (begin, finish, dword, condition) in enumerate(rows))
+    return bytearray(bytes(data[:count_at]) + block + bytes(data[end:]))
+
+
+def _rows(animation: AnimationInfo) -> list[tuple]:
+    return [(ref.begin, ref.end, ref.dword_offset, ref.condition) for ref in animation.events]
+
+
+#: Shipped frame events may begin a few frames before their animation (148 do, down to -0.433 s).
+EARLIEST_EVENT_BEGIN = -1.0
+
+
+def _check_time(name: str, value: float, *, instant_ok: bool = False, earliest: float = 0.0) -> float:
+    value = float(value)
+    if not math.isfinite(value) or not (earliest <= value <= 3600 or (instant_ok and value == -1)):
+        raise ActionChartError(f"{name} must be between {earliest:g} and 3600 seconds"
+                               + (" or -1 (instant)" if instant_ok else ""))
+    return value
+
+
+def insert_frame_event(data: bytes, animation: int, source_animation: int, source_item: int, *,
+                       begin: Optional[float] = None, end: Optional[float] = None,
+                       virtual_path: str = "") -> bytes:
+    """Give ``animation`` a new frame event: a copy of event ``source_item`` of ``source_animation``.
+
+    The event's bytes are appended to the frame event buffer (so no other event moves) and a
+    new instance, timed ``begin``/``end`` (default: the source's), goes into the animation at
+    its begin order. Duplicating an event within one animation is the same call.
+    """
+
+    data = bytes(data)
+    chart = _structural(data, virtual_path)
+    for index in (animation, source_animation):
+        if not 0 <= index < len(chart.animations):
+            raise ActionChartError(f"animation {index} does not exist")
+    source = chart.animations[source_animation]
+    if not 0 <= source_item < len(source.events):
+        raise ActionChartError(f"animation {source_animation} has no frame event {source_item}")
+    ref = source.events[source_item]
+    event = frame_event_at(chart, data, ref)
+    size = FRAME_EVENT_SIZES.get(event.kind)
+    if size is None:
+        raise ActionChartError(f"{event.kind_name} events have no known size")
+    begin = _check_time("begin", ref.begin if begin is None else begin, earliest=EARLIEST_EVENT_BEGIN)
+    end = _check_time("end", ref.end if end is None else end, instant_ok=True)
+    if end != -1 and end < begin:
+        raise ActionChartError("the new frame event would end before it begins")
+    buffer = chart.frame_event_buffer
+    tail = buffer.offset + buffer.size
+    patched = bytearray(data[:tail] + data[event.offset:event.offset + size] + data[tail:])
+    struct.pack_into("<I", patched, buffer.offset - 4, buffer.size + size)
+    moved = _decode_chart(bytes(patched))
+    rows = _rows(moved.animations[animation]) + [(begin, end, buffer.size // 4, ref.condition)]
+    return _finish(_write_instances(patched, moved, animation, rows), virtual_path)
+
+
+def duplicate_frame_event(data: bytes, animation: int, item: int, *, begin: Optional[float] = None,
+                          end: Optional[float] = None, virtual_path: str = "") -> bytes:
+    return insert_frame_event(data, animation, animation, item, begin=begin, end=end, virtual_path=virtual_path)
+
+
+def delete_frame_event(data: bytes, animation: int, item: int, *, virtual_path: str = "") -> bytes:
+    """Take frame event ``item`` out of ``animation``; its bytes go too when nothing else uses them.
+
+    Removing an event's bytes moves every later event down by its size, so every animation and
+    child instance pointing past it is relocated by the same number of dwords.
+    """
+
+    data = bytes(data)
+    chart = _structural(data, virtual_path)
+    if not 0 <= animation < len(chart.animations):
+        raise ActionChartError(f"animation {animation} does not exist")
+    info = chart.animations[animation]
+    if not 0 <= item < len(info.events):
+        raise ActionChartError(f"animation {animation} has no frame event {item}")
+    dword = info.events[item].dword_offset
+    rows = _rows(info)
+    del rows[item]
+    patched = _write_instances(bytearray(data), chart, animation, rows)
+    chart = _decode_chart(bytes(patched))
+    users = sum(1 for a in chart.animations for ref in a.events if ref.dword_offset == dword)
+    users += sum(1 for ref in chart.child_events if ref.dword_offset == dword)
+    if users:
+        return _finish(patched, virtual_path)
+    buffer = chart.frame_event_buffer
+    at = buffer.offset + dword * 4
+    kind, = struct.unpack_from("<H", patched, at)
+    size = FRAME_EVENT_SIZES[kind]
+    shift = size // 4
+    # Relocate before cutting, while every instance is still where the decoder found it.
+    for other in chart.animations:
+        for ref in other.events:
+            if ref.dword_offset > dword:
+                struct.pack_into("<I", patched, ref.offset + 8, ref.dword_offset - shift)
+    for ref in chart.child_events:
+        if ref.dword_offset > dword:
+            struct.pack_into("<I", patched, ref.offset + 8, ref.dword_offset - shift)
+    struct.pack_into("<I", patched, buffer.offset - 4, buffer.size - size)
+    patched = patched[:at] + patched[at + size:]
+    return _finish(patched, virtual_path)
+
+
+def _window_array(name: str) -> str:
+    array = STRUCTURAL_WINDOW_ARRAYS.get(name, name if name in STRUCTURAL_WINDOW_ARRAYS.values() else "")
+    if not array:
+        if name in REFUSED_ARRAYS:
+            raise ActionChartError(f"{name}: {REFUSED_ARRAYS[name]}")
+        raise ActionChartError(f"{name!r} is not a window array; windows are {', '.join(STRUCTURAL_WINDOW_ARRAYS)}")
+    return array
+
+
+def _set_array_count(data: bytearray, chart: ActionChart, animation: int, array_name: str, delta: int) -> None:
+    info = chart.animations[animation]
+    names = [array.name for array in info.arrays]
+    slot = names.index(array_name)
+    width = info.arrays[slot].width
+    count = info.arrays[slot].count + delta
+    if not 0 <= count <= MAX_ARRAY_RECORDS:
+        raise ActionChartError(f"an animation holds at most {MAX_ARRAY_RECORDS} {array_name} records")
+    struct.pack_into("<H", data, info.offset + 0x72 + 4 * slot, count)
+    for later in range(slot + 1, len(info.arrays)):
+        offset, = struct.unpack_from("<H", data, info.offset + 0x70 + 4 * later)
+        struct.pack_into("<H", data, info.offset + 0x70 + 4 * later, offset + delta * width)
+
+
+def insert_window(data: bytes, animation: int, window: str, source_animation: int, source_item: int, *,
+                  start: Optional[float] = None, end: Optional[float] = None, virtual_path: str = "") -> bytes:
+    """Give ``animation`` a new window record: a copy of record ``source_item`` of ``source_animation``.
+
+    The record goes at the end of its array (shipped windows are not kept in start order); the
+    header's count for that array grows by one and every later array's offset by its width.
+    """
+
+    data = bytes(data)
+    array_name = _window_array(window)
+    chart = _structural(data, virtual_path)
+    for index in (animation, source_animation):
+        if not 0 <= index < len(chart.animations):
+            raise ActionChartError(f"animation {index} does not exist")
+    source = chart.animations[source_animation].array(array_name)
+    if not 0 <= source_item < source.count:
+        raise ActionChartError(f"animation {source_animation} has no {array_name} record {source_item}")
+    record = bytearray(data[source.offset + source_item * source.width:source.offset + (source_item + 1) * source.width])
+    old_start, old_end = struct.unpack_from("<ff", record, 0)
+    start = _check_time("start", old_start if start is None else start)
+    end = _check_time("end", old_end if end is None else end)
+    if end < start and array_name != "defenceInfoArray":
+        raise ActionChartError("the new window would end before it starts")
+    struct.pack_into("<ff", record, 0, start, end)
+    target = chart.animations[animation].array(array_name)
+    at = target.offset + target.count * target.width
+    patched = bytearray(data[:at] + bytes(record) + data[at:])
+    _set_array_count(patched, chart, animation, array_name, +1)
+    return _finish(patched, virtual_path)
+
+
+def duplicate_window(data: bytes, animation: int, window: str, item: int, *, start: Optional[float] = None,
+                     end: Optional[float] = None, virtual_path: str = "") -> bytes:
+    return insert_window(data, animation, window, animation, item, start=start, end=end, virtual_path=virtual_path)
+
+
+def delete_window(data: bytes, animation: int, window: str, item: int, *, virtual_path: str = "") -> bytes:
+    data = bytes(data)
+    array_name = _window_array(window)
+    chart = _structural(data, virtual_path)
+    if not 0 <= animation < len(chart.animations):
+        raise ActionChartError(f"animation {animation} does not exist")
+    array = chart.animations[animation].array(array_name)
+    if not 0 <= item < array.count:
+        raise ActionChartError(f"animation {animation} has no {array_name} record {item}")
+    at = array.offset + item * array.width
+    patched = bytearray(data[:at] + data[at + array.width:])
+    _set_array_count(patched, chart, animation, array_name, -1)
+    return _finish(patched, virtual_path)
+
+
+def insert_branch(*_args, **_kwargs) -> bytes:
+    raise ActionChartError(BRANCH_STRUCTURE_REFUSAL)
+
+
+def delete_branch(*_args, **_kwargs) -> bytes:
+    raise ActionChartError(BRANCH_STRUCTURE_REFUSAL)
+
+
+def duplicate_branch(*_args, **_kwargs) -> bytes:
+    raise ActionChartError(BRANCH_STRUCTURE_REFUSAL)
+
+
+def chart_canonical(chart: ActionChart, data: bytes) -> dict:
+    """What a chart says, without where it says it: for checking that an edit changed only its target.
+
+    Per animation: the header outside the array table, each array's records, and each instance
+    as (begin, end, condition, the bytes of the event it points at). Every other section by name.
+    """
+
+    buffer = chart.frame_event_buffer
+    sizes = {event.offset: FRAME_EVENT_SIZES[event.kind] for event in walk_frame_events(data, buffer)}
+    animations = []
+    for info in chart.animations:
+        header = data[info.offset:info.offset + ANIMATION_HEADER_SIZE]
+        arrays = {array.name: tuple(data[array.offset + i * array.width:array.offset + (i + 1) * array.width]
+                                    for i in range(array.count)) for array in info.arrays}
+        events = []
+        for ref in info.events:
+            at = buffer.offset + ref.dword_offset * 4
+            events.append((ref.begin, ref.end, ref.condition, data[at:at + sizes[at]]))
+        animations.append((header[:0x70] + header[0x9C:], arrays, tuple(events)))
+    child = []
+    for ref in chart.child_events:
+        at = buffer.offset + ref.dword_offset * 4
+        child.append((ref.begin, ref.end, ref.sequence, ref.condition, data[at:at + sizes[at]]))
+    # The counts in front of the instance lists and the buffer follow from what is compared above.
+    skip = {"AnimationInfoData", "_frameEventBuffer", "_frameEventInstanceBuffer", "_childFrameEventInstanceBuffer",
+            "_frameEventBuffer count", "_frameEventInstanceBuffer count", "animation count",
+            *(name for name, _width in ANIMATION_ARRAYS)}
+    others = {}
+    for span in chart.spans:
+        if span.name in skip or span.name.endswith("InfoArray") or span.name in ("frameTag", "justTimeFrameTagInfo"):
+            continue
+        others.setdefault(span.name, []).append(data[span.offset:span.offset + span.size])
+    return {"animations": animations, "child": tuple(child), "others": {k: tuple(v) for k, v in others.items()}}
+
+
 # --- descriptor -------------------------------------------------------------------
 
 
@@ -1291,6 +1606,19 @@ __all__ = [
     "decode_action_chart",
     "decode_action_package_description",
     "event_edit_fields",
+    "BRANCH_STRUCTURE_REFUSAL",
+    "STRUCTURAL_WINDOW_ARRAYS",
+    "chart_canonical",
+    "check_chart_invariants",
+    "delete_branch",
+    "delete_frame_event",
+    "delete_window",
+    "duplicate_branch",
+    "duplicate_frame_event",
+    "duplicate_window",
+    "insert_branch",
+    "insert_frame_event",
+    "insert_window",
     "chart_record_count",
     "chart_record_span",
     "check_event_layout",

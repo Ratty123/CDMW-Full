@@ -43,6 +43,8 @@ from .combo_graph import ComboGraph, graph_model
 SWEEP_SOCKET = "RHand_Socket"
 SWEEP_SAMPLES = 12
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 7
+#: Window arrays the Inspector can duplicate or delete records of (array -> structural key).
+_WINDOW_KEYS = {"animationSpeedInfoArray": "speed", "justTimeFrameTagInfo": "parry", "defenceInfoArray": "defence"}
 NO_MIRROR = ("Timing edits are not mirrored onto linked charts: they play the clip from other animations "
              "with their own timings. Speed factors can be mirrored on the Speed page.")
 
@@ -127,6 +129,16 @@ class MotionCombatMixin:
         buttons.addWidget(self._combat_apply_button)
         buttons.addWidget(self._combat_play_button)
         layout.addLayout(buttons)
+        structure = QHBoxLayout()
+        self._combat_duplicate_button = QPushButton("Duplicate")
+        self._combat_duplicate_button.setToolTip("Add a copy of this event or window to the move (a structural edit).")
+        self._combat_duplicate_button.clicked.connect(lambda: self._structure_selected("duplicate"))
+        self._combat_delete_button = QPushButton("Delete")
+        self._combat_delete_button.setToolTip("Take this event or window out of the move (a structural edit).")
+        self._combat_delete_button.clicked.connect(lambda: self._structure_selected("delete"))
+        structure.addWidget(self._combat_duplicate_button)
+        structure.addWidget(self._combat_delete_button)
+        layout.addLayout(structure)
         self._combat_mirror = QLabel(NO_MIRROR)
         self._combat_mirror.setObjectName("HintLabel")
         self._combat_mirror.setWordWrap(True)
@@ -413,6 +425,9 @@ class MotionCombatMixin:
             widget.setEnabled(editable)
         self._combat_play_button.setEnabled(bar is not None and bar.is_sound and bool(bar.event_key)
                                             and callable(getattr(self._services(), "audition", None)))
+        structural = bar is not None and (bar.source == "event" or bar.source in _WINDOW_KEYS)
+        self._combat_duplicate_button.setEnabled(structural)
+        self._combat_delete_button.setEnabled(structural)
         self._on_combat_field_chosen()
 
     def _on_combat_field_chosen(self, _index: int = 0) -> None:
@@ -436,6 +451,22 @@ class MotionCombatMixin:
             edit = field_edit(bar, name, value, apply_to_all=self._combat_apply_all.isChecked())
         except ValueError as exc:
             self._combat_say(str(exc))
+            return
+        self._queue_combat_edit(edit)
+
+    def _structure_selected(self, action: str) -> None:
+        """Queue a Tier B edit for the selected bar: duplicate or delete its event or window."""
+
+        bar = self._combat_timeline.selected()
+        if bar is None:
+            return
+        if bar.source == "event":
+            edit = {"type": "structure", "op": f"{action}_event", "animation": bar.animation, "item": bar.item}
+        elif bar.source in _WINDOW_KEYS:
+            edit = {"type": "structure", "op": f"{action}_window", "animation": bar.animation, "item": bar.item,
+                    "window": _WINDOW_KEYS[bar.source]}
+        else:
+            self._combat_say("Only frame events and speed, parry and defence windows can be added or removed.")
             return
         self._queue_combat_edit(edit)
 

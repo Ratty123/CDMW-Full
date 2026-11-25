@@ -149,7 +149,9 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
 
     def step(data: bytes) -> bytes:
         for edit in edits:
-            if edit["type"] == "value":
+            if edit["type"] == "structure":
+                data = apply_structure_edit(data, path, edit)
+            elif edit["type"] == "value":
                 data = apply_chart_value_edits(data, [ChartValueEdit(edit["field"], edit["value"], edit["animation"],
                                                                      edit["item"])], virtual_path=path)
             else:
@@ -159,6 +161,33 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
         return data
 
     return step
+
+
+def apply_structure_edit(data: bytes, path: str, edit: Mapping[str, object]) -> bytes:
+    """One Tier B structural edit (`motion_mod_draft.STRUCTURE_OPS`) on chart bytes."""
+
+    from cdmw.core import action_chart_binary as charts
+
+    op, animation, item = edit["op"], int(edit["animation"]), int(edit.get("item", 0))
+    source = (int(edit.get("source_animation", animation)), int(edit.get("source_item", item)))
+    if op == "duplicate_event":
+        return charts.duplicate_frame_event(data, animation, item, begin=edit.get("begin"), end=edit.get("end"),
+                                            virtual_path=path)
+    if op == "insert_event":
+        return charts.insert_frame_event(data, animation, *source, begin=edit.get("begin"), end=edit.get("end"),
+                                         virtual_path=path)
+    if op == "delete_event":
+        return charts.delete_frame_event(data, animation, item, virtual_path=path)
+    window = str(edit.get("window") or "")
+    if op == "duplicate_window":
+        return charts.duplicate_window(data, animation, window, item, start=edit.get("start"), end=edit.get("end"),
+                                       virtual_path=path)
+    if op == "insert_window":
+        return charts.insert_window(data, animation, window, *source, start=edit.get("start"), end=edit.get("end"),
+                                    virtual_path=path)
+    if op == "delete_window":
+        return charts.delete_window(data, animation, window, item, virtual_path=path)
+    raise SpeedTuningError(f"Unknown structural edit {op!r}.")
 
 
 def _combat_lines(entries: Sequence[object]) -> tuple[str, tuple[str, ...]]:
@@ -294,6 +323,7 @@ __all__ = [
     "COMBAT_GROUP_KEY",
     "combat_edit_group",
     "combat_group_summary",
+    "apply_structure_edit",
     "compose_transforms",
     "draft_chart_view",
     "ChartEditGroup",

@@ -445,7 +445,10 @@ def factors_from_charts(shipped: bytes, edited: bytes, path: str) -> SpeedFactor
 
     chart = load_editable_chart(shipped, path)
     after = load_editable_chart(edited, path)
-    if len(chart.animations) != len(after.animations):
+    if len(chart.animations) != len(after.animations) or any(
+            [a.count for a in left.arrays] != [a.count for a in right.arrays] or len(left.events) != len(right.events)
+            for left, right in zip(chart.animations, after.animations)):
+        # A structurally edited chart (Motion & Combat Tier B) cannot be paired record by record.
         raise SpeedTuningError(f"The modded copy of {path} has a different layout than the game's.")
     moves: dict[str, float] = {}
     for clip, move in _moves(chart, shipped).items():
