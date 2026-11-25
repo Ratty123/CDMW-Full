@@ -858,6 +858,21 @@ rig.loaded_parts|rig_weights|"rig_loaded_parts"|UiAction::SetPartSelection
 rig.adjust_weight|rig_weights|"rig_adjust_weight"|UiAction::CdmwCommand
 rig.normalize_weights|rig_weights|"rig_normalize_weights"|UiAction::CdmwCommand
 rig.transfer_weights|rig_weights|"rig_transfer_weights"|UiAction::CdmwCommand
+rig.bone_filter|rig_weights|"Editable (In PAC Palette)"|cdmw_rig::RigView
+rig.pick_bone|rig_weights|"Pick bones in viewport"|handle_rig_pick_pointer
+rig.diagnostics|rig_weights|UiAction::SelectRigDiagnostic|UiAction::SelectRigDiagnostic
+rig.weight_table|rig_weights|"rig_vertex_weight_table"|"rig_set_weight"
+rig.set_weight|rig_weights|command: "rig_set_weight"|UiAction::CdmwCommand
+rig.pose_preview|rig_weights|command: "rig_pose_preview"|UiAction::CdmwCommand
+rig.pose_rotate|rig_weights|command: "rig_pose_set_rotation"|UiAction::CdmwCommand
+rig.pose_reset|rig_weights|command: "rig_pose_reset"|UiAction::CdmwCommand
+rig.pose_presets|rig_weights|command: "rig_pose_apply_preset"|UiAction::CdmwCommand
+rig.pose_display|rig_weights|fn cdmw_rig_posed_snapshot|refresh_cdmw_rig_pose
+rig.clip_load|rig_weights|UiAction::ChooseCdmwRigClip|choose_cdmw_rig_clip
+rig.clip_playback|rig_weights|command: "rig_clip_playback"|UiAction::CdmwCommand
+rig.clip_scrub|rig_weights|command: "rig_clip_scrub"|UiAction::CdmwCommand
+rig.clip_step|rig_weights|"rig_clip_step"|UiAction::CdmwCommand
+rig.clip_clear|rig_weights|command: "rig_clip_clear"|UiAction::CdmwCommand
 topology.loop_cut_parameters|topology|cdmw_loop_cut_count|cdmw_loop_cut_count
 topology.refine_parameters|topology|cdmw_refine_strength|cdmw_refine_strength
 topology.weld_distance|topology|cdmw_weld_distance|cdmw_weld_distance

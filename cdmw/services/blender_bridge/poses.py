@@ -13,7 +13,17 @@ import math
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
-POSE_NAMES = ("Rest", "Idle", "Arms Raised", "Crouch", "Walk Stride", "Weapon Swing")
+# The pose table is shared with the Mesh Editor Rig page; it lives in the domain layer.
+# The underscored names are kept for this module's earlier private callers.
+from cdmw.domain.mesh.stress_poses import (  # noqa: F401
+    GENERIC_POSE_RULES as _GENERIC,
+    POSE_NAMES,
+    PROCEDURAL_RULES,
+    hierarchy_depths as _depths,
+    pose_axis_turns,
+    side_sign as _side,
+)
+
 #: Words a clip's archive path must contain to stand for a pose, checked in order.
 POSE_KEYWORDS: dict[str, tuple[tuple[str, ...], ...]] = {
     "Idle": (("stand_idle",), ("normal_stand",)),
@@ -130,31 +140,6 @@ def _deltas(bones, rest, posed) -> dict[str, list[float]]:
 
 # -- deterministic procedural poses, for clips the game does not ship ------------------
 
-#: pose -> ((bone name words, (axis x, y, z), degrees), ...); "L"/"R" sides mirror the angle.
-PROCEDURAL_RULES: dict[str, tuple[tuple[tuple[str, ...], tuple[float, float, float], float], ...]] = {
-    "Idle": ((("spine",), (1.0, 0.0, 0.0), 3.0), (("upperarm", "upper_arm"), (0.0, 0.0, 1.0), 8.0)),
-    "Arms Raised": ((("upperarm", "upper_arm", "shoulder"), (0.0, 0.0, 1.0), 75.0),
-                    (("forearm", "lowerarm"), (0.0, 0.0, 1.0), 20.0)),
-    "Crouch": ((("thigh",), (1.0, 0.0, 0.0), 60.0), (("calf", "knee", "shin"), (1.0, 0.0, 0.0), -95.0),
-               (("spine",), (1.0, 0.0, 0.0), 15.0)),
-    "Walk Stride": ((("thigh",), (1.0, 0.0, 0.0), 28.0), (("calf", "knee", "shin"), (1.0, 0.0, 0.0), -20.0),
-                    (("upperarm", "upper_arm"), (1.0, 0.0, 0.0), -18.0)),
-    "Weapon Swing": ((("spine",), (0.0, 1.0, 0.0), 30.0), (("upperarm", "upper_arm"), (0.0, 0.0, 1.0), 70.0),
-                     (("forearm", "lowerarm"), (0.0, 1.0, 0.0), 40.0)),
-}
-#: For a rig no keyword matches: which bones (by hierarchy depth) turn, and how far, per pose.
-_GENERIC = {"Idle": (1, 6.0), "Arms Raised": (2, 70.0), "Crouch": (3, -60.0), "Walk Stride": (1, 25.0),
-            "Weapon Swing": (2, 45.0)}
-
-
-def _side(name: str) -> float:
-    lowered = name.lower()
-    tokens = lowered.replace("_", " ").replace(".", " ").replace("-", " ").split()
-    if "r" in tokens or "right" in lowered or lowered.endswith(("_r", " r", ".r")):
-        return -1.0
-    return 1.0
-
-
 def _axis_angle(axis, degrees) -> tuple[float, float, float, float]:
     length = math.sqrt(sum(a * a for a in axis)) or 1.0
     half = math.radians(degrees) / 2.0
@@ -162,32 +147,11 @@ def _axis_angle(axis, degrees) -> tuple[float, float, float, float]:
     return (axis[0] / length * sin, axis[1] / length * sin, axis[2] / length * sin, math.cos(half))
 
 
-def _depths(bones) -> list[int]:
-    depths = []
-    for index, bone in enumerate(bones):
-        parent = int(getattr(bone, "parent_index", -1))
-        depths.append(depths[parent] + 1 if 0 <= parent < index else 0)
-    return depths
-
-
 def procedural_turns(skeleton, pose: str) -> dict[int, tuple[float, float, float, float]]:
     """Bone index -> local rotation for a procedural pose; never empty on a rig with two bones."""
 
     bones = list(getattr(skeleton, "bones", ()) or ())
-    turns: dict[int, tuple[float, float, float, float]] = {}
-    for words, axis, degrees in PROCEDURAL_RULES.get(pose, ()):
-        for index, bone in enumerate(bones):
-            name = str(bone.name).lower()
-            if any(word in name for word in words) and index not in turns:
-                turns[index] = _axis_angle(axis, degrees * _side(str(bone.name)))
-    if not turns and len(bones) > 1:
-        depth_wanted, degrees = _GENERIC.get(pose, (1, 20.0))
-        depths = _depths(bones)
-        chosen = [i for i, d in enumerate(depths) if d == depth_wanted] or [i for i, d in enumerate(depths) if d > 0]
-        for order, index in enumerate(chosen[:4]):
-            axis = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0))[order % 3]
-            turns[index] = _axis_angle(axis, degrees * (1 if order % 2 == 0 else -1))
-    return turns
+    return {ordinal: _axis_angle(axis, degrees) for ordinal, (axis, degrees) in pose_axis_turns(bones, pose).items()}
 
 
 def procedural_pose(skeleton, pose: str) -> dict[str, list[float]]:

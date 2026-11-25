@@ -33,6 +33,7 @@ mod parts_output_tests;
 mod refit_diagnostics;
 mod refit_extensions;
 mod replacement_weights_tests;
+mod rig_page_tests;
 mod side_panel_widths;
 mod precision_controls {
     use super::*;
@@ -1488,6 +1489,7 @@ impl HeadlessUi {
                         UiAction::ChooseCdmwFreeEdit
                             | UiAction::ChooseCdmwExport(_)
                             | UiAction::ChooseCdmwRigExport
+                            | UiAction::ChooseCdmwRigClip
                             | UiAction::ChooseCdmwMorphPreset { .. }
                             | UiAction::ChooseCdmwRefitMesh { .. }
                             | UiAction::ChooseCdmwRefitRecipe { .. }

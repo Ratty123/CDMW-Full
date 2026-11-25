@@ -1785,6 +1785,8 @@ enum UiAction {
     FrameRigBone,
     FrameRigInfluence,
     SelectRigInfluence,
+    /// Select the vertices of one Rig weight diagnostic (`zero_weight`, `over_cap`, ...).
+    SelectRigDiagnostic(&'static str),
     StandardView(StandardView),
     DeleteFaces,
     SubdivideEdges,
@@ -1803,6 +1805,8 @@ enum UiAction {
     ChooseCdmwImportPackage,
     ChooseCdmwExport(&'static str),
     ChooseCdmwRigExport,
+    /// Load an extracted `.paa` clip for the Rig page's pose test.
+    ChooseCdmwRigClip,
     ChooseCdmwFreeEdit,
     ChooseCdmwMorphPreset {
         save: bool,
@@ -1953,6 +1957,7 @@ impl UiAction {
             | Self::InvertSelection(_)
             | Self::ClearSelection
             | Self::SelectRigInfluence
+            | Self::SelectRigDiagnostic(_)
             | Self::FrameAll
             | Self::FrameSelected
             | Self::FrameRigBone
@@ -3917,6 +3922,7 @@ impl LabApplication {
 
     fn refresh_cdmw_skeleton_overlay(&mut self) {
         self.cdmw_rig.update(&self.cdmw_state);
+        self.refresh_cdmw_rig_pose();
         self.cdmw_cloth_paint.update(&self.cdmw_state);
         match parse_cdmw_skeleton_overlay(&self.cdmw_state) {
             Ok(overlay) => {
@@ -4117,6 +4123,7 @@ impl LabApplication {
             "rig_adjust_weight"
                 | "rig_normalize_weights"
                 | "rig_transfer_weights"
+                | "rig_set_weight"
                 | "cloth_paint_set"
                 | "cloth_pin_set"
                 // The editor's own selection, also when CDMW sends these by name.
@@ -6518,6 +6525,30 @@ impl LabApplication {
                         }
                     }
                 }
+                UiAction::SelectRigDiagnostic(kind) => {
+                    let vertices = self.rig_diagnostic_vertices(kind);
+                    if vertices.is_empty() {
+                        self.status = "No visible vertex has that weight problem".to_owned();
+                    } else if let Some(mesh) = &mut self.mesh {
+                        match mesh.set_selection(Selection {
+                            vertices,
+                            ..Selection::default()
+                        }) {
+                            Ok(()) => {
+                                self.selection_domain = SelectionDomain::Vertex;
+                                self.viewport_tool = ViewportTool::Select;
+                                self.cdmw_orbit_mode = false;
+                                self.projection = None;
+                                cdmw_transaction = Some(CdmwLocalEdit::Selection(
+                                    "Select weight diagnostic".to_owned(),
+                                ));
+                            }
+                            Err(error) => {
+                                self.status = format!("Diagnostic selection failed: {error}")
+                            }
+                        }
+                    }
+                }
                 UiAction::StandardView(view) => {
                     self.camera.set_standard_view(view);
                     self.projection = None;
@@ -6651,6 +6682,7 @@ impl LabApplication {
                 UiAction::ChooseCdmwImportPackage => self.choose_cdmw_import_package(),
                 UiAction::ChooseCdmwExport(format) => self.choose_cdmw_export(format),
                 UiAction::ChooseCdmwRigExport => self.choose_cdmw_rig_export(),
+                UiAction::ChooseCdmwRigClip => self.choose_cdmw_rig_clip(),
                 UiAction::ChooseCdmwFreeEdit => self.choose_cdmw_free_edit(),
                 UiAction::ChooseCdmwMorphPreset { save } => self.choose_cdmw_morph_preset(save),
                 UiAction::ChooseCdmwRefitRecipe { save } => self.choose_cdmw_refit_recipe(save),
@@ -7210,6 +7242,22 @@ impl LabApplication {
         }]);
     }
 
+    fn choose_cdmw_rig_clip(&mut self) {
+        let Some(path) = self
+            .cdmw_file_dialog()
+            .add_filter(crate::localization::tr("Game animation"), &["paa"])
+            .set_title(crate::localization::tr("Load a .paa clip for the pose test"))
+            .pick_file()
+        else {
+            return;
+        };
+        self.handle_actions(vec![UiAction::CdmwCommand {
+            command: "rig_clip_load",
+            arguments: json!({"path": path}),
+            label: "Load clip",
+        }]);
+    }
+
     fn choose_cdmw_morph_preset(&mut self, save: bool) {
         let mut dialog = self
             .cdmw_file_dialog()
@@ -7667,6 +7715,9 @@ impl LabApplication {
                 continue;
             }
             if self.handle_jiggle_pointer(&event, rectangle) {
+                continue;
+            }
+            if self.handle_rig_pick_pointer(&event, rectangle) {
                 continue;
             }
             if self.handle_pbr_paint_pointer(&event, rectangle) {

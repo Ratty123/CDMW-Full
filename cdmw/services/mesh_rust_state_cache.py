@@ -101,6 +101,8 @@ class RustMeshStateCache:
     bone_influence: tuple | None = field(default=None, repr=False)
     #: (session revision key, painted-rows state) for the cloth paint overlay
     cloth_paint: tuple | None = field(default=None, repr=False)
+    #: Rig page palette, diagnostics and posed-preview results (mesh_rust_rig_tools.py)
+    rig_tools: dict = field(default_factory=dict, repr=False)
     document: _MeshDocument | None = field(default=None, repr=False)
 
     def _record(self, session: object, identity: tuple[object, ...]) -> None:

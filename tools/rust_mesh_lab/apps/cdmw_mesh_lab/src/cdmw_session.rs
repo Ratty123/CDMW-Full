@@ -956,8 +956,18 @@ pub fn host_cdmw_panel_command(name: &str) -> Option<(&'static str, &'static str
         "replacement_translucency" => Some(("replacement_translucency", "Replacement")),
         "replacement_weapon_collisions" => Some(("replacement_weapon_collisions", "Replacement")),
         "rig_adjust_weight" => Some(("rig_adjust_weight", "Weights")),
+        "rig_clip_clear" => Some(("rig_clip_clear", "Pose")),
+        "rig_clip_load" => Some(("rig_clip_load", "Pose")),
+        "rig_clip_playback" => Some(("rig_clip_playback", "Pose")),
+        "rig_clip_scrub" => Some(("rig_clip_scrub", "Pose")),
+        "rig_clip_step" => Some(("rig_clip_step", "Pose")),
         "rig_normalize_weights" => Some(("rig_normalize_weights", "Weights")),
+        "rig_pose_apply_preset" => Some(("rig_pose_apply_preset", "Pose")),
+        "rig_pose_preview" => Some(("rig_pose_preview", "Pose")),
+        "rig_pose_reset" => Some(("rig_pose_reset", "Pose")),
+        "rig_pose_set_rotation" => Some(("rig_pose_set_rotation", "Pose")),
         "rig_select_bone" => Some(("rig_select_bone", "Weights")),
+        "rig_set_weight" => Some(("rig_set_weight", "Weights")),
         "rig_transfer_weights" => Some(("rig_transfer_weights", "Weights")),
         _ => host_cdmw_output_command(name),
     }
@@ -1492,6 +1502,23 @@ impl JiggleSource {
 }
 
 impl CdmwBridge {
+    /// The Rig page's posed preview positions (`rig-pose.json`). Display only.
+    pub(super) fn read_rig_pose(&self, state: &Value) -> Result<Vec<u8>, SessionError> {
+        let reference: FileReference = serde_json::from_value(
+            state["rig_pose"]
+                .get("file")
+                .cloned()
+                .ok_or_else(|| SessionError::InvalidPayload("pose preview file is unavailable".into()))?,
+        )?;
+        if reference.path != "rig-pose.json"
+            || reference.data_type != "rig_pose_json"
+            || reference.byte_length > 64 * 1024 * 1024
+        {
+            return Err(SessionError::InvalidPayload("invalid pose preview reference".into()));
+        }
+        read_json_reference(&self.root, &reference)
+    }
+
     /// Capture a reference only; the loader performs file I/O and decoding.
     pub(super) fn jiggle_source(&self, state: &Value) -> Result<JiggleSource, SessionError> {
         let reference = state["jiggle"]["decoded"].get("file").ok_or_else(|| {
@@ -7887,6 +7914,9 @@ pub(crate) mod tests {
             ("morph_bake", "Morph"),
             ("refit_fit_to_body", "Refit"),
             ("rig_adjust_weight", "Weights"),
+            ("rig_set_weight", "Weights"),
+            ("rig_pose_apply_preset", "Pose"),
+            ("rig_clip_scrub", "Pose"),
             ("cloth_pin_set", "Cloth"),
             ("layer_rename", "Layer"),
             ("replacement_jiggle", "Replacement"),

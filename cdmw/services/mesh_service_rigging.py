@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import sys
 from functools import wraps
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from cdmw.domain.mesh import (
     MeshAnimationClip,
@@ -367,6 +367,64 @@ class MeshRiggingServiceMixin:
         elif pushed:
             _discard_history_snapshot(session.undo_stack)
         return self.skeleton_summary(session_id)
+
+    @_with_session_export_lock
+    def replace_vertex_weight_rows(
+        self,
+        session_id: str,
+        rows_by_submesh: Mapping[int, Mapping[int, tuple[Sequence[int], Sequence[float]]]],
+        *,
+        action: str,
+        label: str,
+    ) -> int:
+        """Write explicit skin rows as one Undo step; returns how many vertices changed.
+
+        The caller computes and proves the rows (the Rig page's named operations do this
+        through ``mesh_rust_rig_tools``); this only validates their shape and records them.
+        """
+        session = self._session(session_id)
+        if session.native_editor_mesh_dirty:
+            raise RuntimeError("native mesh editor skin weight edit unavailable; Python mesh state is stale")
+        planned: dict[int, list[tuple[int, tuple[int, ...], tuple[float, ...]]]] = {}
+        for raw_submesh, rows in rows_by_submesh.items():
+            submesh_index = int(raw_submesh)
+            if not 0 <= submesh_index < len(session.working_mesh.submeshes):
+                raise ValueError(f"Skin rows name a missing part: {submesh_index}")
+            submesh = session.working_mesh.submeshes[submesh_index]
+            operations = []
+            for raw_vertex, (raw_indices, raw_weights) in rows.items():
+                vertex_index = int(raw_vertex)
+                if not 0 <= vertex_index < len(submesh.vertices):
+                    raise ValueError(f"Skin rows name a missing vertex: part {submesh_index}, vertex {vertex_index}")
+                indices = tuple(int(value) for value in raw_indices)
+                weights = tuple(float(value) for value in raw_weights)
+                if not indices or len(indices) != len(weights) or len(set(indices)) != len(indices):
+                    raise ValueError(f"Invalid skin row for part {submesh_index}, vertex {vertex_index}")
+                if any(not math.isfinite(weight) or weight < 0.0 for weight in weights):
+                    raise ValueError(f"Invalid skin weight for part {submesh_index}, vertex {vertex_index}")
+                current = (
+                    tuple(submesh.bone_indices[vertex_index]) if vertex_index < len(submesh.bone_indices) else (),
+                    tuple(submesh.bone_weights[vertex_index]) if vertex_index < len(submesh.bone_weights) else (),
+                )
+                if current != (indices, weights):
+                    operations.append((vertex_index, indices, weights))
+            if operations:
+                planned[submesh_index] = operations
+        if not planned:
+            return 0
+        self._push_history(session, action=str(action or "edit_vertex_weights"), label=str(label or "Edit Bone Weights"))
+        for submesh_index, operations in planned.items():
+            submesh = session.working_mesh.submeshes[submesh_index]
+            _ensure_skinning_rows(submesh)
+            for vertex_index, indices, weights in operations:
+                submesh.bone_indices[vertex_index] = indices
+                submesh.bone_weights[vertex_index] = weights
+        session.working_mesh.has_bones = True
+        invalidate_native_mesh_session_submeshes(session.working_mesh, planned.keys())
+        _clear_history_stack(session.redo_stack)
+        session.revision += 1
+        refresh_mesh_totals(session.working_mesh)
+        return sum(len(operations) for operations in planned.values())
 
     @_with_session_export_lock
     def set_selected_vertex_cloth_paint(self, session_id: str, value: object) -> int:

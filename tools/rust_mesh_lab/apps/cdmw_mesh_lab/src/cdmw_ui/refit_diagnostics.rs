@@ -402,6 +402,9 @@ impl LabApplication {
                 |visible| mesh.draw_snapshot_for_submeshes(visible),
             )
         });
+        // The Rig page's live pose preview draws posed positions; the mesh keeps the bind pose.
+        let snapshot =
+            snapshot.map(|snapshot| self.cdmw_rig_posed_snapshot(snapshot, visible_submeshes.as_ref()));
         let part_colours = if self.cdmw_identity_colours_active() {
             self.mesh
                 .as_ref()

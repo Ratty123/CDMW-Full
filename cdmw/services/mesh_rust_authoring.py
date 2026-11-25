@@ -767,6 +767,11 @@ _REFIT_EXTENSION_COMMANDS = frozenset({
     "refit_jiggle_transfer", "refit_body_hiding", "refit_port_outfit", "refit_batch",
 })
 _RUST_RIG_ADJUST_ARGUMENTS = frozenset({"selection", "delta"})
+# Rig page pose/clip preview commands and explicit-row weight commands (mesh_rust_rig_tools.py).
+from cdmw.services.mesh_rust_rig_tools import (  # noqa: E402
+    RIG_POSE_COMMANDS as _RIG_POSE_COMMANDS,
+    RIG_ROW_COMMANDS as _RIG_ROW_COMMANDS,
+)
 _SKELETON_STATE_MAX_BONES = 512
 _SKELETON_STATE_MAX_PARTS = 4096
 _SKELETON_STATE_MAX_SELECTED_WEIGHTS = 256
@@ -1989,6 +1994,7 @@ def _validate_owned_session_tree(
         "shadow-mesh-layers.json",
         "hair-state.json",
         "jiggle-rig.json",
+        "rig-pose.json",
         "host-control.json",
     }
     entry_count = 0
@@ -8910,10 +8916,11 @@ class RustMeshAuthoringSession:
         command: str,
         args: Mapping[str, object],
     ) -> object:
+        from cdmw.services.mesh_rust_rig_tools import RIG_ROW_ARGUMENTS, RIG_ROW_COMMANDS
         allowed = (
             _RUST_RIG_ADJUST_ARGUMENTS
             if command == "rig_adjust_weight"
-            else _RUST_RIG_SELECTION_ARGUMENTS
+            else RIG_ROW_ARGUMENTS.get(command, _RUST_RIG_SELECTION_ARGUMENTS)
         )
         selection = self._apply_explicit_rig_selection(
             args,
@@ -9028,6 +9035,9 @@ class RustMeshAuthoringSession:
                     result = self.shadow_service.normalize_selected_vertex_weights(
                         self.shadow_session_id
                     )
+                elif command in RIG_ROW_COMMANDS:
+                    from cdmw.services.mesh_rust_rig_tools import run_rig_row_command
+                    result = run_rig_row_command(self, command, args, session, selection, capability)
                 else:
                     result = self.shadow_service.transfer_selected_vertex_weights_from_source(
                         self.shadow_session_id
@@ -9810,6 +9820,12 @@ class RustMeshAuthoringSession:
                     state["rig_influence"] = cached_selected_bone_influence(
                         shadow_session, selected_bone_index, weight_edit_capability.palette, self.state_cache,
                     )
+                from cdmw.services.mesh_rust_rig_tools import (
+                    annotate_bone_palette, rig_diagnostics_state, rig_pose_state,
+                )
+                annotate_bone_palette(self, shadow_session, state["skeleton"], weight_edit_capability)
+                state["rig_diagnostics"] = rig_diagnostics_state(self, shadow_session, weight_edit_capability)
+                state["rig_pose"] = rig_pose_state(self, shadow_session, weight_edit_capability, skeleton_summary)
         except (KeyError, RuntimeError, TypeError, ValueError) as exc:
             state["skeleton"] = {
                 "available": False,
@@ -10333,8 +10349,12 @@ class RustMeshAuthoringSession:
             "rig_adjust_weight",
             "rig_normalize_weights",
             "rig_transfer_weights",
+            *_RIG_ROW_COMMANDS,
         }:
             result = self._run_rig_weight_command(command, args)
+        elif command in _RIG_POSE_COMMANDS:
+            from cdmw.services.mesh_rust_rig_tools import run_rig_pose_command
+            result = run_rig_pose_command(self, command, args)
         elif command == "cloth_paint_set":
             from cdmw.services.mesh_rust_cloth_paint import run_cloth_paint_command
             result = run_cloth_paint_command(self, args)
@@ -10480,7 +10500,7 @@ class RustMeshAuthoringSession:
         args = dict(arguments) if isinstance(arguments, Mapping) else {}
         shadow_session = self.shadow_service._session(self.shadow_session_id)
         if command not in {"state", "select", "rig_select_bone", "refit_diagnostics",
-                            "refit_restore_shape_apply", "refit_restore_shape_cancel"}:
+                            "refit_restore_shape_apply", "refit_restore_shape_cancel", *_RIG_POSE_COMMANDS}:
             self.shadow_service._require_no_pending_refit_shape_restore_locked(shadow_session)
         if command == "refit_diagnostics":
             # Keep the common session/root/revision checks above, but do not
@@ -10551,6 +10571,7 @@ class RustMeshAuthoringSession:
             "configure_output_policy",
             "rig_select_bone",
             "export_mesh",
+            *_RIG_POSE_COMMANDS,
         }:
             self._require_authoring_enabled(f"run {command or 'this command'}")
         if command in {
@@ -10561,6 +10582,7 @@ class RustMeshAuthoringSession:
             "rig_adjust_weight",
             "rig_normalize_weights",
             "rig_transfer_weights",
+            *_RIG_ROW_COMMANDS,
             "cloth_paint_set",
             "cloth_pin_set",
         } or command.startswith("morph_") or command.startswith("refit_"):
@@ -10588,13 +10610,14 @@ class RustMeshAuthoringSession:
             "layer_move",
             "layer_copy",
             *_REFIT_EXTENSION_COMMANDS,
+            *_RIG_POSE_COMMANDS,
         }
         after_revision = self._advance_shadow_protocol_revision(
             before_revision=before_revision,
             before_signature=before_signature,
             mesh_change=("none" if state_only or command == "state" else
                          "weights" if command in {"rig_adjust_weight", "rig_normalize_weights", "rig_transfer_weights",
-                                                  "cloth_paint_set", "cloth_pin_set"}
+                                                  *_RIG_ROW_COMMANDS, "cloth_paint_set", "cloth_pin_set"}
                          else "all"),
         )
         state = self.state_payload(

@@ -7,8 +7,50 @@ mod host;
 use crate::cdmw_ui::{state_bool, state_str, state_u64, value_u32_list};
 use egui::Button;
 
+/// Which bones the Active bone list shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) enum RigBoneFilter {
+    /// Bones this PAC's palette stores weights for: the only bones weights can use.
+    #[default]
+    Editable,
+    /// Every bone of the attached .pab skeleton.
+    All,
+    /// Bones that influence at least one vertex.
+    Weighted,
+}
+
+/// Posed positions the host computed for the live pose preview. Display only: the
+/// working mesh, selection and every output keep the bind pose.
+#[derive(Debug, Default)]
+pub(super) struct RigPoseOverlay {
+    pub positions: HashMap<(u32, u32), [f32; 3]>,
+    pub revision: u64,
+    pub key: String,
+}
+
+/// The weight diagnostic kinds the selectors offer, with their button labels.
+pub(super) const RIG_DIAGNOSTICS: [(&str, &str, &str); 4] = [
+    ("zero_weight", "Zero-Weight", "Vertices no bone moves. A PAC vertex needs at least one bone."),
+    ("unnormalized", "Unnormalized", "Vertices whose weights do not add up to 100%."),
+    ("over_cap", "Over-Cap", "Vertices with more bones than their record stores: 6, or 4 on cloth-bound vertices."),
+    ("cloth_4slot", "Cloth 4-Slot", "Cloth-bound vertices. Their record stores four bones, not six."),
+];
+
 pub(super) struct RigView {
     pub search: String,
+    pub filter: RigBoneFilter,
+    /// Clicking a bone point in the viewport makes it the active bone.
+    pub pick_bones: bool,
+    pose_rotation: [f32; 3],
+    pose_rotation_bone: Option<i64>,
+    clip_fraction: f32,
+    clip_tick: Option<Instant>,
+    pub pose: Option<RigPoseOverlay>,
+    pub pose_reason: String,
+    /// The posed surface is what the display currently shows.
+    pub pose_displayed: bool,
+    weight_edits: HashMap<(i64, i64, i64), f64>,
+    table_page: usize,
     pub show_weights: bool,
     pub available: bool,
     pub reason: String,
@@ -33,6 +75,17 @@ impl Default for RigView {
     fn default() -> Self {
         Self {
             search: String::new(),
+            filter: RigBoneFilter::default(),
+            pick_bones: false,
+            pose_rotation: [0.0; 3],
+            pose_rotation_bone: None,
+            clip_fraction: 0.0,
+            clip_tick: None,
+            pose: None,
+            pose_reason: String::new(),
+            pose_displayed: false,
+            weight_edits: HashMap::new(),
+            table_page: 0,
             show_weights: true,
             available: false,
             reason: "Choose a bone to inspect its influence.".to_owned(),
@@ -81,7 +134,12 @@ impl RigView {
     }
 
     fn prepare(&mut self, mesh: &WorkingMesh, visible: Option<HashSet<u32>>, enabled: bool) {
-        let key = (mesh.geometry_revision, mesh.topology_generation, enabled);
+        let posed = self.pose.as_ref().filter(|_| self.pose_displayed);
+        let key = (
+            mesh.geometry_revision ^ posed.map_or(0, |pose| pose.revision.rotate_left(17)),
+            mesh.topology_generation,
+            enabled,
+        );
         if self.overlay_key == Some(key) && self.visible == visible {
             return;
         }
@@ -114,7 +172,15 @@ impl RigView {
                             .unwrap_or(0.0),
                         Provenance::Generated { .. } => 0.0,
                     };
-                    self.positions.push(vertex.position);
+                    let position = match (posed, vertex.provenance) {
+                        (Some(pose), Provenance::Source { submesh, element }) => pose
+                            .positions
+                            .get(&(submesh, element))
+                            .copied()
+                            .unwrap_or(vertex.position),
+                        _ => vertex.position,
+                    };
+                    self.positions.push(position);
                     self.colours.push(weight_colour(weight));
                 }
             }
@@ -151,6 +217,92 @@ fn parse_influence(value: &Value) -> Option<HashMap<(u32, u32), f32>> {
         }
     }
     (result.len() == count).then_some(result)
+}
+
+/// `{"version": 1, "parts": [{"submesh_index", "positions": [[vertex, x, y, z]]}]}`.
+pub(super) fn parse_rig_pose(bytes: &[u8], key: &str) -> Option<RigPoseOverlay> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    if value["version"].as_u64() != Some(1) {
+        return None;
+    }
+    let mut positions = HashMap::new();
+    for part in value["parts"].as_array()? {
+        let submesh = u32::try_from(part["submesh_index"].as_u64()?).ok()?;
+        for row in part["positions"].as_array()? {
+            let row = row.as_array()?;
+            if row.len() != 4 {
+                return None;
+            }
+            let vertex = u32::try_from(row[0].as_u64()?).ok()?;
+            let point = [
+                row[1].as_f64()? as f32,
+                row[2].as_f64()? as f32,
+                row[3].as_f64()? as f32,
+            ];
+            if !point.iter().all(|c| c.is_finite())
+                || positions.insert((submesh, vertex), point).is_some()
+                || positions.len() > 1_048_576
+            {
+                return None;
+            }
+        }
+    }
+    let revision = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    Some(RigPoseOverlay {
+        positions,
+        revision,
+        key: key.to_owned(),
+    })
+}
+
+/// Bones in hierarchy order with their depth: each parent before its children.
+fn hierarchy_order(bones: &[Value]) -> Vec<(usize, usize)> {
+    let by_index = bones
+        .iter()
+        .enumerate()
+        .filter_map(|(position, bone)| Some((bone["index"].as_i64()?, position)))
+        .collect::<HashMap<_, _>>();
+    let mut children: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut roots = Vec::new();
+    for (position, bone) in bones.iter().enumerate() {
+        match bone["parent_index"]
+            .as_i64()
+            .and_then(|parent| by_index.get(&parent))
+            .filter(|parent| **parent != position)
+        {
+            Some(parent) => children.entry(*parent).or_default().push(position),
+            None => roots.push(position),
+        }
+    }
+    let mut order = Vec::with_capacity(bones.len());
+    let mut seen = HashSet::new();
+    let mut stack = roots.into_iter().rev().map(|r| (r, 0)).collect::<Vec<_>>();
+    while let Some((position, depth)) = stack.pop() {
+        if !seen.insert(position) {
+            continue;
+        }
+        order.push((position, depth));
+        if let Some(next) = children.get(&position) {
+            stack.extend(next.iter().rev().map(|child| (*child, depth + 1)));
+        }
+    }
+    // A cycle leaves bones unvisited: list them at the root level rather than drop them.
+    order.extend((0..bones.len()).filter(|p| !seen.contains(p)).map(|p| (p, 0)));
+    order
+}
+
+/// A bone passes the list filter. A host that sends no palette fields lists every bone.
+fn bone_passes_filter(bone: &Value, filter: RigBoneFilter, legacy: bool) -> bool {
+    if legacy {
+        return true;
+    }
+    match filter {
+        RigBoneFilter::All => true,
+        RigBoneFilter::Editable => state_bool(bone, "in_palette"),
+        RigBoneFilter::Weighted => state_u64(bone, "influence_count") > 0,
+    }
 }
 
 /// A restrained blue-to-gold scale, shared by the surface and its labelled legend.
@@ -453,6 +605,8 @@ impl LabApplication {
     }
 
     pub(super) fn paint_rig_overlay(&mut self, ui: &egui::Ui, rectangle: egui::Rect) {
+        self.sync_rig_pose_display();
+        self.tick_rig_clip();
         let active = self.cdmw_rail_page == Some(CdmwRailPage::RigWeights);
         let visible = self.cdmw_visible_submeshes();
         // Cloth paint shares the weight overlay while the Cloth page shows it.
@@ -497,6 +651,9 @@ impl LabApplication {
         }
         if !active {
             return;
+        }
+        if self.cdmw_rig.pick_bones {
+            self.paint_rig_pick_points(&ui.painter().with_clip_rect(rectangle), rectangle);
         }
         let Some(bone) = self.rig_active_bone() else {
             return;
@@ -621,46 +778,11 @@ impl LabApplication {
                     .map(|name| format!("{selected_bone}: {name}"))
                     .unwrap_or_else(|| "Choose bone".to_owned()),
             ))
-            .show_ui(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.cdmw_rig.search)
-                        .hint_text(crate::localization::tr("Search bones"))
-                        .desired_width(f32::INFINITY),
-                );
-                let filter = self.cdmw_rig.search.trim().to_lowercase();
-                let mut matches = 0;
-                for bone in &bones {
-                    let searchable = format!(
-                        "{} {}",
-                        state_u64(bone, "index"),
-                        state_str(bone, "name").unwrap_or("Bone")
-                    );
-                    if !searchable.to_lowercase().contains(&filter) {
-                        continue;
-                    }
-                    matches += 1;
-                    let index = bone.get("index").and_then(Value::as_i64).unwrap_or(-1);
-                    let name = bone.get("name").and_then(Value::as_str).unwrap_or("Bone");
-                    if ui
-                        .selectable_label(
-                            index == selected_bone,
-                            crate::localization::tr(format!("{index}: {name}")),
-                        )
-                        .clicked()
-                    {
-                        actions.push(UiAction::CdmwCommand {
-                            command: "rig_select_bone",
-                            arguments: json!({"bone_index": index}),
-                            label: "Select rig bone",
-                        });
-                        ui.close();
-                    }
-                }
-                if matches == 0 {
-                    ui.weak(crate::localization::tr("No matching bones"));
-                }
-            });
+            .show_ui(ui, |ui| self.draw_rig_bone_list(ui, actions, &bones, selected_bone));
         self.draw_rig_inspection(ui, actions, &skeleton);
+        self.draw_rig_diagnostics(ui, actions);
+        ui.separator();
+        self.draw_rig_pose(ui, actions, selected_bone);
         ui.separator();
         ui.label(RichText::new(crate::localization::tr("Edit weights")).strong());
         let count = self
@@ -827,110 +949,656 @@ impl LabApplication {
             .cloned()
             .unwrap_or_default();
         if !selected_weights.is_empty() {
-            crate::localization::collapsing("Selected vertex weights").show(ui, |ui| {
-                let bone_names = bones
-                    .iter()
-                    .filter_map(|bone| {
-                        Some((
-                            bone.get("index")?.as_i64()?,
-                            bone.get("name")?.as_str()?.to_owned(),
-                        ))
-                    })
-                    .collect::<HashMap<_, _>>();
-                for row in selected_weights.iter().take(8) {
-                    let submesh = row
-                        .get("submesh_index")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(-1);
-                    let vertex = row
-                        .get("vertex_index")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(-1);
-                    let mapped = row
-                        .get("influences")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_array)
-                        .filter_map(|influence| {
-                            let bone = influence.first()?.as_i64()?;
-                            let weight = influence.get(1)?.as_f64()?;
-                            (weight.is_finite() && weight > 0.0).then_some((bone, weight))
-                        })
-                        .collect::<Vec<_>>();
-                    let influences_resolved = row
-                        .get("influences_resolved")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(!mapped.is_empty());
-                    let influence_labels = if influences_resolved {
-                        mapped
-                            .iter()
-                            .map(|(bone, weight)| {
-                                let name = bone_names
-                                    .get(bone)
-                                    .cloned()
-                                    .unwrap_or_else(|| format!("Bone {bone}"));
-                                (name, *weight)
-                            })
-                            .collect::<Vec<_>>()
-                    } else {
-                        row.get("influence_labels")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(Value::as_array)
-                            .filter_map(|influence| {
-                                let label = influence.first()?.as_str()?.to_owned();
-                                let weight = influence.get(1)?.as_f64()?;
-                                (weight.is_finite() && weight > 0.0).then_some((label, weight))
-                            })
-                            .collect::<Vec<_>>()
-                    };
-                    let mut influence_text = influence_labels
-                        .iter()
-                        .take(3)
-                        .map(|(label, weight)| format!("{label} {weight:.3}"))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    if influence_labels.len() > 3 {
-                        influence_text.push_str(&format!(" +{}", influence_labels.len() - 3));
-                    }
-                    if influence_text.is_empty() {
-                        influence_text = if influences_resolved {
-                            "No weighted influences".to_owned()
-                        } else {
-                            "No resolved influence labels".to_owned()
-                        };
-                    }
-                    let total = row
-                        .get("total_weight")
-                        .and_then(Value::as_f64)
-                        .filter(|weight| weight.is_finite())
-                        .unwrap_or(0.0);
-                    let label =
-                        format!("SM {submesh} · V {vertex} · {influence_text} · Σ {total:.3}");
-                    if row.get("invalid").and_then(Value::as_bool) == Some(true) {
-                        ui.colored_label(
-                            crate::cdmw_ui::cdmw_readable(ui, Color32::from_rgb(245, 120, 105)),
-                            crate::localization::tr(label),
-                        );
-                    } else {
-                        ui.small(crate::localization::tr(label));
-                    }
-                }
-                if selected_weights.len() > 8 {
-                    ui.small(crate::localization::tr(format!(
-                        "+{} more selected vertices",
-                        selected_weights.len() - 8
-                    )));
-                }
-                if state_bool(&skeleton, "selected_weights_truncated") {
-                    ui.small(crate::localization::tr(
-                        "Additional selected weight rows are hidden by the bounded host summary",
-                    ));
+            let can_edit = weight_edit_enabled && target_is_eligible && skinned && !self.cdmw_busy();
+            self.draw_rig_weight_table(ui, actions, &skeleton, &bones, &selected_weights, can_edit);
+        }
+    }
+}
+
+const RIG_TABLE_PAGE: usize = 32;
+
+impl LabApplication {
+    fn draw_rig_bone_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        bones: &[Value],
+        selected_bone: i64,
+    ) {
+        let legacy = !bones.iter().any(|bone| bone.get("in_palette").is_some());
+        if !legacy {
+            ui.horizontal_wrapped(|ui| {
+                for (filter, label, tip) in [
+                    (RigBoneFilter::Editable, "Editable (In PAC Palette)", "Bones this PAC stores weights for. Only these can be weighted here."),
+                    (RigBoneFilter::All, "All .pab Bones", "Every bone of the attached skeleton, with the reason a bone cannot be weighted."),
+                    (RigBoneFilter::Weighted, "Weighted Only", "Bones that move at least one vertex of this mesh."),
+                ] {
+                    ui.selectable_value(&mut self.cdmw_rig.filter, filter, crate::localization::tr(label))
+                        .on_hover_text(crate::localization::tr(tip));
                 }
             });
         }
+        ui.add(
+            egui::TextEdit::singleline(&mut self.cdmw_rig.search)
+                .hint_text(crate::localization::tr("Search bones"))
+                .desired_width(f32::INFINITY),
+        );
+        let filter = self.cdmw_rig.search.trim().to_lowercase();
+        let mut matches = 0;
+        for (position, depth) in hierarchy_order(bones) {
+            let bone = &bones[position];
+            if !bone_passes_filter(bone, self.cdmw_rig.filter, legacy) {
+                continue;
+            }
+            let index = bone.get("index").and_then(Value::as_i64).unwrap_or(-1);
+            let name = bone.get("name").and_then(Value::as_str).unwrap_or("Bone");
+            if !format!("{index} {name}").to_lowercase().contains(&filter) {
+                continue;
+            }
+            matches += 1;
+            ui.horizontal(|ui| {
+                ui.add_space((depth.min(24) as f32) * 8.0);
+                let mut row = ui.selectable_label(
+                    index == selected_bone,
+                    crate::localization::tr(format!("{index}: {name}")),
+                );
+                if !legacy {
+                    if state_bool(bone, "in_palette") {
+                        ui.weak(crate::localization::tr(format!("Slot {}", state_u64(bone, "palette_slot"))));
+                        let count = state_u64(bone, "influence_count");
+                        if count > 0 {
+                            ui.weak(crate::localization::tr(format!("{count} v")));
+                        }
+                    } else {
+                        let reason = state_str(bone, "palette_reason").unwrap_or("Not in this PAC's palette.");
+                        ui.weak(crate::localization::tr("not in PAC"))
+                            .on_hover_text(crate::localization::tr(reason));
+                        row = row.on_hover_text(crate::localization::tr(reason));
+                    }
+                }
+                if row.clicked() {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "rig_select_bone",
+                        arguments: json!({"bone_index": index}),
+                        label: "Select rig bone",
+                    });
+                    ui.close();
+                }
+            });
+        }
+        if matches == 0 {
+            ui.weak(crate::localization::tr("No matching bones"));
+        }
+    }
+
+    fn draw_rig_diagnostics(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
+        let diagnostics = self.cdmw_state.get("rig_diagnostics").cloned().unwrap_or(Value::Null);
+        if !state_bool(&diagnostics, "available") {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::Checkbox::new(&mut self.cdmw_rig.pick_bones, crate::localization::tr("Pick bones in viewport")),
+            )
+            .on_hover_text(crate::localization::tr(
+                "Click a bone point in the viewport to make it the active bone. Turn this off to select vertices again.",
+            ));
+        });
+        ui.label(RichText::new(crate::localization::tr("Weight diagnostics")).strong());
+        ui.horizontal_wrapped(|ui| {
+            for (kind, label, tip) in RIG_DIAGNOSTICS {
+                let count = state_u64(&diagnostics["kinds"][kind], "count");
+                if ui
+                    .add_enabled(count > 0, Button::new(crate::localization::tr(format!("{label} ({count})"))))
+                    .on_hover_text(crate::localization::tr(tip))
+                    .on_disabled_hover_text(crate::localization::tr(tip))
+                    .clicked()
+                {
+                    actions.push(UiAction::SelectRigDiagnostic(kind));
+                }
+            }
+        });
+        if state_bool(&diagnostics, "truncated") {
+            ui.weak(crate::localization::tr(
+                "Some diagnostic lists are longer than the display limit; selecting one selects the first part of it.",
+            ));
+        }
+    }
+
+    /// The vertices of one diagnostic kind, as the editor's own handles.
+    pub(super) fn rig_diagnostic_vertices(&self, kind: &str) -> HashSet<VertexHandle> {
+        let mut wanted = HashSet::new();
+        for part in self.cdmw_state["rig_diagnostics"]["kinds"][kind]["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let Some(submesh) = part["submesh_index"].as_u64().and_then(|v| u32::try_from(v).ok()) else {
+                continue;
+            };
+            for vertex in part["vertices"].as_array().into_iter().flatten() {
+                if let Some(vertex) = vertex.as_u64().and_then(|v| u32::try_from(v).ok()) {
+                    wanted.insert((submesh, vertex));
+                }
+            }
+        }
+        let visible = self.cdmw_visible_submeshes();
+        self.mesh
+            .as_ref()
+            .into_iter()
+            .flat_map(WorkingMesh::vertices)
+            .filter_map(|(handle, vertex)| match vertex.provenance {
+                Provenance::Source { submesh, element }
+                    if wanted.contains(&(submesh, element))
+                        && visible.as_ref().is_none_or(|shown| shown.contains(&submesh)) =>
+                {
+                    Some(handle)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn draw_rig_pose(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>, selected_bone: i64) {
+        let pose = self.cdmw_state.get("rig_pose").cloned().unwrap_or(Value::Null);
+        if pose.is_null() {
+            return;
+        }
+        ui.label(RichText::new(crate::localization::tr("Pose test")).strong());
+        if !state_bool(&pose, "available") {
+            ui.small(crate::localization::tr(state_str(&pose, "reason").unwrap_or("Pose preview is unavailable.")));
+            return;
+        }
+        let idle = !self.cdmw_busy();
+        let mut enabled = state_bool(&pose, "enabled");
+        if ui
+            .add_enabled(idle, egui::Checkbox::new(&mut enabled, crate::localization::tr("Pose preview")))
+            .on_hover_text(crate::localization::tr(
+                "Shows the mesh bent by the pose, to test the weights. The pose is never saved: Finish and every export keep the bind pose.",
+            ))
+            .changed()
+        {
+            actions.push(UiAction::CdmwCommand {
+                command: "rig_pose_preview",
+                arguments: json!({"enabled": enabled}),
+                label: "Pose preview",
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.small(crate::localization::tr("Test poses"));
+            let active = state_str(&pose, "active_pose").unwrap_or("").to_owned();
+            for name in pose["poses"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                if ui
+                    .add_enabled(idle, Button::new(crate::localization::tr(name)).selected(active == name))
+                    .on_hover_text(crate::localization::tr("The same built-in test pose Blender Bridge uses."))
+                    .clicked()
+                {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "rig_pose_apply_preset",
+                        arguments: json!({"pose": name}),
+                        label: "Apply test pose",
+                    });
+                }
+            }
+        });
+        if selected_bone >= 0 {
+            if self.cdmw_rig.pose_rotation_bone != Some(selected_bone) || !ui.ctx().egui_is_using_pointer() {
+                let host = pose["selected_rotation"].as_array().cloned().unwrap_or_default();
+                for axis in 0..3 {
+                    self.cdmw_rig.pose_rotation[axis] =
+                        host.get(axis).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                }
+                self.cdmw_rig.pose_rotation_bone = Some(selected_bone);
+            }
+            let mut commit = false;
+            for (axis, label) in ["Turn X", "Turn Y", "Turn Z"].into_iter().enumerate() {
+                let response = ui.add_enabled(
+                    idle,
+                    egui::Slider::new(&mut self.cdmw_rig.pose_rotation[axis], -180.0..=180.0)
+                        .suffix("°")
+                        .text(crate::localization::tr(label)),
+                );
+                commit |= response.drag_stopped() || (response.changed() && !response.dragged());
+            }
+            if commit {
+                actions.push(UiAction::CdmwCommand {
+                    command: "rig_pose_set_rotation",
+                    arguments: json!({"rotation": self.cdmw_rig.pose_rotation}),
+                    label: "Turn bone",
+                });
+            }
+        } else {
+            ui.small(crate::localization::tr("Choose a bone to turn it."));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(idle && selected_bone >= 0, Button::new(crate::localization::tr("Reset bone")))
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "rig_pose_reset",
+                    arguments: json!({"scope": "bone"}),
+                    label: "Reset bone",
+                });
+            }
+            if ui
+                .add_enabled(idle, Button::new(crate::localization::tr("Reset all poses")))
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "rig_pose_reset",
+                    arguments: json!({"scope": "all"}),
+                    label: "Reset all poses",
+                });
+            }
+        });
+        let clip = &pose["clip"];
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(idle, Button::new(crate::localization::tr("Load .paa clip...")))
+                .on_hover_text(crate::localization::tr(
+                    "Play an extracted game animation (.paa) on this rig to test the weights in motion.",
+                ))
+                .clicked()
+            {
+                actions.push(UiAction::ChooseCdmwRigClip);
+            }
+            if state_bool(clip, "loaded") {
+                let playing = state_bool(clip, "playing");
+                let (label, value) = if playing { ("Pause", false) } else { ("Play", true) };
+                if ui
+                    .add_enabled(idle && state_bool(clip, "ready"), Button::new(crate::localization::tr(label)))
+                    .clicked()
+                {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "rig_clip_playback",
+                        arguments: json!({"playing": value}),
+                        label: "Clip playback",
+                    });
+                }
+                if ui.add_enabled(idle, Button::new(crate::localization::tr("Clear clip"))).clicked() {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "rig_clip_clear",
+                        arguments: json!({}),
+                        label: "Clear clip",
+                    });
+                }
+            }
+        });
+        if state_bool(clip, "loaded") {
+            let duration = clip["duration_seconds"].as_f64().unwrap_or(0.0);
+            let time = clip["time_seconds"].as_f64().unwrap_or(0.0);
+            if !ui.ctx().egui_is_using_pointer() {
+                self.cdmw_rig.clip_fraction = if duration > 0.0 { (time / duration).clamp(0.0, 1.0) as f32 } else { 0.0 };
+            }
+            ui.small(crate::localization::tr(format!(
+                "{} · {time:.2} / {duration:.2} s",
+                state_str(clip, "source").unwrap_or("Clip")
+            )));
+            let response = ui.add_enabled(
+                idle && state_bool(clip, "ready"),
+                egui::Slider::new(&mut self.cdmw_rig.clip_fraction, 0.0..=1.0)
+                    .show_value(false)
+                    .text(crate::localization::tr("Scrub")),
+            );
+            if response.drag_stopped() || (response.changed() && !response.dragged()) {
+                actions.push(UiAction::CdmwCommand {
+                    command: "rig_clip_scrub",
+                    arguments: json!({"fraction": self.cdmw_rig.clip_fraction}),
+                    label: "Scrub clip",
+                });
+            }
+            for blocker in clip["blockers"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                ui.weak(crate::localization::tr(blocker));
+            }
+        }
+        if let Some(reason) = state_str(&pose, "reason").filter(|reason| !reason.is_empty()) {
+            ui.small(crate::localization::tr(reason));
+        }
+        if !self.cdmw_rig.pose_reason.is_empty() {
+            ui.colored_label(ui.visuals().warn_fg_color, crate::localization::tr(&self.cdmw_rig.pose_reason));
+        }
+        if self.cdmw_rig.pose_displayed {
+            ui.weak(crate::localization::tr(
+                "Showing the posed mesh. Selection and edits still use the bind pose, and Finish keeps it.",
+            ));
+        }
+    }
+
+    /// While a clip plays on the Rig page, ask the host for the next frame when idle.
+    pub(super) fn tick_rig_clip(&mut self) {
+        let playing = state_bool(&self.cdmw_state["rig_pose"]["clip"], "playing");
+        if !playing || self.cdmw_rail_page != Some(CdmwRailPage::RigWeights) || self.cdmw_busy() {
+            if !playing {
+                self.cdmw_rig.clip_tick = None;
+            }
+            return;
+        }
+        let now = Instant::now();
+        let Some(last) = self.cdmw_rig.clip_tick else {
+            self.cdmw_rig.clip_tick = Some(now);
+            return;
+        };
+        let seconds = now.duration_since(last).as_secs_f64();
+        if seconds < 0.15 {
+            return;
+        }
+        self.cdmw_rig.clip_tick = Some(now);
+        self.submit_cdmw_command("rig_clip_step", json!({"seconds": seconds.min(0.5)}), "Play clip");
+    }
+
+    /// Take the host's posed positions (or their absence) after a state arrives.
+    pub(super) fn refresh_cdmw_rig_pose(&mut self) {
+        let wanted = self.cdmw_state["rig_pose"]["file"]["sha256"]
+            .as_str()
+            .map(str::to_owned);
+        let current = self.cdmw_rig.pose.as_ref().map(|pose| pose.key.clone());
+        if wanted == current {
+            return;
+        }
+        self.cdmw_rig.pose_reason.clear();
+        self.cdmw_rig.pose = match (&wanted, &self.cdmw_bridge) {
+            (Some(key), Some(bridge)) => match bridge.read_rig_pose(&self.cdmw_state) {
+                Ok(bytes) => {
+                    let parsed = parse_rig_pose(&bytes, key);
+                    if parsed.is_none() {
+                        self.cdmw_rig.pose_reason = "The host sent an unreadable pose preview.".to_owned();
+                    }
+                    parsed
+                }
+                Err(error) => {
+                    self.cdmw_rig.pose_reason = format!("Pose preview could not be read: {error}");
+                    None
+                }
+            },
+            _ => None,
+        };
+        self.cdmw_rig.overlay_key = None;
+        self.sync_rig_pose_display();
+    }
+
+    fn rig_pose_wanted(&self) -> bool {
+        self.cdmw_rig.pose.is_some()
+            && self.cdmw_rail_page == Some(CdmwRailPage::RigWeights)
+            && state_bool(&self.cdmw_state["rig_pose"], "enabled")
+    }
+
+    /// Show the posed surface on the Rig page only, the bind pose everywhere else.
+    pub(super) fn sync_rig_pose_display(&mut self) {
+        let wanted = self.rig_pose_wanted();
+        if wanted != self.cdmw_rig.pose_displayed || wanted {
+            let changed = wanted != self.cdmw_rig.pose_displayed;
+            self.cdmw_rig.pose_displayed = wanted;
+            if changed || self.cdmw_rig.overlay_key.is_none() {
+                self.cdmw_rig.overlay_key = None;
+                self.refresh_cdmw_mesh_display();
+            }
+        }
+    }
+
+    /// The draw snapshot with posed positions in place of the bind pose, while shown.
+    pub(super) fn cdmw_rig_posed_snapshot(
+        &self,
+        mut snapshot: cdmw_mesh::DrawSnapshot,
+        visible: Option<&HashSet<u32>>,
+    ) -> cdmw_mesh::DrawSnapshot {
+        let (Some(pose), Some(mesh)) = (self.cdmw_rig.pose.as_ref(), self.mesh.as_ref()) else {
+            return snapshot;
+        };
+        if !self.cdmw_rig.pose_displayed {
+            return snapshot;
+        }
+        let elements = visible.map(|shown| mesh.element_handles_for_submeshes(shown));
+        let mut posed = Vec::with_capacity(snapshot.positions.len());
+        for (handle, vertex) in mesh.vertices() {
+            if elements.as_ref().is_some_and(|items| !items.vertices.contains(&handle)) {
+                continue;
+            }
+            posed.push(match vertex.provenance {
+                Provenance::Source { submesh, element } => pose
+                    .positions
+                    .get(&(submesh, element))
+                    .copied()
+                    .unwrap_or(vertex.position),
+                Provenance::Generated { .. } => vertex.position,
+            });
+        }
+        if posed.len() != snapshot.positions.len() {
+            return snapshot;
+        }
+        snapshot.positions = posed;
+        snapshot.draw_revision = snapshot.draw_revision.wrapping_add(pose.revision | 1);
+        snapshot
+    }
+
+    /// Pick the bone nearest the click; true when the Rig page took the event.
+    pub(super) fn handle_rig_pick_pointer(
+        &mut self,
+        event: &ViewportPointerEvent,
+        rectangle: egui::Rect,
+    ) -> bool {
+        if !self.cdmw_rig.pick_bones || self.cdmw_rail_page != Some(CdmwRailPage::RigWeights) {
+            return false;
+        }
+        let ViewportPointerEvent::PrimaryPressed(point) = *event else {
+            return matches!(
+                event,
+                ViewportPointerEvent::PrimaryMoved(_) | ViewportPointerEvent::PrimaryReleased(_)
+            );
+        };
+        if let Some(index) = self.rig_bone_at(point, rectangle) {
+            self.handle_actions(vec![UiAction::CdmwCommand {
+                command: "rig_select_bone",
+                arguments: json!({"bone_index": index}),
+                label: "Select rig bone",
+            }]);
+        } else {
+            self.status = "No bone point under the pointer".to_owned();
+        }
+        true
+    }
+
+    /// The listed bone whose point projects nearest `point`, within 14 px.
+    pub(super) fn rig_bone_at(&self, point: Vec2, rectangle: egui::Rect) -> Option<i64> {
+        let bones = self.cdmw_state["skeleton"]["bones"].as_array()?;
+        let legacy = !bones.iter().any(|bone| bone.get("in_palette").is_some());
+        bones
+            .iter()
+            .filter(|bone| bone_passes_filter(bone, self.cdmw_rig.filter, legacy))
+            .filter_map(|bone| {
+                let projected = self.camera.project(bone_point(bone)?, rectangle)?;
+                let distance = Vec2::new(projected.screen.x, projected.screen.y).distance(point);
+                (projected.inside_view && distance <= 14.0).then(|| (bone["index"].as_i64(), distance))
+            })
+            .filter_map(|(index, distance)| Some((index?, distance)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index)
+    }
+
+    fn paint_rig_pick_points(&self, painter: &egui::Painter, rectangle: egui::Rect) {
+        let Some(bones) = self.cdmw_state["skeleton"]["bones"].as_array() else {
+            return;
+        };
+        let legacy = !bones.iter().any(|bone| bone.get("in_palette").is_some());
+        for bone in bones.iter().filter(|bone| bone_passes_filter(bone, self.cdmw_rig.filter, legacy)) {
+            if let Some(projected) = bone_point(bone)
+                .and_then(|p| self.camera.project(p, rectangle))
+                .filter(|p| p.inside_view)
+            {
+                let centre = egui::pos2(projected.screen.x, projected.screen.y);
+                painter.circle_filled(centre, 3.5, Color32::from_black_alpha(200));
+                painter.circle_filled(centre, 2.2, Color32::from_rgb(120, 200, 255));
+            }
+        }
+    }
+
+    fn draw_rig_weight_table(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        skeleton: &Value,
+        bones: &[Value],
+        selected_weights: &[Value],
+        can_edit: bool,
+    ) {
+        let bone_names = bones
+            .iter()
+            .filter_map(|bone| Some((bone.get("index")?.as_i64()?, bone.get("name")?.as_str()?.to_owned())))
+            .collect::<HashMap<_, _>>();
+        crate::localization::collapsing("Selected vertex weights").show(ui, |ui| {
+            let pages = selected_weights.len().div_ceil(RIG_TABLE_PAGE).max(1);
+            self.cdmw_rig.table_page = self.cdmw_rig.table_page.min(pages - 1);
+            if pages > 1 {
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(self.cdmw_rig.table_page > 0, Button::new(crate::localization::tr("Previous"))).clicked() {
+                        self.cdmw_rig.table_page -= 1;
+                    }
+                    ui.small(crate::localization::tr(format!("Page {} of {pages}", self.cdmw_rig.table_page + 1)));
+                    if ui.add_enabled(self.cdmw_rig.table_page + 1 < pages, Button::new(crate::localization::tr("Next"))).clicked() {
+                        self.cdmw_rig.table_page += 1;
+                    }
+                });
+            }
+            if can_edit {
+                ui.weak(crate::localization::tr(
+                    "Type a weight to set it; the other bones of that vertex share the rest.",
+                ));
+            }
+            egui::ScrollArea::vertical()
+                .id_salt("rig_vertex_weight_table")
+                .max_height(260.0)
+                .show(ui, |ui| {
+                    let first = self.cdmw_rig.table_page * RIG_TABLE_PAGE;
+                    for row in selected_weights.iter().skip(first).take(RIG_TABLE_PAGE) {
+                        self.draw_rig_weight_row(ui, actions, row, &bone_names, can_edit);
+                    }
+                });
+            if state_bool(skeleton, "selected_weights_truncated") {
+                ui.small(crate::localization::tr(
+                    "Additional selected weight rows are hidden by the bounded host summary",
+                ));
+            }
+        });
+    }
+
+    fn draw_rig_weight_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        row: &Value,
+        bone_names: &HashMap<i64, String>,
+        can_edit: bool,
+    ) {
+        let submesh = row.get("submesh_index").and_then(Value::as_i64).unwrap_or(-1);
+        let vertex = row.get("vertex_index").and_then(Value::as_i64).unwrap_or(-1);
+        let mapped = row
+            .get("influences")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_array)
+            .filter_map(|influence| {
+                let bone = influence.first()?.as_i64()?;
+                let weight = influence.get(1)?.as_f64()?;
+                (weight.is_finite() && weight > 0.0).then_some((bone, weight))
+            })
+            .collect::<Vec<_>>();
+        let influences_resolved = row
+            .get("influences_resolved")
+            .and_then(Value::as_bool)
+            .unwrap_or(!mapped.is_empty());
+        let influence_labels = if influences_resolved {
+            mapped
+                .iter()
+                .map(|(bone, weight)| {
+                    let name = bone_names.get(bone).cloned().unwrap_or_else(|| format!("Bone {bone}"));
+                    (name, *weight)
+                })
+                .collect::<Vec<_>>()
+        } else {
+            row.get("influence_labels")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_array)
+                .filter_map(|influence| {
+                    let label = influence.first()?.as_str()?.to_owned();
+                    let weight = influence.get(1)?.as_f64()?;
+                    (weight.is_finite() && weight > 0.0).then_some((label, weight))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut influence_text = influence_labels
+            .iter()
+            .take(3)
+            .map(|(label, weight)| format!("{label} {weight:.3}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if influence_labels.len() > 3 {
+            influence_text.push_str(&format!(" +{}", influence_labels.len() - 3));
+        }
+        if influence_text.is_empty() {
+            influence_text = if influences_resolved {
+                "No weighted influences".to_owned()
+            } else {
+                "No resolved influence labels".to_owned()
+            };
+        }
+        let total = row
+            .get("total_weight")
+            .and_then(Value::as_f64)
+            .filter(|weight| weight.is_finite())
+            .unwrap_or(0.0);
+        let label = format!("SM {submesh} · V {vertex} · {influence_text} · Σ {total:.3}");
+        ui.horizontal_wrapped(|ui| {
+            if row.get("invalid").and_then(Value::as_bool) == Some(true) {
+                ui.colored_label(
+                    crate::cdmw_ui::cdmw_readable(ui, Color32::from_rgb(245, 120, 105)),
+                    crate::localization::tr(label),
+                );
+            } else {
+                ui.small(crate::localization::tr(label));
+            }
+            if let Some(capacity) = row.get("capacity").and_then(Value::as_u64) {
+                ui.weak(crate::localization::tr(format!("cap {capacity}")))
+                    .on_hover_text(crate::localization::tr(if capacity == 4 {
+                        "Cloth-bound vertex: its record stores four bones."
+                    } else {
+                        "Its record stores up to six bones."
+                    }));
+            }
+        });
+        if !(can_edit && influences_resolved) {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(12.0);
+            for (bone, weight) in &mapped {
+                let key = (submesh, vertex, *bone);
+                let mut value = self.cdmw_rig.weight_edits.get(&key).copied().unwrap_or(*weight);
+                let name = bone_names.get(bone).cloned().unwrap_or_else(|| format!("Bone {bone}"));
+                ui.small(crate::localization::tr(name));
+                let response = ui.add(
+                    egui::DragValue::new(&mut value)
+                        .range(0.0..=1.0)
+                        .speed(0.005)
+                        .max_decimals(3),
+                );
+                if response.changed() {
+                    self.cdmw_rig.weight_edits.insert(key, value);
+                }
+                if (response.drag_stopped() || response.lost_focus())
+                    && let Some(value) = self.cdmw_rig.weight_edits.remove(&key)
+                    && (value - weight).abs() > 1.0e-6
+                {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "rig_set_weight",
+                        arguments: json!({"weight": value, "bone_index": bone, "vertex": [submesh, vertex]}),
+                        label: "Set bone weight",
+                    });
+                }
+            }
+        });
     }
 }
 

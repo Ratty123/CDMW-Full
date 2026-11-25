@@ -107,13 +107,23 @@ def edit_item_set_weights(authoring, command, args, selection):
     selected = set(selection.source_indices) | set(selection.vertex_map())
     if not selected:
         raise ValueError("Select one or more vertices or whole parts before editing skin weights.")
+    from cdmw.services.mesh_rust_rig_tools import RIG_BONE_ROW_COMMANDS
+
     bones = tuple(getattr(session.skeleton, "bones", ()) or ())
-    chosen = next((bone for bone in bones if bone.index == session.selected_bone_index), None)
+    wanted = session.selected_bone_index
+    if command in RIG_BONE_ROW_COMMANDS and args.get("bone_index") is not None:
+        wanted = int(args["bone_index"])
+    chosen = next((bone for bone in bones if bone.index == wanted), None)
+    needs_bone = command == "rig_adjust_weight" or command in RIG_BONE_ROW_COMMANDS
+    local_args = {key: value for key, value in args.items() if key not in {"bone_index", "vertex"}}
+    vertex = args.get("vertex")
     operations = list(mesh_edit_operations_from_dicts(session.edit_operations))
     changed = False
     for asset in context.assets:
         indices = bindings[asset.asset_id]
         if not selected.intersection(indices):
+            continue
+        if isinstance(vertex, list) and len(vertex) == 2 and vertex[0] not in indices:
             continue
         local = asset_session(session, asset, candidate, indices)
         mesh = copy.deepcopy(local.working_mesh)
@@ -128,7 +138,7 @@ def edit_item_set_weights(authoring, command, args, selection):
             target.original_data = local.original_data
             target.skeleton = local.skeleton
             target.selected_bone_index = -1
-            if command == "rig_adjust_weight":
+            if needs_bone:
                 matches = [bone for bone in getattr(local.skeleton, "bones", ())
                            if chosen is not None and (bone.name_hash, bone.name) == (chosen.name_hash, chosen.name)]
                 if len(matches) != 1:
@@ -141,7 +151,10 @@ def edit_item_set_weights(authoring, command, args, selection):
             proxy = copy.copy(authoring)
             proxy.shadow_service, proxy.shadow_session_id = temporary, view.session_id
             proxy.state_cache = RustMeshStateCache()
-            proxy._run_rig_weight_command(command, {**args, "selection": _selection_payload(local_selection)})
+            run_args = {**local_args, "selection": _selection_payload(local_selection)}
+            if isinstance(vertex, list) and len(vertex) == 2:
+                run_args["vertex"] = [remap[vertex[0]], vertex[1]]
+            proxy._run_rig_weight_command(command, run_args)
             edited = temporary.working_mesh(view.session_id)
             for local_index, combined_index in enumerate(indices):
                 before, after = candidate.submeshes[combined_index], edited.submeshes[local_index]
