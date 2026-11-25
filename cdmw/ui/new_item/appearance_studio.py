@@ -51,6 +51,10 @@ class DyeTestStudio(QGroupBox):
     state_changed = Signal(object)
     #: The author asked to paint the dye mask in 3D (#8c).
     paint_requested = Signal()
+    #: Shown: the owner should load the game's dye palettes (the dye index).
+    palette_wanted = Signal()
+    #: Hidden: a pending palette load is no longer needed by this widget.
+    palette_released = Signal()
 
     def __init__(self, host_provider: Callable[[], object], parent: Optional[QWidget] = None) -> None:
         super().__init__("Test dyes (viewport only)", parent)
@@ -96,7 +100,7 @@ class DyeTestStudio(QGroupBox):
         self.swatch_grid.setObjectName("new_item_dye_swatch_grid")
         self.swatch_grid.setViewMode(QListView.ViewMode.IconMode)
         self.swatch_grid.setIconSize(QSize(18, 18))
-        self.swatch_grid.setGridSize(QSize(24, 24))
+        self.swatch_grid.setGridSize(QSize(64, 38))
         self.swatch_grid.setResizeMode(QListView.ResizeMode.Adjust)
         self.swatch_grid.setMovement(QListView.Movement.Static)
         self.swatch_grid.setMaximumHeight(110)
@@ -169,7 +173,7 @@ class DyeTestStudio(QGroupBox):
             colour = QColor.fromRgbF(*rgb)
             pixmap = QPixmap(18, 18)
             pixmap.fill(colour)
-            item = QListWidgetItem(QIcon(pixmap), "")
+            item = QListWidgetItem(QIcon(pixmap), colour.name())
             item.setData(Qt.ItemDataRole.UserRole, rgb)
             item.setToolTip(colour.name())
             self.swatch_grid.addItem(item)
@@ -197,12 +201,14 @@ class DyeTestStudio(QGroupBox):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API name
         super().showEvent(event)
+        self.palette_wanted.emit()
         if self._suspended:
             self._suspended = False
             self._send(self._state)
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt API name
         super().hideEvent(event)
+        self.palette_released.emit()
         # Leaving the Dyes tab (or the step) drops the test dyes and the highlight from
         # the viewport and restores its view; coming back shows them again.
         if not self._suspended and (self._state.enabled or self._state.highlight):

@@ -207,6 +207,26 @@ def test_mask_highlight_switches_to_layer_mask_and_restores_the_view(app):
     assert display["view_mode"] == "part_id" and "view_mode" not in sent[-1]["display"]
 
 
+def test_a_settings_refresh_keeps_the_layer_mask_view_while_highlighting(app, monkeypatch):
+    import cdmw.ui.preview.dotnet_host as dotnet_host
+    from cdmw.ui.preview.dotnet_host import RustPreviewHostFrame
+
+    sent = []
+    settings = {"view_mode": "material_preview"}
+    stub = SimpleNamespace(_presentation_state={"display": {"mode": "textured", "view_mode": "material_preview"}},
+                           _remember_presentation_state=lambda patch: sent.append(patch) or True,
+                           effective_preview_settings=lambda: dict(settings), _local_preview_settings={},
+                           _local_settings_row=SimpleNamespace(setVisible=lambda _visible: None),
+                           _shared_quality=lambda quality: quality)
+    monkeypatch.setattr(dotnet_host, "qt_object_is_valid", lambda _obj: True)
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 1))
+    settings["view_mode"] = "part_id"  # e.g. a lighting change re-applies the shared settings
+    RustPreviewHostFrame._apply_shared_preview_settings(stub)
+    assert stub._presentation_state["display"]["view_mode"] == "layer_mask"
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 0))
+    assert stub._presentation_state["display"]["view_mode"] == "part_id", "Off restores the newest shared view"
+
+
 def test_leaving_the_dyes_tab_suspends_the_viewport_dye_display(app):
     from cdmw.ui.new_item.appearance_studio import DyeTestStudio
 

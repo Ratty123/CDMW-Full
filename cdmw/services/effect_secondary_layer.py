@@ -151,7 +151,8 @@ def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textur
         # not established, so neither direction is drawn.
         unmodelled.append("_fresnelAlpha")
     distortion = _finite(values.get("_selfDistortionIntensity"))
-    if distortion is not None and distortion != 0.0:
+    if distortion is not None and distortion != 0.0 and "_textureDistortion" in textures:
+        # Without its texture the warp has no source; procedural noise would invent one.
         out["distortion"] = distortion
     scene = _finite(values.get("_sceneDistortionIntensity"))
     if scene and "_textureDistortion" in textures:

@@ -5,7 +5,7 @@ Opt-in (`-m real_game`): reads the installed game's archives read-only. Proves t
 matcher finds the real shipped dissolve, Fresnel, distortion and ramp inputs, not
 only the synthetic names its unit tests use. The floors sit just under the counts
 measured on 2026-11-25 (560 emitters: 88 alpha-test dissolves, 27 Fresnel fades,
-206 self distortions, 152 temperature ramps), so a patch that renames them fails.
+190 self distortions, 152 temperature ramps), so a patch that renames them fails.
 """
 
 from __future__ import annotations

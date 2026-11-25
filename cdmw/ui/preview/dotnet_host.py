@@ -325,6 +325,12 @@ class RustPreviewHostFrame(DotNetPreviewHostLifecycleMixin, DotNetPreviewHostPro
             if name in values:
                 display[key] = values[name]
                 patch[key] = values[name]
+        restore = getattr(self, "_dye_view_restore", None)
+        if restore is not None and "view_mode" in patch:
+            # The Dyes mask highlight holds the Layer Mask view while it is on; the
+            # newly chosen shared view is what turning it off restores.
+            restore["view_mode"] = patch["view_mode"]
+            display["view_mode"] = patch["view_mode"] = "layer_mask"
         if isinstance(display.get("quality"), Mapping):
             display["quality"] = self._shared_quality(display["quality"])
             patch["quality"] = display["quality"]

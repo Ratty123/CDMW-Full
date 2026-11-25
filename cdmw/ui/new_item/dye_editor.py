@@ -106,6 +106,9 @@ class DyeEditor(QGroupBox):
 
         self.autoloader = authoring_autoloader(controller)
         self.autoloader.bind_retry_button("dyes", self.load)
+        # The test dyes show the game's palettes, which come with the dye index.
+        self.test_dyes.palette_wanted.connect(lambda: self.autoloader.want("step3-dye-palette", ("dyes",)))
+        self.test_dyes.palette_released.connect(lambda: self.autoloader.release("step3-dye-palette"))
         # Opening the dye assignments loads the presets off-thread; no Load click.
         self.toggled.connect(self._autoload)
         layout.addStretch(1)
