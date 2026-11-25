@@ -185,11 +185,27 @@ pub(super) fn render(
         ((x + w).ceil() - x.floor()) as u32,
         ((y + h).ceil() - y.floor()) as u32,
     );
-    effect_mesh::draw_combined(renderer, &mut pass, &binding);
+    if !renderer.effect_hdr_enabled {
+        effect_mesh::draw_combined(renderer, &mut pass, &binding, false);
+    }
+    // Selection stays on the display target; the HDR composite lays effect
+    // light over it.
     renderer.face_selection.draw(
         &mut pass,
         &renderer.default_material_binding,
         &renderer.camera_bind_group,
         renderer.face_selection_xray,
     );
+    drop(pass);
+    if renderer.effect_hdr_enabled {
+        renderer.effect_hdr.record(
+            &renderer.device,
+            encoder,
+            view,
+            &depth.view,
+            [width, height],
+            [x, y, w, h],
+            |pass| effect_mesh::draw_combined(renderer, pass, &binding, true),
+        );
+    }
 }

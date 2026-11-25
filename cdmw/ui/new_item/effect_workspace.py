@@ -244,6 +244,8 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self._wire_controller()
 
     def _initialize_state(self, controller, placement_factory, host_factory, confirm_unreviewed) -> None:
+        #: The Stage inspector tab, created with the resident viewport.
+        self.stage_controls = None
         self._controller = controller
         self._placement_factory = placement_factory
         self._host_factory = host_factory

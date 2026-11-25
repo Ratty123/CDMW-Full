@@ -9,6 +9,8 @@ use gpu_lifecycle::GpuFaults;
 pub use gpu_lifecycle::GpuRecovery;
 
 mod effect_depth;
+mod effect_hdr;
+mod effect_hdr_proof;
 mod effect_mesh;
 mod effect_mesh_proof;
 mod effect_mesh_shader;
@@ -19,6 +21,7 @@ pub use effect_mesh::{
     EffectMeshVertex, EffectMeshView, MAX_EFFECT_MESH_TRIANGLES,
 };
 pub use effect_mesh_proof::run_headless_effect_mesh_deformation;
+pub use effect_hdr_proof::run_headless_effect_hdr_proof;
 mod selection_overlay;
 pub use selection_overlay::verify_face_selection_depth;
 mod ground;
@@ -84,6 +87,9 @@ struct CameraUniform {
     // x: key light strength for that light. y: veil net spacing factor for the
     // game's screen size (0 keeps the 2560x1440 factor).
     preview_settings: vec4<f32>,
+    // Visual Effects stage point light: xyz position + radius, rgb colour + intensity.
+    effect_light_position: vec4<f32>,
+    effect_light_colour: vec4<f32>,
 };
 
 struct VertexOut {
@@ -1777,6 +1783,24 @@ fn fs_emission(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @
     return vec4<f32>(emission.rgb * coverage, emission.a);
 }
 
+// Additive light from an effect emitter onto the finished surface. Viewport only:
+// a radius-bounded quadratic falloff, Lambert on the base colour.
+@fragment
+fn fs_effect_light(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    let light = camera.effect_light_colour;
+    if light.w <= 0.0 { discard; }
+    let to_light = camera.effect_light_position.xyz - input.world_position;
+    let distance = length(to_light);
+    let radius = max(camera.effect_light_position.w, 0.0001);
+    let falloff = clamp(1.0 - distance / radius, 0.0, 1.0);
+    if falloff <= 0.0 { discard; }
+    var normal = normalize(input.normal);
+    if !front_facing { normal = -normal; }
+    let ndotl = max(dot(normal, to_light / max(distance, 0.00001)), 0.0);
+    let albedo = textureSampleBias(base_texture, material_sampler, input.uv, MATERIAL_MIP_LOD_BIAS).rgb;
+    return present(albedo * light.rgb * light.w * ndotl * falloff * falloff, 0.0);
+}
+
 @fragment
 fn fs_blended(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
     let surface = shade_surface(input, front_facing, false, false);
@@ -1974,6 +1998,10 @@ struct CameraUniform {
     scene_normal: [[f32; 4]; 4],
     preview_light: [f32; 4],
     preview_settings: [f32; 4],
+    /// xyz: emitter light position in world space, w: radius.
+    effect_light_position: [f32; 4],
+    /// rgb: linear colour, w: intensity; 0 turns the light off.
+    effect_light_colour: [f32; 4],
 }
 
 #[repr(C)]
@@ -2041,6 +2069,8 @@ impl CameraUniform {
             scene_normal: Mat4::IDENTITY.to_cols_array_2d(),
             preview_light: [0.0; 4],
             preview_settings: [1.0, 0.0, 0.0, 0.0],
+            effect_light_position: [0.0, 0.0, 0.0, 1.0],
+            effect_light_colour: [0.0; 4],
         }
     }
 }
@@ -2135,6 +2165,99 @@ pub struct EffectBillboardInstance {
     pub blend: EffectBlendMode,
     /// Camera-space sorting key. Larger values are drawn first for alpha blending.
     pub depth: f32,
+    /// Secondary `.paem` layer controls; the default draws the sprite alone.
+    pub material: EffectParticleMaterial,
+}
+
+/// Per-particle secondary layer, already evaluated at the particle's age.
+///
+/// The secondary value comes from a decoded companion texture when the batch's
+/// texture binding has one (see `add_effect_texture_pair`) and otherwise from a
+/// tiling procedural value-noise field. Both approximate the game's material
+/// graph; neither is a decoded shader.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct EffectParticleMaterial {
+    /// Secondary UV offset: the authored scroll speed times the particle age.
+    pub secondary_offset: [f32; 2],
+    /// Secondary UV repeat; 0 keeps the shader's default of 4.
+    pub secondary_scale: f32,
+    /// How far the secondary value displaces the sprite UV (0 = no distortion).
+    pub distortion: f32,
+    /// Alpha-erosion threshold in 0..1; 0 disables dissolve, 1 hides the particle.
+    pub dissolve: f32,
+    /// Width of the dissolve band that keeps an emissive edge.
+    pub dissolve_edge: f32,
+    /// Fresnel exponent for mesh triangles; 0 disables the grazing-angle mask.
+    pub fresnel_power: f32,
+}
+
+impl EffectParticleMaterial {
+    fn is_finite(&self) -> bool {
+        self.secondary_offset
+            .iter()
+            .chain([
+                &self.secondary_scale,
+                &self.distortion,
+                &self.dissolve,
+                &self.dissolve_edge,
+                &self.fresnel_power,
+            ])
+            .all(|value| value.is_finite())
+    }
+
+    fn gpu(&self, has_secondary_texture: bool) -> ([f32; 4], [f32; 4]) {
+        (
+            [
+                self.secondary_offset[0],
+                self.secondary_offset[1],
+                self.dissolve.clamp(0.0, 1.0),
+                self.fresnel_power.clamp(0.0, 16.0),
+            ],
+            [
+                self.distortion.clamp(-1.0, 1.0),
+                self.dissolve_edge.clamp(0.0, 1.0),
+                self.secondary_scale.clamp(0.0, 64.0),
+                if has_secondary_texture { 1.0 } else { 0.0 },
+            ],
+        )
+    }
+}
+
+/// An approximate coloured point light at an emitter, for the Visual Effects
+/// stage. Viewport-only: it lights the preview mesh and is never exported.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EffectPointLight {
+    pub position: [f32; 3],
+    pub radius: f32,
+    pub colour: [f32; 3],
+    pub intensity: f32,
+}
+
+impl EffectPointLight {
+    fn uniform(light: Option<Self>) -> ([f32; 4], [f32; 4]) {
+        match light.filter(|light| {
+            light.position.iter().all(|v| v.is_finite())
+                && light.colour.iter().all(|v| v.is_finite())
+                && light.radius.is_finite()
+                && light.intensity.is_finite()
+        }) {
+            Some(light) => (
+                [
+                    light.position[0],
+                    light.position[1],
+                    light.position[2],
+                    light.radius.clamp(0.0001, 1.0e6),
+                ],
+                [
+                    light.colour[0].max(0.0),
+                    light.colour[1].max(0.0),
+                    light.colour[2].max(0.0),
+                    light.intensity.clamp(0.0, 64.0),
+                ],
+            ),
+            None => ([0.0, 0.0, 0.0, 1.0], [0.0; 4]),
+        }
+    }
 }
 
 #[repr(C)]
@@ -2167,17 +2290,21 @@ struct GpuEffectBillboardInstance {
     uv_rect: [f32; 4],
     sprite_options: [f32; 4],
     third_uv: [f32; 2],
+    material: [f32; 4],
+    material_extra: [f32; 4],
 }
 
 impl GpuEffectBillboardInstance {
-    const ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+    const ATTRIBUTES: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
         2 => Float32x3,
         3 => Float32x3,
         4 => Float32x3,
         5 => Float32x4,
         6 => Float32x4,
         7 => Float32x4,
-        8 => Float32x2
+        8 => Float32x2,
+        9 => Float32x4,
+        10 => Float32x4
     ];
 
     fn layout() -> wgpu::VertexBufferLayout<'static> {
@@ -2490,6 +2617,9 @@ struct GpuEffectTexture {
     srgb: bool,
     source_sha256: String,
     _texture: Arc<wgpu::Texture>,
+    view_format: wgpu::TextureFormat,
+    /// A decoded secondary layer (noise, distortion or dissolve mask).
+    secondary: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
     bind_group: wgpu::BindGroup,
 }
 
@@ -3468,6 +3598,7 @@ pub struct WindowRenderer {
     guide_pipeline: wgpu::RenderPipeline,
     effect_pipeline: wgpu::RenderPipeline,
     emission_bloom: emission_bloom::EmissionBloom,
+    effect_light: wgpu::RenderPipeline,
     shadow_resources: lighting_depth::ShadowResources,
     ambient_occlusion: lighting_depth::AmbientOcclusion,
     lighting_depth_settings: LightingDepthSettings,
@@ -3479,6 +3610,11 @@ pub struct WindowRenderer {
     face_selection_xray: bool,
     effect_particle_alpha_pipeline: wgpu::RenderPipeline,
     effect_particle_additive_pipeline: wgpu::RenderPipeline,
+    effect_particle_hdr_alpha_pipeline: wgpu::RenderPipeline,
+    effect_particle_hdr_additive_pipeline: wgpu::RenderPipeline,
+    /// Shared Rgba16Float VFX pass; false keeps the legacy per-particle path.
+    effect_hdr_enabled: bool,
+    effect_hdr: effect_hdr::EffectHdr,
     effect_quad: wgpu::Buffer,
     effect_texture_bind_group_layout: wgpu::BindGroupLayout,
     effect_depth_layout: wgpu::BindGroupLayout,
@@ -4044,6 +4180,23 @@ impl WindowRenderer {
             &effect_depth_layout,
             sample_count,
         );
+        let effect_particle_hdr_alpha_pipeline = create_effect_particle_pipeline_hdr(
+            &device,
+            &camera_bind_group_layout,
+            &effect_texture_bind_group_layout,
+            &effect_depth_layout,
+            sample_count,
+            false,
+        );
+        let effect_particle_hdr_additive_pipeline = create_effect_particle_pipeline_hdr(
+            &device,
+            &camera_bind_group_layout,
+            &effect_texture_bind_group_layout,
+            &effect_depth_layout,
+            sample_count,
+            true,
+        );
+        let effect_hdr = effect_hdr::EffectHdr::new(&device, format, sample_count);
         let effect_particle_alpha_pipeline = create_effect_particle_pipeline(
             &device,
             format,
@@ -4161,6 +4314,7 @@ impl WindowRenderer {
             guide_pipeline: pipelines.guide,
             effect_pipeline: pipelines.effect,
             emission_bloom: pipelines.emission_bloom,
+            effect_light: pipelines.effect_light,
             shadow_resources: pipelines.shadow_resources,
             ambient_occlusion: pipelines.ambient_occlusion,
             lighting_depth_settings: LightingDepthSettings::default(),
@@ -4172,6 +4326,10 @@ impl WindowRenderer {
             face_selection_xray: false,
             effect_particle_alpha_pipeline,
             effect_particle_additive_pipeline,
+            effect_particle_hdr_alpha_pipeline,
+            effect_particle_hdr_additive_pipeline,
+            effect_hdr_enabled: true,
+            effect_hdr,
             effect_quad,
             effect_texture_bind_group_layout,
             effect_depth_layout,
@@ -4733,6 +4891,57 @@ impl WindowRenderer {
         Ok(self.effect_textures.len() - 1)
     }
 
+    /// Bind a decoded secondary texture (noise, distortion or dissolve mask)
+    /// beside an uploaded sprite. Returns the texture index to give particles;
+    /// the pair is cached so repeated calls reuse one binding.
+    pub fn add_effect_texture_pair(
+        &mut self,
+        sprite_index: usize,
+        secondary_index: usize,
+    ) -> Result<usize, RenderError> {
+        let (Some(sprite), Some(secondary)) = (
+            self.effect_textures.get(sprite_index),
+            self.effect_textures.get(secondary_index),
+        ) else {
+            return Err(RenderError::InvalidOverlay(
+                "effect texture pair names an unavailable texture".to_owned(),
+            ));
+        };
+        let identity = format!("{}+{}", sprite.source_sha256, secondary.source_sha256);
+        if let Some(index) = self
+            .effect_textures
+            .iter()
+            .position(|texture| texture.source_sha256 == identity)
+        {
+            return Ok(index);
+        }
+        let texture = effect_texture_pair_binding(
+            &self.device,
+            &self.effect_texture_bind_group_layout,
+            &self.effect_sampler,
+            Arc::clone(&sprite._texture),
+            sprite.view_format,
+            identity,
+            Some((Arc::clone(&secondary._texture), secondary.view_format)),
+        );
+        self.effect_textures.push(texture);
+        Ok(self.effect_textures.len() - 1)
+    }
+
+    /// Light the preview mesh from an effect emitter, or turn the light off.
+    /// Viewport-only; the light is never written into exported data.
+    pub fn set_effect_point_light(&mut self, light: Option<EffectPointLight>) {
+        let (position, colour) = EffectPointLight::uniform(light);
+        if self.camera_uniform.effect_light_position == position
+            && self.camera_uniform.effect_light_colour == colour
+        {
+            return;
+        }
+        self.camera_uniform.effect_light_position = position;
+        self.camera_uniform.effect_light_colour = colour;
+        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
+    }
+
     /// Publish bounded billboard/ribbon instances. Alpha particles retain a
     /// global far-to-near order; contiguous texture runs become instanced draws.
     pub fn set_effect_particles(
@@ -4749,6 +4958,7 @@ impl WindowRenderer {
                 || !(-2..=3).contains(&instance.texture_channel)
                 || !instance.frame_blend.is_finite()
                 || !(0.0..=1.0).contains(&instance.frame_blend)
+                || !instance.material.is_finite()
                 || instance
                     .triangle_uvs
                     .is_some_and(|uvs| uvs.iter().flatten().any(|v| !v.is_finite()))
@@ -4796,7 +5006,11 @@ impl WindowRenderer {
             .0;
         let gpu = ordered
             .iter()
-            .map(|instance| GpuEffectBillboardInstance {
+            .map(|instance| {
+                let texture = &self.effect_textures[instance.texture_index];
+                let (material, material_extra) =
+                    instance.material.gpu(texture.secondary.is_some());
+                GpuEffectBillboardInstance {
                 center: instance.center,
                 axis_right: instance.axis_right,
                 axis_up: instance.axis_up,
@@ -4820,7 +5034,9 @@ impl WindowRenderer {
                     },
                 ],
                 third_uv: instance.triangle_uvs.map(|uv| uv[2]).unwrap_or([0.0; 2]),
-            })
+                material,
+                material_extra,
+            }})
             .collect::<Vec<_>>();
         self.queue
             .write_buffer(buffer, 0, bytemuck::cast_slice(&gpu));
@@ -5417,6 +5633,23 @@ impl WindowRenderer {
                     self.show_bounds,
                     false, // Skeleton context is drawn above weight and selection colours below.
                 );
+                if self.camera_uniform.effect_light_colour[3] > 0.0
+                    && effect_light_lit_mode(self.view_mode)
+                {
+                    pass.set_vertex_buffer(0, mesh.vertex.slice(..));
+                    pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                    draw_textured_solid(
+                        &mut pass,
+                        mesh,
+                        &self.default_material_binding,
+                        &self.active_material_bindings,
+                        &self.effect_light,
+                        None,
+                        &self.effect_light,
+                        None,
+                        None,
+                    );
+                }
                 if self.effect_batches.is_empty() && self.effect_mesh.is_empty() {
                     self.rig_weights.draw(
                         &mut pass,
@@ -9082,6 +9315,21 @@ fn record_headless_pass(
         show_overlays,
         show_bones,
     );
+    if camera_uniform.effect_light_colour[3] > 0.0 && effect_light_lit_mode(mode) {
+        pass.set_vertex_buffer(0, mesh.vertex.slice(..));
+        pass.set_bind_group(1, camera_bind_group, &[]);
+        draw_textured_solid(
+            &mut pass,
+            mesh,
+            default_material_bind_group,
+            active_material_bindings,
+            &pipelines.effect_light,
+            None,
+            &pipelines.effect_light,
+            None,
+            None,
+        );
+    }
     drop(pass);
     pipelines.ambient_occlusion.record(
         device,
@@ -9562,6 +9810,7 @@ struct Pipelines {
     lighting_depth_settings: LightingDepthSettings,
     studio_look_settings: StudioLookSettings,
     emission_bloom: emission_bloom::EmissionBloom,
+    effect_light: wgpu::RenderPipeline,
     solid: wgpu::RenderPipeline,
     cutout: Option<wgpu::RenderPipeline>,
     blended: wgpu::RenderPipeline,
@@ -9581,6 +9830,41 @@ struct Pipelines {
 fn create_effect_texture_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("CDMW Rust Preview effect sprite layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+        ],
+    })
+}
+
+/// Two-entry texture + sampler layout for full-screen post passes.
+fn create_post_texture_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("CDMW Rust Preview post texture layout"),
         entries: &[
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
@@ -9623,11 +9907,41 @@ fn effect_texture_binding(
     view_format: wgpu::TextureFormat,
     source_sha256: String,
 ) -> GpuEffectTexture {
+    effect_texture_pair_binding(
+        device,
+        layout,
+        sampler,
+        texture,
+        view_format,
+        source_sha256,
+        None,
+    )
+}
+
+fn effect_texture_pair_binding(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    texture: Arc<wgpu::Texture>,
+    view_format: wgpu::TextureFormat,
+    source_sha256: String,
+    secondary: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+) -> GpuEffectTexture {
     let view = texture.create_view(&wgpu::TextureViewDescriptor {
         label: Some("CDMW Rust Preview effect sprite view"),
         format: Some(view_format),
         ..wgpu::TextureViewDescriptor::default()
     });
+    let secondary_view = secondary.as_ref().map_or_else(
+        || view.clone(),
+        |(texture, format)| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                label: Some("CDMW Rust Preview effect secondary view"),
+                format: Some(*format),
+                ..wgpu::TextureViewDescriptor::default()
+            })
+        },
+    );
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("CDMW Rust Preview effect sprite binding"),
         layout,
@@ -9640,12 +9954,18 @@ fn effect_texture_binding(
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(&secondary_view),
+            },
         ],
     });
     GpuEffectTexture {
         srgb: view_format.is_srgb(),
         source_sha256,
         _texture: texture,
+        view_format,
+        secondary,
         bind_group,
     }
 }
@@ -9713,6 +10033,96 @@ fn create_procedural_effect_texture(
     )
 }
 
+/// Views whose surfaces respond to the Visual Effects stage's emitter light.
+fn effect_light_lit_mode(mode: ViewMode) -> bool {
+    matches!(
+        mode,
+        ViewMode::TexturedSolid | ViewMode::GameOutdoor | ViewMode::Solid | ViewMode::SolidWire
+    )
+}
+
+/// Additive emitter light over the finished opaque surfaces, depth-tested
+/// against them. Shares the mesh shader so its depths compare exactly.
+fn create_effect_light_pipeline(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    sample_count: u32,
+) -> wgpu::RenderPipeline {
+    create_pipeline(
+        device,
+        format,
+        layout,
+        shader,
+        "effect emitter light",
+        wgpu::PrimitiveTopology::TriangleList,
+        "fs_effect_light",
+        None,
+        PipelineDepth::Test,
+        Some(wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Zero,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+        }),
+        sample_count,
+    )
+}
+
+/// The particle shader source for a sample count, optionally writing linear
+/// premultiplied HDR light instead of tone-mapped display colour.
+fn effect_particle_shader_source(sample_count: u32, hdr: bool) -> String {
+    let mut source = effect_particle_shader::SHADER.to_owned();
+    if sample_count > 1 {
+        source = source
+            .replace("texture_depth_2d", "texture_depth_multisampled_2d")
+            .replace(
+                "textureLoad(effect_scene_depth, pixel, 0)",
+                "textureLoad(effect_scene_depth, pixel, i32(sample_index))",
+            );
+    }
+    if hdr {
+        source = source.replace(
+            "const EFFECT_HDR_OUTPUT: bool = false;",
+            "const EFFECT_HDR_OUTPUT: bool = true;",
+        );
+    }
+    source
+}
+
+fn create_effect_particle_pipeline_hdr(
+    device: &wgpu::Device,
+    camera_layout: &wgpu::BindGroupLayout,
+    effect_layout: &wgpu::BindGroupLayout,
+    depth_layout: &wgpu::BindGroupLayout,
+    sample_count: u32,
+    additive: bool,
+) -> wgpu::RenderPipeline {
+    create_effect_particle_pipeline_with(
+        device,
+        effect_hdr::HDR_FORMAT,
+        camera_layout,
+        effect_layout,
+        depth_layout,
+        sample_count,
+        effect_hdr::particle_blend(additive),
+        if additive {
+            "CDMW HDR additive effect particles"
+        } else {
+            "CDMW HDR alpha effect particles"
+        },
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn create_effect_particle_pipeline(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
@@ -9723,19 +10133,34 @@ fn create_effect_particle_pipeline(
     blend: wgpu::BlendState,
     label: &str,
 ) -> wgpu::RenderPipeline {
+    create_effect_particle_pipeline_with(
+        device,
+        format,
+        camera_layout,
+        effect_layout,
+        depth_layout,
+        sample_count,
+        blend,
+        label,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn create_effect_particle_pipeline_with(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    camera_layout: &wgpu::BindGroupLayout,
+    effect_layout: &wgpu::BindGroupLayout,
+    depth_layout: &wgpu::BindGroupLayout,
+    sample_count: u32,
+    blend: wgpu::BlendState,
+    label: &str,
+    hdr: bool,
+) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("CDMW Rust Preview effect particle shader"),
-        source: wgpu::ShaderSource::Wgsl(if sample_count > 1 {
-            effect_particle_shader::SHADER
-                .replace("texture_depth_2d", "texture_depth_multisampled_2d")
-                .replace(
-                    "textureLoad(effect_scene_depth, pixel, 0)",
-                    "textureLoad(effect_scene_depth, pixel, i32(sample_index))",
-                )
-                .into()
-        } else {
-            effect_particle_shader::SHADER.into()
-        }),
+        source: wgpu::ShaderSource::Wgsl(effect_particle_shader_source(sample_count, hdr).into()),
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("CDMW Rust Preview effect particle pipeline layout"),
@@ -9850,6 +10275,13 @@ fn pipelines_from_shared(
             format,
             &shared.pipeline_layout,
             &shared.shader,
+        ),
+        effect_light: create_effect_light_pipeline(
+            device,
+            format,
+            &shared.pipeline_layout,
+            &shared.shader,
+            sample_count,
         ),
         glass: shared.glass.clone(),
         solid: shared.solid.clone(),
@@ -10142,6 +10574,7 @@ fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> Gl
         lighting_depth_settings: LightingDepthSettings::default(),
         studio_look_settings: StudioLookSettings::default(),
         emission_bloom: emission_bloom::EmissionBloom::new(device, format, &layout, &shader),
+        effect_light: create_effect_light_pipeline(device, format, &layout, &shader, sample_count),
         glass,
         solid: create_pipeline(
             device,
@@ -10814,8 +11247,8 @@ fn draw_mesh<'a>(
     }
 }
 
-fn draw_effect_particles<'a>(
-    pass: &mut wgpu::RenderPass<'a>,
+fn draw_effect_particles<'a, 'p>(
+    pass: &mut wgpu::RenderPass<'p>,
     quad: &'a wgpu::Buffer,
     batches: &'a [GpuEffectBatch],
     textures: &'a [GpuEffectTexture],
@@ -12777,7 +13210,7 @@ mod emission_bloom {
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 1,
             );
-            let layout = create_effect_texture_bind_group_layout(device);
+            let layout = create_post_texture_bind_group_layout(device);
             let sampler = create_effect_sampler(device);
             let post_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Emission bloom layout"),
@@ -13717,7 +14150,7 @@ mod tests {
 
     #[test]
     fn camera_uniform_matches_the_wgsl_scalar_padding_contract() {
-        assert_eq!(std::mem::size_of::<CameraUniform>(), 320);
+        assert_eq!(std::mem::size_of::<CameraUniform>(), 352);
         let uniform = CameraUniform::new(true);
         // The default leaves the camera-following light and the 1440p veil spacing.
         assert_eq!(uniform.preview_light, [0.0; 4]);

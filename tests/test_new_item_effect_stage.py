@@ -1,0 +1,241 @@
+"""Step 5 Visual Effects: stage settings, secondary layer and Live Edit spec.
+
+Nonvisual: pure rules, display payloads and headless widget wiring. The Rust
+pixel behaviour is proved by `offscreen_effect_hdr_bloom_and_secondary_layers`.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from cdmw.domain.live_link.promotion import _layer_id  # noqa: E402
+from cdmw.domain.new_item.effect_stage import (  # noqa: E402
+    EffectStage,
+    live_edit_layer_args,
+    normalize_backdrop,
+    normalize_muted,
+    stage_display_patch,
+    stage_notice,
+    toggle_muted,
+)
+from cdmw.services.effect_secondary_layer import (  # noqa: E402
+    secondary_layer,
+    secondary_note,
+    secondary_textures,
+)
+from cdmw.ui.new_item.workflow_header import DEFAULT_STEP_LABELS  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+
+
+class _Host:
+    def __init__(self):
+        self.stages = []
+        self.controls = []
+
+    def set_effect_stage(self, stage):
+        self.stages.append(stage)
+        return True
+
+    def set_effect_preview_controls(self, **controls):
+        self.controls.append(controls)
+        return True
+
+
+class EffectStageRulesTest(unittest.TestCase):
+    def test_step_five_is_dedicated_to_visual_effects(self):
+        self.assertEqual(DEFAULT_STEP_LABELS[4], "Visual Effects")
+
+    def test_display_patch_is_bounded_and_viewport_only(self):
+        stage = EffectStage(backdrop="Dark Arena", emitter_light=True, light_intensity=99.0,
+                            muted=((0, 2), (0, 2), (1, 300), ("x", 1), (3, 4)))
+        patch = stage_display_patch(stage)
+        self.assertEqual(patch["effect_backdrop"], "dark_arena")
+        self.assertEqual(patch["effect_emitter_light"], {"enabled": True, "intensity": 16.0})
+        self.assertEqual(patch["effect_muted_emitters"], [[0, 2], [3, 4]])
+        self.assertEqual(normalize_backdrop("moon"), "studio")
+        with self.assertRaises(ValueError):
+            stage_display_patch(EffectStage(light_intensity=float("nan")))
+
+    def test_mute_toggles_and_notice_names_the_approximations(self):
+        stage = toggle_muted(EffectStage(), 0, 5, True)
+        stage = toggle_muted(stage, 1, 2, True)
+        self.assertEqual(stage.muted, ((0, 5), (1, 2)))
+        stage = toggle_muted(stage, 0, 5, False)
+        self.assertEqual(normalize_muted(stage.muted), ((1, 2),))
+        notice = stage_notice(EffectStage(emitter_light=True, muted=((0, 1),)), approximated=2)
+        self.assertIn("never exported", notice)
+        self.assertIn("approximate point light", notice)
+        self.assertIn("2 emitter(s) use an approximated secondary layer", notice)
+
+    def test_live_edit_arguments_match_the_promotion_layer_id(self):
+        self.assertIsNone(live_edit_layer_args("  "))
+        args = live_edit_layer_args("cd_fire_sword_01")
+        self.assertEqual(args, {"stem": "cd_fire_sword_01", "layer_id": _layer_id({"stem": "cd_fire_sword_01"})})
+        self.assertRegex(args["layer_id"], r"^[0-9a-f]{32}$")
+
+
+class SecondaryLayerTest(unittest.TestCase):
+    def test_named_parameters_become_the_drawn_secondary_layer(self):
+        material = {
+            "name": "EffectTest_Dissolve",
+            "values": {
+                "_dissolveNoiseSpeed": (0.25, -0.5),
+                "_dissolveEmissiveWidth": 0.08,
+                "_ghostFresnelPower": 3.0,
+                "_noiseIntensity": 4.0,
+                "_macroNoiseFlowSpeed": 2.0,
+                "_unrelatedTint": (1.0, 0.0, 0.0),
+            },
+            "splines": {"_dissolveRatio": {"samples": ((0.0, 0.5, 2.0),)}},
+            "textures": {"_dissolveNoiseTex": "effect/texture/noise_01.dds", "_noiseTex": "effect/texture/noise_02.dds"},
+        }
+        secondary, unmodelled = secondary_layer(material)
+        self.assertEqual(secondary["scroll"], [0.25, -0.5])
+        self.assertEqual(secondary["dissolve_edge"], 0.08)
+        self.assertEqual(secondary["fresnel_power"], 3.0)
+        self.assertEqual(secondary["distortion"], 1.0, "distortion is bounded")
+        self.assertEqual(secondary["dissolve"], [0.0, 0.5, 1.0])
+        self.assertEqual(secondary["texture"], "effect/texture/noise_01.dds")
+        # A scalar flow speed has no axis, and a second noise texture has no slot.
+        self.assertIn("_macroNoiseFlowSpeed", unmodelled)
+        self.assertIn("_noiseTex", unmodelled)
+        self.assertNotIn("_unrelatedTint", unmodelled)
+        note = secondary_note("Fire", secondary, unmodelled)
+        self.assertIn("approximated secondary layer", note)
+        self.assertIn("not modelled", note)
+        self.assertEqual(secondary_textures([{"secondary": secondary}, {"secondary": {}}, {}]),
+                         ("effect/texture/noise_01.dds",))
+
+    def test_materials_without_secondary_inputs_draw_the_sprite_alone(self):
+        self.assertEqual(secondary_layer({"values": {"_textureEmissive": 1.0}}), ({}, ()))
+        self.assertEqual(secondary_layer(None), ({}, ()))
+        self.assertEqual(secondary_note("Fire", {}, ()), "")
+
+
+class EffectStageWidgetTest(unittest.TestCase):
+    def setUp(self):
+        from cdmw.ui.new_item.effect_stage import EMITTER_INDEX_ROLE, EffectStageControls
+
+        self.role = EMITTER_INDEX_ROLE
+        self.host = _Host()
+        self.stage = EffectStageControls(lambda: self.host)
+
+    def tearDown(self):
+        self.stage.deleteLater()
+
+    def _preview(self):
+        return SimpleNamespace(
+            active_layer=1,
+            editor_emitters=({"index": 0, "name": "Core"}, {"index": 3, "name": "Sparks"}),
+            emitters=(SimpleNamespace(secondary={"dissolve": 0.2}), SimpleNamespace(secondary={})),
+        )
+
+    def test_backdrop_and_light_publish_stage_payloads(self):
+        self.stage.backdrop.setCurrentIndex(self.stage.backdrop.findData("dusk"))
+        self.assertEqual(self.host.stages[-1].backdrop, "dusk")
+        self.assertFalse(self.stage.light_intensity.isEnabled())
+        self.stage.emitter_light.setChecked(True)
+        self.assertTrue(self.stage.light_intensity.isEnabled())
+        self.stage.light_intensity.setValue(3.5)
+        self.assertEqual((self.host.stages[-1].emitter_light, self.host.stages[-1].light_intensity), (True, 3.5))
+
+    def test_mute_and_solo_address_the_active_layer(self):
+        self.stage.set_preview(self._preview())
+        self.assertEqual(self.stage.emitters.count(), 2)
+        self.assertIn("1 emitter(s) use an approximated secondary layer", self.stage.notice.text())
+        self.assertEqual(self.host.stages, [], "listing emitters publishes nothing")
+        sparks = self.stage.emitters.item(1)
+        self.assertEqual(sparks.data(self.role), 3)
+        sparks.setCheckState(Qt.CheckState.Unchecked)
+        self.assertEqual(self.host.stages[-1].muted, ((1, 3),))
+        self.stage.emitters.setCurrentRow(1)
+        self.stage.solo.setChecked(True)
+        self.assertEqual(self.host.controls[-1], {"active_layer": 1, "solo_emitter": 3})
+        self.stage.solo.setChecked(False)
+        self.assertEqual(self.host.controls[-1]["solo_emitter"], -1)
+        self.stage.unmute_all.click()
+        self.assertEqual(self.host.stages[-1].muted, ())
+        self.assertEqual(sparks.checkState(), Qt.CheckState.Checked)
+        # A new preview keeps the mute list for emitters it still has and clears Solo.
+        self.stage.emitters.item(0).setCheckState(Qt.CheckState.Unchecked)
+        self.stage.solo.setChecked(True)
+        self.stage.set_preview(self._preview())
+        self.assertFalse(self.stage.solo.isChecked())
+        self.assertEqual(self.stage.emitters.item(0).checkState(), Qt.CheckState.Unchecked)
+
+    def test_host_setter_merges_the_patch_into_presentation_state(self):
+        from cdmw.ui.preview.dotnet_host import RustPreviewHostFrame
+
+        sent = []
+        stub = SimpleNamespace(_presentation_state={"display": {"grid_visible": True}},
+                               _remember_presentation_state=lambda patch: sent.append(patch) or True)
+        self.assertTrue(RustPreviewHostFrame.set_effect_stage(stub, EffectStage(backdrop="dark_arena", muted=((0, 1),))))
+        display = stub._presentation_state["display"]
+        self.assertTrue(display["grid_visible"])
+        self.assertEqual(display["effect_backdrop"], "dark_arena")
+        self.assertEqual(sent[-1]["display"]["effect_muted_emitters"], [[0, 1]])
+
+
+class ShippedFixtureSecondaryLayerTest(unittest.TestCase):
+    """The shipped fire fixture names a real noise texture in its material."""
+
+    def _preview(self):
+        from cdmw.core.effect_binary import decode_effect_binary
+        from cdmw.core.effect_edit import emitter_layout_of
+        from cdmw.services.effect_preview_model import build_effect_preview
+
+        fixtures = REPO_ROOT / "tests" / "fixtures" / "effects"
+        trail_path = "effect/binary__/emitter/cdem_last_fire_circle_trail_001a.paem"
+        trail = decode_effect_binary((fixtures / "cdem_last_fire_circle_trail_001a.paem").read_bytes())
+        effect = decode_effect_binary((fixtures / "fx_hit_common_fire_attach_a_loop.pae").read_bytes())
+        return build_effect_preview("fx_hit_common_fire_attach_a_loop", effect,
+                                    emitter_documents={trail_path: trail}, layouts={trail_path: emitter_layout_of(trail)})
+
+    def test_noise_texture_is_optional_and_shipped_when_readable(self):
+        import json
+        import tempfile
+
+        from cdmw.services.effect_placement_preview import write_effect_preview
+
+        preview = self._preview()
+        noise = "effect/texture/cdfx_noise_001a_kdk_n.dds"
+        self.assertIn(noise, preview.secondary_textures)
+        self.assertNotIn(noise, preview.textures, "sprites and secondary layers stay separate")
+        self.assertTrue(any(emitter.secondary.get("texture") == noise for emitter in preview.emitters))
+        texture = b"DDS " + (b"\0" * 124)
+        with tempfile.TemporaryDirectory() as folder:
+            _target, missing = write_effect_preview(Path(folder), preview, texture_reader=lambda path: None)
+            self.assertNotIn(noise, missing)
+            target, missing = write_effect_preview(Path(folder), preview, texture_reader=lambda path: texture)
+            self.assertEqual(missing, ())
+            payload = json.loads(target.read_text(encoding="utf-8"))
+            self.assertIn(noise, payload["texture_files"])
+            self.assertTrue(any(item.get("secondary", {}).get("texture") == noise for item in payload["emitters"]))
+
+
+class LiveEditEffectSpecTest(unittest.TestCase):
+    def test_spec_applies_the_staged_stem_or_explains_why_not(self):
+        from cdmw.ui.live_link.studio_previews import new_item_effect_spec
+
+        self.assertIn("Choose an effect", new_item_effect_spec(SimpleNamespace(staged_state=SimpleNamespace(stem=""))))
+        spec = new_item_effect_spec(SimpleNamespace(staged_state=SimpleNamespace(stem="cd_frost_01")))
+        self.assertEqual(spec.op, "effect_apply")
+        self.assertEqual(spec.args["stem"], "cd_frost_01")
+        self.assertEqual(spec.stage, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

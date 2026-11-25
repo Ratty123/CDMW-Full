@@ -3,7 +3,9 @@ use crate::preview_effect_lightning::{LightningMaterial, LightningParticle, Ligh
 use crate::preview_effect_spawn::{
     BirthSamples, Surface, half_precision, mesh_birth_rotation, preview_random_seed,
 };
-use cdmw_render_wgpu::{EffectBillboardInstance, EffectBlendMode, EffectLineVertex};
+use cdmw_render_wgpu::{
+    EffectBillboardInstance, EffectBlendMode, EffectLineVertex, EffectParticleMaterial,
+};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use serde_json::Value;
 
@@ -67,6 +69,138 @@ fn curve_sample(value: Option<&Value>, progress: f32, fallback: f32) -> f32 {
             .unwrap_or(fallback)
     };
     read(lower) + (read(upper) - read(lower)) * scaled.fract()
+}
+
+/// Visual Effects stage backdrops. Viewport-only clear colours: an additive
+/// effect competes with what is behind it, so the stage offers darker rooms.
+pub(crate) fn effect_backdrop_colour(name: &str) -> Option<&'static str> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "dark_arena" | "dark arena" | "arena" => Some("#0B0B10"),
+        "dusk" => Some("#2B2233"),
+        // Studio keeps the viewport's own colour.
+        _ => None,
+    }
+}
+
+/// Emitters the stage has muted: integers name a source emitter in the active
+/// layer, `[layer, source]` pairs name one in any layer.
+pub(crate) fn muted_emitters(display: Option<&Value>, active_layer: i64) -> Vec<(i64, i64)> {
+    display
+        .and_then(|value| value.get("effect_muted_emitters"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(512)
+        .filter_map(|entry| match entry {
+            Value::Number(number) => number.as_i64().map(|source| (active_layer, source)),
+            Value::Array(pair) if pair.len() == 2 => {
+                Some((pair[0].as_i64()?, pair[1].as_i64()?))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// One approximate point light standing in for the visible additive light:
+/// placed at the luminance-weighted centre of those particles, coloured by
+/// their mean hue. `None` when the stage light is off or nothing glows.
+pub(crate) fn emitter_point_light(
+    display: Option<&Value>,
+    particles: &[EffectBillboardInstance],
+    framing_extent: f32,
+) -> Option<cdmw_render_wgpu::EffectPointLight> {
+    let settings = display.and_then(|value| value.get("effect_emitter_light"))?;
+    if !settings.get("enabled").and_then(Value::as_bool).unwrap_or(false) {
+        return None;
+    }
+    let number = |key: &str, fallback: f32| {
+        settings
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|value| value as f32)
+            .filter(|value| value.is_finite())
+            .unwrap_or(fallback)
+    };
+    let mut weight_sum = 0.0f32;
+    let mut position = Vec3::ZERO;
+    let mut colour = Vec3::ZERO;
+    for particle in particles
+        .iter()
+        .filter(|particle| particle.blend == EffectBlendMode::Additive)
+    {
+        let rgb = Vec3::new(particle.colour[0], particle.colour[1], particle.colour[2]).max(Vec3::ZERO);
+        let weight = (rgb.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * particle.colour[3].max(0.0)).min(64.0);
+        if weight.is_nan() || weight <= 0.0 || !Vec3::from_array(particle.center).is_finite() {
+            continue;
+        }
+        weight_sum += weight;
+        position += Vec3::from_array(particle.center) * weight;
+        colour += rgb * weight;
+    }
+    if weight_sum <= 1.0e-6 {
+        return None;
+    }
+    let mean = colour / weight_sum;
+    let peak = mean.max_element().max(1.0e-6);
+    let extent = framing_extent.abs().max(0.01);
+    Some(cdmw_render_wgpu::EffectPointLight {
+        position: (position / weight_sum).to_array(),
+        radius: number("radius", extent * 1.5).clamp(extent * 0.05, extent * 20.0),
+        colour: (mean / peak).to_array(),
+        intensity: number("intensity", 1.5).clamp(0.0, 16.0),
+    })
+}
+
+/// The emitter's secondary `.paem` layer at one particle's age.
+///
+/// `emitter["secondary"]` is written by the Python effect model from material
+/// parameters whose names identify a noise, distortion, dissolve or Fresnel
+/// input. Everything here is an approximation of the game's material graph:
+/// scroll is linear in age, dissolve follows its sampled curve over life, and
+/// a missing block draws the sprite alone.
+pub(crate) fn particle_material(emitter: &Value, age: f32, progress: f32) -> EffectParticleMaterial {
+    let Some(secondary) = emitter.get("secondary").filter(|value| value.is_object()) else {
+        return EffectParticleMaterial::default();
+    };
+    let number = |key: &str| {
+        secondary
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|value| value as f32)
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0)
+    };
+    // A UV velocity, not a range: keep the authored axis order and signs.
+    let scroll_axis = |axis: usize| {
+        secondary
+            .get("scroll")
+            .and_then(Value::as_array)
+            .and_then(|values| values.get(axis))
+            .and_then(Value::as_f64)
+            .map(|value| value as f32)
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0)
+    };
+    let (scroll_u, scroll_v) = (scroll_axis(0), scroll_axis(1));
+    let age = if age.is_finite() { age.max(0.0) } else { 0.0 };
+    let wrap = |value: f32| value.rem_euclid(1.0);
+    let dissolve = match secondary.get("dissolve") {
+        Some(Value::Array(_)) => curve_sample(secondary.get("dissolve"), progress, 0.0),
+        Some(value) => value.as_f64().map_or(0.0, |v| v as f32),
+        None => 0.0,
+    };
+    EffectParticleMaterial {
+        secondary_offset: [wrap(scroll_u * age), wrap(scroll_v * age)],
+        secondary_scale: number("scale").clamp(0.0, 64.0),
+        distortion: number("distortion").clamp(-1.0, 1.0),
+        dissolve: if dissolve.is_finite() {
+            dissolve.clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
+        dissolve_edge: number("dissolve_edge").clamp(0.0, 1.0),
+        fresnel_power: number("fresnel_power").clamp(0.0, 16.0),
+    }
 }
 
 fn color_curve_sample(value: Option<&Value>, progress: f32) -> Vec3 {
@@ -564,6 +698,7 @@ pub(crate) fn effect_emitter_particles(
             } else {
                 (age / life).clamp(0.0, 1.0)
             };
+            let material = particle_material(emitter, age, progress);
             let (origin, surface_scale) = if surface_spawn {
                 let (surface, world_space) = spawn_surface.expect("surface admitted above");
                 let Some(sample) = surface.sample(
@@ -709,6 +844,7 @@ pub(crate) fn effect_emitter_particles(
                         texture_index,
                         texture_channel,
                         blend,
+                        material,
                         max_instances_per_emitter,
                         lightning.as_ref().map(|material| {
                             (
@@ -791,6 +927,7 @@ pub(crate) fn effect_emitter_particles(
                         texture_index,
                         blend,
                         depth: 0.0,
+                        material,
                     });
                     previous = current;
                 }
@@ -847,6 +984,7 @@ pub(crate) fn effect_emitter_particles(
                     texture_index,
                     blend,
                     depth: 0.0,
+                    material,
                 });
             }
             emitted += 1;
@@ -879,6 +1017,7 @@ fn append_particle_mesh(
     texture_index: usize,
     texture_channel: i32,
     blend: EffectBlendMode,
+    material: EffectParticleMaterial,
     limit: usize,
     lightning: Option<(&LightningMaterial, LightningParticle)>,
 ) {
@@ -960,6 +1099,7 @@ fn append_particle_mesh(
             ]),
             blend,
             depth: 0.0,
+            material,
         });
     }
 }
@@ -1011,6 +1151,79 @@ mod tests {
     fn emitter() -> Value {
         json!({"loop":false,"bursts_per_second":0.,"life":[2.,2.],"alpha_over_life":[1.],"scale":[[0.1,0.4,0.1],[0.1,0.4,0.1]],"color_over_life":[[1.,0.3,0.1]],"emissive_color":[0.1,0.1,0.1]})
     }
+    #[test]
+    fn secondary_layer_is_evaluated_at_the_particle_age() {
+        let mut e = emitter();
+        assert_eq!(
+            particle_material(&e, 1.0, 0.5),
+            EffectParticleMaterial::default(),
+            "no secondary block draws the sprite alone"
+        );
+        e["secondary"] = json!({
+            "scroll": [0.25, -0.5],
+            "scale": 3.0,
+            "distortion": 0.2,
+            "dissolve": [0.0, 1.0],
+            "dissolve_edge": 0.05,
+            "fresnel_power": 2.0,
+        });
+        let early = particle_material(&e, 1.0, 0.25);
+        assert_eq!(early.secondary_offset, [0.25, 0.5]);
+        assert!((early.dissolve - 0.25).abs() < 1e-6);
+        assert_eq!(early.secondary_scale, 3.0);
+        assert_eq!(early.fresnel_power, 2.0);
+        let late = particle_material(&e, 3.0, 1.0);
+        assert_eq!(late.secondary_offset, [0.75, 0.5]);
+        assert_eq!(late.dissolve, 1.0);
+        e["secondary"]["dissolve"] = json!(f64::NAN.to_string());
+        e["secondary"]["distortion"] = json!(9.0);
+        let bounded = particle_material(&e, f32::NAN, 0.0);
+        assert_eq!(bounded.dissolve, 0.0);
+        assert_eq!(bounded.distortion, 1.0);
+        assert_eq!(bounded.secondary_offset, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn stage_controls_mute_emitters_light_the_mesh_and_pick_backdrops() {
+        let display = json!({
+            "effect_muted_emitters": [3, [2, 5], "x", [1]],
+            "effect_emitter_light": {"enabled": true, "intensity": 2.0},
+        });
+        assert_eq!(muted_emitters(Some(&display), 1), vec![(1, 3), (2, 5)]);
+        assert!(muted_emitters(None, 0).is_empty());
+        let mut e = emitter();
+        e["blend"] = json!("additive");
+        let mut particles = draw(&e, 0.5);
+        for particle in &mut particles {
+            particle.blend = EffectBlendMode::Additive;
+            particle.colour = [2.0, 1.0, 0.0, 1.0];
+            particle.center = [1.0, 2.0, 3.0];
+        }
+        let light = emitter_point_light(Some(&display), &particles, 2.0).expect("glowing particles");
+        assert_eq!(light.position, [1.0, 2.0, 3.0]);
+        assert_eq!(light.colour, [1.0, 0.5, 0.0]);
+        assert_eq!(light.intensity, 2.0);
+        assert!((light.radius - 3.0).abs() < 1e-6);
+        let off = json!({"effect_emitter_light": {"enabled": false}});
+        assert!(emitter_point_light(Some(&off), &particles, 2.0).is_none());
+        for particle in &mut particles {
+            particle.blend = EffectBlendMode::Alpha;
+        }
+        assert!(emitter_point_light(Some(&display), &particles, 2.0).is_none(), "smoke casts no light");
+        assert_eq!(effect_backdrop_colour("Dark Arena"), Some("#0B0B10"));
+        assert_eq!(effect_backdrop_colour("dusk"), Some("#2B2233"));
+        assert_eq!(effect_backdrop_colour("studio"), None);
+    }
+
+    #[test]
+    fn particles_carry_their_secondary_layer_into_the_instance_stream() {
+        let mut e = emitter();
+        e["secondary"] = json!({"dissolve": 0.4, "scroll": [1.0, 0.0]});
+        let particles = draw(&e, 0.5);
+        assert!(!particles.is_empty());
+        assert!(particles.iter().all(|p| (p.material.dissolve - 0.4).abs() < 1e-6));
+    }
+
     #[test]
     fn delay_zero_bursts_and_finite_repeats_control_emission() {
         let mut e = emitter();

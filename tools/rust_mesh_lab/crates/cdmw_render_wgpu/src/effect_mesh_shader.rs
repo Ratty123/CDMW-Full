@@ -234,6 +234,9 @@ fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32)
     particle_input.world = input.world; particle_input.soft_range = input.soft_range;
     particle_input.uv_rect = vec4<f32>(0.0,0.0,1.0,1.0);
     particle_input.sprite_options = vec3<f32>(-2.0,0.0,1.0);
+    // Lightning carries its own emissive controls; it has no secondary layer.
+    particle_input.material = vec4<f32>(0.0); particle_input.material_extra = vec4<f32>(0.0);
+    particle_input.facing = 1.0;
     return shade_effect_particle(particle_input, sample_index);
 }
 "#;

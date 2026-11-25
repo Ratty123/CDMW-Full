@@ -2043,9 +2043,15 @@ impl PreviewApplication {
         }
         let quality = display.get("quality").unwrap_or(&Value::Null);
         let background = display
-            .get("viewport_background_color")
+            .get("effect_backdrop")
             .and_then(Value::as_str)
-            .filter(|value| !value.trim().is_empty())
+            .and_then(crate::preview_effects::effect_backdrop_colour)
+            .or_else(|| {
+                display
+                    .get("viewport_background_color")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.trim().is_empty())
+            })
             .or_else(|| {
                 quality
                     .get("d3d11_background_color")
@@ -2549,6 +2555,7 @@ impl PreviewApplication {
                     .unwrap_or(0),
             );
             let base_matrix = matrix_from_protocol(overlay.and_then(|v| v.get("base_transform")));
+            let muted = crate::preview_effects::muted_emitters(display, active_layer);
             for (emitter_index, emitter) in emitters.iter().take(2048).enumerate() {
                 let layer_index = emitter
                     .get("layer_index")
@@ -2567,6 +2574,9 @@ impl PreviewApplication {
                     && (layer_index != active_layer
                         || source_index != control("effect_solo_emitter", -1))
                 {
+                    continue;
+                }
+                if muted.contains(&(layer_index, source_index)) {
                     continue;
                 }
                 let effect_matrix = if layer_index == active_layer {
@@ -2594,6 +2604,24 @@ impl PreviewApplication {
                         .and_then(|path| self.effect_texture_indices.get(path))
                         .copied()
                         .unwrap_or(0);
+                    // A decoded secondary layer (noise/dissolve texture) binds
+                    // beside the sprite; otherwise the shader's procedural field.
+                    let texture_index = match emitter
+                        .get("secondary")
+                        .and_then(|value| value.get("texture"))
+                        .and_then(Value::as_str)
+                        .and_then(|path| self.effect_texture_indices.get(path))
+                        .copied()
+                    {
+                        Some(secondary) => self
+                            .renderer
+                            .as_mut()
+                            .and_then(|renderer| {
+                                renderer.add_effect_texture_pair(texture_index, secondary).ok()
+                            })
+                            .unwrap_or(texture_index),
+                        None => texture_index,
+                    };
                     let emission = effect_emitter_particles(
                         emitter,
                         seeded_index,
@@ -2669,7 +2697,19 @@ impl PreviewApplication {
             ],
             fov_padding: [self.camera.vertical_field_of_view(), 0., 0., 0.],
         };
+        let emitter_light = crate::preview_effects::emitter_point_light(
+            self.state.presentation.get("display"),
+            &effect_particles,
+            self.state
+                .scene
+                .get("framing")
+                .and_then(|value| value.get("extent"))
+                .and_then(Value::as_f64)
+                .map(|value| value as f32)
+                .unwrap_or(1.0),
+        );
         if let Some(renderer) = &mut self.renderer {
+            renderer.set_effect_point_light(emitter_light);
             let _ = renderer.set_skeleton_lines(&skeleton_lines);
             renderer.set_bone_overlay(skeleton_visible && !skeleton_lines.is_empty());
             let _ = renderer.set_preview_lines(&guide_lines);

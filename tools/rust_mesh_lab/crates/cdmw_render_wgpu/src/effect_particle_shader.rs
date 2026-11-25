@@ -18,6 +18,9 @@ pub(super) const SHADER: &str = r#"struct CameraUniform {
 @group(0) @binding(0) var<uniform> camera: CameraUniform;
 @group(1) @binding(0) var effect_sprite: texture_2d<f32>;
 @group(1) @binding(1) var effect_sampler: sampler;
+// Secondary .paem texture (noise, distortion or dissolve mask). Bindings without
+// a decoded companion repeat the sprite and select the procedural field instead.
+@group(1) @binding(2) var effect_secondary: texture_2d<f32>;
 struct EffectDepth {
     inverse_view_projection: mat4x4<f32>,
     viewport: vec4<f32>,
@@ -59,6 +62,10 @@ fn present_srgb(display_rgb: vec3<f32>, alpha: f32) -> vec4<f32> {
     return present(srgb_to_linear(display_rgb), alpha);
 }
 
+// Replaced with `true` for the shared Rgba16Float VFX pass: fragments then write
+// premultiplied linear light and the composite applies ACES once, after blending.
+const EFFECT_HDR_OUTPUT: bool = false;
+
 fn aces_tone_map(value: f32) -> f32 {
     let x = max(value, 0.0);
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -72,6 +79,13 @@ struct EffectParticleOut {
     @location(3) @interpolate(flat) sprite_options: vec3<f32>,
     @location(4) world: vec3<f32>,
     @location(5) @interpolate(flat) soft_range: f32,
+    // x,y: secondary UV offset (scroll x age), z: dissolve threshold, w: Fresnel power.
+    @location(6) @interpolate(flat) material: vec4<f32>,
+    // x: distortion strength, y: dissolve edge width, z: secondary scale,
+    // w: 1 when a decoded secondary texture is bound, 0 for the procedural field.
+    @location(7) @interpolate(flat) material_extra: vec4<f32>,
+    // Triangle facing for Fresnel: |dot(normal, view)|, 1 for camera-facing quads.
+    @location(8) facing: f32,
 };
 
 @vertex
@@ -85,6 +99,8 @@ fn vs_effect_particle(
     @location(6) uv_rect: vec4<f32>,
     @location(7) sprite_options: vec4<f32>,
     @location(8) third_uv: vec2<f32>,
+    @location(9) material: vec4<f32>,
+    @location(10) material_extra: vec4<f32>,
 ) -> EffectParticleOut {
     var out: EffectParticleOut;
     var world = center + axis_right * corner.x + axis_up * corner.y;
@@ -105,15 +121,59 @@ fn vs_effect_particle(
     }
     out.world = world;
     out.soft_range = max(min(length(axis_right), length(axis_up)) * 0.25, 0.0001);
+    out.material = material;
+    out.material_extra = material_extra;
+    out.facing = 1.0;
+    if sprite_options.z > 0.5 {
+        let face = cross(axis_right, axis_up);
+        let face_length = length(face);
+        if face_length > 1e-12 {
+            out.facing = abs(dot(face / face_length, normalize(camera.view_direction.xyz)));
+        }
+    }
     return out;
 }
 
+fn effect_hash(cell: vec2<f32>) -> f32 {
+    let wrapped = cell - floor(cell / 64.0) * 64.0;
+    return fract(sin(dot(wrapped, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+// Tiling value noise used when no secondary texture was decoded.
+fn effect_value_noise(uv: vec2<f32>) -> f32 {
+    let cell = floor(uv);
+    let blend = fract(uv);
+    let smooth_blend = blend * blend * (3.0 - 2.0 * blend);
+    let a = effect_hash(cell);
+    let b = effect_hash(cell + vec2<f32>(1.0, 0.0));
+    let c = effect_hash(cell + vec2<f32>(0.0, 1.0));
+    let d = effect_hash(cell + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, smooth_blend.x), mix(c, d, smooth_blend.x), smooth_blend.y);
+}
+
+fn effect_secondary_value(uv: vec2<f32>, material: vec4<f32>, extra: vec4<f32>) -> f32 {
+    let scale = select(4.0, extra.z, extra.z > 0.0);
+    let secondary_uv = uv * scale + material.xy;
+    if extra.w > 0.5 {
+        let wrapped = fract(secondary_uv);
+        return textureSampleLevel(effect_secondary, effect_sampler, wrapped, 0.0).r;
+    }
+    return effect_value_noise(secondary_uv);
+}
+
 fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f32> {
-    let cell = input.uv_rect.zw;
+    let uses_secondary = input.material_extra.x != 0.0 || input.material.z > 0.0;
+    var noise = 0.5;
+    if uses_secondary {
+        noise = effect_secondary_value(input.uv, input.material, input.material_extra);
+    }
+    var distorted = input;
+    distorted.uv = input.uv + vec2<f32>(noise - 0.5) * input.material_extra.x;
+    let cell = distorted.uv_rect.zw;
     let origin = input.uv_rect.xy;
     // Stay inside a flipbook cell: filtering must not pull in adjacent frames.
     let inset = min(0.5 / vec2<f32>(textureDimensions(effect_sprite)), cell * 0.49);
-    let local_uv = clamp(input.uv * cell, inset, cell - inset);
+    let local_uv = clamp(distorted.uv * cell, inset, cell - inset);
     let columns = max(1.0, round(1.0 / cell.x));
     let rows = max(1.0, round(1.0 / cell.y));
     let frame = round(origin.y / cell.y) * columns + round(origin.x / cell.x);
@@ -135,7 +195,22 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
         }
         sprite = vec4<f32>(1.0, 1.0, 1.0, masks[u32(input.sprite_options.x)]);
     }
-    let rgb = max(sprite.rgb * input.colour.rgb, vec3<f32>(0.0));
+    var rgb = max(sprite.rgb * input.colour.rgb, vec3<f32>(0.0));
+    // Alpha erosion: texels whose secondary value is below the threshold vanish;
+    // the band just above it keeps an emissive edge of the particle colour.
+    var dissolve = 1.0;
+    if input.material.z > 0.0 {
+        let width = max(input.material_extra.y, 0.001);
+        dissolve = smoothstep(input.material.z, input.material.z + width, noise);
+        if input.material.z >= 1.0 { dissolve = 0.0; }
+        let edge = 1.0 - smoothstep(0.0, width, abs(noise - input.material.z - width * 0.5));
+        rgb = rgb * (1.0 + edge * 2.0 * dissolve);
+    }
+    // Mesh triangles brighten at grazing angles; camera-facing quads keep 1.
+    var fresnel = 1.0;
+    if input.material.w > 0.0 {
+        fresnel = pow(clamp(1.0 - input.facing, 0.0, 1.0), input.material.w);
+    }
     let mapped = vec3<f32>(aces_tone_map(rgb.r), aces_tone_map(rgb.g), aces_tone_map(rgb.b));
     let pixel = vec2<i32>(input.position.xy);
     let scene_depth = textureLoad(effect_scene_depth, pixel, 0);
@@ -144,7 +219,13 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     let scene = effect_depth.inverse_view_projection * vec4<f32>(ndc, scene_depth, 1.0);
     let distance = length(scene.xyz / scene.w - input.world);
     let fade = select(smoothstep(0.0, input.soft_range, distance), 1.0, scene_depth >= 0.999999);
-    return present(mapped, clamp(sprite.a * input.colour.a * fade, 0.0, 1.0));
+    let coverage = clamp(sprite.a * input.colour.a * fade * dissolve * fresnel, 0.0, 1.0);
+    if EFFECT_HDR_OUTPUT {
+        // Linear, unclamped and premultiplied: overlapping additive cores keep
+        // their energy until the composite's single tone map.
+        return vec4<f32>(rgb * coverage, coverage);
+    }
+    return present(mapped, coverage);
 }
 
 @fragment

@@ -204,6 +204,19 @@ def new_item_model_spec(tab) -> PreviewSpec | str:
     return PreviewSpec("import", {}, label=f"model {path.name}", source_hash=fence, stage="model", prepare=prepare)
 
 
+def new_item_effect_spec(workspace) -> PreviewSpec | str:
+    """Create New Item's staged visual effect, applied on the focused item through ``effect_apply``."""
+
+    from cdmw.domain.new_item.effect_stage import live_edit_layer_args
+
+    state = getattr(workspace, "staged_state", None)
+    state = state() if callable(state) else state
+    args = live_edit_layer_args(getattr(state, "stem", "") if state is not None else "")
+    if args is None:
+        return "Choose an effect in Visual Effects first; Live Edit applies the shipped effect it names."
+    return PreviewSpec("effect_apply", args, label=f"effect {args['stem']}")
+
+
 def draw_spec(_tab=None) -> PreviewSpec:
     return PreviewSpec("draw", {"weapon": "current"}, label="Draw")
 
@@ -212,5 +225,5 @@ def stow_spec(_tab=None) -> PreviewSpec:
     return PreviewSpec("stow", {"weapon": "current"}, label="Stow")
 
 
-__all__ = ["draw_spec", "mesh_geometry_spec", "mesh_original_spec", "mesh_painted_material_spec", "new_item_model_spec",
+__all__ = ["draw_spec", "mesh_geometry_spec", "mesh_original_spec", "mesh_painted_material_spec", "new_item_effect_spec", "new_item_model_spec",
            "speed_spec", "stow_spec", "texture_spec"]

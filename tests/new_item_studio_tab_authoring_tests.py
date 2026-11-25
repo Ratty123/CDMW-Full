@@ -806,7 +806,7 @@ class _TabAuthoringMixin:
             self.assertGreater(inner[0], inner[1])
             self.assertEqual(
                 [placement.inspector_tabs.tabText(i) for i in range(placement.inspector_tabs.count())],
-                ["Placement", "Look", "Layers", "Emitters", "Saved"],
+                ["Placement", "Look", "Layers", "Emitters", "Saved", "Stage"],
             )
             # The inspector retains its natural width; the viewport receives
             # extra width on larger windows instead of scaling every pane.

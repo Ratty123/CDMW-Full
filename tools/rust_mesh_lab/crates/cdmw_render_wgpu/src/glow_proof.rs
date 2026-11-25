@@ -317,10 +317,87 @@ pub(super) fn verify(
             )));
         }
     }
+    // Visual Effects stage emitter light: a red point light in front of a white,
+    // non-emissive card lights it; out of range it changes nothing.
+    let mut white_card = cdmw_texture::synthetic::rgba8_checker_dds();
+    white_card[148..].fill(255);
+    let card = BTreeMap::from([(
+        0,
+        make_binding(
+            &white_card,
+            None,
+            MaterialPreviewFactors {
+                emissive_intensity: Some(0.0),
+                specular: Some(0.0),
+                roughness: Some(1.0),
+                ..Default::default()
+            },
+        )?,
+    )]);
+    let mut lit = BTreeMap::new();
+    for (case, light) in [
+        ("off", None),
+        (
+            "near",
+            Some(EffectPointLight {
+                position: [0.0, 0.0, 0.0],
+                radius: 4.0,
+                colour: [1.0, 0.0, 0.0],
+                intensity: 3.0,
+            }),
+        ),
+        (
+            "out of range",
+            Some(EffectPointLight {
+                position: [0.0, 0.0, 0.0],
+                radius: 0.05,
+                colour: [1.0, 0.0, 0.0],
+                intensity: 3.0,
+            }),
+        ),
+    ] {
+        *camera = saved_camera;
+        camera.scene_model = Mat4::IDENTITY.to_cols_array_2d();
+        (camera.effect_light_position, camera.effect_light_colour) = EffectPointLight::uniform(light);
+        let (buffer, width, height) = render_headless_readback_at(
+            device,
+            queue,
+            format,
+            &mesh,
+            default_binding,
+            &card,
+            camera_binding,
+            pipelines,
+            camera,
+            camera_buffer,
+            ViewMode::TexturedSolid,
+            64,
+            64,
+            Mat4::IDENTITY,
+            None,
+            false,
+            None,
+        );
+        let pixels = read_headless_pixels(device, &buffer, width, height)?;
+        let center = ((height / 2 * width + width / 2) * 4) as usize;
+        lit.insert(case, <[u8; 4]>::try_from(&pixels[center..center + 4]).unwrap());
+    }
+    // BGRA readback: index 2 is red.
+    if lit["near"][2] <= lit["off"][2].saturating_add(15)
+        || lit["near"][1].abs_diff(lit["off"][1]) > 3
+        || lit["out of range"]
+            .iter()
+            .zip(lit["off"])
+            .any(|(a, b)| a.abs_diff(b) > 1)
+    {
+        return Err(RenderError::Device(format!(
+            "Effect emitter light mismatch: {lit:?}"
+        )));
+    }
     *camera = saved_camera;
     queue.write_buffer(camera_buffer, 0, bytemuck::bytes_of(camera));
     eprintln!(
-        "Verified glow animation, RGB masks, HDR bloom beyond the mesh, strength, non-emissive exclusion and dark lighting."
+        "Verified glow animation, RGB masks, HDR bloom beyond the mesh, strength, non-emissive exclusion, dark lighting and the effect emitter light."
     );
     Ok(())
 }

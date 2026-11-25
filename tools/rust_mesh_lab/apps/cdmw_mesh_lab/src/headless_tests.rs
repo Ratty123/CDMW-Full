@@ -4410,6 +4410,16 @@ fn caller_selected_mesh_select_linked_is_selection_only_and_undoable() -> TestRe
 
 #[test]
 #[ignore = "requires a local Direct3D 12 adapter"]
+fn offscreen_effect_hdr_bloom_and_secondary_layers() -> TestResult {
+    // The shared Rgba16Float VFX pass: post-blend ACES, multi-mip bloom,
+    // dissolve, secondary scroll and texture, Fresnel; 1x and 4x MSAA.
+    let report = pollster::block_on(cdmw_render_wgpu::run_headless_effect_hdr_proof())?;
+    eprintln!("{report}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a local Direct3D 12 adapter"]
 fn offscreen_d3d12_renders_every_mode_without_a_window() -> TestResult {
     let application = triangle_application()?;
     let snapshot = application

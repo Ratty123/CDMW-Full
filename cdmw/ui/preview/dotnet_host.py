@@ -870,6 +870,19 @@ class RustPreviewHostFrame(DotNetPreviewHostLifecycleMixin, DotNetPreviewHostPro
         self._presentation_state.setdefault('display', {}).update(patch)
         return self._remember_presentation_state({"display": patch})
 
+    def set_effect_stage(self, stage) -> bool:
+        """Visual Effects stage: backdrop preset, emitter point light and muted emitters.
+
+        ``stage`` is a :class:`cdmw.domain.new_item.effect_stage.EffectStage`. Viewport-only;
+        the helper draws it and nothing is exported.
+        """
+
+        from cdmw.domain.new_item.effect_stage import stage_display_patch
+
+        patch = stage_display_patch(stage)
+        self._presentation_state.setdefault("display", {}).update(patch)
+        return self._remember_presentation_state({"display": patch})
+
     def set_viewport_backdrop(self, color: str) -> bool:
         """This viewport's clear colour, as `#RRGGBB`.
 

@@ -553,14 +553,17 @@ def write_effect_preview(
     texture_dir = Path(package_dir) / EFFECT_TEXTURE_DIR
     written: set[str] = set()
     aggregate = 0
-    for archive_path in preview.textures:
+    primary = tuple(preview.textures)
+    for archive_path in (*primary, *getattr(preview, "secondary_textures", ())):
         try:
             raw = texture_reader(archive_path) if texture_reader is not None else None
         except Exception:  # noqa: BLE001 - an unreadable archive resource stays diagnostic
             raw = None
         data = bytes(raw or b"")
         if not data.startswith(b"DDS ") or not (128 <= len(data) <= 64 * 1024 * 1024):
-            missing.append(archive_path)
+            # A secondary layer without its texture falls back to procedural noise.
+            if archive_path in primary:
+                missing.append(archive_path)
             continue
         digest = hashlib.sha256(data).hexdigest()
         if digest not in written:

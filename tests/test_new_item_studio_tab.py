@@ -410,7 +410,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
     def test_effects_and_perks_step_opens_effects_first(self) -> None:
         tab = self._tab()
         tab.start_snapshot()
-        self.assertEqual(tab.steps.item(4).text(), "Effects & Perks")
+        self.assertEqual(tab.steps.item(4).text(), "Visual Effects")
         tab.show_step(4)
         perks = tab.perks_panel
         self.assertIs(perks.tabs.currentWidget(), perks.effects_page)

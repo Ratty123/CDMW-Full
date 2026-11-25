@@ -255,6 +255,8 @@ fn verify_samples(
         uv_rect: [0., 0., 1., 1.],
         sprite_options: [-1., 0., 0., 0.],
         third_uv: [0.; 2],
+        material: [0.; 4],
+        material_extra: [0.; 4],
     };
     let white = [255; 16];
     let center = |pixels: &[u8]| -> [u8; 3] {

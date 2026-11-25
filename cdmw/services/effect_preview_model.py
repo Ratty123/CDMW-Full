@@ -30,6 +30,7 @@ from typing import Callable, Iterable, List, Mapping, Optional, Protocol, Sequen
 from cdmw.core.effect_binary import EffectDocument, ReflectNode, half_floats
 from cdmw.core.effect_edit import COLOR_CURVE_ID, TEMPERATURE_BRIGHTNESS, TEMPERATURE_RAMP, EmitterLayout, LookLike, emitter_paths_of
 from cdmw.core.effect_edit import curve_id_of, curve_is_removed, parameter_name_of
+from cdmw.services.effect_secondary_layer import secondary_layer, secondary_note
 from cdmw.domain.cancellation import RunCancelled
 
 __all__ = [
@@ -149,6 +150,9 @@ class EmitterPreview:
     material: dict = field(default_factory=dict)
     #: ParticleAlignMode: 0 follows particle/placement rotation, 1 faces the camera.
     alignment_mode: int = 1
+    #: The material's secondary layer as the preview approximates it (see
+    #: `cdmw.services.effect_secondary_layer`); empty draws the sprite alone.
+    secondary: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +172,20 @@ class EffectPreview:
         for emitter in self.emitters:
             if emitter.texture and emitter.texture not in seen:
                 seen.append(emitter.texture)
+        return tuple(seen)
+
+    @property
+    def secondary_textures(self) -> Tuple[str, ...]:
+        """Noise/dissolve textures the secondary layers name, beyond the sprites.
+
+        Optional: without one the preview draws a procedural field instead."""
+
+        primary = set(self.textures)
+        seen: List[str] = []
+        for emitter in self.emitters:
+            path = emitter.secondary.get("texture") if isinstance(emitter.secondary, dict) else None
+            if path and path not in primary and path not in seen:
+                seen.append(str(path))
         return tuple(seen)
 
 
@@ -336,10 +354,14 @@ def _shader_material(sources: Sequence[_Source]) -> dict:
     if resolved is None:
         return {}
     name = resolved.value("_materialName")
-    numeric, splines = {}, {}
+    numeric, splines, textures = {}, {}, {}
     for label, parameter in _named_parameters(resolved, EmitterLayout()):
         value = parameter.value("_value")
         raw = value.value if value is not None else None
+        texture_child = _first_child(parameter, "_value")
+        texture_path = texture_child.value("_path") if texture_child is not None else None
+        if texture_path is not None and str(texture_path.value or "") and "nonetexture" not in str(texture_path.value).lower():
+            textures[label] = str(texture_path.value)
         if isinstance(raw, (int, float)) and math.isfinite(raw):
             numeric[label] = raw
         elif isinstance(raw, tuple) and len(raw) <= 4 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in raw):
@@ -366,7 +388,11 @@ def _shader_material(sources: Sequence[_Source]) -> dict:
             "components": tuple(curves),
             "samples": tuple(sample_material_spline(points) for points in curves),
         }
-    return {"name": str(name.value or "") if name is not None else "", "values": numeric, "splines": splines}
+    result = {"name": str(name.value or "") if name is not None else "", "values": numeric, "splines": splines}
+    if textures:
+        # Only when present, so materials without texture parameters keep their shape.
+        result["textures"] = textures
+    return result
 
 
 def _evaluate_points(points: Sequence[Tuple[float, float]], x: float) -> float:
@@ -643,6 +669,10 @@ def _emitter_preview(
     elif spawn_volume and not points:
         notes.append(f"{name}: spawn volume type {spawn_volume} is not simulated; the preview uses the placed origin, so particle distribution can differ in game.")
     shader_material = _shader_material(sources)
+    secondary, unmodelled_secondary = secondary_layer(shader_material)
+    secondary_status = secondary_note(name, secondary, unmodelled_secondary)
+    if secondary_status:
+        notes.append(secondary_status)
     material_name = shader_material.get("name", "")
     if "lightning" in material_name.lower():
         values = shader_material.get("values", {})
@@ -725,6 +755,7 @@ def _emitter_preview(
         spawn_use_effect_random_seed=_read(sources, "_spawnData", "_useEffectRandomSeed", False, _optional_flag),
         use_uniform_scale_random=_read(sources, "_simulationData", "_useUniformScaleRandom", True, _optional_flag),
         material=shader_material,
+        secondary=secondary,
         loop_count=loop_count,
         burst_min=max(0, int(_read(sources, '_spawnData', '_spawnCountMin', burst, _number))),
         start_delay=(float(_read(sources, '_spawnData', '_spawnDelayMin', 0.0, _number)), float(_read(sources, '_spawnData', '_spawnDelayMax', 0.0, _number))),

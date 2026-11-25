@@ -88,6 +88,8 @@ pub(super) struct MeshParticles {
     layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
     pipeline: wgpu::RenderPipeline,
+    /// The same mesh shader writing premultiplied light into the HDR VFX pass.
+    hdr_pipeline: wgpu::RenderPipeline,
 }
 
 impl MeshParticles {
@@ -126,31 +128,38 @@ impl MeshParticles {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let source = format!(
-            "{}\n{}",
-            effect_particle_shader::SHADER,
-            super::effect_mesh_shader::SHADER
-        );
-        let source = if samples > 1 {
-            source
-                .replace("texture_depth_2d", "texture_depth_multisampled_2d")
-                .replace(
-                    "textureLoad(effect_scene_depth, pixel, 0)",
-                    "textureLoad(effect_scene_depth, pixel, i32(sample_index))",
-                )
-        } else {
-            source
-        };
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("decoded lightning mesh shader"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("lightning mesh pipeline layout"),
             bind_group_layouts: &[Some(camera), Some(texture), Some(depth), Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let build = |hdr: bool| {
+            let source = format!(
+                "{}\n{}",
+                super::effect_particle_shader_source(samples, hdr),
+                super::effect_mesh_shader::SHADER
+            );
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("decoded lightning mesh shader"),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            let blend = if hdr {
+                super::effect_hdr::particle_blend(true)
+            } else {
+                wgpu::BlendState {
+                    color: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::SrcAlpha,
+                        dst_factor: wgpu::BlendFactor::One,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                    alpha: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::One,
+                        dst_factor: wgpu::BlendFactor::One,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                }
+            };
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("indexed lightning particles"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
@@ -164,19 +173,8 @@ impl MeshParticles {
                 entry_point: Some("fs_effect_mesh"),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState {
-                        color: wgpu::BlendComponent {
-                            src_factor: wgpu::BlendFactor::SrcAlpha,
-                            dst_factor: wgpu::BlendFactor::One,
-                            operation: wgpu::BlendOperation::Add,
-                        },
-                        alpha: wgpu::BlendComponent {
-                            src_factor: wgpu::BlendFactor::One,
-                            dst_factor: wgpu::BlendFactor::One,
-                            operation: wgpu::BlendOperation::Add,
-                        },
-                    }),
+                    format: if hdr { super::effect_hdr::HDR_FORMAT } else { format },
+                    blend: Some(blend),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -197,12 +195,14 @@ impl MeshParticles {
             },
             multiview_mask: None,
             cache: None,
-        });
+            })
+        };
         Self {
             resources: Resources::default(),
             layout,
             view,
-            pipeline,
+            pipeline: build(false),
+            hdr_pipeline: build(true),
         }
     }
 
@@ -210,6 +210,7 @@ impl MeshParticles {
         self.resources.order.is_empty()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw<'a>(
         &'a self,
         pass: &mut wgpu::RenderPass<'a>,
@@ -220,8 +221,23 @@ impl MeshParticles {
         texture: &'a wgpu::BindGroup,
         depth: &'a wgpu::BindGroup,
     ) {
+        self.draw_with(pass, mesh_index, first, end, camera, texture, depth, false);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_with<'a, 'p>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'p>,
+        mesh_index: usize,
+        first: u32,
+        end: u32,
+        camera: &'a wgpu::BindGroup,
+        texture: &'a wgpu::BindGroup,
+        depth: &'a wgpu::BindGroup,
+        hdr: bool,
+    ) {
         let mesh = &self.resources.meshes[mesh_index];
-        pass.set_pipeline(&self.pipeline);
+        pass.set_pipeline(if hdr { &self.hdr_pipeline } else { &self.pipeline });
         pass.set_bind_group(0, camera, &[]);
         pass.set_bind_group(1, texture, &[]);
         pass.set_bind_group(2, depth, &[]);
@@ -416,10 +432,11 @@ impl MeshParticles {
 
 /// Merge the existing sorted sprite stream with mesh particles. A large mesh
 /// counts as one particle in this order, and complete runs share an indexed draw.
-pub(super) fn draw_combined<'a>(
+pub(super) fn draw_combined<'a, 'p>(
     renderer: &'a WindowRenderer,
-    pass: &mut wgpu::RenderPass<'a>,
+    pass: &mut wgpu::RenderPass<'p>,
     depth: &'a wgpu::BindGroup,
+    hdr: bool,
 ) {
     #[derive(Clone, Copy, PartialEq)]
     enum Kind {
@@ -431,15 +448,21 @@ pub(super) fn draw_combined<'a>(
     let mut mesh_at = 0usize;
     let mut run: Option<(Kind, u32, u32)> = None;
     let meshes = &renderer.effect_mesh;
-    let flush = |pass: &mut wgpu::RenderPass<'a>, kind, first, end| {
+    let flush = |pass: &mut wgpu::RenderPass<'p>, kind, first, end| {
         pass.set_bind_group(0, &renderer.camera_bind_group, &[]);
         pass.set_bind_group(2, depth, &[]);
         match kind {
             Kind::Sprite(i) => {
                 let batch = &renderer.effect_batches[i];
-                pass.set_pipeline(match batch.blend {
-                    EffectBlendMode::Alpha => &renderer.effect_particle_alpha_pipeline,
-                    EffectBlendMode::Additive => &renderer.effect_particle_additive_pipeline,
+                pass.set_pipeline(match (batch.blend, hdr) {
+                    (EffectBlendMode::Alpha, false) => &renderer.effect_particle_alpha_pipeline,
+                    (EffectBlendMode::Additive, false) => {
+                        &renderer.effect_particle_additive_pipeline
+                    }
+                    (EffectBlendMode::Alpha, true) => &renderer.effect_particle_hdr_alpha_pipeline,
+                    (EffectBlendMode::Additive, true) => {
+                        &renderer.effect_particle_hdr_additive_pipeline
+                    }
                 });
                 pass.set_bind_group(
                     1,
@@ -451,7 +474,7 @@ pub(super) fn draw_combined<'a>(
                 pass.draw(0..6, first..end);
             }
             Kind::Mesh(i) => {
-                meshes.draw(
+                meshes.draw_with(
                     pass,
                     i,
                     first,
@@ -459,6 +482,7 @@ pub(super) fn draw_combined<'a>(
                     &renderer.camera_bind_group,
                     &renderer.effect_textures[0].bind_group,
                     depth,
+                    hdr,
                 );
             }
         }
