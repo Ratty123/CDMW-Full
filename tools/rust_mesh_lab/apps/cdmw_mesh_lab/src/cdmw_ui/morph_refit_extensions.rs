@@ -216,7 +216,7 @@ impl LabApplication {
                 && ui
                     .add_enabled(!busy, Button::new(crate::localization::tr("Pose-test in Rig")))
                     .on_hover_text(crate::localization::tr(
-                        "Open Rig & Weights to bend the ported outfit with the same test poses Blender Bridge uses, and fix weights there.",
+                        "Open Rig & Weights to bend the ported outfit with the built-in test poses, and fix weights there.",
                     ))
                     .clicked()
             {

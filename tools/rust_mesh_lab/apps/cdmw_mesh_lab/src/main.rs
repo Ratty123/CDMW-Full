@@ -2085,6 +2085,8 @@ enum CdmwRequestOrigin {
     Normals,
     Uv,
     MorphValue(String),
+    /// The next frame of a clip playing on the Rig page: the page stays usable (Pause).
+    ClipFrame,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -2137,6 +2139,9 @@ fn cdmw_request_origin(command: &str, arguments: &Value) -> Option<CdmwRequestOr
     }
     if command == "select" {
         return Some(CdmwRequestOrigin::Selection);
+    }
+    if command == "rig_clip_step" {
+        return Some(CdmwRequestOrigin::ClipFrame);
     }
     if command == "morph_set_value" {
         return arguments
@@ -4727,7 +4732,8 @@ impl LabApplication {
             Some(
                 CdmwRequestOrigin::Selection
                 | CdmwRequestOrigin::WeaponPlacement
-                | CdmwRequestOrigin::MorphValue(_),
+                | CdmwRequestOrigin::MorphValue(_)
+                | CdmwRequestOrigin::ClipFrame,
             )
             | None => {}
         }

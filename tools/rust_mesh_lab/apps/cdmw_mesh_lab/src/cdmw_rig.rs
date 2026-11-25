@@ -72,6 +72,8 @@ pub(super) struct RigView {
     pose_rotation_bone: Option<i64>,
     clip_fraction: f32,
     clip_tick: Option<Instant>,
+    /// Pause was pressed while a frame was in flight; it is sent when that reply lands.
+    pub clip_pause_pending: bool,
     pub pose: Option<RigPoseOverlay>,
     pub pose_reason: String,
     /// The posed surface is what the display currently shows.
@@ -115,6 +117,7 @@ impl Default for RigView {
             pose_rotation_bone: None,
             clip_fraction: 0.0,
             clip_tick: None,
+            clip_pause_pending: false,
             pose: None,
             pose_reason: String::new(),
             pose_displayed: false,
@@ -1303,7 +1306,10 @@ impl LabApplication {
                 );
                 if !legacy {
                     if state_bool(bone, "in_palette") {
-                        ui.weak(crate::localization::tr(format!("Slot {}", state_u64(bone, "palette_slot"))));
+                        // A worn set's pieces store the bone in different slots: none is shown.
+                        if let Some(slot) = bone["palette_slot"].as_i64().filter(|slot| *slot >= 0) {
+                            ui.weak(crate::localization::tr(format!("Slot {slot}")));
+                        }
                         let count = state_u64(bone, "influence_count");
                         if count > 0 {
                             ui.weak(crate::localization::tr(format!("{count} v")));
@@ -1429,7 +1435,7 @@ impl LabApplication {
             for name in pose["poses"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                 if ui
                     .add_enabled(idle, Button::new(crate::localization::tr(name)).selected(active == name))
-                    .on_hover_text(crate::localization::tr("The same built-in test pose Blender Bridge uses."))
+                    .on_hover_text(crate::localization::tr("A built-in test pose with the same name and rules as Blender Bridge's. Here it is always the rule-based version, not a frame sampled from a game clip."))
                     .clicked()
                 {
                     actions.push(UiAction::CdmwCommand {
@@ -1503,17 +1509,23 @@ impl LabApplication {
                 actions.push(UiAction::ChooseCdmwRigClip);
             }
             if state_bool(clip, "loaded") {
-                let playing = state_bool(clip, "playing");
+                let playing = state_bool(clip, "playing") && !self.cdmw_rig.clip_pause_pending;
                 let (label, value) = if playing { ("Pause", false) } else { ("Play", true) };
+                // Pause stays available while a playing clip's next frame is in flight.
+                let can_press = state_bool(clip, "ready") && (idle || playing);
                 if ui
-                    .add_enabled(idle && state_bool(clip, "ready"), Button::new(crate::localization::tr(label)))
+                    .add_enabled(can_press, Button::new(crate::localization::tr(label)))
                     .clicked()
                 {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "rig_clip_playback",
-                        arguments: json!({"playing": value}),
-                        label: "Clip playback",
-                    });
+                    if idle {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "rig_clip_playback",
+                            arguments: json!({"playing": value}),
+                            label: "Clip playback",
+                        });
+                    } else {
+                        self.cdmw_rig.clip_pause_pending = true;
+                    }
                 }
                 if ui.add_enabled(idle, Button::new(crate::localization::tr("Clear clip"))).clicked() {
                     actions.push(UiAction::CdmwCommand {
@@ -1567,10 +1579,24 @@ impl LabApplication {
     /// While a clip plays on the Rig page, ask the host for the next frame when idle.
     pub(super) fn tick_rig_clip(&mut self) {
         let playing = state_bool(&self.cdmw_state["rig_pose"]["clip"], "playing");
-        if !playing || self.cdmw_rail_page != Some(CdmwRailPage::RigWeights) || self.cdmw_busy() {
-            if !playing {
-                self.cdmw_rig.clip_tick = None;
-            }
+        if !playing {
+            self.cdmw_rig.clip_tick = None;
+            self.cdmw_rig.clip_pause_pending = false;
+            return;
+        }
+        if self.cdmw_rail_page != Some(CdmwRailPage::RigWeights) {
+            return;
+        }
+        // Keep frames coming without pointer input while the clip plays.
+        self.egui_context
+            .request_repaint_after(std::time::Duration::from_millis(50));
+        if self.cdmw_busy() {
+            return;
+        }
+        if self.cdmw_rig.clip_pause_pending {
+            self.cdmw_rig.clip_pause_pending = false;
+            self.cdmw_rig.clip_tick = None;
+            self.submit_cdmw_command("rig_clip_playback", json!({"playing": false}), "Clip playback");
             return;
         }
         let now = Instant::now();

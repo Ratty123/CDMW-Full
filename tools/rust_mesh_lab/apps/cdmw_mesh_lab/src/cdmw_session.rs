@@ -834,6 +834,9 @@ pub const HOST_BLENDER_BRIDGE_CAPABILITY: &str = "host_blender_bridge_v1";
 /// Hello capability: the helper draws Morph & Refit's Batch Queue drawer and takes
 /// `refit_batch` (`HostEvent::RefitBatch`).
 pub const HOST_REFIT_BATCH_CAPABILITY: &str = "host_refit_batch_v1";
+/// Hello capability: the Rig page's explicit-row weight edits and pose / clip preview
+/// commands (`rig_set_weight`, `rig_paint_stroke`, `rig_pose_*`, `rig_clip_*`, ...).
+pub const HOST_RIG_TOOLS_CAPABILITY: &str = "host_rig_tools_v1";
 
 /// Hello capability: the helper takes `cdmw_command` (`HostEvent::CdmwCommand`).
 pub const HOST_CDMW_COMMAND_CAPABILITY: &str = "host_cdmw_command_v1";
@@ -1833,6 +1836,7 @@ impl CdmwBridge {
                 HOST_HIGHLIGHT_PART_CAPABILITY,
                 HOST_BLENDER_BRIDGE_CAPABILITY,
                 HOST_REFIT_BATCH_CAPABILITY,
+                HOST_RIG_TOOLS_CAPABILITY,
                 HOST_EDITOR_CONTROLS_CAPABILITY,
                 translation_transfer::CAPABILITY
             ],

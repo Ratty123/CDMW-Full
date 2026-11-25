@@ -371,3 +371,26 @@ fn paint_weights_in_blender_hands_the_active_bone_to_blender_bridge() -> TestRes
     );
     Ok(())
 }
+
+#[test]
+fn a_playing_clip_steps_on_frames_alone_and_pause_waits_for_the_frame_in_flight() -> TestResult {
+    let mut ui = rig_ui()?;
+    let root = tempdir()?;
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "rig-clip", 1, 0));
+    ui.application.cdmw_state["rig_pose"]["clip"]["playing"] = json!(true);
+    ui.application.tick_rig_clip();
+    assert!(ui.application.cdmw_pending_request.is_none(), "the first tick only starts the clock");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    ui.frame(Vec::new());
+    let pending = ui.application.cdmw_pending_request.as_ref().ok_or("no frame request")?;
+    assert_eq!(pending.label, "Play clip");
+    // Pause while that frame is in flight: no second request now, Pause once it lands.
+    ui.click("Pause")?;
+    assert!(ui.application.cdmw_rig.clip_pause_pending);
+    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Play clip"));
+    ui.application.cdmw_pending_request = None;
+    ui.application.tick_rig_clip();
+    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Clip playback"));
+    assert!(!ui.application.cdmw_rig.clip_pause_pending);
+    Ok(())
+}

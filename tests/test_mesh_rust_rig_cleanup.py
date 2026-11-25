@@ -279,3 +279,33 @@ def test_worn_set_brush_uses_each_files_palette_and_one_undo(tmp_path):
         host.cancel()
         authority.close_edit_session(key, force_without_saving=True)
         authority.close_edit_session(initial.authoritative_session_id, force_without_saving=True)
+
+
+def test_worn_set_palette_and_diagnostics_follow_each_pieces_own_pac(tmp_path, monkeypatch):
+    from cdmw.services import mesh_rust_rig_tools as tools
+    from cdmw.services.mesh_rust_rig_tools import rig_diagnostics_state
+
+    authority, key, initial, host = _worn_set(tmp_path)
+    try:
+        state = _rig_command(host, 1, "state", {})["state"]
+        diagnostics = state["rig_diagnostics"]
+        assert diagnostics["available"]
+        # Each piece is classified against its own records: the set's counts are the pieces' sums.
+        shadow = host.shadow_service._session(host.shadow_session_id)
+        single = sum(len(part["vertices"]) for part in diagnostics["kinds"]["cloth_4slot"]["parts"])
+        assert single == diagnostics["kinds"]["cloth_4slot"]["count"]
+        listed = {part["submesh_index"] for kind in diagnostics["kinds"].values() for part in kind["parts"]}
+        assert listed <= set(range(len(shadow.working_mesh.submeshes)))
+        bones = {bone["name"]: bone for bone in state["skeleton"]["bones"]}
+        assert all(bone["in_palette"] and bone["palette_slot"] == -1 for bone in bones.values())
+        # A bone only the second piece stores is still editable in the set.
+        monkeypatch.setattr(tools, "_item_set_palette_names", lambda _authoring, _session: {"Bone 2"})
+        host.state_cache.rig_tools.clear()
+        bones = {bone["name"]: bone for bone in _rig_command(host, 2, "state", {})["state"]["skeleton"]["bones"]}
+        assert bones["Bone 2"]["in_palette"] and not bones["Bone 1"]["in_palette"]
+        assert "No piece of this set" in bones["Bone 1"]["palette_reason"]
+        assert rig_diagnostics_state(host, shadow, None)["available"]
+    finally:
+        host.cancel()
+        authority.close_edit_session(key, force_without_saving=True)
+        authority.close_edit_session(initial.authoritative_session_id, force_without_saving=True)

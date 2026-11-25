@@ -121,6 +121,33 @@ def _slot_influence_counts(session) -> dict[int, int]:
     return counts
 
 
+def _item_set_pieces(session):
+    """(local session, combined part indices) per PAC of a worn set; empty outside one."""
+    from cdmw.services.mesh_asset_context import is_item_set, item_set_bindings
+
+    context = getattr(session, "archive_refit_context", None)
+    if not is_item_set(context):
+        return []
+    from cdmw.services.mesh_item_set_weights import asset_session
+
+    bindings = item_set_bindings(session.working_mesh, context)
+    return [(asset_session(session, asset, session.working_mesh, bindings[asset.asset_id]),
+             tuple(bindings[asset.asset_id])) for asset in context.assets]
+
+
+def _item_set_palette_names(authoring, session) -> set[str] | None:
+    """Bone names any PAC of a worn set stores weights for; None outside a worn set."""
+    pieces = _item_set_pieces(session)
+    if not pieces:
+        return None
+    from cdmw.services.mesh_rust_authoring import _rust_skin_weight_capability
+
+    names: set[str] = set()
+    for local, _indices in pieces:
+        names.update(slot_names(local, _rust_skin_weight_capability(local)).values())
+    return names
+
+
 def annotate_bone_palette(authoring, session, skeleton_state: dict, capability) -> None:
     """Give each bone row its palette slot, influence count and an honest reason."""
     bones = skeleton_state.get("bones")
@@ -138,6 +165,14 @@ def annotate_bone_palette(authoring, session, skeleton_state: dict, capability) 
     bone_to_slot = dict(capability.skeleton_bone_to_palette_slot)
     per_asset = bool(skeleton_state.get("weight_edit_capability", {}).get("per_asset"))
     names = {int(bone.get("index", -1)): str(bone.get("name", "")) for bone in bones}
+    set_names = cache.get("set_palette")
+    if set_names is None or set_names[0] != key:
+        cache["set_palette"] = key, _item_set_palette_names(authoring, session)
+    set_names = cache["set_palette"][1]
+    if set_names is not None:
+        # A worn set: each PAC has its own palette. A bone is editable when any piece stores it;
+        # its slot differs per piece, so none is shown.
+        bone_to_slot = {index: -1 for index, name in names.items() if name in set_names}
     in_palette_names = {names.get(index, "") for index in bone_to_slot}
     palette_size = len(capability.palette)
     for bone in bones:
@@ -150,9 +185,11 @@ def annotate_bone_palette(authoring, session, skeleton_state: dict, capability) 
         bone["mirror_in_palette"] = bool(mirror) and mirror in in_palette_names
         bone["in_palette"] = slot is not None
         bone["palette_slot"] = -1 if slot is None else int(slot)
-        bone["influence_count"] = 0 if slot is None or per_asset else int(counts.get(slot, 0))
+        bone["influence_count"] = 0 if slot is None or per_asset or slot < 0 else int(counts.get(slot, 0))
         if slot is not None:
             bone["palette_reason"] = ""
+        elif set_names is not None:
+            bone["palette_reason"] = "No piece of this set stores weights for this bone in its PAC palette."
         elif not palette_size:
             bone["palette_reason"] = "This PAC's bone palette is not resolved, so no bone can be weighted here."
         else:
@@ -187,11 +224,22 @@ def rig_diagnostics_state(authoring, session, capability) -> dict[str, object]:
         return cached[1]
     kinds: dict[str, dict[str, object]] = {kind: {"count": 0, "parts": []} for kind in DIAGNOSTIC_KINDS}
     truncated = False
-    for index, part in enumerate(getattr(session.working_mesh, "submeshes", ()) or ()):
+    pieces = _item_set_pieces(session)
+    if pieces:
+        from types import SimpleNamespace
+
+        # Each PAC's own records say which vertices are cloth-bound.
+        no_replacement = SimpleNamespace(replacement_submesh_indices=())
+        rows = [(combined, local.working_mesh.submeshes[position], vertex_capacity_of(local, position, no_replacement))
+                for local, indices in pieces for position, combined in enumerate(indices)]
+    else:
+        rows = [(index, part, vertex_capacity_of(session, index, capability))
+                for index, part in enumerate(getattr(session.working_mesh, "submeshes", ()) or ())]
+    for index, part, capacity in sorted(rows, key=lambda row: row[0]):
         indices, weights = tuple(part.bone_indices or ()), tuple(part.bone_weights or ())
         if not indices and not weights:
             continue
-        found = classify_rows(indices, weights, vertex_capacity_of(session, index, capability))
+        found = classify_rows(indices, weights, capacity)
         for kind, rows in found.items():
             if not rows:
                 continue

@@ -2355,7 +2355,11 @@ impl LabApplication {
         self.cdmw_pending_request.as_ref().is_some_and(|pending| {
             !matches!(
                 pending.origin,
-                Some(CdmwRequestOrigin::Selection | CdmwRequestOrigin::WeaponPlacement)
+                Some(
+                    CdmwRequestOrigin::Selection
+                        | CdmwRequestOrigin::WeaponPlacement
+                        | CdmwRequestOrigin::ClipFrame
+                )
             )
         }) || self.hair.preparing()
     }

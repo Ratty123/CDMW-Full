@@ -196,6 +196,14 @@ def _send_output(call, command: str, arguments: dict[str, object]) -> dict[str, 
 # ----- the panels: weights, morphs, refit, cloth, layers, hair, replacement options --------
 NO_PANEL_COMMANDS = ("This Mesh Editor helper does not take its panels' commands from CDMW; it is older than "
                      "this app (host_panel_commands_v1).")
+NO_RIG_TOOLS = ("This Mesh Editor helper is older than this app's Rig tools (host_rig_tools_v1): it takes only "
+                "select_bone, adjust_weight, normalize_weights and transfer_weights. Rebuild or update the app.")
+#: The Rig actions only a helper announcing host_rig_tools_v1 takes.
+RIG_TOOL_ACTIONS = frozenset({
+    "set_weight", "paint_stroke", "smooth_weights", "prune_weights", "mirror_weights", "transfer_reference_weights",
+    "pose_preview", "pose_set_rotation", "pose_reset", "pose_apply_preset", "clip_load", "clip_clear",
+    "clip_playback", "clip_scrub", "clip_step",
+})
 #: The commands each panel sends, by family, as the helper takes them by name
 #: (``host_cdmw_panel_command`` in cdmw_session.rs). Exports that write files are not here.
 PANEL_COMMANDS: dict[str, tuple[str, ...]] = {
@@ -252,6 +260,16 @@ def _panel(family: str):
 
         if not call.context.ui_call(supported):
             raise ToolError(UNAVAILABLE, NO_PANEL_COMMANDS)
+        if family == "rig" and action in RIG_TOOL_ACTIONS:
+            def rig_tools() -> bool:
+                from cdmw.mcp.mesh_tools import ready_document
+                from cdmw.services.mesh_rust_contract import RUST_HOST_RIG_TOOLS_CAPABILITY
+
+                return RUST_HOST_RIG_TOOLS_CAPABILITY in tuple(
+                    getattr(ready_document(call.context), "standalone_rust_capabilities", ()) or ())
+
+            if not call.context.ui_call(rig_tools):
+                raise ToolError(UNAVAILABLE, NO_RIG_TOOLS)
         command = f"{family}_{action}"
         arguments = dict(call.arguments.get("arguments") or {})
         if family in PANELS:

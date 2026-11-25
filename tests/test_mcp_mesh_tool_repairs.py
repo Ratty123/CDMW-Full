@@ -52,6 +52,10 @@ def answered(editor, connect):  # noqa: F811
     ui.standalone_rust_host_edit_commands_supported = True
     ui.standalone_rust_host_output_commands_supported = True
     ui.standalone_rust_host_panel_commands_supported = True
+    from cdmw.services.mesh_rust_contract import RUST_HOST_RIG_TOOLS_CAPABILITY
+
+    ui.standalone_rust_capabilities = (*tuple(getattr(ui, "standalone_rust_capabilities", ()) or ()),
+                                       RUST_HOST_RIG_TOOLS_CAPABILITY)
     editor.mcp = connect(editor.window)
     # A call that waits for the editor answers within the call, not as a job to follow.
     editor.mcp.controller.server.quick_result_s = 60.0
@@ -600,3 +604,19 @@ def test_one_call_per_panel_action_passes_its_shape_and_reaches_the_host(answere
         assert not any(word in status for word in _STRICT_WORDS), (tool, arguments, status)
         checked.append(tool)
     assert len(checked) > 80
+
+
+def test_rig_tools_are_refused_before_sending_to_a_helper_without_them(answered) -> None:
+    # An older helper closes on a command name it does not know; refuse those here instead.
+    from cdmw.mcp.mesh_edit_tools import NO_RIG_TOOLS
+    from cdmw.services.mesh_rust_contract import RUST_HOST_RIG_TOOLS_CAPABILITY
+
+    mcp = answered.mcp
+    answered.ui.standalone_rust_capabilities = tuple(
+        item for item in answered.ui.standalone_rust_capabilities if item != RUST_HOST_RIG_TOOLS_CAPABILITY)
+    sent = len(answered.sent)
+    refused = mcp.call("mesh_weights", {"action": "pose_preview", "arguments": {"enabled": True}})
+    assert refused["isError"] and refused["structuredContent"]["error"]["message"] == NO_RIG_TOOLS
+    assert len(answered.sent) == sent
+    kept = mcp.call("mesh_weights", {"action": "select_bone", "arguments": {"bone_index": 0}})
+    assert not (kept["isError"] and NO_RIG_TOOLS in str(kept["structuredContent"]))

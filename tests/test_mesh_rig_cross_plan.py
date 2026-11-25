@@ -32,6 +32,29 @@ def test_paint_weights_in_blender_starts_in_weight_paint_on_the_active_bone(tmp_
         service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
 
 
+def test_glb_exports_keep_the_bind_pose_while_a_pose_and_clip_are_shown(tmp_path: Path) -> None:
+    # Edit in Blender, Paint Weights in Blender and Export Mesh all write through this export.
+    from cdmw.domain.mesh.skeleton import MeshAnimationClip, MeshAnimationKeyframe, MeshAnimationTrack
+    from cdmw.services.mesh_interchange_export import export_editable_mesh
+
+    _source, service, session = _open_exact_session(tmp_path / "session", resolved_rig=True)
+    try:
+        shadow_service, key = session.shadow_service, session.shadow_session_id
+        bind = export_editable_mesh(shadow_service, key, tmp_path / "bind", name="mesh", formats=("glb",))
+        _rig_command(session, 1, "rig_select_bone", {"bone_index": 3})
+        _rig_command(session, 2, "rig_pose_set_rotation", {"rotation": [30.0, 0.0, 80.0]})
+        clip = MeshAnimationClip(source="owned.paa", duration_seconds=1.0, frame_rate=30.0, tracks=(
+            MeshAnimationTrack(bone_index=3, bone_name="Bone 3", rotation_keyframes=(
+                MeshAnimationKeyframe(0.0, (0.0, 0.0, 0.0)), MeshAnimationKeyframe(1.0, (90.0, 0.0, 0.0)))),))
+        shadow_service.attach_animation_clip(key, clip)
+        _rig_command(session, 3, "rig_clip_scrub", {"fraction": 0.5})
+        posed = export_editable_mesh(shadow_service, key, tmp_path / "posed", name="mesh", formats=("glb",))
+        assert Path(posed["mesh_path"]).read_bytes() == Path(bind["mesh_path"]).read_bytes()
+    finally:
+        session.cancel()
+        service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
+
+
 def test_weight_paint_start_refuses_unknown_modes_and_bones() -> None:
     session = SimpleNamespace(skeleton=SimpleNamespace(bones=[SimpleNamespace(name="Bip01 Spine")]))
     assert weight_paint_start({}, session) is None
@@ -71,6 +94,10 @@ def test_rig_edits_survive_a_draft_and_a_cdmwproj_reopen(tmp_path: Path) -> None
             authoritative.capture_export_snapshot("authoritative-rust-exact"))
         assert expected.data != source
         draft = tmp_path / "draft" / "mesh_layers.json"
+        # A pose shown at save time is not saved: the draft holds the bind pose and the rows.
+        authoritative.select_bone("authoritative-rust-exact", 3)
+        authoritative.rotate_selected_bone("authoritative-rust-exact", (45.0, 0.0, 90.0))
+        assert authoritative._session("authoritative-rust-exact").pose_preview_enabled
         authoritative._session("authoritative-rust-exact").mesh_layer_project_path = draft
         authoritative.retry_mesh_layer_autosave("authoritative-rust-exact")
         assert draft.is_file()
