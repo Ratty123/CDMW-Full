@@ -274,6 +274,10 @@ class _Planner(EffectPlanningMixin):
         from cdmw.services.new_item_table_edits import plan_table_edits
         plan_table_edits(self)
 
+    def plan_cdpatch_companions(self) -> None:
+        from cdmw.services.new_item_table_edits import plan_cdpatch_companions
+        plan_cdpatch_companions(self)
+
     def table_data(self, pair: TablePair) -> Tuple[bytes, bytes]:
         changed = {request.entry.path.lower(): request.payload_data for request in self.patches}
         return (bytes(changed.get(pair.payload_entry.path.lower(), pair.payload)),
@@ -1128,6 +1132,7 @@ def build_plan(
             (planner.plan_skeleton_edits, "skeleton edits"),
             (planner.plan_icon, "icon"), (planner.plan_texture_registry, "texture registry"),
             (planner.plan_table_edits, "game table edits"),
+            (planner.plan_cdpatch_companions, ".cdpatch companions"),
         ):
             planner.check()
             planner.log(f"Planning {label}...")

@@ -36,8 +36,9 @@ _RECORDS = {
     'GlowChoice': RecordAdapter(spec.GlowChoice),
     'NewItemSpec': RecordAdapter(spec.NewItemSpec, defaults={
         'item_tier': None, 'required_level': None, 'max_durability': None, 'item_settings': None, 'stat_settings': None, 'inventory_settings': None, 'definition_settings': None, 'behavior_settings': None,
-        # Game table edits reach DMM mod folders only; item packages never carry them.
-        'table_edits': ()}),
+        # Game table edits and .cdpatch companions reach DMM mod folders only; item
+        # packages never carry them.
+        'table_edits': (), 'cdpatch_companions': ()}),
     'EmitterEdit': RecordAdapter(effect_authoring.EmitterEdit),
     'EffectLook': RecordAdapter(effect_authoring.EffectLook),
     'EffectLayer': RecordAdapter(effect_authoring.EffectLayer),

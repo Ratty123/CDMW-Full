@@ -128,7 +128,7 @@ def test_the_edited_pair_is_written_as_a_dmm_archive_group_mod(tmp_path, monkeyp
         write_table_edit_mod(composed_files(composed), parent=tmp_path / "mods", title="Taken", edits=edits)
 
 
-def _planner(edits, *, independent=False):
+def _planner(edits, *, independent=False, companions=()):
     from cdmw.services.new_item_snapshot import TablePair
 
     def entry(name):
@@ -138,7 +138,7 @@ def _planner(edits, *, independent=False):
                             layer.body, layer.header) for layer in layers())
     patched = {}
     planner = SimpleNamespace(
-        spec=SimpleNamespace(table_edits=tuple(edits)), independent=independent,
+        spec=SimpleNamespace(table_edits=tuple(edits), cdpatch_companions=tuple(companions)), independent=independent,
         snapshot=SimpleNamespace(metadata_pairs={"inventory": pairs}),
         table_data=lambda pair: (patched.get(pair.payload_entry.path, pair.payload),
                                  patched.get(pair.header_entry.path, pair.header)),
@@ -179,6 +179,60 @@ def test_create_new_item_refuses_table_edits_for_item_packages():
     planner, _patched = _planner([TableFieldEdit("inventory", 2, "_maxSlotCount", 480)], independent=True)
     with pytest.raises(NewItemPlanError, match="DMM mod folders only"):
         plan_table_edits(planner)
+
+
+def test_cdpatch_companions_stack_on_the_plans_own_table_changes():
+    from cdmw.services.new_item_table_edits import plan_cdpatch_companions, plan_table_edits
+    from tests.test_cdpatch_integration import bags
+
+    logged = []
+    planner, patched = _planner([TableFieldEdit("inventory", 1, "_maxSlotCount", 100)], companions=[bags()])
+    planner.log = logged.append
+
+    plan_table_edits(planner)
+    plan_cdpatch_companions(planner)
+
+    composed = TableLayer("inventory", patched[ROOT + "inventory.staticinfoheader"], patched[ROOT + "inventory.staticinfobody"])
+    # The table edit set row 1 to 100; the companion's relative rule doubles what the plan holds.
+    assert row(composed, 1).field("_maxSlotCount").value == 200
+    assert row(composed, 3).field("_maxSlotCount").value == 300, "rows the query leaves alone are unchanged"
+    assert any("companion bags" in line for line in logged)
+
+
+def test_cdpatch_companions_are_refused_rather_than_dropped():
+    from cdmw.services.new_item_planning import NewItemPlanError
+    from cdmw.services.new_item_table_edits import plan_cdpatch_companions
+    from tests.test_cdpatch_integration import bags, quest, recipe
+
+    planner, patched = _planner([], independent=True, companions=[bags()])
+    with pytest.raises(NewItemPlanError, match="DMM mod folders only"):
+        plan_cdpatch_companions(planner)
+    shops = recipe("shops", [{"id": "s1", "table": "storeinfo", "selector": {"kind": "row", "key": 1},
+                              "target": "_price", "operation": {"op": "set", "value": 1}}])
+    planner, patched = _planner([], companions=[shops])
+    with pytest.raises(NewItemPlanError, match="does not write"):
+        plan_cdpatch_companions(planner)
+    planner, patched = _planner([], companions=[quest(350), quest(400, recipe_id="quest2")])
+    with pytest.raises(NewItemPlanError, match="cannot be applied"):
+        plan_cdpatch_companions(planner)
+    assert patched == {}
+    planner, patched = _planner([])
+    plan_cdpatch_companions(planner)
+    assert patched == {}, "no companions, no change"
+
+
+def test_draft_companions_reach_the_spec_and_never_an_item_package():
+    from cdmw.services.independent_item_codec import encode
+    from cdmw.ui.new_item.state import NewItemDraft, draft_from_spec, spec_from_draft
+    from tests.test_cdpatch_integration import bags
+
+    draft = NewItemDraft(template_key=1001295, internal_name="Companion", cdpatch_companions=(bags(),))
+    spec = spec_from_draft(draft, None)
+    assert spec.cdpatch_companions == (bags(),)
+    assert draft_from_spec(spec).cdpatch_companions == (bags(),)
+    with pytest.raises(Exception):
+        encode(spec)
+    encode(spec_from_draft(NewItemDraft(template_key=1001295, internal_name="Plain"), None))
 
 
 # -- Speed Tuning (experimental): game table speeds ------------------------------------

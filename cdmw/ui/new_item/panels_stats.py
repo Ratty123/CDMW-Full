@@ -627,7 +627,8 @@ class StatsPanel(QGroupBox):
         group_layout = QVBoxLayout(group)
         group_layout.addWidget(intro_label(
             "Attach cdmw_cdpatch_v1 recipes that travel with this item's DMM mod as companion table edits. "
-            "They are validated when attached and kept in the draft."))
+            "They are validated when attached, kept in the draft and compiled into the DMM export over the "
+            "item's own table changes. Item packages cannot carry them."))
         self.companions = QListWidget()
         self.companions.setObjectName("new_item_cdpatch_companion_list")
         self.companions.setMaximumHeight(110)

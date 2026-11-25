@@ -270,6 +270,9 @@ class NewItemSpec:
     #: Values changed in existing rows of other game tables (static_table_records.TableFieldEdit).
     #: They travel with DMM mod folders only.
     table_edits: tuple = ()
+    #: `.cdpatch` recipes (cdpatch.recipe.Recipe) compiled into the plan's tables after the
+    #: table edits; DMM mod folders only.
+    cdpatch_companions: tuple = ()
 
     @property
     def active_effect_layers(self) -> Tuple[EffectLayer, ...]:

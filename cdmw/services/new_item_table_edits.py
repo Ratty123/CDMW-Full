@@ -86,4 +86,58 @@ def plan_table_edits(planner) -> None:
         raise NewItemPlanError(str(exc)) from exc
 
 
-__all__ = ["NEW_ITEM_TABLES", "load_snapshot_table_index", "plan_table_edits", "snapshot_layers"]
+def plan_cdpatch_companions(planner) -> None:
+    """Compile the draft's `.cdpatch` companion recipes into the plan's table bytes.
+
+    Runs after `plan_table_edits`, against the bytes the plan already holds, so a recipe
+    for a table the item (or a table edit) also changes stacks on that change instead of
+    overwriting it. Never silently dropped: an item package, a table Create New Item
+    cannot carry, a table the game lacks or a refused / conflicting recipe stops the plan.
+    """
+
+    from cdmw.services.cdpatch_service import CdpatchServiceError, build_cdpatch, compose_build
+    from cdmw.services.new_item_planning import NewItemPlanError
+
+    recipes = tuple(getattr(planner.spec, "cdpatch_companions", ()) or ())
+    if not recipes:
+        return
+    names = ", ".join(recipe.title or recipe.id for recipe in recipes)
+    if planner.independent:
+        raise NewItemPlanError(
+            f".cdpatch companion rules ({names}) are written to DMM mod folders only. Remove them under Step 4 > "
+            "Game Tables / .cdpatch to write an item package.")
+    tables = set().union(*(recipe.tables() for recipe in recipes))
+    outside = sorted(tables - NEW_ITEM_TABLES)
+    if outside:
+        raise NewItemPlanError(
+            f"The companion rules change {', '.join(outside)}, which Create New Item does not write. Export those "
+            "recipes from Game Tables (.cdpatch), which writes its own DMM mod.")
+    layers_by_table = {}
+    for table in sorted(tables):
+        layers = snapshot_layers(planner.snapshot, table, planner.table_data)
+        if not layers:
+            raise NewItemPlanError(f"The companion rules change {table}, but the game archives have no {table} table.")
+        layers_by_table[table] = layers
+    try:
+        build = build_cdpatch(recipes, layers_by_table)
+        if build.blocked:
+            raise NewItemPlanError("The .cdpatch companion rules cannot be applied:\n" + "\n".join(build.problems()))
+        if not build.edits:
+            planner.log(f".cdpatch companions ({names}) change no value of the current game.")
+            return
+        composed = compose_build(build, layers_by_table)
+    except CdpatchServiceError as exc:
+        raise NewItemPlanError(f".cdpatch companion rules: {exc}") from exc
+    counts: dict[str, int] = {}
+    for edit in build.edits:
+        counts[edit.table] = counts.get(edit.table, 0) + 1
+    for table, layer in composed.items():
+        planner.patch(layer.source.payload_entry, layer.body,
+                      f".cdpatch companions: {counts.get(table, 0)} value(s) in {table}")
+        planner.patch(layer.source.header_entry, layer.header, f"Game table directory: {table}")
+    for recipe in recipes:
+        planner.log(f".cdpatch companion {recipe.title or recipe.id}: {len(recipe.rules)} rule(s) applied.")
+
+
+__all__ = ["NEW_ITEM_TABLES", "load_snapshot_table_index", "plan_cdpatch_companions", "plan_table_edits",
+           "snapshot_layers"]
