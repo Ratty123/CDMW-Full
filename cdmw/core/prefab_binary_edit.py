@@ -694,6 +694,58 @@ def _patch_data_header(rebuilt: bytearray, document: PrefabDocument, delta: int)
     struct.pack_into("<I", rebuilt, header_at + 24, document.blob_length + delta)
 
 
+def rename_nested_prefab_types(data: bytes, replacements: Mapping[str, str]) -> bytes:
+    """Point child prefab instances at other prefab files of the same path length.
+
+    A child prefab is a *type* named by its path in the type table, not a resource
+    string, so the path rewriters above do not reach it. Each typedef's name is
+    replaced in place; a replacement of another byte length would move the blob and
+    every absolute pointer in it, so it is refused. Every occurrence of the name's
+    length-prefixed text before the blob (the typedef and any string-pool copy) is
+    replaced, and the result must decode with the same objects and walk.
+    """
+    payload = bytes(data or b"")
+    document = decode_prefab_binary(payload)
+    wanted: dict[str, str] = {}
+    for old, new in dict(replacements or {}).items():
+        old_text, new_text = str(old or ""), str(new or "")
+        if not old_text or not new_text or old_text == new_text:
+            continue
+        if len(old_text.encode("utf-8")) != len(new_text.encode("utf-8")):
+            raise PrefabEditError(f"{old_text!r} -> {new_text!r} changes the type name's length.")
+        wanted[old_text] = new_text
+    if not wanted:
+        return payload
+    names = {item.type_name for item in document.types if item.is_nested_prefab}
+    lowered = {name.lower(): name for name in names}
+    rebuilt = bytearray(payload)
+    renamed: dict[str, str] = {}
+    for old, new in wanted.items():
+        actual = old if old in names else lowered.get(old.lower())
+        if actual is None:
+            raise PrefabEditError(f"The prefab has no child prefab {old!r}.")
+        renamed[actual] = new
+        pattern = struct.pack("<I", len(actual.encode("utf-8"))) + actual.encode("utf-8")
+        replacement = pattern[:4] + new.encode("utf-8")
+        start, hits = 0, 0
+        while True:
+            at = payload.find(pattern, start, document.blob_offset)
+            if at < 0:
+                break
+            rebuilt[at:at + len(pattern)] = replacement
+            hits += 1
+            start = at + len(pattern)
+        if not hits:
+            raise PrefabEditError(f"{actual!r} is not stored where its typedef says.")
+    result = bytes(rebuilt)
+    check = decode_prefab_binary(result)
+    expected = sorted(renamed.get(name, name) for name in names)
+    if (len(check.objects) != len(document.objects) or check.walk_complete != document.walk_complete
+            or sorted(item.type_name for item in check.types if item.is_nested_prefab) != expected):
+        raise PrefabEditError("The renamed prefab does not decode like the original.")
+    return result
+
+
 __all__ = [
     "PrefabEditError",
     "PrefabPlacementEdit",
@@ -702,4 +754,5 @@ __all__ = [
     "PrefabRewriteResult",
     "plan_prefab_path_edits",
     "rewrite_prefab_paths",
+    "rename_nested_prefab_types",
 ]
