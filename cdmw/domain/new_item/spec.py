@@ -273,6 +273,9 @@ class NewItemSpec:
     #: `.cdpatch` recipes (cdpatch.recipe.Recipe) compiled into the plan's tables after the
     #: table edits; DMM mod folders only.
     cdpatch_companions: tuple = ()
+    #: Per-part texture overrides: ``(material, parameter, digest)`` strings, the digest
+    #: naming a DDS in this computer's shader texture store. DMM mod folders only.
+    texture_overrides: tuple = ()
 
     @property
     def active_effect_layers(self) -> Tuple[EffectLayer, ...]:
@@ -294,7 +297,7 @@ class NewItemSpec:
 
         return (self.model_source is ModelSource.IMPORTED or bool(self.active_effect_layers) or bool(self.variants)
                 or bool(self.glow and self.glow.wanted) or self.translucency is not None or bool(self.template_transform) or bool(self.shader_controls)
-                or self.body_visibility.wanted)
+                or self.body_visibility.wanted or bool(self.texture_overrides))
 
     @property
     def needs_new_stem(self) -> bool:

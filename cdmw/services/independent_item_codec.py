@@ -38,7 +38,7 @@ _RECORDS = {
         'item_tier': None, 'required_level': None, 'max_durability': None, 'item_settings': None, 'stat_settings': None, 'inventory_settings': None, 'definition_settings': None, 'behavior_settings': None,
         # Game table edits and .cdpatch companions reach DMM mod folders only; item
         # packages never carry them.
-        'table_edits': (), 'cdpatch_companions': ()}),
+        'table_edits': (), 'cdpatch_companions': (), 'texture_overrides': ()}),
     'EmitterEdit': RecordAdapter(effect_authoring.EmitterEdit),
     'EffectLook': RecordAdapter(effect_authoring.EffectLook),
     'EffectLayer': RecordAdapter(effect_authoring.EffectLayer),

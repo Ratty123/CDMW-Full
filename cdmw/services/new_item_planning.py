@@ -839,6 +839,17 @@ class _Planner(EffectPlanningMixin):
             self.warnings.append(f"{path} is shared by every character on that rig. {PAB_APPEND_NOTES[2]} {PAB_APPEND_NOTES[3]}")
 
     def plan_model_files(self) -> None:
+        overrides = tuple(getattr(self.spec, "texture_overrides", ()) or ())
+        if overrides:
+            # Refused, never dropped: each route that cannot carry them says so.
+            if self.independent:
+                raise NewItemPlanError("Texture overrides are written to DMM mod folders only. Reset them under "
+                                       "Appearance > Texture maps to write an item package.")
+            if self.variant_plan is not None:
+                raise NewItemPlanError("Texture overrides apply to items without variants. Reset them under "
+                                       "Appearance > Texture maps, or remove the variants.")
+            if not self.clones_model:
+                raise NewItemPlanError("Texture overrides need the item's own copy of the model.")
         if self.variant_plan is not None:
             from cdmw.services.new_item_variants import plan_variant_files
             plan_variant_files(self)
@@ -868,6 +879,7 @@ class _Planner(EffectPlanningMixin):
         old_pac = primary.path
         texture_map = self._texture_renames()
         texture_paths = {}
+        overrides_applied: set = set()
         for path in self.model.side_files:
             if path.lower().endswith(".dds"):
                 folder, _, name = path.replace("\\", "/").rpartition("/")
@@ -936,10 +948,19 @@ class _Planner(EffectPlanningMixin):
                 else:
                     for old_name, new_name in texture_map.items():
                         payload = payload.replace(old_name.encode("utf-8"), new_name.encode("utf-8"))
+                    if overrides:
+                        from cdmw.services.new_item_texture_overrides import apply_texture_overrides
+                        payload, applied = apply_texture_overrides(self, payload, overrides)
+                        overrides_applied |= applied
             else:
                 payload = self.snapshot.payload(item.path)
             self.add(self.snapshot.entry(item.path), new_path, payload, f"{role}: {new_path}")
             written.append(new_path)
+        missing = [f"{material} {parameter}" for material, parameter, _digest in overrides
+                   if (material.strip().casefold(), parameter) not in overrides_applied]
+        if missing:
+            raise NewItemPlanError("The model no longer has the part a texture override names: "
+                                   + ", ".join(missing) + ". Reset it under Appearance > Texture maps.")
         if collision_physics:
             self.summary.append(
                 f"mesh physics: the template's collision shape {collision_physics.rsplit('/', 1)[-1]} is copied; its cloth is not"
