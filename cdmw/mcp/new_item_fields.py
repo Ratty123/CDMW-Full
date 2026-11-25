@@ -1,4 +1,4 @@
-"""Identity, Stats & Prices, and Distribution through their page editors."""
+"""Identity, Stats, Perks & Prices, and Distribution through their page editors."""
 
 from PySide6.QtCore import Qt
 
@@ -404,7 +404,7 @@ def _look_up(call, action):
 def field_tool():
     fields_schema = {**object_schema(_FIELDS), "additionalProperties": True}
     return Tool(name="new_item.set", family="new_item", title="Set New Item fields by name",
-                description="Change Identity, Stats & Prices and Distribution using their editors. "
+                description="Change Identity, Stats, Perks & Prices and Distribution using their editors. "
                             "Load recipe and reward choices, search groups, or list addable stats first. "
                             "The result lists applied fields and any refusals by field.",
                 input_schema=action_schema(("set", "load_rewards", "load_recipes", "search_groups", "search_stats"),

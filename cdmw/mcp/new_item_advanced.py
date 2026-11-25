@@ -1,4 +1,4 @@
-"""Stats & Prices' advanced editors: Item settings (with its stats, inventory, definition and behavior pages)
+"""Stats, Perks & Prices' advanced editors: Item settings (with its stats, inventory, definition and behavior pages)
 and Game table changes, through their own controls."""
 
 from __future__ import annotations
@@ -294,7 +294,7 @@ def advanced_tool():
     }, ["kind"])
     return Tool(
         name="new_item.advanced", family="new_item", title="Work the New Item advanced editors",
-        description="Stats & Prices' experimental editors through their own controls: item_settings (item rules, "
+        description="Stats, Perks & Prices' experimental editors through their own controls: item_settings (item rules, "
                     "repairs, extraction, use and charges, price and stat amounts), stats (stat entries and "
                     "passive skills), inventory, definition, behavior, game_tables (values in other game "
                     "tables), wearers (Wearable by: Kliff, Damiane, Oongka), fitting_reference (show or clear the "

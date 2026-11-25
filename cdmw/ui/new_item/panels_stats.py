@@ -82,7 +82,7 @@ class StatsPanel(QGroupBox):
     gameplay_requested = Signal()
 
     def __init__(self, controller: NewItemStudioController, parent=None) -> None:
-        super().__init__("4. Stats, Perks & Prices", parent)
+        super().__init__("4. Stats, Perks && Prices", parent)
         self._controller = controller
         self._grid: Optional[StatGrid] = None
         self._syncing = False
@@ -127,7 +127,8 @@ class StatsPanel(QGroupBox):
         self._stats_page = stats_page
         self.views = Step4Tabs(self)
         self.views.setObjectName("new_item_step4_tabs")
-        self.views.addTab(stats_page, "Combat Stats & Prices")
+        # "&&" shows one "&"; a single "&" is a Qt mnemonic.
+        self.views.addTab(stats_page, "Combat Stats && Prices")
         from cdmw.ui.new_item.recipe_editor import RecipeEditor
         self.recipes = RecipeEditor(controller)
         from cdmw.ui.new_item.item_settings_editor import ItemSettingsEditor
@@ -141,7 +142,7 @@ class StatsPanel(QGroupBox):
         self.gameplay_placeholder = QLabel("Perks, sockets and inherent bonuses load when this tab opens.")
         self.gameplay_placeholder.setWordWrap(True)
         self.gameplay_layout.addWidget(self.gameplay_placeholder)
-        self.views.addTab(self.gameplay_page, "Perks, Sockets & Bonuses")
+        self.views.addTab(self.gameplay_page, "Perks, Sockets && Bonuses")
         self.crafting_page = QWidget()
         self.crafting_page.setObjectName("new_item_step4_crafting")
         crafting_layout = QVBoxLayout(self.crafting_page)
@@ -155,7 +156,7 @@ class StatsPanel(QGroupBox):
         crafting_layout.addLayout(recipes_row)
         self.crafting_host = QVBoxLayout()
         crafting_layout.addLayout(self.crafting_host, 1)
-        self.views.addTab(self.crafting_page, "Crafting, Repairs & Extraction")
+        self.views.addTab(self.crafting_page, "Crafting, Repairs && Extraction")
         self.rules_page = QWidget()
         self.rules_page.setObjectName("new_item_step4_rules")
         rules_layout = QVBoxLayout(self.rules_page)
@@ -165,7 +166,7 @@ class StatsPanel(QGroupBox):
         rules_layout.addWidget(self.rules_badge)
         self.rules_host = QVBoxLayout()
         rules_layout.addLayout(self.rules_host, 1)
-        self.views.addTab(self.rules_page, "Item Rules & Advanced")
+        self.views.addTab(self.rules_page, "Item Rules && Advanced")
         self._settings_group = ""
         self._settings_syncing = False
         self.item_settings.pages.currentChanged.connect(self._settings_page_changed)

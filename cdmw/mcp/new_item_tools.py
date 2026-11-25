@@ -234,6 +234,7 @@ def new_item_tools() -> list[Tool]:
     from cdmw.mcp.new_item_advanced import advanced_tool, export_rig_tool
     from cdmw.mcp.new_item_draft import draft_tools
     from cdmw.mcp.new_item_effects import effects_tool
+    from cdmw.mcp.new_item_studio import studio_tool
     from cdmw.mcp.new_item_fields import field_tool
     from cdmw.mcp.new_item_files import draft_file_tool
     from cdmw.mcp.new_item_model import model_tool
@@ -264,6 +265,7 @@ def new_item_tools() -> list[Tool]:
         export_rig_tool(),
         model_tool(),
         effects_tool(),
+        studio_tool(),
         *output_tools(),
         draft_file_tool(),
         Tool(name="new_item.painting_state", family="new_item", title="New painting state",

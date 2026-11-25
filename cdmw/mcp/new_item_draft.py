@@ -18,7 +18,7 @@ _DRAFT_FIELDS = {
     "stats": (
         "grid_values extra_levels extra_stat_keys price_values include_perk_prices max_stack_count item_tier "
         "required_level max_durability item_settings stat_settings inventory_settings definition_settings "
-        "behavior_settings table_edits own_enhancement_rows"
+        "behavior_settings table_edits cdpatch_companions own_enhancement_rows"
     ),
     "effects": (
         "glow_parts glow_color glow_intensity glow_animation glow_rgb socket_items equipment_bonuses "

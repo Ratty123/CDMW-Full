@@ -231,3 +231,43 @@ def test_wearers_reference_and_rig_export_go_through_the_page(page, tmp_path):
     kept = client.call("new_item.export_rig", folder=str(out))
     assert "does not replace" in kept["error"]["message"]
     assert client.call("new_item.export_rig", folder=str(tmp_path / "Crimson Desert"))["error"]["code"] == "refused"
+
+
+def test_stage_test_dyes_finish_and_step4_through_the_studio_tool(page, tmp_path):
+    from cdmw.services import cdpatch_service
+    from tests.test_cdpatch_integration import bags
+
+    client, tab = page
+    studio = lambda **arguments: client.ok("new_item.studio", **arguments)  # noqa: E731
+    state = studio()
+    assert state["stage"] is None, "the Stage tab arrives with the effects viewport"
+    assert "brushed_steel" in state["finish_presets"]
+    assert client.call("new_item.studio", action="stage", backdrop="dusk")["error"]["code"] == "unavailable"
+
+    client.ok("new_item.effects", action="search", text="fx_test_fire")
+    client.ok("new_item.effects", action="pick", stem="fx_test_fire")
+    workspace = tab.perks_panel.effects_workspace
+    wait_for(lambda: workspace.placement is not None and workspace.stage_controls is not None)
+    workspace.placement.effect_preview_ready.emit(SimpleNamespace(emitters=(), active_layer=0, editor_emitters=[
+        {"index": 0, "name": "fire_core"}, {"index": 1, "name": "fire_sparks"}]))
+    stage = studio(action="stage", backdrop="dark_arena", emitter_light=True, light_intensity=3.0,
+                   mute_rows=[1], solo_row=0)["stage"]
+    assert stage["effect_backdrop"] == "dark_arena"
+    assert stage["effect_emitter_light"] == {"enabled": True, "intensity": 3.0}
+    assert stage["effect_muted_emitters"] == [[0, 1]] and stage["solo"]
+    assert studio(action="stage", solo_row=None)["stage"]["solo"] is False
+    assert client.call("new_item.studio", action="stage", mute_rows=[7])["error"]["code"] == "unavailable"
+
+    dyes = studio(action="dye_test", enabled=True, swatches=["#ff0000", None, "#0000ff"], highlight=1)["dye_test"]
+    assert dyes["dye_mask_highlight"] == 1
+    assert dyes["dye_test_swatches"][0] == [1.0, 0.0, 0.0] and dyes["dye_test_swatches"][2] == [0.0, 0.0, 1.0]
+    assert client.call("new_item.studio", action="dye_test", swatches=["nope"])["error"]["code"] == "invalid_arguments"
+    assert tab.controller.draft.cdpatch_companions == ()
+
+    step4 = studio(action="step4_tab", tab=4)["step4"]
+    assert step4["tabs"][1] == "Perks, Sockets & Bonuses" and step4["current"] == 4
+    path = tmp_path / "bags.cdpatch"
+    cdpatch_service.write_recipe(path, bags())
+    assert studio(action="companion", path=str(path))["step4"]["companions"] == ["bags"]
+    assert client.call("new_item.studio", action="companion", path=str(tmp_path / "missing.cdpatch"))["error"]["code"] == "unavailable"
+    assert studio(action="companion", remove_row=0)["step4"]["companions"] == []

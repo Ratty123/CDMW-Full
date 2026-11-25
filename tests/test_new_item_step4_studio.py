@@ -227,7 +227,7 @@ def test_five_visible_tabs_and_settings_pages_follow_their_group(tmp_path, app, 
     controller, panel = _stats_panel(tmp_path)
     try:
         views = panel.views
-        assert [views.tabText(i) for i in range(views.count())] == [
+        assert [views.tabText(i).replace("&&", "&") for i in range(views.count())] == [
             "Combat Stats & Prices", "Perks, Sockets & Bonuses", "Crafting, Repairs & Extraction",
             "Item Rules & Advanced", "Game Tables / .cdpatch"]
         assert not views.tabBar().isHidden()

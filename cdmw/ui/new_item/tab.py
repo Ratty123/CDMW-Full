@@ -104,6 +104,7 @@ def _workflow_step_for_issue(issue: object) -> int:
         "definition_settings",
         "behavior_settings",
         "table_edits",
+        "cdpatch_companions",
         "enhancement",
     }:
         return 3
