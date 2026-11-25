@@ -125,6 +125,67 @@ class SecondaryLayerTest(unittest.TestCase):
         self.assertEqual(secondary_note("Fire", {}, ()), "")
 
 
+def _shipped_secondary(name):
+    """The secondary layer of a shipped emitter fixture, read as the preview reads it."""
+
+    from cdmw.core.effect_binary import decode_effect_binary
+    from cdmw.core.effect_edit import emitter_layout_of
+    from cdmw.services import effect_preview_model as model
+
+    document = decode_effect_binary((REPO_ROOT / "tests" / "fixtures" / "effects" / name).read_bytes())
+    material = model._shader_material([model._Source(document.root, emitter_layout_of(document))])
+    return secondary_layer(material)
+
+
+class ShippedSecondaryLayerTest(unittest.TestCase):
+    """Real shipped `.paem` emitters (read-only fixtures copied from the game archives)."""
+
+    def test_water_splash_matches_alpha_test_dissolve_fresnel_and_ramp(self):
+        secondary, unmodelled = _shipped_secondary("cdem_foot_water_splash_001a.paem")
+        # `_alphaTest` 0.1 times `_alphaTestSpline` rising over life: a coverage erosion.
+        self.assertEqual(secondary["dissolve_source"], "alpha_test")
+        self.assertIsInstance(secondary["dissolve"], list)
+        self.assertLess(secondary["dissolve"][0], 0.01)
+        self.assertAlmostEqual(secondary["dissolve"][-1], 0.1, places=3)
+        self.assertEqual(secondary["fresnel_power"], 0.5, "_fresnelAlpha 0.5 with a constant spline")
+        self.assertEqual(secondary["ramp"], "_temperatureColorSpline")
+        self.assertAlmostEqual(secondary["distortion"], 0.02, places=4, msg="_selfDistortionIntensity")
+        self.assertEqual(secondary["texture"], "effect/texture/cdfx_noise_001a_kdk_n.dds")
+        note = secondary_note("Splash", secondary, unmodelled)
+        for words in ("alpha-test dissolve", "Fresnel (mesh triangles)", "colour ramp"):
+            self.assertIn(words, note)
+
+    def test_sword_blood_ribbon_dissolve_multiplies_before_clamping(self):
+        secondary, _unmodelled = _shipped_secondary("cdem_blood_ribbon_swordlong_001a_1.paem")
+        # 0.5 x a spline reaching 2.0: full erosion late in life, not 0.5.
+        self.assertEqual(secondary["dissolve_source"], "alpha_test")
+        self.assertEqual(max(secondary["dissolve"]), 1.0)
+        self.assertNotIn("fresnel_power", secondary, "a spline with no _fresnelAlpha draws nothing")
+        self.assertEqual(secondary["texture"], "effect/texture/uv_distort_01a.dds")
+
+    def test_arrow_trail_uses_self_not_scene_distortion(self):
+        secondary, unmodelled = _shipped_secondary("cdem_last_arrow_trail_ribbon_001a.paem")
+        self.assertEqual(secondary["fresnel_power"], 1.0)
+        self.assertEqual(secondary["ramp"], "_temperatureColorSpline")
+        self.assertAlmostEqual(secondary["distortion"], 0.2, places=4)
+        self.assertIn("_sceneDistortionIntensity", unmodelled, "scene refraction is reported, never drawn")
+        self.assertNotIn("dissolve", secondary, "a constant tiny alpha test is a cutout, not a dissolve")
+
+    def test_plain_cutouts_and_unproven_signs_stay_out(self):
+        fixture, _ = _shipped_secondary("cdem_last_fire_circle_trail_001a.paem")
+        self.assertNotIn("dissolve", fixture, "_alphaTest 0.004 is a cutout")
+        self.assertNotIn("scale", fixture, "the default [1, 1] dissolve mask scale is not reported")
+        secondary, unmodelled = secondary_layer({
+            "values": {"_fresnelAlpha": -5.0, "_dissolveAmount": 1.0, "_textureMaskOffset": (0.0, -0.1),
+                       "_textureDissolveMaskScale": (1.0, 1.0)},
+            "splines": {"_dissolveAmountSpline": {"samples": ()}},
+        })
+        self.assertNotIn("fresnel_power", secondary)
+        self.assertNotIn("dissolve", secondary)
+        self.assertNotIn("scroll", secondary)
+        self.assertEqual(set(unmodelled), {"_fresnelAlpha", "_dissolveAmount", "_textureMaskOffset"})
+
+
 class EffectStageWidgetTest(unittest.TestCase):
     def setUp(self):
         from cdmw.ui.new_item.effect_stage import EMITTER_INDEX_ROLE, EffectStageControls

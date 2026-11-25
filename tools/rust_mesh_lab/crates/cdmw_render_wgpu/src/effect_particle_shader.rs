@@ -71,6 +71,16 @@ fn aces_tone_map(value: f32) -> f32 {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// The input that `aces_tone_map` maps to `value` (the positive root of its rational
+// fit). The HDR pass stores a translucent fragment as the light whose tone map is the
+// LDR result, so alpha 0.5 is not brightened by the concave curve after blending.
+fn aces_inverse(value: f32) -> f32 {
+    let y = clamp(value, 0.0, 0.999);
+    let a = 2.51 - 2.43 * y;
+    let b = 0.03 - 0.59 * y;
+    return max((-b + sqrt(b * b + 0.56 * a * y)) / (2.0 * a), 0.0);
+}
+
 struct EffectParticleOut {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -81,10 +91,12 @@ struct EffectParticleOut {
     @location(5) @interpolate(flat) soft_range: f32,
     // x,y: secondary UV offset (scroll x age), z: dissolve threshold, w: Fresnel power.
     @location(6) @interpolate(flat) material: vec4<f32>,
-    // x: distortion strength, y: dissolve edge width, z: secondary scale,
-    // w: 1 when a decoded secondary texture is bound, 0 for the procedural field.
+    // x: distortion strength, y: dissolve edge width (negative: erode the sprite's own
+    // coverage, the shipped alpha test, instead of the secondary value), z: secondary
+    // scale, w: 1 when a decoded secondary texture is bound, 0 for the procedural field.
     @location(7) @interpolate(flat) material_extra: vec4<f32>,
-    // Triangle facing for Fresnel: |dot(normal, view)|, 1 for camera-facing quads.
+    // Triangle facing for Fresnel: |dot(normal, view)| for mesh triangles, -1 for
+    // camera-facing quads, which have no surface normal and are never masked.
     @location(8) facing: f32,
 };
 
@@ -123,7 +135,7 @@ fn vs_effect_particle(
     out.soft_range = max(min(length(axis_right), length(axis_up)) * 0.25, 0.0001);
     out.material = material;
     out.material_extra = material_extra;
-    out.facing = 1.0;
+    out.facing = -1.0;
     if sprite_options.z > 0.5 {
         let face = cross(axis_right, axis_up);
         let face_length = length(face);
@@ -197,18 +209,23 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     }
     var rgb = max(sprite.rgb * input.colour.rgb, vec3<f32>(0.0));
     // Alpha erosion: texels whose secondary value is below the threshold vanish;
-    // the band just above it keeps an emissive edge of the particle colour.
+    // the band just above it keeps an emissive edge of the particle colour. The
+    // shipped alpha test (negative edge) erodes the sprite's own coverage, hard.
     var dissolve = 1.0;
     if input.material.z > 0.0 {
-        let width = max(input.material_extra.y, 0.001);
-        dissolve = smoothstep(input.material.z, input.material.z + width, noise);
+        let by_coverage = input.material_extra.y < 0.0;
+        let width = max(abs(input.material_extra.y), 0.001);
+        let source = select(noise, sprite.a * input.colour.a, by_coverage);
+        dissolve = smoothstep(input.material.z, input.material.z + width, source);
         if input.material.z >= 1.0 { dissolve = 0.0; }
-        let edge = 1.0 - smoothstep(0.0, width, abs(noise - input.material.z - width * 0.5));
-        rgb = rgb * (1.0 + edge * 2.0 * dissolve);
+        if !by_coverage {
+            let edge = 1.0 - smoothstep(0.0, width, abs(noise - input.material.z - width * 0.5));
+            rgb = rgb * (1.0 + edge * 2.0 * dissolve);
+        }
     }
-    // Mesh triangles brighten at grazing angles; camera-facing quads keep 1.
+    // Mesh triangles fade toward the camera-facing centre; quads (facing -1) keep 1.
     var fresnel = 1.0;
-    if input.material.w > 0.0 {
+    if input.material.w > 0.0 && input.facing >= 0.0 {
         fresnel = pow(clamp(1.0 - input.facing, 0.0, 1.0), input.material.w);
     }
     let mapped = vec3<f32>(aces_tone_map(rgb.r), aces_tone_map(rgb.g), aces_tone_map(rgb.b));
@@ -222,8 +239,15 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     let coverage = clamp(sprite.a * input.colour.a * fade * dissolve * fresnel, 0.0, 1.0);
     if EFFECT_HDR_OUTPUT {
         // Linear, unclamped and premultiplied: overlapping additive cores keep
-        // their energy until the composite's single tone map.
-        return vec4<f32>(rgb * coverage, coverage);
+        // their energy until the composite's single tone map. A translucent
+        // fragment is stored as the light whose tone map equals the LDR result
+        // (tonemap(rgb) * coverage); premultiplying first and tone mapping later
+        // brightened alpha 0.5 by the curve's shoulder. Near-opaque fragments
+        // blend back to their raw HDR energy, so hot cores still bloom.
+        let lone = vec3<f32>(aces_inverse(mapped.r * coverage), aces_inverse(mapped.g * coverage),
+            aces_inverse(mapped.b * coverage));
+        let light = mix(lone, rgb * coverage, smoothstep(0.95, 1.0, coverage));
+        return vec4<f32>(light, coverage);
     }
     return present(mapped, coverage);
 }

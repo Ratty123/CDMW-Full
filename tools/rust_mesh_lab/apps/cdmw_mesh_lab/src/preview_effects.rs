@@ -209,11 +209,15 @@ pub(crate) fn particle_material(emitter: &Value, age: f32, progress: f32) -> Eff
     let (scroll_u, scroll_v) = (scroll_axis(0), scroll_axis(1));
     let age = if age.is_finite() { age.max(0.0) } else { 0.0 };
     let wrap = |value: f32| value.rem_euclid(1.0);
-    let dissolve = match secondary.get("dissolve") {
-        Some(Value::Array(_)) => curve_sample(secondary.get("dissolve"), progress, 0.0),
+    // A number, or a curve over the particle's life (the shipped `_alphaTest` times
+    // `_alphaTestSpline`, `_fresnelAlpha` times `_fresnelAlphaSpline`).
+    let over_life = |key: &str| match secondary.get(key) {
+        Some(Value::Array(_)) => curve_sample(secondary.get(key), progress, 0.0),
         Some(value) => value.as_f64().map_or(0.0, |v| v as f32),
         None => 0.0,
     };
+    let dissolve = over_life("dissolve");
+    let fresnel = over_life("fresnel_power");
     EffectParticleMaterial {
         secondary_offset: [wrap(scroll_u * age), wrap(scroll_v * age)],
         secondary_scale: number("scale").clamp(0.0, 64.0),
@@ -224,7 +228,14 @@ pub(crate) fn particle_material(emitter: &Value, age: f32, progress: f32) -> Eff
             0.0
         },
         dissolve_edge: number("dissolve_edge").clamp(0.0, 1.0),
-        fresnel_power: number("fresnel_power").clamp(0.0, 16.0),
+        fresnel_power: if fresnel.is_finite() {
+            fresnel.clamp(0.0, 16.0)
+        } else {
+            0.0
+        },
+        // The shipped alpha test cuts the sprite's own coverage, not a noise field.
+        dissolve_by_coverage: secondary.get("dissolve_source").and_then(Value::as_str)
+            == Some("alpha_test"),
     }
 }
 
@@ -1206,6 +1217,26 @@ mod tests {
         assert_eq!(bounded.dissolve, 0.0);
         assert_eq!(bounded.distortion, 1.0);
         assert_eq!(bounded.secondary_offset, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn shipped_alpha_test_and_fresnel_curves_reach_the_material() {
+        // The shape `effect_secondary_layer` writes for a shipped emitter such as
+        // cdem_foot_water_splash_001a: `_alphaTest` x `_alphaTestSpline` over life,
+        // `_fresnelAlpha` x `_fresnelAlphaSpline` and the temperature ramp elsewhere.
+        let mut e = emitter();
+        e["secondary"] = json!({
+            "dissolve": [0.0, 0.2, 0.9],
+            "dissolve_source": "alpha_test",
+            "fresnel_power": [0.5, 1.5],
+        });
+        let start = particle_material(&e, 0.0, 0.0);
+        assert!(start.dissolve_by_coverage);
+        assert_eq!((start.dissolve, start.fresnel_power), (0.0, 0.5));
+        let end = particle_material(&e, 2.0, 1.0);
+        assert!((end.dissolve - 0.9).abs() < 1e-6 && (end.fresnel_power - 1.5).abs() < 1e-6);
+        e["secondary"]["dissolve_source"] = json!("noise");
+        assert!(!particle_material(&e, 0.0, 0.0).dissolve_by_coverage);
     }
 
     #[test]

@@ -2224,7 +2224,11 @@ pub struct EffectParticleMaterial {
     /// Width of the dissolve band that keeps an emissive edge.
     pub dissolve_edge: f32,
     /// Fresnel exponent for mesh triangles; 0 disables the grazing-angle mask.
+    /// Camera-facing quads have no surface normal and are never masked.
     pub fresnel_power: f32,
+    /// Erode the sprite's own coverage instead of the secondary value: the shipped
+    /// `_alphaTest` threshold. A hard cut with no emissive edge.
+    pub dissolve_by_coverage: bool,
 }
 
 impl EffectParticleMaterial {
@@ -2251,7 +2255,12 @@ impl EffectParticleMaterial {
             ],
             [
                 self.distortion.clamp(-1.0, 1.0),
-                self.dissolve_edge.clamp(0.0, 1.0),
+                // The shader reads a negative width as "erode coverage".
+                if self.dissolve_by_coverage {
+                    -self.dissolve_edge.clamp(0.001, 1.0)
+                } else {
+                    self.dissolve_edge.clamp(0.0, 1.0)
+                },
                 self.secondary_scale.clamp(0.0, 64.0),
                 if has_secondary_texture { 1.0 } else { 0.0 },
             ],

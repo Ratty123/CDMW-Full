@@ -527,8 +527,64 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         facing > 100 && masked == 0,
         format!("Fresnel mask mismatch: facing={facing} masked={masked}"),
     )?;
+    // 10. Half transparency matches the LDR path: tonemap(rgb) * alpha over the
+    //     scene, not tonemap(rgb * alpha), which the concave curve brightened.
+    let mut parity = Vec::new();
+    for (level, blend, background) in [
+        (0.8_f32, alpha, black),
+        (3.0, alpha, black),
+        (3.0, alpha, grey),
+        (0.8, additive, black),
+        (3.0, additive, black),
+    ] {
+        let half = GpuEffectBillboardInstance {
+            colour: [level, level, level, 0.5],
+            ..base
+        };
+        let frame = render(&[(&[half], blend, 0)], background, 1.)?;
+        let scene = if matches!(blend, EffectBlendMode::Alpha) {
+            background[0] as f32 * 0.5
+        } else {
+            background[0] as f32
+        };
+        let expected = (linear_to_srgb(aces(level) * 0.5 + scene) * 255.0).round() as i32;
+        let got = i32::from(frame.center()[0]);
+        parity.push(got);
+        require(
+            (got - expected).abs() <= 3,
+            format!(
+                "alpha 0.5 particle of {level} ({blend:?}) was {got}, the LDR path draws {expected}"
+            ),
+        )?;
+    }
+    // 11. The shipped alpha test erodes the sprite's own coverage (no noise holes),
+    //     and Fresnel never hides a camera-facing quad.
+    let test_alpha = |threshold: f32, coverage_mode: bool| {
+        let edge = if coverage_mode { -0.02 } else { 0.02 };
+        render(
+            &[(
+                &[GpuEffectBillboardInstance {
+                    colour: [1., 1., 1., 0.6],
+                    material: [0., 0., threshold, 4.],
+                    material_extra: [0., edge, 0., 0.],
+                    ..base
+                }],
+                alpha,
+                0,
+            )],
+            black,
+            1.,
+        )
+        .map(|frame| frame.covered())
+    };
+    let kept = test_alpha(0.5, true)?;
+    let cut = test_alpha(0.7, true)?;
+    require(
+        kept + full / 50 >= full && cut == 0,
+        format!("alpha test did not erode coverage: kept={kept} cut={cut} full={full}"),
+    )?;
     Ok(format!(
-        "{samples}x: tone-mapped red {:?}, HDR core {:.2}, overlap {:?}/{:?}, bloom {halo_bright:?}, dissolve {half_count}/{full}, scroll moved {moved}, Fresnel {facing}->{masked}",
+        "{samples}x: tone-mapped red {:?}, HDR core {:.2}, overlap {:?}/{:?}, bloom {halo_bright:?}, dissolve {half_count}/{full}, scroll moved {moved}, Fresnel {facing}->{masked}, alpha 0.5 {parity:?}, alpha test {kept}/{cut}",
         red.center(),
         energy.hdr_center()[0],
         one.center(),
@@ -570,6 +626,7 @@ mod tests {
             dissolve: 0.4,
             dissolve_edge: 0.05,
             fresnel_power: 2.0,
+            dissolve_by_coverage: false,
         };
         assert_eq!(
             material.gpu(true),
@@ -582,13 +639,17 @@ mod tests {
         };
         assert_eq!(clamped.gpu(false).0[2..], [1.0, 16.0]);
         assert_eq!(clamped.gpu(false).1[3], 0.0);
-        assert!(
-            !EffectParticleMaterial {
-                dissolve: f32::NAN,
-                ..material
-            }
-            .is_finite()
-        );
+        let alpha_test = EffectParticleMaterial {
+            dissolve_by_coverage: true,
+            dissolve_edge: 0.0,
+            ..material
+        };
+        assert_eq!(alpha_test.gpu(false).1[1], -0.001);
+        assert!(!EffectParticleMaterial {
+            dissolve: f32::NAN,
+            ..material
+        }
+        .is_finite());
     }
 
     #[test]
