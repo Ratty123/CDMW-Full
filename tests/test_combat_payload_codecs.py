@@ -138,8 +138,11 @@ def test_array_fields_edit_in_place_and_keep_their_pairs_ordered():
                                             ChartValueEdit("defence.end_time", 0.75, 0, 0)])
     after = decode_action_chart(edited)
     assert read_chart_value(after, edited, ChartValueEdit("defence.type", 0, 0, 0)) == 5
+    # Shipped defence records may end before they start (15 of 19,818 do), so no order is enforced
+    # there; the frame tag pair still is.
+    apply_chart_value_edits(data, [ChartValueEdit("defence.end_time", 0.1, 0, 0)])
     with pytest.raises(ActionChartError, match="end before it starts"):
-        apply_chart_value_edits(data, [ChartValueEdit("defence.end_time", 0.1, 0, 0)])
+        apply_chart_value_edits(data, [ChartValueEdit("frame_tag.end_time", 0.1, 0, 0)])
     with pytest.raises(ActionChartError, match="StumbleOnHitInfoArray"):
         EDITABLE_CHART_FIELDS["stumble.test"] = ("StumbleOnHitInfoArray", 0, "time")
         try:
@@ -182,8 +185,11 @@ def _floatlike(raw: int) -> bool:
     return math.isfinite(value) and abs(value) >= 1e-6
 
 
-def _slot_ok(raw: int, code: str) -> bool:
-    return _floatlike(raw) if code == "f" else True
+def _slot_ok(raw: int, code: str, name: str = "") -> bool:
+    if code == "f":
+        return _floatlike(raw)
+    # ids and Wwise keys are whole u32 values; every other int slot is a small number or 0xFFFFFFFF.
+    return name.endswith(("key", "id")) or raw < 0x10000 or raw == 0xFFFFFFFF
 
 
 @pytest.mark.real_game
@@ -205,7 +211,7 @@ def test_every_shipped_combat_slot_holds_its_type_and_edits_revert_byte_for_byte
             assert event.flags in FRAME_EVENT_KNOWN_FLAGS[event.kind], (path, event)
             for name, offset, code in fields:
                 raw, = struct.unpack_from("<I", data, event.offset + offset)
-                assert _slot_ok(raw, code), (path, event.kind_name, name, hex(raw))
+                assert _slot_ok(raw, code, name), (path, event.kind_name, name, hex(raw))
             first_of_kind.setdefault(event.kind, event)
         # One edit per kind present: the first float (else int) field of its first referenced event.
         refs = {}
@@ -255,9 +261,8 @@ def test_every_shipped_combat_slot_holds_its_type_and_edits_revert_byte_for_byte
                 try:
                     edited = apply_chart_value_edits(data, [ChartValueEdit(field, old, animation, item)],
                                                      virtual_path=path)
-                except ActionChartError as exc:  # a shipped pair already out of order is refused, not rewritten
-                    assert "before it starts" in str(exc), (path, field, exc)
-                    continue
+                except ActionChartError as exc:  # never expected: a shipped record must stay editable
+                    pytest.fail(f"{path}: rewriting {field} with its own value was refused: {exc}")
                 assert edited == data, (path, field)
                 seen_fields.add(field)
     assert charts >= 558 and events > 29000 and edits > 1000  # 29,646 typed events in game 2.05 + dlc_01

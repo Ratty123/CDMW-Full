@@ -4866,6 +4866,10 @@
       "command": "browse.speed_tuning"
     },
     {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Motion & Combat",
+      "tool": "files.action_chart_state"
+    },
+    {
       "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<scale>",
       "tool": "speed.prefab_export"
     },

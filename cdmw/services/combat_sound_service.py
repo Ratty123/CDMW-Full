@@ -125,8 +125,63 @@ def clip_sound_cues(data: bytes, path: str, clip: str, names: Optional[WwiseName
     return tuple(found)
 
 
+class AuditionUnavailable(ValueError):
+    """Why a sound event cannot be played here; said on the Play button."""
+
+
+def audition_sound_event(lookup, names: Optional[WwiseNameIndex], event_key: int, cache_dir, *,
+                         language: str = "english(us)", stop_event=None):
+    """Decode the first playable sound a Wwise event reaches to a cached WAV (worker thread).
+
+    event key -> `.pasound` event -> the bank it is built into -> that event's tree in the
+    bank -> its first playable media -> Audio & Voiceover's audition decode. Raises
+    `AuditionUnavailable` with a plain reason when any step finds nothing. A random or switch
+    container plays its first child; that is an audition, not what the game picks.
+    """
+
+    from cdmw.services.audio_studio_service import (
+        LOCALIZED_BANK_FOLDERS,
+        AudioStudioError,
+        audition_request_for_media,
+        decode_audition,
+        load_bank_view,
+    )
+
+    if names is None:
+        raise AuditionUnavailable("The game's sound names (.pasound) are not read yet.")
+    if not event_key:
+        raise AuditionUnavailable("This sound event names no Wwise event (a voice switch plays per speaker).")
+    found = names.event_for_key(event_key)
+    if found is None:
+        raise AuditionUnavailable(f"No .pasound event has the key 0x{event_key:08X}.")
+    root, event = found
+    bank = names.bank_for_key(event.bank_key, root=root)
+    if bank is None:
+        raise AuditionUnavailable(f"{event.name} names no bank the .pasound lists.")
+    folders = [language] + [item for item in LOCALIZED_BANK_FOLDERS if item != language]
+    candidates = ([f"{root}/windows/{folder}/{bank.file_name}" for folder in folders] if bank.localized
+                  else [f"{root}/windows/{bank.file_name}"])
+    path = next((candidate for candidate in candidates if lookup(candidate)), "")
+    if not path:
+        raise AuditionUnavailable(f"The archives hold no {bank.file_name} for {event.name}.")
+    try:
+        view = load_bank_view(lookup, path, names, stop_event=stop_event)
+        node = next((item for item in view.tree.events if item.object_id == event.short_id), None)
+        if node is None:
+            raise AuditionUnavailable(f"{bank.name} has no event {event.name}.")
+        media = next((item.media for item in node.walk() if item.media is not None and item.media.playable), None)
+        if media is None:
+            raise AuditionUnavailable(f"{event.name} reaches no sound CDMW can play.")
+        request = audition_request_for_media(path, media, view.embedded_media, lookup)
+        return decode_audition(lookup, request, cache_dir, stop_event=stop_event)
+    except AudioStudioError as exc:
+        raise AuditionUnavailable(str(exc)) from None
+
+
 __all__ = [
+    "AuditionUnavailable",
     "SOUND_EVENT_KINDS",
+    "audition_sound_event",
     "clip_sound_cues",
     "SoundCue",
     "chart_sound_cues",

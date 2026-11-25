@@ -742,7 +742,7 @@ def character_chart_rows(data: bytes) -> tuple[CharacterChartRow, ...]:
 # --- archive index ------------------------------------------------------------------
 
 #: Extensions the editor looks up: charts, the descriptor, clips and the files tables name.
-INDEX_EXTENSIONS = (".paa", ".paac", ".paacdesc", ".motionblending", ".paseq", ".prefab")
+INDEX_EXTENSIONS = (".paa", ".paac", ".paacdesc", ".motionblending", ".paseq", ".prefab", ".pab", ".pasound")
 
 
 @dataclass(frozen=True, slots=True)

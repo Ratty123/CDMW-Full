@@ -185,6 +185,7 @@ class PlacementStudioTab(QWidget):
         #: `motion_services.MotionServices` from CDMW (Animation speed, charts, the draft).
         self._services = services
         self._speed_requested = False
+        self._chart_requested: Optional[str] = None
         self._thread: Optional[QThread] = None
         self._worker: Optional[BaselineWorker] = None
         self._studio: Optional[QWidget] = None
@@ -336,6 +337,17 @@ class PlacementStudioTab(QWidget):
         if self._speed_requested:
             self._speed_requested = False
             self._studio.show_speed_page()
+        if self._chart_requested is not None:
+            path, self._chart_requested = self._chart_requested, None
+            self._studio.show_all_charts(path)
+
+    def show_all_charts(self, path: str = "") -> None:
+        """Open Moves & Speed > All charts (on ``path``), now or once the studio is ready."""
+
+        if self._studio is not None:
+            self._studio.show_all_charts(path)
+        else:
+            self._chart_requested = path
 
     def show_speed_page(self) -> None:
         """Open Moves & Speed > Speed, now or once the studio has prepared its baseline."""

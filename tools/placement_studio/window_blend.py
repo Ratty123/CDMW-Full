@@ -1,0 +1,165 @@
+"""Rig & Charts > Blend spaces: edit the stored values of a `.motionblending` the open chart names.
+
+The blend spaces listed are the ones the chart in the combat timeline names (its blend
+table). Values are read on a worker through `MotionServices.read_file`; edits are checked by
+the fail-closed writer (`motionblending.apply_blend_edits`) when they are added, and queued in
+the Motion & Combat draft, which Your mod writes into the same DMM loose mod as everything else.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+_COLUMNS = ("Owner", "#", "Value name", "Element", "Value")
+
+
+class BlendSpaceMixin:
+    def _build_blend_page(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("blendSpacePage")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(8, 6, 8, 6)
+        intro = QLabel("Blend spaces mix several clips by a parameter (speed, direction). Only values the file "
+                       "stores can change here; whether the game honours an edited value is not proven.")
+        intro.setObjectName("HintLabel")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        row = QHBoxLayout()
+        self._blend_box = QComboBox()
+        self._blend_box.setToolTip("The blend spaces the chart in the combat timeline names.")
+        self._blend_read_button = QPushButton("Read")
+        self._blend_read_button.clicked.connect(self._read_blend_space)
+        row.addWidget(self._blend_box, 1)
+        row.addWidget(self._blend_read_button)
+        layout.addLayout(row)
+        self._blend_table = QTableWidget(0, len(_COLUMNS))
+        self._blend_table.setHorizontalHeaderLabels(list(_COLUMNS))
+        layout.addWidget(self._blend_table, 1)
+        buttons = QHBoxLayout()
+        self._blend_add_button = QPushButton("Add to Your mod")
+        self._blend_add_button.clicked.connect(self._queue_blend_edits)
+        buttons.addStretch(1)
+        buttons.addWidget(self._blend_add_button)
+        layout.addLayout(buttons)
+        self._blend_status = QLabel("Open a set or a chart in Moves & Speed first.")
+        self._blend_status.setObjectName("HintLabel")
+        self._blend_status.setWordWrap(True)
+        layout.addWidget(self._blend_status)
+        self._blend_rows: tuple = ()
+        self._blend_path = ""
+        self._blend_data = None
+        self._fill_blend_choices()
+        return page
+
+    def _fill_blend_choices(self) -> None:
+        from cdmw.core.action_chart_binary import BLEND_TABLE
+
+        box = self.__dict__.get("_blend_box")
+        chart = getattr(self, "_combat_chart", None)
+        if box is None:
+            return
+        box.clear()
+        if chart is None:
+            return
+        for value in chart.tables[BLEND_TABLE].values:
+            key = value.replace("\\", "/").strip("/").lower()
+            box.addItem(key if key.startswith("character/") else "character/binary/motionblending/" + key)
+
+    def _read_blend_space(self) -> None:
+        reader = getattr(getattr(self, "_motion_services", None), "read_file", None)
+        path = self._blend_box.currentText()
+        if not callable(reader) or not path:
+            self._blend_status.setText("Blend spaces need CDMW's game archives.")
+            return
+        job = reader(path)
+        self._blend_status.setText(f"Reading {path}…")
+
+        def work(cancelled, _progress):
+            data = job()
+            return None if cancelled() or data is None else (path, data)
+
+        self._run_combat_job("_blend_task", "blend_space", work, self._blend_ready)
+
+    def _blend_ready(self, result, error) -> None:
+        from cdmw.services.motionblending_edit_service import MotionBlendEditError, blend_rows
+
+        if error or result is None:
+            self._blend_status.setText(f"Could not read it: {error}" if error else "The game holds no such file.")
+            return
+        path, data = result
+        try:
+            rows = blend_rows(data, path)
+        except MotionBlendEditError as exc:
+            self._blend_status.setText(f"Not editable: {exc}")
+            self._blend_table.setRowCount(0)
+            return
+        self._blend_path, self._blend_data, self._blend_rows = path, data, rows
+        self._blend_table.setRowCount(len(rows))
+        for position, row in enumerate(rows):
+            for column, text in enumerate((row.owner, str(row.index), row.member, str(row.element))):
+                item = QTableWidgetItem(text)
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self._blend_table.setItem(position, column, item)
+            value = row.value
+            self._blend_table.setItem(position, 4, QTableWidgetItem(
+                str(value).lower() if isinstance(value, bool) else (f"{value:.6g}" if isinstance(value, float) else str(value))))
+        self._blend_status.setText(f"{len(rows)} stored value(s). Change a value, then Add to Your mod.")
+
+    def _changed_blend_edits(self) -> list:
+        from tools.placement_studio.motionblending import BlendEdit
+
+        edits = []
+        for position, row in enumerate(self._blend_rows):
+            text = self._blend_table.item(position, 4).text().strip()
+            if isinstance(row.value, bool):
+                value = text.lower() in ("1", "true", "yes", "on")
+            elif isinstance(row.value, float):
+                value = float(text)
+            else:
+                value = int(text, 0)
+            if value != row.value:
+                edits.append(BlendEdit(row.owner, row.member, value, row.index, row.element))
+        return edits
+
+    def _queue_blend_edits(self) -> None:
+        from cdmw.services.motionblending_edit_service import MotionBlendEditError, edit_motionblending
+
+        draft = self._motion_draft()
+        if draft is None or self._blend_data is None:
+            self._blend_status.setText("Blend space edits need CDMW's game archives to be saved.")
+            return
+        try:
+            edits = self._changed_blend_edits()
+            held = draft.blend.get(self._blend_path.lower())
+            queued = [_blend_edit(item) for item in (held.edits if held else ())]
+            edit_motionblending(self._blend_data, self._blend_path, queued + edits)  # refuse now, not on save
+        except (ValueError, MotionBlendEditError) as exc:
+            self._blend_status.setText(f"Not added: {exc}")
+            return
+        if not edits:
+            self._blend_status.setText("No value was changed.")
+            return
+        for edit in edits:
+            draft.add_blend_edit(self._blend_path, self._blend_path.rsplit("/", 1)[-1], {
+                "owner": edit.owner, "member": edit.member, "value": edit.value, "index": edit.index,
+                "element": edit.element})
+        self._blend_status.setText(f"{len(edits)} change(s) added to Your mod.")
+
+
+def _blend_edit(item):
+    from tools.placement_studio.motionblending import BlendEdit
+
+    return BlendEdit(item["owner"], item["member"], item["value"], item["index"], item["element"])
+
+
+__all__ = ["BlendSpaceMixin"]

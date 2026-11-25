@@ -65,6 +65,8 @@ from .window_tasks import TaskPanelMixin
 from .window_timing import TimingPanelMixin
 from .window_carry_guide import CarryGuideMixin
 from .window_speed import MovesSpeedMixin
+from .window_combat import MotionCombatMixin
+from .window_blend import BlendSpaceMixin
 
 class PosedMesh:
     """Deformed geometry the viewport can draw without a per-frame Vec3 rebuild.
@@ -150,6 +152,10 @@ _LAZY_TAB_NAMES = {
         "_animation_page _animation_stack _animation_switch _clip_category_box _clip_facets "
         "_clip_list _clip_load_button _clip_lod_box _clip_rig_box _clip_search "
         "_speed_host_layout _speed_note _speed_page "
+        "_audition_panel _charts_animation_box _charts_back_button _charts_filter _charts_list "
+        "_charts_play_button _charts_status _combat_apply_all _combat_apply_button _combat_field_box "
+        "_combat_footer _combat_form _combat_mirror _combat_only_this _combat_play_button "
+        "_combat_shared _combat_status _combat_timeline _combat_title _combat_value_edit "
         "_timing_filter _timing_measure _timing_move _timing_move_all _timing_plot "
         "_timing_status _timing_table"
     ),
@@ -174,6 +180,8 @@ _LAZY_TAB_NAMES = {
     ),
     "advanced": (
         "_advanced_mode_buttons _advanced_page_box _advanced_tabs _behaviour_apply "
+        "_blend_add_button _blend_box _blend_data _blend_path _blend_read_button _blend_rows "
+        "_blend_status _blend_table "
         "_behaviour_badge _behaviour_disabled _behaviour_guide_button _behaviour_header "
         "_behaviour_page _behaviour_pending _behaviour_reset _behaviour_rig _behaviour_scalers "
         "_behaviour_section _behaviour_table _behaviour_value _behaviour_what _chain_detail "
@@ -193,7 +201,7 @@ class PlacementStudioWindow(
     StudioLoadingMixin, EditPanelMixin, AnimationTabMixin, PlaybackMixin, ClipBrowserMixin,
     CarryPickerMixin, ArmourPickerMixin, SecondaryMotionMixin, RigBehaviourMixin,
     RigTabsMixin, TaskPanelMixin, SaveModMixin, AnimationEditorMixin, TimingPanelMixin,
-    CarryGuideMixin, MovesSpeedMixin, QMainWindow
+    CarryGuideMixin, MovesSpeedMixin, MotionCombatMixin, BlendSpaceMixin, QMainWindow
 ):
     """Read-only inspector for one character's socket placement."""
 
@@ -394,22 +402,22 @@ class PlacementStudioWindow(
         self._init_armour_state()
         self._init_mod_state()
         self._init_speed_state()
+        self._init_combat_state()
         self._init_advanced_state()
         tabs = (
-            (self._build_position_tab(), "Carry",
-             "Where the weapon hangs, fine-tuning its attach point, and checking the fit."),
+            (self._build_carry_and_fit_tab(), "Carry & Fit",
+             "Where the weapon hangs, fine-tuning its attach point, checking the fit, and dressing "
+             "the character in real gear."),
             (self._lazy_tab("animations", self._build_animation_tab), "Moves & Speed",
-             "Browse and play animations, replace a weapon's draws, fix their timing, and change "
-             "how fast moves play."),
-            (self._lazy_tab("edit", self._build_animation_editor_tab), "Edit",
+             "Browse and play animations, replace a weapon's draws, fix their timing, change how "
+             "fast moves play, and see every chart's combat events."),
+            (self._lazy_tab("edit", self._build_animation_editor_tab), "Clip Editor",
              "Edit an animation or make a new one: pose bones, reach and plant hands and feet, "
              "retime, mirror, borrow body parts, join animations, or work in Blender."),
-            (self._lazy_tab("armour", self._build_armour_tab), "Armour",
-             "Dress the character, to check an item against real gear."),
             (self._lazy_tab("mod", self._build_mod_tab), "Your mod",
              "Every change, and saving them as a mod for DMM."),
-            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Advanced",
-             "Attach points, Driven bones, Rig behaviour, action charts and file changes."),
+            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Rig & Charts",
+             "Attach points, Driven bones, Rig behaviour, action charts, blend spaces and file changes."),
         )
         for index, (widget, label, tooltip) in enumerate(tabs):
             self._lower.addTab(widget, label)
@@ -437,7 +445,7 @@ class PlacementStudioWindow(
         centre_layout.setContentsMargins(0, 0, 0, 0)
         centre_layout.setSpacing(0)
         centre_layout.addWidget(self._build_view_tools())
-        centre_layout.addWidget(self._viewport, 1)
+        centre_layout.addWidget(self._build_centre_view(self._viewport), 1)
         centre_layout.addLayout(self._view_footer)
         playback = self._build_playback_row()
         playback.layout().addWidget(self._build_show_button())
@@ -523,6 +531,42 @@ class PlacementStudioWindow(
                 self._ensure_tab(key)
                 return
 
+    def _build_carry_and_fit_tab(self) -> QWidget:
+        """Carry & Fit: where the item hangs (Carry) and the gear it is checked against (Armour)."""
+
+        from PySide6.QtWidgets import QStackedWidget
+
+        from . import ui_kit as kit
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self._carry_fit_switch = kit.Segmented((
+            ("carry", "Carry", "Where the weapon hangs, fine-tuning its attach point, and checking the fit."),
+            ("armour", "Armour", "Dress the character, to check an item against real gear."),
+        ))
+        switch_row = kit.row(self._carry_fit_switch, stretch=False)
+        switch_row.layout().setContentsMargins(8, 8, 8, 2)
+        layout.addWidget(switch_row)
+        self._carry_fit_stack = QStackedWidget()
+        self._carry_fit_stack.addWidget(self._build_position_tab())
+        self._carry_fit_stack.addWidget(self._lazy_tab("armour", self._build_armour_tab))
+        layout.addWidget(self._carry_fit_stack, 1)
+        self._carry_fit_switch.changed.connect(self._on_carry_fit_page)
+        self._carry_tab_page = page
+        return page
+
+    def _on_carry_fit_page(self, value: str) -> None:
+        if value == "armour":
+            self._ensure_tab("armour")
+        self._carry_fit_stack.setCurrentIndex(1 if value == "armour" else 0)
+
+    def show_armour_page(self) -> None:
+        self._lower.setCurrentWidget(self._carry_tab_page)
+        self._carry_fit_switch.set_value("armour")
+        self._on_carry_fit_page("armour")
+
     def _ensure_tab(self, key: str) -> None:
         """Build a tab's page now, in its placeholder's place, unless it is built already."""
 
@@ -540,6 +584,21 @@ class PlacementStudioWindow(
             raise
         tabs = self._lower
         index = tabs.indexOf(placeholder)
+        if index < 0:
+            # A page inside another tab (Armour inside Carry & Fit): swap it in its stack.
+            stack = placeholder.parentWidget()
+            position = stack.indexOf(placeholder)
+            showing = stack.currentWidget() is placeholder
+            stack.insertWidget(position, page)
+            stack.removeWidget(placeholder)
+            if showing:
+                stack.setCurrentWidget(page)
+            entry[1] = page
+            placeholder.deleteLater()
+            hook = getattr(self, f"_{key}_tab_built", None)
+            if hook is not None:
+                hook()
+            return
         current = tabs.currentIndex()
         # The label and tooltip as they are now: translated, and carrying any count written
         # into them while the tab was closed.

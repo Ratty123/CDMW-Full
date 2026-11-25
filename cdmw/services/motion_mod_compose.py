@@ -31,6 +31,8 @@ from cdmw.services.animation_speed_service import (
 
 #: Your mod's key for the queued animation speed sets.
 SPEED_GROUP_KEY = "speed_tuning"
+#: Your mod's key, and the manifest.json block, for timeline and inspector edits.
+COMBAT_GROUP_KEY = "combat_edits"
 
 ChartReader = Callable[[str], Optional[bytes]]
 """The shipped bytes of a chart path, or None when the game does not hold it."""
@@ -140,6 +142,116 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
     )
 
 
+def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
+    """Apply the edits in order: value edits in place, event edits with their own copy-on-edit choice."""
+
+    from cdmw.core.action_chart_binary import ChartValueEdit, EventEdit, apply_chart_value_edits, apply_event_edits
+
+    def step(data: bytes) -> bytes:
+        for edit in edits:
+            if edit["type"] == "value":
+                data = apply_chart_value_edits(data, [ChartValueEdit(edit["field"], edit["value"], edit["animation"],
+                                                                     edit["item"])], virtual_path=path)
+            else:
+                data = apply_event_edits(data, [EventEdit(edit["animation"], edit["event"], edit["field"],
+                                                          edit["value"])],
+                                         only_this_animation=bool(edit.get("only_this", True)), virtual_path=path)
+        return data
+
+    return step
+
+
+def _combat_lines(entries: Sequence[object]) -> tuple[str, tuple[str, ...]]:
+    detail = tuple(f"{entry.label}: {len(entry.edits)} change(s)" for entry in entries)
+    title = (f"Combat edits: {entries[0].label}" if len(entries) == 1 else f"Combat edits: {len(entries)} sets")
+    return title, detail
+
+
+def combat_group_summary(entries: Sequence[object]) -> ChartEditGroup:
+    title, detail = _combat_lines(entries)
+    return ChartEditGroup(COMBAT_GROUP_KEY, title, detail, name_hint=title.replace("Combat edits: ", "Combat "))
+
+
+def combat_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[ChartEditGroup]:
+    """Queued timeline/inspector edits as chart transforms, with a `combat_edits` manifest block."""
+
+    if not entries:
+        return None
+    transforms = {}
+    block = {}
+    for entry in entries:
+        path = _normal(entry.path)
+        data = read(path)
+        if data is None:
+            raise SpeedTuningError(f"{path} is not in the game archives.")
+        transforms[path] = ChartTransform(path, bytes(data), (_combat_step(path, entry.edits),))
+        block[path] = [dict(edit) for edit in entry.edits]
+    title, detail = _combat_lines(entries)
+    return ChartEditGroup(COMBAT_GROUP_KEY, title, detail, transforms,
+                          {COMBAT_GROUP_KEY: {"note": "CDMW Motion & Combat (experimental)", "charts": block}},
+                          name_hint=title.replace("Combat edits: ", "Combat "))
+
+
+#: Your mod's key, and the manifest.json block, for blend space edits.
+BLEND_GROUP_KEY = "motionblending_edits"
+
+
+def _blend_step(path: str, edits: Sequence[Mapping[str, object]]):
+    from cdmw.services.motionblending_edit_service import edit_motionblending
+    from tools.placement_studio.motionblending import BlendEdit
+
+    blend_edits = tuple(BlendEdit(e["owner"], e["member"], e["value"], e["index"], e["element"]) for e in edits)
+
+    def step(data: bytes) -> bytes:
+        return edit_motionblending(data, path, blend_edits).data
+
+    return step
+
+
+def _blend_lines(entries: Sequence[object]) -> tuple[str, tuple[str, ...]]:
+    detail = tuple(f"{entry.label}: {len(entry.edits)} value(s)" for entry in entries)
+    title = (f"Blend space: {entries[0].label}" if len(entries) == 1 else f"Blend spaces: {len(entries)} files")
+    return title, detail
+
+
+def blend_group_summary(entries: Sequence[object]) -> ChartEditGroup:
+    title, detail = _blend_lines(entries)
+    return ChartEditGroup(BLEND_GROUP_KEY, title, detail, name_hint="Blend spaces")
+
+
+def blend_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[ChartEditGroup]:
+    if not entries:
+        return None
+    transforms, block = {}, {}
+    for entry in entries:
+        path = _normal(entry.path)
+        data = read(path)
+        if data is None:
+            raise SpeedTuningError(f"{path} is not in the game archives.")
+        transforms[path] = ChartTransform(path, bytes(data), (_blend_step(path, entry.edits),))
+        block[path] = [dict(edit) for edit in entry.edits]
+    title, detail = _blend_lines(entries)
+    return ChartEditGroup(BLEND_GROUP_KEY, title, detail, transforms,
+                          {BLEND_GROUP_KEY: {"note": "CDMW Motion & Combat (experimental)", "files": block}},
+                          name_hint="Blend spaces")
+
+
+def compose_transforms(groups: Sequence[ChartEditGroup]) -> dict[str, ChartTransform]:
+    """One transform per chart: every group's steps for it, in group order (speed, then combat)."""
+
+    out: dict[str, ChartTransform] = {}
+    for group in groups:
+        for path, transform in group.transforms.items():
+            held = out.get(path)
+            if held is None:
+                out[path] = transform
+            elif held.base != transform.base:
+                raise SpeedTuningError(f"Two changes start {path} from different game files.")
+            else:
+                out[path] = ChartTransform(path, held.base, held.steps + transform.steps)
+    return out
+
+
 def shipped_chart_reader(root: str) -> ChartReader:
     """Shipped chart bytes from the game at `root`, through the cached chart index (reads archives)."""
 
@@ -155,6 +267,14 @@ def shipped_chart_reader(root: str) -> ChartReader:
     return read
 
 
+def draft_chart_view(data: bytes, path: str, entry) -> bytes:
+    """A chart as the queued combat edits of a `CombatDraftEntry` leave it (for showing them)."""
+
+    if entry is None or not entry.edits:
+        return bytes(data)
+    return _combat_step(_normal(path), entry.edits)(bytes(data))
+
+
 def merge_manifest_blocks(groups: Sequence[ChartEditGroup]) -> dict[str, object]:
     """One dict of top-level manifest entries; two groups writing one key is refused."""
 
@@ -168,6 +288,14 @@ def merge_manifest_blocks(groups: Sequence[ChartEditGroup]) -> dict[str, object]
 
 
 __all__ = [
+    "BLEND_GROUP_KEY",
+    "blend_edit_group",
+    "blend_group_summary",
+    "COMBAT_GROUP_KEY",
+    "combat_edit_group",
+    "combat_group_summary",
+    "compose_transforms",
+    "draft_chart_view",
     "ChartEditGroup",
     "ChartReader",
     "ChartTransform",

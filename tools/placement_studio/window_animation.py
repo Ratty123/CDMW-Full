@@ -64,6 +64,8 @@ class AnimationTabMixin:
             ("speed", "Speed",
              "How fast each move of a set plays: factors for the whole set, per kind and per move. "
              "The chosen move plays in the view at its factor."),
+            ("charts", "All charts",
+             "Every action chart in the game, bosses and NPCs included, on its own skeleton."),
         ))
         switch_row = kit.row(self._animation_switch, stretch=False)
         switch_row.layout().setContentsMargins(8, 8, 8, 2)
@@ -73,9 +75,11 @@ class AnimationTabMixin:
         self._animation_stack.addWidget(self._build_replace_draws_page())
         self._animation_stack.addWidget(self._build_handoff_timing_page())
         self._animation_stack.addWidget(self._build_speed_page())
+        self._animation_stack.addWidget(self._build_charts_page())
         layout.addWidget(self._animation_stack, 1)
         self._animation_switch.changed.connect(self._on_animation_page_changed)
         self._view_footer.addWidget(self._timing_plot)
+        self._view_footer.addWidget(self._build_combat_footer())
 
         # Kept so `_on_tab_changed_for_clips` can recognise this tab by identity, and start
         # the clip index the first time it is opened.
@@ -113,11 +117,13 @@ class AnimationTabMixin:
         return page
 
     def _on_animation_page_changed(self, value: str) -> None:
-        index = {"browse": 0, "replace": 1, "timing": 2, "speed": 3}.get(value, 0)
+        index = {"browse": 0, "replace": 1, "timing": 2, "speed": 3, "charts": 4}.get(value, 0)
         self._animation_stack.setCurrentIndex(index)
         self._sync_view_footer()
         if value == "speed":
             self._speed_page_shown()
+        elif value == "charts":
+            self._charts_page_shown()
 
     def _show_animation_page(self, value: str) -> None:
         self._animation_switch.set_value(value)
@@ -132,6 +138,11 @@ class AnimationTabMixin:
         if timeline is not None:
             timeline.setVisible(self._lower.currentWidget()
                                 is self._built_attr("_animation_editor_page"))
+        # One strip at a time: the key timeline (Clip Editor), the gap plot (Timing), or the
+        # combat timeline (Speed and All charts).
+        footer = self._built_attr("_combat_footer")
+        if footer is not None:
+            footer.setVisible(self._combat_footer_wanted())
         plot = self._built_attr("_timing_plot")
         stack = self._built_attr("_animation_stack")
         if plot is None or stack is None:

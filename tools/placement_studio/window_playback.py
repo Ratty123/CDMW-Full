@@ -229,3 +229,6 @@ class PlaybackMixin:
         follow = getattr(self, "_on_editor_frame", None)
         if follow is not None:
             follow()
+        combat = getattr(self, "_sync_combat_playhead", None)
+        if combat is not None:
+            combat()

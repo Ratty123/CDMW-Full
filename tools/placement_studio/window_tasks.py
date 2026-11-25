@@ -146,6 +146,9 @@ class TaskPanelMixin:
         self._mesh_role_box.setVisible(False)
         row.addWidget(self._role_switch)
         row.addStretch(1)
+        builder = getattr(self, "_build_centre_switch", None)
+        if builder is not None:
+            row.addWidget(builder())
         self._sync_mode_buttons(str(self._mode_box.currentData() or "off"))
         self._sync_role_switch()
         return bar
@@ -540,6 +543,9 @@ class TaskPanelMixin:
             3, "Which animations use an attach point, and pointing them at another one.")
         self._advanced_tabs.addTab(self._diff_view, "File changes")
         self._advanced_tabs.setTabToolTip(4, "Every change as the exact files and values it writes.")
+        self._advanced_tabs.addTab(self._build_blend_page(), "Blend spaces")
+        self._advanced_tabs.setTabToolTip(
+            5, "The stored values of the blend spaces the chart in the combat timeline names.")
         # A dropdown picks the page: five tab captions do not fit the inspector's width, and
         # Qt answered that with scroll arrows that hid the last two.
         self._advanced_tabs.tabBar().setVisible(False)

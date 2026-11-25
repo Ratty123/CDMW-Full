@@ -36,6 +36,10 @@ RIG_BEHAVIOUR = "rig_behaviour"
 UNSAVEABLE = "unsaveable"
 #: Motion & Combat's queued animation speed sets (`cdmw.services.motion_mod_compose`).
 SPEED_TUNING = "speed_tuning"
+#: Motion & Combat's queued timeline and inspector edits.
+COMBAT_EDITS = "combat_edits"
+#: Rig & Charts' queued blend space edits.
+BLEND_EDITS = "motionblending_edits"
 
 #: Characters Windows does not allow in a folder name.
 _BAD_NAME_CHARACTERS = ':/\\*?"<>|'
@@ -338,22 +342,18 @@ def save_mod(
                         f"Two panels changed {path} differently."),))
                 extra[path] = data
     groups = [group for group in chart_groups if group.key in include]
-    transforms: Dict[str, object] = {}
-    for group in groups:
-        for path, transform in group.transforms.items():
-            if path in transforms:
-                return SaveOutcome(problems=(translate_active_ui_text(
-                    f"Two changes edit {path} in ways that are not combined yet."),))
-            if path in extra:
-                return SaveOutcome(problems=(translate_active_ui_text(
-                    f"Two panels changed {path} differently."),))
-            transforms[path] = transform
     try:
-        from cdmw.services.motion_mod_compose import merge_manifest_blocks
+        from cdmw.services.motion_mod_compose import compose_transforms, merge_manifest_blocks
 
+        # Speed and combat edits of one chart run in order on the same bytes.
+        transforms: Dict[str, object] = dict(compose_transforms(groups))
         manifest_extra = merge_manifest_blocks(groups)
     except ValueError as exc:
         return SaveOutcome(problems=(str(exc),))
+    for path in transforms:
+        if path in extra:
+            return SaveOutcome(problems=(translate_active_ui_text(
+                f"Two panels changed {path} differently."),))
     if not operation_ids and not extra and not transforms:
         return SaveOutcome(problems=(translate_active_ui_text("Nothing is selected to save."),),
                            manual_operation=manual_id)

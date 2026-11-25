@@ -23,6 +23,14 @@ class MotionServices:
     #: (chart path, clip) -> a job for a worker thread that returns the clip's
     #: `combat_sound_service.SoundCue`s in that chart, with Wwise names. Called on the UI thread.
     sound_cues: Optional[Callable[[str, str], Callable[[], tuple]]] = None
+    #: path -> a worker job returning the shipped bytes of any archive file (charts, .pab, blends).
+    read_file: Optional[Callable[[str], Callable[[], Optional[bytes]]]] = None
+    #: () -> a worker job returning the shared `WwiseNameIndex` (or None).
+    sound_names: Optional[Callable[[], Callable[[], object]]] = None
+    #: () -> a worker job returning every chart with its skeleton (`chart_rig_service`).
+    chart_catalog: Optional[Callable[[], Callable[[], tuple]]] = None
+    #: event key -> a worker job decoding that sound event to a WAV (`AuditionResult`).
+    audition: Optional[Callable[[int], Callable[[], object]]] = None
 
 
 __all__ = ["MotionServices"]

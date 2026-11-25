@@ -603,6 +603,11 @@ class ArchiveBrowserActionMixin:
                 speed_action = menu.addAction(menu_icons["data"], "Animation Speed in Motion & Combat (Experimental)...")
                 speed_action.setToolTip("Change how fast this chart's moves play by factor and export a DMM mod.")
                 speed_action.triggered.connect(lambda _checked=False: self._open_current_archive_speed_tuning())
+                motion_action = menu.addAction(menu_icons["data"], "Open in Motion & Combat")
+                motion_action.setToolTip("See this chart's combat events and play its moves on its own skeleton "
+                                         "(Moves & Speed > All charts).")
+                motion_action.triggered.connect(
+                    lambda _checked=False: self._open_current_archive_chart_in_motion_combat())
             find_chart_action = menu.addAction(menu_icons["data"], "Find Action Chart by Character...")
             find_chart_action.setToolTip("Pick a character and weapon slot to open the chart it uses.")
             find_chart_action.triggered.connect(lambda _checked=False: self._open_action_chart_finder())

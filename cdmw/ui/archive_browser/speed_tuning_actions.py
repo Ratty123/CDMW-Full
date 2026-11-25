@@ -333,8 +333,91 @@ class ArchiveSpeedTuningActionsMixin:
 
             return job
 
+        def _captured():
+            # On the UI thread: the game folder and the browser's entry mapping as they are now.
+            from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
+            from cdmw.services.audio_studio_service import lookup_from_browser_mapping
+
+            mapping = getattr(self, "archive_entries_by_normalized_path", None) or {}
+            return self._action_chart_root(), entry_lookup_from_mapping(mapping), lookup_from_browser_mapping(mapping)
+
+        def read_file(path: str):
+            root = self._action_chart_root()
+
+            def job():
+                if not root:
+                    return None
+                return shipped_chart_reader(root)(path)
+
+            return job
+
+        def sound_names():
+            _root, names_lookup, _lookup = _captured()
+
+            def job():
+                from cdmw.services.combat_sound_service import sound_names_for_lookup
+
+                return sound_names_for_lookup(names_lookup)
+
+            return job
+
+        def chart_catalog():
+            root = self._action_chart_root()
+
+            def job():
+                from cdmw.services.action_chart_edit_service import chart_archive_index
+                from cdmw.services.chart_rig_service import read_chart_catalog
+
+                if not root:
+                    return ()
+                return read_chart_catalog(chart_archive_index(root), _read)
+
+            return job
+
+        def audition(event_key: int):
+            _root, names_lookup, lookup = _captured()
+            cache = Path(self.shell.settings_file_path).parent / "audio_audition_cache"
+
+            def job():
+                from cdmw.services.combat_sound_service import audition_sound_event, sound_names_for_lookup
+
+                return audition_sound_event(lookup, sound_names_for_lookup(names_lookup), event_key, cache)
+
+            return job
+
         return MotionServices(speed_page=lambda: self.speed_workspace_page("animation"),
-                              chart_reader=chart_reader, draft=motion_mod_draft, sound_cues=sound_cues)
+                              chart_reader=chart_reader, draft=motion_mod_draft, sound_cues=sound_cues,
+                              read_file=read_file, sound_names=sound_names, chart_catalog=chart_catalog,
+                              audition=audition)
+
+    def _open_current_archive_chart_in_motion_combat(self) -> None:
+        entry = self._current_archive_action_chart_entry()
+        if entry is not None:
+            self._open_chart_in_motion_combat(entry.path)
+
+    def _open_chart_in_motion_combat(self, chart_path: str) -> None:
+        """Motion & Combat > Moves & Speed > All charts, on ``chart_path``."""
+
+        from cdmw.ui.shell.lazy_tool_tab import LazyToolTab
+
+        shell = self.shell
+        activate = getattr(shell, "_activate_tool_key", None)
+        if callable(activate):
+            activate("placement_studio")
+        container = (getattr(shell, "_tool_widgets_by_key", None) or {}).get("placement_studio")
+        if container is None:
+            return
+
+        def show(tab) -> None:
+            opener = getattr(tab, "show_all_charts", None)
+            if callable(opener):
+                opener(chart_path)
+
+        if isinstance(container, LazyToolTab):
+            container.when_created(show)
+            container.request_widget()
+        else:
+            show(container)
 
     def _queue_speed_set(self, workspace, path: str, factors: SpeedFactors, linked: Sequence[str]) -> None:
         """The export button in Moves & Speed: the set waits in Your mod with every other change."""

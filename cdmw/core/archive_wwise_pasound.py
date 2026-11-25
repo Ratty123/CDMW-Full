@@ -540,6 +540,22 @@ class WwiseNameIndex:
         root, short_id, _language = bank_path_root(path)
         return self.bank(short_id, root=root) if root else None
 
+    def event_for_key(self, key: int, *, root: str = "") -> tuple[str, PasoundEvent] | None:
+        """(root, event) for a Pearl Abyss event key, as action chart sound events store them."""
+
+        for index in self._scoped(root):
+            event = index.events_by_key.get(int(key))
+            if event is not None:
+                return index.root, event
+        return None
+
+    def bank_for_key(self, key: int, *, root: str = "") -> PasoundBank | None:
+        for index in self._scoped(root):
+            bank = index.banks_by_key.get(int(key))
+            if bank is not None:
+                return bank
+        return None
+
     def event_bank(self, event_short_id: int, *, root: str = "") -> PasoundBank | None:
         """The bank an event is built into, by the event's ShortID."""
 

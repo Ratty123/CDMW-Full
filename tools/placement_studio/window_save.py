@@ -238,8 +238,8 @@ class SaveModMixin:
         self.statusBar().showMessage(f"Removed: {title}")
 
     def _discard_change(self, key: str) -> None:
-        if key == save_mod.SPEED_TUNING:
-            self._forget_saved_speed()
+        if key in (save_mod.SPEED_TUNING, save_mod.COMBAT_EDITS, save_mod.BLEND_EDITS):
+            self._forget_saved_speed({key})
             self._mod_unchecked.discard(key)
             self._refresh_mod_list()
             return
@@ -316,7 +316,8 @@ class SaveModMixin:
 
     def _prepare_save_inputs(self, request: SaveRequest):
         ids = [key for key in request.include
-               if key not in (MANUAL, DRIVEN_BONES, RIG_BEHAVIOUR, save_mod.SPEED_TUNING)]
+               if key not in (MANUAL, DRIVEN_BONES, RIG_BEHAVIOUR, save_mod.SPEED_TUNING, save_mod.COMBAT_EDITS,
+                              save_mod.BLEND_EDITS)]
         # These documents are replaced on edit. The save job can encode these exact
         # versions even if the user continues working while it writes the package.
         driven = self._rig_constraints if DRIVEN_BONES in request.include else None
@@ -345,7 +346,7 @@ class SaveModMixin:
         outcome = save_mod.save_mod(self._edits, request, **inputs(),
                                     baseline_current=self._baseline_current, chart_groups=groups)
         if outcome.saved and groups:
-            self._forget_saved_speed()  # saved: the sets are in the mod now, not waiting
+            self._forget_saved_speed({group.key for group in groups})  # saved: in the mod now, not waiting
         return outcome
 
     def _save_request(self):

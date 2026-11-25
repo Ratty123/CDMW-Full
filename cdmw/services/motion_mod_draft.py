@@ -23,6 +23,8 @@ from cdmw.services.animation_speed_service import SpeedFactors, SpeedTuningError
 
 DRAFT_SCHEMA = 1
 DRAFT_FILE_NAME = "motion_combat_draft.json"
+#: Kinds of combat edit a draft keeps: a chart value (`ChartValueEdit`) or an event field (`EventEdit`).
+COMBAT_EDIT_TYPES = ("value", "event")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,12 +52,87 @@ class SpeedDraftEntry:
                    tuple(str(item) for item in linked if str(item).strip()))
 
 
+def check_combat_edit(value: object) -> dict:
+    """A combat edit as plain data, checked for shape (the chart checks the values when it is saved)."""
+
+    if not isinstance(value, Mapping) or value.get("type") not in COMBAT_EDIT_TYPES:
+        raise SpeedTuningError("A combat edit needs a type: value or event.")
+    out = {"type": value["type"], "field": str(value.get("field") or ""), "value": value.get("value"),
+           "animation": int(value.get("animation", 0))}
+    if not out["field"]:
+        raise SpeedTuningError("A combat edit needs a field.")
+    if value["type"] == "value":
+        out["item"] = int(value.get("item", 0))
+    else:
+        out["event"] = int(value.get("event", 0))
+        out["only_this"] = bool(value.get("only_this", True))
+    if isinstance(out["value"], bool) or not isinstance(out["value"], (int, float, str)):
+        raise SpeedTuningError("A combat edit's value must be a number or a name.")
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class CombatDraftEntry:
+    """Timeline and inspector edits to one chart, in the order they were made."""
+
+    path: str
+    label: str
+    edits: tuple[dict, ...]
+
+    def to_data(self) -> dict[str, object]:
+        return {"path": self.path, "label": self.label, "edits": [dict(edit) for edit in self.edits]}
+
+    @classmethod
+    def from_data(cls, value: object) -> "CombatDraftEntry":
+        if not isinstance(value, Mapping) or not str(value.get("path") or "").strip():
+            raise SpeedTuningError("A combat draft entry needs a path.")
+        edits = value.get("edits") or ()
+        if not isinstance(edits, (list, tuple)):
+            raise SpeedTuningError("A combat draft entry's edits must be a list.")
+        return cls(str(value["path"]).strip(), str(value.get("label") or value["path"]),
+                   tuple(check_combat_edit(item) for item in edits))
+
+
+def _key(path: str) -> str:
+    return str(path).replace("\\", "/").strip("/").lower()
+
+
+@dataclass(frozen=True, slots=True)
+class BlendDraftEntry:
+    """Value edits to one `.motionblending`: dicts of owner, member, index, element and value."""
+
+    path: str
+    label: str
+    edits: tuple[dict, ...]
+
+    def to_data(self) -> dict[str, object]:
+        return {"path": self.path, "label": self.label, "edits": [dict(edit) for edit in self.edits]}
+
+    @classmethod
+    def from_data(cls, value: object) -> "BlendDraftEntry":
+        if not isinstance(value, Mapping) or not str(value.get("path") or "").endswith(".motionblending"):
+            raise SpeedTuningError("A blend draft entry needs a .motionblending path.")
+        return cls(str(value["path"]), str(value.get("label") or value["path"]),
+                   tuple(check_blend_edit(item) for item in value.get("edits") or ()))
+
+
+def check_blend_edit(value: object) -> dict:
+    if not isinstance(value, Mapping) or not value.get("owner") or not value.get("member"):
+        raise SpeedTuningError("A blend edit needs owner, member and value.")
+    if not isinstance(value.get("value"), (bool, int, float)):
+        raise SpeedTuningError("A blend edit's value must be a number or true/false.")
+    return {"owner": str(value["owner"]), "member": str(value["member"]), "value": value["value"],
+            "index": int(value.get("index", 0)), "element": int(value.get("element", 0))}
+
+
 @dataclass(slots=True)
 class MotionModDraft:
     """The queue, keyed by chart path (lower case); `path` is where it is kept, or None in memory."""
 
     path: Optional[Path] = None
     speed: dict[str, SpeedDraftEntry] = field(default_factory=dict)
+    combat: dict[str, CombatDraftEntry] = field(default_factory=dict)
+    blend: dict[str, BlendDraftEntry] = field(default_factory=dict)
     saved_at: float = 0.0
     #: What `load` could not read, for the page to say; the bad file is left where it was.
     load_error: str = ""
@@ -108,20 +185,76 @@ class MotionModDraft:
         if removed:
             self._changed()
 
+    # --- combat edits -------------------------------------------------------------------
+
+    def combat_entries(self) -> tuple[CombatDraftEntry, ...]:
+        return tuple(sorted(self.combat.values(), key=lambda entry: entry.label.lower()))
+
+    def add_combat_edit(self, path: str, label: str, edit: Mapping[str, object]) -> None:
+        """Queue one edit; a later edit of the same field and target replaces the earlier one."""
+
+        checked = check_combat_edit(edit)
+        target = {k: v for k, v in checked.items() if k not in ("value", "only_this")}
+        entry = self.combat.get(_key(path))
+        kept = tuple(item for item in (entry.edits if entry else ())
+                     if {k: v for k, v in item.items() if k not in ("value", "only_this")} != target)
+        self.combat[_key(path)] = CombatDraftEntry(str(path), str(label or path), kept + (checked,))
+        self._changed()
+
+    def remove_combat(self, paths: Sequence[str]) -> None:
+        removed = False
+        for path in paths:
+            removed = self.combat.pop(_key(path), None) is not None or removed
+        if removed:
+            self._changed()
+
+    # --- blend spaces ------------------------------------------------------------------
+
+    def blend_entries(self) -> tuple[BlendDraftEntry, ...]:
+        return tuple(sorted(self.blend.values(), key=lambda entry: entry.path.lower()))
+
+    def add_blend_edit(self, path: str, label: str, edit: Mapping[str, object]) -> None:
+        checked = check_blend_edit(edit)
+        target = {k: v for k, v in checked.items() if k != "value"}
+        entry = self.blend.get(_key(path))
+        kept = tuple(item for item in (entry.edits if entry else ())
+                     if {k: v for k, v in item.items() if k != "value"} != target)
+        self.blend[_key(path)] = BlendDraftEntry(str(path), str(label or path), kept + (checked,))
+        self._changed()
+
+    def clear_blend(self) -> None:
+        if self.blend:
+            self.blend.clear()
+            self._changed()
+
     def clear(self) -> None:
+        if self.speed or self.combat or self.blend:
+            self.speed.clear()
+            self.combat.clear()
+            self.blend.clear()
+            self._changed()
+
+    def clear_speed(self) -> None:
         if self.speed:
             self.speed.clear()
             self._changed()
 
+    def clear_combat(self) -> None:
+        if self.combat:
+            self.combat.clear()
+            self._changed()
+
     @property
     def empty(self) -> bool:
-        return not self.speed
+        return not self.speed and not self.combat and not self.blend
 
     # --- persistence --------------------------------------------------------------------
 
     def to_data(self) -> dict[str, object]:
         return {"schema": DRAFT_SCHEMA, "saved_at": self.saved_at,
-                "speed": [entry.to_data() for entry in self.speed_entries()]}
+                "speed": [entry.to_data() for entry in self.speed_entries()],
+                "combat": [entry.to_data() for entry in self.combat_entries()],
+                "blend": [entry.to_data() for entry in self.blend_entries()]}
 
     def save(self) -> None:
         if self.path is None:
@@ -130,7 +263,7 @@ class MotionModDraft:
 
         with self._lock:
             self.saved_at = time.time()
-            if not self.speed:
+            if self.empty:
                 try:
                     self.path.unlink()
                 except FileNotFoundError:
@@ -164,6 +297,20 @@ class MotionModDraft:
                 problems.append(str(exc))
                 continue
             draft.speed[entry.path.replace("\\", "/").strip("/").lower()] = entry
+        for value in data.get("combat") or ():
+            try:
+                combat = CombatDraftEntry.from_data(value)
+            except (SpeedTuningError, TypeError, ValueError) as exc:
+                problems.append(str(exc))
+                continue
+            draft.combat[_key(combat.path)] = combat
+        for value in data.get("blend") or ():
+            try:
+                blend = BlendDraftEntry.from_data(value)
+            except (SpeedTuningError, TypeError, ValueError) as exc:
+                problems.append(str(exc))
+                continue
+            draft.blend[_key(blend.path)] = blend
         draft.saved_at = float(data.get("saved_at") or 0.0)
         if problems:
             draft.load_error = "Some saved speed changes could not be restored: " + "; ".join(problems[:3])
@@ -200,7 +347,12 @@ def forget_shared_drafts() -> None:
 
 
 __all__ = [
+    "BlendDraftEntry",
+    "COMBAT_EDIT_TYPES",
+    "check_blend_edit",
+    "CombatDraftEntry",
     "DRAFT_FILE_NAME",
+    "check_combat_edit",
     "MotionModDraft",
     "SpeedDraftEntry",
     "default_draft_path",

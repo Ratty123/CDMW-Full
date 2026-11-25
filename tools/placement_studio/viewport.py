@@ -1106,6 +1106,7 @@ class SkeletonViewport(GizmoMixin, QWidget):
         elif self._edit_mode == "tilt" and self._selected:
             self._draw_blade_axis(painter)
         self._draw_attachments(painter)
+        self._draw_combat_overlay(painter)
         self._draw_legend(painter)
 
     def _draw_scene_background(self, painter: QPainter) -> None:
@@ -1563,6 +1564,51 @@ class SkeletonViewport(GizmoMixin, QWidget):
                 if placed_anchor is not None:
                     painter.setPen(QPen(_TEXT if selected else color.lighter(130)))
                     painter.drawText(placed_anchor, placed.name)
+
+    # ── combat overlays (Motion & Combat) ───────────────────────────
+    #
+    # Honest overlays only: the path a weapon point travels during an attack window (sampled
+    # from the clip, not a hitbox: Attack events carry an id and no shape), a highlight while
+    # the playhead is inside an attack window, and markers at the bones and sockets that the
+    # current events place effects and attachments at. No volume is drawn: no shipped event
+    # decodes to an authoritative hit shape.
+
+    def set_combat_overlay(self, path=(), *, active: bool = False, markers=None, label: str = "") -> None:
+        self.__dict__["_combat_path"] = tuple(path or ())
+        self.__dict__["_combat_active"] = bool(active)
+        self.__dict__["_combat_markers"] = dict(markers or {})
+        self.__dict__["_combat_label"] = str(label or "")
+        self.update()
+
+    def combat_overlay(self) -> tuple:
+        return (self.__dict__.get("_combat_path", ()), self.__dict__.get("_combat_active", False),
+                dict(self.__dict__.get("_combat_markers", {})))
+
+    def _draw_combat_overlay(self, painter: QPainter) -> None:
+        path = self.__dict__.get("_combat_path", ())
+        markers = self.__dict__.get("_combat_markers", {})
+        active = self.__dict__.get("_combat_active", False)
+        if not path and not markers and not active:
+            return
+        sweep = QColor(255, 120, 60, 220 if active else 120)
+        points = [p for p in (self._project(point) for point in path) if p is not None]
+        if len(points) >= 2:
+            painter.setPen(QPen(sweep, 3 if active else 2))
+            painter.setBrush(Qt.NoBrush)
+            for a, b in zip(points, points[1:]):
+                painter.drawLine(a, b)
+        marker = QColor(120, 220, 255)
+        for name, point in markers.items():
+            position = self._project(point)
+            if position is None:
+                continue
+            painter.setPen(QPen(marker, 1.5))
+            painter.drawEllipse(position, 4.0, 4.0)
+            painter.drawText(position + QPointF(6, 4), name)
+        if active:
+            painter.setPen(QPen(sweep, 1))
+            painter.drawText(QPointF(12, self.height() - 12),
+                             self.__dict__.get("_combat_label", "") or translate_active_ui_text("attack window"))
 
     def _draw_attachments(self, painter: QPainter) -> None:
         for role, point in self._attachments.items():

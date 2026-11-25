@@ -225,10 +225,11 @@ FRAME_EVENT_VALUE_FIELDS = {
         (116, "f"), (120, "f"), (124, "f"), (128, "f"), (132, "f"), (136, "f"), (140, "f"), (144, "f"),
         (156, "f"), (168, "f"), (176, "f"), (180, "f"), (184, "f"), (188, "f"), (192, "f"), (196, "f"),
         (216, "f"), (220, "f"), (224, "f"), (228, "f"), (232, "f"), (248, "I"), (252, "I"), (280, "I"),
-        (296, "f"), (300, "f")),
+        (300, "f")),  # +296 holds one odd constant (-0.000644) in every event: kept opaque
     FRAME_EVENT_KINDS.index("SoundEvent"): tuple(
         (f"{role} key", offset, "I") for role, offset, _kind in FRAME_EVENT_SOUND_KEYS[FRAME_EVENT_KINDS.index("SoundEvent")]
-    ) + _typed((96, "I"), (144, "I"), (172, "f"), (176, "f"), (192, "I"), (204, "f"), (212, "f"), (228, "f")),
+    ) + _typed((96, "I"), (144, "I"), (172, "f"), (176, "f"), (192, "I"), (204, "f"), (212, "f")),
+    # +228 holds one odd constant (660.76) where set, as defenceInfoArray +24 does: kept opaque
     FRAME_EVENT_KINDS.index("VoiceSound"): (("switch group key", 12, "I"), ("switch key", 32, "I"))
     + _typed((52, "I"), (100, "f"), (104, "f")),
     FRAME_EVENT_KINDS.index("TimeScale"): _typed((12, "f"), (16, "f"), (20, "f"), (24, "f"), (28, "I")),
@@ -1119,7 +1120,8 @@ _PAIRS = {
     "animationSpeedInfoArray": (0x00, 0x04),
     "frameTag": (0x00, 0x04),
     "justTimeFrameTagInfo": (0x00, 0x04),
-    "defenceInfoArray": (0x00, 0x04),
+    # Not defenceInfoArray: 15 of its 19,818 shipped records end before they start (most with an
+    # end of 0), so +0/+4 is not held to an order there.
     "onHitEventInfoArray": (0x00, 0x04),
     "moveSpeedInfoArray": (0x00, 0x04),
 }

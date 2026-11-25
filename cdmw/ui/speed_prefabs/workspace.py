@@ -225,7 +225,8 @@ class SpeedPrefabsWorkspace(QWidget):
         #: Pages handed to other tabs (`detach_page`) and who shows them (`set_page_router`).
         self._detached: set[str] = set()
         self._page_router: Optional[Callable[[str], None]] = None
-        self._page = "animation"
+        #: The page shown last; "" until one is (hosted, nothing is shown at first).
+        self._page = ""
         self._last_preview: tuple[str, float] = ("", 1.0)
         self._characters = tuple(characters)
         self._load_set = load_set
@@ -311,9 +312,15 @@ class SpeedPrefabsWorkspace(QWidget):
 
     def current_page(self) -> str:
         if self._page_router is not None or self.tabs.count() == 0:
-            return self._page
+            return self._page or "animation"
         widget = self.tabs.currentWidget()
-        return next((page for page, held in self._page_widgets.items() if held is widget), self._page)
+        return next((page for page, held in self._page_widgets.items() if held is widget), self._page or "animation")
+
+    @property
+    def shown_page(self) -> str:
+        """The page a host showed last, or "" when none has been shown yet."""
+
+        return self._page
 
     def show_page(self, page: str) -> None:
         if page not in self.PAGES:

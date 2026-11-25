@@ -199,3 +199,73 @@ def test_a_draft_from_another_version_is_left_alone(tmp_path):
                     encoding="utf-8")
     partial = MotionModDraft.load(path)
     assert partial.empty and "could not be restored" in partial.load_error
+
+
+def test_a_real_retime_speed_and_a_combat_edit_compose_on_one_chart(tmp_path):
+    """The carry hand-off retime (an operation), a speed set and a timeline edit all land on one .paac."""
+
+    from cdmw.core.action_chart_binary import decode_action_chart
+    from cdmw.services.motion_mod_compose import COMBAT_GROUP_KEY, combat_edit_group
+    from cdmw.services.motion_mod_draft import CombatDraftEntry
+    from tests.test_placement_studio_carry_timing import CHART, PreflightAndSaveTests, chart_bytes
+    from tests.test_placement_studio_operations import FILES, _Baseline
+
+    edits, operation = PreflightAndSaveTests._edits(None)
+    shipped = {CHART: chart_bytes()}
+    speed = speed_edit_group([SpeedDraftEntry(CHART, "Two-hand", SpeedFactors(1.5))], shipped.get)
+    combat = combat_edit_group([CombatDraftEntry(CHART, "Two-hand", (
+        {"type": "value", "field": "animation.end_time", "value": 1.75, "animation": 0, "item": 0},))], shipped.get)
+    request = save_mod.SaveRequest(name="All three", folder=tmp_path / "out",
+                                   include=(operation.operation_id, SPEED_GROUP_KEY, COMBAT_GROUP_KEY))
+    outcome = save_mod.save_mod(edits, request, baseline=_Baseline({**FILES, CHART: chart_bytes()}),
+                                chart_groups=[speed, combat])
+    assert outcome.saved, outcome.problems
+    folder = outcome.results[0].root
+    written = (folder / CHART).read_bytes()
+    chart = decode_action_chart(written, virtual_path=CHART)
+    assert chart.animations[0].events[0].begin == pytest.approx(0.4)  # the retime
+    assert chart.action_speed_rate == pytest.approx(1.5)  # the speed set
+    assert chart.animations[0].end_time == pytest.approx(1.75)  # the combat edit
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert set(manifest) >= {"speed_tuning", "combat_edits"}
+
+
+def test_combat_edits_persist_replace_the_same_target_and_refuse_bad_shapes(tmp_path):
+    from cdmw.services.motion_mod_draft import check_combat_edit
+
+    path = tmp_path / "draft.json"
+    draft = MotionModDraft.load(path)
+    draft.add_combat_edit(PATH, "Sword", {"type": "event", "field": "begin", "value": 0.2, "animation": 1, "event": 0})
+    draft.add_combat_edit(PATH, "Sword", {"type": "event", "field": "begin", "value": 0.3, "animation": 1, "event": 0})
+    draft.add_combat_edit(PATH, "Sword", {"type": "value", "field": "speed.rate", "value": 2.0, "animation": 0})
+    again = MotionModDraft.load(path)
+    edits = again.combat_entries()[0].edits
+    assert [(edit["field"], edit["value"]) for edit in edits] == [("begin", 0.3), ("speed.rate", 2.0)]
+    for bad in ({"type": "move"}, {"type": "value"}, {"type": "value", "field": "x", "value": [1]}):
+        with pytest.raises(SpeedTuningError):
+            check_combat_edit(bad)
+    again.clear_combat()
+    assert again.empty and not path.exists()
+
+
+def test_blend_edits_persist_compose_and_save(tmp_path, monkeypatch):
+    import struct
+
+    from cdmw.services.motion_mod_compose import BLEND_GROUP_KEY, blend_edit_group, blend_group_summary
+    from tests.test_motionblending_writer import fake as _fake  # noqa: F401 - the fixture's body
+
+    data, _state = _fake.__wrapped__(monkeypatch)
+    path = "character/binary/motionblending/phm/sword_move.motionblending"
+    draft = MotionModDraft.load(tmp_path / "draft.json")
+    draft.add_blend_edit(path, "sword_move", {"owner": "<root>", "member": "_animationScale", "value": 1.5})
+    draft.add_blend_edit(path, "sword_move", {"owner": "<root>", "member": "_animationScale", "value": 2.0})
+    entries = MotionModDraft.load(tmp_path / "draft.json").blend_entries()
+    assert [edit["value"] for edit in entries[0].edits] == [2.0]
+    assert blend_group_summary(entries).title == "Blend space: sword_move"
+    group = blend_edit_group(entries, {path: data}.get)
+    out = group.transforms[path].apply(None)
+    assert struct.unpack_from("<f", out, 0)[0] == 2.0 and out[4:] == data[4:]
+    outcome = save_mod.save_mod(None, save_mod.SaveRequest(name="Blend", folder=tmp_path / "out",
+                                                           include=(BLEND_GROUP_KEY,)), chart_groups=[group])
+    assert outcome.saved, outcome.problems
+    assert (outcome.results[0].root / path).read_bytes() == out

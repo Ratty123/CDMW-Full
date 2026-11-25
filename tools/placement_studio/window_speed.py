@@ -26,9 +26,14 @@ class MovesSpeedMixin:
         self._speed_preview_factor = 1.0
         self._speed_preview_clip = ""
         self._draft_unsubscribe = None
+        self._chart_reader_warm = False
         draft = self._motion_draft()
         if draft is not None:
             self._draft_unsubscribe = draft.subscribe(self._on_motion_draft_changed)
+            if not draft.empty:
+                from PySide6.QtCore import QTimer
+
+                QTimer.singleShot(0, self._warm_chart_reader)  # a draft restored after a restart
 
     def _motion_draft(self):
         services = getattr(self, "_motion_services", None)
@@ -44,6 +49,32 @@ class MovesSpeedMixin:
         refresh = getattr(self, "_refresh_mod_list", None)
         if callable(refresh):
             refresh()
+        self._warm_chart_reader()
+
+    def _warm_chart_reader(self) -> None:
+        """Read the chart index on a worker once there is something to save, so saving does not wait on it."""
+
+        services = getattr(self, "_motion_services", None)
+        reader = getattr(services, "chart_reader", None)
+        draft = self._motion_draft()
+        if self._chart_reader_warm or not callable(reader) or draft is None or draft.empty:
+            return
+        self._chart_reader_warm = True
+        from .background import LatestTask
+
+        task = getattr(self, "_chart_reader_task", None)
+        if task is None:
+            task = self._chart_reader_task = LatestTask(self)
+            task.setObjectName("motion_chart_index")
+
+        def work(cancelled, _progress):
+            try:
+                reader()  # the index is cached per game state; the save reuses it
+            except (OSError, ValueError):
+                return None
+            return True
+
+        task.submit(work)
 
     def _build_speed_page(self) -> QWidget:
         page = QWidget()
@@ -118,6 +149,9 @@ class MovesSpeedMixin:
         if not clip:
             return
         self._request_move_sounds(clip)
+        follow = getattr(self, "_combat_follow_move", None)
+        if follow is not None:
+            follow(clip)
         current = getattr(self, "_playback_entry", None)
         wanted = clip.replace("\\", "/").lower()
         self._speed_preview_clip = clip
@@ -205,31 +239,67 @@ class MovesSpeedMixin:
         draft = self._motion_draft()
         return draft.speed_entries() if draft is not None else ()
 
-    def _speed_summary_groups(self) -> list:
-        from cdmw.services.motion_mod_compose import speed_group_summary
+    def _combat_entries(self) -> tuple:
+        draft = self._motion_draft()
+        return draft.combat_entries() if draft is not None else ()
 
-        entries = self._speed_entries()
-        return [speed_group_summary(entries)] if entries else []
+    def _speed_summary_groups(self) -> list:
+        """Your mod's lines for the draft: animation speed, then combat edits (no chart is read)."""
+
+        from cdmw.services.motion_mod_compose import combat_group_summary, speed_group_summary
+
+        groups = []
+        if self._speed_entries():
+            groups.append(speed_group_summary(self._speed_entries()))
+        if self._combat_entries():
+            groups.append(combat_group_summary(self._combat_entries()))
+        draft = self._motion_draft()
+        if draft is not None and draft.blend:
+            from cdmw.services.motion_mod_compose import blend_group_summary
+
+            groups.append(blend_group_summary(draft.blend_entries()))
+        return groups
 
     def _speed_save_groups(self, include) -> list:
-        """The speed group with its chart transforms; reads the shipped charts (on save only)."""
+        """The draft's groups with their chart transforms; reads the shipped charts (on save only)."""
 
-        from cdmw.services.motion_mod_compose import SPEED_GROUP_KEY, speed_edit_group
+        from cdmw.services.motion_mod_compose import (COMBAT_GROUP_KEY, SPEED_GROUP_KEY, combat_edit_group,
+                                                      speed_edit_group)
 
-        entries = self._speed_entries()
-        if not entries or SPEED_GROUP_KEY not in include:
+        from cdmw.services.motion_mod_compose import BLEND_GROUP_KEY, blend_edit_group
+
+        draft = self._motion_draft()
+        wanted = [(SPEED_GROUP_KEY, self._speed_entries(), speed_edit_group),
+                  (COMBAT_GROUP_KEY, self._combat_entries(), combat_edit_group),
+                  (BLEND_GROUP_KEY, draft.blend_entries() if draft is not None else (), blend_edit_group)]
+        wanted = [item for item in wanted if item[1] and item[0] in include]
+        if not wanted:
             return []
         services = getattr(self, "_motion_services", None)
         reader = getattr(services, "chart_reader", None)
         if not callable(reader):
-            raise ValueError("Animation speed changes need CDMW's game archives to be saved.")
-        group = speed_edit_group(entries, reader())
-        return [group] if group is not None else []
+            raise ValueError("Animation speed and combat changes need CDMW's game archives to be saved.")
+        read = reader()
+        groups = [build(entries, read) for _key, entries, build in wanted]
+        return [group for group in groups if group is not None]
 
-    def _forget_saved_speed(self) -> None:
+    def _forget_saved_speed(self, keys=None) -> None:
+        """Take saved (or discarded) groups out of the draft: both, or only ``keys``."""
+
+        from cdmw.services.motion_mod_compose import COMBAT_GROUP_KEY, SPEED_GROUP_KEY
+
         draft = self._motion_draft()
-        if draft is not None:
-            draft.clear()
+        if draft is None:
+            return
+        from cdmw.services.motion_mod_compose import BLEND_GROUP_KEY
+
+        keys = {SPEED_GROUP_KEY, COMBAT_GROUP_KEY, BLEND_GROUP_KEY} if keys is None else set(keys)
+        if SPEED_GROUP_KEY in keys:
+            draft.clear_speed()
+        if COMBAT_GROUP_KEY in keys:
+            draft.clear_combat()
+        if BLEND_GROUP_KEY in keys:
+            draft.clear_blend()
 
     def _close_speed_draft(self) -> None:
         unsubscribe, self._draft_unsubscribe = self._draft_unsubscribe, None

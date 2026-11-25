@@ -90,8 +90,21 @@ def show_speed_host(shell: object, page: str = "") -> None:
     """Show the tab hosting ``page`` (default: the page the workspace last showed)."""
 
     workspace = speed_workspace_of(shell, create=False)
+    if workspace is not None and not page and not workspace.shown_page:
+        # Nothing shown yet: the AI tools activate the key first and then name a page in the
+        # same call. Showing Animation speed now would build Motion & Combat's rig and read
+        # every set before the call reaches Prefabs or Game tables, so wait one turn.
+        from PySide6.QtCore import QTimer
+        from shiboken6 import isValid
+
+        def fallback() -> None:
+            if isValid(workspace) and not workspace.shown_page:
+                workspace.show_page("animation")
+
+        QTimer.singleShot(0, fallback)
+        return
     if not page:
-        page = workspace.current_page() if workspace is not None else "animation"
+        page = workspace.shown_page if workspace is not None else "animation"
     if workspace is not None:
         workspace.show_page(page)  # its router activates the host and the page inside it
         return

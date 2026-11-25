@@ -147,6 +147,24 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.window._activate_tool_key("speed_prefabs")  # the page shown last
         self.assertIs(self.window._current_navigation_widget(), registry["prefabs_world"])
 
+    def test_the_speed_alias_before_a_page_never_builds_the_rig(self) -> None:
+        """The AI tools activate speed_prefabs, then name a page: Motion & Combat stays unbuilt."""
+
+        from cdmw.ui.speed_prefabs.hosting import speed_workspace_of
+
+        registry = self.window.tab_registry.widgets
+        workspace = speed_workspace_of(self.window)
+        self.window._activate_tool_key("speed_prefabs")
+        workspace.show_page("tables")
+        self._wait_for_created_tool(registry["game_tables"])
+        for _ in range(20):
+            _app().processEvents()
+        self.assertIsNone(registry["placement_studio"].widget_if_created())
+        state = getattr(self.window.archive, "_speed_state", {}) or {}
+        self.assertFalse(state.get("reading"))
+        self.assertNotIn("root", state)  # the sets were never read
+        self.assertIs(self.window._current_navigation_widget(), registry["game_tables"])
+
     def test_new_user_opens_archive_browser_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             settings = create_settings(settings_file_path=Path(temp_dir) / "cdmw-test.cfg")
