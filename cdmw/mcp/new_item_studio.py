@@ -39,7 +39,11 @@ def _state(page):
             "emitters": [stage.emitters.item(i).text() for i in range(stage.emitters.count())],
             "solo": stage.solo.isChecked(), "notice": stage.notice.text(),
         },
-        "dye_test": None if dyes is None else dye_display_patch(dyes.state),
+        "dye_test": None if dyes is None else {
+            **dye_display_patch(dyes.state),
+            "palettes": [dyes.groups.itemText(i) for i in range(dyes.groups.count())],
+            "palette": dyes.groups.currentIndex(), "swatch_count": dyes.swatch_grid.count(),
+        },
         "finish_presets": [model.appearance_studio.finish.itemData(i)
                            for i in range(model.appearance_studio.finish.count())],
         "step4": None,
@@ -105,6 +109,16 @@ def _dye_test(page, a):
     # The Dyes tab's own controls; no step change (leaving Visual Effects with a
     # staged effect would open its apply-or-discard prompt).
     model.inspector_tabs.setCurrentWidget(model.dyes)
+    if "palette" in a:
+        if not 0 <= a["palette"] < studio.groups.count():
+            raise ValueError("palette is past the palette list; read state for it.")
+        studio.groups.setCurrentIndex(a["palette"])
+    if "slot" in a:
+        studio.slot.setCurrentIndex(a["slot"])
+    if "pick" in a:
+        if not 0 <= a["pick"] < studio.swatch_grid.count():
+            raise ValueError("pick is past the shown palette's swatches.")
+        studio.pick_swatch(a["pick"])
     for slot, value in enumerate((a.get("swatches") or [])[:3]):
         rgb = _color(value)
         if rgb is not None:
@@ -195,7 +209,8 @@ def studio_tool():
     return Tool(
         name="new_item.studio", family="new_item", title="New Item stage, test dyes and Step 4",
         description="The Visual Effects Stage tab (backdrop studio/dark_arena/dusk, emitter light, mute_rows, "
-                    "solo_row), the Dyes tab's viewport-only test dyes (swatches per R/G/B slot, highlight 0-4), "
+                    "solo_row), the Dyes tab's viewport-only test dyes (swatches per R/G/B slot, or palette + slot + "
+                    "pick from the game's dye palettes, highlight 0-4, which switches to the Layer Mask view), "
                     "an Appearance finish preset, and Step 4: choose a tab, apply a ladder curve to the selected "
                     "stat column, or attach/remove a .cdpatch companion recipe. Stage and test dyes never change "
                     "exported data.",
@@ -203,7 +218,8 @@ def studio_tool():
             "backdrop": choice("studio", "dark_arena", "dusk"), "emitter_light": BOOL, "light_intensity": NUMBER,
             "mute_rows": array(_INDEX, limit=128), "solo_row": {"type": ["integer", "null"], "minimum": 0},
             "swatches": array(_COLOR, limit=3), "highlight": {"type": "integer", "minimum": 0, "maximum": 4},
-            "enabled": BOOL, "preset": TEXT, "tab": _INDEX,
+            "enabled": BOOL, "preset": TEXT, "tab": _INDEX, "palette": _INDEX,
+            "slot": {"type": "integer", "minimum": 0, "maximum": 2}, "pick": _INDEX,
             "mode": choice("linear", "smooth", "exponential", "scale"), "factor": NUMBER,
             "path": TEXT, "remove_row": {"type": ["integer", "null"], "minimum": 0},
         }, default="state"),

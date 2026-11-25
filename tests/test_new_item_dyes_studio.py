@@ -23,6 +23,8 @@ from cdmw.domain.new_item.appearance import (
     dye_color_groups,
     dye_display_patch,
     dye_target_status,
+    CURATED_DYE_SWATCHES,
+    CURATED_GROUP_LABEL,
     finish_edit,
     glow_feedback,
     texture_strip_rows,
@@ -82,10 +84,28 @@ def test_glow_feedback_texture_rows_and_colour_groups():
     rows = texture_strip_rows(slots)
     assert [(row.part, row.role) for row in rows] == [("Blade", "Base Color"), ("Guard", "Normal")]
     assert rows[1].conversion == "PNG → BC5" and rows[1].status == "packaged"
-    index = SimpleNamespace(color_groups=(SimpleNamespace(name="Crimson", color=(0.8, 0.1, 0.1)),
-                                          SimpleNamespace(name="Broken", color="red")))
-    assert dye_color_groups(index) == (("Crimson", (0.8, 0.1, 0.1)),)
-    assert dye_color_groups(SimpleNamespace()) == ()
+    index = SimpleNamespace(color_groups=(
+        SimpleNamespace(name="Her Color Group I", colors=((0.8, 0.1, 0.1), (2.0, 0.5, 0.0), "red")),
+        SimpleNamespace(name="Broken", colors=("red",)),
+        SimpleNamespace(name="Locked", colors=((0.0, 0.0, 1.0),), blocked=True)))
+    groups = dye_color_groups(index)
+    assert groups[0] == ("Her Color Group I", ((0.8, 0.1, 0.1), (1.0, 0.5, 0.0)))
+    assert groups[1][0] == "Locked (locked in game)", "an unreadable group is skipped"
+    assert groups[-1][0] == CURATED_GROUP_LABEL and len(groups[-1][1]) == len(CURATED_DYE_SWATCHES)
+    assert dye_color_groups(SimpleNamespace()) == (groups[-1],), "no game palette: the curated one"
+
+
+def test_shipped_dye_colour_lists_decode_as_engine_bgra():
+    from cdmw.services.new_item_dyes import palette_colours
+
+    # The first entries of the shipped Her_Color_Group_I list: a count, then per entry a
+    # 4-byte Color (B, G, R, A) and a u32 condition key.
+    entries = bytes.fromhex("ffffffff ef630f00 dadaf2ff f0630f00 ababf2ff f0630f00 dadaf2ff f0630f00")
+    raw = (4).to_bytes(4, "little") + entries
+    assert palette_colours(raw) == ((1.0, 1.0, 1.0), (242 / 255, 218 / 255, 218 / 255),
+                                    (242 / 255, 171 / 255, 171 / 255)), "repeats dropped"
+    assert palette_colours(raw[:-1]) == (), "a malformed list gives nothing"
+    assert palette_colours(b"") == ()
 
 
 def test_dye_test_studio_publishes_to_the_viewport_and_never_to_the_draft(app):
@@ -106,10 +126,18 @@ def test_dye_test_studio_publishes_to_the_viewport_and_never_to_the_draft(app):
         assert host.dyes[-1].swatches[2] == (0.0, 0.0, 1.0)
         studio.highlight.setCurrentIndex(studio.highlight.findData(3))
         assert host.dyes[-1].highlight == 3
-        studio.set_color_groups((("Crimson", (0.8, 0.1, 0.1)),))
-        assert not studio.groups.isHidden()
-        studio.groups.activated.emit(0)
-        assert host.dyes[-1].swatches[0] == (0.8, 0.1, 0.1)
+        assert studio.groups.count() == 1 and studio.swatch_grid.count() == len(CURATED_DYE_SWATCHES),             "with no game palette the curated swatches show"
+        studio.set_color_groups((("Dem Color Group II", ((0.8, 0.1, 0.1), (0.1, 0.2, 0.3))),
+                                 ("Curated", ((1.0, 1.0, 1.0),))))
+        assert not studio.groups.isHidden() and studio.swatch_grid.count() == 2
+        studio.slot.setCurrentIndex(1)
+        studio.pick_swatch(1)
+        assert host.dyes[-1].swatches[1] == (0.1, 0.2, 0.3), "a swatch recolours the chosen slot"
+        studio.groups.setCurrentIndex(1)
+        assert studio.swatch_grid.count() == 1
+        studio.slot.setCurrentIndex(0)
+        studio.pick_swatch(0)
+        assert host.dyes[-1].swatches[0] == (1.0, 1.0, 1.0)
         studio.paint.click()
         assert painted == [True]
         studio.enabled.setChecked(False)

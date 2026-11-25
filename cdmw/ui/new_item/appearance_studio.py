@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -23,7 +23,9 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -56,6 +58,7 @@ class DyeTestStudio(QGroupBox):
         self._host_provider = host_provider
         self._state = DyeTestState()
         self._suspended = False
+        self._palettes = []
         self._colours = [(0.8, 0.1, 0.1), (0.1, 0.6, 0.2), (0.15, 0.3, 0.9)]
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -70,16 +73,40 @@ class DyeTestStudio(QGroupBox):
         for slot, channel in enumerate("RGB"):
             button = QPushButton(f"{channel} · slot {slot}")
             button.setObjectName(f"new_item_dye_swatch_{slot}")
+            button.setToolTip("This slot's test colour; click for a custom colour.")
             button.clicked.connect(lambda _checked=False, index=slot: self._pick(index))
             self.swatches.append(button)
             row.addWidget(button)
         layout.addLayout(row)
+        palette = QFormLayout()
+        self.slot = QComboBox()
+        self.slot.setObjectName("new_item_dye_swatch_slot")
+        for slot, channel in enumerate("RGB"):
+            self.slot.addItem(f"{channel} · slot {slot}", slot)
+        self.slot.setToolTip("The mask channel a picked swatch recolours.")
+        palette.addRow("Apply to:", self.slot)
         self.groups = QComboBox()
         self.groups.setObjectName("new_item_dye_color_groups")
-        self.groups.setToolTip("Game DyeColorGroup swatches, when the dye index carries them.")
-        self.groups.activated.connect(self._group_chosen)
-        self.groups.setVisible(False)
-        layout.addWidget(self.groups)
+        self.groups.setToolTip("The game's DyeColorGroupInfo palettes once the dye index loads; curated swatches "
+                               "when no game folder is set up.")
+        self.groups.currentIndexChanged.connect(self._group_chosen)
+        palette.addRow("Palette:", self.groups)
+        layout.addLayout(palette)
+        self.swatch_grid = QListWidget()
+        self.swatch_grid.setObjectName("new_item_dye_swatch_grid")
+        self.swatch_grid.setViewMode(QListView.ViewMode.IconMode)
+        self.swatch_grid.setIconSize(QSize(18, 18))
+        self.swatch_grid.setGridSize(QSize(24, 24))
+        self.swatch_grid.setResizeMode(QListView.ResizeMode.Adjust)
+        self.swatch_grid.setMovement(QListView.Movement.Static)
+        self.swatch_grid.setMaximumHeight(110)
+        self.swatch_grid.itemClicked.connect(self._swatch_clicked)
+        layout.addWidget(self.swatch_grid)
+        self.custom = QPushButton("Custom colour…")
+        self.custom.setObjectName("new_item_dye_custom_colour")
+        self.custom.setToolTip("Pick any colour for the chosen slot.")
+        self.custom.clicked.connect(lambda: self._pick(int(self.slot.currentData() or 0)))
+        layout.addWidget(self.custom)
         form = QFormLayout()
         self.highlight = QComboBox()
         self.highlight.setObjectName("new_item_dye_mask_highlight")
@@ -96,16 +123,33 @@ class DyeTestStudio(QGroupBox):
         self.paint.clicked.connect(self.paint_requested.emit)
         layout.addWidget(self.paint)
         self._refresh_buttons()
+        from cdmw.domain.new_item.appearance import dye_color_groups
+        self.set_color_groups(dye_color_groups(None))
 
     @property
     def state(self) -> DyeTestState:
         return self._state
 
     def set_color_groups(self, groups) -> None:
-        self.groups.clear()
-        for label, rgb in groups:
-            self.groups.addItem(label, rgb)
-        self.groups.setVisible(bool(groups))
+        """``(label, swatches)`` palettes (see ``dye_color_groups``); the first is shown."""
+
+        self._palettes = [(str(label), tuple(swatches)) for label, swatches in groups]
+        self.groups.blockSignals(True)
+        try:
+            self.groups.clear()
+            for label, swatches in self._palettes:
+                self.groups.addItem(f"{label} · {len(swatches)}")
+        finally:
+            self.groups.blockSignals(False)
+        self.groups.setCurrentIndex(0 if self._palettes else -1)
+        self._group_chosen(self.groups.currentIndex())
+
+    def pick_swatch(self, index: int) -> None:
+        """Apply swatch ``index`` of the shown palette to the chosen slot."""
+
+        item = self.swatch_grid.item(index)
+        if item is not None:
+            self._swatch_clicked(item)
 
     def set_swatch(self, slot: int, rgb) -> None:
         self._colours[slot] = tuple(float(channel) for channel in rgb)
@@ -118,10 +162,22 @@ class DyeTestStudio(QGroupBox):
             self.set_swatch(slot, (colour.redF(), colour.greenF(), colour.blueF()))
 
     def _group_chosen(self, index: int) -> None:
-        rgb = self.groups.itemData(index)
+        self.swatch_grid.clear()
+        if not 0 <= index < len(self._palettes):
+            return
+        for rgb in self._palettes[index][1]:
+            colour = QColor.fromRgbF(*rgb)
+            pixmap = QPixmap(18, 18)
+            pixmap.fill(colour)
+            item = QListWidgetItem(QIcon(pixmap), "")
+            item.setData(Qt.ItemDataRole.UserRole, rgb)
+            item.setToolTip(colour.name())
+            self.swatch_grid.addItem(item)
+
+    def _swatch_clicked(self, item) -> None:
+        rgb = item.data(Qt.ItemDataRole.UserRole)
         if rgb is not None:
-            # Fill the first slot; the author picks others explicitly.
-            self.set_swatch(0, rgb)
+            self.set_swatch(int(self.slot.currentData() or 0), rgb)
 
     def _refresh_buttons(self) -> None:
         for button, rgb in zip(self.swatches, self._colours):

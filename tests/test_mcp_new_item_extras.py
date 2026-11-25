@@ -262,6 +262,10 @@ def test_stage_test_dyes_finish_and_step4_through_the_studio_tool(page, tmp_path
     assert dyes["dye_mask_highlight"] == 1
     assert dyes["dye_test_swatches"][0] == [1.0, 0.0, 0.0] and dyes["dye_test_swatches"][2] == [0.0, 0.0, 1.0]
     assert client.call("new_item.studio", action="dye_test", swatches=["nope"])["error"]["code"] == "invalid_arguments"
+    assert dyes["palettes"] and dyes["swatch_count"] > 0, "the curated palette shows without game palettes"
+    picked = studio(action="dye_test", palette=0, slot=1, pick=0)["dye_test"]
+    assert picked["dye_test_swatches"][1] is not None
+    assert client.call("new_item.studio", action="dye_test", pick=999)["error"]["code"] == "unavailable"
     assert tab.controller.draft.cdpatch_companions == ()
 
     step4 = studio(action="step4_tab", tab=4)["step4"]

@@ -18,6 +18,75 @@ class DyeIndex:
     pair: object
     rows: object
     sources: object = None
+    #: The game's DyeColorGroupInfo palettes (DyePaletteGroup), empty when unread.
+    color_groups: tuple = ()
+
+
+@dataclass(frozen=True)
+class DyePaletteGroup:
+    """One shipped dye colour group: its swatches as sRGB 0..1 triples."""
+
+    key: int
+    name: str
+    colors: tuple
+    blocked: bool = False
+
+
+def palette_colours(raw):
+    """The swatches of one ``_dyeColorDataList``: a u32 count, then per entry a 4-byte
+    ``Color`` and a u32 condition key. ``Color`` is the engine's B, G, R, A order
+    (`cdmw.domain.archives.prefab_values`). Malformed lists give (); repeats are dropped."""
+
+    import struct
+
+    from cdmw.domain.archives.prefab_values import color_from_bgra
+
+    data = bytes(raw or b"")
+    if len(data) < 4:
+        return ()
+    count = struct.unpack_from("<I", data)[0]
+    if len(data) != 4 + 8 * count:
+        return ()
+    seen = []
+    for index in range(count):
+        red, green, blue, _alpha = color_from_bgra(data[4 + 8 * index: 8 + 8 * index])
+        colour = (red / 255.0, green / 255.0, blue / 255.0)
+        if colour not in seen:
+            seen.append(colour)
+    return tuple(seen)
+
+
+def load_dye_palette(snapshot, *, stop_event=None):
+    """The shipped dye colour groups (``dyecolorgroupinfo``), a DLC copy's row replacing
+    the base row with its key. () when the game generation has no such table; a palette
+    is a preview aid, so a table this decoder cannot read never fails the dye index."""
+
+    from cdmw.core.static_table_records import StaticTableError, decode_static_table
+    from cdmw.services.new_item_tables import table_pairs
+
+    groups = {}
+    try:
+        pairs = table_pairs(snapshot, "dyecolorgroupinfo")
+    except (AttributeError, KeyError, OSError, ValueError):
+        return ()
+    for pair in pairs:
+        raise_if_cancelled(stop_event, "Dye palette cancelled.")
+        try:
+            table = decode_static_table("dyecolorgroupinfo", pair.header, pair.payload)
+        except (StaticTableError, ValueError, KeyError):
+            continue
+        for record in table.records:
+            try:
+                field = record.field("_dyeColorDataList")
+                key = str(record.field("_stringKey").value or "")
+                blocked = bool(record.field("_isBlocked").value)
+            except KeyError:
+                continue
+            colours = palette_colours(pair.payload[field.start:field.end])
+            if colours:
+                name = key.replace("_", " ").strip() or f"Dye group {record.key}"
+                groups[record.key] = DyePaletteGroup(record.key, name, colours, blocked)
+    return tuple(sorted(groups.values(), key=lambda group: group.name.casefold()))
 
 
 def dye_mask_revision(path):
@@ -52,7 +121,8 @@ def load_dye_index(snapshot, *, stop_event=None):
     rows = [parse_prefab_dye_row(raw) for raw in table_rows(snapshot,'partprefabdyeslotinfo',stop_event=stop_event).values()]
     raise_if_cancelled(stop_event,"Dye index cancelled.")
     result = DyeIndex(pair,MappingProxyType({row.model_path.casefold():row for row in rows}),
-                      MappingProxyType(dict(snapshot.row_sources['partprefabdyeslotinfo'])))
+                      MappingProxyType(dict(snapshot.row_sources['partprefabdyeslotinfo'])),
+                      load_dye_palette(snapshot, stop_event=stop_event))
     snapshot._authoring_indexes["dyes"] = result
     return result
 

@@ -83,20 +83,38 @@ def dye_display_patch(state: DyeTestState) -> dict:
     }
 
 
-def dye_color_groups(index) -> Tuple[Tuple[str, Tuple[float, float, float]], ...]:
-    """``(label, sRGB)`` swatches from a loaded dye index, when it carries colour groups."""
+#: Shown when no game palette is available (no game folder, or the table is unread):
+#: a small hand-picked set, labelled as such, never presented as the game's palette.
+CURATED_DYE_SWATCHES: Tuple[Tuple[str, Tuple[float, float, float]], ...] = (
+    ("Crimson", (0.62, 0.08, 0.10)), ("Rust", (0.55, 0.25, 0.12)), ("Ochre", (0.80, 0.60, 0.20)),
+    ("Gold", (0.86, 0.70, 0.30)), ("Forest", (0.16, 0.36, 0.18)), ("Teal", (0.10, 0.45, 0.45)),
+    ("Royal blue", (0.16, 0.25, 0.62)), ("Violet", (0.42, 0.22, 0.55)), ("Ivory", (0.92, 0.89, 0.80)),
+    ("Ash", (0.62, 0.62, 0.62)), ("Iron", (0.30, 0.31, 0.33)), ("Black", (0.05, 0.05, 0.06)),
+)
+CURATED_GROUP_LABEL = "Curated swatches (not from the game)"
 
-    groups = getattr(index, "color_groups", None) or getattr(index, "swatches", None) or ()
+
+def dye_color_groups(index) -> Tuple[Tuple[str, Tuple[Tuple[float, float, float], ...]], ...]:
+    """``(label, swatches)`` per palette: the game's DyeColorGroupInfo groups from a
+    loaded dye index (``color_groups``), then the curated fallback, which is always there."""
+
     out = []
-    for entry in groups:
+    for entry in getattr(index, "color_groups", None) or ():
         label = str(getattr(entry, "name", "") or getattr(entry, "label", "") or "")
-        colour = getattr(entry, "color", None) or getattr(entry, "rgb", None)
-        try:
-            rgb = _swatch(colour)
-        except (TypeError, ValueError):
-            continue
-        if rgb is not None:
-            out.append((label or f"Swatch {len(out) + 1}", rgb))
+        swatches = []
+        for colour in getattr(entry, "colors", None) or ():
+            try:
+                rgb = _swatch(colour)
+            except (TypeError, ValueError):
+                continue
+            if rgb is not None:
+                swatches.append(rgb)
+        if swatches:
+            label = label or f"Dye group {len(out) + 1}"
+            if getattr(entry, "blocked", False):
+                label += " (locked in game)"
+            out.append((label, tuple(swatches)))
+    out.append((CURATED_GROUP_LABEL, tuple(rgb for _name, rgb in CURATED_DYE_SWATCHES)))
     return tuple(out)
 
 
@@ -141,6 +159,8 @@ def texture_strip_rows(slots: Iterable[object]) -> Tuple[TextureStripRow, ...]:
 
 
 __all__ = [
+    "CURATED_DYE_SWATCHES",
+    "CURATED_GROUP_LABEL",
     "DyeTestState",
     "FINISH_PRESETS",
     "HIGHLIGHTS",
