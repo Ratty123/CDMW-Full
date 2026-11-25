@@ -22,10 +22,11 @@ from cdmw.ui.mesh_editor.tab_rust_process import MeshEditorRustProcessMixin
 #: Everything the component reads from its host. A test checks the component's
 #: code against this list, so a new dependency on the host has to be declared.
 HOST_NAMES = (
-    "_archive_refit_picker", "_archive_texture_indexes", "_cloth_collision_picker",
+    "_archive_refit_picker", "_archive_sidecar_indexes", "_archive_texture_indexes", "_cloth_collision_picker",
     "_current_target_entry", "_hair_context_preparation", "_hair_picker",
     "_pending_hair_character", "_pending_hair_context",
-    "_start_archive_material_context_resolution", "_sync_textures_panel_availability", "_texture_tools_panel", "_textures_panel", "archive_material_context_package_path",
+    "_start_archive_material_context_resolution", "_start_mesh_mod_build_requested", "_sync_state",
+    "_sync_textures_panel_availability", "_texture_tools_panel", "_textures_panel", "archive_material_context_package_path",
     "archive_material_context_verified_for_rust", "archive_physics_profile_context",
     "archive_session_dependencies", "archive_session_retry_request", "close_standalone_session", "current_archive_selection",
     "edit_item_set", "font", "hair_entry_status", "item_set_contexts",
@@ -46,6 +47,7 @@ STATE_NAMES = (
     "_baked_pbr_overrides", "_pbr_paint_sharing_paths", "_pbr_paint_sharing_shown",
     "_pbr_paint_edit_keeping", "_pbr_paint_edit_info", "_pbr_paint_session_info", "_pbr_paint_last_apply",
     "_engine_window_refused_session",
+    "_editor_command_warmup_token", "_editor_command_warmups_held",
     "mesh_editor_backend",
     "standalone_export_validation_revision", "standalone_last_export_validation_report",
     "standalone_rust_active_event", "standalone_rust_authoring_session",
