@@ -41,7 +41,7 @@ _TOOL_LINK_PREFIX = "cdmw-tool:"
 _TOOL_KEYS = {
     "Browse Archives": "archive_browser",
     "Mesh Editor": "mesh_editor",
-    "Placement & Animations": "placement_studio",
+    "Motion & Combat": "placement_studio",
     "Texture Upscaling & Editing": "texture_workflow",
     "Texture Replacer": "replace_assistant",
     "Textures": "textures",

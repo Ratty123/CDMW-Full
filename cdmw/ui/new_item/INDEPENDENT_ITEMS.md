@@ -281,7 +281,7 @@ explicitly reject the version 2 boundary.
 
 ### Tier, required level and durability
 
-Create New Item's **Stats & Prices** controls inherit the template until changed.
+Create New Item's **Stats, Perks & Prices** controls inherit the template until changed.
 Tier is an unsigned byte (0..255), required level is an unsigned u32
 (0..4,294,967,295), and maximum durability is an unsigned u16 (0..65,535).
 These are raw serialized values: zero and 65,535 are preserved literally; their
@@ -315,7 +315,7 @@ It does not establish current game/save behaviour or the meaning of tier values.
 
 ### Extended item settings and usable items
 
-**Stats & Prices > Item settings** edits repair materials, item rules, extraction,
+**Stats, Perks & Prices > Item settings** edits repair materials, item rules, extraction,
 use actions, cooldown/charge data and existing full-width prices/stat counters.
 **Load item references** prepares selectors in the existing cancellable background
 lane. Unsupported definitions are excluded; unavailable optional tables do not
@@ -374,7 +374,7 @@ for older virtual profiles; package UUIDs, legacy recipes and provenance remain.
 
 ### Regeneration, level-based stats and equipment passive skills
 
-**Stats & Prices > Item settings > Stats and passive skills** edits the two
+**Stats, Perks & Prices > Item settings > Stats and passive skills** edits the two
 regeneration counter families and raw level-based parameters. Choose an existing
 enhancement level and StatusInfo entry to add a row; change its Override value or
 use **Remove stat entries**. Blank overrides restore inheritance. Regeneration
@@ -421,7 +421,7 @@ acceptance remain unverified; no packaging or game execution was performed.
 
 ### Consumable behavior, tags, material eligibility and stack counts
 
-**Stats & Prices > Item settings > Inventory and consumables** has two pages:
+**Stats, Perks & Prices > Item settings > Inventory and consumables** has two pages:
 **Consumable behavior** and **Tags and material eligibility**. Flags offer
 Template/Yes/No. Blank byte selectors inherit; explicit zero is retained. Check
 **Override** to edit a list, separate entries with semicolons, and leave a checked
@@ -473,7 +473,7 @@ definition capability below.
 
 ### Extended item definition
 
-**Stats & Prices > Item settings > Extended item definition** provides six sections:
+**Stats, Perks & Prices > Item settings > Extended item definition** provides six sections:
 
 | Section | Supported overrides |
 | --- | --- |
@@ -627,7 +627,7 @@ can be reused across rebuilds without discarding history.
 
 ### Additional item behavior
 
-**Stats & Prices > Item settings > Additional item behavior** exposes seven
+**Stats, Perks & Prices > Item settings > Additional item behavior** exposes seven
 sections through the existing exact-value tree:
 
 | Section | Complete fields |

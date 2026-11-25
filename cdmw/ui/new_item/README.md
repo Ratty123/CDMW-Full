@@ -20,7 +20,7 @@ in-game verification. This does not re-enable archive installation.
 - [Placement and appearance](#placement-and-appearance)
 - [Identity, stats and workflow navigation](#identity-stats-and-workflow-navigation)
 - [Output review and Mod Management](#output-review-and-mod-management)
-- [Perks and Effects workspace](#perks-and-effects-workspace)
+- [Visual Effects workspace](#visual-effects-workspace)
 - [Model and Placement workflow](#model-and-placement-workflow)
 - [Edit, export, and reopen](#edit-export-and-reopen)
 - [Mod manager exports](#mod-manager-exports)
@@ -587,7 +587,7 @@ is still being prepared, filename queries scan without retaining a second name c
 and adopt the index when it becomes available. This creates no additional disk cache.
 Older workers and standalone entry lists retain the existing archive-read path.
 The shared preview, identity checks and output actions are available immediately;
-Combat, Effects & Perks and Distribution are built when first requested. Workflow
+Stats, Perks & Prices, Visual Effects and Distribution are built when first requested. Workflow
 summaries read the draft without constructing those pages. Optional preview warm-up
 still cancels and drains before snapshot publication; debug logs report its drain time.
 
@@ -858,7 +858,8 @@ a setting or its label for a short description, including the RGB strength, reve
 softness and inversion controls. The shared Rust renderer blurs visible HDR emission
 separately from surface colour and adds a restrained coloured bloom halo to the viewport
 and captures. The halo uses remaining display headroom rather than clipping an already
-lit surface to white.
+lit surface to white. Effect particles use a separate HDR pass and bloom; see [HDR
+effect pass and secondary layer](#hdr-effect-pass-and-secondary-layer).
 
 Archive emission uses a conservative preview exposure instead of the old brightness
 boost; imported glTF retains its authored radiance scale. Strength 1 and 4 remain
@@ -903,7 +904,7 @@ in-game verification. Restore/untick or Undo recovers the original skin material
 Unsupported-material errors name the shader; animation/translucency conflicts
 are reported only for a translucent material or an overlapping translucency edit.
 
-Both options follow the selected variant, Model & Placement, Effects & Perks and
+Both options follow the selected variant, Model & Placement, Visual Effects and
 Build plan. The export uses the matching `SkinnedMeshEmissive` variant and retains
 other material inputs. Shader combinations that would drop wrinkle inputs, and
 animated/RGB glow on the same part as translucency, are rejected. Switching to
@@ -1107,6 +1108,49 @@ glow shows an unsupported-combination warning with instructions to disable those
 or deselect the shared parts. The warning updates immediately and follows restored
 variant choices.
 
+### Material finish, texture maps and handoffs
+
+The Appearance page presents **Glow**, **Translucency**, **Surface** and **Shader
+experiments** as collapsible cards (`collapsible_card.py`). Each finished section is
+re-parented unchanged into a card with a header toggle, expanded by default, so its object
+names, checkable states and signals stay as they were. The MCP `set_control` expands a
+collapsed card before it edits a control inside. A **Material finish and maps** card
+(`appearance_studio.py`, rules in `domain/new_item/appearance.py`) sits beside them.
+
+- **Finish presets**: **Brushed Steel**, **Burnished Gold**, **Matte Leather**, **Woven
+  Cloth**, **Dark Obsidian** and **Glowing Rune**. **Apply to selected part** sets the
+  surface colour, roughness and metallic of the part chosen under **Surface**, through the
+  Surface editor, and turns that section on. They are starting values; the game shader
+  decides the final look. Without an imported model and a chosen part it reports that
+  instead.
+- A glow line states what the HDR preview does with the current Glow intensity: no
+  light, a bloom halo above intensity 1, or a pulse. It is viewport feedback; verify glow
+  in game.
+- **Texture maps per part** lists the template model's texture maps, read from its
+  `.pac_xml` on the template worker, with thumbnails. Thumbnails decode on pool threads
+  through the DirectXTex helper, at most 16 per request, cached, cancelled on refresh and
+  requested only once the card is shown. An imported model lists no maps yet.
+  **Replace…** takes an image (PNG, JPG, TGA or DDS) for a colour map, encoded as BC7, and
+  only a DDS for a normal, material or mask map, because colour encoding would corrupt
+  them. The file is stored in the shader texture store on the controller lane and the
+  draft records the override as `(material, parameter, digest)`. **Reset** removes it.
+- An override reaches the DMM export, not the viewport: the row says "replaced in the
+  export (the viewport shows the source)". Planning binds the stored DDS on that one
+  material wrapper as an item-owned file that keeps the source texture's kind suffix, so
+  the registry and DMM still classify normal maps and masks, and gives the item its own
+  model family. Planning stops, and says why, for an item package (`.cdmw`), an item with
+  variants, a draft without its own model copy, a texture missing from this computer's
+  store, an unusable DDS, and a part the model no longer has.
+- **Paint PBR / Masks in 3D…** opens the model in Mesh Editor, where 3D PBR Paint runs,
+  and the status line names the tool to pick; the helper has no command to enter that
+  mode. **Edit in Blender…** does the same, except that it sends `blender_bridge_edit` at
+  once when this model is already open in Mesh Editor and the helper takes CDMW's output
+  commands; a model that is still opening is not ready and gets the hint. Blender Bridge
+  itself is documented with the Mesh Editor.
+
+Evidence: source and headless Qt checks, including a draft byte comparison and planning
+tests on owned fixtures. They do not show a replaced texture or a finish preset in game.
+
 ### Template preview preparation and caching
 
 Moving to step 3 reparents that live viewport without rebuilding its package or
@@ -1117,7 +1161,7 @@ before either preview builder, including packages produced by native Preview Cor
 cache probe never waits for unfinished texture dependencies. On a miss, the bare
 template mesh loads while native materials prepare in parallel.
 
-Its canonical material package is cached for Model & Placement and Effects & Perks, with
+Its canonical material package is cached for Model & Placement and Visual Effects, with
 texture resources leased until the consuming scene owns them. Effects uses the same
 archive render settings as the shared template viewport. New Item reads the cache root
 from the archive owner, just as Browse Archives does; warm-up, Model & Placement and
@@ -1154,7 +1198,7 @@ Template, variant, fitted geometry and character changes still establish a new s
 Clearing the preview cancels pending texture work and ignores late renderer readiness.
 Placement and character comparison scenes also consume that native template package.
 They retain its complete material graph, layer masks, DDS bytes and material parameters
-in the combined scene, including Effects & Perks and template appearance edits. Rust
+in the combined scene, including Visual Effects and template appearance edits. Rust
 composes these same layers for archive and combined previews; Python does not synthesize
 the template maps again. Native resources remain leased until the scene owns its copies.
 
@@ -1306,7 +1350,8 @@ use the required v2 [`item.properties` capability](INDEPENDENT_ITEMS.md#tier-req
 equipment defaults retain frozen v1 compatibility. These raw values and their
 effects on gameplay remain experimental.
 
-**Stats & Prices > Item settings** adds repair materials and costs, item rules,
+**Stats, Perks & Prices > Item settings** (the **Crafting, Repairs & Extraction** and
+**Item Rules & Advanced** tabs) adds repair materials and costs, item rules,
 extraction rewards, use actions, cooldowns/charges and exact 64-bit price/stat
 amounts. Load item references runs in the existing cancellable background lane;
 selected resources, rewards and use definitions are checked during planning.
@@ -1378,7 +1423,7 @@ cycle/budget/cancellation checks; opaque auxiliary payloads remain pinned source
 dependencies. These are source/owned-fixture and headless UI contracts, without
 native registration, game/save, packaging or publication proof.
 
-**Game table changes…** under the Stats table opens the Game tables page
+**Game table changes…** under the Stats table opens the **Game Tables / .cdpatch** tab
 (`game_tables_editor.py`), which changes values in existing rows of other game tables:
 bag sizes, drop set chances and quantities, NPC equipment drop chances, level experience,
 skill levels and cooldowns, bounty increases, mercenary limits and gameplay switches. The
@@ -1408,13 +1453,90 @@ from the tables' own signals (Qt emits one per cell a refill writes), and the ta
 signals are blocked while they are filled. `build_context` is memoized per template on
 the read-only snapshot, so a validation is set lookups, not a rebuild of the sets.
 
+### Stats, Perks & Prices tabs
+
+Step 4, **Stats, Perks & Prices**, has five tabs beside a docked **Live item summary**
+card. The tabs are **Combat Stats & Prices**, **Perks, Sockets & Bonuses**, **Crafting,
+Repairs & Extraction**, **Item Rules & Advanced** and **Game Tables / .cdpatch**. Tab and
+group titles escape the ampersand (`&&`), because Qt otherwise reads a single `&` as a
+mnemonic and drew "Combat Stats  Prices". `panels_stats.py` owns the step; the earlier
+step names (**Stats & Prices**, **Effects & Perks**) are gone, and Step 5 is
+**Visual Effects** only.
+
+- The summary card (`item_summary_card.py`, rules in `domain/new_item/step4_rules.py`)
+  is read-only and refreshes from the draft after a short debounce. It shows the name,
+  template, tier, required level, enhancement levels, the lowest and highest value of
+  each stat column, sockets (inherited or custom), preinstalled perks, inherent bonuses,
+  base price and the number of `.cdpatch` companion recipes. Its values are raw stored
+  numbers; they say nothing about in-game balance.
+- The nine Item settings pages are regrouped, not rebuilt. One `ItemSettingsEditor`
+  moves between **Crafting, Repairs & Extraction** (Repairs, Extraction) and **Item
+  Rules & Advanced** (the other seven pages) and shows only that group's pages. Its page
+  indices, `views` and `item_settings.pages` stay as callers and the MCP tools use them;
+  choosing a page from the other group switches to its tab. Enhancement and crafting
+  recipes stay with Distribution, and the Crafting tab links to them.
+- **Ladder curve** on **Combat Stats & Prices** (under **Advanced and experimental
+  editing**) rewrites the selected stat column: **Linear**, **Smooth ease** and
+  **Exponential** run from the column's first to its last value across the levels
+  between them, and **× Factor** multiplies every level. Results are rounded integers
+  bounded by the field's range, applied with **Apply to selected stat column**. They are
+  raw stored values; a curve is not a balance claim.
+- The **Perks, Sockets & Bonuses** page is still owned by the Visual Effects panel
+  (the compatibility attributes are unchanged) and is mounted into Step 4, inside a
+  scroll area that fills the step, when the tab first opens or when the Visual Effects
+  panel is built. Customizing perks while Step 4 is shown opens this tab. The perk lists
+  grow with the window: `fill_scroll.FillScrollArea` gives the tab the viewport's height,
+  down to the layout's minimum for that width, and scrolls only below it, because Qt's
+  resizable scroll area had sized the step at its preferred height at every window size.
+- Perks are chosen through searchable Available and Selected lists with aligned
+  headings. Filter chips narrow the catalogue to **All**, **Stat Gems** (`Item_Stat_*`)
+  or **Abyss Skills** (`Item_Skill_*`). Perk search, labels and tooltips share one lookup
+  for the immutable English table; loading a different table replaces it so descriptions
+  stay current. Four perks is the evidence-backed default cap and five to eight requires
+  an explicit experimental opt-in. Individual perk names omit experimental suffixes;
+  details and limits are on hover.
+- Socket unlock costs gain a searchable **Material** picker of every key shipped socket
+  unlocks use, listed by English name and filled on a lookup lane; the raw key column
+  stays editable. A warning appears above the shipped slot maximum. Inherent bonuses
+  gain **Across enhancement levels** with **Scale selected bonus across levels**: the
+  chosen curve runs from the selected bonus's value at the lowest level to the value
+  beside it at the highest, clamped to the definition's shipped parameter range, which a
+  hint shows. These are raw BuffInfo levels, not percentages.
+- Authoring indexes load lazily and off-thread. A shared `AuthoringIndexAutoLoader`
+  queues what the visible tab needs on the controller's single lane, cancels an
+  in-flight load when the step hides, reloads on a new snapshot, and turns the old
+  **Load** buttons into **Retry** buttons shown only after a failure or cancellation.
+  Their click handlers are unchanged.
+- **Game Tables / .cdpatch** holds the game table changes above and the
+  **.cdpatch companion rules** group. **Attach .cdpatch recipe…** validates a
+  `cdmw_cdpatch_v1` recipe, keeps it in the draft (`cdpatch_companions`, round-tripped by
+  drafts; older drafts open with none) and lists it with its rule and table counts.
+  **Remove** detaches it.
+
+Companion recipes are compiled into the DMM export. Planning runs them after the game
+table edits, against the table bytes the plan already holds, so a relative rule stacks on
+the item's own change to the same table instead of replacing it
+(`services/new_item_table_edits.plan_cdpatch_companions`). Nothing is dropped silently.
+Planning stops, and says why, for an item package (`.cdmw`), a recipe that changes a table
+Create New Item does not write (it writes `characterinfo`, `dropsetinfo`,
+`gameplayvariableinfo`, `inventory`, `mercenaryinfo`, `skill`, `wantedinfo`,
+`aimovespeedinfo` and `gimmickinfo`), a table the game archives lack, and a recipe the
+`.cdpatch` engine refuses or finds conflicting. A recipe that changes no value of the current game is
+logged and writes nothing. Item packages keep refusing a spec that carries companions.
+
+Evidence for this step is source and headless Qt: pure curve, summary and queue rules, a
+fake-controller index lifecycle (cancellation, failure, retry, new snapshot, stop), real
+Step 4 tabs, draft round trips, and planning tests against owned fixtures. They do not
+show the edited values working in game. The chips and bonus curve widgets were checked
+through their pure rules rather than a click test.
+
 ### Step validation and navigation
 
 The horizontal seven-step header replaces the old summary rail. Only the current page
 uses the accent; clean pages receive a neutral check after they have been visited, and
 untouched future pages keep neutral numbers. Existing validation warnings and blocking
 errors add an explicit attention badge to the current or visited owning step, including
-price and stat-block issues on **Stats & Prices**. Per-step tooltips and accessibility
+price and stat-block issues on **Stats, Perks & Prices**. Per-step tooltips and accessibility
 text include the exact validation reasons.
 
 The Effects preview and in-game verification caveats stay in those details and the plan
@@ -1480,28 +1602,23 @@ fully visible at different pane sizes and after reopening. Older activity remain
 available through scrolling and paging; **Copy** includes every retained message.
 Progress and output actions stay visible beside the review.
 
-## Perks and Effects workspace
+## Visual Effects workspace
 
 Shared section cards and accent primary buttons keep Continue, Build plan and Apply
 placement visually distinct, with palette-based hover, pressed, focus and disabled
-states. Step 5 is a non-scrolling full-height page with **Effects** first and
-**Experimental Features (Perks, Sockets, Bonuses)** second. Perk selection, socket
-capacity/costs and inherent bonuses share that second tab with adjustable panes and
-growing lists; available and selected perks have aligned headings and a shared compact
-action row. Individual perk names omit experimental suffixes; perk details and
-experimental limits are available on hover.
+states. Step 5, **Visual Effects**, is a non-scrolling full-height page that holds the
+effect library and placement workspace only. Gameplay perks, socket capacity and costs,
+and inherent bonuses live in Step 4 (see [Stats, Perks & Prices
+tabs](#stats-perks--prices-tabs)); the Visual Effects panel still owns that page, which
+moves into Step 4 when the panel is built.
 
 The navigator is a compact 46 px row; the outer pages do not repeat numbered titles
 underneath it. Distribution fills the available height; Shops scrolls independently,
 while recipe ingredients/outputs and reward routes use the remaining workspace. Recipes
 and Loot and rewards are marked experimental. Longer active content remains scrollable.
-Effects & Perks keeps gameplay perks separate from visual-only effects. Perks are chosen
-through searchable Available and Selected lists that grow with the workspace rather than
-a popup catalogue.
+Visual effects stay separate from gameplay perks: an effect adds no damage type or
+status.
 
-Perk search, labels and tooltips share one lookup for the immutable English table;
-loading a different table replaces it so descriptions stay current. Four perks is the
-evidence-backed default cap and five to eight requires an explicit experimental opt-in.
 Effect support is structural rather than equipment-name based: the service dry-runs the
 real component graft against every prefab the item will own, accepts only an all-target
 success, and never edits a shared borrowed prefab.
@@ -1599,8 +1716,8 @@ minute per cold build on the shipped game.
 
 ### Layers and emitters
 
-A single inspector has **Placement**, **Look**, **Layers**, **Emitters** and **Saved**
-tabs, with Apply and Discard pinned below their local scroll areas. Placement and
+A single inspector has **Placement**, **Look**, **Layers**, **Emitters**, **Saved** and
+**Stage** tabs, with Apply and Discard pinned below their local scroll areas. Placement and
 Preview options are independently collapsible and start expanded. Layers add up to 16
 effects with independent placement, visibility and appearance. Click a layer's name
 to select or rename it; its separate checkbox changes visibility. Duplicate, Remove
@@ -1613,7 +1730,7 @@ The toolbar wraps only when its controls cannot fit the available width. Library
 also share a wrapping row rather than separate rows for each group. Extra workspace
 width goes to the viewport, while the inspector remains resizable. Apply and Discard
 remain pinned when the inspector needs to scroll. Layer solo and emitter solo affect
-only the preview. **Create from this emitter** starts a custom recipe from an existing
+only the preview, as does everything on the Stage tab described below. **Create from this emitter** starts a custom recipe from an existing
 emitter; duplicate/remove controls change its emitter list, while the inspector exposes
 declared emission, lifetime, force, velocity, size, rotation and atlas fields.
 
@@ -1651,6 +1768,112 @@ Live placement and gizmo updates, including restart replay, send only the mutabl
 placement state; full effect definitions stay in the loaded package so complex effects
 do not exceed the control-message size limit.
 
+### Visual Effects stage
+
+The **Stage** inspector tab (`effect_stage.py`, rules in `domain/new_item/effect_stage.py`)
+sets how the viewport shows an effect. Everything on it is viewport-only: the values travel
+to the Rust preview as presentation display keys through the host's `set_effect_stage` and
+`set_effect_preview_controls`, and are never written into the staged effect, the draft, an
+exported `.pae`/`.paem` or a `.cdmw` package.
+
+- **Backdrop** chooses **Studio** (the viewport's own colour), **Dark Arena** or **Dusk**.
+  Additive fire reads best against a dark room.
+- **Light the item from the effect** turns on an approximate coloured point light at the
+  glowing particles, with an intensity from 0 to 16. The mesh lab places it at the
+  luminance-weighted centre of the additive particles. The game's own lighting of the
+  item can differ.
+- The emitter list of the active layer mutes an emitter when you untick it, in the
+  preview only. **Solo selected** draws only the selected emitter and **Show all** clears
+  every mute. Layer solo and these controls never reach the export.
+- **Preview in Live Edit** (hidden unless Live Link is connected) sends the staged effect
+  to the running game through the `effect_apply` operation, with **Clear Live Preview**
+  beside it.
+- A notice line states that the stage is viewport-only, names the approximate emitter
+  light, counts hidden emitters and counts emitters whose secondary layer is approximated,
+  and ends with "Verify the effect in game."
+
+The `new_item.studio` AI tool (wire name `new_item_studio`) drives these same controls;
+see [AI connection tool](#ai-connection-tool).
+
+### HDR effect pass and secondary layer
+
+This section describes the Rust preview (`cdmw_render_wgpu`, `cdmw_mesh_lab`) and
+`services/effect_secondary_layer.py`. Evidence level: source and offscreen GPU tests
+(below); the game's material graph is approximated, not decoded, and nothing here is an
+in-game observation.
+
+*HDR accumulation and composite.* Effect particles and lightning meshes accumulate
+premultiplied linear light in one shared `Rgba16Float` pass. It reuses the scene depth
+read-only and matches its MSAA count, so occlusion still works; alpha particles
+accumulate coverage in alpha and additive batches leave alpha untouched. One composite
+applies ACES after all effects have blended, as `scene * (1 - coverage) +
+tonemap(light)`, so overlapping additive cores no longer clip per particle. Translucent
+fragments are stored as the light whose tone map equals the plain low-range result, so
+alpha 0.5 is not brightened by ACES after blending. Selection overlays stay on the
+display target.
+
+*Bloom.* A multi-mip chain (half-resolution prefilter, five levels, tent upsample) reads
+the accumulation and screen-blends a halo where effect light exceeds a luminance of 1.
+Opaque mesh emission keeps its own quarter-resolution bloom described under
+[Animated glow](#animated-glow); the two are separate passes.
+
+*Emitter point light.* `set_effect_point_light` adds an approximate coloured light as an
+additive, depth-tested pass over opaque surfaces, in the resident and headless renderers.
+
+*Secondary layer.* Each particle instance carries a UV offset and scale, a distortion
+amount, an alpha-erosion threshold with an emissive edge, and a Fresnel mask for mesh
+triangles. The effect texture binding has a second slot (`add_effect_texture_pair`) for
+the secondary texture. Without one, the generic noise-style dissolve falls back to tiling
+value noise; sprite distortion does not, and is drawn only when the emitter names
+`_textureDistortion` (190 of the 560 shipped emitters). A secondary texture that cannot
+be read is not a missing sprite: the shipped fire fixture's `cdfx_noise_001a_kdk_n.dds` is
+found and shipped when readable.
+
+*Names the shipped `.paem` materials use.* A read-only survey of all 560 shipped `.paem`
+emitters on 2026-11-25 found these parameter names, and the matcher reads them first.
+Their meanings are inferred from the names and the stored values, not from shader
+analysis of these parameters.
+
+| Parameter | What the preview draws |
+| --- | --- |
+| `_alphaTest` x `_alphaTestSpline` | A coverage dissolve over life, multiplied before clamping to 0..1 (shipped splines reach 4.9). It erodes the sprite's own coverage, not a noise field, with a hard cut. A constant value at or below 0.02 (shipped values sit at 0.001 to 0.004) is a plain cutout, not a dissolve. 88 emitters. |
+| `_fresnelAlpha` x `_fresnelAlphaSpline` | A Fresnel fade over life, clamped to 0..16, on mesh triangles only; camera-facing quads are never masked. 27 emitters. |
+| `_selfDistortionIntensity` | Warps the sprite through `_textureDistortion`. 190 emitters. |
+| `_temperatureColorSpline` | Reported as the colour ramp the preview already draws as colour over life. 152 emitters. |
+| `_textureDissolveMaskScale`, `_noisePanning_x/y` | The mean of the mask scale pair, and a UV scroll. |
+
+Still unmodelled, and listed in the preview notice as "not modelled": a negative
+`_fresnelAlpha` (sphere and shockwave emitters ship -5, -1.2 and -1; what the sign selects
+is not established, so neither direction is drawn), `_dissolveAmount` (two footprint
+emitters ship 1.0 with an empty spline, so its polarity is unproven), a nonzero
+`_textureMaskOffset` (an offset of the mask over life, not a speed of the secondary
+layer), `_useFresnelEmissive`, and `_sceneDistortionIntensity`. The last is refraction of
+the scene behind the particle; the preview has no scene copy, so it is reported and not
+mistaken for self distortion. Default values are not reported. Authored materials with
+other names keep the generic matcher (dissolve, noise, Fresnel with a power, scroll
+speed); anything secondary-looking that it cannot place is listed as not modelled.
+
+*Evidence.* Three shipped `.paem` fixtures
+(`cdem_foot_water_splash_001a`, `cdem_blood_ribbon_swordlong_001a_1`,
+`cdem_last_arrow_trail_ribbon_001a`) and the fire fixtures are decoded as the preview
+reads them, covering the alpha-test dissolve, multiply-before-clamp, Fresnel, ramp, self
+versus scene distortion and the plain-cutout rule. An opt-in `real_game` test
+(`tests/test_new_item_studio_corpus.py`) reads the installed archives and fails if a patch
+renames these parameters; its floors sit just under the 2026-11-25 counts above. The Rust
+offscreen proof (`offscreen_effect_hdr_bloom_and_secondary_layers`, at 1x and 4x MSAA)
+checks a single tone map, occlusion, unclamped energy, overlap without clipping, the bloom
+halo against dim light, dissolve, scroll, a decoded secondary texture, Fresnel, alpha 0.5
+parity in both blends and the alpha-test cut. Offscreen GPU output and headless UI
+construction are separate from, and prove nothing about, how the effect looks in the
+game.
+
+*Helper build.* The Rust renderer changes are in the source. Python and packaged runs
+launch the pinned helper, which only `./build_pyside6_app.ps1 -Mode onefile -BuildProfile
+release -NativeHelpersOnly` rebuilds with its provenance manifest; the studio-evolution
+commits deferred that build. Until it is rerun, a Python or packaged run keeps the older
+helper's effect rendering, and the HDR pass, stage, test dyes and Layer Mask highlight are
+shown only by the offscreen Rust tests.
+
 ### Decoding and simulation
 
 Effect, emitter, preset and spawn-mesh decoding runs in that cancellable lane rather
@@ -1680,9 +1903,13 @@ creation and loose-package planning do not mutate game archives.
 ### Preview limitations
 
 The preview remains an approximation of the game renderer: unknown spawn-volume enums,
-vector fields, multi-texture shader graphs, distortion and injected lights are not fully
-reproduced. Custom graphs use verified typed fields and existing emitter templates;
-arbitrary game shader authoring is not provided. Binary readback and synthetic GPU tests
+vector fields and multi-texture shader graphs are not fully reproduced, scene refraction
+is reported rather than drawn, distortion is limited to the named `_textureDistortion`
+input, and the emitter light is an approximate point light rather than the game's
+injected lights (see [HDR effect pass and secondary
+layer](#hdr-effect-pass-and-secondary-layer) for the dissolve, Fresnel and ramp inputs
+that are drawn and the ones that are not). Custom graphs use verified typed fields and
+existing emitter templates; arbitrary game shader authoring is not provided. Binary readback and synthetic GPU tests
 do not establish in-game appearance or acceptance of a newly authored composition.
 Inherited curves and material parameters resolve by stable binary collection keys;
 removed parent curves are not restored by preview or recipe compilation.
@@ -2497,9 +2724,10 @@ the row tooltip and generation status.
 
 ### Perks, sockets and bonuses
 
-**Effects & Perks** separates embedded perks, available socket capacity and
-unlock costs, inherent bonuses, and visual effects. Bonus presets come from
-shipped equipment. Parameters are the validated BuffInfo levels, without invented
+**Stats, Perks & Prices > Perks, Sockets & Bonuses** holds embedded perks, available
+socket capacity and unlock costs, and inherent bonuses; visual effects are on the separate
+**Visual Effects** step. Bonus presets come from shipped equipment. Parameters are the
+validated BuffInfo levels, without invented
 percentage conversions. Bonus overrides can apply to one enhancement level or all
 levels. Omitted overrides inherit; empty overrides clear. Reducing socket capacity
 never silently removes perks. Normal limits remain four embedded perks and five
@@ -2508,7 +2736,7 @@ slots, with the existing eight-entry experimental limit visibly separate.
 ### Recipes and rewards
 
 **Distribution → Recipes** owns enhancement/crafting recipe authoring, alongside Shops,
-Loot and rewards, and Item groups. Stats & Prices stays on its own step; its enhancement
+Loot and rewards, and Item groups. Stats, Perks & Prices stays on its own step; its enhancement
 and shop-price tables fill the available height, with an adjustable divider between
 them. Both presentations retain cell editing and table scrolling; the panes stack in
 narrow windows, and expanded Advanced controls scroll separately so they cannot collapse
@@ -2610,6 +2838,46 @@ change only the dye assignment or requested mask. A donor swap or incompatible s
 conversion that would replace an edited material is rejected; remove the dye mapping or
 restore those appearance edits. Clear dyes retains an explicit empty override even
 without other edits, and remains cleared when switching variants and building the plan.
+
+The target part shows whether it matches an exported submesh exactly (`exact_pac` safety),
+and **Set mapping** waits for a match. The target box no longer inserts typed text as if it
+were an exported name, so Enter cannot bypass the exact-name check. The presets load
+off-thread when the group opens, with **Retry** after a failure.
+
+**Test dyes (viewport only)** (`appearance_studio.DyeTestStudio`) is separate from the
+assignments and stays usable without customizing them. **Preview test dyes on the model**
+recolours each mask channel's region with a swatch for slot R, G or B while keeping the
+texture's light and dark. Pick a colour with **Custom colour…** or from a palette: choose
+the slot under **Apply to:**, a group under **Palette:** and a swatch. Test dyes and the
+mask highlight are presentation state: they reach the Rust preview as display keys, and a
+draft byte comparison shows they never enter the draft, an exported texture or a package.
+They are not the preview of the dye assignments above and do not simulate a chosen
+in-game pigment.
+
+- **Mask channels** shows which regions map to slots 0, 1 and 2: **Off**, **R / G / B
+  regions** in their own colours, or one channel isolated over grey. Choosing a channel
+  switches the viewport to the Layer Mask view, where the highlight draws; **Off**
+  restores the previous view unless it was changed meanwhile. The switch never reaches the
+  shared Preview settings, and a shared-settings refresh (a lighting change, say) keeps the
+  Layer Mask view while the highlight is on. Leaving the Dyes tab or the step drops the
+  highlight and test dyes from the viewport and restores the view; coming back shows them
+  again.
+- **Game dye palettes**: the dye index reads the shipped `dyecolorgroupinfo` table off the
+  UI thread, as soon as the test dyes show (not only once the assignments open). The
+  November 2026 game has ten groups of 109 swatches. Each `_dyeColorDataList` entry is a u32
+  count, then per entry a colour and a condition key; the colour is the engine's B, G, R, A
+  `Color`. A DLC row replaces the base row with the same key, and a blocked group is
+  labelled "(locked in game)". The byte order follows the measured prefab `Color`
+  convention; no in-game dye was compared. Without a game folder, or when the table is
+  unreadable, a labelled **Curated swatches (not from the game)** palette shows instead.
+- **Paint Dye Mask in 3D…** opens the model in Mesh Editor and names the 3D PBR Paint
+  **Dye / Layer Mask (RGBA)** mode to pick there.
+
+Evidence: the Rust offscreen proof `offscreen_dye_mask_highlight_and_test_swatches`
+(channel separation, per-channel isolation, the unchanged legacy view, an R-slot swatch
+that recolours only the red region, and an exact restore when off) and headless Qt tests.
+The palette count comes from a read-only decode of the installed game's November 2026
+build (an opt-in `real_game` test). None of this shows how a dye looks in game.
 
 ### Imported model physics
 
@@ -2957,7 +3225,41 @@ operations accumulate before encoding so recipes, rewards and multiple variants
 cannot overwrite earlier additions. Mixed-generation bases are rejected with
 affected paths/items and preserved for rebuilding; automatic migration is absent.
 
+### AI connection tool
+
+`new_item.studio` (`cdmw/mcp/new_item_studio.py`; wire name `new_item_studio`) drives the
+studio-evolution surfaces through their own controls, as a click or edit would. Its
+`action` is one of `state`, `stage`, `dye_test`, `finish`, `step4_tab`, `ladder_curve` or
+`companion`:
+
+- `stage`: `backdrop` (`studio`, `dark_arena`, `dusk`), `emitter_light`,
+  `light_intensity`, `mute_rows` and `solo_row` on the Visual Effects Stage tab.
+- `dye_test`: `swatches` per R/G/B slot, or `palette`, `slot` and `pick` from the shown
+  palette, `highlight` 0 to 4 and `enabled`. The highlight switches the viewport to the
+  Layer Mask view, as it does by hand.
+- `finish`: one Appearance finish preset (`preset`), applied like **Apply to selected
+  part**.
+- `step4_tab` (0 to 4), `ladder_curve` (`mode` of `linear`, `smooth`, `exponential` or
+  `scale`, with `factor`) and `companion` (`path` to attach a `.cdpatch` recipe,
+  `remove_row` to remove one).
+
+Actions never change the step, so a staged effect's apply-or-discard prompt cannot block
+them. `state` is read-class and returns the stage, test dye and Step 4 state, including
+the summary card text and the attached companion ids. Stage and test dyes never change
+exported data. `new_item_draft` groups `cdpatch_companions` under Step 4 and routes its
+issues there; the other `new_item` tool descriptions name "Stats, Perks & Prices". The
+tool has a row in `cdmw/mcp/coverage.json`.
+
 ### Verification boundary
+
+The Create New Item studio evolution (HDR effect pass, Visual Effects stage, Step 4 tabs,
+Dyes studio, Appearance cards, texture overrides, `.cdpatch` companions) is proved by
+source tests, headless Qt construction and Rust offscreen renders. The `RustNewItemStudioTab`
+projection test shows the Stage tab, test dyes, Appearance card, summary card and the whole
+Step 4 panel project with no unsupported control, and that projected toggles reach the
+widgets as native edits. None of it was observed in the game, and the offscreen renders
+come from a helper built from source, not the pinned one (see
+[HDR effect pass and secondary layer](#hdr-effect-pass-and-secondary-layer)).
 
 The September 2026 corpus check round-trips all 18,576 recipes, 13,045 item reward sets
 (including 26 conditional sets), 166 ItemUse reward-reference records and all 1,626 dye

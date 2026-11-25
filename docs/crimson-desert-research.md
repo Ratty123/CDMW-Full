@@ -83,10 +83,10 @@ can be writable without a semantic validator for its contents.
 | Meshes | Proven PAC/PAM/PAMLOD layouts support inspection and bounded authoring; static PAT geometry has a read-only route. | Export depends on format, LOD, source mapping and the specific operation. |
 | Skeletons | Every shipped PAB decodes and writes back byte for byte; hierarchy and bind transforms support bone resolution, skinning and clip playback. | Child bones can be appended, untested in game; shipped bones cannot be renamed, removed or reordered. |
 | Physics | Several render-cloth, jiggle and collision consumers have been traced and reproduced as bounded reference stages. | Preview motion, resource activation and game physics compatibility remain distinct. |
-| Animation | PAA tracks, supported clocks, bind-relative motion and lossless encoding are implemented. | Action-chart semantics, arbitrary timing profiles and game acceptance of edited clips remain incomplete. |
+| Animation | PAA tracks, supported clocks, bind-relative motion and lossless encoding are implemented. Action charts read to the last byte, with typed combat fields, structural edits and a decoded branch graph checked offline on the shipped charts. | What combat values and branch conditions mean, arbitrary timing profiles and game acceptance of edited clips and charts remain incomplete. |
 | Prefabs | Reflection metadata and a supported structural heap grammar enable safe reference and placement edits. Render/simulation presets, UI animation states, save presets and convex collision geometry walk completely with the effect grammar. | Ambiguous or incomplete walks restrict editing; the effect-grammar formats other than presets have no writer. |
 | Game data | Known table directories, typed item, string, shop, group, recipe and reward subsets for new-item composition, and a closed serializer-derived schema that decodes 140 of 142 table families. | 13 rows behind virtualized readers and one 10-row table stay undecoded; field units and gameplay effects are unverified. |
-| Effects | PAE/PAEM reflection, keyed inheritance and constrained authoring are implemented; selected particle shader behaviour is reproduced. | Exact runtime target binding, animated surfaces and complete game appearance remain open. |
+| Effects | PAE/PAEM reflection, keyed inheritance and constrained authoring are implemented; selected particle shader behaviour is reproduced, and the preview draws the shipped dissolve, Fresnel and ramp inputs approximately (10.4). | Exact runtime target binding, animated surfaces, scene refraction and complete game appearance remain open. |
 | Packages | Independent packages retain identities, owned resources, explicit requirements and recoverable lifecycle changes. | Typed adapters cover selected domains, not every mod category. |
 | Virtual loading | A guarded launch route has narrow recorded game evidence; native registration has also been investigated. | General redirection, additive native registration and save compatibility cannot be inferred from those results. |
 | Live preview | A local file mailbox with Crimson Live Edit carries ten preview operations, a heartbeat and handoffs; the studios can send an edit to the running game and apply Live Edit's live edits as drafts. A shared verdict-case file pins both readers' behaviour. | No game observation is recorded; how any preview looks in game, and Live Edit's EyeCover, Cutout, Texture cutout and Ghost modes, are unverified. |
@@ -1137,6 +1137,38 @@ special-physics consumers remain unqualified. Source six-influence approval,
 selected PABC/companion appearance, full motion playback and game acceptance remain open.
 No packaging, installation or game launch was performed for this implementation.
 
+**What the Mesh Editor's Rig tools do inside this boundary (2026-11-25, source at
+`fbe8bc48e`).** The Rig page's palette-aware list, diagnostics, touch-up brush, cleanup,
+reference transfer and display-only pose test all work in palette-slot space and add no
+palette entry. A bone is editable only when the PAC's resolved palette stores it; a `.pab`
+bone outside it is listed with the reason and refused. Each row is packed to its own
+vertex's capacity (six, or four on a cloth-bound record), summing to exactly 1 and holding
+at least one bone; adding a bone to a full vertex is refused. Original parts keep the
+exact-PAC record proof (fingerprints by original vertex identity, with a row outside the
+40-byte record contract rolling the edit back), and imported replacement parts take new
+six-lane records edited as working rows. A worn set keeps one palette per PAC: a bone is
+editable when any piece stores it, each operation runs against that piece's own palette,
+and diagnostics classify each piece against its own records. Weights that move between
+meshes (mirror, symmetry, reference transfer, donor PACs) are matched by bone name; a
+bone the receiving palette lacks is dropped and reported, a vertex left with no usable
+bone refuses the edit, and an outside donor whose palette does not resolve against this
+mesh's skeleton is refused. Nearest-surface sampling refuses a selection whose 95th
+percentile distance to the donor exceeds 5% of the donor's bounding-box diagonal. The pose
+test is separate from deformation in the game: posed positions are CDMW's own skinning of
+the bind rig, written only to a display-only `rig-pose.json`; the working mesh, Finish,
+exports, drafts, Blender Bridge packages and Live Link staging keep the bind pose (the
+Live Link geometry preview is labelled "(bind pose)" while a pose is shown). Clips from
+the loaded archives or from disk play through the Mesh Editor's preview clip parser
+(only tables owned by the PAB's bone hashes; section 7) without the game's animation
+graph, blending or physics, and the six built-in test poses
+are rule-based bone turns, never sampled clip frames. Evidence level: source and
+owned-fixture tests (6 / 4 caps, record proof, worn sets, draft and `.cdmwproj`
+reopen, bind-pose output), headless Rust UI construction, and one background Blender
+5.1.1 run for the Weight Paint start (section 5.6). Remaining limits: no recorded run on a
+real game garment, no visible-window check of the full Rig page, no packaged build, and no
+in-game observation that edited weights, a posed preview or a transferred donor row deform
+as the preview suggests.
+
 Sources: [skinning research][modding-notes], [weight writer][mesh-skinning],
 [real-layout regression entry point][skin-tests].
 
@@ -1647,7 +1679,14 @@ structure, vertex identity, Part names, influence limits) before import.
   and Oongka bodies and rigs are read from the mounted archives, DMM bodies from installed mods, and a body whose
   palette does not match its rig is refused. Evidence: owned fixtures and fake archive indexes; real Blender 5.1.1
   proves that the six poses move a rig and that Rest export is unchanged. Open: the real game characters and
-  real clips were not part of any recorded run.
+  real clips were not part of any recorded run. The Mesh Editor's Rig page uses the same pose table (always the
+  rule-based turns there, as a display-only preview) and never sends a pose to Blender.
+- *Paint Weights in Blender.* The Rig page's **Paint Weights in Blender...** sends the bind-pose package with a start
+  hint, and the add-on opens Weight Paint on the active bone's vertex group; anything Blender cannot do leaves the
+  scene as loaded. The return goes through the usual Review and the PAC palette and 6 / 4-slot checks. Evidence:
+  owned-fixture tests, and a background Blender 5.1.1 test showing that WEIGHT_PAINT is entered on the bone's group,
+  nothing is marked dirty and a send still returns (`fbe8bc48e`). Open: the windowed timer that loads a package in an
+  interactive Blender, other Blender versions, and any in-game result of weights painted this way.
 - *Textures.* Role PNGs (albedo, normal, roughness_metallic, emissive, alpha_cutout) travel both ways; the normal map
   stays in DirectX orientation in CDMW and is flipped exactly once for Blender-made images. Returned textures enter
   the Texture Editor's Docked Textures panel, never silently. A glTF metallic-roughness map is refused because it is
@@ -2018,12 +2057,18 @@ fields. Historical corpus no-edit comparisons support format fidelity. They
 do not prove that arbitrary retiming or newly authored motion is accepted by
 the game.
 
+The Mesh Editor's Rig page plays a clip, extracted or read from the loaded archives,
+through its own preview clip parser (`cdmw/modding/animation_parser.py`, which keeps only
+tables owned by the PAB's bone hashes) as a display-only pose test of skin weights. It is
+not the game's animation graph and says nothing about in-game deformation (section 5.2).
+
 Sources: [PAA reader][paa-reader], [timing profiles][paa-timing],
 [PAA writer][paa-writer], [writer regression tests][paa-tests].
 
 ### 7.3 Placement, sockets and action routing
 
-Placement Studio joins decoded clips to a resolved hierarchy, then uses the
+Motion & Combat (the Placement Studio, called Placement & Animations until
+2026-11) joins decoded clips to a resolved hierarchy, then uses the
 resulting world matrices for sockets, attachments and preview geometry. Socket
 placement and clip replacement are different workflows. Draw/sheath selection
 also depends on equipment descriptors, action-chart associations and the
@@ -2081,11 +2126,21 @@ runtime dump, archives read-only):
   816,918 frame-event instances point at 71,553 events. Effect events name their
   effect (table 3) and bone (table 6); Prefab events their prefab (table 9) and
   sockets; ShowPart/HidePart a part (table 7); PlaySequencerConnectActor a
-  sequencer (table 8). Sound events carry no string reference.
-- **Not yet named.** Most node, key-guide and frame-event payload fields stay raw
-  bytes, as do branch conditions, two u32 hashes and a second rate after
-  `ActionSpeedRate`. How branches are owned and where they lead is now decoded
-  (next item).
+  sequencer (table 8). Sound events carry no string reference; they carry
+  Pearl Abyss keys of `.pasound` records, which name them
+  ([Section 11.3](#113-audio-and-video)).
+- **Typed fields and what stays raw (2026-11-25).** Eight combat event kinds (Attack,
+  Projectile, SoundEvent, VoiceSound, TimeScale, CameraShake, Rotate, IllusionEffect)
+  have typed f32 or u32 payload slots, listed only where every value of every shipped
+  event of the kind (29,646 events) agrees with the type; a few inferred meanings (time
+  scale, strength, angle) are kept apart as labels, and a name says type and offset, not
+  what the value does. SoundEvent, VoiceSound and KillSound carry the keys of
+  `.pasound` records at fixed offsets, and every key in the 558 charts names a record
+  of the expected kind. Projectile +296 and SoundEvent +228 hold one odd constant and
+  stay opaque. Most other node, key-guide and frame-event payload fields stay raw bytes,
+  as do the values of branch conditions, two u32 hashes and a second rate after
+  `ActionSpeedRate`. How branches are owned and where they lead is decoded (see the
+  branch graph below).
 - **Branch graph (2026-11-25, game 2.05 + dlc_01; exe read-only, the
   326,610,840-byte `CrimsonDesert.exe` dated 2026-11-19, VAs below).** The loader
   (`0x1421c24f0`) maps `branchInstanceArray` in place as three counted arrays with
@@ -2138,10 +2193,17 @@ runtime dump, archives read-only):
     all name a target.
   - **What CDMW does with this.** Motion & Combat draws an edge only when the
     target (first or second) is a node of the same chart, which is 146,600 of
-    257,016 leads. It counts the other leads and shows windows that do not cover
-    the whole move as a read-only track. Branch insert and delete stay refused,
-    because targets and sets resolve at runtime against the charts loaded
-    together.
+    257,016 leads. It counts the other leads (83,643 to a node of another chart or
+    through a set found by hash, and 26,773 of the kinds the target lookup skips,
+    which are counted as skipped and never drawn) and shows windows that do not cover
+    the whole move as a read-only track. Branch insert, delete and duplicate stay
+    refused, because targets and sets resolve at runtime by hash against the charts
+    loaded together; that rests on hash resolution alone. Unknown: what the values
+    of a branch's conditions mean, and what the skipped kinds (flag 0x10 or 0x20,
+    byte +0x32) are for. Evidence level (CDMW Full `215dd96e2`, corrected in
+    `8c0c29a04`): the executable read, the decoder and byte checks on the 558
+    shipped charts, and headless checks of the interface; the
+    graph and the windows have not been compared with a move in game.
   - The record's u16 +0x0C is the branch index. The finisher scan below read it as
     a possible node index.
 - **Character packages (2026-11-25).** `characteractionpackagedescription.paacdesc`
@@ -2150,11 +2212,14 @@ runtime dump, archives read-only):
   and `2_phw`. `Player_Oongka` loads Kliff's `1_phm` upper charts, from
   `basic_upper` (slot `DefaultUpperMain`) through the weapon, skill, selector and AI
   slots, plus the `2_phw` rapier and pistol charts, and no `Player_Oongka_Lower`
-  package exists. `Player_PHW` is taken to be Damiane's, because it lists the
-  `2_phw` charts first; no character table row naming it was read. `Player_Yahn`, `Player_Nairah` and `Player_Witch` are built the
+  package exists. `Player_PHW` as Damiane's is an inference: the package lists the
+  `2_phw` charts first, and no character table row naming it was read. `Player_Yahn`, `Player_Nairah` and `Player_Witch` are built the
   same way. Oongka's rig, `14_ptm`, plays in the troll NPC charts (`2_mon/ntm_*`,
   `common_troll_*`, `actionpoint_ntm`, `schedule_action_ntm`, `ptm_facial`).
-  Motion & Combat lists, for each chart, the characters whose package loads it.
+  Motion & Combat lists, for each chart, the characters whose package loads it. A chart
+  names clips and blend spaces, not a skeleton, so it takes the `_skeletonFileName` of a
+  blend space it names, else the rig folder of its clips; that resolves 444 of the 558
+  charts, and the rest play no 3D preview.
 - **Finisher states (read-only scan, 2026-11-15, game 2.05, exe 1.0.0.3663).**
   Paired finishers are identifiable only by clip name. Thirty-six attacker-side
   animations (`att_finish_link_*`, `execute_lk_*`, `takedown`) in nine player
@@ -2178,10 +2243,42 @@ runtime dump, archives read-only):
   of the buffer for the edited animation, and on all 558 charts the other
   animations kept the old value. In-place f32 edits cover `ActionSpeedRate`,
   animation start/end, speed windows and their rate, frame-tag and just-time
-  windows, and frame-event begin/end. Everything else is refused.
-  Archive Browser's **Edit Action Chart...** exposes these writes, names the
-  other charts that play a clip, and exports the edited charts as one DMM
-  archive-group mod.
+  windows, and frame-event begin/end. Everything else is refused, except the two
+  tiers added on 2026-11-25 (CDMW Full `e7ca8f553` and `5f2c56200`, game 2.05 +
+  dlc_01), checked offline on all 558 charts:
+  - **Tier A, typed values in place.** The typed combat payload slots above, with the
+    same copy-on-edit for a shared event (an event whose header flags no shipped event
+    of its kind carries is refused); `defenceInfoArray` (start, end, type, two angles),
+    `onHitEventInfoArray` and `moveSpeedInfoArray` fields; and the chart-wide
+    `branchInstanceArray` values and branch-record windows (+4/+8). Every edit changes
+    only its own bytes and reverts byte for byte. `StumbleOnHitInfoArray` is refused:
+    no shipped chart has a record of it. Defence records are not held to start <= end,
+    because 15 shipped ones are not.
+  - **Tier B, structural edits.** A frame event can be inserted, duplicated or deleted
+    (the bytes are appended from a same-chart template, and a delete removes them only
+    when no animation or child instance still uses them), and a speed, parry or defence
+    window can be inserted, duplicated or deleted (the record goes at the end of its
+    array and the header's count and every later array offset follow). Every shipped
+    chart satisfies, and every edit keeps, the structural invariants: header offsets
+    are running byte offsets with counts below 256, every buffer byte belongs to a used
+    event, and instances stay in begin order with their index as sequence. One sampled
+    edit per kind in every chart (a delete of a singly used event, a delete of a shared
+    instance, a duplicate then a delete, a window insert and a delete) changed only its
+    target in a canonical dump of the chart. **Branch
+    insert, delete and duplicate stay refused**, because a branch's target and a
+    shared set are resolved by hash against the charts the game loads together; that
+    is a proof limit, not a decoded rule.
+
+  Archive Browser's **Edit Action Chart...** exposes the earlier writes and the typed
+  combat numbers, names the sound events with their Wwise names, names the other
+  charts that play a clip, and exports the edited charts as one DMM archive-group
+  mod. Motion & Combat (formerly Placement & Animations) draws a move's combat events,
+  windows and branch windows on a timeline and a chart's nodes in a Combo Graph, queues
+  the edits above with its Animation speed sets in one draft, and writes them as one
+  DMM loose mod from Your mod. Nothing in this paragraph has been played in game: the
+  proof is the codec, the byte round trips on the shipped charts and headless checks
+  of the interface, and the only in-game results are the ones recorded in the next
+  item.
 - **In game (2026-11-02, game 2.04.03, exe 1.0.0.3479, mounted with DMM 1.0).**
   Clip retargets work: with the two sword-drawn idle clips retargeted to a
   clapping loop in the six Kliff charts that play them (each table grew by 10
@@ -2206,6 +2303,21 @@ runtime dump, archives read-only):
   main chart and the charts for its weapon slots (Player_Kliff's Sword slot is
   `upperaction/1_pc/1_phm/sword_upper`). `.paatt` was not needed for the charts
   and stays undecoded.
+- **Blend spaces (`.motionblending`, 2026-11-25, CDMW Full `e7ca8f553`, count
+  corrected in `215dd96e2`).** A blend space is a reflected `ParameterizedMotionSpace`
+  read through the prefab container; the stored triangulation is authoritative and
+  none is invented. The in-place writer changes only values the file stores: the
+  animation scale, the two weight-smoothing speeds, the loop flag, the parameter
+  min/max, each dimension's smoothing factor and calculation flag, an example's
+  probability and the phase boundaries. It refuses an unknown container
+  version or revision (the shipped ones are (3, 14), (4, 14) and (4, 15)), an
+  incomplete walk, an inferred object type, a member the file leaves out (adding one
+  is a structural edit), parameter coordinates and triangle vertices (the stored
+  triangulation must keep matching them) and any change of shape, and it proves the
+  reflection walk and the typed model unchanged after each write. Of the 1,705
+  shipped files, 1,699 edit and revert in place and 6 are refused by the typed model.
+  Whether the game honours an edited blend value, and the meaning of the unsupported features the
+  model lists, are not known: nothing here was seen in game.
 
 The placement studio's own chart reader still assumed the pre-update layout and
 read no shipped chart; it now uses the shared decoder. Sequence and stage formats
@@ -2237,7 +2349,7 @@ conventions Asset Family and Find references now follow:
 These are path facts. They do not decode chart nodes, event timing or the
 `AnimationMetaData` records, whose time-range fields remain unnamed.
 
-Sources: [Placement Studio][placement], [clip replacement and timing owners][placement-playback],
+Sources: [Placement Studio (Motion & Combat)][placement], [clip replacement and timing owners][placement-playback],
 [format inventory][capabilities].
 
 ### 7.4 PAPR constraints and live pose-modifier data
@@ -2381,7 +2493,9 @@ and `build_prefab_socket_name_patch`.
   so the carry's axe rows for it ship as a partial file too (Section 12.3); every
   other carry patch applies unchanged on its files.
 
-What this suggests for Placement & Animations (not implemented):
+What this suggested for Motion & Combat, then called Placement & Animations (written
+before it was built; Carry & Fit's Move it and Mirror to the other side and Moves &
+Speed's Timing page now cover part of it):
 
 - resolve a stowed or held part as descriptor row, body socket and child socket,
   and edit the descriptor when moving a weapon, not only the prefab;
@@ -2808,6 +2922,38 @@ type is byte 8 of its drop data: 0 is an item, 1 property (the `_Owner` shops),
 furniture shops hold no item line to shape a new one after. In-game behaviour
 of those conventions has not been re-tested.
 
+Reviewed 2026-11-25: the Create New Item studio gained four routes that reach the
+export, and several viewport aids that do not. Evidence is source, owned-fixture and
+headless Qt tests plus read-only reads of the installed game; none has an in-game
+observation.
+
+- *Table edits and `.cdpatch` companions.* A `cdmw_cdpatch_v1` recipe attached to a draft
+  is compiled into the DMM export after the item's own table edits, against the table
+  bytes the plan already holds, so a relative rule stacks on the item's change to the
+  same table. Planning stops, with the reason, for an item package, a table the studio
+  does not write (it writes nine: `characterinfo`, `dropsetinfo`, `gameplayvariableinfo`,
+  `inventory`, `mercenaryinfo`, `skill`, `wantedinfo`, `aimovespeedinfo`, `gimmickinfo`),
+  a table the game lacks and a refused or conflicting recipe. How the game treats the
+  edited rows is unverified.
+- *Per-part texture overrides.* A draft keeps each override as (material, parameter,
+  digest of a DDS in the shader texture store). Planning binds it on that one material
+  wrapper as an item-owned file that keeps the source texture's kind suffix, so the
+  registry and DMM still classify a normal map or mask by it, and the item gets its own
+  model family. Item packages, items with variants, a texture missing from the store and
+  a part the model no longer has stop the plan. Whether the game accepts such a rebound
+  texture is untested.
+- *Game dye palettes.* The `dyecolorgroupinfo` table holds ten groups of 109 swatches in
+  the November 2026 game. Each `_dyeColorDataList` is a u32 count followed, per entry, by
+  a 4-byte colour and a u32 condition key; the colour is read as the engine's B, G, R, A
+  `Color`, following the measured prefab `Color` convention, and a DLC row replaces the
+  base row with the same key. Read-only decode of the installed tables; no dye was
+  compared in game, so the byte order is inferred, not confirmed.
+- *Step 4 and test dyes.* The unified **Stats, Perks & Prices** step regroups existing
+  editors, adds ladder and bonus-level curve tools bounded by shipped ranges, and shows
+  raw stored values; the viewport test dyes and the Layer Mask channel highlight are
+  presentation state and never enter a draft, texture or package. These make no claim
+  about balance or in-game dye appearance.
+
 **Conclusion:** Successful geometry conversion is not complete item creation.
 The dependency graph and every required registry consumer determine whether
 the final item is complete.
@@ -3199,6 +3345,64 @@ a persistent in-game accessory.
 Sources: [particle model and source inputs][effect-preview],
 [effect services][services-notes], [production Rust sources][rust-runtime],
 [effect binary tests][effect-tests].
+
+### 10.4 HDR preview pass and the shipped secondary layer
+
+Reviewed 2026-11-25. This records what the preview now draws from the shipped `.paem`
+materials and where the evidence stops. The renderer is a source-built approximation of
+the game's material graph; no row below is an in-game observation.
+
+*Preview pass (implemented, offscreen-tested).* Effect particles and lightning meshes
+accumulate premultiplied linear light in one shared `Rgba16Float` pass that reuses the
+scene depth read-only and matches its MSAA count. One composite applies ACES after
+blending, so overlapping additive cores keep their energy instead of clipping per
+particle, and translucent fragments are stored as the light whose tone map equals the
+plain result, so alpha 0.5 is not brightened afterwards. A multi-mip bloom (half-resolution
+prefilter, five levels) adds a halo where effect light exceeds 1, and an approximate
+coloured emitter point light is an additive depth-tested pass over opaque surfaces. These
+are viewport choices; the Visual Effects **Stage** tab (backdrop, emitter light, per-emitter
+mute and solo) never writes into an effect, draft or export. Whether the game tone maps,
+blooms or lights the same way is not established here.
+
+*Parameter names (asset inspection and inference).* A read-only survey of all 560 shipped
+`.paem` emitters on 2026-11-25 found the names the uber materials use, read from the
+stored values. Their meanings are inferred from the names and value ranges, not from
+shader analysis of these parameters.
+
+| Parameter | Reading used by the preview | Emitters |
+| --- | --- | --- |
+| `_alphaTest` x `_alphaTestSpline` | Coverage dissolve over life: the product is taken before clamping to 0..1 (splines reach 4.9) and erodes the sprite's own coverage, not a noise field. A constant value of 0.02 or less (shipped 0.001 to 0.004) is a plain cutout. | 88 |
+| `_fresnelAlpha` x `_fresnelAlphaSpline` | Fresnel fade over life on mesh triangles only, clamped to 0..16; camera-facing quads are never masked. | 27 |
+| `_selfDistortionIntensity` | Warps the sprite through `_textureDistortion`; drawn only when that texture is named. | 190 |
+| `_temperatureColorSpline` | The colour ramp already drawn as colour over life. | 152 |
+
+Not established and left unmodelled, so the preview reports "not modelled": a negative
+`_fresnelAlpha` (sphere and shockwave emitters ship -5, -1.2 and -1, and what the sign
+selects is unknown), `_dissolveAmount` (two footprint emitters ship 1.0 with an empty
+spline, so polarity is unproven), a nonzero `_textureMaskOffset` (an offset of the mask
+over life, not a scroll speed), `_useFresnelEmissive`, and `_sceneDistortionIntensity`,
+which is refraction of the scene behind the particle; the preview has no scene copy, so
+it is reported and never mistaken for self distortion. Distortion without a named
+`_textureDistortion` is not drawn.
+
+*Evidence kept apart.* Three shipped `.paem` fixtures (a water splash, a sword blood
+ribbon and an arrow trail) and two fire fixtures are decoded as the preview reads them;
+an opt-in `real_game` test repeats the count over the installed game and fails if a patch
+renames these parameters. The Rust offscreen proof renders the single tone map,
+occlusion, unclamped energy, overlap, bloom against dim light, dissolve, scroll, secondary
+texture, Fresnel, alpha 0.5 parity and the alpha-test cut at 1x and 4x MSAA. These are
+source, fixture and offscreen-GPU evidence. The pinned helper that Python and packaged
+runs launch is rebuilt only by the `-NativeHelpersOnly` provenance build, which was
+deferred, so a Python or packaged run does not yet show this pass.
+
+**Unresolved:** the engine's actual tone mapping, bloom and lighting of effects; the
+meaning of the signs and unmodelled parameters above; scene refraction; and in-game
+comparison of any dissolve, Fresnel or ramp.
+
+Sources: [effect secondary layer](../cdmw/services/effect_secondary_layer.py),
+[HDR pass](../tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/effect_hdr.rs),
+[studio corpus test](../tests/test_new_item_studio_corpus.py),
+[New Item workflow][new-item].
 
 ## 11. World, projectiles, audio and other resources
 
@@ -4722,8 +4926,9 @@ This is a research register, not a promised delivery schedule.
 | Can skeletons be restructured? | Exact PAB layout and writer for all 269 files; appended child bones keep every existing index and hash | Game acceptance of an appended bone, a PAC weighted to it in game, and the engine meaning of the secondary parent and core-bone flag |
 | Do generated hair and new cloth/collider profiles behave correctly in game? | Experimental authoring and bounded preview | Exact exported equipment, activation, movement/collision and reload comparisons |
 | What is the remaining EyeCover overlap mechanism? | Inspected scene-buffer composition and overlap-related user observation | Active-frame resource/permutation capture and a verified fix or bounded workaround |
-| Can effect previews reproduce runtime surfaces and final appearance? | Keyed reflection, selected lightning kernels and static-surface spawning | Animated stream-out surfaces, actual seed/birth state, shader variants and attachment/lifetime evidence |
-| Can full action charts, scenes and projectile tables be authored? | Charts read to the last byte from the loader's own member order, with constrained string and timing writes; clip retargets, speed windows and socket-event `begin` edits work in game; scenes and projectile tables have metadata/references and selected consumer leads | Node, branch and frame-event payload semantics (including slot-addressed socket events), and source-faithful writers for scenes and projectile tables |
+| Can effect previews reproduce runtime surfaces and final appearance? | Keyed reflection, selected lightning kernels and static-surface spawning; an approximate HDR preview that reads the shipped dissolve, Fresnel, self-distortion and ramp names from a 560-emitter survey (10.4) | Animated stream-out surfaces, actual seed/birth state, shader variants and attachment/lifetime evidence; the sign of a negative `_fresnelAlpha`, the polarity of `_dissolveAmount`, the meaning of `_textureMaskOffset`, scene refraction, and any in-game comparison of the preview's tone mapping, bloom and lighting |
+| Can full action charts, scenes and projectile tables be authored? | Charts read to the last byte from the loader's own member order, with constrained string and timing writes; clip retargets, speed windows and socket-event `begin` edits work in game; typed combat payload fields and array values edit in place, frame events and windows can be inserted, duplicated and deleted, and the branch graph (ownership, record kinds, windows, targets by hash) is decoded, all checked on the 558 shipped charts offline; scenes and projectile tables have metadata/references and selected consumer leads | Node and frame-event payload semantics (what typed values do, the opaque Projectile +296 and SoundEvent +228 slots, slot-addressed socket events), the meaning of branch condition values and of the skipped record kinds, branch insert, delete and duplicate (targets and sets resolve by hash among the charts loaded together, and 4,609 targets lie outside every root's include closure), and source-faithful writers for scenes and projectile tables |
+| Do combat event, window, structural, branch-value and blend-space edits change a move in game as the offline checks predict? | Codecs, byte round trips on the 558 charts and 1,699 of 1,705 blend spaces, the branch graph, and headless interface checks in Motion & Combat; nothing beyond speed windows, the speed rate, clip retargets and socket-event `begin` has been played | A controlled in-game run per edit kind (a retimed attack window, a duplicated and a deleted event, a defence window, an edited blend value) on a chart the loadout really uses; the Player_PHW-as-Damiane mapping checked against a character table row |
 | Can items be registered additively through a native API? | Rejected ordinary static-info shortcut and identified owners | Independent definition sets, real lookup/auxiliary registration, lifecycle and persistence |
 | Can native resource loading be generalized safely? | Recorded asynchronous manager/provider route | Exact receiver/build provenance, texture binding, retirement, failure recovery and required socket consumers |
 | Can arbitrary package domains compose? | Typed item, field, link and texture subsets | A complete adapter and real consumer for each new domain; explicit conflict semantics |
@@ -4752,6 +4957,10 @@ This is a research register, not a promised delivery schedule.
 | Replace a draw or sheathe clip and keep its chart events | The swap happens at the event's clip time, so the weapon pops early or late. |
 | Treat file changes as a successful save | Failed or unknown attempts can also modify selected files. |
 | Treat a reporting version label as binary provenance | The executable, reporting binary, source and observation must be bound explicitly. |
+| Read a branch record's +0x0C as a node index | Flag byte +0x1D decides whether it names a branch, a set of this chart or (with a hash at +0x00) a set in another chart; the finisher scan took it for a node. |
+| Insert, delete or duplicate a branch because the byte ranges tile | Node and set ranges tile every shipped chart, but a branch's target and a shared set resolve by hash among the charts the game loads together, so one chart cannot show the edit safe. |
+| Edit a shared frame event in place for one move | 816,918 instances share 71,553 events; the edit would change every user. Copy the event for the move first, or choose Apply to all on purpose. |
+| Keep an event size table across a game update | The dlc_01 update grew GuideTargetIK from 24 to 28 bytes, and with the old size 149 of 558 charts stopped walking; re-run the all-chart walk after a patch. |
 
 ## 16. Reproducing and extending the research
 
@@ -4881,6 +5090,11 @@ are distinct roles. Non-shipped interchange entries can have application
 import/export routes even when their archive-oriented label is None. No table
 below establishes game acceptance of an edited asset.
 
+The `.motionblending` row was raised on 25 November 2026 (game 2.05 + dlc_01), when
+its typed in-place writer landed ([Section 7.3](#73-placement-sockets-and-action-routing)); the `.paac`
+row keeps Partial and Constrained, with the typed fields and structural edits of the same
+section behind it.
+
 Source: [capability manifest](../schemas/archive_content_capabilities.v1.json).
 
 ### Textures and images (12 formats)
@@ -4928,7 +5142,7 @@ Source: [capability manifest](../schemas/archive_content_capabilities.v1.json).
 
 | Extension | Origin | Read | Write |
 | --- | --- | --- | --- |
-| `.motionblending` | PA | Surface | None |
+| `.motionblending` | PA | Partial | Constrained |
 | `.paa` | PA | Full | Full |
 | `.paa_metabin` | PA | Surface | None |
 | `.paac` | PA | Partial | Constrained |

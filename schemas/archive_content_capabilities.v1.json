@@ -45,90 +45,90 @@
       "note": "Engine formats are the ones CDMW had to reverse engineer. Open formats are counted separately because decoding them is not the project's work. The shipped bucket drops engine formats the build does not actually contain, which is the number that reflects what a modder can reach.",
       "shipped_engine_formats": {
         "extensions": 86,
-        "decode_percent": 57.0,
-        "write_percent": 33.7,
+        "decode_percent": 57.3,
+        "write_percent": 34.3,
         "decode": {
           "full": 37,
           "none": 19,
-          "partial": 10,
-          "surface": 20
+          "partial": 11,
+          "surface": 19
         },
         "write": {
-          "constrained": 18,
+          "constrained": 19,
           "full": 20,
-          "none": 48
+          "none": 47
         }
       },
       "engine_formats": {
         "extensions": 100,
-        "decode_percent": 55.5,
-        "write_percent": 34.5,
+        "decode_percent": 55.8,
+        "write_percent": 35.0,
         "decode": {
           "full": 42,
           "none": 25,
-          "partial": 12,
-          "surface": 21
+          "partial": 13,
+          "surface": 20
         },
         "write": {
-          "constrained": 21,
+          "constrained": 22,
           "full": 24,
-          "none": 55
+          "none": 54
         }
       },
       "proprietary_formats": {
         "extensions": 92,
-        "decode_percent": 56.0,
-        "write_percent": 35.3,
+        "decode_percent": 56.3,
+        "write_percent": 35.9,
         "decode": {
           "full": 41,
           "none": 23,
-          "partial": 7,
-          "surface": 21
+          "partial": 8,
+          "surface": 20
         },
         "write": {
-          "constrained": 17,
+          "constrained": 18,
           "full": 24,
-          "none": 51
+          "none": 50
         }
       },
       "all_formats": {
         "extensions": 154,
-        "decode_percent": 62.1,
-        "write_percent": 36.7,
+        "decode_percent": 62.3,
+        "write_percent": 37.0,
         "decode": {
           "full": 78,
           "none": 29,
-          "partial": 12,
-          "surface": 35
+          "partial": 13,
+          "surface": 34
         },
         "write": {
-          "constrained": 21,
+          "constrained": 22,
           "full": 46,
-          "none": 87
+          "none": 86
         }
       }
     },
     "coverage_by_file_count": {
       "files": 1697380,
-      "decode_percent": 67.8,
+      "decode_percent": 67.9,
       "write_percent": 54.5
     },
     "unlisted_in_manifest": [],
     "by_origin": {
       "proprietary": {
         "extensions": 92,
-        "decode_percent": 56.0,
-        "write_percent": 35.3,
+        "decode_percent": 56.3,
+        "write_percent": 35.9,
         "decode": {
           "full": 41,
           "none": 23,
-          "partial": 7,
-          "surface": 21
+          "partial": 8,
+          "surface": 20
         },
         "write": {
-          "constrained": 17,
+          "constrained": 18,
           "full": 24,
-          "none": 51
+          "none": 50
         }
       },
       "third_party": {
@@ -173,18 +173,18 @@
     "by_group": {
       "animation_scene": {
         "extensions": 14,
-        "decode_percent": 55.0,
-        "write_percent": 42.9,
+        "decode_percent": 57.1,
+        "write_percent": 46.4,
         "decode": {
           "full": 5,
           "none": 1,
-          "partial": 1,
-          "surface": 7
+          "partial": 2,
+          "surface": 6
         },
         "write": {
-          "constrained": 6,
+          "constrained": 7,
           "full": 3,
-          "none": 5
+          "none": 4
         }
       },
       "audio_video": {
@@ -286,7 +286,7 @@
         "extension": ".paac",
         "decode": "partial",
         "write": "constrained",
-        "remaining": "node, branch and most frame-event payload fields stay raw bytes; commonactioninfo_serialized.paac keeps a 7,034-byte reflection tail; clip retargets, chart speed and speed-window edits work in game, event edits are not checked in game yet"
+        "remaining": "the meaning of branch conditions, of the typed combat fields and of the branch kinds the game's lookup skips is unknown, and most other node and frame-event payload bytes (Projectile +296, SoundEvent +228) stay raw; branch insert, delete and duplicate are refused because targets and sets resolve by hash among the charts loaded together; commonactioninfo_serialized.paac keeps a 7,034-byte reflection tail; clip retargets, chart speed and speed-window edits work in game, combat event, window, branch and structural edits are checked on the shipped files only, not in game"
       },
       {
         "extension": ".palevel",
@@ -399,14 +399,14 @@
     { "extension": ".paa_metabin", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "animation", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "none", "priority": "medium", "archive_files": 197697, "evidence": "companion metadata scrape", "remaining": "record layout not parsed" },
     { "extension": ".pae", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "effect", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": true, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "full", "write": "constrained", "priority": "medium", "archive_files": 6588, "evidence": "cdmw/core/effect_binary.py walks the PARC-wrapped EffectData reflection graph, embedded emitter overrides, timelines, curves and materials to the byte on all 6,855 shipped .pae/.paem; every inline value carries its offset and writes back in place. cdmw/services/effect_preview_model.py supplies an approximate particle preview model; it does not prove engine-equivalent rendering", "remaining": "strings and collections are read, not resized; the particle preview does not reproduce the game's GPU vector fields, post effects or final in-game appearance" },
     { "extension": ".paem", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "effect", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": true, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "full", "write": "constrained", "priority": "medium", "archive_files": 560, "evidence": "cdmw/core/effect_binary.py walks EmitterData spawn, simulation, render, material parameters and baked half-float curves to the byte on all 560 shipped emitters; inline values write back in place. cdmw/services/effect_preview_model.py supplies an approximate particle preview model; it does not prove engine-equivalent rendering", "remaining": "strings and collections are read, not resized; the particle preview does not reproduce the game's GPU vector fields, post effects or final in-game appearance" },
-    { "extension": ".motionblending", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "animation", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "none", "priority": "medium", "archive_files": 1706, "evidence": "reference scrape", "remaining": "blend graph not parsed" },
+    { "extension": ".motionblending", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "animation", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "partial", "write": "constrained", "priority": "medium", "archive_files": 1706, "evidence": "tools/placement_studio/motionblending.py reads a blend space's reflected values and writes the stored ones in place (animation scale, smoothing speeds, loop flag, parameter ranges, example probability, phase boundaries), refusing unknown container versions, inferred types and any change of shape; 1,699 of the 1,705 shipped files edit and revert in place, and 6 are refused by the typed model (2026-11-25)", "remaining": "adding a value, parameter points and triangles cannot change; a few engine features are not modelled; whether the game honours an edited blend value is not checked in game" },
     { "extension": ".papr", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "animation", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "full", "write": "full", "priority": "low", "archive_files": 22, "evidence": "cdmw/core/papr_format.py: container header, entry chain of bone/parent pairs, per-entry 40-byte transform frames, and driver bone/influence-weight pairs. Entry starts are located by shape and required to tile the file exactly. 19 of the 20 shipped rigs parse and rebuild byte for byte across 2,734 bones, 703 transform frames and 1,632 weights; the 20th finds 236 starts against a declared 237 and is rejected. cdmw/core/papr_block.py reads the configuration block itself: all 2,737 blocks consume exactly, against the 682 (26.8%) that matched one canonical 9-record shape, and 1,046 3ds Max expression controllers come out as text -- the rule each driven bone runs, such as amin(Local_Euler_Z*5.5+20) 8. Checked independently against the header's own record_count, which no decoding rule can influence: all nineteen rigs that parse reproduce their declared total exactly, from bear at 12 records to golem_imp_boss at 4,317", "remaining": "no evidence the runtime reads this format: papr appears zero times as a standalone token across all 40+ shipped binaries where pac, pab, paseq, pamlod, meshinfo and pathc all appear, its internal Local_Euler / ExposeTransform vocabulary appears in no binary in ASCII or UTF-16, and 1,015 character descriptor and model files reference it nowhere. It reads as a 3ds Max rig export left in the archives. The live equivalents are plain XML already: character/descriptors/jiggledescriptor.xml and character/descriptors/posemodifierdata/posemodifierdata.xml. nothing: all 20 rigs parse, tile to their declared entry_count, rebuild byte for byte, and decode every configuration block. cd_m0001_00_circusmachine_boss was the last holdout at 236 starts against a declared 237; the entry it missed is unparented, which the scan had read as a malformed name" },
     { "extension": ".paseq", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "constrained", "priority": "medium", "archive_files": 4835, "evidence": "cdmw/core/skinned_decal.py: offline checks on three supplied donors and a CDKit-edited file confirm exact unchanged saves and preservation outside edited values and required relocations. Other sequences retain the fixed-size string editor.", "remaining": "Skinned decal editing requires metadata 3 and serialization 13/14. Other sequence edits remain fixed-size. New events and missing settings cannot be added. In-game blending, attachment and removal are unverified." },
     { "extension": ".paseqc", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "constrained", "priority": "medium", "archive_files": 3470, "evidence": "cdmw/core/archive_binary_preview_paseq_0.py: sequence reference graph. cdmw/ui/archive_browser/actions.py exposes Edit Structured Data Safely...; cdmw/services/structured_sidecar_edit_service.py writes validated fixed-size string replacements to an edited copy.", "remaining": "Track and event layout is not fully parsed, so full cutscene authoring remains unavailable. Only validated length-prefixed string fields can be replaced without changing their encoded size; arbitrary fields and variable-size edits are refused." },
     { "extension": ".paschedule", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "none", "priority": "medium", "archive_files": 4407, "evidence": "sequence reference graph", "remaining": "schedule entries not parsed - NPC routines cannot be retimed or rerouted" },
     { "extension": ".paschedulepath", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "none", "priority": "medium", "archive_files": 3808, "evidence": "sequence reference graph", "remaining": "schedule entries not parsed - NPC routines cannot be retimed or rerouted" },
     { "extension": ".pastage", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "heuristic", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "surface", "write": "constrained", "priority": "medium", "archive_files": 3891, "evidence": "cdmw/core/archive_binary_preview_paseq_0.py: sequence reference graph. cdmw/ui/archive_browser/actions.py exposes Edit Structured Data Safely...; cdmw/services/structured_sidecar_edit_service.py writes validated fixed-size string replacements to an edited copy.", "remaining": "Track and event layout is not fully parsed, so full cutscene authoring remains unavailable. Only validated length-prefixed string fields can be replaced without changing their encoded size; arbitrary fields and variable-size edits are refused." },
-    { "extension": ".paac", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "partial", "write": "constrained", "priority": "high", "archive_files": 560, "evidence": "cdmw/core/action_chart_binary.py follows the game's chart loader: all 560 charts read to the last byte into named sections (animations with time ranges, nodes, branches, ten string tables, frame-event buffers), and the 185 frame-event kinds are named from the executable", "remaining": "node, branch and most frame-event payload fields stay raw bytes; commonactioninfo_serialized.paac keeps a 7,034-byte reflection tail; clip retargets, chart speed and speed-window edits work in game, event edits are not checked in game yet" },
+    { "extension": ".paac", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "sequence", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": false, "playback": false, "exports": ["raw", "decode_json"], "origin": "proprietary", "decode": "partial", "write": "constrained", "priority": "high", "archive_files": 560, "evidence": "cdmw/core/action_chart_binary.py follows the game's chart loader: all 560 charts read to the last byte into named sections (animations with time ranges, nodes, branches, ten string tables, frame-event buffers), and the 185 frame-event kinds are named from the executable. Eight combat event kinds have typed f32 and u32 payload fields, the combat arrays and branch records have typed values, and all are edited in place; frame events and speed, parry and defence windows can be inserted, duplicated and deleted while the structural invariants hold; the branch graph (which node owns each record, what it names, its windows and its targets by hash) is decoded. Checked offline on the 558 standard charts (2026-11-25)", "remaining": "the meaning of branch conditions, of the typed combat fields and of the branch kinds the game's lookup skips is unknown, and most other node and frame-event payload bytes (Projectile +296, SoundEvent +228) stay raw; branch insert, delete and duplicate are refused because targets and sets resolve by hash among the charts loaded together; commonactioninfo_serialized.paac keeps a 7,034-byte reflection tail; clip retargets, chart speed and speed-window edits work in game, combat event, window, branch and structural edits are checked on the shipped files only, not in game" },
     { "extension": ".ani", "role": "image", "group": "user_interface_text", "container": "binary", "analyzer": "generic_binary", "maturity": "proven", "readable": true, "structured": true, "references": true, "visual": true, "playback": false, "exports": ["raw"], "origin": "open", "decode": "full", "write": "none", "priority": "low", "archive_files": 3, "evidence": "Windows animated cursor (RIFF ACON) whose frames are .cur images; Archive Browser lists the timing and frames and draws them for all 3 shipped files.", "remaining": "not an authoring target in CDMW" },
     { "extension": ".pai", "role": "animation", "group": "animation_scene", "container": "binary", "analyzer": "generic_binary", "maturity": "raw_only", "readable": true, "structured": false, "references": true, "visual": false, "playback": false, "exports": ["raw"], "origin": "proprietary", "decode": "none", "write": "none", "priority": "low", "archive_files": 2, "evidence": "no analyzer; raw bytes only", "remaining": "unknown; rare in shipped archives" },
 

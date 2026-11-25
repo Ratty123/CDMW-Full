@@ -109,7 +109,7 @@ class AboutControllerMixin:
         <a href="topic:workflow_planner_paths">Planner Paths</a>,
         <a href="topic:archive_browser">Archive Browser</a>,
         <a href="topic:mesh_editor">Mesh Editor</a>,
-        <a href="topic:placement_studio">Placement &amp; Animations</a>,
+        <a href="topic:placement_studio">Motion &amp; Combat</a>,
         <a href="topic:texture_editor">Textures: Edit</a>,
         <a href="topic:replace_assistant">Textures: Replace</a>,
         <a href="topic:texture_recolor">Textures: Recolor</a>,
@@ -127,7 +127,7 @@ class AboutControllerMixin:
         <a href="topic:troubleshooting">Troubleshooting</a>.
         </p>
             <h3>Application Areas</h3>
-            <p>The current build exposes 12 tools across Assets, Authoring, and Utilities: Create New Item, Archive Browser, Model Library, Icon Creator, Mesh Editor, Placement &amp; Animations, Textures, Mod Management, Format Explorer, Translations, Research, and Text Search.</p>
+            <p>The current build exposes 12 tools across Assets, Authoring, and Utilities: Create New Item, Archive Browser, Model Library, Icon Creator, Mesh Editor, Motion &amp; Combat, Textures, Mod Management, Format Explorer, Translations, Research, and Text Search.</p>
             <p><b>Help &gt; Documentation</b> opens the online manual on the GitHub Wiki in your browser.</p>
             """
 
@@ -218,7 +218,7 @@ class AboutControllerMixin:
         <a href="topic:workflow_planner_paths">Planner Paths</a>,
         <a href="topic:archive_browser">Archive Browser</a>,
         <a href="topic:mesh_editor">Mesh Editor</a>,
-        <a href="topic:placement_studio">Placement &amp; Animations</a>,
+        <a href="topic:placement_studio">Motion &amp; Combat</a>,
         <a href="topic:texture_editor">Textures: Edit</a>,
         <a href="topic:replace_assistant">Textures: Replace</a>,
         <a href="topic:texture_recolor">Textures: Recolor</a>,

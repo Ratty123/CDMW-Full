@@ -261,7 +261,7 @@ class PlacementStudioWindow(
                 return
             widget = widget.parentWidget()
         self.statusBar().showMessage(
-            "Open Help > Documentation > Placement & Animations in the main window.")
+            "Open Help > Documentation > Motion & Combat in the main window.")
 
     # ── editing helpers ─────────────────────────────────────────────
 
@@ -426,7 +426,7 @@ class PlacementStudioWindow(
         help_button = QToolButton()
         help_button.setObjectName("EditorToolButton")
         help_button.setText("?")
-        help_button.setToolTip("Open the manual at Placement & Animations.")
+        help_button.setToolTip("Open the manual at Motion & Combat.")
         help_button.clicked.connect(self._open_manual)
         self._help_button = help_button
         self._lower.setCornerWidget(help_button, Qt.TopRightCorner)

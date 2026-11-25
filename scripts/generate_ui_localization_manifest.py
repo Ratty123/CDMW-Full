@@ -2026,6 +2026,38 @@ def build_manifest() -> dict[str, object]:
         origins.setdefault(text, []).append({
             "path": "cdmw/domain/ui_hud/quick_tweaks.py", "line": 1, "sink": "python-data:HudQuickTweaks",
         })
+    # Create New Item studio and the Rig page: choosers and rows the widgets fill from domain tables
+    # (a loop variable reaches addItem or addRow, which the syntax walk cannot follow).
+    from cdmw.domain.mesh import stress_poses
+    from cdmw.domain.new_item import appearance as new_item_appearance
+    from cdmw.domain.new_item import effect_stage as new_item_effect_stage
+    from cdmw.domain.new_item import stat_curves as new_item_stat_curves
+
+    for path, texts in (
+        ("cdmw/domain/new_item/effect_stage.py", (label for _id, label in new_item_effect_stage.BACKDROPS)),
+        ("cdmw/domain/new_item/stat_curves.py", (label for _id, label in new_item_stat_curves.CURVE_MODES)),
+        ("cdmw/domain/new_item/appearance.py", (
+            *(preset[0] for preset in new_item_appearance.FINISH_PRESETS.values()),
+            *(label for _level, label in new_item_appearance.HIGHLIGHTS),
+            *(name for name, _colour in new_item_appearance.CURATED_DYE_SWATCHES),
+            new_item_appearance.CURATED_GROUP_LABEL,
+        )),
+        # The Live item summary card shows each heading as "<heading>:".
+        ("cdmw/domain/new_item/step4_rules.py", tuple(
+            f"{heading}:" for heading in (
+                "Item", "Template", "Tier", "Required level", "Enhancement levels", "Sockets",
+                "Preinstalled perks", "Inherent bonuses", "Base price", "Companion rules",
+            )
+        )),
+        ("cdmw/domain/mesh/stress_poses.py", stress_poses.POSE_NAMES),
+        # The combat timeline draws bar labels through translate_active_ui_text.
+        ("tools/placement_studio/combat_tracks.py", (
+            "speed", "guard", "perfect parry", "Branch window", "→ another chart", "→ no target",
+            "→ shared branch set", "→ (kind not known)", "→ (empty set)",
+        )),
+    ):
+        for text in texts:
+            origins.setdefault(text, []).append({"path": path, "line": 1, "sink": "python-data:StudioChoosers"})
     # Projects, Conflict Inspector, Patch Health, Morph & Refit batch and Live Link: labels the pages
     # take from dictionaries, tuples or data tables the syntax walk does not see as interface text.
     from cdmw.domain.conflicts import patch_health_rules
@@ -2048,7 +2080,7 @@ def build_manifest() -> dict[str, object]:
         # Live Link's chip states (`LiveLinkSnapshot.chip_text`) and the Preview in Live Edit menu entries.
         ("cdmw/services/live_link_service.py", ("Off", "Waiting", "Build Mismatch", "Error", "Stopped", "Paused", "Busy", "Ready")),
         ("cdmw/ui/mesh_editor/tab.py", ("Preview Painted Material in Live Edit", "Preview Original Model in Live Edit")),
-        ("tools/placement_studio/tab.py", ("Stow in Game", "Preview Move Speed in Game (Speed & Prefabs set)")),
+        ("tools/placement_studio/tab.py", ("Stow in Game", "Preview Move Speed in Game (Moves & Speed set)")),
     ):
         for text in texts:
             origins.setdefault(text, []).append({"path": path, "line": 1, "sink": "python-data:LiveLabels"})

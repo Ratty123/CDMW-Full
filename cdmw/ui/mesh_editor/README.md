@@ -115,6 +115,9 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
   active Fit, a heavy cloth move (more than 5 percent of the Part's size), a
   replacement that drops cloth, returned textures or an Archive Refit.
 - **Apply + Also Preview in Live Edit** appears only while Live Link is connected.
+- Rig & Weights' **Paint Weights in Blender...** is the same route with a start hint:
+  Blender opens in Weight Paint on the active bone's vertex group. Its package is the
+  bind pose, whatever pose the Rig page shows.
 - Worn sets edit in Blender as one package; only the pieces Blender changed are
   applied. An Archive Refit that is not a worn set keeps a stop: Edit in Blender is
   disabled with "Finish this refit first, then edit the result in Blender."
@@ -2034,7 +2037,7 @@ unsupported-channel information, and **Open Cloth Controls**.
 | Position | Set or offset individual XYZ components. PAC output expands shared bounds when needed and retains lower LOD positions within quantization precision. |
 | UV0 | Set or offset U/V. Tiled UVs outside 0 to 1 are preserved. PAC/PAM/PAMLOD half-float limits apply where those writers are used. |
 | Normals | Set a direction; all three components are required. Valid vectors are normalized; zero-length and nonfinite input is rejected. PAM/PAMLOD normal writeback is unavailable. |
-| Skin weights | Resolved bone names, influences, totals and batch ranges. Set/offset a chosen influence, remove it, or normalize. Other influences redistribute proportionally. Exact PAC LOD0 layout and a resolved palette are required. Cloth vertices support four skeletal slots; ordinary supported rows support six. Removing the last influence or exceeding capacity rejects the batch. The separate Rig & Weights tool remains hidden. |
+| Skin weights | Resolved bone names, influences, totals and batch ranges. Set/offset a chosen influence, remove it, or normalize. Other influences redistribute proportionally. Exact PAC LOD0 layout and a resolved palette are required. Cloth vertices support four skeletal slots; ordinary supported rows support six. Removing the last influence or exceeding capacity rejects the batch. Brush, cleanup, transfer and pose-test tools are in Rig & Weights. |
 | Cloth | Read-only original/effective influence, fixed/moving status and proven guide bindings. Height rules use the existing quantized PAC output path, including the saved neutral frame. Unproven mappings report unavailable. **Open Cloth Controls** opens the existing controls. |
 | Tangent frame | Generate Tangents computes editing data. The current PAC writer retains or clears donor tangent bits; it does not encode an arbitrary authored tangent frame. More writeback validation is needed before promising saved tangent edits. |
 | Packed colour fields | Original record bytes are retained through replacement donors. There is no editable per-vertex colour channel in the current mesh model. Shader-specific interpretation and a complete preview/save path are needed before adding painting controls. |
@@ -2421,10 +2424,10 @@ stored bounds, which the exact writer never widens. Returning to Exact from Free
 allowed only while every added Part folds and no source Part was removed. Archive Refit
 and the PAM/PAMLOD formats keep the Free Edit requirement. Cleanup and other
 topology-changing tools remain visibly locked by Exact output with a direct instruction
-to choose Free Edit. Bevel/chamfer, UV1 and a 2D UV workspace, true weight paint, posed
-skeleton deformation, normal-direction or edge extrusion, sculpt symmetry, and full
-layered/dye material composition remain open rather than being presented as functional
-controls.
+to choose Free Edit. Bevel/chamfer, UV1 and a 2D UV workspace, normal-direction or edge
+extrusion, sculpt symmetry, and full layered/dye material composition remain open rather
+than being presented as functional controls. Weight touch-up and a display-only pose test
+are in Rig & Weights; the saved mesh is never posed.
 
 ### Skeleton lookup and Rig and Weights
 
@@ -2454,8 +2457,8 @@ Original samples the original part at the same index. Vertex Parameters still
 edits exact original records only and points imported parts to Rig & Weights.
 
 Rig & Weights identifies the loaded mesh, named Parts, and automatically attached PAB.
-Its searchable bone chooser shows parent context and a labelled gold marker on the
-active bone. Bone inspection preserves the edit selection and camera; **Frame bone** and
+Its searchable bone chooser (see Bone list and picking below) shows a labelled gold
+marker on the active bone. Bone inspection preserves the edit selection and camera; **Frame bone** and
 **Frame influence** provide explicit navigation. **Weight colours** displays the active
 bone's resolved influence on visible surfaces using a labelled blue-to-gold 0–100%
 scale, independently of orange edit-selection highlights and saved materials. **Select
@@ -2465,8 +2468,182 @@ visible Parts, including their rear vertices.
 Hidden Parts remain excluded. Selected weight details are collapsible below the
 controls. Missing mappings and oversized or invalid display data show an unavailable
 reason rather than a partial or guessed influence. Skeleton lines use mesh-space bind
-positions, not the PAB's parent-local offsets. These controls inspect the bind rig; they
-do not pose it or paint weights with a brush.
+positions, not the PAB's parent-local offsets. Inspection works on the bind rig. The
+sections below add palette-aware bone choice, diagnostics, a touch-up brush, cleanup,
+reference transfer and a display-only pose test; none of them can pose the saved mesh.
+
+#### Palette boundary
+
+PAC influence slots address the mesh's own bone palette, not the PAB's bone list (see the
+research reference, section 5.2). Every Rig tool works inside that boundary and refuses,
+with a reason, whatever would cross it.
+
+- A bone is **editable** only when the PAC's resolved palette stores it. Choosing or
+  weighting a `.pab` bone outside the palette is refused. Adding a bone to a palette is not
+  a Rig tool; **Add Bones to Model (Experimental)** in Import Replacement is the separate,
+  opt-in route.
+- A vertex record stores up to six bones, or four on a cloth-bound record. Every operation
+  packs each row to its own vertex's capacity as one to six unique positive weights that
+  sum to 1. Adding a bone to a vertex that already holds the most its record stores is
+  refused; transfer and prune keep the strongest influences instead.
+- Original parts keep the exact-PAC record proof: the service fingerprints each changed
+  row by original vertex identity, and a row outside the 40-byte record contract rolls
+  the whole edit back. Imported replacement parts take new six-lane records and edit their
+  working rows, with no original record to prove.
+- A worn set keeps one palette per PAC. A bone is editable when any piece stores it (its
+  slot differs per piece, so the list shows none), each operation runs per piece against
+  that piece's own palette, and diagnostics classify each piece against its own records.
+- Bones are matched by name when weights move between meshes (mirror, symmetry, reference
+  transfer, donors). A bone the receiving palette lacks is dropped and reported, and a
+  vertex left with no usable bone refuses the transfer.
+
+Pure rules live in `cdmw/domain/mesh/rig_weight_ops.py` and `weight_transfer.py` (see the
+mesh domain README); the host work is `cdmw/services/mesh_rust_rig_tools.py` and
+`mesh_item_set_weights.py` for worn sets.
+
+#### Bone list and picking
+
+**Active bone** lists the skeleton in hierarchy order, indented by parent. **Search bones**
+filters by index or name. Three filters choose the rows:
+
+- **Editable (In PAC Palette)** (the default): bones this PAC stores weights for.
+- **All .pab Bones**: every bone of the attached skeleton. A bone outside the palette
+  shows **not in PAC**, and hovering it gives the reason.
+- **Weighted Only**: bones that move at least one vertex of this mesh.
+
+A palette bone shows its PAC slot and its vertex count. **Pick bones in viewport** makes a
+click on a bone point choose the active bone; turn it off to select vertices again. A
+helper that does not report palette membership shows the plain list without filters.
+
+#### Weight diagnostics and the vertex table
+
+**Weight diagnostics** has four one-click selectors with live counts:
+
+| Selector | Selects |
+| --- | --- |
+| **Zero-Weight** | Vertices no bone moves. |
+| **Unnormalized** | Vertices whose weights do not sum to 1 within 2%. |
+| **Over-Cap** | Vertices with more bones than their record stores (6, or 4 when cloth-bound). |
+| **Cloth 4-Slot** | Cloth-bound vertices, whose record stores four bones. |
+
+A selector is disabled at zero. The lists are bounded at 131,072 vertices; beyond that
+selecting takes the first part and a note says so.
+
+**Selected vertex weights** is a collapsible, paged table (32 vertices a page, **Previous**
+and **Next**) of at most the host's 256 summarised rows. Each row shows the vertex's
+influences, total and its **cap 6** or **cap 4**; invalid rows are tinted. Typing a
+weight on a bone sets it and the vertex's other bones share the rest. Each such edit is one
+Undo step, with the record proof above.
+
+#### Touch-up brush and cleanup
+
+**Touch-up and cleanup** is for quick fixes; **Paint Weights in Blender...** is for heavy
+painting.
+
+- **Add weight**, **Subtract weight**, **Set weight** and **Smooth weights** are
+  viewport brushes (**Brush size px**, **Brush strength**, default 0.1). Add, Subtract and
+  Set act on the active bone; Smooth blends each vertex with its neighbours. A stroke
+  sends one `rig_paint_stroke` request and is one Undo step, like the cloth brush, and
+  another tool or selection mode ends the brush.
+- **Auto-Normalize** (on by default) keeps the active bone's value and shares the rest
+  among the vertex's other bones. Off, every bone is rescaled together. Weights always sum
+  to 1 either way.
+- **L ↔ R symmetry** paints the mirrored vertices with the mirrored bone as well. It is
+  refused when the mirrored bone is not in the PAC's palette. Vertices with no mirror
+  partner on the other side are left alone.
+- **Smooth Selected** blends the selected vertices' weights with their neighbours
+  (Laplacian, strength from **Brush strength**).
+- **Set / Flood** gives the selected vertices the flood weight (default 1) for the active
+  bone.
+- **Prune Tiny** removes influences below the threshold (default 0.01, at most 0.5) and
+  renormalises; each vertex keeps at least one bone.
+- **Mirror L → R** and **Mirror R → L** copy one side's weights onto the selected
+  vertices of the other side, swapping left and right bones by name. Select vertices on
+  the receiving side; the rig's left and right must be distinguishable, and the mirrored
+  bone must be in the palette.
+
+Cleanup acts on the explicit selection, and each operation commits one Undo step.
+
+#### Transfer from Reference
+
+**Transfer from Reference** copies weights onto the selected vertices from the nearest
+surface of another source (nearest-surface sampling of the donor's triangles, blended
+across the face). Choose the source:
+
+- **Reference Part** (shown with two or more weighted Parts): another open Part, such as
+  the body under a garment, or another PAC of a worn set. It must not be a receiving Part.
+- **Donor PAC from Game Archives...**: a `.pac` in the loaded game archives, through the
+  archive picker Cloth's collision input also uses. The helper reads only the picker's
+  prepared copy, checked by size and SHA-256.
+- **Donor PAC File...**: an extracted `.pac` on disk. Both outside donors are limited to
+  64 MiB and 250,000 faces.
+
+An outside donor's palette must resolve against this mesh's skeleton, so choose a donor
+made for the same rig; otherwise the transfer is refused. Bones are matched by name, the
+receiving vertices are compared with the donor in game coordinates, and a worn set sends
+the transfer through each piece's own palette. If the selection is too far from the donor
+(95th-percentile distance above 5% of the donor's bounding-box diagonal) the transfer is refused instead of
+guessing. The nearest-surface search is the brute-force answer culled by a centroid bound
+(`nearest_surface_samples`), so a body-sized donor against a whole garment takes seconds.
+
+#### Pose test
+
+The **Pose test** group bends the mesh by a pose to check the weights. It is display
+only.
+
+- **Pose preview** shows the posed mesh. **Turn X**, **Turn Y** and **Turn Z** (±180°)
+  turn the active bone; **Reset bone** and **Reset all poses** undo turns. Turning off
+  Pose preview also stops a playing clip; the pose and clip are kept.
+- **Test poses** are Rest, Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing, the
+  same table and names Blender Bridge uses (`stress_poses.py`). Here they are always the
+  rule-based turns, never a frame sampled from a game clip. Morph & Refit's **Pose-test in
+  Rig** (Cross-Body Port) opens this page with Pose preview on.
+- **Load .paa clip...** loads an extracted `.paa`; **From Game Archives...** picks one from
+  the loaded game archives without extracting it. Loaded clips show **Play** or **Pause**,
+  **Scrub** and **Clear clip**. A playing clip keeps stepping without pointer input and
+  Pause works while a frame is in flight. A clip with no tracks for this rig's bones is
+  refused. Clips are limited to 64 MiB.
+- Pose preview shows one PAC at a time: in a worn set, open one piece. It is limited to
+  262,144 vertices.
+
+The posed positions travel as a display-only `rig-pose.json` in the session folder. The
+working mesh, selection and every edit use the bind pose, and Finish, Export Mesh, Edit /
+Paint Weights in Blender, drafts and Build Mod keep writing the bind pose. Live Link's
+Mesh Editor geometry preview stages the bind pose too: its label reads "(bind pose)" while
+a pose is shown, and **Preview in Live Edit** first switches Pose preview off.
+
+#### Paint Weights in Blender, drafts and AI connections
+
+- **Paint Weights in Blender...** sends the mesh through Blender Bridge as **Edit in
+  Blender** does (same Blender requirement, blocked with the same reason), with a start
+  hint: the add-on opens Weight Paint on the active bone's vertex group. The package is the
+  bind pose. Return it with Blender Bridge's Review and Apply; the PAC palette and 6 / 4-slot
+  checks run again then. Opening Weight Paint is a convenience only: anything the Blender
+  cannot do leaves the scene as loaded.
+- Rig edits are ordinary history: they survive a Mesh Editor draft and a `.cdmwproj`
+  `mesh_draft` reopen.
+- AI connections: `mesh.weights` also takes `set_weight`, `paint_stroke`, `smooth_weights`,
+  `prune_weights`, `mirror_weights`, `transfer_reference_weights` (an open Part, `donor_path`
+  or `archive_path`) and the preview-only `pose_preview`, `pose_set_rotation`,
+  `pose_reset`, `pose_apply_preset`, `clip_load` (`path` or `archive_path`), `clip_clear`,
+  `clip_playback`, `clip_scrub` and `clip_step`, with typed shapes. A bare `source:
+  archive` is refused, because no one would answer the picker. `mesh_panels` shows
+  `rig_diagnostics` and `rig_pose`. The four earlier weight commands are unchanged. A
+  helper that does not announce the `host_rig_tools_v1` hello capability refuses the new
+  actions before they are sent, because an older helper closes on an unknown command.
+  `coverage.json` lists every host command.
+
+#### Rig evidence and limits
+
+Evidence is source and owned-fixture tests (including the 6 / 4 caps, the record proof,
+worn sets, drafts and the bind-pose output), headless Rust UI tests, and one background
+Blender 5.1.1 run proving Paint Weights in Blender opens Weight Paint on the bone's vertex
+group and still sends cleanly. That run proves the add-on's load path, not the windowed
+timer of an interactive Blender. Nothing here is in-game deformation proof: a posed
+preview is CDMW's own skinning of the bind rig, clips are played through CDMW's preview
+clip parser without the game's animation graph, and Pose test results do not show how
+the game deforms the item. Weight quality, rigid-piece choices and cloth behaviour in game remain
+for you to test.
 
 ### Morph & Refit workflow
 
@@ -3584,7 +3761,9 @@ prepared). It has four blocks.
 
 - **Cross-Body Port** shows when the rigs differ, **Cross-Body Port…** opens the Port
   Outfit window, **Refuse bones the body's skeleton lacks (recommended)** edits the
-  stored port and **Stop porting** clears it.
+  stored port, **Pose-test in Rig** opens Rig & Weights with Pose preview on, to bend the
+  ported outfit with the shared test poses and fix weights there, and **Stop porting**
+  clears the port.
 - **Transfer body jiggle (Experimental)**: **Strength %**, **Max surface distance (mm)**,
   **Region**, **Leave Rigid component pieces unchanged**, **Blend jiggle-bone weights**,
   then **Apply jiggle transfer**, **Undo**, **Redo**, **Restore original jiggle** and

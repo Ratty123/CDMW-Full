@@ -50,6 +50,39 @@ vertices and other topology operations do not acquire skin-edit authority.
 Exact output patches only the surviving donor's proven skin lanes. Free Edit may
 accept the verified authoring state; its OBJ package still omits rig weights.
 
+## Rig weight rules and test poses
+
+`rig_weight_ops.py` holds the pure skin-weight rules behind the Mesh Editor's Rig page,
+with no Qt or session. Rows are in PAC palette-slot space and each vertex's capacity is
+passed in: six influences for an ordinary record, four for a cloth-bound one. It owns
+the diagnostic classifiers (`zero_weight`, `unnormalized` within a 2% tolerance,
+`over_cap`, `cloth_4slot`), `pack_row` (keeps the strongest `capacity` influences and
+normalizes them to exactly 1; a vertex always keeps at least one bone), set, add,
+prune-and-renormalize, blend and Jacobi Laplacian smoothing (`laplacian_smooth`, 1 to 32
+passes), face adjacency, and the left/right rules: side detection from bone names,
+`mirrored_bone_name`, `mirrored_slot_map`, `mirror_row`, `side_axis_sign` and
+`mirror_vertex_partners`. A mirrored bone the palette lacks is a `RigWeightError`, never a
+silent fallback. Nothing here adds a slot that is not already in the palette the caller
+hands over, so the palette boundary (research section 5.2) is the caller's to establish
+and these rules never widen it.
+
+`weight_transfer.py` owns closest-surface transfer: `sample_weight_row` for one point and
+`nearest_surface_samples` for many, which returns the same answers as testing every
+face but culls faces by a centroid bound, so a body-sized donor against a whole garment
+takes seconds. `spatial_transfer_distance_limit` (5% of the donor's bounding-box
+diagonal) and `percentile_95` let callers refuse a transfer whose selection lies too far
+from its donor.
+
+`stress_poses.py` is the one table of built-in test poses (Rest, Idle, Arms Raised,
+Crouch, Walk Stride, Weapon Swing) shared by Blender Bridge, which turns a rule into a
+quaternion for its pose package, and the Rig page, which turns the same rule into the
+Euler degrees its pose preview takes. Poses only turn bones; a generic depth rule covers
+rigs no name keyword matches. The service owners are `mesh_rust_rig_tools.py` (the Rig
+page's host work) and `blender_bridge/poses.py`; see the Mesh Editor README's Rig section
+for behaviour and evidence limits. Focused checks: `tests/test_mesh_rig_weight_ops.py`,
+`tests/test_mesh_rust_rig_tools.py`, `tests/test_mesh_rust_rig_cleanup.py`,
+`tests/test_mesh_rig_outside_sources.py` and `tests/test_mesh_rig_cross_plan.py`.
+
 ## Authoritative UI lifecycle state
 
 `ui_state.py` defines the immutable `MeshEditorUiState` and its 15 safety

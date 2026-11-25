@@ -80,7 +80,7 @@ class TextureThumbnailLoader(QObject):
         self._cache: dict[str, bytes] = {}
         self._stop = threading.Event()
         self._relay = _Relay(self)
-        self._relay.ready.connect(self._store)
+        self._relay.ready.connect(self._keep_thumbnail)
 
     def request(self, paths: Iterable[str]) -> None:
         self.cancel()
@@ -97,7 +97,7 @@ class TextureThumbnailLoader(QObject):
     def cancel(self) -> None:
         self._stop.set()
 
-    def _store(self, path: str, png: bytes) -> None:
+    def _keep_thumbnail(self, path: str, png: bytes) -> None:
         self._cache[path] = bytes(png)
         self.thumbnail_ready.emit(path, bytes(png))
 

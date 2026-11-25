@@ -652,5 +652,65 @@
     "symbol": "addItem",
     "source": "loudnorm",
     "reason": "Combo item data value that code compares; the visible text is the item's first argument."
+  },
+  {
+    "path": "tools/placement_studio/combat_timeline.py",
+    "symbol": "hit",
+    "source": "begin",
+    "reason": "Hit-test result naming the grabbed bar edge; compared by code, never displayed."
+  },
+  {
+    "path": "tools/placement_studio/window_combat.py",
+    "symbol": "_ensure_tab",
+    "source": "animations",
+    "reason": "Tab key passed to the lazy tab builder, not displayed."
+  },
+  {
+    "path": "tools/placement_studio/window_speed.py",
+    "symbol": "_ensure_tab",
+    "source": "animations",
+    "reason": "Tab key passed to the lazy tab builder, not displayed."
+  },
+  {
+    "path": "tools/placement_studio/window.py",
+    "symbol": "_ensure_tab",
+    "source": "armour",
+    "reason": "Tab key passed to the lazy tab builder, not displayed."
+  },
+  {
+    "path": "cdmw/ui/new_item/panels_model.py",
+    "symbol": "_appearance_handoff",
+    "source": "blender",
+    "reason": "Handoff kind compared in code, not displayed."
+  },
+  {
+    "path": "cdmw/ui/new_item/panels_model.py",
+    "symbol": "_run",
+    "source": "texture map",
+    "reason": "Task lane name passed to the controller's task runner, not displayed."
+  },
+  {
+    "path": "cdmw/services/motion_mod_draft.py",
+    "symbol": "check_combat_edit",
+    "source": "structure",
+    "reason": "Edit type tag in the draft payload, not displayed."
+  },
+  {
+    "path": "tools/placement_studio/window_blend.py",
+    "symbol": "addItem",
+    "source": "character/binary/motionblending/{value_0}",
+    "reason": "Archive path stored as a combo item, not a translatable message."
+  },
+  {
+    "path": "cdmw/services/diagnostic_bundle_service.py",
+    "symbol": "_write_text_file_to_zip",
+    "source": "crash_reports/{value_0}",
+    "reason": "Archive member path inside the diagnostic zip, not displayed."
+  },
+  {
+    "path": "cdmw/services/audio_studio_service.py",
+    "symbol": "_cache_name",
+    "source": "{value_0}.wav",
+    "reason": "Cache file name, not displayed."
   }
 ]
