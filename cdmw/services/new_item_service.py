@@ -224,6 +224,9 @@ class NewItemService:
         the first.
         """
 
+        from cdmw.services.new_item_ship_parts import refuse_equipment_route
+
+        refuse_equipment_route(snapshot, spec.template_key)
         try:
             used = set(snapshot.rows) | {int(value) for value in reserved_keys}
             item_key = allocate_item_key(used, preferred=spec.item_key)

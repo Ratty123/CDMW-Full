@@ -188,7 +188,9 @@ class Game:
         for stem, rows in (("iteminfo.dlc_01", items), ("gimmickinfo.dlc_01", gimmicks), ("iteminfo", []),
                            ("gimmickinfo", []),
                            ("storeinfo.dlc_01", [(14642, store(14642, "Store_Del_Shipitem_01", [CANNON]))]),
-                           ("storeinfo", [])):
+                           ("storeinfo", []),
+                           ("equiptypeinfo", [(key, struct.pack("<I", key) + text(name)) for key, name in EQUIP.items()]),
+                           ("statusinfo", [(1000002, struct.pack("<I", 1000002) + text("MoveSpeedLevel_Ship"))])):
             body, header = table(rows, 2 if stem.startswith("storeinfo") else 4)
             self.add(f"{BIN}{stem}.staticinfobody", body)
             self.add(f"{BIN}{stem}.staticinfoheader", header)

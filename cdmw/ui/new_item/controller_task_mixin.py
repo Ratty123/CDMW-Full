@@ -364,6 +364,8 @@ class NewItemTaskControllerMixin:
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
     def start_independent_export(self, path, *, update=False) -> bool:
+        if self.refuse_ship_package():
+            return False
         if not self.independent_mode or not self.has_current_plan:
             self.status_message.emit("Choose Item package · .cdmw and build the plan first.", True)
             return False
@@ -406,6 +408,8 @@ class NewItemTaskControllerMixin:
         from cdmw.ui.new_item.state import spec_from_draft
         if self.snapshot is None:
             self.status_message.emit("Read the archives first.", True)
+            return False
+        if self.refuse_ship_package():
             return False
         try: spec=deepcopy(spec_from_draft(self.draft,self.stat_grid()))
         except ValueError as error:

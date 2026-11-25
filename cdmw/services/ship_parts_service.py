@@ -75,6 +75,7 @@ __all__ = [
     "is_ship_mod",
     "load_ship_catalog",
     "load_ship_draft",
+    "open_ship_catalog",
     "plan_ship_mod",
     "read_ship_mod",
     "refuse_item_package",
@@ -147,6 +148,44 @@ class ShipPartsSource:
             item_paloc={language: entry.path for language, entry in (getattr(snapshot, "paloc_entries", {}) or {}).items()},
             overlay=dict(overlay or {}),
         )
+
+    @classmethod
+    def from_entries(cls, entries: Iterable[object], read_entry: Callable[[object], bytes], *,
+                     overlay: Optional[Mapping[str, Callable[[], bytes]]] = None) -> "ShipPartsSource":
+        """A source over a game folder's archive entries (a DLC copy wins over the base file)."""
+
+        from cdmw.core.iteminfo_row import parse_status_names
+        from cdmw.domain.archives.filters import archive_entry_dlc_layer
+        from cdmw.services.new_item_snapshot import TablePair, _parse_names_by_key
+
+        by_path: Dict[str, object] = {}
+        for entry in entries:
+            path = _normal(getattr(entry, "path", ""))
+            old = by_path.get(path)
+            if old is None or archive_entry_dlc_layer(entry) > archive_entry_dlc_layer(old):
+                by_path[path] = entry
+        cache: Dict[str, bytes] = {}
+
+        def read(path: str) -> bytes:
+            if path not in cache:
+                cache[path] = bytes(read_entry(by_path[path]))
+            return cache[path]
+
+        tables = {path[len(_BIN):-len(".staticinfobody")]: (path, path[:-len("staticinfobody")] + "staticinfoheader")
+                  for path in by_path if path.startswith(_BIN) and path.endswith(".staticinfobody")}
+
+        def pair(stem: str):
+            paths = tables.get(stem)
+            if paths is None or paths[1] not in by_path:
+                raise ShipPartsError(f"The game has no {stem} table. Check the game folder.")
+            return read(paths[0]), read(paths[1])
+
+        equip = dict(_parse_names_by_key(TablePair(None, None, *pair("equiptypeinfo"))))
+        status = dict(parse_status_names(*pair("statusinfo")))
+        palocs = {path.split("/")[-2]: path for path in by_path
+                  if path.startswith("gamedata/stringtable/binary__/") and path.endswith("/item.paloc")}
+        return cls(entry_of=by_path.get, read_game=read, tables=tables, status_names=status, equip_type_names=equip,
+                   item_paloc=palocs, overlay=dict(overlay or {}))
 
     def has(self, path: str) -> bool:
         return _normal(path) in self.overlay or self.entry_of(_normal(path)) is not None
@@ -352,6 +391,8 @@ class ShipModPlan:
     warnings: List[str] = field(default_factory=list)
     #: clone id -> its keys and files, kept in the mod's manifest
     clones: Dict[str, dict] = field(default_factory=dict)
+    #: game path -> SHA-256 of every shipped file the output was built from (Patch Health's witness)
+    witnesses: Dict[str, str] = field(default_factory=dict)
 
     @property
     def paths(self) -> Tuple[str, ...]:
@@ -400,6 +441,11 @@ class _Builder:
             return self.files[key]
         return self.source.read(key)
 
+    def witness(self, path: str) -> None:
+        key = _normal(path)
+        if key not in self.plan.witnesses and self.source.has(key):
+            self.plan.witnesses[key] = hashlib.sha256(self.source.read(key)).hexdigest()
+
     def put(self, path: str, data: bytes) -> None:
         self.files[_normal(path)] = bytes(data)
 
@@ -421,6 +467,8 @@ class _Builder:
             if added:
                 body, header = append_table_rows(body, header, [raw for _key, raw in added])
             self.plan.patches[paths[0]] = body
+            self.witness(paths[0])
+            self.witness(paths[1])
             self.plan.patches[paths[1]] = header
             changed = len(self.rows.get(stem, {}))
             self.plan.summary.append(f"{stem}: {changed} row(s) changed, {len(added)} row(s) added")
@@ -428,6 +476,7 @@ class _Builder:
             if self.source.has(path):
                 if data != self.source.read(path):
                     self.plan.patches[path] = data
+                    self.witness(path)
             else:
                 template = self._template_for(path)
                 self.plan.additions[path] = (template, data)
@@ -744,6 +793,7 @@ def _clone_files(builder: _Builder, donor: ShipPart, keys: CloneKeys, edit: Ship
             _cloth_check(builder, donor, swapped[old], data, label)
         else:
             data = builder.source.read(old)
+        builder.witness(old)
         if old in material_targets:
             data, count = _edit_sidecar(data, old, material_targets[old])
             for value in material_targets[old]:
@@ -783,6 +833,7 @@ def _clone_files(builder: _Builder, donor: ShipPart, keys: CloneKeys, edit: Ship
     for path, new_path in prefab_names.items():
         node = nodes[path]
         data = builder.source.read(path)
+        builder.witness(path)
         wanted = {}
         for resource in (*node.sidecars, *node.meshes):
             if resource in resources:
@@ -1017,7 +1068,7 @@ def export_ship_mod(plan: ShipModPlan, source: ShipPartsSource, *, parent: Path 
             "archive_group": DMM_ARCHIVE_GROUP, "experimental": True, "requires_dlc": delivery.REQUIRES_DLC,
             "minimum_dmm": delivery.MIN_DMM_VERSION, "table_layer": delivery.TABLE_LAYER, "overrides": list(paths),
             MANIFEST_KEY: plan.recipe.to_data(), "clones": plan.clones,
-            "sources": {path: hashlib.sha256(source.read(path)).hexdigest() for path in sorted(plan.patches)},
+            "sources": dict(sorted(plan.witnesses.items())),
         }
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         (stage / "modinfo.json").write_text(json.dumps(
@@ -1086,3 +1137,44 @@ def clone_payload(catalog: ShipCatalog, item_key: int) -> dict:
         "kind": "ship", "template_key": part.item_key, "slot": part.slot, "hulls": list(part.hulls),
         "pipeline": part.pipeline, "gimmicks": list(part.graph.gimmick_keys), "name": part.name or part.string_key,
     }
+
+
+_OPENED: Dict[str, Tuple[tuple, "ShipPartsSource", ShipCatalog]] = {}
+_OPENED_LOCK = threading.Lock()
+
+
+def open_ship_catalog(root: Path | str, *, scan: Optional[Callable[[Path], Iterable[object]]] = None,
+                      read_entry: Optional[Callable[[object], bytes]] = None,
+                      stop_event: Optional[threading.Event] = None,
+                      on_progress: Optional[Callable[[str], None]] = None) -> Tuple["ShipPartsSource", ShipCatalog]:
+    """The game folder's ship parts, read once per set of archive tables (kept until a .pamt changes)."""
+
+    from cdmw.services.atmosphere_service import _pamt_stamp
+
+    text = str(root or "").strip()
+    if not text or not Path(text).is_dir():
+        raise ShipPartsError("Set the game folder in Archive Browser before opening Ship Parts.")
+    folder = Path(text)
+    key = str(folder.resolve()).lower()
+    stamp = _pamt_stamp(folder) if scan is None else ()
+    if stamp:
+        with _OPENED_LOCK:
+            cached = _OPENED.get(key)
+        if cached is not None and cached[0] == stamp:
+            return cached[1], cached[2]
+    log = on_progress or (lambda _text: None)
+    if scan is None:
+        from cdmw.core.archive_scan_cache import scan_archive_entries as scan
+    if read_entry is None:
+        from cdmw.services.archive_read_service import read_archive_entry_data
+
+        read_entry = lambda entry: read_archive_entry_data(entry)[0]  # noqa: E731
+    log("Reading the archive tables...")
+    raise_if_cancelled(stop_event, "Opening Ship Parts was cancelled.")
+    source = ShipPartsSource.from_entries(scan(folder), read_entry)
+    log("Reading the ship parts and their gimmicks...")
+    catalog = load_ship_catalog(source, stop_event=stop_event, on_progress=log)
+    if stamp:
+        with _OPENED_LOCK:
+            _OPENED[key] = (stamp, source, catalog)
+    return source, catalog
