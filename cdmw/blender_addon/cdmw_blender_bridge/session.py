@@ -181,6 +181,7 @@ class BridgeSession:
             blender_io.load_reference(protocol.resolve_payload(self.root, refs["reference"]))
         self.package = package
         self.generation = generation
+        _start_mode(loaded, package.get("start"))
         self.synced_revision = int(package.get("mesh_revision", 0) or 0)
         self.baseline = self._fingerprints()
         self.touched = set()
@@ -297,6 +298,31 @@ class BridgeSession:
         })
         self.sync = "return_waiting"
         return message
+
+
+def _start_mode(objects, start) -> None:
+    """CDMW's Paint Weights in Blender...: open Weight Paint on the chosen bone's group.
+
+    A convenience only. Anything this Blender cannot do leaves the scene as loaded.
+    """
+    if not isinstance(start, dict) or start.get("mode") != "weight_paint":
+        return
+    meshes = [obj for obj in objects if getattr(obj, "type", "") == "MESH"]
+    if not meshes:
+        return
+    target = next((obj for obj in meshes if str(start.get("bone", "")) in obj.vertex_groups), meshes[0])
+    try:
+        if bpy.context.object is not None and bpy.context.object.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        for obj in bpy.context.view_layer.objects:
+            obj.select_set(obj is target)
+        bpy.context.view_layer.objects.active = target
+        group = target.vertex_groups.get(str(start.get("bone", "")))
+        if group is not None:
+            target.vertex_groups.active_index = group.index
+        bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
+    except (RuntimeError, ReferenceError, AttributeError):
+        pass
 
 
 def _tested_versions() -> list[str]:

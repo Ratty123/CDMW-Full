@@ -284,3 +284,15 @@ fn jiggle_regions_and_motion_preview_follow_the_refit_transfer() -> TestResult {
     assert!(ui.application.cdmw_jiggle.region_colours.is_none());
     Ok(())
 }
+
+#[test]
+fn a_ported_outfit_opens_the_rig_pose_test() -> TestResult {
+    let mut state = extensions();
+    state["cross_body"]["settings"] = json!({"strict_palette": true});
+    state["cross_body"]["label"] = json!("Kliff (1_phm) to Damiane (2_phw)");
+    let mut ui = refit_ui(state)?;
+    let actions = ui.actions_from_click("Pose-test in Rig")?;
+    assert!(actions.iter().any(|action| matches!(action, UiAction::OpenRigPoseTest)));
+    assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::RigWeights));
+    Ok(())
+}

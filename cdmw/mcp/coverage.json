@@ -4184,11 +4184,71 @@
       "tool": "mesh.weights"
     },
     {
+      "key": "host_command:rig_clip_clear",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_load",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_playback",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_scrub",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_step",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_mirror_weights",
+      "tool": "mesh.weights"
+    },
+    {
       "key": "host_command:rig_normalize_weights",
       "tool": "mesh.weights"
     },
     {
+      "key": "host_command:rig_paint_stroke",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_apply_preset",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_preview",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_reset",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_set_rotation",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_prune_weights",
+      "tool": "mesh.weights"
+    },
+    {
       "key": "host_command:rig_select_bone",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_set_weight",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_smooth_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_transfer_reference_weights",
       "tool": "mesh.weights"
     },
     {

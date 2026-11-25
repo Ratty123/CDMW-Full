@@ -879,6 +879,8 @@ rig.flood|rig_weights|"Set / Flood"|"rig_set_weight"
 rig.prune_tiny|rig_weights|command: "rig_prune_weights"|UiAction::CdmwCommand
 rig.mirror|rig_weights|command: "rig_mirror_weights"|UiAction::CdmwCommand
 rig.reference_transfer|rig_weights|command: "rig_transfer_reference_weights"|UiAction::CdmwCommand
+rig.paint_in_blender|rig_weights|"Paint Weights in Blender..."|UiAction::CdmwCommand
+refit.pose_test_in_rig|morph_refit|UiAction::OpenRigPoseTest|UiAction::OpenRigPoseTest
 topology.loop_cut_parameters|topology|cdmw_loop_cut_count|cdmw_loop_cut_count
 topology.refine_parameters|topology|cdmw_refine_strength|cdmw_refine_strength
 topology.weld_distance|topology|cdmw_weld_distance|cdmw_weld_distance

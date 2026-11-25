@@ -123,6 +123,11 @@ class BlenderBridgeController:
         poses = self._poses(working, session)
         if poses is not None:
             extras["test_poses"] = poses
+        start = weight_paint_start(args, session)
+        if start is not None:
+            # The Rig page's Paint Weights in Blender...: Blender opens in Weight Paint on the
+            # active bone's vertex group. The package is still the bind pose.
+            extras["start"] = start
         body = write_package(link.root, link.private_root, generation, [prepared],
                              sidecars={self.asset_id: Path(result["metadata_path"])}, extras=extras)
         with self._lock:
@@ -487,6 +492,24 @@ def after_replacement_apply(authoring, result, stop_event=None):
     out = dict(result) if isinstance(result, Mapping) else {}
     out["blender_bridge_cloth_dropped"] = dropped
     return out
+
+
+def weight_paint_start(args: Mapping[str, Any], session) -> dict[str, Any] | None:
+    """``{"mode": "weight_paint", "bone": name}`` when an edit asks to start in Weight Paint."""
+
+    start_in = str(args.get("start_in", "") or "")
+    if not start_in:
+        return None
+    if start_in != "weight_paint":
+        raise BlenderBridgeError(f"Blender cannot start in {start_in!r}.")
+    bone = args.get("bone", "")
+    if not isinstance(bone, str) or len(bone) > 128:
+        raise BlenderBridgeError("The bone to paint must be a bone name.")
+    if bone:
+        names = {str(getattr(item, "name", "")) for item in getattr(getattr(session, "skeleton", None), "bones", ()) or ()}
+        if bone not in names:
+            raise BlenderBridgeError(f"{bone} is not a bone of this mesh's rig.")
+    return {"mode": "weight_paint", "bone": bone}
 
 
 def run_command(authoring, command: str, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:

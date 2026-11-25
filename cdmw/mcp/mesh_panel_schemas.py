@@ -158,6 +158,10 @@ REFIT: dict[str, dict] = {
 }
 
 # ----- Rig & Weights ----------------------------------------------------------------------
+from cdmw.domain.mesh.stress_poses import POSE_NAMES  # noqa: E402
+
+_FRACTION = {"type": "number", "minimum": 0.001, "maximum": 1}
+_FRACTION_0 = {"type": "number", "minimum": 0, "maximum": 1}
 RIG: dict[str, dict] = {
     "select_bone": shape({"bone_index": _d(INT, "The skeleton bone, as mesh_panels' skeleton lists it.")},
                          ["bone_index"], "the bone the weight buttons work on"),
@@ -165,6 +169,45 @@ RIG: dict[str, dict] = {
                            "on the selected vertices"),
     "normalize_weights": shape(text="on the selected vertices"),
     "transfer_weights": shape(text="on the selected vertices"),
+    "set_weight": shape({"weight": _d(_FRACTION_0, "The bone's new weight, 0 to 1."),
+                         "bone_index": _d(INT, "A skeleton bone in the PAC palette; default the selected bone."),
+                         "vertex": _d({"type": "array", "items": {"type": "integer", "minimum": 0},
+                                       "minItems": 2, "maxItems": 2},
+                                      "[part, vertex]: one selected vertex only."),
+                         "normalize": _d(BOOL, "Default true: keep this value and share the rest.")},
+                        ["weight"], "on the selected vertices (Set / Flood)"),
+    "paint_stroke": shape({"mode": _d({"type": "string", "enum": ["add", "subtract", "set", "smooth"]}, "The brush mode."),
+                           "strength": _d(_FRACTION, "Above 0, at most 1."),
+                           "normalize": _d(BOOL, "Default true."),
+                           "symmetry": _d(BOOL, "Also paint the X-mirrored vertices with the mirrored bone."),
+                           "bone_index": _d(INT, "Default the selected bone; Smooth needs none."),
+                           "iterations": _d({"type": "integer", "minimum": 1, "maximum": 32}, "Smooth passes.")},
+                          ["mode", "strength"], "one stroke on the selected vertices"),
+    "smooth_weights": shape({"strength": _d(_FRACTION, "Above 0, at most 1."),
+                             "iterations": _d({"type": "integer", "minimum": 1, "maximum": 32}, "Default 1.")},
+                            ["strength"], "on the selected vertices"),
+    "prune_weights": shape({"threshold": _d({"type": "number", "minimum": 0, "maximum": 0.5}, "Default 0.01.")},
+                           (), "on the selected vertices"),
+    "mirror_weights": shape({"direction": _d({"type": "string", "enum": ["l_to_r", "r_to_l"]},
+                                             "l_to_r: the selected right-side vertices receive the left side's weights.")},
+                            ["direction"], "on the selected vertices"),
+    "transfer_reference_weights": shape({"source_part": _d(INT, "Another open Part to copy weights from.")},
+                                        ["source_part"], "on the selected vertices"),
+    "pose_preview": shape({"enabled": BOOL}, ["enabled"], "preview only"),
+    "pose_set_rotation": shape({"rotation": _d({"type": "array", "items": NUMBER, "minItems": 3, "maxItems": 3},
+                                               "X, Y, Z degrees for the selected bone.")},
+                               ["rotation"], "preview only"),
+    "pose_reset": shape({"scope": _d({"type": "string", "enum": ["bone", "all"]}, "Default all.")}, (), "preview only"),
+    "pose_apply_preset": shape({"pose": _d({"type": "string", "enum": list(POSE_NAMES)},
+                                           "A built-in test pose, shared with Blender Bridge.")},
+                               ["pose"], "preview only"),
+    "clip_load": shape({"path": _d(PATH, "An extracted .paa file on disk.")}, ["path"], "preview only"),
+    "clip_clear": shape(text="preview only"),
+    "clip_playback": shape({"playing": BOOL}, ["playing"], "preview only"),
+    "clip_scrub": shape({"fraction": _d(_FRACTION_0, "0 is the clip's start, 1 its end.")}, ["fraction"],
+                        "preview only"),
+    "clip_step": shape({"seconds": _d({"type": "number", "minimum": 0.001, "maximum": 2}, "Seconds to advance.")},
+                       ["seconds"], "preview only"),
 }
 
 # ----- Layers -----------------------------------------------------------------------------

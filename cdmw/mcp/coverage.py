@@ -58,7 +58,8 @@ SURFACE_KINDS = ("menu", "dialog", "host_command", "helper_control", "rail_page"
 _REPO = Path(__file__).resolve().parents[2]
 _MENU_ROOTS = ("cdmw/ui", "tools")
 _DIALOG_BASES = {"QDialog", "QWizard"}
-_HOST_COMMAND_FILES = ("cdmw/services/mesh_rust_authoring.py", "cdmw/services/mesh_rust_replacement.py")
+_HOST_COMMAND_FILES = ("cdmw/services/mesh_rust_authoring.py", "cdmw/services/mesh_rust_replacement.py",
+                       "cdmw/services/mesh_rust_rig_tools.py")
 _CONTROL_CONTRACT = "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/control_contract.rs"
 _TRANSLATORS = {"tr", "_translate", "translate_active_ui_text", "as_label", "QCoreApplication.translate"}
 

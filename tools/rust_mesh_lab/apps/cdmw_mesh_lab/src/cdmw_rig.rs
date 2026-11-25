@@ -1057,6 +1057,34 @@ impl LabApplication {
                 ui.small(crate::localization::tr(
                     "For quick fixes. Paint Weights in Blender for heavy painting.",
                 ));
+                let blocked = self.cdmw_blender_bridge_blocked_reason();
+                let bone_name = skeleton["bones"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|bone| bone["index"].as_i64() == Some(selected_bone))
+                    .and_then(|bone| state_str(bone, "name"))
+                    .unwrap_or("")
+                    .to_owned();
+                let paint = ui
+                    .add_enabled(
+                        idle && blocked.is_none(),
+                        Button::new(crate::localization::tr("Paint Weights in Blender...")),
+                    )
+                    .on_hover_text(crate::localization::tr(
+                        "Open this mesh in Blender through Blender Bridge, in Weight Paint on the active bone. Return it with Blender Bridge's Review and Apply; the PAC palette and 6 / 4-slot checks run again then.",
+                    ));
+                let paint = match &blocked {
+                    Some(reason) => paint.on_disabled_hover_text(reason.as_str()),
+                    None => paint,
+                };
+                if paint.clicked() {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "blender_bridge_edit",
+                        arguments: json!({"start_in": "weight_paint", "bone": bone_name}),
+                        label: "Paint Weights in Blender",
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     let current = self.cdmw_rig.brush;
                     for (brush, label, tip) in [

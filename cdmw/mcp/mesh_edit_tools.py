@@ -227,6 +227,10 @@ PANEL_COMMANDS: dict[str, tuple[str, ...]] = {
     ),
     "rig": (
         "adjust_weight", "normalize_weights", "select_bone", "transfer_weights",
+        # Explicit-row weight edits (one Undo step each) and the preview-only pose test.
+        "set_weight", "paint_stroke", "smooth_weights", "prune_weights", "mirror_weights",
+        "transfer_reference_weights", "pose_preview", "pose_set_rotation", "pose_reset", "pose_apply_preset",
+        "clip_load", "clip_clear", "clip_playback", "clip_scrub", "clip_step",
     ),
 }
 
@@ -436,14 +440,18 @@ def _panels(call) -> dict[str, object]:
 
 
 #: The host state's sections the panels draw from, returned by default.
-PANEL_SECTIONS = ("skeleton", "rig_influence", "morph_refit", "geometry_layers", "cloth", "cloth_guides", "cloth_paint",
+PANEL_SECTIONS = ("skeleton", "rig_influence", "rig_diagnostics", "rig_pose", "morph_refit", "geometry_layers", "cloth", "cloth_guides", "cloth_paint",
                   "jiggle", "physics", "physics_profiles", "collision_volumes", "weapon_collisions", "replacement",
                   "shader_controls", "material_colours", "emission", "translucency", "hair", "mesh_islands",
                   "vertex_parameters")
 
 _PANEL_TOOLS = (
     ("rig", "mesh.weights", "Weights",
-     "The Rig page's weight commands on the shown document's selected vertices, as its buttons send them."),
+     "The Rig page's weight commands on the shown document's selected vertices, as its buttons send them: "
+     "set_weight, paint_stroke (one brush stroke), smooth, prune, mirror and transfer_reference_weights each "
+     "commit one Undo step within the PAC's bone palette and its 6 / 4-slot records. The pose_* and clip_* "
+     "commands only change the preview pose; Finish and every export keep the bind pose. mesh_panels' "
+     "rig_diagnostics and rig_pose sections show what they work on."),
     ("morph", "mesh.morph", "Morphs",
      "The Morph & Refit page's morph commands, by the names its controls send; mesh_panels' morph_refit shows "
      "the profiles, sliders, presets and body controls they work on."),

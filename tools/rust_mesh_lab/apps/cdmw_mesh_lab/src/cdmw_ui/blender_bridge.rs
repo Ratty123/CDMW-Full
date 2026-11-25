@@ -33,7 +33,7 @@ impl LabApplication {
         })
     }
 
-    fn cdmw_blender_bridge_blocked_reason(&self) -> Option<String> {
+    pub(crate) fn cdmw_blender_bridge_blocked_reason(&self) -> Option<String> {
         // A worn set edits in Blender; an Archive Refit keeps its documented stop.
         if self.cdmw_has_archive_refit() {
             return Some(crate::localization::tr(

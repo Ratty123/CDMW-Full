@@ -213,6 +213,16 @@ impl LabApplication {
                 });
             }
             if !port["settings"].is_null()
+                && ui
+                    .add_enabled(!busy, Button::new(crate::localization::tr("Pose-test in Rig")))
+                    .on_hover_text(crate::localization::tr(
+                        "Open Rig & Weights to bend the ported outfit with the same test poses Blender Bridge uses, and fix weights there.",
+                    ))
+                    .clicked()
+            {
+                actions.push(UiAction::OpenRigPoseTest);
+            }
+            if !port["settings"].is_null()
                 && ui.add_enabled(!busy, Button::new(crate::localization::tr("Stop porting"))).clicked()
             {
                 actions.push(UiAction::CdmwCommand {

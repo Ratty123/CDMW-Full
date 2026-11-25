@@ -360,3 +360,14 @@ fn a_finished_weight_brush_stroke_is_one_host_request_not_a_local_edit() -> Test
     assert!(!ui.application.mesh.as_ref().ok_or("mesh")?.selection.vertices.is_empty());
     Ok(())
 }
+
+#[test]
+fn paint_weights_in_blender_hands_the_active_bone_to_blender_bridge() -> TestResult {
+    let mut ui = rig_ui()?;
+    let actions = ui.actions_from_click("Paint Weights in Blender...")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_edit"),
+        Some(&json!({"start_in": "weight_paint", "bone": "Root"}))
+    );
+    Ok(())
+}

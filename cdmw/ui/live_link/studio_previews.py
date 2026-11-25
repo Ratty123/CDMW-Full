@@ -118,8 +118,12 @@ def mesh_geometry_spec(tab) -> PreviewSpec | str:
             files.extend((str(companion.path), bytes(companion.data)) for companion in getattr(result, "companion_files", ()))
         return files
 
-    return PreviewSpec("import", {}, label=f"geometry {PurePosixPath(model_path).name}", source_hash=fence, stage="mod",
-                       prepare=prepare)
+    from cdmw.services.mesh_rust_rig_tools import pose_preview_active
+
+    # The snapshot is the working mesh: a Rig page pose test is never staged, only the bind pose.
+    pose = " (bind pose)" if pose_preview_active(service, session_id) else ""
+    return PreviewSpec("import", {}, label=f"geometry {PurePosixPath(model_path).name}{pose}", source_hash=fence,
+                       stage="mod", prepare=prepare)
 
 
 def mesh_original_spec(_tab=None) -> PreviewSpec:

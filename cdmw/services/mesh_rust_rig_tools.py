@@ -325,6 +325,18 @@ def rig_pose_state(authoring, session, capability, skeleton_summary) -> dict[str
     return state
 
 
+def pose_preview_active(service, session_id) -> bool:
+    """A Rig page pose or clip is shown; outputs (Finish, exports, Live Link) still use the bind pose."""
+    try:
+        session = service._session(session_id)
+    except (KeyError, AttributeError):
+        return False
+    from cdmw.services.mesh_service_rigging import _effective_pose_rotations
+
+    with session.export_lock:
+        return bool(getattr(session, "pose_preview_enabled", False) and _effective_pose_rotations(session))
+
+
 def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) -> dict[str, object]:
     """Pose and clip commands. They change preview state only."""
     from cdmw.services.mesh_rust_authoring import _finite_command_float, _require_argument_keys
@@ -413,13 +425,15 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
         if session.animation_clip is None:
             raise validation_error("Load a .paa clip first.")
         service.scrub_animation_fraction(key, fraction)
-    else:  # rig_clip_step
+    elif command == "rig_clip_step":
         seconds = _finite_command_float(args.get("seconds"), "clip step")
         if not 0.0 < seconds <= 2.0:
             raise protocol_error("rig_clip_step seconds must be above 0 and at most 2.")
         if session.animation_clip is None:
             raise validation_error("Load a .paa clip first.")
         service.step_animation(key, seconds)
+    else:
+        raise protocol_error(f"Unsupported pose command: {command}")
     return {"status": "ok", "command": command}
 
 
@@ -824,7 +838,7 @@ def run_rig_row_command(authoring, command, args, session, selection, capability
 __all__ = [
     "CLOTH_SLOT_CAPACITY", "MIRROR_DIRECTIONS", "PAINT_MODES", "POSE_ARGUMENTS", "RIG_BONE_ROW_COMMANDS",
     "RIG_POSE_COMMANDS", "RIG_ROW_ARGUMENTS", "RIG_ROW_COMMANDS", "ReferenceSource", "annotate_bone_palette",
-    "plan_row_command", "posed_positions", "reference_source_for_part", "rig_diagnostics_state",
+    "plan_row_command", "pose_preview_active", "posed_positions", "reference_source_for_part", "rig_diagnostics_state",
     "rig_pose_state", "row_command_needs_bone", "run_rig_pose_command", "run_rig_row_command", "slot_names",
     "vertex_capacity_of",
 ]

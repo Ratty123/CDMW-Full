@@ -1807,6 +1807,8 @@ enum UiAction {
     ChooseCdmwRigExport,
     /// Load an extracted `.paa` clip for the Rig page's pose test.
     ChooseCdmwRigClip,
+    /// Morph & Refit's Pose-test in Rig: open the Rig page with its pose preview on.
+    OpenRigPoseTest,
     ChooseCdmwFreeEdit,
     ChooseCdmwMorphPreset {
         save: bool,
@@ -6688,6 +6690,12 @@ impl LabApplication {
                 UiAction::ChooseCdmwExport(format) => self.choose_cdmw_export(format),
                 UiAction::ChooseCdmwRigExport => self.choose_cdmw_rig_export(),
                 UiAction::ChooseCdmwRigClip => self.choose_cdmw_rig_clip(),
+                UiAction::OpenRigPoseTest => {
+                    self.activate_cdmw_rail_page(CdmwRailPage::RigWeights, None);
+                    if !cdmw_ui::state_bool(&self.cdmw_state["rig_pose"], "enabled") {
+                        self.submit_cdmw_command("rig_pose_preview", json!({"enabled": true}), "Pose preview");
+                    }
+                }
                 UiAction::ChooseCdmwFreeEdit => self.choose_cdmw_free_edit(),
                 UiAction::ChooseCdmwMorphPreset { save } => self.choose_cdmw_morph_preset(save),
                 UiAction::ChooseCdmwRefitRecipe { save } => self.choose_cdmw_refit_recipe(save),
