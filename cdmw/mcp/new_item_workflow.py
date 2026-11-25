@@ -115,6 +115,9 @@ def widget_reason(widget):
 
 
 def available(widget):
+    from cdmw.ui.new_item.collapsible_card import reveal
+
+    reveal(widget)
     if not widget.isEnabled():
         raise ValueError(widget_reason(widget))
 

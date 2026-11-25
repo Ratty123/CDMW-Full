@@ -346,6 +346,14 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.glow_intensity.valueChanged.connect(lambda value: self.appearance_studio.set_glow(
             float(value), float(getattr(self._controller.draft.glow_animation, "frequency", 0.0) or 0.0)))
         self.blender_details.layout().insertWidget(0, self.blender_details.toggle)
+        # Each finished section becomes a collapsible card (expanded); the sections
+        # themselves, their object names and checkable states are unchanged.
+        from PySide6.QtWidgets import QGroupBox
+        from cdmw.ui.new_item.collapsible_card import wrap_in_cards
+        sections = [appearance_layout.itemAt(index).widget() for index in range(appearance_layout.count())]
+        self.appearance_cards = wrap_in_cards(appearance_layout, [
+            widget for widget in sections
+            if isinstance(widget, QGroupBox) and widget is not self.appearance_studio])
         appearance_layout.addStretch(1)
         # Model section order: the file, then what prepares it (Mesh Editor, cloth,
         # weights), then the details to read when something needs attention.

@@ -285,3 +285,31 @@ def test_dye_editor_validates_targets_autoloads_and_hands_off(tmp_path, app):
     finally:
         editor.deleteLater()
         panel.deleteLater()
+
+
+def test_appearance_sections_are_collapsible_cards_that_automation_can_reach(app):
+    from PySide6.QtWidgets import QCheckBox, QGroupBox, QVBoxLayout, QWidget
+
+    from cdmw.mcp.new_item_workflow import set_control
+    from cdmw.ui.new_item.collapsible_card import CollapsibleCard, wrap_in_cards
+
+    page = QWidget()
+    layout = QVBoxLayout(page)
+    glow = QGroupBox("Glow")
+    glow.setObjectName("new_item_glow")
+    glow.setCheckable(True)
+    inner = QCheckBox("Pulse", glow)
+    QVBoxLayout(glow).addWidget(inner)
+    layout.addWidget(glow)
+    try:
+        (card,) = wrap_in_cards(layout, [glow])
+        page.show()
+        assert isinstance(card, CollapsibleCard) and card.expanded and layout.indexOf(card) == 0
+        assert card.objectName() == "new_item_glow_card" and glow.objectName() == "new_item_glow"
+        card.header.click()
+        assert not card.expanded and glow.isHidden()
+        set_control(inner, True)
+        assert card.expanded and inner.isChecked() and inner.isVisible(), "automation expands the card first"
+        assert glow.isCheckable(), "the section keeps its own checkable state"
+    finally:
+        page.deleteLater()
