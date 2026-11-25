@@ -9,6 +9,7 @@ from cdmw.domain.new_item.authoring import EquipmentBonus, LevelBonuses
 from cdmw.services.new_item_equipment_bonuses import signed_parameter
 from cdmw.ui.new_item.choice_model import set_choice_rows
 from cdmw.domain.cancellation import raise_if_cancelled
+from cdmw.domain.new_item.stat_curves import CURVE_MODES, bonus_curve, range_hint
 
 
 class BonusEditor(QWidget):
@@ -61,6 +62,31 @@ class BonusEditor(QWidget):
         self.remove.clicked.connect(self._remove)
         row.addWidget(self.remove)
         layout.addLayout(row)
+        curve = QHBoxLayout()
+        curve.addWidget(QLabel("Across enhancement levels:"))
+        self.curve_mode = QComboBox()
+        self.curve_mode.setObjectName("new_item_bonus_curve_mode")
+        for identifier, label in CURVE_MODES:
+            if identifier != "scale":
+                self.curve_mode.addItem(label, identifier)
+        curve.addWidget(self.curve_mode)
+        self.curve_last = QSpinBox()
+        self.curve_last.setObjectName("new_item_bonus_curve_last")
+        self.curve_last.setToolTip("The selected bonus's parameter level at the highest enhancement level.")
+        curve.addWidget(self.curve_last)
+        self.apply_curve = QPushButton("Scale selected bonus across levels")
+        self.apply_curve.setObjectName("new_item_bonus_curve_apply")
+        self.apply_curve.setToolTip("From this level's value at the lowest level to the value beside it at the highest, "
+                                    "within the definition's shipped range. Raw game levels; no percentage is assumed.")
+        self.apply_curve.clicked.connect(self._apply_curve)
+        curve.addWidget(self.apply_curve)
+        curve.addStretch(1)
+        layout.addLayout(curve)
+        self.range_hint = QLabel()
+        self.range_hint.setObjectName("new_item_bonus_range_hint")
+        self.range_hint.setWordWrap(True)
+        layout.addWidget(self.range_hint)
+        self.values.currentCellChanged.connect(lambda *_args: self._show_range())
         self.state = QLabel()
         self.state.setWordWrap(True)
         layout.addWidget(self.state)
@@ -146,7 +172,8 @@ class BonusEditor(QWidget):
         try:
             chosen = self._selections().get(self.level.currentData(), ())
             editable = self.customize.isChecked() and self.index is not None
-            for control in (self.values, self.apply_all, self.presets, self.use_preset, self.advanced, self.add, self.remove):
+            for control in (self.values, self.apply_all, self.presets, self.use_preset, self.advanced, self.add, self.remove,
+                            self.curve_mode, self.curve_last, self.apply_curve):
                 control.setEnabled(editable)
             self.values.setRowCount(len(chosen))
             for i, bonus in enumerate(chosen):
@@ -165,6 +192,46 @@ class BonusEditor(QWidget):
             self.state.setText(f"{'Custom' if self.customize.isChecked() else 'Inherited'} bonuses · {len(chosen)} at this level" + (f" · {unsupported} unsupported definitions" if unsupported else ""))
         finally:
             self._syncing = False
+
+    def _selected_buff(self):
+        chosen = self._selections().get(self.level.currentData(), ())
+        row = self.values.currentRow()
+        if self.index is None or not 0 <= row < len(chosen):
+            return None, None
+        bonus = chosen[row]
+        return bonus, self.index.buffs.get(bonus.buff_key)
+
+    def _show_range(self):
+        bonus, buff = self._selected_buff()
+        if buff is None:
+            self.range_hint.setText("")
+            return
+        self.curve_last.setRange(buff.minimum, buff.maximum)
+        self.curve_last.setValue(bonus.parameter)
+        self.range_hint.setText(range_hint(buff.minimum, buff.maximum, label=f"{buff.name}: shipped parameter range"))
+
+    def _apply_curve(self):
+        bonus, buff = self._selected_buff()
+        levels = [self.level.itemData(i) for i in range(self.level.count())]
+        if bonus is None or buff is None or len(levels) < 2:
+            self.state.setText("Select a bonus at a level first; the template needs two or more enhancement levels.")
+            return
+        selections = self._selections()
+        first = next((item.parameter for item in selections.get(levels[0], ()) if item.buff_key == bonus.buff_key),
+                     bonus.parameter)
+        values = bonus_curve(first, int(self.curve_last.value()), len(levels), str(self.curve_mode.currentData()),
+                             buff.minimum, buff.maximum)
+        for level, parameter in zip(levels, values):
+            current = list(selections.get(level, ()))
+            position = next((i for i, item in enumerate(current) if item.buff_key == bonus.buff_key), None)
+            if position is None:
+                current.append(EquipmentBonus(bonus.buff_key, parameter))
+            else:
+                current[position] = replace(current[position], parameter=parameter)
+            selections[level] = tuple(current)
+        self.controller.draft.equipment_bonuses = tuple(LevelBonuses(k, v) for k, v in sorted(selections.items()))
+        self.controller.invalidate_plan()
+        self._show_values()
 
     def _toggle(self, checked):
         if self._syncing:

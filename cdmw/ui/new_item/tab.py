@@ -713,7 +713,9 @@ class NewItemStudioTab(QWidget):
             panel.views.removeTab(panel.views.indexOf(panel.recipes))
             panel.recipes.setParent(panel)
             panel.recipes.hide()
-            panel.views.tabBar().hide()
+            # Step 4 shows its five tabs; perks, sockets and bonuses mount on first view.
+            panel.gameplay_requested.connect(self._mount_step4_gameplay)
+            panel.open_recipes.clicked.connect(self._show_recipes)
             panel.rebuild()
         elif index == 4:
             panel = self._perks_panel = PerksPanel(controller)
@@ -856,6 +858,17 @@ class NewItemStudioTab(QWidget):
 
         if 0 <= int(index) < self.pages.count():
             self.steps.setCurrentRow(int(index))
+
+    def _mount_step4_gameplay(self) -> None:
+        """Move the Visual Effects panel's perks, sockets and bonuses page into Step 4."""
+
+        stats, perks = self._stats_panel, self.perks_panel
+        if stats is None:
+            return
+        index = perks.tabs.indexOf(perks.perks_page)
+        if index >= 0:
+            perks.tabs.removeTab(index)
+        stats.mount_gameplay(perks.perks_page)
 
     def _show_recipes(self) -> None:
         self.show_step(5)

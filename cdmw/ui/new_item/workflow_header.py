@@ -34,7 +34,7 @@ DEFAULT_STEP_LABELS = (
     "Template",
     "Identity",
     "Model & Placement",
-    "Stats & Prices",
+    "Stats, Perks & Prices",
     "Visual Effects",
     "Distribution",
     "Output",

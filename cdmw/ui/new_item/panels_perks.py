@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.domain.new_item.step4_rules import PERK_KINDS, filter_perks
 from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.ui.new_item.choice_model import set_choice_rows
 from cdmw.ui.new_item.effect_workspace import GuidedEffectsWorkspace
@@ -118,6 +119,24 @@ class PerksPanel(QGroupBox):
         headings.addWidget(self.perk_filter, 1, 0)
         headings.addWidget(self.perk_count, 1, 1)
         custom_layout.addLayout(headings)
+        chips = QHBoxLayout()
+        chips.setSpacing(4)
+        self.perk_kind = "all"
+        self._perk_entries = None
+        self.perk_kind_buttons = {}
+        for identifier, label in PERK_KINDS:
+            chip = QToolButton()
+            chip.setText(label)
+            chip.setCheckable(True)
+            chip.setAutoExclusive(True)
+            chip.setProperty("effectChip", True)
+            chip.setObjectName(f"new_item_perk_kind_{identifier}")
+            chip.setChecked(identifier == "all")
+            chip.clicked.connect(lambda _checked=False, kind=identifier: self.set_perk_kind(kind))
+            self.perk_kind_buttons[identifier] = chip
+            chips.addWidget(chip)
+        chips.addStretch(1)
+        custom_layout.addLayout(chips)
         self.perk_results = QListView()
         self.perk_results.setUniformItemSizes(True)
         self.perk_results.setLayoutMode(QListView.Batched)
@@ -345,6 +364,8 @@ class PerksPanel(QGroupBox):
         self.socket_editor = SocketEditor(self._controller)
         from cdmw.ui.new_item.bonus_editor import BonusEditor
         self.bonus_editor = BonusEditor(self._controller)
+        from cdmw.ui.new_item.authoring_autoload import authoring_autoloader
+        authoring_autoloader(self._controller).bind_retry_button("bonuses", self.bonus_editor.load)
         experimental = QSplitter(Qt.Orientation.Horizontal)
         experimental.setChildrenCollapsible(False)
         experimental.addWidget(perks)
@@ -455,9 +476,19 @@ class PerksPanel(QGroupBox):
     def _perk_lookup_failed(self, _key, message):
         self._controller.status_message.emit(f"Perks could not be loaded: {message}", True)
 
+    def set_perk_kind(self, kind: str) -> None:
+        """Show Stat Gems, Abyss Skills or all perks in the catalogue."""
+
+        self.perk_kind = kind if kind in self.perk_kind_buttons else "all"
+        self.perk_kind_buttons[self.perk_kind].setChecked(True)
+        if self._perk_entries is not None:
+            self._publish_catalogue(*self._perk_entries)
+
     def _publish_catalogue(self, request, entries) -> None:
         if request != (id(self._controller.snapshot), self.perk_filter.text()):
             return
+        self._perk_entries = (request, entries)
+        entries = filter_perks(entries, self.perk_kind)
         current = self.perk_results.currentIndex().data(Qt.ItemDataRole.UserRole)
         if current is None:
             current = self.catalogue.currentData()

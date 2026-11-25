@@ -221,6 +221,8 @@ class NewItemDraft:
     behavior_settings: Optional[ItemBehaviorSettings] = None
     #: Edits to existing rows of other game tables; kept across template changes.
     table_edits: tuple = ()
+    #: cdmw_cdpatch_v1 recipes attached in Step 4's Game Tables tab (#5 companion rules).
+    cdpatch_companions: tuple = ()
     placement_kind: PlacementKind = PlacementKind.NONE
     store_name: str = ""
     old_item_name: str = ""

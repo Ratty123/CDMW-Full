@@ -1,10 +1,18 @@
-"""New Item Studio, panel 4: the enchant ladder, prices and stack count."""
+"""New Item Studio, step 4 (Stats, Perks & Prices).
+
+Five visible tabs: Combat Stats & Prices (the enchant ladder, prices, stack count and
+ladder curve tools), Perks, Sockets & Bonuses (mounted from the Visual Effects panel,
+which keeps owning those widgets), Crafting, Repairs & Extraction and Item Rules &
+Advanced (one :class:`ItemSettingsEditor`, its pages shown by group), and Game Tables /
+.cdpatch. A Live Item Summary Card is docked beside them. Authoring indexes load
+off-thread when a tab needs them (:mod:`cdmw.ui.new_item.authoring_autoload`).
+"""
 
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -15,6 +23,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -28,6 +37,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.domain.new_item.stat_curves import CURVE_MODES, apply_curve
 from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.ui.new_item.state import BUY_PRICE_KIND, STAT_KIND, StatGrid, scaled_grid_values, stats_summary
@@ -42,6 +52,20 @@ _BUTTON_LABEL_CHARS = 40
 _COPPER_ITEM_KEY = 1
 
 
+class Step4Tabs(QTabWidget):
+    """Step 4's tab bar. Selecting the settings editor selects the tab that holds it."""
+
+    def __init__(self, panel: "StatsPanel") -> None:
+        super().__init__()
+        self._panel = panel
+
+    def setCurrentWidget(self, widget) -> None:  # noqa: N802 - Qt API name
+        panel = self._panel
+        if widget is getattr(panel, "item_settings", None):
+            widget = panel.crafting_page if panel._settings_group == "crafting" else panel.rules_page
+        super().setCurrentWidget(widget)
+
+
 class StatsPanel(QGroupBox):
     """A grid over the template's ladder: one row per level, one column per stat or price item.
 
@@ -54,9 +78,11 @@ class StatsPanel(QGroupBox):
     """
 
     price_state_changed = Signal()
+    #: The Perks, Sockets & Bonuses tab opened; the studio mounts that page.
+    gameplay_requested = Signal()
 
     def __init__(self, controller: NewItemStudioController, parent=None) -> None:
-        super().__init__("4. Combat stats and prices", parent)
+        super().__init__("4. Stats, Perks & Prices", parent)
         self._controller = controller
         self._grid: Optional[StatGrid] = None
         self._syncing = False
@@ -99,14 +125,51 @@ class StatsPanel(QGroupBox):
         table_row.addWidget(self.open_game_tables)
         stats_layout.addLayout(table_row)
         self._stats_page = stats_page
-        self.views = QTabWidget()
-        self.views.addTab(stats_page, "Stats and prices")
+        self.views = Step4Tabs(self)
+        self.views.setObjectName("new_item_step4_tabs")
+        self.views.addTab(stats_page, "Combat Stats & Prices")
         from cdmw.ui.new_item.recipe_editor import RecipeEditor
         self.recipes = RecipeEditor(controller)
-        self.views.addTab(self.recipes, "Enhancement and crafting recipes")
         from cdmw.ui.new_item.item_settings_editor import ItemSettingsEditor
         self.item_settings = ItemSettingsEditor(controller)
-        self.views.addTab(self.item_settings, "Item settings")
+        # Perks, sockets and bonuses are owned by the Visual Effects step's panel for
+        # compatibility; the studio mounts that page here the first time it is shown.
+        self.gameplay_page = QWidget()
+        self.gameplay_page.setObjectName("new_item_step4_gameplay")
+        self.gameplay_layout = QVBoxLayout(self.gameplay_page)
+        self.gameplay_layout.setContentsMargins(0, 0, 0, 0)
+        self.gameplay_placeholder = QLabel("Perks, sockets and inherent bonuses load when this tab opens.")
+        self.gameplay_placeholder.setWordWrap(True)
+        self.gameplay_layout.addWidget(self.gameplay_placeholder)
+        self.views.addTab(self.gameplay_page, "Perks, Sockets & Bonuses")
+        self.crafting_page = QWidget()
+        self.crafting_page.setObjectName("new_item_step4_crafting")
+        crafting_layout = QVBoxLayout(self.crafting_page)
+        crafting_layout.setContentsMargins(0, 0, 0, 0)
+        recipes_row = QHBoxLayout()
+        recipes_row.addWidget(QLabel("Enhancement and crafting recipes are edited with the item's distribution."))
+        self.open_recipes = QPushButton("Open enhancement and crafting recipes…")
+        self.open_recipes.setObjectName("new_item_step4_open_recipes")
+        recipes_row.addWidget(self.open_recipes)
+        recipes_row.addStretch(1)
+        crafting_layout.addLayout(recipes_row)
+        self.crafting_host = QVBoxLayout()
+        crafting_layout.addLayout(self.crafting_host, 1)
+        self.views.addTab(self.crafting_page, "Crafting, Repairs & Extraction")
+        self.rules_page = QWidget()
+        self.rules_page.setObjectName("new_item_step4_rules")
+        rules_layout = QVBoxLayout(self.rules_page)
+        rules_layout.setContentsMargins(0, 0, 0, 0)
+        self.rules_badge = NoteLabel("Experimental: raw stored item settings. Vanilla bounds are shown where the "
+                                     "archives define them; in-game effects remain unverified.", WARN)
+        rules_layout.addWidget(self.rules_badge)
+        self.rules_host = QVBoxLayout()
+        rules_layout.addLayout(self.rules_host, 1)
+        self.views.addTab(self.rules_page, "Item Rules & Advanced")
+        self._settings_group = ""
+        self._settings_syncing = False
+        self.item_settings.pages.currentChanged.connect(self._settings_page_changed)
+        self._show_settings_group("rules")
         from cdmw.ui.new_item.game_tables_editor import GameTablesEditor
         self.game_tables = GameTablesEditor()
         self.game_tables.setToolTip("Values changed in other game tables travel with DMM mod folders; "
@@ -121,7 +184,9 @@ class StatsPanel(QGroupBox):
         tables_layout.addLayout(back)
         tables_layout.addWidget(self.game_tables, 1)
         self._game_tables_page = tables_page
-        self.views.addTab(tables_page, "Game tables")
+        tables_layout.addWidget(self._build_companions_group())
+        self.views.addTab(tables_page, "Game Tables / .cdpatch")
+        self.views.currentChanged.connect(self._step4_tab_changed)
         # The step hides this tab bar, so the pages switch with these buttons.
         self.open_game_tables.clicked.connect(lambda: self.views.setCurrentWidget(self._game_tables_page))
         self.back_to_stats.clicked.connect(lambda: self.views.setCurrentWidget(self._stats_page))
@@ -130,8 +195,29 @@ class StatsPanel(QGroupBox):
         controller.authoring_index_ready.connect(self._game_table_ready)
         controller.authoring_index_failed.connect(self._game_table_failed)
         controller.snapshot_ready.connect(self.game_tables.clear_index)
-        layout.addWidget(self.views, 1)
+        from cdmw.ui.new_item.item_summary_card import ItemSummaryCard
+
+        self.summary_card = ItemSummaryCard(self)
+        self.step4_splitter = QSplitter(Qt.Horizontal)
+        self.step4_splitter.setChildrenCollapsible(False)
+        self.step4_splitter.addWidget(self.views)
+        self.step4_splitter.addWidget(self.summary_card)
+        self.step4_splitter.setStretchFactor(0, 5)
+        self.step4_splitter.setStretchFactor(1, 1)
+        layout.addWidget(self.step4_splitter, 1)
+        self._summary_timer = QTimer(self)
+        self._summary_timer.setSingleShot(True)
+        self._summary_timer.setInterval(150)
+        self._summary_timer.timeout.connect(self.refresh_summary)
         controller.template_changed.connect(self.rebuild)
+        controller.template_changed.connect(self._summary_timer.start)
+        controller.plan_invalidated.connect(self._summary_timer.start)
+        from cdmw.ui.new_item.authoring_autoload import authoring_autoloader
+
+        self.autoloader = authoring_autoloader(controller)
+        self.autoloader.bind_retry_button("item-settings", self.item_settings.load)
+        for editor in (self.item_settings.definition, self.item_settings.behavior):
+            self.autoloader.bind_retry_button(editor.INDEX_KIND, editor.load)
 
     def _load_game_table(self, table: str) -> None:
         if not self._controller.start_authoring_index("game-table:" + table):
@@ -263,6 +349,31 @@ class StatsPanel(QGroupBox):
         flat_row.addWidget(self.flat_button)
         flat_row.addStretch(1)
         presets.addRow("Exact raw value:", flat_row)
+
+        curve_row = QHBoxLayout()
+        self.curve_mode = QComboBox()
+        self.curve_mode.setObjectName("new_item_ladder_curve_mode")
+        for identifier, label in CURVE_MODES:
+            self.curve_mode.addItem(label, identifier)
+        curve_row.addWidget(self.curve_mode)
+        self.curve_factor = QDoubleSpinBox()
+        self.curve_factor.setObjectName("new_item_ladder_curve_factor")
+        self.curve_factor.setRange(0.01, 100.0)
+        self.curve_factor.setSingleStep(0.05)
+        self.curve_factor.setDecimals(2)
+        self.curve_factor.setValue(1.10)
+        self.curve_factor.setToolTip("Used by × Factor: every level of the selected stat column is multiplied by it.")
+        curve_row.addWidget(self.curve_factor)
+        self.curve_button = QPushButton("Apply to selected stat column")
+        self.curve_button.setObjectName("new_item_ladder_curve_apply")
+        self.curve_button.setToolTip(
+            "Linear, Smooth ease and Exponential rewrite the levels between the column's first and last value; "
+            "× Factor multiplies every level. Raw stored values; balance is unverified in game."
+        )
+        self.curve_button.clicked.connect(self._apply_curve)
+        curve_row.addWidget(self.curve_button)
+        curve_row.addStretch(1)
+        presets.addRow("Ladder curve:", curve_row)
 
         level_row = QHBoxLayout()
         self.add_level_button = QPushButton("Add a level")
@@ -409,6 +520,201 @@ class StatsPanel(QGroupBox):
         super().showEvent(event)
         if self._table_resize_pending:
             self._resize_tables()
+        self._step4_tab_changed(self.views.currentIndex())
+        self._summary_timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt virtual
+        super().hideEvent(event)
+        # Loads only this step wanted give the lane back to the step the author opened.
+        self.autoloader.release("step4")
+
+    # ------------------------------------------------------------------ step 4 tabs
+
+    #: The settings editor's pages grouped under Step 4's two settings tabs.
+    SETTINGS_GROUPS = {
+        "crafting": ("Repairs", "Extraction"),
+        "rules": ("Item rules", "Use and charges", "Price and stat amounts", "Stats and passive skills",
+                  "Inventory and consumables", "Extended item definition", "Additional item behavior"),
+    }
+    #: Authoring indexes each Step 4 tab needs; loaded off-thread when it opens.
+    TAB_INDEXES = {
+        "gameplay": ("bonuses",),
+        "crafting": ("item-settings",),
+        "rules": ("item-settings", "item-definition", "item-behavior"),
+    }
+
+    def _tab_role(self, index: int) -> str:
+        widget = self.views.widget(index)
+        return {self.gameplay_page: "gameplay", self.crafting_page: "crafting",
+                self.rules_page: "rules"}.get(widget, "")
+
+    def _step4_tab_changed(self, index: int) -> None:
+        role = self._tab_role(index)
+        if role in self.SETTINGS_GROUPS:
+            self._show_settings_group(role)
+        if role == "gameplay":
+            self.gameplay_requested.emit()
+        if self.isVisible():
+            self.autoloader.want("step4", self.TAB_INDEXES.get(role, ()))
+
+    def _show_settings_group(self, group: str) -> None:
+        """Move the one settings editor under ``group``'s tab and show only that group's pages."""
+
+        host = self.crafting_host if group == "crafting" else self.rules_host
+        editor = self.item_settings
+        if self._settings_group != group:
+            for layout in (self.crafting_host, self.rules_host):
+                if layout.indexOf(editor) >= 0:
+                    layout.removeWidget(editor)
+            host.addWidget(editor, 1)
+            editor.show()
+            self._settings_group = group
+        pages = editor.pages
+        titles = self.SETTINGS_GROUPS[group]
+        self._settings_syncing = True
+        try:
+            for page in range(pages.count()):
+                pages.setTabVisible(page, pages.tabText(page) in titles)
+            if pages.tabText(pages.currentIndex()) not in titles:
+                first = next((page for page in range(pages.count()) if pages.tabText(page) in titles), -1)
+                if first >= 0:
+                    pages.setCurrentIndex(first)
+        finally:
+            self._settings_syncing = False
+
+    def _settings_page_changed(self, index: int) -> None:
+        """A caller chose a settings page from the other group: follow it there."""
+
+        if self._settings_syncing or index < 0:
+            return
+        title = self.item_settings.pages.tabText(index)
+        group = next((name for name, titles in self.SETTINGS_GROUPS.items() if title in titles), "")
+        if group and group != self._settings_group:
+            self.views.setCurrentWidget(self.crafting_page if group == "crafting" else self.rules_page)
+            self._settings_syncing = True
+            try:
+                self.item_settings.pages.setCurrentIndex(index)
+            finally:
+                self._settings_syncing = False
+
+    def mount_gameplay(self, page: QWidget) -> None:
+        """Show the perks, sockets and bonuses page under this step (once)."""
+
+        if page.parent() is self.gameplay_page:
+            return
+        self.gameplay_placeholder.hide()
+        self.gameplay_layout.addWidget(page, 1)
+        page.show()
+
+    # ------------------------------------------------------------------ companions
+
+    def _build_companions_group(self) -> QGroupBox:
+        group = QGroupBox(".cdpatch companion rules")
+        group.setObjectName("new_item_cdpatch_companions")
+        group_layout = QVBoxLayout(group)
+        group_layout.addWidget(intro_label(
+            "Attach cdmw_cdpatch_v1 recipes that travel with this item's DMM mod as companion table edits. "
+            "They are validated when attached and kept in the draft."))
+        self.companions = QListWidget()
+        self.companions.setObjectName("new_item_cdpatch_companion_list")
+        self.companions.setMaximumHeight(110)
+        group_layout.addWidget(self.companions)
+        buttons = QHBoxLayout()
+        self.add_companion = QPushButton("Attach .cdpatch recipe…")
+        self.add_companion.clicked.connect(self._choose_companion)
+        buttons.addWidget(self.add_companion)
+        self.remove_companion = QPushButton("Remove")
+        self.remove_companion.clicked.connect(self._remove_companion)
+        buttons.addWidget(self.remove_companion)
+        buttons.addStretch(1)
+        group_layout.addLayout(buttons)
+        self.companion_state = QLabel("")
+        self.companion_state.setWordWrap(True)
+        group_layout.addWidget(self.companion_state)
+        return group
+
+    def _choose_companion(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        path, _filter = QFileDialog.getOpenFileName(self, self.tr("Attach .cdpatch recipe"), "",
+                                                    self.tr("cdpatch recipe (*.cdpatch *.json)"))
+        if path:
+            self.attach_companion(path)
+
+    def attach_companion(self, path) -> bool:
+        """Validate and attach one recipe file. A small JSON read; refused recipes say why."""
+
+        from cdmw.services.cdpatch_service import read_recipe
+
+        try:
+            recipe = read_recipe(path)
+        except (OSError, ValueError) as error:
+            self.companion_state.setText(f"Not attached: {error}")
+            return False
+        draft = self._controller.draft
+        kept = tuple(item for item in draft.cdpatch_companions if item.id != recipe.id)
+        draft.cdpatch_companions = (*kept, recipe)
+        self._controller.invalidate_plan()
+        self.refresh_companions()
+        return True
+
+    def _remove_companion(self) -> None:
+        row = self.companions.currentRow()
+        draft = self._controller.draft
+        if 0 <= row < len(draft.cdpatch_companions):
+            draft.cdpatch_companions = tuple(item for index, item in enumerate(draft.cdpatch_companions) if index != row)
+            self._controller.invalidate_plan()
+            self.refresh_companions()
+
+    def refresh_companions(self) -> None:
+        recipes = tuple(self._controller.draft.cdpatch_companions)
+        self.companions.clear()
+        for recipe in recipes:
+            tables = ", ".join(sorted(recipe.tables()))
+            self.companions.addItem(f"{recipe.title or recipe.id} · {len(recipe.rules)} rule(s) · {tables}")
+        self.companion_state.setText(
+            f"{len(recipes)} companion recipe(s) attached." if recipes else "No companion recipes attached.")
+        self._summary_timer.start()
+
+    # ------------------------------------------------------------------ summary
+
+    def refresh_summary(self) -> None:
+        from cdmw.domain.new_item.step4_rules import ItemSummary, stat_ranges
+
+        controller, draft, grid = self._controller, self._controller.draft, self._grid
+        snapshot = controller.snapshot
+        row = snapshot.rows.get(draft.template_key) if snapshot is not None and draft.template_key is not None else None
+        levels = (grid.level_count + draft.extra_levels) if grid is not None else 0
+        ranges = ()
+        if grid is not None:
+            columns = [str(getattr(column, "label", "") or getattr(column, "name", "") or f"Column {index + 1}")
+                       for index, column in enumerate(grid.columns)]
+            stat_columns = [index for index, column in enumerate(grid.columns) if column.kind == STAT_KIND]
+            values = {(level, column): self._column_values(column)[level]
+                      for column in stat_columns for level in range(levels)}
+            ranges = stat_ranges(columns, values, levels, stat_columns)
+        slots = draft.socket_slots
+        template_slots = tuple(getattr(row, "add_socket_materials", ()) or ()) if row is not None else ()
+        perks = draft.socket_items if draft.socket_items is not None else tuple(controller.template_socket_items())
+        bonuses = draft.equipment_bonuses
+        bonus_count = sum(len(level.bonuses) for level in bonuses) if bonuses else 0
+        price = draft.price_values.get(0) if draft.price_values else None
+        summary = ItemSummary(
+            name=(draft.display_names or {}).get("eng") or draft.internal_name,
+            template=str(getattr(row, "string_key", "") or "") if row is not None else "",
+            tier=draft.item_tier,
+            required_level=draft.required_level,
+            stat_ranges=ranges,
+            levels=levels,
+            sockets=len(slots) if slots is not None else len(template_slots),
+            sockets_custom=slots is not None,
+            perks=tuple(controller.perk_label(key) for key in perks[:8]),
+            bonus_levels=sum(1 for level in bonuses if level.bonuses) if bonuses else 0,
+            bonuses=bonus_count,
+            price=price,
+            companions=len(draft.cdpatch_companions),
+        )
+        self.summary_card.set_summary(summary)
 
     def _resize_tables(self) -> None:
         """Run Qt's layout-heavy content sizing only while this step is visible."""
@@ -887,6 +1193,36 @@ class StatsPanel(QGroupBox):
         if self._grid is None:
             return
         self._controller.draft.grid_values.update(scaled_grid_values(self._grid, float(self.scale.value())))
+        self._draft_changed(rebuild=True)
+
+    def _column_values(self, column_index: int) -> list:
+        draft, grid = self._controller.draft, self._grid
+        rows = grid.level_count + draft.extra_levels
+        values = []
+        for level in range(rows):
+            if (level, column_index) in draft.grid_values:
+                values.append(draft.grid_values[(level, column_index)])
+            else:
+                values.append(self._template_value(level, column_index))
+        return values
+
+    def _apply_curve(self) -> None:
+        if self._grid is None:
+            return
+        column_index = self._selected_stat_column_index()
+        if column_index < 0:
+            self._controller.status_message.emit("Select a stat column first; prices are not raw stats.", True)
+            return
+        try:
+            curve = apply_curve(self._column_values(column_index), str(self.curve_mode.currentData()),
+                                float(self.curve_factor.value()), minimum=-(1 << 31), maximum=(1 << 31) - 1)
+        except ValueError as error:
+            self._controller.status_message.emit(str(error), True)
+            return
+        draft = self._controller.draft
+        for level, value in enumerate(curve):
+            if value is not None:
+                draft.grid_values[(level, column_index)] = int(value)
         self._draft_changed(rebuild=True)
 
     def _apply_flat(self) -> None:

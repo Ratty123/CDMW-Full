@@ -1,7 +1,12 @@
-"""Independent socket capacity and opening costs, without changing embedded perks."""
-from PySide6.QtCore import QSignalBlocker
+"""Independent socket capacity and opening costs, without changing embedded perks.
+
+Each slot's unlock cost names its item or currency: the Material column is a searchable
+picker of every key shipped items use for socket unlocks, by English name, filled off the
+UI thread. The raw key column stays editable for keys no shipped item uses.
+"""
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QCheckBox, QComboBox, QCompleter, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QSpinBox, QTableWidget, QVBoxLayout, QWidget,
 )
 from cdmw.domain.new_item.authoring import SocketSlot
@@ -24,8 +29,12 @@ class SocketEditor(QWidget):
         self.experimental = QCheckBox("Experimental: up to eight slots")
         row.addWidget(self.experimental)
         layout.addLayout(row)
-        self.costs = QTableWidget(0, 3)
-        self.costs.setHorizontalHeaderLabels(["Slot", "Unlock material / currency key", "Amount"])
+        self.costs = QTableWidget(0, 4)
+        self.costs.setHorizontalHeaderLabels(["Slot", "Unlock material / currency key", "Amount", "Material"])
+        self._choices = None
+        self._lookup = controller.create_lookup_lane() if hasattr(controller, "create_lookup_lane") else None
+        if self._lookup is not None:
+            self._lookup.completed.connect(self._choices_ready)
         self.costs.verticalHeader().hide()
         self.costs.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.costs, 1)
@@ -37,7 +46,52 @@ class SocketEditor(QWidget):
         self.experimental.toggled.connect(self._experimental)
         controller.template_changed.connect(self.refresh)
         controller.plan_invalidated.connect(self._status)
+        if hasattr(controller, "snapshot_ready"):
+            controller.snapshot_ready.connect(self._request_choices)
+        self._request_choices()
         self.refresh()
+
+    def _request_choices(self, *_args):
+        self._choices = None
+        snapshot = self.controller.snapshot
+        if self._lookup is None or snapshot is None:
+            return
+        from cdmw.services.new_item_socket_choices import socket_material_choices
+        self._lookup.request(id(snapshot), lambda stop: socket_material_choices(snapshot, stop))
+
+    def _choices_ready(self, key, choices):
+        if key != id(self.controller.snapshot):
+            return
+        self._choices = choices
+        self.refresh()
+
+    def _material_picker(self, row, key):
+        picker = QComboBox()
+        picker.setEditable(True)
+        picker.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        picker.setObjectName(f"socket_material_{row}")
+        choices = self._choices.materials if self._choices is not None else ()
+        for material, label, uses in choices:
+            picker.addItem(label, material)
+            picker.setItemData(picker.count() - 1, f"Used by {uses} shipped item(s) for socket unlocks. Key {material}.",
+                               Qt.ItemDataRole.ToolTipRole)
+        index = picker.findData(int(key))
+        if index < 0:
+            picker.addItem(f"Key {key} (no shipped socket unlock uses it)", int(key))
+            index = picker.count() - 1
+        picker.setCurrentIndex(index)
+        completer = picker.completer()
+        if completer is not None:
+            completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        picker.activated.connect(lambda _index, slot_row=row, combo=picker: self._material_chosen(slot_row, combo))
+        return picker
+
+    def _material_chosen(self, row, picker):
+        key = picker.currentData()
+        edit = self.costs.cellWidget(row, 1)
+        if key is not None and isinstance(edit, QLineEdit) and edit.text() != str(key):
+            edit.setText(str(int(key)))
 
     def _template_slots(self):
         c = self.controller
@@ -66,6 +120,9 @@ class SocketEditor(QWidget):
                     edit.setProperty("extra", slot.extra)
                     edit.textChanged.connect(self._edited)
                     self.costs.setCellWidget(index, column, edit)
+                picker = self._material_picker(index, slot.material_key)
+                picker.setEnabled(not inherited)
+                self.costs.setCellWidget(index, 3, picker)
             self.costs.resizeColumnToContents(0)
             self.costs.resizeColumnToContents(1)
         finally:
@@ -123,7 +180,10 @@ class SocketEditor(QWidget):
         slots = self._template_slots() if inherited else slots
         perks = c.draft.socket_items
         perks = c.template_socket_items() if perks is None else perks
+        vanilla = self._choices.vanilla_max_slots if self._choices is not None else 0
+        cap = (f" Shipped items use at most {vanilla} slot(s); more is experimental and unproven in game."
+               if vanilla and len(slots) > vanilla else "")
         if len(perks) > len(slots):
-            self.state.setText(f"{len(perks)} selected perks need more than {len(slots)} slots. Increase capacity or remove perks explicitly.")
+            self.state.setText(f"{len(perks)} selected perks need more than {len(slots)} slots. Increase capacity or remove perks explicitly." + cap)
         else:
-            self.state.setText(f"{'Inherited' if inherited else 'Custom'}: {len(slots)} slots · {len(perks)} preinstalled perks")
+            self.state.setText(f"{'Inherited' if inherited else 'Custom'}: {len(slots)} slots · {len(perks)} preinstalled perks" + cap)
