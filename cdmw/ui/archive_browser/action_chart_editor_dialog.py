@@ -815,6 +815,11 @@ class ActionChartEditorDialog(QDialog):
                 widget.setRange(0.0, 60.0)
                 widget.setSingleStep(0.05)
                 widget.setValue(float(current))
+            elif isinstance(current, (int, float)) and not isinstance(current, bool):
+                # A combat event's typed number (float or whole number); what it does is inferred only.
+                widget = QLineEdit(_number(current) if isinstance(current, float) else str(current))
+                widget.setProperty("numberKind", "float" if isinstance(value, float) else "int")
+                widget.setToolTip("A value of this event's payload. Its meaning in game is not proven.")
             else:
                 widget = QComboBox()
                 widget.setEditable(True)
@@ -1078,6 +1083,13 @@ class ActionChartEditorDialog(QDialog):
                 value: object = widget.currentIndex()
             elif name == _BLEND_TIME_FIELD:
                 value = float(widget.value())
+            elif isinstance(widget, QLineEdit):
+                try:
+                    text = widget.text().strip()
+                    value = float(text) if widget.property("numberKind") == "float" else int(text, 0)
+                except ValueError:
+                    self.event_note.setText(f"{name}: {widget.text()!r} is not a number; it was left as it is.")
+                    continue
             else:
                 value = widget.currentText().strip()
             key = (row.animation, row.item, name)

@@ -46,9 +46,14 @@ from cdmw.core.action_chart_binary import (
     chart_value_offset,
     decode_action_chart,
     decode_action_package_description,
+    COMBAT_EVENT_KINDS,
+    chart_record_count,
+    check_event_layout,
     event_edit_fields,
     event_sound_keys,
     event_users,
+    event_values,
+    read_chart_value,
     frame_event_at,
     retarget_chart_string,
     set_animation_resources,
@@ -73,6 +78,16 @@ _ARRAY_FIELDS = (
     ("animationSpeedInfoArray", ("speed.start_time", "speed.end_time", "speed.rate")),
     ("frameTag", ("frame_tag.start_time", "frame_tag.end_time")),
     ("justTimeFrameTagInfo", ("just_time.start_time", "just_time.end_time")),
+    ("defenceInfoArray", ("defence.start_time", "defence.end_time", "defence.type", "defence.angle_min",
+                          "defence.angle_max")),
+    ("onHitEventInfoArray", ("on_hit.start_time", "on_hit.end_time")),
+    ("moveSpeedInfoArray", ("move_speed.start_time", "move_speed.end_time")),
+)
+#: Chart-wide record arrays and their fields (`chart_record_rows`).
+_RECORD_FIELDS = (
+    ("branchInstanceArray", ("branch.float_0", "branch.float_8", "branch.float_12", "branch.int_52")),
+    ("branchInstanceArray records (32 bytes)", ("branch_window.start_time", "branch_window.end_time",
+                                                "branch_window.int_20")),
 )
 #: How a table's strings name archive files: (prefix, suffix) around the stored value.
 _PATH_FORMS = (
@@ -389,8 +404,27 @@ def event_field_table(field: str) -> Optional[int]:
 
 
 def _read_f32(data: bytes, chart: ActionChart, field: str, animation: int, item: int) -> float:
-    at = chart_value_offset(chart, ChartValueEdit(field, 0.0, animation=max(animation, 0), item=item))
-    return struct.unpack_from("<f", data, at)[0]
+    """The field's value (an f32, or a u32 for the "int" fields)."""
+
+    return read_chart_value(chart, data, ChartValueEdit(field, 0.0, animation=max(animation, 0), item=item))
+
+
+def chart_record_rows(chart: ActionChart, data: bytes) -> tuple[ChartValueRow, ...]:
+    """The chart-wide combo branch records (`branchInstanceArray`), one row per field and record.
+
+    ``item`` is the record index; ``animation`` is -1, since no animation owns these records.
+    """
+
+    rows = []
+    for record, fields in _RECORD_FIELDS:
+        try:
+            count = chart_record_count(chart, record)
+        except ActionChartError:
+            continue
+        for item in range(count):
+            rows.extend(ChartValueRow(field, -1, item, read_chart_value(chart, data, ChartValueEdit(field, 0.0, 0, item)))
+                        for field in fields)
+    return tuple(rows)
 
 
 def chart_rate_row(chart: ActionChart) -> ChartValueRow:
@@ -414,6 +448,13 @@ def _event_fields(chart: ActionChart, data: bytes, ref, *, raw: bool = False) ->
     if event.kind == MODEL_ATTACHMENT_SOCKET_KIND:
         payload = socket_event_payload(data, event)
         values += [("mode", payload.mode), ("blend time", payload.blend_time)]
+    if event.kind in COMBAT_EVENT_KINDS:
+        try:
+            check_event_layout(event)
+        except ActionChartError:
+            pass  # header flags no shipped event has: shown with no editable field
+        else:
+            values += list(event_values(data, event))
     return event.kind, event.kind_name, tuple(values)
 
 
@@ -1326,6 +1367,7 @@ def write_action_chart_mod(
 
 __all__ = [
     "ACTION_CHART_EXTENSION",
+    "chart_record_rows",
     "event_sound_names",
     "CHART_ROOT",
     "CLIP_ROOT",

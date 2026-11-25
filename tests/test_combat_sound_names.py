@@ -82,7 +82,9 @@ def test_keys_resolve_through_the_name_index(sound_chart):
 
     rows = animation_event_rows(chart, sound_chart, 0, names=names)
     assert rows[0].sounds == (("event", EVENT_KEY, "sfx_wpn_sword_swing"),)
-    assert rows[0].fields == ()  # sound names are shown, never offered as editable fields
+    # Names are shown, never offered as editable text; the key itself is a typed number (Tier A).
+    assert all(not isinstance(value, str) for _name, value in rows[0].fields)
+    assert rows[0].field_value("event key") == EVENT_KEY
     assert rows[1].sound_text == "switch group: voice, switch: atk_ready"
 
 

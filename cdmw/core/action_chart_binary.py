@@ -203,6 +203,67 @@ FRAME_EVENT_SOUND_KEYS = {
     FRAME_EVENT_KINDS.index("KillSound"): (("event", 12, "event"),),
 }
 
+
+#: Typed numeric fields of combat event payloads (Tier A): kind -> ((name, byte offset, code), ...).
+#: Code "f" is an f32, "I" a u32. A slot is listed only when every value of every shipped event of
+#: the kind agrees with its type (measured 2026-11-25 on game 2.05 + dlc_01, all 558 charts,
+#: `tests/test_combat_payload_codecs.py` checks it again under `-m real_game`):
+#: f32 slots hold 0, -0.0, +-FLT_MAX or finite values with |x| >= 1e-6 in every event and at least
+#: 10 nonzero values; u32 slots hold values below 0x10000 or 0xFFFFFFFF. The Wwise keys of
+#: `FRAME_EVENT_SOUND_KEYS` and the Attack/IllusionEffect ids are u32 too. Names say only the
+#: type and offset: what each value does in game is not proven, so `FRAME_EVENT_FIELD_HINTS`
+#: carries the inferred meanings separately. Every byte not listed stays as it was.
+def _typed(*offsets: tuple[int, str]) -> tuple[tuple[str, int, str], ...]:
+    return tuple((f"{'float' if code == 'f' else 'int'} +{offset}", offset, code) for offset, code in offsets)
+
+
+FRAME_EVENT_VALUE_FIELDS = {
+    FRAME_EVENT_KINDS.index("Attack"): (("attack id", 12, "I"),),
+    FRAME_EVENT_KINDS.index("Projectile"): _typed(
+        (24, "f"), (32, "I"), (48, "I"), (56, "f"), (60, "f"), (64, "f"), (68, "f"), (72, "f"), (76, "f"),
+        (80, "f"), (84, "f"), (88, "f"), (92, "f"), (96, "f"), (100, "f"), (104, "f"), (108, "f"), (112, "f"),
+        (116, "f"), (120, "f"), (124, "f"), (128, "f"), (132, "f"), (136, "f"), (140, "f"), (144, "f"),
+        (156, "f"), (168, "f"), (176, "f"), (180, "f"), (184, "f"), (188, "f"), (192, "f"), (196, "f"),
+        (216, "f"), (220, "f"), (224, "f"), (228, "f"), (232, "f"), (248, "I"), (252, "I"), (280, "I"),
+        (296, "f"), (300, "f")),
+    FRAME_EVENT_KINDS.index("SoundEvent"): tuple(
+        (f"{role} key", offset, "I") for role, offset, _kind in FRAME_EVENT_SOUND_KEYS[FRAME_EVENT_KINDS.index("SoundEvent")]
+    ) + _typed((96, "I"), (144, "I"), (172, "f"), (176, "f"), (192, "I"), (204, "f"), (212, "f"), (228, "f")),
+    FRAME_EVENT_KINDS.index("VoiceSound"): (("switch group key", 12, "I"), ("switch key", 32, "I"))
+    + _typed((52, "I"), (100, "f"), (104, "f")),
+    FRAME_EVENT_KINDS.index("TimeScale"): _typed((12, "f"), (16, "f"), (20, "f"), (24, "f"), (28, "I")),
+    FRAME_EVENT_KINDS.index("CameraShake"): _typed((20, "f"), (24, "f"), (28, "f"), (32, "f"), (36, "f"),
+                                                   (52, "f"), (56, "I")),
+    FRAME_EVENT_KINDS.index("Rotate"): _typed((16, "f"), (20, "f"), (24, "f"), (32, "f"), (40, "f"), (44, "f"),
+                                              (48, "f"), (52, "f"), (56, "f")),
+    FRAME_EVENT_KINDS.index("IllusionEffect"): (("illusion id", 12, "I"),)
+    + _typed((16, "f"), (36, "f"), (40, "f"), (48, "f"), (72, "f"), (80, "f")),
+}
+
+#: Inferred meanings, for labels only (values read on shipped events; not proven in game).
+FRAME_EVENT_FIELD_HINTS = {
+    FRAME_EVENT_KINDS.index("TimeScale"): {"float +12": "time scale", "float +16": "end time scale",
+                                           "float +20": "blend in (s)", "float +24": "length (s)"},
+    FRAME_EVENT_KINDS.index("CameraShake"): {"float +20": "strength", "float +24": "frequency",
+                                             "float +28": "length (s)"},
+    FRAME_EVENT_KINDS.index("Rotate"): {"float +16": "angle (rad)"},
+}
+
+#: The header flags (u16 at +6) every shipped event of a typed kind carries. An event with other
+#: flags may have another payload layout, so its fields are refused rather than guessed.
+FRAME_EVENT_KNOWN_FLAGS = {
+    FRAME_EVENT_KINDS.index("Attack"): frozenset({256, 257, 258, 288, 289, 290}),
+    FRAME_EVENT_KINDS.index("Projectile"): frozenset({256, 257, 258, 288, 289, 290}),
+    FRAME_EVENT_KINDS.index("SoundEvent"): frozenset({256, 257, 258, 288, 289, 290}),
+    FRAME_EVENT_KINDS.index("VoiceSound"): frozenset({256, 258, 288, 290}),
+    FRAME_EVENT_KINDS.index("TimeScale"): frozenset({256, 258, 288}),
+    FRAME_EVENT_KINDS.index("CameraShake"): frozenset({256, 257, 258, 260, 261, 262, 272, 288, 292}),
+    FRAME_EVENT_KINDS.index("Rotate"): frozenset({258}),
+    FRAME_EVENT_KINDS.index("IllusionEffect"): frozenset({256, 258, 290}),
+}
+COMBAT_EVENT_KINDS = frozenset(FRAME_EVENT_VALUE_FIELDS)
+FLT_MAX = struct.unpack("<f", struct.pack("<I", 0x7F7FFFFF))[0]
+
 LAYOUT_CHART = "chart"
 LAYOUT_COMMON_ACTION_INFO = "commonactioninfo"
 LAYOUT_COMMON_ACTION_INFO_SERIALIZED = "commonactioninfo_serialized"
@@ -659,6 +720,39 @@ def event_sound_keys(data: bytes, event: FrameEvent) -> tuple[SoundKey, ...]:
     return tuple(found)
 
 
+def event_values(data: bytes, event: FrameEvent) -> tuple[tuple[str, object], ...]:
+    """The typed fields of a combat event (`FRAME_EVENT_VALUE_FIELDS`), as (name, value)."""
+
+    found = []
+    for name, offset, code in FRAME_EVENT_VALUE_FIELDS.get(event.kind, ()):
+        value, = struct.unpack_from("<" + code, data, event.offset + offset)
+        found.append((name, value))
+    return tuple(found)
+
+
+def check_event_layout(event: FrameEvent) -> None:
+    """Refuse an event whose kind has no typed layout or whose header flags no shipped event has."""
+
+    known = FRAME_EVENT_KNOWN_FLAGS.get(event.kind)
+    if known is None:
+        raise ActionChartError(f"{event.kind_name} events have no typed fields")
+    if event.flags not in known:
+        raise ActionChartError(
+            f"{event.kind_name} event at {event.offset} has header flags 0x{event.flags:04X}, which no shipped "
+            f"event carries; its fields are not edited")
+
+
+def _check_number(name: str, code: str, value: object) -> object:
+    if code == "f":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) \
+                or abs(float(value)) > FLT_MAX:
+            raise ActionChartError(f"{name} takes a finite number")
+        return float(value)
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF:
+        raise ActionChartError(f"{name} takes a whole number from 0 to 4294967295")
+    return int(value)
+
+
 def event_users(chart: ActionChart, ref: FrameEventRef) -> tuple[int, ...]:
     """Indices of the animations whose frame events point at the same event as `ref`."""
 
@@ -859,8 +953,9 @@ class EventEdit:
     """Set one field of the event an animation's frame event points at.
 
     `field` is a reference role from `FRAME_EVENT_REFERENCES` (value: a string, "" for
-    none) or, on ModelAttachmentSocket events, "mode" (0 In, 1 Out, 2 explicit sockets)
-    or "blend time" (seconds).
+    none), on ModelAttachmentSocket events "mode" (0 In, 1 Out, 2 explicit sockets) or
+    "blend time" (seconds), or on combat events a name from `FRAME_EVENT_VALUE_FIELDS`
+    (a number; the event's header flags must be ones the shipped charts use).
     """
 
     animation: int
@@ -871,7 +966,8 @@ class EventEdit:
 
 def event_edit_fields(kind: int) -> tuple[str, ...]:
     roles = tuple(role for role, _offset, _table in FRAME_EVENT_REFERENCES.get(kind, ()))
-    return roles + (tuple(_SOCKET_VALUE_FIELDS) if kind == MODEL_ATTACHMENT_SOCKET_KIND else ())
+    values = tuple(name for name, _offset, _code in FRAME_EVENT_VALUE_FIELDS.get(kind, ()))
+    return roles + (tuple(_SOCKET_VALUE_FIELDS) if kind == MODEL_ATTACHMENT_SOCKET_KIND else ()) + values
 
 
 def _instances(chart: ActionChart, dword: int) -> int:
@@ -922,7 +1018,12 @@ def apply_event_edits(data: bytes, edits: Iterable[EventEdit], *, only_this_anim
             raise ActionChartError(f"animation {edit.animation} has no frame event {edit.event}")
         event = frame_event_at(chart, data, animation.events[edit.event])
         roles = {role: (offset, table) for role, offset, table in FRAME_EVENT_REFERENCES.get(event.kind, ())}
-        if edit.field in roles:
+        typed = {name: (offset, code) for name, offset, code in FRAME_EVENT_VALUE_FIELDS.get(event.kind, ())}
+        if edit.field in typed:
+            check_event_layout(event)
+            offset, code = typed[edit.field]
+            value = _check_number(edit.field, code, edit.value)
+        elif edit.field in roles:
             if not isinstance(edit.value, str):
                 raise ActionChartError(f"{edit.field} takes a name")
             offset, table = roles[edit.field]
@@ -982,12 +1083,45 @@ EDITABLE_CHART_FIELDS = {
     "just_time.end_time": ("justTimeFrameTagInfo", 0x04, "time"),
     "event.begin": ("event", 0x00, "time"),
     "event.end": ("event", 0x04, "event_end"),
+    # Tier A combat arrays (2026-11-25). Every listed slot holds its type in every shipped record
+    # (`tests/test_combat_payload_codecs.py`, `-m real_game`); the other bytes of a record are kept
+    # as they are. "number" is any finite f32, "int" a u32. Meanings past start/end are inferred.
+    "defence.start_time": ("defenceInfoArray", 0x00, "time"),
+    "defence.end_time": ("defenceInfoArray", 0x04, "time"),
+    "defence.type": ("defenceInfoArray", 0x08, "int"),
+    "defence.angle_min": ("defenceInfoArray", 0x0C, "number"),
+    "defence.angle_max": ("defenceInfoArray", 0x10, "number"),
+    "on_hit.start_time": ("onHitEventInfoArray", 0x00, "time"),
+    "on_hit.end_time": ("onHitEventInfoArray", 0x04, "time"),
+    "move_speed.start_time": ("moveSpeedInfoArray", 0x00, "time"),
+    "move_speed.end_time": ("moveSpeedInfoArray", 0x04, "time"),
+    **{f"move_speed.float_{offset}": ("moveSpeedInfoArray", offset, "number")
+       for offset in (20, 24, 28, 32, 36, 40, 44, 48, 52, 72, 76, 80, 84, 92)},
+    # branchInstanceArray (0x38 records) and its 32-byte records are chart-wide: `item` is the
+    # record index. +4/+8 of a 32-byte record look like a cancel window (seconds; +8 is FLT_MAX
+    # for "to the end"); which branch owns a record is not decoded, so no window is moved here
+    # by meaning, only by record.
+    "branch.float_0": ("branchInstanceArray", 0x00, "number"),
+    "branch.float_8": ("branchInstanceArray", 0x08, "number"),
+    "branch.float_12": ("branchInstanceArray", 0x0C, "number"),
+    "branch.int_52": ("branchInstanceArray", 0x34, "int"),
+    "branch_window.start_time": ("branchInstanceArray records (32 bytes)", 0x04, "number"),
+    "branch_window.end_time": ("branchInstanceArray records (32 bytes)", 0x08, "number"),
+    "branch_window.int_20": ("branchInstanceArray records (32 bytes)", 0x14, "int"),
 }
+#: Chart-wide record arrays (a section of the chart, not of one animation): name -> record width.
+CHART_RECORD_ARRAYS = {"branchInstanceArray": 0x38, "branchInstanceArray records (32 bytes)": 32}
+#: Arrays with no editable field, and why. StumbleOnHitInfoArray has no record in any shipped
+#: chart, so nothing about its 12 bytes is known.
+REFUSED_ARRAYS = {"StumbleOnHitInfoArray": "no shipped chart has a StumbleOnHitInfo record, so its fields are unknown"}
 _PAIRS = {
     "animation": (0x00, 0x04),
     "animationSpeedInfoArray": (0x00, 0x04),
     "frameTag": (0x00, 0x04),
     "justTimeFrameTagInfo": (0x00, 0x04),
+    "defenceInfoArray": (0x00, 0x04),
+    "onHitEventInfoArray": (0x00, 0x04),
+    "moveSpeedInfoArray": (0x00, 0x04),
 }
 
 
@@ -1005,6 +1139,11 @@ def _edit_offset(chart: ActionChart, edit: ChartValueEdit) -> tuple[int, str, in
     record, offset, kind = EDITABLE_CHART_FIELDS[edit.field]
     if record == "chart":
         return chart.action_speed_rate_offset, kind, -1
+    if record in CHART_RECORD_ARRAYS:
+        if not 0 <= edit.item < chart_record_count(chart, record):
+            raise ActionChartError(f"the chart has no {record} entry {edit.item}")
+        base = chart_record_span(chart, record).offset + edit.item * CHART_RECORD_ARRAYS[record]
+        return base + offset, kind, base
     if not 0 <= edit.animation < len(chart.animations):
         raise ActionChartError(f"animation {edit.animation} does not exist")
     animation = chart.animations[edit.animation]
@@ -1014,11 +1153,37 @@ def _edit_offset(chart: ActionChart, edit: ChartValueEdit) -> tuple[int, str, in
         if not 0 <= edit.item < len(animation.events):
             raise ActionChartError(f"animation {edit.animation} has no frame event {edit.item}")
         return animation.events[edit.item].offset + offset, kind, animation.events[edit.item].offset
+    if record in REFUSED_ARRAYS:
+        raise ActionChartError(f"{record}: {REFUSED_ARRAYS[record]}")
     array = animation.array(record)
     if not 0 <= edit.item < array.count:
         raise ActionChartError(f"animation {edit.animation} has no {record} entry {edit.item}")
     base = array.offset + edit.item * array.width
     return base + offset, kind, base
+
+
+def chart_record_span(chart: ActionChart, record: str) -> ChartSpan:
+    """The section holding a chart-wide record array (`CHART_RECORD_ARRAYS`)."""
+
+    found = [span for span in chart.spans if span.name == record]
+    if len(found) != 1 or found[0].size % CHART_RECORD_ARRAYS[record]:
+        raise ActionChartError(f"the chart has no readable {record}")
+    return found[0]
+
+
+def chart_record_count(chart: ActionChart, record: str) -> int:
+    """Records in a chart-wide array; 0 when the chart stores none (an empty section has no span)."""
+
+    if not any(span.name == record for span in chart.spans):
+        return 0
+    return chart_record_span(chart, record).size // CHART_RECORD_ARRAYS[record]
+
+
+def read_chart_value(chart: ActionChart, data: bytes, edit: ChartValueEdit) -> object:
+    """The value a `ChartValueEdit` would replace (f32, or u32 for "int" fields)."""
+
+    at, kind, _base = _edit_offset(chart, edit)
+    return struct.unpack_from("<I" if kind == "int" else "<f", data, at)[0]
 
 
 def chart_value_offset(chart: ActionChart, edit: ChartValueEdit) -> int:
@@ -1036,10 +1201,20 @@ def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, vir
     touched: list[tuple[int, int]] = []
     records: dict[int, tuple[str, int]] = {}
     for edit in edits:
-        value = float(edit.value)
         at, kind, base = _edit_offset(chart, edit)
+        if kind == "int":
+            raw = edit.value
+            if isinstance(raw, float) and raw.is_integer():
+                raw = int(raw)  # a number typed in a table cell
+            value = _check_number(edit.field, "I", raw)
+            struct.pack_into("<I", buffer, at, value)
+            touched.append((at, 4))
+            continue
+        value = float(edit.value)
         if not math.isfinite(value):
             raise ActionChartError(f"{edit.field} must be finite")
+        if kind == "number" and abs(value) > FLT_MAX:
+            raise ActionChartError(f"{edit.field} must fit a 32-bit float")
         if kind == "rate" and not 0 < value <= 100:
             raise ActionChartError(f"{edit.field} must be above 0 and at most 100")
         if kind == "time" and not 0 <= value <= 3600:
@@ -1088,7 +1263,13 @@ __all__ = [
     "ChartNode",
     "ChartSpan",
     "ChartValueEdit",
+    "CHART_RECORD_ARRAYS",
+    "COMBAT_EVENT_KINDS",
     "EDITABLE_CHART_FIELDS",
+    "FRAME_EVENT_FIELD_HINTS",
+    "FRAME_EVENT_KNOWN_FLAGS",
+    "FRAME_EVENT_VALUE_FIELDS",
+    "REFUSED_ARRAYS",
     "EventEdit",
     "EventReference",
     "FRAME_EVENT_KINDS",
@@ -1108,7 +1289,12 @@ __all__ = [
     "decode_action_chart",
     "decode_action_package_description",
     "event_edit_fields",
+    "chart_record_count",
+    "chart_record_span",
+    "check_event_layout",
     "event_references",
+    "event_values",
+    "read_chart_value",
     "event_sound_keys",
     "event_users",
     "frame_event_at",
