@@ -1,7 +1,9 @@
 """The `.motionblending` writer: in place, fail closed, and proven on every shipped blend space.
 
 The synthetic tests drive the writer over a fake reflection document (no game bytes are
-committed); the `real_game` gate edits and reverts a stored value in each of the 1,705 files.
+committed); the `real_game` gate edits and reverts a stored value in each of the 1,699 files the
+blend model reads; it refuses the other 6 of the 1,705 (four bear and cube triangulations, a shark
+space whose triangles disagree with its examples, and one NPC spear space with unordered phases).
 """
 
 from __future__ import annotations
@@ -101,7 +103,7 @@ def test_every_shipped_blend_space_edits_and_reverts_in_place():
 
     if not corpus.game_root().is_dir():
         pytest.skip("needs the installed game")
-    seen = edited = refused_model = 0
+    seen = edited = refused_model = no_field = 0
     members = set()
     for _package, entry in corpus._iter_archive_entries(corpus.game_root()):
         path = corpus.normalize_game_path(entry.path)
@@ -139,5 +141,11 @@ def test_every_shipped_blend_space_edits_and_reverts_in_place():
             edited += 1
             members.add(field.member)
             break  # one field per file keeps the sweep quick
-    assert seen >= 1705 and edited > 1600 and refused_model < 10
+        else:
+            no_field += 1  # nothing editable but _phases
+    print(f"motionblending gate: {seen} files, {edited} edited and reverted, {refused_model} refused by the "
+          f"model, {no_field} with no editable field but _phases")
+    assert edited + refused_model + no_field == seen
+    # Game 2.05 + dlc_01, 2026-11-25: 1,705 files, 1,699 edited and reverted, 6 refused by the model.
+    assert seen >= 1705 and edited >= 1699 and refused_model <= 6
     assert {"_parameterMinMax"} <= members

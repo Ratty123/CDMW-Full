@@ -66,7 +66,8 @@ def test_charts_and_tracks(combat):
     tracks = combat("combat.tracks", path=PATH, animation=0)
     attack = next(bar for bar in tracks["bars"] if bar["track"] == "attack")
     assert attack["fields"]["attack id"] == 7 and attack["shared_by"] == [0, 1]
-    assert tracks["nodes"] == 2 and any("not decoded" in note for note in tracks["notes"])
+    assert tracks["nodes"] == 2 and tracks["branches"] == {"node": 0, "leads_to": [], "led_from": [], "not_drawn": {}}
+    assert any(note.startswith("Branch windows:") for note in tracks["notes"])
     with pytest.raises(ToolError) as missing:
         combat("combat.tracks", path="actionchart/bin__/nope.paac")
     assert missing.value.code == "not_found"

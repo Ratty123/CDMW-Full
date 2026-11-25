@@ -23,7 +23,8 @@ Every read in the loader has a read-failure message naming the member it fills
     a x u32, sockets x 40 (DefaultSocket), includes x u16 (sub-chart names, table 0),
     nodes x 0x120 (actionChart), n12 x 12
     conditionInstanceArray                  u32 n; n bytes, u32 m; m x u16
-    branchInstanceArray                     u32 n; n x 0x38, u32 n; n x 8, u32 n; n x 32
+    branchInstanceArray                     u32 n; n x 0x38 branches, u32 n; n x 8 branch sets,
+                                            u32 n; n x 32 branch records (`decode_branch_graph`)
     keyGuideInstanceArray                   u16 n; n x 0x1C, u32 n; n x 8
     _keyGuideFrameEventBuffer               u32 n; n bytes, u8 n; n x 20 instances
     _frameEventBuffer                       u32 n; n bytes
@@ -33,7 +34,9 @@ Every read in the loader has a read-failure message naming the member it fills
 Records refer to strings by table index, never by byte offset, and the string tables
 come before every blob, so a string can change length by rewriting its table alone.
 A node's animations are `[first, first + count)` (node +0x54 u32, +0xEE u16); across
-the 558 shipped charts the nodes partition the animation list exactly. The loader
+the 558 shipped charts the nodes partition the animation list exactly. A node's branch
+records are `[first, first + count)` too (node +0xE4 u16, +0xE8 u16), and node and branch-set
+ranges tile the records in every shipped chart; see "Branch graph" below. The loader
 writes node +0x111 and branch32 +0x14 at load time, so their file values are scratch.
 Frame-event buffers are dense runs of events with one size per kind
 (`FRAME_EVENT_SIZES`), and frame-event instances share events by offset. The dlc_01
@@ -777,8 +780,12 @@ def event_users(chart: ActionChart, ref: FrameEventRef) -> tuple[int, ...]:
 #     only relocates the two instance lists.
 # Windows (array records) are not ordered by start in 7,783 shipped animations, so a new
 # record goes at the end of its array. New bytes always come from a template record or event
-# of the same kind in the same chart. Which node owns a branchInstanceArray record is not
-# decoded, so branches are never inserted, deleted or duplicated.
+# of the same kind in the same chart. Branches are never inserted, deleted or duplicated:
+# which node owns a branch record is decoded (see "Branch graph"), but a branch's target node
+# and a set named by hash are matched at runtime against the charts the game loads with this
+# one, and the game holds branch record indices at runtime (0x142ae9e10 checks one against
+# the record count), so a change to the branch arrays cannot be shown to be safe from the
+# file alone.
 
 #: Arrays whose records are windows a structural edit may insert, duplicate or delete.
 STRUCTURAL_WINDOW_ARRAYS = {
@@ -786,8 +793,9 @@ STRUCTURAL_WINDOW_ARRAYS = {
     "parry": "justTimeFrameTagInfo",
     "defence": "defenceInfoArray",
 }
-BRANCH_STRUCTURE_REFUSAL = ("Combo branches cannot be inserted, deleted or duplicated: which node owns each "
-                            "branchInstanceArray record, and where it leads, is not decoded.")
+BRANCH_STRUCTURE_REFUSAL = ("Combo branches cannot be inserted, deleted or duplicated: the game matches a "
+                            "branch's target and shared branch sets by hash against the charts it loads "
+                            "together, so such an edit cannot be proven safe from this chart alone.")
 ANIMATION_CONDITION = 0x1FFFF
 MAX_ARRAY_RECORDS = 255
 MAX_FRAME_EVENTS = 255
@@ -1414,9 +1422,9 @@ EDITABLE_CHART_FIELDS = {
     **{f"move_speed.float_{offset}": ("moveSpeedInfoArray", offset, "number")
        for offset in (20, 24, 28, 32, 36, 40, 44, 48, 52, 72, 76, 80, 84, 92)},
     # branchInstanceArray (0x38 records) and its 32-byte records are chart-wide: `item` is the
-    # record index. +4/+8 of a 32-byte record look like a cancel window (seconds; +8 is FLT_MAX
-    # for "to the end"); which branch owns a record is not decoded, so no window is moved here
-    # by meaning, only by record.
+    # record index. +4/+8 of a 32-byte record are the [start, end) window the game tests a
+    # branch against (+8 is FLT_MAX for "to the end"); the record belongs to a node (see
+    # "Branch graph"), so the window applies to every animation of that node.
     "branch.float_0": ("branchInstanceArray", 0x00, "number"),
     "branch.float_8": ("branchInstanceArray", 0x08, "number"),
     "branch.float_12": ("branchInstanceArray", 0x0C, "number"),
@@ -1565,8 +1573,245 @@ def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, vir
     return patched
 
 
+# ── Branch graph (read-only) ─────────────────────────────────────────────────────────────
+# Read 2026-11-25 from CrimsonDesert.exe (the 326,610,840-byte build dated 2026-11-19; the
+# addresses below are its VAs) and checked on all 558 shipped charts (`tests/test_branch_graph.py`,
+# `-m real_game`):
+#   * The loader maps `branchInstanceArray` (package +0x130) in place as three counted arrays,
+#     with no index fix-up (0x1421c24f0): 0x38-byte branches, 8-byte branch sets and 32-byte
+#     branch records.
+#   * A node owns records [u16 +0xE4, +0xE4 + u16 +0xE8) (0x14c502fa0 and ten other walkers). A
+#     set owns [u16 +2, +2 + u16 +0) and is found by its u32 +4 hash: `getExternalBranchSet`
+#     (0x1421c2426) binary-searches the list, and every shipped list is sorted by that hash.
+#     Node and set ranges tile the records with no gap or overlap in every shipped chart.
+#   * The record's flag byte +0x1D says what u16 +0x0C names (0x1421bce00, 0x1421bcfc0): with
+#     bit 0x01, 0x10 or 0x20 it is a branch; otherwise, with bit 0x08, the record names a set by
+#     the hash at +0x00, which the game looks up in the root chart and then in the root's direct
+#     includes; otherwise it is a set of this chart, by index. Bit 0x02 marks a set the walker
+#     expands member by member, and a member may be a set once more (0x1421c0f10).
+#   * The record's f32 +0x04 and +0x08 are a [start, end) window that the walker tests against
+#     the action state's time interval (0x142592bb0); an end of FLT_MAX runs to the end of the
+#     move. Records belong to a node, so every animation of that node shares them.
+#   * The branch's u32 +0x14 is its target. The walker compares it with node u32 +0x18 across the
+#     nodes loaded with the chart (0x1426990c0, 0x142d732f0). Node hashes are unique within each
+#     shipped chart, so a target that is a node of the same chart is read from the file alone.
+#     A target outside the chart, or a set found by hash, depends on which charts the game
+#     loads together, so the graph counts those leads but does not draw them.
+BRANCH_SIZE = 0x38
+BRANCH_SET_SIZE = 8
+BRANCH_RECORD_SIZE = 32
+BRANCH_ARRAY = "branchInstanceArray"
+BRANCH_SET_ARRAY = "branchInstanceArray u64 list"
+BRANCH_RECORD_ARRAY = "branchInstanceArray records (32 bytes)"
+BRANCH_DIRECT = "branch"
+BRANCH_LOCAL_SET = "set"
+BRANCH_EXTERNAL_SET = "external set"
+#: Why a lead is not drawn as an edge of this chart.
+LEAD_OTHER_CHART = "its target node is not in this chart"
+LEAD_NO_TARGET = "its branch names no target node"
+LEAD_EXTERNAL_SET = "it goes through a branch set found by hash in another chart"
+
+
+def _branch_record_kind(flags: int) -> str:
+    """What a record names, as the resolver reads flag byte +0x1D (0x1421bce00 / 0x1421bcfc0)."""
+
+    if flags & 0x02:
+        return BRANCH_EXTERNAL_SET if flags & 0x08 else BRANCH_LOCAL_SET
+    if flags & 0x31:
+        return BRANCH_DIRECT
+    return BRANCH_EXTERNAL_SET if flags & 0x08 else BRANCH_LOCAL_SET
+
+
+@dataclass(frozen=True, slots=True)
+class BranchRecord:
+    """One 32-byte branch record and who owns it."""
+
+    index: int
+    owner_kind: str  # "node" or "set"
+    owner: int
+    kind: str  # BRANCH_DIRECT, BRANCH_LOCAL_SET or BRANCH_EXTERNAL_SET
+    #: Branch index (direct), set index (local set) or -1 (external set).
+    target: int
+    #: The set hash at +0x00 for an external set, else 0.
+    set_hash: int
+    start: float
+    end: float
+    flags: int
+
+    @property
+    def whole_move(self) -> bool:
+        """The window opens at 0 and runs to the end of the move (most shipped records)."""
+
+        return self.start <= 0.0 and self.end >= FLT_MAX
+
+
+@dataclass(frozen=True, slots=True)
+class BranchSet:
+    index: int
+    first: int
+    count: int
+    hash: int
+
+
+@dataclass(frozen=True, slots=True)
+class BranchLead:
+    """Where one record of a node leads, after expanding sets as the walker does."""
+
+    #: The node's own record.
+    record: int
+    #: The record the branch was read from: the node's record or a member of a set.
+    member: int
+    #: The local set the lead went through, or -1.
+    via_set: int
+    branch: int  # -1 when the lead stops at an external set
+    target_hash: int
+    #: A node of this chart, or -1 with `reason` saying why.
+    target_node: int
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class BranchGraph:
+    records: tuple[BranchRecord, ...]
+    sets: tuple[BranchSet, ...]
+    #: u32 +0x14 of every branch: the target node's hash (0 = none).
+    branch_targets: tuple[int, ...]
+    #: u32 +0x18 of every node.
+    node_hashes: tuple[int, ...]
+    #: (first, count) of every node's records.
+    node_ranges: tuple[tuple[int, int], ...]
+    #: Node and set ranges cover every record exactly once (true of every shipped chart).
+    tiles: bool
+
+    def node_records(self, node: int) -> tuple[BranchRecord, ...]:
+        first, count = self.node_ranges[node]
+        return self.records[first:first + count]
+
+    def set_records(self, index: int) -> tuple[BranchRecord, ...]:
+        found = self.sets[index]
+        return self.records[found.first:found.first + found.count]
+
+    def node_of_hash(self, value: int) -> int:
+        """The node of this chart with that hash, or -1 (hashes are unique in shipped charts)."""
+
+        if not value:
+            return -1
+        matches = [index for index, item in enumerate(self.node_hashes) if item == value]
+        return matches[0] if len(matches) == 1 else -1
+
+    def _branch_lead(self, record: int, member: BranchRecord, via_set: int) -> BranchLead:
+        target = self.branch_targets[member.target]
+        node = self.node_of_hash(target)
+        reason = "" if node >= 0 else (LEAD_NO_TARGET if not target else LEAD_OTHER_CHART)
+        return BranchLead(record, member.index, via_set, member.target, target, node, reason)
+
+    def _set_leads(self, record: int, member: BranchRecord) -> list[BranchLead]:
+        """A member that names a set: its direct members, as the walker's inner loop takes them."""
+
+        if member.kind == BRANCH_EXTERNAL_SET:
+            return [BranchLead(record, member.index, -1, -1, member.set_hash, -1, LEAD_EXTERNAL_SET)]
+        return [self._branch_lead(record, inner, member.target) for inner in self.set_records(member.target)
+                if inner.kind == BRANCH_DIRECT]
+
+    def leads(self, node: int) -> tuple[BranchLead, ...]:
+        """Every lead of a node's records, mirroring the walker at 0x1421c0f10: a record marked
+        to expand (bit 0x02) is read member by member, and a member that is a set is read once
+        more for its branches; members marked to expand are skipped there, as the game skips them."""
+
+        found: list[BranchLead] = []
+        for record in self.node_records(node):
+            if record.flags & 0x02:
+                if record.kind == BRANCH_EXTERNAL_SET:
+                    found.append(BranchLead(record.index, record.index, -1, -1, record.set_hash, -1,
+                                            LEAD_EXTERNAL_SET))
+                    continue
+                for member in self.set_records(record.target):
+                    if member.flags & 0x02:
+                        continue
+                    if member.kind == BRANCH_DIRECT:
+                        found.append(self._branch_lead(record.index, member, record.target))
+                    else:
+                        found.extend(self._set_leads(record.index, member))
+            elif record.kind == BRANCH_DIRECT:
+                found.append(self._branch_lead(record.index, record, -1))
+            else:
+                found.extend(self._set_leads(record.index, record))
+        return tuple(found)
+
+
+def _section(chart: ActionChart, data: bytes, name: str, width: int) -> list[bytes]:
+    spans = [span for span in chart.spans if span.name == name]
+    if not spans:
+        return []
+    span = spans[0]
+    if len(spans) != 1 or span.size % width:
+        raise ActionChartError(f"the chart's {name} is not a whole number of {width}-byte records")
+    return [data[at:at + width] for at in range(span.offset, span.offset + span.size, width)]
+
+
+def decode_branch_graph(chart: ActionChart, data: bytes) -> BranchGraph:
+    """The chart's branch records, sets and targets; raises on any index outside its array."""
+
+    if chart.layout != LAYOUT_CHART:
+        raise ActionChartError("only standard charts have branches")
+    branches = _section(chart, data, BRANCH_ARRAY, BRANCH_SIZE)
+    set_rows = _section(chart, data, BRANCH_SET_ARRAY, BRANCH_SET_SIZE)
+    rows = _section(chart, data, BRANCH_RECORD_ARRAY, BRANCH_RECORD_SIZE)
+    owners: dict[int, tuple[str, int]] = {}
+    overlap = False
+    ranges = []
+    for node in chart.nodes:
+        first, = struct.unpack_from("<H", data, node.offset + 0xE4)
+        count, = struct.unpack_from("<H", data, node.offset + 0xE8)
+        if first + count > len(rows):
+            raise ActionChartError(f"node {node.index} names branch records {first}..{first + count} of {len(rows)}")
+        ranges.append((first, count))
+        for item in range(first, first + count):
+            overlap |= item in owners
+            owners[item] = ("node", node.index)
+    sets = []
+    for index, row in enumerate(set_rows):
+        count, first, value = struct.unpack_from("<HHI", row)
+        if first + count > len(rows):
+            raise ActionChartError(f"branch set {index} names records {first}..{first + count} of {len(rows)}")
+        sets.append(BranchSet(index, first, count, value))
+        for item in range(first, first + count):
+            overlap |= item in owners
+            owners[item] = ("set", index)
+    records = []
+    for index, row in enumerate(rows):
+        set_hash, start, end, target = struct.unpack_from("<IffH", row)
+        flags = row[0x1D]
+        kind = _branch_record_kind(flags)
+        if kind == BRANCH_DIRECT and target >= len(branches):
+            raise ActionChartError(f"branch record {index} names branch {target} of {len(branches)}")
+        if kind == BRANCH_LOCAL_SET and target >= len(sets):
+            raise ActionChartError(f"branch record {index} names branch set {target} of {len(sets)}")
+        owner_kind, owner = owners.get(index, ("", -1))
+        records.append(BranchRecord(index, owner_kind, owner, kind, target if kind != BRANCH_EXTERNAL_SET else -1,
+                                    set_hash if kind == BRANCH_EXTERNAL_SET else 0, start, end, flags))
+    targets = tuple(struct.unpack_from("<I", row, 0x14)[0] for row in branches)
+    hashes = tuple(struct.unpack_from("<I", data, node.offset + 0x18)[0] for node in chart.nodes)
+    return BranchGraph(tuple(records), tuple(sets), targets, hashes, tuple(ranges),
+                       tiles=not overlap and len(owners) == len(rows))
+
+
 __all__ = [
     "ACTION_CHART_STRING_TABLES",
+    "BRANCH_ARRAY",
+    "BRANCH_DIRECT",
+    "BRANCH_EXTERNAL_SET",
+    "BRANCH_LOCAL_SET",
+    "BRANCH_RECORD_ARRAY",
+    "BRANCH_SET_ARRAY",
+    "BranchGraph",
+    "BranchLead",
+    "BranchRecord",
+    "BranchSet",
+    "LEAD_EXTERNAL_SET",
+    "LEAD_NO_TARGET",
+    "LEAD_OTHER_CHART",
+    "decode_branch_graph",
     "ANIMATION_ARRAYS",
     "ANIMATION_ARRAYS_2_04",
     "ANIMATION_TABLE",

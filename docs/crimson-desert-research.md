@@ -2082,9 +2082,63 @@ runtime dump, archives read-only):
   effect (table 3) and bone (table 6); Prefab events their prefab (table 9) and
   sockets; ShowPart/HidePart a part (table 7); PlaySequencerConnectActor a
   sequencer (table 8). Sound events carry no string reference.
-- **Not yet named.** Most node, branch, key-guide and frame-event payload fields
-  stay raw bytes, as do two u32 hashes and a second rate after
-  `ActionSpeedRate`.
+- **Not yet named.** Most node, key-guide and frame-event payload fields stay raw
+  bytes, as do branch conditions, two u32 hashes and a second rate after
+  `ActionSpeedRate`. How branches are owned and where they lead is now decoded
+  (next item).
+- **Branch graph (2026-11-25, game 2.05 + dlc_01; exe read-only, the
+  326,610,840-byte `CrimsonDesert.exe` dated 2026-11-19, VAs below).** The loader
+  (`0x1421c24f0`) maps `branchInstanceArray` in place as three counted arrays with
+  no index fix-up: 0x38-byte branches, 8-byte branch sets (u16 count, u16 first,
+  u32 hash) and 32-byte branch records.
+  - **Ownership is in the file.** A node owns records `[u16 +0xE4, + u16 +0xE8)`.
+    That is the loop in `0x14c502fa0` and ten other walkers, and all 17 functions
+    that index the record array take the index from these ranges or from a set's
+    `(first, count)`. Node and set ranges tile all 196,774 shipped records, with no
+    gap or overlap, in all 558 charts.
+  - **What a record names depends on flag byte +0x1D** (`0x1421bce00`, `0x1421bcfc0`):
+    - bit 0x01, 0x10 or 0x20: a branch, by index at +0x0C (157,235 records);
+    - otherwise, with bit 0x08: a set named by the u32 hash at +0x00 (35,350
+      records). `getExternalBranchSet` (`0x1421c2426`) binary-searches for it in
+      the root chart, then in the root's direct includes. Every shipped set list is
+      sorted by hash.
+    - otherwise: a set of this chart, by index at +0x0C (4,189 records);
+    - bit 0x02 makes the walker expand a set member by member (`0x1421c0f10`).
+  - **Windows are tested against play time.** A record's f32 +0x04 and +0x08 form
+    a [start, end) window. `0x142592bb0` tests it for overlap with the action
+    state's time interval. 189,503 of the 189,648 node-owned records end at
+    `FLT_MAX` (the end of the move), and 188,593 open at 0.
+  - **Targets are matched by hash at runtime.** A branch's u32 +0x14 is compared
+    with node u32 +0x18 across the nodes loaded together (`0x1426990c0`). Node
+    hashes are unique within every chart. Of 88,182 branches:
+    - 65,902 target a node of their own chart whose hash no other chart in any
+      root's include closure repeats;
+    - 3,293 more target a node of their own chart, but a node elsewhere in that
+      closure has the same hash;
+    - 11,843 target a node in another chart;
+    - 4,609 target no shipped node;
+    - 2,535 have no target.
+
+    Of the external set records, 65 resolve differently, or not at all, depending
+    on the root chart.
+  - **What CDMW does with this.** Motion & Combat draws an edge only when the
+    target is a node of the same chart, counts the other leads, and shows windows
+    that do not cover the whole move as a read-only track. Branch insert and
+    delete stay refused: targets and sets resolve at runtime against the charts
+    loaded together, and `0x142ae9e10` checks a branch record index the game keeps
+    at runtime against the record count.
+  - The record's u16 +0x0C is the branch index. The finisher scan below read it as
+    a possible node index.
+- **Character packages (2026-11-25).** `characteractionpackagedescription.paacdesc`
+  names a main chart and slot charts for each `Player_*` package. No chart folder
+  ships for Oongka: `actionchart/bin__/<upper|lower>action/1_pc/` holds only `1_phm`
+  and `2_phw`. `Player_Oongka` loads Kliff's `1_phm` upper charts, from
+  `basic_upper` (slot `DefaultUpperMain`) through the weapon, skill, selector and AI
+  slots, plus the `2_phw` rapier and pistol charts, and no `Player_Oongka_Lower`
+  package exists. `Player_Yahn`, `Player_Nairah` and `Player_Witch` are built the
+  same way. Oongka's rig, `14_ptm`, plays in the troll NPC charts (`2_mon/ntm_*`,
+  `common_troll_*`, `actionpoint_ntm`, `schedule_action_ntm`, `ptm_facial`).
+  Motion & Combat lists, for each chart, the characters whose package loads it.
 - **Finisher states (read-only scan, 2026-11-15, game 2.05, exe 1.0.0.3663).**
   Paired finishers are identifiable only by clip name. Thirty-six attacker-side
   animations (`att_finish_link_*`, `execute_lk_*`, `takedown`) in nine player
@@ -2094,12 +2148,11 @@ runtime dump, archives read-only):
   `common_hitaction` and `basic_hitaction`. `AttackCatch` is no finisher marker:
   1,040 animations in 59 charts use it, including grabs, pickups and
   assassinations. In the 32-byte branch records, +8 is `FLT_MAX` in 196,604 of
-  196,773 records. In `dualsword_upper` the u32 at +12 is the only place any of its
-  finisher node indices appear, which suggests a target node, but in 163 charts
-  40,793 records exceed the chart's own node count. The field therefore stays
-  unproven, as does how branch instances own these records and their conditions.
-  Removing finishers needs those branch semantics; slowing or speeding them
-  needs only the speed-window edits already proven in game.
+  196,773 records. The u32 at +12 is a branch index (see the branch graph above),
+  not a node index; in 163 charts 40,793 records exceed the chart's own node
+  count. Removing finishers needs a structural branch edit, which stays refused;
+  slowing or speeding them needs only the speed-window edits already proven in
+  game.
 - **Writes (constrained).** Any string table entry can be retargeted at any
   length up to 254 ASCII characters: the table is rebuilt and every other byte
   moves as one block, which round-trips on every table of all 558 charts. One

@@ -11,7 +11,8 @@ Your mod lists and saves; the user saves the mod there. Edits are the draft's di
 * ``{"type": "event", "field", "value", "animation", "event", "only_this"}``: a payload field
   of a frame event (`FRAME_EVENT_VALUE_FIELDS`), copied for this move unless only_this is false;
 * ``{"type": "structure", "op", "animation", "item", ...}``: insert, duplicate or delete a frame
-  event or a speed/parry/defence window (Tier B). Branches are refused.
+  event or a speed/parry/defence window (Tier B). Branch records are refused: a branch's target
+  and shared branch sets are matched by hash among the charts the game loads together.
 
 The archives are only read. Nothing here is proven in game.
 """
@@ -117,10 +118,19 @@ def _tracks_payload(path, data, animation, names) -> dict:
     if not 0 <= animation < len(chart.animations):
         raise ToolError(NOT_FOUND, f"{path} has animations 0 to {len(chart.animations) - 1}.")
     tracks = animation_tracks(chart, data, animation, names=names)
-    graph = graph_model(chart)
+    graph = graph_model(chart, data)
+    node = graph.node_of_animation(animation)
+    branches = {}
+    if node is not None:
+        branches = {"node": node.index,
+                    "leads_to": [{"node": edge.target, "records": list(edge.records)}
+                                 for edge in graph.edges_from(node.index)],
+                    "led_from": [edge.source for edge in graph.edges_to(node.index)],
+                    "not_drawn": {reason: count for reason, count in graph.undrawn_of(node.index)}}
     return {"path": path, "animation": animation, "clip": tracks.clip, "length": tracks.length,
             "animations": len(chart.animations), "bars": [_bar_data(bar) for bar in tracks.bars],
-            "nodes": len(graph.nodes), "branch_records": graph.branch_records, "notes": [*tracks.notes, graph.note]}
+            "nodes": len(graph.nodes), "branch_records": graph.branch_records, "branches": branches,
+            "notes": [*tracks.notes, graph.note]}
 
 
 def _apply(path: str, data: bytes, edits) -> bytes:
@@ -145,10 +155,11 @@ def _charts(call):
     args = call.arguments
     needle = str(args.get("filter") or "").lower()
     rows = [entry for entry in read_chart_catalog(_index(call.context), _read)
-            if not needle or needle in entry.path.lower()]
+            if not needle or needle in entry.path.lower() or any(needle in name.lower() for name in entry.characters)]
     limit = int(args.get("limit", 200))
     return {"charts": [{"path": e.path, "label": e.label, "group": e.group, "skeleton": e.skeleton, "rule": e.rule,
-                        "playable": e.playable} for e in rows[:limit]], "total": len(rows)}
+                        "playable": e.playable, "characters": list(e.characters)} for e in rows[:limit]],
+            "total": len(rows)}
 
 
 @_errors
@@ -241,13 +252,16 @@ def combat_tools() -> list[Tool]:
     return [
         _tool("combat.charts", READ, "Every action chart (bosses and NPCs too) with the skeleton its moves play on "
               "(rule: a named blend space's skeleton, else the clips' rig folder) and the playable character it "
-              "belongs to. filter narrows by path.", _charts,
+              "belongs to, and the characters whose action package loads it (Oongka's package loads Kliff's "
+              "charts). filter narrows by path or character name.", _charts,
               {"filter": _TEXT, "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}},
               route="service:cdmw.services.chart_rig_service.read_chart_catalog"),
         _tool("combat.tracks", READ, "One animation of a chart as Motion & Combat's combat timeline shows it: "
               "bars per track (speed windows, attacks, guard and parry, hitstop and camera shake, effects and "
-              "sounds with Wwise names, socket hand-offs), each with the fields it can edit, plus the chart's "
-              "node count. with_draft (default) shows the draft's queued edits applied.", _tracks,
+              "sounds with Wwise names, socket hand-offs, read-only branch windows), each with the fields it "
+              "can edit, plus the chart's node count and the nodes of this chart the move's node branches to "
+              "(leads to other charts are counted, not resolved). with_draft (default) shows the draft's queued "
+              "edits applied.", _tracks,
               {"path": _PATH, "animation": _ANIMATION, "with_draft": {"type": "boolean", "default": True}}, ("path",)),
         _tool("combat.preview", READ, "Apply a batch of combat edits (value, event or structure; see the family's "
               "description) to a copy of the chart and return its tracks afterwards and how many bytes change. "

@@ -93,8 +93,12 @@ def animation(index: int, *, end: float, arrays: dict, events: list, layout=ANIM
 
 
 def chart_bytes(*, share_counts=(0,) * 10, tables=TABLES, trailing: bytes = b"",
-                ai_move: int = 0, layout=ANIMATION_ARRAYS) -> bytes:
-    """`ai_move` aiMoveSpeedInfo records go on the first animation, at `layout`'s width."""
+                ai_move: int = 0, layout=ANIMATION_ARRAYS, branches: bytes = b"",
+                node_branches=((0, 0, 0), (0, 0, 0))) -> bytes:
+    """`ai_move` aiMoveSpeedInfo records go on the first animation, at `layout`'s width.
+
+    `branches` replaces the branchInstanceArray section (default: one zero branch, no sets, no
+    records); `node_branches` gives each node's (first record, record count, u32 +0x18 hash)."""
 
     width = dict(layout)["aiMoveSpeedInfoArray"]
     out = struct.pack("<I", 2)
@@ -112,14 +116,16 @@ def chart_bytes(*, share_counts=(0,) * 10, tables=TABLES, trailing: bytes = b"",
     out += struct.pack("<6BHH", 0, 0, 1, 0, 1, 0, 2, 0)
     out += b"\0" * 40  # DefaultSocket
     out += struct.pack("<H", 0)  # include: table 0 entry 0
-    for first in (0, 1):
+    for first, (record_first, record_count, node_hash) in zip((0, 1), node_branches):
         node = bytearray(0x120)
+        struct.pack_into("<I", node, 0x18, node_hash)
         struct.pack_into("<I", node, 0x54, first)
+        struct.pack_into("<HHHH", node, 0xE4, record_first, 0xFFFF, record_count, 0xFFFF)
         struct.pack_into("<H", node, 0xEE, 1)
         struct.pack_into("<H", node, 0x112, 0xFFFF)
         out += bytes(node)
     out += struct.pack("<II", 0, 0)  # conditionInstanceArray
-    out += struct.pack("<I", 1) + b"\0" * 0x38 + struct.pack("<II", 0, 0)  # branchInstanceArray
+    out += branches or struct.pack("<I", 1) + b"\0" * 0x38 + struct.pack("<II", 0, 0)  # branchInstanceArray
     out += struct.pack("<HI", 0, 0)  # keyGuideInstanceArray
     out += struct.pack("<IB", 0, 0)  # key guide frame events
     events = frame_events()

@@ -324,7 +324,7 @@ class MotionCombatMixin:
         self._show_combat_animation(animation)
         graph = getattr(self, "_combo_graph", None)
         if graph is not None:
-            graph.set_model(graph_model(chart))
+            graph.set_model(graph_model(chart, self._combat_data))
             if animation is not None and animation >= 0:
                 graph.select_animation(animation)
         self._fill_chart_animations(chart, animation)
@@ -587,7 +587,9 @@ class MotionCombatMixin:
         self._charts_list.clear()
         for entry in self._catalog:
             who = entry.playable or ("no skeleton" if not entry.has_skeleton else entry.skeleton.rsplit("/", 1)[-1])
-            item = QListWidgetItem(f"{entry.label}  ·  {entry.group}  ·  {who}")
+            loaded_by = ", ".join(name for name in entry.characters if name != entry.playable)
+            item = QListWidgetItem(f"{entry.label}  ·  {entry.group}  ·  {who}"
+                                   + (f"  ·  also {loaded_by}" if loaded_by else ""))
             item.setData(_PATH_ROLE, entry.path)
             self._charts_list.addItem(item)
         resolved = sum(1 for entry in self._catalog if entry.has_skeleton)

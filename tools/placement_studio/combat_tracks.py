@@ -10,8 +10,11 @@ and do copy on edit unless "Apply to all" is chosen.
 Tracks: speed windows (animationSpeedInfoArray), active attacks (Attack events), guard and
 perfect parry (defenceInfoArray, justTimeFrameTagInfo), hitstop and camera shake (TimeScale,
 CameraShake), effects and sounds (Effect, Projectile, SoundEvent, VoiceSound, KillSound) and
-socket hand-offs (ModelAttachmentSocket). Combo cancel windows are not a track: which branch
-owns a branchInstanceArray record is not decoded, so no window can be put on an animation.
+socket hand-offs (ModelAttachmentSocket), and branch windows: the [start, end) windows of the
+branch records owned by the node that plays the move (`decode_branch_graph`), which the game
+tests against the move's time (exe 0x142592bb0). Most branch records are open for the whole
+move (0 to FLT_MAX); those are counted in a note, not drawn. Branch windows belong to the node,
+so every move of the node shows the same ones, and they are read-only here.
 An event whose end is -1 is an instant: a tick with no end to drag.
 """
 
@@ -22,9 +25,12 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from cdmw.core.action_chart_binary import (
+    FLT_MAX,
     FRAME_EVENT_KINDS,
+    LEAD_EXTERNAL_SET,
     ActionChart,
     ActionChartError,
+    decode_branch_graph,
     event_references,
     event_sound_keys,
     event_users,
@@ -39,11 +45,14 @@ TRACKS = (
     ("hitstop", "Hitstop & camera shake"),
     ("fx", "Effects & sounds"),
     ("sockets", "Socket hand-offs"),
+    ("branches", "Branch windows"),
 )
 TRACK_KEYS = tuple(key for key, _label in TRACKS)
-#: Why there is no combo cancel window track (shown where it would be).
-NO_CANCEL_TRACK = ("Combo cancel windows are not shown: which branch owns each window record is not "
-                   "decoded yet, so none can be placed on a move.")
+#: The note on branch windows (shown with the move).
+BRANCH_TRACK_NOTE = ("Branch windows: {drawn} of node {node}'s {total} branches open only part of the move and are "
+                     "drawn; the other {open} are open for the whole move.")
+NO_BRANCH_TRACK = "Branch windows are not shown: {reason}"
+BRANCH_SOURCE = "branch_window"
 
 _EVENT_TRACK = {
     "Attack": "attack", "TimeScale": "hitstop", "CameraShake": "hitstop", "Effect": "fx", "Projectile": "fx",
@@ -98,7 +107,7 @@ class CombatTracks:
     clip: str
     length: float
     bars: tuple[Bar, ...] = ()
-    notes: tuple[str, ...] = field(default=(NO_CANCEL_TRACK,))
+    notes: tuple[str, ...] = field(default=())
 
     def track(self, key: str) -> tuple[Bar, ...]:
         return tuple(bar for bar in self.bars if bar.track == key)
@@ -135,6 +144,44 @@ def _event_bar(chart: ActionChart, data: bytes, animation: int, item: int, names
                "event.begin", "" if end is None else "event.end", event_users(chart, ref), sounds, values, anchors)
 
 
+def _branch_bars(chart: ActionChart, data: bytes, animation: int, length: float) -> tuple[list[Bar], str]:
+    """The windows of the branch records the animation's node owns, and the note about them."""
+
+    node = next((item for item in chart.nodes
+                 if item.first_animation <= animation < item.first_animation + item.animation_count), None)
+    if node is None:
+        return [], NO_BRANCH_TRACK.format(reason="no node plays this move.")
+    try:
+        graph = decode_branch_graph(chart, data)
+    except ActionChartError as exc:
+        return [], NO_BRANCH_TRACK.format(reason=f"{exc}.")
+    labels = {item.index: f"node {item.index}" for item in chart.nodes}
+    leads: dict[int, list] = {}
+    for lead in graph.leads(node.index):
+        leads.setdefault(lead.record, []).append(lead)
+    bars = []
+    records = graph.node_records(node.index)
+    for record in records:
+        if record.whole_move:
+            continue
+        found = leads.get(record.index, [])
+        targets = [labels[lead.target_node] for lead in found if lead.target_node >= 0]
+        if targets:
+            label = "→ " + ", ".join(dict.fromkeys(targets))
+        elif any(lead.reason == LEAD_EXTERNAL_SET for lead in found):
+            label = "→ shared branch set"
+        elif found:
+            label = "→ another chart" if any(lead.target_hash for lead in found) else "→ no target"
+        else:
+            label = "→ (empty set)"
+        end = length if record.end >= FLT_MAX else float(record.end)
+        # No begin/end field: the window belongs to the node, so it is not retimed from one move.
+        bars.append(Bar("branches", label, float(record.start), max(end, float(record.start)), BRANCH_SOURCE,
+                        animation, record.index, kind_name="Branch window"))
+    note = BRANCH_TRACK_NOTE.format(drawn=len(bars), node=node.index, total=len(records), open=len(records) - len(bars))
+    return bars, note
+
+
 def animation_tracks(chart: ActionChart, data: bytes, animation: int, *, names=None) -> CombatTracks:
     """Every combat bar of one animation, sorted by begin within each track."""
 
@@ -156,9 +203,12 @@ def animation_tracks(chart: ActionChart, data: bytes, animation: int, *, names=N
         bar = _event_bar(chart, data, animation, item, names)
         if bar is not None:
             bars.append(bar)
-    bars.sort(key=lambda bar: (TRACK_KEYS.index(bar.track), bar.begin, bar.item))
     length = max([float(info.end_time)] + [bar.end or bar.begin for bar in bars])
-    return CombatTracks(animation, chart.clip_name(info), max(length, 1e-3), tuple(bars))
+    branch_bars, note = _branch_bars(chart, data, animation, length)
+    bars.extend(branch_bars)
+    bars.sort(key=lambda bar: (TRACK_KEYS.index(bar.track), bar.begin, bar.item))
+    length = max([length] + [bar.end or bar.begin for bar in branch_bars])
+    return CombatTracks(animation, chart.clip_name(info), max(length, 1e-3), tuple(bars), (note,))
 
 
 def retime_edit(bar: Bar, edge: str, seconds: float) -> dict:
@@ -168,6 +218,8 @@ def retime_edit(bar: Bar, edge: str, seconds: float) -> dict:
         raise ValueError("edge is begin or end")
     if edge == "end" and bar.instant:
         raise ValueError(f"{bar.label} is an instant event: it has no end to move")
+    if not (bar.begin_field if edge == "begin" else bar.end_field):
+        raise ValueError(f"{bar.label}: this {edge} cannot be moved here")
     seconds = round(max(0.0, float(seconds)), 4)
     if edge == "begin" and bar.end is not None and seconds > bar.end:
         raise ValueError(f"{bar.label} would begin after it ends")
@@ -205,9 +257,11 @@ def with_edit(bar: Bar, edit: dict) -> Bar:
 
 
 __all__ = [
+    "BRANCH_SOURCE",
+    "BRANCH_TRACK_NOTE",
     "Bar",
     "CombatTracks",
-    "NO_CANCEL_TRACK",
+    "NO_BRANCH_TRACK",
     "TRACKS",
     "TRACK_KEYS",
     "animation_tracks",

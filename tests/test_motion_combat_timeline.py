@@ -19,14 +19,13 @@ from cdmw.services.motion_mod_draft import MotionModDraft
 from tests import test_action_chart_binary as fixtures
 from tests.test_combat_payload_codecs import _event
 from tools.placement_studio.combat_tracks import (
-    NO_CANCEL_TRACK,
     TRACK_KEYS,
     animation_tracks,
     field_edit,
     retime_edit,
     with_edit,
 )
-from tools.placement_studio.combo_graph import NO_EDGES, ComboGraph, graph_model
+from tools.placement_studio.combo_graph import ComboGraph, graph_model
 
 ATTACK = FRAME_EVENT_KINDS.index("Attack")
 SOUND = FRAME_EVENT_KINDS.index("SoundEvent")
@@ -65,7 +64,9 @@ class _Names:
 def test_tracks_carry_the_edits_their_edges_make(combat_chart):
     chart = decode_action_chart(combat_chart)
     tracks = animation_tracks(chart, combat_chart, 0, names=_Names())
-    assert set(bar.track for bar in tracks.bars) <= set(TRACK_KEYS) and tracks.notes == (NO_CANCEL_TRACK,)
+    assert set(bar.track for bar in tracks.bars) <= set(TRACK_KEYS) and not tracks.track("branches")
+    assert tracks.notes == ("Branch windows: 0 of node 0's 0 branches open only part of the move and are drawn; "
+                            "the other 0 are open for the whole move.",)
     attack = tracks.track("attack")[0]
     assert (attack.begin, attack.end, attack.shared_by) == (pytest.approx(0.3), pytest.approx(0.6), (0, 1))
     assert dict(attack.fields)["attack id"] == 0x1234
@@ -125,13 +126,14 @@ def test_the_timeline_seeks_selects_and_retimes_by_dragging_an_edge(qt_app, comb
     timeline.grab()  # paints every track and the playhead
 
 
-def test_the_combo_graph_draws_nodes_without_edges_and_selects_a_move(qt_app):
-    data = fixtures.chart_bytes()
+def test_the_combo_graph_draws_nodes_and_edges_and_selects_a_move(qt_app):
+    from tests.test_branch_graph import graph_chart
+
+    data = graph_chart()
     chart = decode_action_chart(data)
-    model = graph_model(chart)
+    model = graph_model(chart, data)
     assert [node.first_animation for node in model.nodes] == [0, 1]
-    assert model.branch_records == 1 and str(model.branch_records) in model.note
-    assert model.note == NO_EDGES.format(count=1)
+    assert model.branch_records == 4 and model.window_records == 8 and len(model.edges) == 3
     graph = ComboGraph()
     graph.resize(500, 200)
     graph.set_model(model)
@@ -139,9 +141,29 @@ def test_the_combo_graph_draws_nodes_without_edges_and_selects_a_move(qt_app):
     graph.node_selected.connect(picked.append)
     QTest.mouseClick(graph, Qt.LeftButton, pos=graph.node_rect(1).center().toPoint())
     assert picked[-1].index == 1 and graph.selected_node() == 1
+    graph.grab()  # paints node 1's edges (out to node 0, in from node 0)
     graph.select_animation(0)
     assert graph.selected_node() == 0
-    graph.grab()
+    graph.grab()  # paints node 0's self edge too
+
+
+def test_the_package_table_names_the_characters_that_load_a_chart():
+    from cdmw.services.action_chart_edit_service import CharacterChartRow
+    from cdmw.services.chart_rig_service import chart_characters, package_character
+
+    assert [package_character(name) for name in ("Player_Kliff_Lower", "Player_PHW", "Player_Oongka", "CD_NTM_Upper")] \
+        == ["Kliff", "Damiane", "Oongka", ""]
+    rows = [CharacterChartRow("Player_Kliff", "Sword", "upperaction/1_pc/1_phm/sword_upper", False),
+            CharacterChartRow("Player_Oongka", "Sword", "UpperAction/1_PC/1_PHM/Sword_Upper", False),
+            CharacterChartRow("Player_Oongka", "DefaultUpperMain", "upperaction/1_pc/1_phm/basic_upper", True),
+            CharacterChartRow("CD_NTM_Upper", "DefaultUpperMain", "upperaction/2_mon/ntm_upper", True)]
+    users = chart_characters(rows)
+    sword = "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac"
+    assert users == {sword: ("Kliff", "Oongka"), "actionchart/bin__/upperaction/1_pc/1_phm/basic_upper.paac": ("Oongka",)}
+    chart = decode_action_chart(fixtures.chart_bytes())
+    catalog = chart_catalog({sword: chart, "actionchart/bin__/upperaction/2_mon/ntm_upper.paac": chart}, [],
+                            lambda _p: "", users)
+    assert [(entry.playable, entry.characters) for entry in catalog] == [("Kliff", ("Kliff", "Oongka")), ("", ())]
 
 
 def test_skeletons_resolve_by_blend_first_then_by_clip_folder():
@@ -303,9 +325,15 @@ def test_shipped_charts_build_tracks_graphs_and_skeletons():
             # 148 of 574,506 shipped bars are instants a few frames before 0; none ends before it begins.
             assert all(bar.end is None or bar.end >= bar.begin - 1e-6 for bar in tracks.bars), entry.path
         assert bars, entry.path
-        assert len(graph_model(chart).nodes) == len(chart.nodes)
+        model = graph_model(chart, data)
+        assert len(model.nodes) == len(chart.nodes) and not model.problem, entry.path
         hierarchy = BoneHierarchy.from_pab(read(index.entry_for_path(entry.skeleton)), entry.skeleton)
         assert len(hierarchy) > 10, entry.skeleton
+    # Oongka has no chart folder: the package table's Player_Oongka loads Kliff's and the 2_phw charts.
+    oongka = {entry.path.rsplit("/", 1)[-1]: entry for entry in catalog if "Oongka" in entry.characters}
+    assert len(oongka) >= 15 and "sword_upper.paac" in oongka and "basic_upper.paac" in oongka
+    assert all(entry.playable in ("Kliff", "Damiane") or "/2_mon/" in entry.path for entry in oongka.values())
+    assert "Kliff" in oongka["sword_upper.paac"].characters
 
 
 def test_the_inspector_duplicates_and_deletes_through_the_draft(studio):

@@ -10,7 +10,15 @@ rules, in order (measured 2026-11-25 on the 558 shipped charts and 269 `.pab` fi
 Together they resolve 444 charts; the other 114 (branch-set and selector charts without
 clips, and rigs such as `7_pdm` whose `.pab` has another name) show "no skeleton" and play
 nothing in 3D. Playable characters (Kliff `1_phm`, Damiane `2_phw`) keep Carry & Fit; every
-other rig opens skeleton-only. Oongka (`14_ptm`) has no chart folder of its own under `1_pc`.
+other rig opens skeleton-only.
+
+Which characters load a chart comes from the game's own package table,
+`characteractionpackagedescription.paacdesc` (checked 2026-11-25): each `Player_*` package
+names a main chart and its slot charts. Oongka has no chart folder of his own under `1_pc`;
+`Player_Oongka` loads Kliff's `1_phm` upper charts and the `2_phw` rapier and pistol charts,
+like `Player_Yahn`, `Player_Nairah` and `Player_Witch`, and there is no `Player_Oongka_Lower`.
+His rig, `14_ptm`, plays in the troll NPC charts (`2_mon/ntm_*`, `common_troll_*`). Each
+entry lists the characters whose package loads the chart directly (`characters`).
 
 Reads archives: build the catalogue on a worker.
 """
@@ -37,6 +45,8 @@ class ChartCatalogEntry:
     skeleton: str
     rule: str  # "blend", "clips" or ""
     playable: str  # the playable character's name, or ""
+    #: Characters whose `Player_*` package loads this chart as its main or a slot chart.
+    characters: tuple[str, ...] = ()
 
     @property
     def has_skeleton(self) -> bool:
@@ -94,10 +104,36 @@ def chart_group(path: str) -> str:
     return "/".join(parts[3:5]) if len(parts) > 4 and parts[0] == "actionchart" else ""
 
 
+def package_character(package: str) -> str:
+    """The character a `Player_*` package belongs to (`Player_Kliff_Lower` -> Kliff), else "".
+
+    The table names packages, not people: `Player_PHW` (player human woman) is Damiane's, whose
+    `2_phw` charts it loads; the other names are the package's own."""
+
+    if not package.startswith("Player_"):
+        return ""
+    base = package[len("Player_"):].removesuffix("_Lower")
+    return {"PHW": "Damiane"}.get(base, base)
+
+
+def chart_characters(rows: Iterable[object]) -> dict[str, tuple[str, ...]]:
+    """Lower-case chart path -> characters whose package names it (`CharacterChartRow`s)."""
+
+    found: dict[str, list[str]] = {}
+    for row in rows:
+        who = package_character(getattr(row, "package", ""))
+        if who:
+            names = found.setdefault(row.archive_path.lower(), [])
+            if who not in names:
+                names.append(who)
+    return {path: tuple(names) for path, names in found.items()}
+
+
 def chart_catalog(
     charts: Mapping[str, ActionChart],
     pab_paths: Sequence[str],
     blend_skeleton: Callable[[str], str],
+    characters: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> tuple[ChartCatalogEntry, ...]:
     """Every chart with its resolved skeleton, playable characters' charts first."""
 
@@ -107,7 +143,8 @@ def chart_catalog(
         skeleton, rule = resolve_skeleton(chart, pab_paths, blend_skeleton)
         playable = PLAYABLE_FOLDERS.get(group, "")
         label = PurePosixPath(path).name.removesuffix(".paac")
-        entries.append(ChartCatalogEntry(path, label, group, skeleton, rule, playable))
+        who = tuple((characters or {}).get(path.lower(), ()))
+        entries.append(ChartCatalogEntry(path, label, group, skeleton, rule, playable, who))
     entries.sort(key=lambda entry: (not entry.playable, entry.group, entry.label))
     return tuple(entries)
 
@@ -144,14 +181,22 @@ def read_chart_catalog(index, read: Callable[[object], bytes]) -> tuple[ChartCat
             skeletons[path] = value
         return skeletons[path]
 
+    from cdmw.services.action_chart_edit_service import character_rows_from_index
+
+    try:
+        users = chart_characters(character_rows_from_index(index, read))
+    except (ActionChartError, OSError, ValueError):
+        users = {}  # no package table: entries name no characters
     pabs = tuple(index.paths_by_extension.get(".pab", ()))
-    return chart_catalog(charts, pabs, blend_skeleton)
+    return chart_catalog(charts, pabs, blend_skeleton, users)
 
 
 __all__ = [
     "ChartCatalogEntry",
     "NO_SKELETON",
     "PLAYABLE_FOLDERS",
+    "chart_characters",
+    "package_character",
     "PLAYABLE_RIGS",
     "chart_catalog",
     "chart_group",

@@ -25,6 +25,7 @@ EDGE_GRAB_PX = 5
 _COLOURS = {
     "speed": QColor(90, 160, 230), "attack": QColor(230, 90, 80), "guard": QColor(110, 190, 120),
     "hitstop": QColor(220, 170, 70), "fx": QColor(170, 120, 220), "sockets": QColor(120, 200, 200),
+    "branches": QColor(200, 200, 110),
 }
 
 
@@ -117,9 +118,9 @@ class CombatTimeline(QWidget):
             rect = self.bar_rect(bar)
             if not rect.adjusted(-EDGE_GRAB_PX, 0, EDGE_GRAB_PX, 0).contains(point):
                 continue
-            if abs(point.x() - rect.left()) <= EDGE_GRAB_PX:
+            if bar.begin_field and abs(point.x() - rect.left()) <= EDGE_GRAB_PX:
                 return bar, "begin"
-            if bar.end is not None and abs(point.x() - rect.right()) <= EDGE_GRAB_PX:
+            if bar.end_field and bar.end is not None and abs(point.x() - rect.right()) <= EDGE_GRAB_PX:
                 return bar, "end"
             if rect.contains(point):
                 return bar, "body"
