@@ -7885,6 +7885,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn live_link_bind_pose_cdmw_command_decodes_as_the_pose_preview_checkbox() {
+        // The exact message cdmw/ui/live_link/studio_previews.py sends before staging.
+        let root = tempdir().expect("root");
+        let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "session", 3, 4);
+        let value = json!({"event":"cdmw_command", "protocol":PROTOCOL, "session_id":"session",
+            "request_id":0, "base_revision":4, "process_generation":3,
+            "command":"rig_pose_preview", "arguments":{"enabled": false}});
+        assert!(matches!(
+            bridge.decode_host_event(value),
+            HostEvent::CdmwCommand { command: "rig_pose_preview", arguments, .. }
+                if arguments == json!({"enabled": false})
+        ));
+    }
+
+    #[test]
     fn cdmw_command_event_takes_only_the_listed_commands_with_object_arguments() {
         let root = tempdir().expect("root");
         let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "session", 3, 4);

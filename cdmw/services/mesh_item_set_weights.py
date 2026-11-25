@@ -135,9 +135,15 @@ def edit_item_set_weights(authoring, command, args, selection):
     chosen = next((bone for bone in bones if bone.index == wanted), None)
     needs_bone = command == "rig_adjust_weight" or row_command_needs_bone(command, args)
     local_args = {key: value for key, value in args.items()
-                  if key not in {"bone_index", "vertex", "source_part", "_reference"}}
+                  if key not in {"bone_index", "vertex", "source_part", "_reference", "_target_positions"}}
+    from cdmw.services.mesh_rust_rig_tools import ReferenceSource, TargetPositions
+
+    outside = args.get("_reference")
     if command == "rig_transfer_reference_weights":
-        local_args["_reference"] = item_set_reference(session, candidate, context, args.get("source_part"))
+        # An outside donor PAC is already named by bone; an open Part is named by its own piece's palette.
+        local_args["_reference"] = (outside if isinstance(outside, ReferenceSource)
+                                    else item_set_reference(session, candidate, context, args.get("source_part")))
+    positions = args.get("_target_positions")
     vertex = args.get("vertex")
     operations = list(mesh_edit_operations_from_dicts(session.edit_operations))
     changed = False
@@ -167,6 +173,9 @@ def edit_item_set_weights(authoring, command, args, selection):
                     raise ValueError(f"Selected bone does not belong to this source rig: {asset.entry.basename}")
                 target.selected_bone_index = matches[0].index
             remap = {combined: local for local, combined in enumerate(indices)}
+            if isinstance(positions, TargetPositions):
+                local_args["_target_positions"] = TargetPositions(
+                    {remap[i]: rows for i, rows in positions.parts.items() if i in remap})
             local_selection = MeshEditSelection.from_maps(
                 source_indices=tuple(remap[i] for i in selection.source_indices if i in remap),
                 vertices_by_submesh={remap[i]: values for i, values in selection.vertex_map().items() if i in remap})

@@ -1570,6 +1570,19 @@ class MeshEditorRustProcessMixin:
             if self.standalone_rust_authoring_session is not session or self.standalone_rust_closing:
                 QTimer.singleShot(0, self._start_next_rust_protocol_worker)
                 return
+        from cdmw.ui.mesh_editor.rig_archive_flow import picks_rig_archive_file
+        if picks_rig_archive_file(event):
+            from cdmw.ui.mesh_editor.rig_archive_flow import prepare_rig_archive_event
+            self._archive_refit_picker_active = True
+            try:
+                event = prepare_rig_archive_event(self, session, event)
+            except Exception as exc:
+                preparation_error = str(exc) or type(exc).__name__
+            finally:
+                self._archive_refit_picker_active = False
+            if self.standalone_rust_authoring_session is not session or self.standalone_rust_closing:
+                QTimer.singleShot(0, self._start_next_rust_protocol_worker)
+                return
         if event.get("command") == "refit_choose_archive":
             from cdmw.ui.mesh_editor.archive_refit_flow import prepare_archive_refit_event
             self._archive_refit_picker_active = True

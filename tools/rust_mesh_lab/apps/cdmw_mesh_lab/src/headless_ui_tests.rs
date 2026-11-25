@@ -1490,6 +1490,7 @@ impl HeadlessUi {
                             | UiAction::ChooseCdmwExport(_)
                             | UiAction::ChooseCdmwRigExport
                             | UiAction::ChooseCdmwRigClip
+                            | UiAction::ChooseCdmwRigDonor
                             | UiAction::ChooseCdmwMorphPreset { .. }
                             | UiAction::ChooseCdmwRefitMesh { .. }
                             | UiAction::ChooseCdmwRefitRecipe { .. }

@@ -232,3 +232,38 @@ def test_pbr_normal_maps_get_the_directx_flip_and_updates_land_in_place(tmp_path
     assert after[0]["modifiers"] == ["DISPLACE"]
     assert after[0]["smooth"] and after[0]["custom_normals"] and after[0]["flip_nodes"] == 3
     assert after[0]["vertex0"] != first[0]["vertex0"]
+
+
+def test_paint_weights_in_blender_opens_weight_paint_on_the_bone_in_real_blender(tmp_path):
+    """The Rig page's Paint Weights in Blender...: the real controller's package, the shipped add-on.
+
+    Background Blender (no timers): this proves the add-on's load path and `_start_mode`, not the
+    windowed timer that loads a package in an interactive Blender.
+    """
+    blender_executable()
+    from cdmw.services.blender_bridge.controller import BlenderBridgeController
+    from tests.test_blender_bridge_link import fake_blender_exe, run
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    _source, service, session = _open_exact_session(tmp_path / "session", resolved_rig=True)
+    try:
+        controller = BlenderBridgeController(tmp_path / "ws", launch=lambda command: 1, alive=lambda pid: True)
+        session.blender_bridge = controller
+        run(session, "blender_bridge_edit", {"_blender": fake_blender_exe(tmp_path), "start_in": "weight_paint",
+                                             "bone": "Bone 3"})
+        assert controller.link.package["start"] == {"mode": "weight_paint", "bone": "Bone 3"}
+        facts = run_driver(tmp_path / "blender", None, [
+            {"do": "mode_state"}, {"do": "collections"}, {"do": "send", "route": "edit"},
+        ], link_root=controller.link.root, link_id=controller.link.link_id)
+        state = facts["mode_states"][0]
+        assert state["context_mode"] == "PAINT_WEIGHT" and state["object_mode"] == "WEIGHT_PAINT", state
+        assert state["active_is_part"] and state["selected"] == [state["active"]], state
+        assert state["active_group"] == "Bone 3", state
+        # Opening Weight Paint is not an edit: nothing is dirty, and a send from it still goes back.
+        assert facts["dirty"] == []
+        assert facts["sent"] and facts["sent"][0]["route"] == "edit"
+        controller.poll()
+        assert controller.link.return_waiting is not None
+    finally:
+        session.cancel()
+        service.close_edit_session(session.authoritative_session_id, force_without_saving=True)

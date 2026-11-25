@@ -17,6 +17,12 @@ from dataclasses import dataclass, field
 #: The commands whose picker an offered choice answers.
 REFIT_COMMAND = "refit_choose_archive"
 CLOTH_COMMAND = "cloth_collision_input"
+#: The Rig page's archive files (``rig_archive_flow``): a clip, and a donor PAC for Transfer from Reference.
+RIG_CLIP_COMMAND = "rig_clip_load"
+RIG_DONOR_COMMAND = "rig_transfer_reference_weights"
+#: command -> (role, extension, size limit), as the Rig page's picker bounds them.
+_RIG_FILES = {RIG_CLIP_COMMAND: ("clip", ".paa", 64 * 1024 * 1024),
+              RIG_DONOR_COMMAND: ("donor", ".pac", 64 * 1024 * 1024)}
 _ATTRIBUTE = "_host_archive_choices"
 _REFIT_EXTENSIONS = (".pac", ".pam", ".pamlod")
 #: The cloth picker's own bounds (cloth_collision_flow.py).
@@ -46,6 +52,12 @@ class HostArchiveChoice:
         if getattr(target, "identity", None) != self.target_identity:
             raise ValueError("The loaded archive mesh changed after the archive file was chosen.")
         return dict(self.arguments)
+
+
+def rig_role(command: str) -> str:
+    """The role a Rig page archive file is chosen for ("clip" or "donor")."""
+
+    return _RIG_FILES[command][0]
 
 
 def offer(tab, choice: HostArchiveChoice) -> None:
@@ -137,19 +149,32 @@ def start(tab, command: str, role: str, path: str, *, on_done: Callable[[HostArc
         entry = next((dto for dto in matches if getattr(dto, "is_active_override", False)), matches[0])
         if command == CLOTH_COMMAND:
             _prepare_collision_input(entry)
+        elif command in _RIG_FILES:
+            _prepare_rig_file(entry)
         else:
             _prepare_refit_source(entry)
 
-    def _prepare_collision_input(entry) -> None:
-        from cdmw.domain.archives.catalogue_operations import PrepareEntryRequest, PrepareEntryResult
+    def _prepare_rig_file(entry) -> None:
+        _role, extension, limit = _RIG_FILES[command]
+        if str(entry.extension).lower() != extension:
+            fail("A clip is a .paa file." if command == RIG_CLIP_COMMAND else "A donor is a .pac file.")
+            return
+        _prepare_bytes(entry, limit, lambda payload: {"source": "archive", "_archive_entry": entry,
+                                                      "_archive_prepared": payload})
 
+    def _prepare_collision_input(entry) -> None:
         weapon = role == "weapon"
         extension = ".pac" if weapon else ".pabv"
         if str(entry.extension).lower() != extension:
             fail("A weapon collision input is a .pac file." if weapon
                  else "A body or head collision input is a .pabv file.")
             return
-        limit = _CLOTH_LIMITS[role]
+        _prepare_bytes(entry, _CLOTH_LIMITS[role], lambda payload: {"role": role, "_archive_entry": entry,
+                                                                    "_archive_prepared": payload})
+
+    def _prepare_bytes(entry, limit, arguments) -> None:
+        from cdmw.domain.archives.catalogue_operations import PrepareEntryRequest, PrepareEntryResult
+
         if int(entry.original_size) > limit:
             fail("The selected archive input exceeds the preview size limit.")
             return
@@ -164,7 +189,7 @@ def start(tab, command: str, role: str, path: str, *, on_done: Callable[[HostArc
                 fail("The selected archive input changed or exceeds the preview size limit.")
                 return
             done(HostArchiveChoice(command, role, entry.path, service, catalogue_session, target.identity,
-                                   {"role": role, "_archive_entry": entry, "_archive_prepared": payload}))
+                                   arguments(payload)))
 
         def failed(request_id: str, error: object) -> None:
             if request_id == box.get("id"):
@@ -235,4 +260,5 @@ def start(tab, command: str, role: str, path: str, *, on_done: Callable[[HostArc
     return cancel
 
 
-__all__ = ["CLOTH_COMMAND", "REFIT_COMMAND", "HostArchiveChoice", "offer", "start", "take", "withdraw"]
+__all__ = ["CLOTH_COMMAND", "REFIT_COMMAND", "RIG_CLIP_COMMAND", "RIG_DONOR_COMMAND", "HostArchiveChoice", "offer",
+           "rig_role", "start", "take", "withdraw"]

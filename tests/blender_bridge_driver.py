@@ -149,6 +149,16 @@ def act(action):
                                if any(abs(b.matrix_basis[r][c] - (1.0 if r == c else 0.0)) > 1e-6
                                       for r in range(4) for c in range(4))),
             "pose_position": armature.data.pose_position})
+    elif kind == "mode_state":
+        # What Paint Weights in Blender... left open: the mode, the active object and its active group.
+        active = bpy.context.view_layer.objects.active
+        group = active.vertex_groups.active if active is not None and active.type == "MESH" else None
+        report.setdefault("mode_states", []).append({
+            "context_mode": bpy.context.mode, "object_mode": active.mode if active is not None else "",
+            "active": active.name if active is not None else "",
+            "active_is_part": bool(active is not None and "cdmw_part_index" in active.keys()),
+            "active_group": group.name if group is not None else "",
+            "selected": sorted(o.name for o in bpy.context.view_layer.objects if o.select_get())})
     elif kind == "load_reference":
         blender_io.load_reference(action["path"])
     elif kind == "collections":

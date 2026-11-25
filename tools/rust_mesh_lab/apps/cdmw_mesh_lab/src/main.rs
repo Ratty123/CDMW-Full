@@ -1807,6 +1807,8 @@ enum UiAction {
     ChooseCdmwRigExport,
     /// Load an extracted `.paa` clip for the Rig page's pose test.
     ChooseCdmwRigClip,
+    /// Transfer weights from a donor `.pac` file on disk.
+    ChooseCdmwRigDonor,
     /// Morph & Refit's Pose-test in Rig: open the Rig page with its pose preview on.
     OpenRigPoseTest,
     ChooseCdmwFreeEdit,
@@ -4524,6 +4526,16 @@ impl LabApplication {
                 label,
                 arguments,
             } => {
+                if command == "rig_pose_preview"
+                    && arguments.get("enabled") == Some(&Value::Bool(false))
+                    && self.cdmw_busy()
+                {
+                    // Live Link staging asks for the bind pose while a clip frame is in flight:
+                    // switch the preview off as soon as that reply lands, not never.
+                    self.cdmw_rig.pose_off_pending = true;
+                    self.egui_context.request_repaint();
+                    return;
+                }
                 // The action the panel's button pushes, through the same path.
                 self.handle_actions(vec![UiAction::CdmwCommand {
                     command,
@@ -6696,6 +6708,7 @@ impl LabApplication {
                 UiAction::ChooseCdmwExport(format) => self.choose_cdmw_export(format),
                 UiAction::ChooseCdmwRigExport => self.choose_cdmw_rig_export(),
                 UiAction::ChooseCdmwRigClip => self.choose_cdmw_rig_clip(),
+                UiAction::ChooseCdmwRigDonor => self.choose_cdmw_rig_donor(),
                 UiAction::OpenRigPoseTest => {
                     self.activate_cdmw_rail_page(CdmwRailPage::RigWeights, None);
                     if !cdmw_ui::state_bool(&self.cdmw_state["rig_pose"], "enabled") {
@@ -7274,6 +7287,22 @@ impl LabApplication {
             command: "rig_clip_load",
             arguments: json!({"path": path}),
             label: "Load clip",
+        }]);
+    }
+
+    fn choose_cdmw_rig_donor(&mut self) {
+        let Some(path) = self
+            .cdmw_file_dialog()
+            .add_filter(crate::localization::tr("Game mesh"), &["pac"])
+            .set_title(crate::localization::tr("Choose a donor PAC for Transfer from Reference"))
+            .pick_file()
+        else {
+            return;
+        };
+        self.handle_actions(vec![UiAction::CdmwCommand {
+            command: "rig_transfer_reference_weights",
+            arguments: json!({"donor_path": path}),
+            label: "Transfer weights from donor PAC",
         }]);
     }
 

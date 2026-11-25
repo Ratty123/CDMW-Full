@@ -40,6 +40,10 @@ def sample_weight_row(
             best = distance_squared, barycentric, face
     if best is None:
         return _nearest_vertex_sample(point, source_vertices, source_bone_indices, source_bone_weights)
+    return _blended_sample(best, source_bone_indices, source_bone_weights)
+
+
+def _blended_sample(best, source_bone_indices, source_bone_weights) -> WeightTransferSample:
     distance_squared, barycentric, face = best
     blended: dict[int, float] = {}
     for source_index, blend in zip(face, barycentric):
@@ -54,6 +58,74 @@ def sample_weight_row(
     if not indices:
         raise ValueError("Interpolated source skin weights are empty or invalid.")
     return WeightTransferSample(indices, weights, math.sqrt(max(0.0, distance_squared)), face)
+
+
+def nearest_surface_samples(
+    targets: Sequence[Sequence[float]],
+    source_vertices: Sequence[object],
+    source_faces: Sequence[object],
+    source_bone_indices: Sequence[object],
+    source_bone_weights: Sequence[object],
+    *,
+    candidates: int = 16,
+    chunk: int = 128,
+) -> list[WeightTransferSample]:
+    """``sample_weight_row`` for many targets, with the same answers, without testing every face.
+
+    Each target tests its ``candidates`` faces nearest by centroid, then every other face whose
+    bound (centroid distance minus the face's radius) is within the best distance found: a
+    face outside that bound cannot be closer, so the closest face, and the first one on a tie,
+    is the brute-force answer. A body-sized donor against a whole garment stays seconds.
+    """
+    import numpy as np
+
+    points = [_point3(value) for value in source_vertices]
+    faces = []
+    for raw_face in source_faces:
+        face = _face3(raw_face, len(source_vertices))
+        if face is not None and all(points[index] is not None for index in face):
+            faces.append(face)
+    rows = []
+    for target in targets:
+        point = _point3(target)
+        if point is None:
+            raise ValueError("Target skin-weight position is not finite.")
+        rows.append(point)
+    if not faces:
+        return [_nearest_vertex_sample(point, source_vertices, source_bone_indices, source_bone_weights)
+                for point in rows]
+    corners = np.asarray([[points[index] for index in face] for face in faces], dtype=np.float64)
+    centroids = corners.mean(axis=1)
+    radii = np.sqrt(((corners - centroids[:, None, :]) ** 2).sum(axis=2)).max(axis=1)
+    centroid_lengths = (centroids ** 2).sum(axis=1)
+    count = min(max(1, int(candidates)), len(faces))
+    # About 4M distances per block (32 MB a matrix), whatever the donor's size.
+    step = max(1, min(int(chunk), 4_000_000 // len(faces)))
+    samples: list[WeightTransferSample] = []
+    for start in range(0, len(rows), step):
+        block = np.asarray(rows[start:start + step], dtype=np.float64)
+        squared = (block ** 2).sum(axis=1)[:, None] + centroid_lengths[None, :] - 2.0 * block @ centroids.T
+        distances = np.sqrt(np.maximum(squared, 0.0))
+        nearest = np.argpartition(distances, count - 1, axis=1)[:, :count]
+        bounds = distances - radii[None, :]
+        for row, point in enumerate(rows[start:start + len(block)]):
+            def closest(indices, point=point):
+                found = None
+                for index in sorted(int(value) for value in indices):
+                    a, b, c = (points[vertex] for vertex in faces[index])
+                    barycentric, distance_squared = _closest_triangle_barycentric(point, a, b, c)  # type: ignore[arg-type]
+                    if found is None or distance_squared < found[0] or (
+                            distance_squared == found[0] and index < found[3]):
+                        found = (distance_squared, barycentric, faces[index], index)
+                return found
+            best = closest(nearest[row])
+            # The tiny margin keeps a face tied at the bound in the set, as brute force would test it.
+            reach = math.sqrt(best[0]) * (1.0 + 1e-9) + 1e-12
+            wider = np.union1d(nearest[row], np.nonzero(bounds[row] <= reach)[0])
+            if len(wider) > count:
+                best = closest(wider)
+            samples.append(_blended_sample(best[:3], source_bone_indices, source_bone_weights))
+    return samples
 
 
 def spatial_transfer_distance_limit(source_vertices: Sequence[object]) -> float:
@@ -203,4 +275,5 @@ def _length_squared(value: tuple[float, float, float]) -> float:
     return _dot(value, value)
 
 
-__all__ = ["WeightTransferSample", "percentile_95", "sample_weight_row", "spatial_transfer_distance_limit"]
+__all__ = ["WeightTransferSample", "nearest_surface_samples", "percentile_95", "sample_weight_row",
+           "spatial_transfer_distance_limit"]

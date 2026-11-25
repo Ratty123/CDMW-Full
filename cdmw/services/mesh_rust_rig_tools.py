@@ -47,6 +47,8 @@ RIG_ROW_COMMANDS = frozenset({
 })
 #: Row commands that can act on one named bone (the active bone unless ``bone_index`` names one).
 RIG_BONE_ROW_COMMANDS = frozenset({"rig_set_weight", "rig_paint_stroke"})
+#: What the host's game archive picker adds to a command (``cdmw.ui.mesh_editor.rig_archive_flow``).
+ARCHIVE_CHOICE_KEYS = ("_archive_entry", "_archive_prepared")
 RIG_ROW_ARGUMENTS: dict[str, frozenset[str]] = {
     "rig_set_weight": frozenset({"selection", "weight", "bone_index", "vertex", "normalize"}),
     "rig_paint_stroke": frozenset({"selection", "mode", "strength", "normalize", "symmetry", "bone_index",
@@ -54,15 +56,19 @@ RIG_ROW_ARGUMENTS: dict[str, frozenset[str]] = {
     "rig_smooth_weights": frozenset({"selection", "strength", "iterations"}),
     "rig_prune_weights": frozenset({"selection", "threshold"}),
     "rig_mirror_weights": frozenset({"selection", "direction"}),
-    # ``_reference`` is the worn-set route's in-process donor; JSON cannot carry one.
-    "rig_transfer_reference_weights": frozenset({"selection", "source_part", "_reference"}),
+    # The donor is an open Part (``source_part``), a PAC file (``donor_path``) or a game archive
+    # PAC the host's picker prepared (``source: "archive"``). ``_reference`` and
+    # ``_target_positions`` are in-process objects the host builds from those; JSON cannot carry one.
+    "rig_transfer_reference_weights": frozenset({"selection", "source_part", "donor_path", "source",
+                                                 *ARCHIVE_CHOICE_KEYS, "_reference", "_target_positions"}),
 }
 POSE_ARGUMENTS: dict[str, frozenset[str]] = {
     "rig_pose_preview": frozenset({"enabled"}),
     "rig_pose_set_rotation": frozenset({"rotation"}),
     "rig_pose_reset": frozenset({"scope"}),
     "rig_pose_apply_preset": frozenset({"pose"}),
-    "rig_clip_load": frozenset({"path"}),
+    # An extracted file (``path``) or a game archive clip the host's picker prepared.
+    "rig_clip_load": frozenset({"path", "source", *ARCHIVE_CHOICE_KEYS}),
     "rig_clip_clear": frozenset(),
     "rig_clip_playback": frozenset({"playing"}),
     "rig_clip_scrub": frozenset({"fraction"}),
@@ -71,6 +77,7 @@ POSE_ARGUMENTS: dict[str, frozenset[str]] = {
 MAX_DIAGNOSTIC_VERTICES = 131_072
 MAX_POSE_VERTICES = 262_144
 MAX_CLIP_BYTES = 64 * 1024 * 1024
+MAX_DONOR_BYTES = 64 * 1024 * 1024
 POSE_FILE = "rig-pose.json"
 POSE_DATA_TYPE = "rig_pose_json"
 
@@ -79,6 +86,53 @@ def _errors():
     from cdmw.services.mesh_rust_authoring import RustMeshProtocolError, RustMeshValidationError
 
     return RustMeshProtocolError, RustMeshValidationError
+
+
+def chosen_file_bytes(args: Mapping[str, object], path_key: str, *, extension: str, limit: int,
+                      what: str) -> tuple[bytes, str]:
+    """The bytes of a file named by ``path_key``, or of a game archive file the host's picker
+    prepared (``source: "archive"``), with the name to show for it.
+
+    An archive file is the picker's own catalogue entry and prepared copy: both must agree, and
+    the copy's size and SHA-256 must match what the archive service prepared.
+    """
+    import hashlib
+
+    protocol_error, validation_error = _errors()
+    if args.get("source") == "archive":
+        from cdmw.domain.archives.catalogue import ArchiveEntryDto
+        from cdmw.domain.archives.catalogue_operations import PrepareEntryResult
+
+        entry, prepared = args.get("_archive_entry"), args.get("_archive_prepared")
+        if (not isinstance(entry, ArchiveEntryDto) or not isinstance(prepared, PrepareEntryResult)
+                or prepared.entry.session_id != entry.session_id or prepared.entry.entry_id != entry.entry_id
+                or prepared.entry.identity != entry.identity
+                or str(entry.extension).lower() != extension):
+            raise validation_error(f"Choose the {what} through the game archive picker.")
+        if not 0 < int(prepared.size) <= limit:
+            raise validation_error(f"This {what} is larger than the {limit // (1024 * 1024)} MiB limit.")
+        path = Path(prepared.prepared_path)
+        try:
+            with path.open("rb") as source:
+                data = source.read(limit + 1)
+        except OSError as exc:
+            raise validation_error(f"The prepared {what} could not be read; choose it from the archives again.") from exc
+        if len(data) != int(prepared.size) or hashlib.sha256(data).hexdigest() != str(prepared.sha256).lower():
+            raise validation_error(f"The prepared {what} changed; choose it from the archives again.")
+        return data, str(entry.path).replace("\\", "/")
+    if "source" in args:
+        raise protocol_error(f"source must be archive, or name the {what} with {path_key}.")
+    if any(key in args for key in ARCHIVE_CHOICE_KEYS):
+        raise protocol_error("Archive choices come only from the game archive picker (source: archive).")
+    raw = args.get(path_key)
+    if not isinstance(raw, str) or not raw:
+        raise validation_error(f"Choose a {what} file.")
+    path = Path(raw).expanduser()
+    if path.suffix.lower() != extension or not path.is_file():
+        raise validation_error(f"Choose an extracted {extension} file for the {what}.")
+    if path.stat().st_size > limit:
+        raise validation_error(f"This {extension} file is larger than the {limit // (1024 * 1024)} MiB limit.")
+    return path.read_bytes(), path.name
 
 
 # -- capacities -----------------------------------------------------------------------
@@ -400,6 +454,9 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
         enabled = args.get("enabled")
         if type(enabled) is not bool:
             raise protocol_error("rig_pose_preview enabled must be true or false.")
+        if not enabled and session.animation_clip is not None:
+            # A playing clip turns the preview back on with its next frame; off means off.
+            service.set_animation_playback(key, False)
         service.set_pose_preview(key, enabled)
     elif command == "rig_pose_set_rotation":
         raw = args.get("rotation")
@@ -439,20 +496,17 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
             session.pose_preview_enabled = True
         cache["active_pose"] = pose
     elif command == "rig_clip_load":
-        path = Path(str(args.get("path", "") or "")).expanduser()
-        if path.suffix.lower() != ".paa" or not path.is_file():
-            raise validation_error("Choose an extracted .paa animation file.")
-        if path.stat().st_size > MAX_CLIP_BYTES:
-            raise validation_error("This .paa file is larger than the 64 MiB clip limit.")
+        data, name = chosen_file_bytes(args, "path", extension=".paa", limit=MAX_CLIP_BYTES,
+                                       what=".paa animation clip")
         from cdmw.modding.animation_parser import parse_paa_animation_clip
 
         try:
-            clip, summary = parse_paa_animation_clip(path.read_bytes(), path.name, skeleton=session.skeleton)
+            clip, summary = parse_paa_animation_clip(data, name, skeleton=session.skeleton)
         except ValueError as exc:
             raise validation_error(str(exc)) from exc
         if clip is None:
             raise validation_error(
-                f"{path.name} has no animation tracks for this rig's bones "
+                f"{name} has no animation tracks for this rig's bones "
                 f"({summary.table_count} tables, {summary.exact_bone_hash_track_count} matched)."
             )
         service.attach_animation_clip(key, clip)
@@ -497,9 +551,17 @@ class ReferenceSource:
     label: str = ""
 
 
+@dataclass(frozen=True)
+class TargetPositions:
+    """The receiving Parts' vertices in game coordinates, for a donor read from a PAC file."""
+
+    parts: Mapping[int, tuple]
+
+
 PAINT_MODES = ("add", "subtract", "set", "smooth")
 MIRROR_DIRECTIONS = ("l_to_r", "r_to_l")
-MAX_REFERENCE_WORK = 50_000_000  # target vertices x donor faces
+MAX_REFERENCE_WORK = 1_500_000_000  # target vertices x donor faces (about a minute)
+MAX_REFERENCE_FACES = 250_000
 ROW_LABELS = {
     "rig_set_weight": ("set_vertex_weights", "Set Bone Weight"),
     "rig_paint_stroke": ("paint_vertex_weights", "Paint Weights"),
@@ -788,20 +850,103 @@ def reference_source_for_part(session, part_index: int, names: Mapping[int, str]
                            tuple(rows), label or f"Part {part_index}")
 
 
+def reference_source_from_pac(data: bytes, name: str, skeleton) -> ReferenceSource:
+    """A donor PAC's LOD 0 surface and rows, with bones named through this mesh's rig.
+
+    The donor's palette must resolve against the same skeleton, so its slots name the bones
+    this mesh's palette is matched to by name. It is read as the game stores it (game
+    coordinates); the receiving vertices are matched in those coordinates too.
+    """
+    from cdmw.modding.mesh_parser import parse_pac, resolve_pac_bone_palette
+
+    _protocol_error, validation_error = _errors()
+    label = Path(str(name).replace("\\", "/")).name or "the donor PAC"
+    try:
+        mesh = parse_pac(data, str(name))
+    except Exception as exc:  # noqa: BLE001 - any parser refusal is the answer
+        raise validation_error(f"{label} is not a PAC CDMW can read: {exc}") from exc
+    bones = tuple(getattr(skeleton, "bones", ()) or ())
+    palette = tuple(resolve_pac_bone_palette(data, skeleton)) if bones else ()
+    if not palette:
+        raise validation_error(
+            f"The bones of {label} do not match this mesh's rig, so its weights cannot be named. "
+            "Choose a donor made for the same skeleton."
+        )
+    names = {slot: str(getattr(bones[ordinal], "name", "")) for slot, ordinal in enumerate(palette)
+             if 0 <= ordinal < len(bones)}
+    vertices: list[tuple] = []
+    faces: list[tuple] = []
+    rows: list[tuple] = []
+    for part in getattr(mesh, "submeshes", ()) or ():
+        if len(part.bone_indices) != len(part.vertices) or not part.faces:
+            continue
+        offset = len(vertices)
+        vertices.extend(tuple(vertex) for vertex in part.vertices)
+        faces.extend(tuple(int(index) + offset for index in face[:3]) for face in part.faces)
+        for indices, weights in zip(part.bone_indices, part.bone_weights):
+            rows.append(tuple((names[slot], weight) for slot, weight in row_pairs(indices, weights).items()
+                              if slot in names))
+    if not faces or not any(rows):
+        raise validation_error(f"{label} has no weighted surface to transfer from.")
+    if len(faces) > MAX_REFERENCE_FACES:
+        raise validation_error(f"{label} has more than {MAX_REFERENCE_FACES:,} faces; choose a smaller donor.")
+    return ReferenceSource(tuple(vertices), tuple(faces), tuple(rows), label)
+
+
+def outside_donor_arguments(authoring, args: Mapping[str, object]) -> dict[str, object]:
+    """``rig_transfer_reference_weights`` with a PAC file or archive donor, made ready to plan.
+
+    Reads and names the donor, and gives the receiving vertices in game coordinates when the
+    editor shows them in another body's (a character appearance or an archive Refit).
+    """
+    _protocol_error, validation_error = _errors()
+    if "source_part" in args:
+        raise validation_error("Choose one reference: an open Part, a PAC file or a game archive PAC.")
+    data, name = chosen_file_bytes(args, "donor_path", extension=".pac", limit=MAX_DONOR_BYTES,
+                                   what="donor PAC")
+    service, key = authoring.shadow_service, authoring.shadow_session_id
+    session = service._session(key)
+    if session.skeleton is None:
+        raise validation_error("Attach a rig before transferring weights: no PAB skeleton was found for this mesh.")
+    reference = reference_source_from_pac(data, name, session.skeleton)
+    working = service.working_mesh(key, clone=True)
+    shown = authoring._source_coordinate_mesh(working) if hasattr(authoring, "_source_coordinate_mesh") else working
+    parts, game = tuple(working.submeshes), tuple(getattr(shown, "submeshes", ()) or ())
+    if len(game) != len(parts) or any(len(a.vertices) != len(b.vertices) for a, b in zip(parts, game)):
+        raise validation_error(
+            "This mesh's Parts cannot be matched to the game's coordinates for an outside donor. "
+            "Transfer from an open Part instead."
+        )
+    rest = {name_: value for name_, value in args.items()
+            if name_ not in {"donor_path", "source", *ARCHIVE_CHOICE_KEYS}}
+    return {**rest, "_reference": reference,
+            "_target_positions": TargetPositions({index: tuple(tuple(v) for v in part.vertices)
+                                                  for index, part in enumerate(game)})}
+
+
 def _plan_reference(args, session, targets, capability, command):
-    from cdmw.domain.mesh.weight_transfer import percentile_95, sample_weight_row, spatial_transfer_distance_limit
+    from cdmw.domain.mesh.weight_transfer import (
+        nearest_surface_samples,
+        percentile_95,
+        spatial_transfer_distance_limit,
+    )
     from cdmw.services.mesh_rust_authoring import _strict_command_index
 
     protocol_error, validation_error = _errors()
     reference = args.get("_reference")
     names = slot_names(session, capability)
     if reference is None:
+        if args.get("source_part") is None:
+            raise validation_error("Choose a reference: an open Part, a donor PAC file or a game archive PAC.")
         source_part = _strict_command_index(args.get("source_part"), "reference part")
         if source_part in targets:
             raise validation_error("Choose a reference Part other than the Parts receiving the weights.")
         reference = reference_source_for_part(session, source_part, names)
     elif not isinstance(reference, ReferenceSource):
         raise protocol_error("rig_transfer_reference_weights received an invalid reference.")
+    positions = args.get("_target_positions")
+    if positions is not None and not isinstance(positions, TargetPositions):
+        raise protocol_error("rig_transfer_reference_weights received invalid target positions.")
     work = sum(len(v) for v in targets.values()) * max(1, len(reference.faces))
     if work > MAX_REFERENCE_WORK:
         raise validation_error("Too many vertices for one reference transfer; select a smaller area.")
@@ -814,14 +959,15 @@ def _plan_reference(args, session, targets, capability, command):
     planned, distances, dropped = {}, [], set()
     for index, vertices in targets.items():
         part = session.working_mesh.submeshes[index]
+        points = positions.parts[index] if positions is not None else part.vertices
         capacity = vertex_capacity_of(session, index, capability)
         rows = {}
-        for vertex in vertices:
-            try:
-                sample = sample_weight_row(part.vertices[vertex], reference.vertices, reference.faces,
-                                           source_indices, source_weights)
-            except ValueError as exc:
-                raise validation_error(f"Part {index}, vertex {vertex}: {exc}") from exc
+        try:
+            samples = nearest_surface_samples([points[vertex] for vertex in vertices], reference.vertices,
+                                              reference.faces, source_indices, source_weights)
+        except ValueError as exc:
+            raise validation_error(f"Part {index}: {exc}") from exc
+        for vertex, sample in zip(vertices, samples):
             distances.append(sample.distance)
             pairs: dict[int, float] = {}
             for bone_id, weight in zip(sample.bone_indices, sample.bone_weights):
@@ -885,7 +1031,8 @@ def run_rig_row_command(authoring, command, args, session, selection, capability
 
 __all__ = [
     "CLOTH_SLOT_CAPACITY", "MIRROR_DIRECTIONS", "PAINT_MODES", "POSE_ARGUMENTS", "RIG_BONE_ROW_COMMANDS",
-    "RIG_POSE_COMMANDS", "RIG_ROW_ARGUMENTS", "RIG_ROW_COMMANDS", "ReferenceSource", "annotate_bone_palette",
+    "RIG_POSE_COMMANDS", "RIG_ROW_ARGUMENTS", "RIG_ROW_COMMANDS", "ReferenceSource", "TargetPositions",
+    "annotate_bone_palette", "chosen_file_bytes", "outside_donor_arguments", "reference_source_from_pac",
     "plan_row_command", "pose_preview_active", "posed_positions", "reference_source_for_part", "rig_diagnostics_state",
     "rig_pose_state", "row_command_needs_bone", "run_rig_pose_command", "run_rig_row_command", "slot_names",
     "vertex_capacity_of",

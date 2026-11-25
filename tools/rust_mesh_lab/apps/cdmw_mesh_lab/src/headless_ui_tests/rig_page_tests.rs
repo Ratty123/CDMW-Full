@@ -394,3 +394,53 @@ fn a_playing_clip_steps_on_frames_alone_and_pause_waits_for_the_frame_in_flight(
     assert!(!ui.application.cdmw_rig.clip_pause_pending);
     Ok(())
 }
+
+#[test]
+fn rig_game_archive_clip_and_donor_pac_buttons_name_their_source() -> TestResult {
+    let mut ui = rig_ui()?;
+    ui.application.cdmw_state["skeleton"]["parts"] = json!([
+        {"index": 0, "name": "Body", "vertex_count": 3, "weighted_vertex_count": 3}]);
+    ui.frame(Vec::new());
+    let actions = ui.actions_from_click("From Game Archives...")?;
+    assert_eq!(command_arguments(&actions, "rig_clip_load"), Some(&json!({"source": "archive"})));
+    // One weighted Part has no other open Part to copy from, but an outside donor still works.
+    ui.reveal("Donor PAC File...")?;
+    let actions = ui.actions_from_click("Donor PAC from Game Archives...")?;
+    assert_eq!(
+        command_arguments(&actions, "rig_transfer_reference_weights"),
+        Some(&json!({"source": "archive"}))
+    );
+    let actions = ui.actions_from_click("Donor PAC File...")?;
+    assert!(actions.iter().any(|a| matches!(a, UiAction::ChooseCdmwRigDonor)));
+    Ok(())
+}
+
+#[test]
+fn cdmw_asking_for_the_bind_pose_during_a_clip_frame_switches_the_preview_off_after_it() -> TestResult {
+    let mut ui = rig_ui()?;
+    let root = tempdir()?;
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "rig-bind", 1, 0));
+    ui.application.cdmw_state["rig_pose"]["clip"]["playing"] = json!(true);
+    ui.application.cdmw_rail_page = Some(CdmwRailPage::RigWeights);
+    ui.application.submit_cdmw_command("rig_clip_step", json!({"seconds": 0.2}), "Play clip");
+    let bind_pose = || HostEvent::CdmwCommand {
+        command: "rig_pose_preview",
+        label: "Pose preview",
+        arguments: json!({"enabled": false}),
+    };
+    // Live Link staging while a clip frame is in flight: not refused, deferred.
+    ui.application.handle_cdmw_host_event(bind_pose());
+    assert!(ui.application.cdmw_rig.pose_off_pending);
+    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Play clip"));
+    ui.application.cdmw_pending_request = None;
+    ui.application.tick_rig_clip();
+    let pending = ui.application.cdmw_pending_request.as_ref().ok_or("no pose request")?;
+    assert_eq!(pending.label, "Pose preview");
+    assert!(!ui.application.cdmw_rig.pose_off_pending);
+    // Idle, it goes at once, as the checkbox sends it.
+    ui.application.cdmw_pending_request = None;
+    ui.application.handle_cdmw_host_event(bind_pose());
+    assert!(!ui.application.cdmw_rig.pose_off_pending);
+    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Pose preview"));
+    Ok(())
+}

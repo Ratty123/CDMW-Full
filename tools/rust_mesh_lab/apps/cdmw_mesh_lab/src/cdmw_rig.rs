@@ -74,6 +74,9 @@ pub(super) struct RigView {
     clip_tick: Option<Instant>,
     /// Pause was pressed while a frame was in flight; it is sent when that reply lands.
     pub clip_pause_pending: bool,
+    /// CDMW asked for the bind pose (Live Link staging) while a request was in flight; the
+    /// pose preview is switched off when that reply lands, and no clip frame is asked for first.
+    pub pose_off_pending: bool,
     pub pose: Option<RigPoseOverlay>,
     pub pose_reason: String,
     /// The posed surface is what the display currently shows.
@@ -118,6 +121,7 @@ impl Default for RigView {
             clip_fraction: 0.0,
             clip_tick: None,
             clip_pause_pending: false,
+            pose_off_pending: false,
             pose: None,
             pose_reason: String::new(),
             pose_displayed: false,
@@ -1257,6 +1261,34 @@ impl LabApplication {
                         }
                     });
                 }
+                // A donor outside this document: a game PAC made for the same skeleton.
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(
+                            idle && can_clean,
+                            Button::new(crate::localization::tr("Donor PAC from Game Archives...")),
+                        )
+                        .on_hover_text(crate::localization::tr(
+                            "Copy weights onto the selection from the nearest surface of a PAC in the loaded game archives, such as a body made for this skeleton. Bones are matched by name; bones this PAC's palette lacks are dropped.",
+                        ))
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "rig_transfer_reference_weights",
+                            arguments: json!({"source": "archive"}),
+                            label: "Transfer weights from donor PAC",
+                        });
+                    }
+                    if ui
+                        .add_enabled(idle && can_clean, Button::new(crate::localization::tr("Donor PAC File...")))
+                        .on_hover_text(crate::localization::tr(
+                            "The same transfer from an extracted .pac file on disk, made for this skeleton.",
+                        ))
+                        .clicked()
+                    {
+                        actions.push(UiAction::ChooseCdmwRigDonor);
+                    }
+                });
             });
     }
 
@@ -1508,6 +1540,19 @@ impl LabApplication {
             {
                 actions.push(UiAction::ChooseCdmwRigClip);
             }
+            if ui
+                .add_enabled(idle, Button::new(crate::localization::tr("From Game Archives...")))
+                .on_hover_text(crate::localization::tr(
+                    "Choose a .paa clip straight from the loaded game archives, without extracting it.",
+                ))
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "rig_clip_load",
+                    arguments: json!({"source": "archive"}),
+                    label: "Load clip from game archives",
+                });
+            }
             if state_bool(clip, "loaded") {
                 let playing = state_bool(clip, "playing") && !self.cdmw_rig.clip_pause_pending;
                 let (label, value) = if playing { ("Pause", false) } else { ("Play", true) };
@@ -1578,6 +1623,18 @@ impl LabApplication {
 
     /// While a clip plays on the Rig page, ask the host for the next frame when idle.
     pub(super) fn tick_rig_clip(&mut self) {
+        if self.cdmw_rig.pose_off_pending {
+            if self.cdmw_busy() {
+                self.egui_context
+                    .request_repaint_after(std::time::Duration::from_millis(50));
+                return;
+            }
+            self.cdmw_rig.pose_off_pending = false;
+            self.cdmw_rig.clip_pause_pending = false;
+            self.cdmw_rig.clip_tick = None;
+            self.submit_cdmw_command("rig_pose_preview", json!({"enabled": false}), "Pose preview");
+            return;
+        }
         let playing = state_bool(&self.cdmw_state["rig_pose"]["clip"], "playing");
         if !playing {
             self.cdmw_rig.clip_tick = None;

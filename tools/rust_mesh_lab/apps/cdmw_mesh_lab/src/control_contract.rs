@@ -869,6 +869,8 @@ rig.pose_reset|rig_weights|command: "rig_pose_reset"|UiAction::CdmwCommand
 rig.pose_presets|rig_weights|command: "rig_pose_apply_preset"|UiAction::CdmwCommand
 rig.pose_display|rig_weights|fn cdmw_rig_posed_snapshot|refresh_cdmw_rig_pose
 rig.clip_load|rig_weights|UiAction::ChooseCdmwRigClip|choose_cdmw_rig_clip
+rig.clip_from_archive|rig_weights|"Load clip from game archives"|"rig_clip_load"
+rig.live_link_bind_pose|rig_weights|pose_off_pending|"rig_pose_preview"
 rig.clip_playback|rig_weights|command: "rig_clip_playback"|UiAction::CdmwCommand
 rig.clip_scrub|rig_weights|command: "rig_clip_scrub"|UiAction::CdmwCommand
 rig.clip_step|rig_weights|"rig_clip_step"|UiAction::CdmwCommand
@@ -879,6 +881,8 @@ rig.flood|rig_weights|"Set / Flood"|"rig_set_weight"
 rig.prune_tiny|rig_weights|command: "rig_prune_weights"|UiAction::CdmwCommand
 rig.mirror|rig_weights|command: "rig_mirror_weights"|UiAction::CdmwCommand
 rig.reference_transfer|rig_weights|command: "rig_transfer_reference_weights"|UiAction::CdmwCommand
+rig.donor_from_archive|rig_weights|"Donor PAC from Game Archives..."|"Transfer weights from donor PAC"
+rig.donor_file|rig_weights|UiAction::ChooseCdmwRigDonor|choose_cdmw_rig_donor
 rig.paint_in_blender|rig_weights|"Paint Weights in Blender..."|UiAction::CdmwCommand
 refit.pose_test_in_rig|morph_refit|UiAction::OpenRigPoseTest|UiAction::OpenRigPoseTest
 topology.loop_cut_parameters|topology|cdmw_loop_cut_count|cdmw_loop_cut_count

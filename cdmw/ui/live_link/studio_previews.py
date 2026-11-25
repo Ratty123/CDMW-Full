@@ -121,9 +121,42 @@ def mesh_geometry_spec(tab) -> PreviewSpec | str:
     from cdmw.services.mesh_rust_rig_tools import pose_preview_active
 
     # The snapshot is the working mesh: a Rig page pose test is never staged, only the bind pose.
-    pose = " (bind pose)" if pose_preview_active(service, session_id) else ""
+    posed = pose_preview_active(service, session_id)
+    pose = " (bind pose)" if posed else ""
+    if posed and shadow:
+        show_bind_pose_before_staging(tab)
     return PreviewSpec("import", {}, label=f"geometry {PurePosixPath(model_path).name}{pose}", source_hash=fence,
                        stage="mod", prepare=prepare)
+
+
+BIND_POSE_NOTE = ("Live Edit gets the bind pose, so the Rig page's pose preview was switched off. Turn Pose "
+                  "preview back on to see the pose again; the pose and clip are kept.")
+
+
+def show_bind_pose_before_staging(tab) -> bool:
+    """Switch the Rig page's pose preview off, so the editor shows what Live Edit is sent.
+
+    Sent through the Mesh Editor helper, as its Pose preview checkbox sends it, so the helper's
+    display follows; a helper busy with a clip frame does it when that frame lands. The pose and
+    any clip stay, paused, for Pose preview to bring back. A helper without the Rig tools
+    (``host_rig_tools_v1``) keeps its pose on screen; the staged file is the bind pose either way.
+    UI thread only. Returns whether the helper was asked.
+    """
+    from cdmw.services.mesh_rust_contract import RUST_HOST_RIG_TOOLS_CAPABILITY
+
+    if RUST_HOST_RIG_TOOLS_CAPABILITY not in tuple(getattr(tab, "standalone_rust_capabilities", ()) or ()):
+        return False
+    from cdmw.automation.authoring_commands import _send
+
+    try:
+        sent = _send(tab, "rig_pose_preview", {"enabled": False})
+    except Exception:  # noqa: BLE001 - staging goes ahead; the bytes are the bind pose either way
+        return False
+    if sent:
+        signal = getattr(tab, "status_message_requested", None)
+        if signal is not None:
+            signal.emit(BIND_POSE_NOTE, False)
+    return sent
 
 
 def mesh_original_spec(_tab=None) -> PreviewSpec:
@@ -229,5 +262,5 @@ def stow_spec(_tab=None) -> PreviewSpec:
     return PreviewSpec("stow", {"weapon": "current"}, label="Stow")
 
 
-__all__ = ["draw_spec", "mesh_geometry_spec", "mesh_original_spec", "mesh_painted_material_spec", "new_item_effect_spec", "new_item_model_spec",
+__all__ = ["BIND_POSE_NOTE", "draw_spec", "mesh_geometry_spec", "show_bind_pose_before_staging", "mesh_original_spec", "mesh_painted_material_spec", "new_item_effect_spec", "new_item_model_spec",
            "speed_spec", "stow_spec", "texture_spec"]

@@ -8927,6 +8927,10 @@ class RustMeshAuthoringSession:
             allowed=allowed,
             command=command,
         )
+        if command == "rig_transfer_reference_weights" and ("donor_path" in args or "source" in args):
+            # A PAC file or game archive donor: read and named once, before any lock or worn-set split.
+            from cdmw.services.mesh_rust_rig_tools import outside_donor_arguments
+            args = outside_donor_arguments(self, args)
         from cdmw.services.mesh_asset_context import is_item_set
         if is_item_set(self.shadow_service._session(self.shadow_session_id).archive_refit_context):
             from cdmw.services.mesh_item_set_weights import edit_item_set_weights

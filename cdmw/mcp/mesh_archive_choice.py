@@ -1,4 +1,5 @@
-"""Refit's Choose from Archive and Cloth's archive collision input, answered by an archive path.
+"""Archive pickers answered by an archive path: Refit's Choose from Archive, Cloth's archive
+collision input, and the Rig page's game archive clip and donor PAC.
 
 Their buttons open a modal picker when the editor's request arrives, after the tool has sent
 the command and left the action that answers dialogs: nothing would answer that picker, and
@@ -25,11 +26,17 @@ NO_PICKER = ("An AI connection is not shown the archive picker: give 'archive_pa
 def picks_from_archive(command: str, arguments: dict) -> bool:
     """Whether this panel command would open an archive picker."""
 
-    from cdmw.ui.mesh_editor.host_archive_choice import CLOTH_COMMAND, REFIT_COMMAND
+    from cdmw.ui.mesh_editor.host_archive_choice import (
+        CLOTH_COMMAND,
+        REFIT_COMMAND,
+        RIG_CLIP_COMMAND,
+        RIG_DONOR_COMMAND,
+    )
 
     if command == REFIT_COMMAND:
         return True
-    return command == CLOTH_COMMAND and (arguments.get("source") == "archive" or "archive_path" in arguments)
+    return command in {CLOTH_COMMAND, RIG_CLIP_COMMAND, RIG_DONOR_COMMAND} and (
+        arguments.get("source") == "archive" or "archive_path" in arguments)
 
 
 def _resolve(call, command: str, role: str, path: str):
@@ -75,16 +82,28 @@ def send_with_choice(call, command: str, arguments: dict, send) -> dict[str, obj
     as its button sends it. An offer the request did not take is withdrawn."""
 
     from cdmw.mcp.mesh_tools import shown_document
-    from cdmw.ui.mesh_editor.host_archive_choice import REFIT_COMMAND, offer, withdraw
+    from cdmw.ui.mesh_editor.host_archive_choice import REFIT_COMMAND, RIG_CLIP_COMMAND, RIG_DONOR_COMMAND, offer, \
+        rig_role, withdraw
 
     refit = command == REFIT_COMMAND
-    roles = REFIT_ROLES if refit else CLOTH_ROLES
-    role = str(arguments.get("role") or "")
-    if role not in roles:
-        raise ToolError(INVALID_ARGUMENTS, f"'role' is {' or '.join(roles)}.")
-    extra = sorted(set(arguments) - {"role", "archive_path", "source"})
-    if extra:
-        raise ToolError(INVALID_ARGUMENTS, f"Unknown argument {extra[0]!r} for this command.")
+    rig = command in {RIG_CLIP_COMMAND, RIG_DONOR_COMMAND}
+    if rig:
+        # The Rig page's command keeps its own arguments (the selection); only the file is chosen here.
+        role = rig_role(command)
+        clash = sorted({"path", "donor_path", "source_part"} & set(arguments))
+        if clash:
+            raise ToolError(INVALID_ARGUMENTS, f"Give 'archive_path' or {clash[0]!r}, not both.")
+        sent = {key: value for key, value in arguments.items() if key not in {"archive_path", "source"}}
+        sent["source"] = "archive"
+    else:
+        roles = REFIT_ROLES if refit else CLOTH_ROLES
+        role = str(arguments.get("role") or "")
+        if role not in roles:
+            raise ToolError(INVALID_ARGUMENTS, f"'role' is {' or '.join(roles)}.")
+        extra = sorted(set(arguments) - {"role", "archive_path", "source"})
+        if extra:
+            raise ToolError(INVALID_ARGUMENTS, f"Unknown argument {extra[0]!r} for this command.")
+        sent = {"role": role} if refit else {"role": role, "source": "archive"}
     path = str(arguments.get("archive_path") or "").replace("\\", "/").strip().strip("/")
     if not path:
         raise ToolError(INVALID_ARGUMENTS, NO_PICKER)
@@ -103,7 +122,7 @@ def send_with_choice(call, command: str, arguments: dict, send) -> dict[str, obj
 
     context.ui_call(put)
     try:
-        outcome = send(call, command, {"role": role} if refit else {"role": role, "source": "archive"})
+        outcome = send(call, command, sent)
     finally:
         unused = context.ui_call(forget)
     outcome["archive_path"] = choice.path
