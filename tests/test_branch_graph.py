@@ -20,6 +20,7 @@ from cdmw.core.action_chart_binary import (
     LEAD_EXTERNAL_SET,
     LEAD_NO_TARGET,
     LEAD_OTHER_CHART,
+    LEAD_SKIPPED_KIND,
     ActionChartError,
     decode_action_chart,
     decode_branch_graph,
@@ -32,9 +33,10 @@ from tests import test_action_chart_binary as fixtures
 NODE0, NODE1, ELSEWHERE, SET_HASH = 0xAAAA0001, 0xBBBB0002, 0xDEAD0003, 0x99990004
 
 
-def _branch(target: int) -> bytes:
+def _branch(target: int, second: int = 0, skipped: bool = False) -> bytes:
     row = bytearray(0x38)
-    struct.pack_into("<I", row, 0x14, target)
+    struct.pack_into("<II", row, 0x14, target, second)
+    row[0x32] = int(skipped)
     return bytes(row)
 
 
@@ -63,7 +65,7 @@ RECORDS = [
     _record(0x01, 0, start=0.2, end=0.6),       # 3: node 0 -> b0 -> node 1, a part-move window
     _record(0x06, 0),                           # 4: node 0 expands local set s0
     _record(0x0A, set_hash=SET_HASH),           # 5: node 0 expands an external set
-    _record(0x10, 1),                           # 6: node 1 -> b1 -> node 0
+    _record(0x01, 1),                           # 6: node 1 -> b1 -> node 0
     _record(0x04, 1, start=0.5),                # 7: node 1 -> local set s1 (no expand bit), opens at 0.5 s
 ]
 NODES = ((3, 3, NODE0), (6, 2, NODE1))
@@ -95,6 +97,27 @@ def test_leads_expand_sets_as_the_walker_does():
                      (5, 5, -1, -1, LEAD_EXTERNAL_SET)]
     node1 = [(lead.record, lead.member, lead.via_set, lead.target_node, lead.reason) for lead in graph.leads(1)]
     assert node1 == [(6, 6, -1, 0, ""), (7, 2, 1, -1, LEAD_NO_TARGET)]
+
+
+def test_kinds_the_target_lookup_skips_are_leads_without_a_node():
+    records = list(RECORDS)
+    records[6] = _record(0x10, 1)  # flag 0x10 (and 0x20): 0x1421c0f10 skips the record
+    branches = list(BRANCHES)
+    branches[0] = _branch(NODE1, skipped=True)  # byte +0x32 set: the lookup skips the branch
+    data = graph_chart(records, branches=branches)
+    graph = decode_branch_graph(decode_action_chart(data), data)
+    assert [(lead.record, lead.target_node, lead.reason) for lead in graph.leads(1)][0] == (6, -1, LEAD_SKIPPED_KIND)
+    assert [(lead.record, lead.target_node, lead.reason) for lead in graph.leads(0)][0] == (3, -1, LEAD_SKIPPED_KIND)
+
+
+def test_a_branch_second_target_is_a_second_lead():
+    branches = list(BRANCHES)
+    branches[2] = _branch(ELSEWHERE, second=NODE1)  # +0x18: the lookup compares it too
+    branches[1] = _branch(NODE0, second=NODE0)  # the same hash twice is one lead
+    data = graph_chart(branches=branches)
+    graph = decode_branch_graph(decode_action_chart(data), data)
+    via_set = [(lead.member, lead.target_node, lead.second) for lead in graph.leads(0) if lead.record == 4]
+    assert via_set == [(0, 0, False), (1, -1, False), (1, 1, True)]
 
 
 def test_a_set_member_marked_to_expand_is_skipped_inside_a_set():
@@ -137,7 +160,8 @@ def test_the_combo_graph_draws_edges_inside_the_chart_and_counts_the_rest():
                                                                                     (1, 0, (6,))]
     assert dict(model.undrawn_of(0)) == {LEAD_OTHER_CHART: 1, LEAD_EXTERNAL_SET: 1}
     assert dict(model.undrawn_of(1)) == {LEAD_NO_TARGET: 1}
-    assert model.note_values() == {"edges": 3, "outside": 2, "none": 1} and "3 branches lead" in model.note
+    assert model.note_values() == {"edges": 3, "outside": 2, "skipped": 0, "none": 1}
+    assert model.note.startswith("3 branch leads reach nodes of this chart")
     assert [edge.source for edge in model.edges_to(0)] == [1]
     assert "not given" in graph_model(decode_action_chart(data)).note
 
@@ -151,12 +175,18 @@ def test_branch_windows_are_a_read_only_track_of_the_node_that_plays_the_move():
     bars = tracks.track("branches")
     assert [(bar.item, bar.begin, bar.end, bar.label) for bar in bars] == [(3, pytest.approx(0.2), pytest.approx(0.6),
                                                                             "→ node 1")]
-    assert "1 of node 0's 3 branches" in tracks.notes[0]
+    assert "1 of node 0's 3 branches" in tracks.notes[0] and "0 open after it ends" in tracks.notes[0]
     with pytest.raises(ValueError, match="cannot be moved"):
         retime_edit(bars[0], "begin", 0.3)
     later = animation_tracks(chart, data, 1).track("branches")
     assert [(bar.item, bar.begin, bar.end, bar.label) for bar in later] == [
         (7, pytest.approx(0.5), pytest.approx(2.5), "→ no target")]  # FLT_MAX ends at the end of the move
+    records = list(RECORDS)
+    records[3] = _record(0x01, 0, start=2.0, end=9.0)  # opens after the 1.5 s move: counted, not drawn
+    late = graph_chart(records)
+    tracks = animation_tracks(decode_action_chart(late), late, 0)
+    assert not tracks.track("branches") and tracks.length == pytest.approx(1.5)
+    assert "1 open after it ends" in tracks.notes[0]
 
 
 def test_the_timeline_does_not_drag_a_branch_window(qt_app):
@@ -198,7 +228,7 @@ def test_every_shipped_chart_reads_its_branch_graph_exactly():
     if not corpus.game_root().is_dir():
         pytest.skip("needs the installed game")
     index = chart_archive_index(corpus.game_root())
-    totals = {"charts": 0, "records": 0, "edges": 0, "outside": 0, "none": 0}
+    totals = {"charts": 0, "records": 0, "edges": 0, "outside": 0, "skipped": 0, "none": 0}
     kinds = {BRANCH_DIRECT: 0, BRANCH_LOCAL_SET: 0, BRANCH_EXTERNAL_SET: 0}
     for path in sorted(index.paths_by_extension.get(".paac", ())):
         data = read_archive_entry_data(index.entry_for_path(path))[0]
@@ -214,15 +244,24 @@ def test_every_shipped_chart_reads_its_branch_graph_exactly():
         totals["records"] += len(graph.records)
         for record in graph.records:
             kinds[record.kind] += 1
+            if record.kind == BRANCH_DIRECT:
+                # A kind the target lookup skips names no target, and every other branch record names one.
+                special = bool(record.flags & 0x30) or graph.branch_skipped[record.target]
+                assert special == (graph.branch_targets[record.target] == 0), (path, record.index)
         for node in range(len(chart.nodes)):
             for lead in graph.leads(node):
                 if lead.target_node >= 0:
                     totals["edges"] += 1
                 elif lead.reason == LEAD_NO_TARGET:
                     totals["none"] += 1
+                elif lead.reason == LEAD_SKIPPED_KIND:
+                    totals["skipped"] += 1
                 else:
                     totals["outside"] += 1
     # Game 2.05 + dlc_01, 2026-11-25.
     assert totals["charts"] >= 558 and totals["records"] >= 196_774
     assert kinds[BRANCH_DIRECT] >= 157_235 and kinds[BRANCH_LOCAL_SET] >= 4_189 and kinds[BRANCH_EXTERNAL_SET] >= 35_350
-    assert totals["edges"] >= 145_908 and totals["outside"] >= 73_153 and totals["none"] >= 26_773
+    # 146,600 edges (692 of them second targets), 83,643 leads outside the chart (48,293 to nodes,
+    # 35,350 through sets), 26,773 of kinds the lookup skips, none to no target.
+    assert totals["edges"] >= 146_600 and totals["outside"] >= 83_643 and totals["skipped"] >= 26_773
+    assert totals["none"] == 0

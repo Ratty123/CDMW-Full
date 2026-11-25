@@ -66,7 +66,7 @@ def test_tracks_carry_the_edits_their_edges_make(combat_chart):
     tracks = animation_tracks(chart, combat_chart, 0, names=_Names())
     assert set(bar.track for bar in tracks.bars) <= set(TRACK_KEYS) and not tracks.track("branches")
     assert tracks.notes == ("Branch windows: 0 of node 0's 0 branches open only part of the move and are drawn; "
-                            "the other 0 are open for the whole move.",)
+                            "0 are open for the whole move and 0 open after it ends.",)
     attack = tracks.track("attack")[0]
     assert (attack.begin, attack.end, attack.shared_by) == (pytest.approx(0.3), pytest.approx(0.6), (0, 1))
     assert dict(attack.fields)["attack id"] == 0x1234

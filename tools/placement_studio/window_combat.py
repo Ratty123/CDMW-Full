@@ -348,7 +348,7 @@ class MotionCombatMixin:
         others = len(self._combat_animations) - 1
         self._combat_say(f"{self._combat_label}: animation {animation} ({tracks.clip.rsplit('/', 1)[-1]})"
                          + (f"; {others} other animation(s) of this chart play this move" if others > 0 else "")
-                         + ". " + tracks.notes[0])
+                         + "".join(". " + note for note in tracks.notes[:1]))
         self._update_combat_overlay()
 
     # ── timeline ────────────────────────────────────────────────────

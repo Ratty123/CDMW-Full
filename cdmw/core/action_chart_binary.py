@@ -783,9 +783,7 @@ def event_users(chart: ActionChart, ref: FrameEventRef) -> tuple[int, ...]:
 # of the same kind in the same chart. Branches are never inserted, deleted or duplicated:
 # which node owns a branch record is decoded (see "Branch graph"), but a branch's target node
 # and a set named by hash are matched at runtime against the charts the game loads with this
-# one, and the game holds branch record indices at runtime (0x142ae9e10 checks one against
-# the record count), so a change to the branch arrays cannot be shown to be safe from the
-# file alone.
+# one, so a change to the branch arrays cannot be shown to be safe from the file alone.
 
 #: Arrays whose records are windows a structural edit may insert, duplicate or delete.
 STRUCTURAL_WINDOW_ARRAYS = {
@@ -1580,8 +1578,10 @@ def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, vir
 #   * The loader maps `branchInstanceArray` (package +0x130) in place as three counted arrays,
 #     with no index fix-up (0x1421c24f0): 0x38-byte branches, 8-byte branch sets and 32-byte
 #     branch records.
-#   * A node owns records [u16 +0xE4, +0xE4 + u16 +0xE8) (0x14c502fa0 and ten other walkers). A
-#     set owns [u16 +2, +2 + u16 +0) and is found by its u32 +4 hash: `getExternalBranchSet`
+#   * A node owns records [u16 +0xE4, +0xE4 + u16 +0xE8) (0x14c502fa0 and ten other walkers
+#     read both fields; of the 17 functions that index the record array, the two resolvers take
+#     the index as an argument, and the callers read here pass a node or set first plus a loop
+#     counter). A set owns [u16 +2, +2 + u16 +0) and is found by its u32 +4 hash: `getExternalBranchSet`
 #     (0x1421c2426) binary-searches the list, and every shipped list is sorted by that hash.
 #     Node and set ranges tile the records with no gap or overlap in every shipped chart.
 #   * The record's flag byte +0x1D says what u16 +0x0C names (0x1421bce00, 0x1421bcfc0): with
@@ -1597,6 +1597,11 @@ def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, vir
 #     shipped chart, so a target that is a node of the same chart is read from the file alone.
 #     A target outside the chart, or a set found by hash, depends on which charts the game
 #     loads together, so the graph counts those leads but does not draw them.
+#   * The target lookup at 0x1421c0f10 also compares a branch's u32 +0x18 (nonzero in 2,795 of
+#     88,182 shipped branches; 243 name a node of their own chart), so +0x18 is read as a second
+#     target. That lookup skips records flagged 0x10 or 0x20 (9,886 of each, not paired by
+#     position) and branches whose byte +0x32 is set (110); other walkers take them. What those
+#     kinds mean is not known, so their leads are counted, not drawn.
 BRANCH_SIZE = 0x38
 BRANCH_SET_SIZE = 8
 BRANCH_RECORD_SIZE = 32
@@ -1610,6 +1615,7 @@ BRANCH_EXTERNAL_SET = "external set"
 LEAD_OTHER_CHART = "its target node is not in this chart"
 LEAD_NO_TARGET = "its branch names no target node"
 LEAD_EXTERNAL_SET = "it goes through a branch set found by hash in another chart"
+LEAD_SKIPPED_KIND = "it is a kind the game's target lookup skips (record flag 0x10 or 0x20, or branch byte +0x32)"
 
 
 def _branch_record_kind(flags: int) -> str:
@@ -1668,6 +1674,8 @@ class BranchLead:
     #: A node of this chart, or -1 with `reason` saying why.
     target_node: int
     reason: str = ""
+    #: The lead is the branch's second target (u32 +0x18).
+    second: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1682,6 +1690,10 @@ class BranchGraph:
     node_ranges: tuple[tuple[int, int], ...]
     #: Node and set ranges cover every record exactly once (true of every shipped chart).
     tiles: bool
+    #: u32 +0x18 of every branch: a second target hash (0 = none).
+    branch_second_targets: tuple[int, ...] = ()
+    #: Byte +0x32 of every branch is set (the target lookup skips such a branch).
+    branch_skipped: tuple[bool, ...] = ()
 
     def node_records(self, node: int) -> tuple[BranchRecord, ...]:
         first, count = self.node_ranges[node]
@@ -1699,19 +1711,29 @@ class BranchGraph:
         matches = [index for index, item in enumerate(self.node_hashes) if item == value]
         return matches[0] if len(matches) == 1 else -1
 
-    def _branch_lead(self, record: int, member: BranchRecord, via_set: int) -> BranchLead:
-        target = self.branch_targets[member.target]
-        node = self.node_of_hash(target)
-        reason = "" if node >= 0 else (LEAD_NO_TARGET if not target else LEAD_OTHER_CHART)
-        return BranchLead(record, member.index, via_set, member.target, target, node, reason)
+    def _branch_leads(self, record: int, member: BranchRecord, via_set: int) -> list[BranchLead]:
+        branch = member.target
+        target = self.branch_targets[branch]
+        skipped = bool(self.branch_skipped and self.branch_skipped[branch])
+        if member.flags & 0x30 or skipped:
+            return [BranchLead(record, member.index, via_set, branch, target, -1, LEAD_SKIPPED_KIND)]
+        found = []
+        second = self.branch_second_targets[branch] if self.branch_second_targets else 0
+        for value, is_second in ((target, False), (second, True)):
+            if is_second and (not value or value == target):
+                continue
+            node = self.node_of_hash(value)
+            reason = "" if node >= 0 else (LEAD_NO_TARGET if not value else LEAD_OTHER_CHART)
+            found.append(BranchLead(record, member.index, via_set, branch, value, node, reason, is_second))
+        return found
 
     def _set_leads(self, record: int, member: BranchRecord) -> list[BranchLead]:
         """A member that names a set: its direct members, as the walker's inner loop takes them."""
 
         if member.kind == BRANCH_EXTERNAL_SET:
             return [BranchLead(record, member.index, -1, -1, member.set_hash, -1, LEAD_EXTERNAL_SET)]
-        return [self._branch_lead(record, inner, member.target) for inner in self.set_records(member.target)
-                if inner.kind == BRANCH_DIRECT]
+        return [lead for inner in self.set_records(member.target) if inner.kind == BRANCH_DIRECT
+                for lead in self._branch_leads(record, inner, member.target)]
 
     def leads(self, node: int) -> tuple[BranchLead, ...]:
         """Every lead of a node's records, mirroring the walker at 0x1421c0f10: a record marked
@@ -1729,11 +1751,11 @@ class BranchGraph:
                     if member.flags & 0x02:
                         continue
                     if member.kind == BRANCH_DIRECT:
-                        found.append(self._branch_lead(record.index, member, record.target))
+                        found.extend(self._branch_leads(record.index, member, record.target))
                     else:
                         found.extend(self._set_leads(record.index, member))
             elif record.kind == BRANCH_DIRECT:
-                found.append(self._branch_lead(record.index, record, -1))
+                found.extend(self._branch_leads(record.index, record, -1))
             else:
                 found.extend(self._set_leads(record.index, record))
         return tuple(found)
@@ -1791,9 +1813,11 @@ def decode_branch_graph(chart: ActionChart, data: bytes) -> BranchGraph:
         records.append(BranchRecord(index, owner_kind, owner, kind, target if kind != BRANCH_EXTERNAL_SET else -1,
                                     set_hash if kind == BRANCH_EXTERNAL_SET else 0, start, end, flags))
     targets = tuple(struct.unpack_from("<I", row, 0x14)[0] for row in branches)
+    seconds = tuple(struct.unpack_from("<I", row, 0x18)[0] for row in branches)
     hashes = tuple(struct.unpack_from("<I", data, node.offset + 0x18)[0] for node in chart.nodes)
     return BranchGraph(tuple(records), tuple(sets), targets, hashes, tuple(ranges),
-                       tiles=not overlap and len(owners) == len(rows))
+                       tiles=not overlap and len(owners) == len(rows), branch_second_targets=seconds,
+                       branch_skipped=tuple(bool(row[0x32]) for row in branches))
 
 
 __all__ = [
@@ -1811,6 +1835,7 @@ __all__ = [
     "LEAD_EXTERNAL_SET",
     "LEAD_NO_TARGET",
     "LEAD_OTHER_CHART",
+    "LEAD_SKIPPED_KIND",
     "decode_branch_graph",
     "ANIMATION_ARRAYS",
     "ANIMATION_ARRAYS_2_04",

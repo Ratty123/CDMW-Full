@@ -107,8 +107,10 @@ def chart_group(path: str) -> str:
 def package_character(package: str) -> str:
     """The character a `Player_*` package belongs to (`Player_Kliff_Lower` -> Kliff), else "".
 
-    The table names packages, not people: `Player_PHW` (player human woman) is Damiane's, whose
-    `2_phw` charts it loads; the other names are the package's own."""
+    The table names packages, not people. `Player_PHW` (player human woman) is taken to be
+    Damiane's because it lists the `2_phw` rapier and pistol charts first; that is an inference,
+    since no character table row naming the package was read. The other names are the package's
+    own."""
 
     if not package.startswith("Player_"):
         return ""

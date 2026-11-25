@@ -6,8 +6,11 @@ records lead, the way the game's branch walker does (see "Branch graph" in
 `cdmw/core/action_chart_binary.py`). An edge is drawn only when its target is a node of the
 same chart: node hashes are unique within every shipped chart, so the file alone says where
 the edge goes. Leads to nodes of other charts, and leads through branch sets found by hash,
-depend on which charts the game loads together; they are counted per node, not drawn.
-Choosing a node selects its first move; the selected node's edges are drawn (outgoing solid,
+depend on which charts the game loads together; they are counted per node, not drawn, as are
+leads of the kinds the game's own target lookup skips (record flag 0x10 or 0x20, branch byte
++0x32), whose meaning is not known. A branch's second target (u32 +0x18) is drawn like the
+first when it is a node of this chart. All counts are leads: a record that expands a set
+leads once per branch it reaches. Choosing a node selects its first move; the selected node's edges are drawn (outgoing solid,
 incoming dashed), with a count of the leads that are not drawn.
 """
 
@@ -26,6 +29,7 @@ from cdmw.core.action_chart_binary import (
     LEAD_EXTERNAL_SET,
     LEAD_NO_TARGET,
     LEAD_OTHER_CHART,
+    LEAD_SKIPPED_KIND,
     ActionChart,
     ActionChartError,
     chart_record_count,
@@ -33,10 +37,11 @@ from cdmw.core.action_chart_binary import (
 )
 from cdmw.services.active_ui_translation import translate_active_ui_text
 
-GRAPH_NOTE = ("{edges} branches lead to nodes of this chart and are drawn for the selected node. {outside} lead "
-              "to a node of another chart or through a branch set shared from one; the game resolves those "
-              "by name hash among the charts it loads together, so they are counted, not drawn. {none} name "
-              "no target.")
+GRAPH_NOTE = ("{edges} branch leads reach nodes of this chart and are drawn for the selected node. {outside} "
+              "lead to a node of another chart or through a branch set shared from one; the game resolves "
+              "those by name hash among the charts it loads together, so they are counted, not drawn. "
+              "{skipped} are of kinds the game's target lookup skips, which name no target node, and "
+              "{none} name no target otherwise.")
 NO_GRAPH = "Branches are not drawn: {reason}"
 
 
@@ -62,6 +67,8 @@ class ComboGraphModel:
     branch_records: int
     window_records: int
     edges: tuple[GraphEdge, ...] = ()
+    #: Leads drawn as edges (a record that expands a set can lead to several nodes).
+    drawn_leads: int = 0
     #: node -> ((reason, count), ...) for leads that are not drawn.
     undrawn: tuple[tuple[int, tuple[tuple[str, int], ...]], ...] = ()
     #: Why no edges could be read (an unreadable branch section), else "".
@@ -72,8 +79,8 @@ class ComboGraphModel:
         for _node, rows in self.undrawn:
             for reason, count in rows:
                 totals[reason] += count
-        return {"edges": sum(len(edge.records) for edge in self.edges),
-                "outside": totals[LEAD_OTHER_CHART] + totals[LEAD_EXTERNAL_SET], "none": totals[LEAD_NO_TARGET]}
+        return {"edges": self.drawn_leads, "outside": totals[LEAD_OTHER_CHART] + totals[LEAD_EXTERNAL_SET],
+                "skipped": totals[LEAD_SKIPPED_KIND], "none": totals[LEAD_NO_TARGET]}
 
     @property
     def note(self) -> str:
@@ -120,11 +127,13 @@ def graph_model(chart: ActionChart, data: Optional[bytes] = None) -> ComboGraphM
         return ComboGraphModel(tuple(nodes), branches, windows, problem=f"{exc}.")
     edges: dict[tuple[int, int], list[int]] = {}
     undrawn = []
+    drawn = 0
     for node in chart.nodes:
         missing = Counter()
         for lead in graph.leads(node.index):
             if lead.target_node >= 0:
                 edges.setdefault((node.index, lead.target_node), []).append(lead.record)
+                drawn += 1
             else:
                 missing[lead.reason] += 1
         if missing:
@@ -132,7 +141,7 @@ def graph_model(chart: ActionChart, data: Optional[bytes] = None) -> ComboGraphM
     return ComboGraphModel(tuple(nodes), branches, windows,
                            tuple(GraphEdge(source, target, tuple(dict.fromkeys(records)))
                                  for (source, target), records in sorted(edges.items())),
-                           tuple(undrawn))
+                           drawn, tuple(undrawn))
 
 
 class ComboGraph(QWidget):

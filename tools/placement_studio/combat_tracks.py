@@ -13,8 +13,12 @@ CameraShake), effects and sounds (Effect, Projectile, SoundEvent, VoiceSound, Ki
 socket hand-offs (ModelAttachmentSocket), and branch windows: the [start, end) windows of the
 branch records owned by the node that plays the move (`decode_branch_graph`), which the game
 tests against the move's time (exe 0x142592bb0). Most branch records are open for the whole
-move (0 to FLT_MAX); those are counted in a note, not drawn. Branch windows belong to the node,
-so every move of the node shows the same ones, and they are read-only here.
+move (0 to FLT_MAX); those are counted in a note, not drawn. Of the 1,051 shipped windows that
+open later than 0 in a node with moves, 1,026 open within the move's end time, as seconds of
+the move would; a window that opens after the move ends is counted, not drawn, and an end past
+the move is drawn to the move's end, so branch windows never stretch the timeline. Branch
+windows belong to the node, so every move of the node shows the same ones, and they are
+read-only here.
 An event whose end is -1 is an instant: a tick with no end to drag.
 """
 
@@ -28,6 +32,7 @@ from cdmw.core.action_chart_binary import (
     FLT_MAX,
     FRAME_EVENT_KINDS,
     LEAD_EXTERNAL_SET,
+    LEAD_SKIPPED_KIND,
     ActionChart,
     ActionChartError,
     decode_branch_graph,
@@ -50,7 +55,7 @@ TRACKS = (
 TRACK_KEYS = tuple(key for key, _label in TRACKS)
 #: The note on branch windows (shown with the move).
 BRANCH_TRACK_NOTE = ("Branch windows: {drawn} of node {node}'s {total} branches open only part of the move and are "
-                     "drawn; the other {open} are open for the whole move.")
+                     "drawn; {open} are open for the whole move and {late} open after it ends.")
 NO_BRANCH_TRACK = "Branch windows are not shown: {reason}"
 BRANCH_SOURCE = "branch_window"
 
@@ -160,9 +165,13 @@ def _branch_bars(chart: ActionChart, data: bytes, animation: int, length: float)
     for lead in graph.leads(node.index):
         leads.setdefault(lead.record, []).append(lead)
     bars = []
+    late = 0
     records = graph.node_records(node.index)
     for record in records:
         if record.whole_move:
+            continue
+        if record.start >= length:
+            late += 1
             continue
         found = leads.get(record.index, [])
         targets = [labels[lead.target_node] for lead in found if lead.target_node >= 0]
@@ -170,15 +179,18 @@ def _branch_bars(chart: ActionChart, data: bytes, animation: int, length: float)
             label = "→ " + ", ".join(dict.fromkeys(targets))
         elif any(lead.reason == LEAD_EXTERNAL_SET for lead in found):
             label = "→ shared branch set"
+        elif found and all(lead.reason == LEAD_SKIPPED_KIND for lead in found):
+            label = "→ (kind not known)"
         elif found:
             label = "→ another chart" if any(lead.target_hash for lead in found) else "→ no target"
         else:
             label = "→ (empty set)"
-        end = length if record.end >= FLT_MAX else float(record.end)
+        end = min(length, float(record.end))
         # No begin/end field: the window belongs to the node, so it is not retimed from one move.
         bars.append(Bar("branches", label, float(record.start), max(end, float(record.start)), BRANCH_SOURCE,
                         animation, record.index, kind_name="Branch window"))
-    note = BRANCH_TRACK_NOTE.format(drawn=len(bars), node=node.index, total=len(records), open=len(records) - len(bars))
+    note = BRANCH_TRACK_NOTE.format(drawn=len(bars), node=node.index, total=len(records),
+                                    open=len(records) - len(bars) - late, late=late)
     return bars, note
 
 
@@ -207,7 +219,6 @@ def animation_tracks(chart: ActionChart, data: bytes, animation: int, *, names=N
     branch_bars, note = _branch_bars(chart, data, animation, length)
     bars.extend(branch_bars)
     bars.sort(key=lambda bar: (TRACK_KEYS.index(bar.track), bar.begin, bar.item))
-    length = max([length] + [bar.end or bar.begin for bar in branch_bars])
     return CombatTracks(animation, chart.clip_name(info), max(length, 1e-3), tuple(bars), (note,))
 
 

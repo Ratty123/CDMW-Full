@@ -2092,10 +2092,12 @@ runtime dump, archives read-only):
   no index fix-up: 0x38-byte branches, 8-byte branch sets (u16 count, u16 first,
   u32 hash) and 32-byte branch records.
   - **Ownership is in the file.** A node owns records `[u16 +0xE4, + u16 +0xE8)`.
-    That is the loop in `0x14c502fa0` and ten other walkers, and all 17 functions
-    that index the record array take the index from these ranges or from a set's
-    `(first, count)`. Node and set ranges tile all 196,774 shipped records, with no
-    gap or overlap, in all 558 charts.
+    That is the loop in `0x14c502fa0`, and ten other walkers read both fields. Of
+    the 17 functions that index the record array, the two resolvers take the index
+    as an argument, and the callers read (`0x1421c0f10`, `0x142592bb0`) pass a node
+    or set first plus a loop counter; not every caller was listed. Node and set
+    ranges tile all 196,774 shipped records, with no gap or overlap, in all 558
+    charts.
   - **What a record names depends on flag byte +0x1D** (`0x1421bce00`, `0x1421bcfc0`):
     - bit 0x01, 0x10 or 0x20: a branch, by index at +0x0C (157,235 records);
     - otherwise, with bit 0x08: a set named by the u32 hash at +0x00 (35,350
@@ -2107,26 +2109,39 @@ runtime dump, archives read-only):
   - **Windows are tested against play time.** A record's f32 +0x04 and +0x08 form
     a [start, end) window. `0x142592bb0` tests it for overlap with the action
     state's time interval. 189,503 of the 189,648 node-owned records end at
-    `FLT_MAX` (the end of the move), and 188,593 open at 0.
+    `FLT_MAX` (the end of the move), and 188,593 open at 0. Of the 1,051 that open
+    later in a node with animations, 1,026 open within the animation's end time and
+    112 of the 119 finite ends fall within it, as seconds of the move would.
   - **Targets are matched by hash at runtime.** A branch's u32 +0x14 is compared
     with node u32 +0x18 across the nodes loaded together (`0x1426990c0`). Node
-    hashes are unique within every chart. Of 88,182 branches:
+    hashes are unique within every chart. The figures below take as roots the 238
+    charts no other chart includes, each with its include closure; the package
+    table's main-plus-slot loading (next item) is not modelled. Of 88,182 branches:
     - 65,902 target a node of their own chart whose hash no other chart in any
       root's include closure repeats;
     - 3,293 more target a node of their own chart, but a node elsewhere in that
       closure has the same hash;
-    - 11,843 target a node in another chart;
-    - 4,609 target no shipped node;
+    - 11,843 target a node of another chart in a root's include closure;
+    - 4,609 target a node outside every root's include closure, and 637 of those
+      match no node of any shipped chart;
     - 2,535 have no target.
 
     Of the external set records, 65 resolve differently, or not at all, depending
     on the root chart.
+  - **Two more rules from the target lookup.** `0x1421c0f10` also compares the
+    branch's u32 +0x18, which is nonzero in 2,795 branches (243 name a node of
+    their own chart), so +0x18 is read as a second target. It skips records
+    flagged 0x10 or 0x20 (9,886 of each, not paired by position) and branches
+    whose byte +0x32 is set (110), while other walkers take them. These are
+    exactly the branches with no target: every one of the 20,788 direct records of
+    those kinds names a zero-target branch, and the other 136,447 direct records
+    all name a target.
   - **What CDMW does with this.** Motion & Combat draws an edge only when the
-    target is a node of the same chart, counts the other leads, and shows windows
-    that do not cover the whole move as a read-only track. Branch insert and
-    delete stay refused: targets and sets resolve at runtime against the charts
-    loaded together, and `0x142ae9e10` checks a branch record index the game keeps
-    at runtime against the record count.
+    target (first or second) is a node of the same chart, which is 146,600 of
+    257,016 leads. It counts the other leads and shows windows that do not cover
+    the whole move as a read-only track. Branch insert and delete stay refused,
+    because targets and sets resolve at runtime against the charts loaded
+    together.
   - The record's u16 +0x0C is the branch index. The finisher scan below read it as
     a possible node index.
 - **Character packages (2026-11-25).** `characteractionpackagedescription.paacdesc`
@@ -2135,7 +2150,8 @@ runtime dump, archives read-only):
   and `2_phw`. `Player_Oongka` loads Kliff's `1_phm` upper charts, from
   `basic_upper` (slot `DefaultUpperMain`) through the weapon, skill, selector and AI
   slots, plus the `2_phw` rapier and pistol charts, and no `Player_Oongka_Lower`
-  package exists. `Player_Yahn`, `Player_Nairah` and `Player_Witch` are built the
+  package exists. `Player_PHW` is taken to be Damiane's, because it lists the
+  `2_phw` charts first; no character table row naming it was read. `Player_Yahn`, `Player_Nairah` and `Player_Witch` are built the
   same way. Oongka's rig, `14_ptm`, plays in the troll NPC charts (`2_mon/ntm_*`,
   `common_troll_*`, `actionpoint_ntm`, `schedule_action_ntm`, `ptm_facial`).
   Motion & Combat lists, for each chart, the characters whose package loads it.
