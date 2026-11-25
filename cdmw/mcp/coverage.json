@@ -1780,6 +1780,14 @@
       "tool": "new_item.effects"
     },
     {
+      "id": "new_item.studio",
+      "area": "Create New Item",
+      "what": "Set the Visual Effects stage, viewport-only test dyes, an Appearance finish preset, and Step 4 tabs, ladder curves and .cdpatch companions",
+      "class": "edit",
+      "tool": "new_item.studio",
+      "note": "Reading the studio state is read-class. Stage and test dyes never change exported data."
+    },
+    {
       "id": "new_item.plan",
       "area": "Create New Item",
       "what": "Read or rebuild the Output plan review",
