@@ -685,8 +685,14 @@ class NewItemStudioTab(QWidget):
         if index in {1, 2, 4, 5, 6}:
             panel.setProperty("guidedFullHeight", True)
             return panel
-        page = QScrollArea()
-        page.setWidgetResizable(True)
+        if index == 3:
+            # Step 4's tabs hold stretchable perk lists and tables: fill the window
+            # and grow with it instead of sitting at the page's preferred height.
+            from cdmw.ui.new_item.fill_scroll import FillScrollArea
+            page = FillScrollArea()
+        else:
+            page = QScrollArea()
+            page.setWidgetResizable(True)
         page.setFrameShape(QScrollArea.NoFrame)
         page.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         page.setWidget(panel)

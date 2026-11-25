@@ -1088,18 +1088,16 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
 
         compact_available = perks.perk_results.height()
         compact_selected = perks.chosen.height()
-        # Under Step 4 the lists share the step's height with its header; they keep at
-        # least their preferred height instead of a short fixed one.
-        self.assertGreaterEqual(compact_available, perks.perk_results.sizeHint().height())
-        self.assertGreaterEqual(compact_selected, perks.chosen.sizeHint().height())
+        self.assertGreater(compact_available, perks.perk_results.sizeHint().height())
+        self.assertGreater(compact_selected, perks.chosen.sizeHint().height())
         self.assertTrue(perks.add_button.isVisibleTo(perks))
         self.assertTrue(perks.remove_button.isVisibleTo(perks))
 
         host.resize(1600, 900)
         self.app.processEvents()
-        # Step 4 scrolls; the lists keep their size rather than stretching (see Slice 5 notes).
-        self.assertGreaterEqual(perks.perk_results.height(), compact_available)
-        self.assertGreaterEqual(perks.chosen.height(), compact_selected)
+        # Step 4 fills the window (FillScrollArea), so the lists take the extra height.
+        self.assertGreater(perks.perk_results.height(), compact_available)
+        self.assertGreater(perks.chosen.height(), compact_selected)
         tab.request_shutdown()
         tab.shutdown()
         host.close()

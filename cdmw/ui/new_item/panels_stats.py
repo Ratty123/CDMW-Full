@@ -142,9 +142,10 @@ class StatsPanel(QGroupBox):
         self.gameplay_placeholder = QLabel("Perks, sockets and inherent bonuses load when this tab opens.")
         self.gameplay_placeholder.setWordWrap(True)
         self.gameplay_layout.addWidget(self.gameplay_placeholder)
-        self.gameplay_scroll = QScrollArea()
+        from cdmw.ui.new_item.fill_scroll import FillScrollArea
+        # Fills the tab so the perk lists take the room a bigger window gives.
+        self.gameplay_scroll = FillScrollArea()
         self.gameplay_scroll.setObjectName("new_item_step4_gameplay_scroll")
-        self.gameplay_scroll.setWidgetResizable(True)
         self.gameplay_scroll.setFrameShape(QScrollArea.NoFrame)
         self.gameplay_scroll.hide()
         self.gameplay_layout.addWidget(self.gameplay_scroll, 1)
