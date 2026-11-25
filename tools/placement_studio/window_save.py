@@ -130,7 +130,8 @@ class SaveModMixin:
         driven = getattr(self, "constraint_changes", lambda: ())()
         behaviour = getattr(self, "rig_behaviour_changes", lambda: ())()
         return save_mod.pending_changes(self._edits, driven_bones=driven,
-                                        rig_behaviour=behaviour)
+                                        rig_behaviour=behaviour,
+                                        chart_groups=self._speed_summary_groups())
 
     def _refresh_mod_list(self) -> None:
         self._refresh_history_buttons()
@@ -237,6 +238,11 @@ class SaveModMixin:
         self.statusBar().showMessage(f"Removed: {title}")
 
     def _discard_change(self, key: str) -> None:
+        if key == save_mod.SPEED_TUNING:
+            self._forget_saved_speed()
+            self._mod_unchecked.discard(key)
+            self._refresh_mod_list()
+            return
         if key == DRIVEN_BONES:
             self._on_chain_reset()
             self._constraint_history.clear()
@@ -269,6 +275,7 @@ class SaveModMixin:
         if getattr(self, "_behaviour_original", None) is not None:
             self._on_behaviour_reset()
             self._behaviour_history.clear()
+        self._forget_saved_speed()
         self._mod_unchecked.clear()
         self._after_edit()
         self.statusBar().showMessage("Every change was removed")
@@ -308,7 +315,8 @@ class SaveModMixin:
         return not baseline_is_stale(self._baseline)
 
     def _prepare_save_inputs(self, request: SaveRequest):
-        ids = [key for key in request.include if key not in (MANUAL, DRIVEN_BONES, RIG_BEHAVIOUR)]
+        ids = [key for key in request.include
+               if key not in (MANUAL, DRIVEN_BONES, RIG_BEHAVIOUR, save_mod.SPEED_TUNING)]
         # These documents are replaced on edit. The save job can encode these exact
         # versions even if the user continues working while it writes the package.
         driven = self._rig_constraints if DRIVEN_BONES in request.include else None
@@ -329,8 +337,16 @@ class SaveModMixin:
 
     def _run_save(self, request: SaveRequest):
         inputs = self._prepare_save_inputs(request)
-        return save_mod.save_mod(self._edits, request, **inputs(),
-                                 baseline_current=self._baseline_current)
+        try:
+            groups = self._speed_save_groups(request.include)
+        except (ValueError, OSError) as exc:
+            # A chart the game no longer holds, or a factor past a chart's limit: say so, write nothing.
+            return save_mod.SaveOutcome(problems=(str(exc),))
+        outcome = save_mod.save_mod(self._edits, request, **inputs(),
+                                    baseline_current=self._baseline_current, chart_groups=groups)
+        if outcome.saved and groups:
+            self._forget_saved_speed()  # saved: the sets are in the mod now, not waiting
+        return outcome
 
     def _save_request(self):
         include = self._included_keys()

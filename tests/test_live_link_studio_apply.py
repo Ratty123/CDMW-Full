@@ -63,7 +63,7 @@ def test_the_record_keeps_stem_and_clip_factors_and_maps_carry_sockets() -> None
     assert ("effect_apply", {"stem": "fx_fire", "layer_id": "ab" * 16}) in commands
     assert ("speed_live", {"path": "actionchart/player/run.paac", "factors": {"character/action/player/run_f.paa": 1.5},
                            "rate_factor": 1.25}) in commands
-    assert kept_only == ("carry destinations (Placement & Animations sets them; Live Edit's Carry page in the game)",)
+    assert kept_only == ("carry destinations (Motion & Combat sets them; Live Edit's Carry page in the game)",)
     for op, args in commands:
         command = {"format": P.FORMAT, "kind": "command", "id": "1" * 32, "token": "2" * 32, "session_epoch": "1",
                    "op": op, "deadline_tick": 10, "source_hash": "", "build": {"paver": "", "exe_size": 0}, "args": args}
@@ -100,7 +100,7 @@ def test_create_new_item_takes_the_placement_and_the_effect(app) -> None:
     assert placement.offset == (0.01, 0.02, 0.03) and placement.rotation == (0.0, 0.0, 90.0) and placement.scale == (1.5,) * 3
     effect = controller.effects[0]
     assert (effect.stem, effect.scale, effect.offset) == ("fx_fire", 2.0, (0.0, 0.1, 0.0))
-    assert any("Placement & Animations" in line for line in lines) and any("Speed & Prefabs" in line for line in lines)
+    assert any("Motion & Combat" in line for line in lines) and any("Moves & Speed" in line for line in lines)
 
 
 def test_create_new_item_applies_once_its_template_is_read(app) -> None:

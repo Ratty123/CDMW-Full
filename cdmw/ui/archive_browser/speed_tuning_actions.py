@@ -1,8 +1,14 @@
-"""Archive Browser actions behind Speed & Prefabs (experimental): read on a worker, export.
+"""Archive Browser actions behind the speed pages (experimental): read on a worker, export.
 
-Speed & Prefabs is an Authoring tab. The Archive Browser builds it (it owns the archive
-reads and the workers) and still opens it from the Action Charts button's menu, from the
-right-click menu of a `.paac` file and as the registry command `browse.speed_tuning`.
+Speed & Prefabs was an Authoring tab; since Motion & Combat (2026-11) its three pages live in
+Motion & Combat > Moves & Speed, Prefabs & World and Game Tables (`cdmw/ui/speed_prefabs/
+hosting.py`). The Archive Browser builds the one workspace behind them (it owns the archive
+reads and the workers) and still opens Animation speed from the Action Charts button's menu,
+from the right-click menu of a `.paac` file and as the registry command `browse.speed_tuning`.
+Building the workspace reads nothing: the sets are read when Animation speed is first shown,
+and the chart index a prefab search needs is read when the first search starts. In Motion &
+Combat the page's export button queues the set for Your mod (`motion_mod_draft`) instead of
+writing a `0036` mod; the AI tools keep the legacy writer.
 Its sets are read from the same chart index the Action Chart Editor uses, and exports go
 through the action chart mod writer, so the Action Chart Editor and Crimson Live Edit can
 open the mods. The Prefabs page's search and its batch (every listed prefab scaled into
@@ -49,7 +55,9 @@ from cdmw.services.independent_prefab_package import MAX_PREFAB_REPLACEMENTS
 from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle
 
 COMMAND_ID = "browse.speed_tuning"
-COMMAND_LABEL = "Speed & Prefabs (Experimental)..."
+COMMAND_LABEL = "Animation Speed in Motion & Combat (Experimental)..."
+#: The export button's text where the set goes to Motion & Combat's Your mod.
+ADD_TO_YOUR_MOD = "Add to Your mod"
 
 
 _READ_CACHE_LOCK = threading.Lock()
@@ -177,8 +185,34 @@ TOOL_KEY = "speed_prefabs"
 class ArchiveSpeedTuningActionsMixin:
     """Build Speed & Prefabs, export its mods, and search prefabs for speed values."""
 
+    def _with_speed_workspace(self, show: Callable[[object], None]) -> None:
+        """Build the Speed workspace if needed (reads nothing) and let ``show`` route to its page's tab.
+
+        The page's own `show_page` activates the tab that hosts it (Motion & Combat, Prefabs &
+        World or Game Tables). A holder without `ensure_widget` (an older shell, a test) is
+        activated by key and shown once built, as the tab was.
+        """
+
+        shell = self.shell
+        container = getattr(shell, "speed_prefabs_tab", None)
+        if container is None:
+            return
+        ensure = getattr(container, "ensure_widget", None)
+        if callable(ensure):
+            show(ensure())
+            return
+        activate = getattr(shell, "_activate_tool_key", None)
+        if not callable(activate):
+            return
+        activate(TOOL_KEY)
+        when_created = getattr(container, "when_created", None)
+        if callable(when_created):
+            when_created(show)  # at once when the workspace exists, else as soon as it is built
+        else:
+            show(container)
+
     def _open_speed_tuning(self, chart_path: str = "") -> None:
-        """Show the Speed & Prefabs tab, on ``chart_path``'s set when one is given."""
+        """Show Motion & Combat > Moves & Speed > Speed, on ``chart_path``'s set when one is given."""
 
         def _show(workspace) -> None:
             if workspace.load_failed:
@@ -186,21 +220,11 @@ class ArchiveSpeedTuningActionsMixin:
             if not workspace.open_set(chart_path):
                 self._report_unlisted_speed_set(chart_path)
 
-        shell = self.shell
-        container = getattr(shell, "speed_prefabs_tab", None)
-        activate = getattr(shell, "_activate_tool_key", None)
-        if container is None or not callable(activate):
-            return
-        activate(TOOL_KEY)
-        when_created = getattr(container, "when_created", None)
-        if callable(when_created):
-            when_created(_show)
-        else:
-            _show(container)
+        self._with_speed_workspace(_show)
 
     def _report_unlisted_speed_set(self, chart_path: str) -> None:
         # Only the charts of playable characters are sets; say so instead of showing another set unexplained.
-        self.shell.set_status_message(f"Speed & Prefabs lists no set for {chart_path}.", error=True)
+        self.shell.set_status_message(f"Moves & Speed lists no set for {chart_path}.", error=True)
 
     def _open_current_archive_speed_tuning(self) -> None:
         entry = self._current_archive_action_chart_entry()
@@ -233,42 +257,165 @@ class ArchiveSpeedTuningActionsMixin:
         panel.setObjectName("speedGameTablePanel")
         panel.editor.set_table_choice_visible(False)  # the page's own AI movement / Pushed objects buttons choose
         self._attach_game_table_panel(panel)
+        from cdmw.ui.speed_prefabs.hosting import route_speed_page
+
         workspace = SpeedPrefabsWorkspace(
             (),
             load_set=lambda path: read_speed_set(index(), _read, path, mod_folder=holder.get("mod_folder")),
             plan=lambda path, factors, linked: plan_speed_set(index(), _read, path, factors, linked=linked),
             linked_of=_linked,
-            export=lambda path, factors, linked: self._export_speed_tuning(workspace, index(), path, factors,
-                                                                           linked, holder),
-            export_sets=lambda paths, factors: self._export_speed_sets(workspace, index(), paths, factors, holder),
+            export=lambda path, factors, linked: self._queue_speed_set(workspace, path, factors, linked),
+            export_sets=lambda paths, factors: self._queue_speed_sets(workspace, paths, factors),
             open_mod=lambda summary=None: (self._choose_speed_mod(workspace, holder) if summary is None
                                            else self._use_speed_mod(workspace, holder, summary)),
             close_mod=lambda: self._close_speed_mod(workspace, holder),
             open_chart=self._open_action_chart_editor,
-            prefab_search=lambda category: self._search_speed_prefabs(workspace, index(), category),
-            open_prefab=lambda path: self._open_speed_prefab(workspace, index(), path),
-            scale_prefabs=lambda paths, factor, category: self._scale_speed_prefabs(
-                workspace, index(), paths, factor, category),
+            prefab_search=lambda category: self._with_speed_index(
+                workspace, lambda found: self._search_speed_prefabs(workspace, found, category)),
+            open_prefab=lambda path: self._with_speed_index(
+                workspace, lambda found: self._open_speed_prefab(workspace, found, path)),
+            scale_prefabs=lambda paths, factor, category: self._with_speed_index(
+                workspace, lambda found: self._scale_speed_prefabs(workspace, found, paths, factor, category)),
             prefab_categories=tuple(CATEGORIES.items()),
             open_game_table=lambda table: self._show_game_table(panel, table),
             game_table_panel=panel,
             retry_load=lambda: self._load_speed_workspace(workspace),
             on_show=lambda: self._refresh_speed_workspace(workspace),
+            export_text=ADD_TO_YOUR_MOD,
         )
         workspace.setObjectName(TOOL_KEY)
+        # Every page is shown by another tab; the workspace itself is never on screen.
+        for page in workspace.PAGES:
+            workspace.detach_page(page)
+        workspace.set_page_router(lambda page: route_speed_page(self.shell, page))
         self._speed_workspace = workspace
-        self._load_speed_workspace(workspace)
         return workspace
+
+    def speed_workspace_page(self, page: str):
+        """(workspace, page widget) for a host tab, building the workspace on first use; None if absent."""
+
+        from cdmw.ui.speed_prefabs.hosting import speed_workspace_of
+
+        workspace = speed_workspace_of(self.shell)
+        if workspace is None:
+            return None
+        return workspace, workspace.page_widget(page)
+
+    def motion_services(self):
+        """What Motion & Combat needs from CDMW: the Animation speed page, shipped charts and the draft."""
+
+        from cdmw.services.motion_mod_compose import shipped_chart_reader
+        from cdmw.services.motion_mod_draft import motion_mod_draft
+        from tools.placement_studio.motion_services import MotionServices
+
+        def chart_reader():
+            root = self._action_chart_root()
+            if not root:
+                raise ValueError("Set the game folder in Browse Archives first.")
+            return shipped_chart_reader(root)
+
+        def sound_cues(chart_path: str, clip: str):
+            # Captured here, on the UI thread: a rescan may replace the browser's mapping.
+            from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
+
+            lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
+            root = self._action_chart_root()
+
+            def job() -> tuple:
+                from cdmw.services.combat_sound_service import clip_sound_cues, sound_names_for_lookup
+
+                if not root:
+                    return ()
+                data = shipped_chart_reader(root)(chart_path)
+                if data is None:
+                    return ()
+                return clip_sound_cues(data, chart_path, clip, sound_names_for_lookup(lookup))
+
+            return job
+
+        return MotionServices(speed_page=lambda: self.speed_workspace_page("animation"),
+                              chart_reader=chart_reader, draft=motion_mod_draft, sound_cues=sound_cues)
+
+    def _queue_speed_set(self, workspace, path: str, factors: SpeedFactors, linked: Sequence[str]) -> None:
+        """The export button in Moves & Speed: the set waits in Your mod with every other change."""
+
+        from cdmw.services.animation_speed_service import chart_label
+        from cdmw.services.motion_mod_draft import motion_mod_draft
+
+        motion_mod_draft().set_speed(path, chart_label(path), factors, tuple(linked))
+        if factors.is_identity:
+            self.shell.set_status_message(f"{chart_label(path)} is back at the game's speed and left Your mod.")
+        else:
+            self.shell.set_status_message(
+                f"{chart_label(path)} is in Your mod in Motion & Combat; save it there with your other changes.")
+
+    def _queue_speed_sets(self, workspace, paths: Sequence[str], factors: SpeedFactors) -> None:
+        """All listed sets with one set of factors: one Your mod entry per set (no linked charts)."""
+
+        from cdmw.services.animation_speed_service import chart_label
+        from cdmw.services.motion_mod_draft import motion_mod_draft
+
+        draft = motion_mod_draft()
+        for path in paths:
+            draft.set_speed(path, chart_label(path), factors, ())
+        self.shell.set_status_message(f"{len(paths)} set(s) are in Your mod in Motion & Combat.")
+
+    def _with_speed_index(self, workspace, then: Callable[[ChartArchiveIndex], None]) -> None:
+        """Run ``then(index)`` with the chart index, reading only the index (not the sets) when it is missing."""
+
+        state = getattr(self, "_speed_state", None)
+        if state is None:
+            state = self._speed_state = {}
+        root = self._action_chart_root()
+        found = state.get("index")
+        if found is not None and (state.get("root") or state.get("index_root")) == root:
+            then(found)
+            return
+        if not root:
+            self.shell.set_status_message("Set the game folder in Browse Archives first.", error=True)
+            return
+
+        def _task(log: Callable[[str], None]) -> ChartArchiveIndex:
+            log("Indexing the game's files (the first time takes a few seconds)")
+            return chart_archive_index(root)
+
+        def _done(result: object) -> None:
+            if not isinstance(result, ChartArchiveIndex):
+                self.shell.set_status_message(f"Could not index the game's files: {result!r}", error=True)
+                return
+            if not state.get("reading") and (state.get("index") is None or state.get("index_root") != root):
+                # Only the index: the sets are still read when Animation speed is shown.
+                state["index"] = result
+                state["index_root"] = root
+            if isValid(workspace):
+                then(result)
+
+        run_task_when_shell_idle(
+            self.shell, workspace,
+            status_message="Indexing the game's files...",
+            task=_task,
+            on_complete=_done,
+            on_error=lambda message: self.shell.set_status_message(f"Could not index the game's files: {message}",
+                                                                   error=True),
+            show_archive_progress=True,
+        )
 
     def _refresh_speed_workspace(self, workspace) -> None:
         """Called when the tab is shown: read again when the game folder changed or was set meanwhile."""
 
-        state = getattr(self, "_speed_state", None) or {}
+        state = getattr(self, "_speed_state", None)
+        if state is None:
+            state = self._speed_state = {}
         if state.get("reading") or not isValid(workspace):
             return
         root = self._action_chart_root()
+        if not root and "root" not in state:
+            self._load_speed_workspace(workspace)  # never tried: say the game folder is missing
+            return
         if root and root != state.get("root"):
-            if state.get("index") is not None:
+            # Sets read for another game folder are cleared; an index read only for a prefab
+            # search of this folder keeps its results.
+            if state.get("index") is not None and (state.get("root") or state.get("index_root") != root):
                 holder = getattr(self, "_speed_holder", None)
                 if holder is not None:
                     holder.pop("mod_folder", None)  # the open mod belongs to the other folder's sets
@@ -734,17 +881,7 @@ class ArchiveSpeedTuningActionsMixin:
             workspace.open_table(table)  # first, so the page's first visit reads no other table
             workspace.show_page("tables")
 
-        shell = self.shell
-        container = getattr(shell, "speed_prefabs_tab", None)
-        activate = getattr(shell, "_activate_tool_key", None)
-        if container is None or not callable(activate):
-            return
-        activate(TOOL_KEY)
-        when_created = getattr(container, "when_created", None)
-        if callable(when_created):
-            when_created(_show)  # at once when the tab exists, else as soon as it is built
-        else:
-            _show(container)
+        self._with_speed_workspace(_show)
 
     def _open_speed_prefab(self, workspace, index: ChartArchiveIndex, path: str) -> None:
         """Show ``path`` in the Prefab Inspector beside the search results, speed values first."""

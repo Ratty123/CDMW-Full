@@ -92,7 +92,7 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.assertEqual(["Assets", "Authoring", "Utilities"], list(rail.category_headers))
         expected_tools = {
             "archive_browser", "model_library", "item_icons", "new_item_studio",
-            "mesh_editor", "saved_work", "placement_studio", "speed_prefabs", "game_tables", "prefabs_world", "ui_hud_studio",
+            "mesh_editor", "saved_work", "placement_studio", "game_tables", "prefabs_world", "ui_hud_studio",
             "audio_studio", "textures", "mod_management",
             "format_explorer", "translation_studio", "research", "text_search", "settings",
         }
@@ -116,6 +116,36 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
             self.assertIsNotNone(self._wait_for_created_tool(widget), key)
             if key != "settings":
                 self.assertTrue(rail.tool_buttons[key].isChecked(), key)
+
+    def test_speed_prefabs_pages_live_in_their_host_tabs(self) -> None:
+        from cdmw.mcp.rail_actions import page
+        from cdmw.ui.speed_prefabs.hosting import speed_workspace_of
+
+        registry = self.window.tab_registry.widgets
+        self.assertNotIn("speed_prefabs", registry)
+        self.assertFalse(self.window.speed_prefabs_tab.isVisible())
+        workspace = speed_workspace_of(self.window)
+        self.assertFalse(workspace.loading)  # building the workspace reads nothing
+        self.assertFalse(workspace.isVisible())
+        call = type("Call", (), {"context": type("Context", (), {"window": type("W", (), {"shell": self.window})()})()})()
+        self.assertIs(page(call, "speed_prefabs"), workspace)  # the AI tools still reach it by key
+
+        workspace.show_page("tables")
+        tables = self._wait_for_created_tool(registry["game_tables"])
+        _app().processEvents()
+        self.assertIs(self.window._current_navigation_widget(), registry["game_tables"])
+        self.assertEqual("speed_tables", tables.current_page_key())
+        self.assertIs(tables.page_tabs.currentWidget().page, workspace.page_widget("tables"))
+
+        workspace.show_page("prefabs")
+        world = self._wait_for_created_tool(registry["prefabs_world"])
+        _app().processEvents()
+        self.assertIs(self.window._current_navigation_widget(), registry["prefabs_world"])
+        self.assertIs(world.stack.currentWidget().page, workspace.page_widget("prefabs"))
+
+        self.window._activate_tool_key("archive_browser")
+        self.window._activate_tool_key("speed_prefabs")  # the page shown last
+        self.assertIs(self.window._current_navigation_widget(), registry["prefabs_world"])
 
     def test_new_user_opens_archive_browser_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

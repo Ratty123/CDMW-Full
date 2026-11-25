@@ -20,7 +20,6 @@ _TOOL_CONTAINER_ATTRIBUTES = {
     "mesh_editor": "mesh_editor_tab",
     "saved_work": "saved_work_tab",
     "placement_studio": "placement_studio_tab",
-    "speed_prefabs": "speed_prefabs_tab",
     "game_tables": "game_tables_tab",
     "prefabs_world": "prefabs_world_tab",
     "ui_hud_studio": "ui_hud_studio_tab",
@@ -377,13 +376,6 @@ def _textures_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     return _snapshot(key, job.mode.title(), f"{len(job.assets)} assets", f"{len(job.selected)} selected")
 
 
-def _speed_prefabs_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
-    workspace = created_tool_widget(_attribute(owner, "speed_prefabs_tab"))
-    chart = _attribute(workspace, "_chart")
-    label = str(_attribute(chart, "label") or "")
-    return _snapshot(key, label) if label else _snapshot(key)
-
-
 def _game_tables_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     studio = created_tool_widget(_attribute(owner, "game_tables_tab"))
     loaded = _attribute(studio, "loaded")
@@ -425,7 +417,6 @@ _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] =
     "mesh_editor": _mesh_editor_snapshot,
     "saved_work": lambda owner, key: _table_snapshot(owner, key, "items"),
     "placement_studio": _placement_snapshot,
-    "speed_prefabs": _speed_prefabs_snapshot,
     "game_tables": _game_tables_snapshot,
     "prefabs_world": _prefabs_world_snapshot,
     "ui_hud_studio": _ui_hud_studio_snapshot,

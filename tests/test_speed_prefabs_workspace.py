@@ -419,9 +419,12 @@ def test_opening_speed_tuning_shows_the_tab_and_reads_the_charts_once(qt_app):
     tasks = browser.shell.tasks
     workspace = browser.create_speed_workspace()
     browser.shell.speed_prefabs_tab = workspace
+    assert not workspace.loading and not tasks  # building the workspace reads nothing
+    workspace.page_shown("animation")  # Motion & Combat shows Animation speed: the sets are read
     assert workspace.loading and len(tasks) == 1
     browser._open_speed_tuning(PATH)
-    assert browser.shell.activated == ["speed_prefabs"] and len(tasks) == 1  # still reading: no second read
+    # The page routes to its host, Motion & Combat; still reading: no second read.
+    assert browser.shell.activated == ["speed_prefabs", "placement_studio"] and len(tasks) == 1
     characters = (SpeedCharacter("Kliff", (SpeedSet(PATH, "Sword"),)),)
     tasks[0]["on_complete"](PreparedSpeedTuning(SimpleNamespace(), characters))
     assert not workspace.loading and workspace.set_list.currentItem().text() == "Sword"
@@ -432,10 +435,11 @@ def test_opening_speed_tuning_shows_the_tab_and_reads_the_charts_once(qt_app):
     assert len(tasks) == 2
 
     browser._open_speed_tuning("actionchart/bin__/npc/wolf.paac")  # not a set: said, not silently ignored
-    assert browser.shell.status[-1] == ("Speed & Prefabs lists no set for actionchart/bin__/npc/wolf.paac.", True)
+    assert browser.shell.status[-1] == ("Moves & Speed lists no set for actionchart/bin__/npc/wolf.paac.", True)
 
     failing = _browser()
     other = failing.create_speed_workspace()
+    other.page_shown("animation")
     failing.shell.tasks[-1]["on_error"]("The archives are not open.")
     assert other.load_failed and "not open" in other.loading_detail.text()
     failing.shell.speed_prefabs_tab = other
@@ -444,7 +448,9 @@ def test_opening_speed_tuning_shows_the_tab_and_reads_the_charts_once(qt_app):
     assert not other.load_failed and len(failing.shell.tasks) == 3  # the charts, the first table, the charts again
 
     empty = _browser(root="")
-    assert empty.create_speed_workspace().load_failed
+    nothing = empty.create_speed_workspace()
+    nothing.page_shown("animation")
+    assert nothing.load_failed
 
 
 def test_the_game_table_opens_when_the_tab_is_built_later(qt_app):
@@ -465,6 +471,7 @@ def test_page_tasks_wait_for_a_running_task_instead_of_giving_up(qt_app):
     shell = browser.shell
     shell.worker_thread = object()  # another task runs, longer than the shell's own five-second wait
     workspace = browser.create_speed_workspace()
+    workspace.page_shown("animation")
     qt_app.processEvents()
     assert workspace.loading and not shell.tasks and "Waiting" in workspace.loading_detail.text()
     shell.worker_thread = None
@@ -499,6 +506,7 @@ def test_a_task_the_shell_would_drop_is_reported_on_the_page(qt_app):
     browser = _browser()
     browser.shell.other_task = True  # Text Search or a texture export: the shell starts nothing and says nothing
     workspace = browser.create_speed_workspace()
+    workspace.page_shown("animation")
     assert workspace.load_failed and "Another background task" in workspace.loading_detail.text()
     browser.shell.other_task = False
     workspace.retry_button.click()
@@ -510,6 +518,7 @@ def test_showing_the_tab_reads_again_after_the_game_folder_changes(qt_app):
 
     browser = _browser(root="")
     workspace = browser.create_speed_workspace()
+    workspace.page_shown("animation")
     assert workspace.load_failed and not browser.shell.tasks
     browser.root = "C:/game"  # set in Browse Archives meanwhile
     workspace.show()
@@ -779,6 +788,7 @@ def _ready_browser(qt_app, monkeypatch, tmp_path, *paths):
     browser = _browser()
     workspace = browser.create_speed_workspace()
     browser.shell.speed_prefabs_tab = workspace
+    workspace.page_shown("animation")
     entries = {path: SimpleNamespace(path=path) for path in paths}
     index = SimpleNamespace(entry_for_path=lambda path: entries.get(path), root=None)
     monkeypatch.setattr(actions, "_read", lambda entry: chart_bytes())
@@ -804,7 +814,12 @@ def test_exporting_all_listed_sets_checks_them_asks_and_writes_once(qt_app, monk
     tasks = browser.shell.tasks
     workspace.kind_spins["attack"].setValue(2.0)
     workspace.set_scope("listed")
-    workspace.export_button.click()
+
+    def export():  # the legacy writer: no longer behind the button, which adds to Your mod
+        browser._export_speed_sets(workspace, browser._speed_state["index"], workspace.listed_sets(),
+                                   workspace.factors(), browser._speed_holder)
+
+    export()
     assert tasks[-1]["status_message"] == "Checking the listed sets..." and tasks[-1]["task_accepts_cancel"]
     assert workspace.state()["checking_sets"] and not workspace.export_button.isEnabled()
     checked = tasks[-1]["task"](lambda _text: None, None)
@@ -822,7 +837,7 @@ def test_exporting_all_listed_sets_checks_them_asks_and_writes_once(qt_app, monk
     tasks[-1]["on_complete"](result)
     assert boxes[-1].startswith("done: Nothing was written") and not workspace.state()["checking_sets"]
 
-    workspace.export_button.click()  # a failure is shown, and the page is usable again
+    export()  # a failure is shown, and the page is usable again
     tasks[-1]["on_error"]("Checking the sets was cancelled.")
     assert boxes[-1] == "warning: Checking the sets was cancelled." and workspace.export_button.isEnabled()
 
@@ -833,7 +848,8 @@ def test_a_one_set_export_waits_its_turn_and_reports_a_failure(qt_app, monkeypat
     workspace.kind_spins["attack"].setValue(2.0)
     shell.worker_thread = object()  # another task runs
     count = len(shell.tasks)
-    workspace.export_button.click()
+    browser._export_speed_tuning(workspace, browser._speed_state["index"], PATH, workspace.factors(), (),
+                                 browser._speed_holder)
     qt_app.processEvents()
     assert len(shell.tasks) == count
     shell.worker_thread = None

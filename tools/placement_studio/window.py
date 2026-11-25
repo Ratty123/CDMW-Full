@@ -6,9 +6,10 @@ the same widget tree, so there is one implementation to keep working.
 Asset preparation runs separately from the UI in the embedded and standalone application.
 The viewport draws its own geometry rather than driving a helper process.
 
-The view takes the left of the window and a column of task tabs the right: Position,
-Animations, Armour, Your mod, Advanced and Help (see `window_tasks.py` for why it is laid out
-by task). The attach-point tree and the inspector answering *what else moves if I change
+The view takes the left of the window and a column of task tabs the right: Carry, Moves &
+Speed, Edit, Armour, Your mod, Advanced and Help (see `window_tasks.py` for why it is laid out
+by task). In CDMW the tab is called Motion & Combat; Moves & Speed > Speed is the Animation
+speed page that used to be the Speed & Prefabs tab (`window_speed.py`). The attach-point tree and the inspector answering *what else moves if I change
 this?* are under Advanced.
 """
 
@@ -63,6 +64,7 @@ from .window_save import SaveModMixin
 from .window_tasks import TaskPanelMixin
 from .window_timing import TimingPanelMixin
 from .window_carry_guide import CarryGuideMixin
+from .window_speed import MovesSpeedMixin
 
 class PosedMesh:
     """Deformed geometry the viewport can draw without a per-frame Vec3 rebuild.
@@ -147,6 +149,7 @@ _LAZY_TAB_NAMES = {
     "animations": (
         "_animation_page _animation_stack _animation_switch _clip_category_box _clip_facets "
         "_clip_list _clip_load_button _clip_lod_box _clip_rig_box _clip_search "
+        "_speed_host_layout _speed_note _speed_page "
         "_timing_filter _timing_measure _timing_move _timing_move_all _timing_plot "
         "_timing_status _timing_table"
     ),
@@ -190,14 +193,16 @@ class PlacementStudioWindow(
     StudioLoadingMixin, EditPanelMixin, AnimationTabMixin, PlaybackMixin, ClipBrowserMixin,
     CarryPickerMixin, ArmourPickerMixin, SecondaryMotionMixin, RigBehaviourMixin,
     RigTabsMixin, TaskPanelMixin, SaveModMixin, AnimationEditorMixin, TimingPanelMixin,
-    CarryGuideMixin, QMainWindow
+    CarryGuideMixin, MovesSpeedMixin, QMainWindow
 ):
     """Read-only inspector for one character's socket placement."""
 
     def __init__(self, baseline: Baseline, parent: Optional[QWidget] = None, *,
-                 background_loading: bool = False, resident_source=None) -> None:
+                 background_loading: bool = False, resident_source=None, services=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Placement & Animations")
+        self.setWindowTitle("Motion & Combat")
+        #: `motion_services.MotionServices` from the host app; None standalone.
+        self._motion_services = services
         self.resize(1360, 860)
 
         self._baseline = baseline
@@ -388,12 +393,14 @@ class PlacementStudioWindow(
         self._init_animation_editor_state()
         self._init_armour_state()
         self._init_mod_state()
+        self._init_speed_state()
         self._init_advanced_state()
         tabs = (
             (self._build_position_tab(), "Carry",
              "Where the weapon hangs, fine-tuning its attach point, and checking the fit."),
-            (self._lazy_tab("animations", self._build_animation_tab), "Animations",
-             "Browse and play animations, replace a weapon's draws, and fix their timing."),
+            (self._lazy_tab("animations", self._build_animation_tab), "Moves & Speed",
+             "Browse and play animations, replace a weapon's draws, fix their timing, and change "
+             "how fast moves play."),
             (self._lazy_tab("edit", self._build_animation_editor_tab), "Edit",
              "Edit an animation or make a new one: pose bones, reach and plant hands and feet, "
              "retime, mirror, borrow body parts, join animations, or work in Blender."),

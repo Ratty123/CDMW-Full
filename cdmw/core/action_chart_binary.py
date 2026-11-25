@@ -36,7 +36,9 @@ A node's animations are `[first, first + count)` (node +0x54 u32, +0xEE u16); ac
 the 558 shipped charts the nodes partition the animation list exactly. The loader
 writes node +0x111 and branch32 +0x14 at load time, so their file values are scratch.
 Frame-event buffers are dense runs of events with one size per kind
-(`FRAME_EVENT_SIZES`), and frame-event instances share events by offset.
+(`FRAME_EVENT_SIZES`), and frame-event instances share events by offset. The dlc_01
+update (2026-11) grew GuideTargetIK (kind 102) from 24 to 28 bytes; with the old size 149 of
+the 558 charts stopped walking.
 
 `commonactioninfo.paac` and `commonactioninfo_serialized.paac` go through different
 loaders and are decoded to their sections; the serialized file's tail is a separate
@@ -161,7 +163,7 @@ FRAME_EVENT_SIZES = {
     61: 32, 62: 32, 63: 24, 64: 16, 65: 16, 66: 32, 67: 236, 68: 120, 69: 24, 70: 48, 71: 60,
     72: 40, 73: 16, 75: 60, 76: 76, 77: 20, 78: 28, 79: 40, 80: 32, 81: 20, 82: 72, 83: 16,
     84: 24, 85: 16, 87: 20, 89: 60, 91: 24, 92: 16, 93: 24, 94: 24, 95: 20, 96: 36, 97: 28,
-    98: 28, 99: 68, 100: 20, 102: 24, 103: 52, 104: 36, 111: 16, 112: 20, 113: 588, 114: 340,
+    98: 28, 99: 68, 100: 20, 102: 28, 103: 52, 104: 36, 111: 16, 112: 20, 113: 588, 114: 340,
     115: 48, 116: 12, 117: 20, 118: 28, 121: 28, 122: 16, 123: 16, 124: 36, 125: 32, 126: 52,
     127: 24, 128: 44, 129: 36, 130: 24, 131: 216, 132: 36, 133: 40, 134: 16, 136: 44, 137: 32,
     138: 12, 139: 52, 140: 12, 141: 24, 144: 40, 145: 40, 146: 24, 147: 44, 148: 60, 149: 20,
@@ -180,6 +182,25 @@ FRAME_EVENT_REFERENCES = {
     FRAME_EVENT_KINDS.index("ShowPart"): (("part", 12, 7),),
     FRAME_EVENT_KINDS.index("HidePart"): (("part", 12, 7),),
     FRAME_EVENT_KINDS.index("PlaySequencerConnectActor"): (("sequencer", 12, 8),),
+}
+
+#: u32 Wwise keys inside sound event payloads: kind -> ((role, byte offset, name kind), ...).
+#: The keys are Pearl Abyss keys (`hashlittle(lower name, 0xC5EDE)`, the `.pasound` record
+#: key), not Wwise ShortIDs. Measured 2026-11-25 on game 2.05 + dlc_01 across all 558 charts:
+#: every nonzero value at each offset names a `.pasound` record of the listed kind (SoundEvent
+#: +196: 7,379 of 7,396 events, the rest 0; VoiceSound +12 and +32: 1,731 of 1,731; KillSound
+#: +12: 49 of 49; the state, game-parameter and switch offsets of SoundEvent: 12, 156, 20, 1).
+#: No other u32 of these payloads names a record by key or by ShortID.
+FRAME_EVENT_SOUND_KEYS = {
+    FRAME_EVENT_KINDS.index("SoundEvent"): (
+        ("event", 196, "event"),
+        ("state group", 56, "state_group"), ("state", 76, "state"),
+        ("second state group", 104, "state_group"), ("second state", 124, "state"),
+        ("volume parameter", 152, "game_parameter"), ("filter parameter", 156, "game_parameter"),
+        ("switch", 208, "switch"),
+    ),
+    FRAME_EVENT_KINDS.index("VoiceSound"): (("switch group", 12, "switch_group"), ("switch", 32, "switch")),
+    FRAME_EVENT_KINDS.index("KillSound"): (("event", 12, "event"),),
 }
 
 LAYOUT_CHART = "chart"
@@ -614,6 +635,27 @@ def event_references(chart: ActionChart, data: bytes, event: FrameEvent) -> tupl
     for role, offset, table in FRAME_EVENT_REFERENCES.get(event.kind, ()):
         index, = struct.unpack_from("<H", data, event.offset + offset)
         found.append(EventReference(role, table, index, chart.tables[table].value(index)))
+    return tuple(found)
+
+
+@dataclass(frozen=True, slots=True)
+class SoundKey:
+    """One Wwise key a sound event carries (`FRAME_EVENT_SOUND_KEYS`); 0 means none."""
+
+    role: str
+    offset: int
+    name_kind: str
+    key: int
+
+
+def event_sound_keys(data: bytes, event: FrameEvent) -> tuple[SoundKey, ...]:
+    """The nonzero Wwise keys of a SoundEvent, VoiceSound or KillSound event, in table order."""
+
+    found = []
+    for role, offset, name_kind in FRAME_EVENT_SOUND_KEYS.get(event.kind, ()):
+        key, = struct.unpack_from("<I", data, event.offset + offset)
+        if key:
+            found.append(SoundKey(role, offset, name_kind, key))
     return tuple(found)
 
 
@@ -1052,10 +1094,12 @@ __all__ = [
     "FRAME_EVENT_KINDS",
     "FRAME_EVENT_REFERENCES",
     "FRAME_EVENT_SIZES",
+    "FRAME_EVENT_SOUND_KEYS",
     "FrameEvent",
     "FrameEventRef",
     "MODEL_ATTACHMENT_SOCKET_KIND",
     "SocketEventPayload",
+    "SoundKey",
     "StringTable",
     "action_chart_layout",
     "apply_chart_value_edits",
@@ -1065,6 +1109,7 @@ __all__ = [
     "decode_action_package_description",
     "event_edit_fields",
     "event_references",
+    "event_sound_keys",
     "event_users",
     "frame_event_at",
     "replace_chart_strings",

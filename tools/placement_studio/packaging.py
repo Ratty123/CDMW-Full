@@ -430,6 +430,8 @@ def build_package(
     managed_folder: bool = False,
     base_for: Optional[Callable[[str], Optional[bytes]]] = None,
     dmm_xml_patches: bool = True,
+    manifest_json_extra: Optional[Mapping[str, object]] = None,
+    shipped_paths: Sequence[str] = (),
 ) -> PackageResult:
     """Build fresh output; explicitly approved replacement retains the complete old folder.
 
@@ -463,6 +465,9 @@ def build_package(
     resolved = root.resolve()
     root.parent.mkdir(parents=True, exist_ok=True)
     new_paths = derive_new_paths(sorted(files), baseline) if baseline is not None else []
+    if shipped_paths:
+        shipped = {str(path).lower() for path in shipped_paths}
+        new_paths = [path for path in new_paths if path.lower() not in shipped]
     patched: Tuple[str, ...] = ()
     if manager.upper() == "DMM" and dmm_xml_patches:
         files, patched, manifest = _lower_for_dmm(files, manifest, base_for or _baseline_reader(baseline))
@@ -514,6 +519,8 @@ def build_package(
             from .preflight import write_operation_manifest
 
             write_operation_manifest(staging, manifest)
+        if manifest_json_extra:
+            _extend_manifest_json(staging, manifest_json_extra)
 
         removed: tuple = ()
         if manager.upper() == "DMM":
@@ -570,6 +577,8 @@ def build_all(
     keep_backup: bool = True,
     managed_folder: bool = False,
     base_for: Optional[Callable[[str], Optional[bytes]]] = None,
+    manifest_json_extra: Optional[Mapping[str, object]] = None,
+    shipped_paths: Sequence[str] = (),
 ) -> List[PackageResult]:
     """Emit every manager layout from one plan — the point of the operation model."""
 
@@ -594,9 +603,30 @@ def build_all(
                 keep_backup=keep_backup,
                 managed_folder=managed_folder,
                 base_for=base_for,
+                manifest_json_extra=manifest_json_extra,
+                shipped_paths=shipped_paths,
             )
         )
     return results
+
+
+def _extend_manifest_json(staging: Path, extra: Mapping[str, object]) -> None:
+    """Add `extra`'s entries to the staged `manifest.json`; never replaces the package's own keys."""
+
+    import json
+
+    target = staging / "manifest.json"
+    try:
+        manifest = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PackagingError(f"The package has no readable manifest.json to record the chart edits in: {exc}")
+    if not isinstance(manifest, dict):
+        raise PackagingError("The package's manifest.json is not an object")
+    clash = sorted(key for key in extra if key in manifest and manifest[key] != extra[key])
+    if clash:
+        raise PackagingError("manifest.json already has " + ", ".join(clash))
+    manifest.update(dict(extra))
+    target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 # ── packaging selected operations ────────────────────────────────────
@@ -641,6 +671,8 @@ def build_for_operations(
     extra_files: Optional[Mapping[str, bytes]] = None,
     keep_backup: bool = True,
     managed_folder: bool = False,
+    file_transforms: Optional[Mapping[str, object]] = None,
+    manifest_json_extra: Optional[Mapping[str, object]] = None,
 ) -> Tuple[List[PackageResult], object]:
     """Package exactly these operations, replayed onto vanilla, or refuse and say why.
 
@@ -654,6 +686,11 @@ def build_for_operations(
     `extra_files` are whole files edited outside the operation history -- Driven bones and
     Rig behaviour -- written into the same package. They may not touch a file an operation
     writes; two writers to one file would need a merge nobody has reviewed.
+
+    `file_transforms` (path -> an object with `apply(bytes | None) -> bytes`, such as
+    `motion_mod_compose.ChartTransform`) are applied after the replay: to the bytes an
+    operation wrote for that path, else to the transform's own shipped bytes. Chart edits
+    from Moves & Speed compose with a carry hand-off retime on the same `.paac` this way.
     """
 
     from .preflight import operation_manifest, run_preflight
@@ -688,6 +725,13 @@ def build_for_operations(
             + ", ".join(overlap)
         )
     files = {**files, **extra}
+    transforms = dict(file_transforms or {})
+    clash = sorted(set(transforms) & set(extra))
+    if clash:
+        raise PackagingError(
+            "Two kinds of change edit the same file, so they cannot share one mod: " + ", ".join(clash))
+    for path, transform in transforms.items():
+        files[path] = transform.apply(files.get(path))
     baseline_read = _baseline_reader(baseline)
 
     def base_for(path: str) -> Optional[bytes]:
@@ -704,6 +748,8 @@ def build_for_operations(
     manifest["payload_sha256"] = {path: digest(data) for path, data in sorted(files.items())}
     if extra:
         manifest["other_edited_files"] = sorted(extra)
+    if transforms:
+        manifest["chart_edited_files"] = sorted(transforms)
 
     results = build_all(
         plan,
@@ -719,5 +765,7 @@ def build_for_operations(
         keep_backup=keep_backup,
         managed_folder=managed_folder,
         base_for=base_for,
+        manifest_json_extra=manifest_json_extra,
+        shipped_paths=tuple(transforms),
     )
     return results, verdict

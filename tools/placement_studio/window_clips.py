@@ -372,6 +372,9 @@ class ClipBrowserMixin:
         self._playback.load(clip, entry.name)
         # The animation editor starts from what is playing, and saves over its game path.
         self._playback_entry = entry
+        apply_rate = getattr(self, "_apply_speed_preview_rate", None)
+        if callable(apply_rate):
+            apply_rate()
         self._playback.looping = self._playback_loop_box.isChecked()
         self._playback_slider.setMaximum(max(self._playback.last_frame, 0))
         self._playback_slider.setEnabled(self._playback.last_frame > 0)

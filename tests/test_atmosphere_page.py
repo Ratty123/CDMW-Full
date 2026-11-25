@@ -324,7 +324,7 @@ def test_the_tab_is_lazy_and_reads_only_the_presets(app, tmp_path, monkeypatch) 
     workspace = host.create_prefabs_world_workspace()
     try:
         assert looked_up == [] and workspace.atmosphere.library is None
-        assert workspace.page_keys == ["atmosphere"]
+        assert workspace.page_keys == ["atmosphere", "speed_prefabs"]
         workspace.show()
         app.processEvents()
         assert looked_up == [str(tmp_path / "game")]

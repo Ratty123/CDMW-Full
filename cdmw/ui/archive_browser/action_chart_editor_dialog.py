@@ -186,11 +186,14 @@ class ActionChartEditorDialog(QDialog):
         show_in_browser: Optional[Callable[[str], None]] = None,
         clip_uses: Optional[Mapping[str, Sequence[ClipUse]]] = None,
         chart_users_of: Optional[Callable[[str], Sequence[str]]] = None,
+        sound_names: object = None,
         title: str = "",
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self._path = virtual_path
+        #: A `WwiseNameIndex` for the sound events' keys, or None (keys show in hex).
+        self._sound_names = sound_names
         self._original = bytes(data)
         self._original_chart = load_editable_chart(self._original, virtual_path)
         self._data = self._original
@@ -743,10 +746,13 @@ class ActionChartEditorDialog(QDialog):
             self._filling = False
 
     def _fill_events(self, index: Optional[int]) -> None:
-        self._event_rows = () if index is None else animation_event_rows(self._chart, self._data, index)
+        self._event_rows = () if index is None else animation_event_rows(
+            self._chart, self._data, index, names=self._sound_names)
         self.event_table.setRowCount(len(self._event_rows))
         for position, row in enumerate(self._event_rows):
             names = ", ".join(f"{name}: {value}" for name, value in row.fields if isinstance(value, str) and value)
+            if row.sounds:
+                names = ", ".join(part for part in (names, row.sound_text) if part)
             pending = any(key[0] == row.animation and key[1] == row.item for key in self._pending_events)
             cells = (
                 QTableWidgetItem(str(row.item + 1)),

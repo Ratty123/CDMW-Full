@@ -40,8 +40,13 @@ def window(call):
 def page(call, key):
     from cdmw.ui.shell.lazy_tool_tab import LazyToolTab
 
+    from cdmw.ui.speed_prefabs.hosting import hidden_tool_widget
+
     shell = window(call).shell
     widget = shell._tool_widgets_by_key.get(key)
+    if widget is None:
+        # A tool that kept its key when its tab was dissolved (speed_prefabs).
+        widget = hidden_tool_widget(shell, key)
     if widget is None or not widget.isEnabled():
         raise ToolError(UNAVAILABLE, f"The {key} page is unavailable.")
     if isinstance(widget, LazyToolTab):

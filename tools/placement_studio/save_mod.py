@@ -34,6 +34,8 @@ DRIVEN_BONES = "driven_bones"
 RIG_BEHAVIOUR = "rig_behaviour"
 #: Hand re-routes and chart retargets: listed so they are not forgotten, never saved.
 UNSAVEABLE = "unsaveable"
+#: Motion & Combat's queued animation speed sets (`cdmw.services.motion_mod_compose`).
+SPEED_TUNING = "speed_tuning"
 
 #: Characters Windows does not allow in a folder name.
 _BAD_NAME_CHARACTERS = ':/\\*?"<>|'
@@ -171,11 +173,13 @@ def pending_changes(
     *,
     driven_bones: Sequence[str] = (),
     rig_behaviour: Sequence[str] = (),
+    chart_groups: Sequence[object] = (),
 ) -> List[ModChange]:
     """Every change that could go into a mod, oldest first.
 
     Hand position edits are one entry whether or not they were already gathered into the
-    manual operation by an earlier save.
+    manual operation by an earlier save. `chart_groups` are `motion_mod_compose.ChartEditGroup`s
+    (animation speed sets queued from Moves & Speed), one line each.
     """
 
     changes: List[ModChange] = []
@@ -199,6 +203,9 @@ def pending_changes(
     if rig_behaviour:
         changes.append(ModChange(RIG_BEHAVIOUR, translate_active_ui_text("Rig behaviour settings"),
                                  tuple(rig_behaviour)))
+    for group in chart_groups:
+        changes.append(ModChange(group.key, group.title, tuple(group.detail),
+                                 name_hint=getattr(group, "name_hint", "") or group.title))
     return changes
 
 
@@ -246,12 +253,17 @@ def save_mod(
     shared_socket_users: Optional[Mapping[str, Sequence[str]]] = None,
     other_files: Optional[Mapping[str, Mapping[str, bytes]]] = None,
     baseline_current: Callable[[], bool] = lambda: True,
+    chart_groups: Sequence[object] = (),
 ) -> SaveOutcome:
     """Write the chosen changes as one DMM mod, or say plainly why not.
 
     `other_files` maps `DRIVEN_BONES` / `RIG_BEHAVIOUR` to the files those panels edited.
     Hand adjustments are first gathered into one operation (`adopt_loose_commands`), so they
     pass through the same isolated replay and preflight as everything else.
+
+    `chart_groups` (`motion_mod_compose.ChartEditGroup`) whose key is included are applied
+    to the charts after the replay, on top of any operation's edit of the same chart, and
+    their manifest blocks (`speed_tuning`) go into `manifest.json` so the mod reopens.
     """
 
     from .packaging import PackageMetadata, PackagingError, build_all, build_for_operations
@@ -325,7 +337,24 @@ def save_mod(
                     return SaveOutcome(problems=(translate_active_ui_text(
                         f"Two panels changed {path} differently."),))
                 extra[path] = data
-    if not operation_ids and not extra:
+    groups = [group for group in chart_groups if group.key in include]
+    transforms: Dict[str, object] = {}
+    for group in groups:
+        for path, transform in group.transforms.items():
+            if path in transforms:
+                return SaveOutcome(problems=(translate_active_ui_text(
+                    f"Two changes edit {path} in ways that are not combined yet."),))
+            if path in extra:
+                return SaveOutcome(problems=(translate_active_ui_text(
+                    f"Two panels changed {path} differently."),))
+            transforms[path] = transform
+    try:
+        from cdmw.services.motion_mod_compose import merge_manifest_blocks
+
+        manifest_extra = merge_manifest_blocks(groups)
+    except ValueError as exc:
+        return SaveOutcome(problems=(str(exc),))
+    if not operation_ids and not extra and not transforms:
         return SaveOutcome(problems=(translate_active_ui_text("Nothing is selected to save."),),
                            manual_operation=manual_id)
 
@@ -345,6 +374,8 @@ def save_mod(
                 extra_files=extra,
                 keep_backup=not request.into_dmm,
                 managed_folder=request.into_dmm,
+                file_transforms=transforms,
+                manifest_json_extra=manifest_extra,
             )
             if verdict.blocked:
                 return SaveOutcome(problems=tuple(plain_finding(f) for f in verdict.errors),
@@ -357,11 +388,16 @@ def save_mod(
             return SaveOutcome(tuple(results), detail=verdict.summary.render(),
                                destination=destination, manual_operation=manual_id,
                                backup=results[0].backup_root)
-        results = build_all(Plan(name=name), extra, metadata, out_root=Path(request.folder),
+        files = dict(extra)
+        for path, transform in transforms.items():
+            files[path] = transform.apply(None)
+        results = build_all(Plan(name=name), files, metadata, out_root=Path(request.folder),
                             baseline=baseline, managers=MOD_MANAGERS,
                             replace_existing=request.replace_existing,
                             keep_backup=not request.into_dmm,
-                            managed_folder=request.into_dmm)
+                            managed_folder=request.into_dmm,
+                            manifest_json_extra=manifest_extra,
+                            shipped_paths=tuple(transforms))
         return SaveOutcome(tuple(results), destination=destination, manual_operation=manual_id,
                            backup=results[0].backup_root)
     except (PackagingError, EditError, OSError, ValueError) as exc:

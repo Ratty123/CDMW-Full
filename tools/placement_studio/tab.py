@@ -177,11 +177,14 @@ class PlacementStudioTab(QWidget):
     """Hosts the studio, extracting its baseline on first open if needed."""
 
     def __init__(
-        self, parent: Optional[QWidget] = None, *, settings=None, window=None
+        self, parent: Optional[QWidget] = None, *, settings=None, window=None, services=None
     ) -> None:
         super().__init__(parent)
         self._settings = settings
         self._window = window
+        #: `motion_services.MotionServices` from CDMW (Animation speed, charts, the draft).
+        self._services = services
+        self._speed_requested = False
         self._thread: Optional[QThread] = None
         self._worker: Optional[BaselineWorker] = None
         self._studio: Optional[QWidget] = None
@@ -232,16 +235,15 @@ class PlacementStudioTab(QWidget):
         from cdmw.ui.live_link.studio_previews import draw_spec, speed_spec, stow_spec
 
         def speed_from_workspace():
-            from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
+            from cdmw.ui.speed_prefabs.hosting import speed_workspace_of
 
             shell = window if window is not None else self.window()
-            workspace = created_tool_widget(getattr(shell, "_tool_widgets_by_key", {}).get("speed_prefabs"))
-            return speed_spec(workspace)
+            return speed_spec(speed_workspace_of(shell, create=False))
 
         self.live_link_carry_button = PreviewInLiveEditButton(
             draw_spec, op="draw", label="Draw in Game",
             extra=(("Stow in Game", stow_spec, "stow"),
-                   ("Preview Move Speed in Game (Speed & Prefabs set)", speed_from_workspace, "speed_live")))
+                   ("Preview Move Speed in Game (Moves & Speed set)", speed_from_workspace, "speed_live")))
         live_link_row.addWidget(self.live_link_carry_button)
         self._layout.addLayout(live_link_row)
         self._layout.addWidget(self._bootstrap_panel, 1)
@@ -326,10 +328,22 @@ class PlacementStudioTab(QWidget):
         # The studio is a QMainWindow; embedded as a child it keeps its own status bar and
         # layout without the tab having to re-implement either.
         self._studio = PlacementStudioWindow(baseline, parent=self, background_loading=True,
-                                             resident_source=getattr(self, "_resident_source", None))
+                                             resident_source=getattr(self, "_resident_source", None),
+                                             services=self._services)
         self._studio.setWindowFlags(Qt.Widget)
         self._layout.addWidget(self._studio, 1)
         self._studio.show()
+        if self._speed_requested:
+            self._speed_requested = False
+            self._studio.show_speed_page()
+
+    def show_speed_page(self) -> None:
+        """Open Moves & Speed > Speed, now or once the studio has prepared its baseline."""
+
+        if self._studio is not None:
+            self._studio.show_speed_page()
+        else:
+            self._speed_requested = True
 
     # ── lifecycle ───────────────────────────────────────────────────
 

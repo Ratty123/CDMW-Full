@@ -47,6 +47,7 @@ from cdmw.core.action_chart_binary import (
     decode_action_chart,
     decode_action_package_description,
     event_edit_fields,
+    event_sound_keys,
     event_users,
     frame_event_at,
     retarget_chart_string,
@@ -167,9 +168,18 @@ class EventRow:
     end: float
     fields: tuple[tuple[str, object], ...]
     shared_by: tuple[int, ...]
+    #: Read-only Wwise names a sound event carries: (role, key, resolved name or "").
+    #: Never editable here; `fields` alone lists what the editor can change.
+    sounds: tuple[tuple[str, int, str], ...] = ()
 
     def field_value(self, name: str) -> object:
         return dict(self.fields).get(name)
+
+    @property
+    def sound_text(self) -> str:
+        """`role: name` for every key with a name, else the key in hex."""
+
+        return ", ".join(f"{role}: {name or f'0x{key:08X}'}" for role, key, name in self.sounds)
 
 
 @dataclass(frozen=True, slots=True)
@@ -431,11 +441,30 @@ def iter_value_rows(chart: ActionChart, data: bytes) -> Iterator[ChartValueRow]:
         yield from animation_value_rows(chart, data, index)
 
 
-def animation_event_rows(chart: ActionChart, data: bytes, index: int) -> tuple[EventRow, ...]:
+def event_sound_names(chart: ActionChart, data: bytes, ref, names=None) -> tuple[tuple[str, int, str], ...]:
+    """(role, key, name) for the Wwise keys of the event `ref` points at.
+
+    `names` is a `WwiseNameIndex` (or None: keys only). Reads nothing else, so it is safe on
+    the UI thread when the caller passes `current_wwise_name_index()`.
+    """
+
+    try:
+        event = frame_event_at(chart, data, ref)
+        keys = event_sound_keys(data, event)
+    except (ActionChartError, IndexError, ValueError, struct.error):
+        return ()
+    lookup = getattr(names, "name_for_key", None)
+    return tuple((key.role, key.key, lookup(key.key) if callable(lookup) else "") for key in keys)
+
+
+def animation_event_rows(chart: ActionChart, data: bytes, index: int, *, names=None) -> tuple[EventRow, ...]:
+    """Every frame event of one animation; `names` (a `WwiseNameIndex`) resolves sound keys."""
+
     rows = []
     for item, ref in enumerate(chart.animations[index].events):
         kind, kind_name, values = _event_fields(chart, data, ref)
-        rows.append(EventRow(index, item, kind, kind_name, ref.begin, ref.end, values, event_users(chart, ref)))
+        rows.append(EventRow(index, item, kind, kind_name, ref.begin, ref.end, values, event_users(chart, ref),
+                             event_sound_names(chart, data, ref, names)))
     return tuple(rows)
 
 
@@ -962,13 +991,61 @@ def is_chart_mod(folder: Path) -> bool:
             and manifest.get("structure") == "archive_group")
 
 
+def is_loose_chart_mod(folder: Path) -> bool:
+    """A DMM loose mod CDMW wrote (Motion & Combat's Your mod) that carries action charts.
+
+    Its charts sit at their game paths under the folder (`archive_loose_mod`, game-relative),
+    so they are read from disk; `is_chart_mod` stays the test for the `0036` archive group
+    that the action chart writers replace in place.
+    """
+
+    folder = Path(folder)
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(manifest, dict) or not str(manifest.get("generator", "")).startswith(CDMW_GENERATOR):
+        return False
+    if manifest.get("structure") == "archive_group":
+        return False
+    charts = folder / CHART_ROOT.rstrip("/").split("/")[0]
+    return charts.is_dir() and any(charts.rglob(f"*{ACTION_CHART_EXTENSION}"))
+
+
+def is_readable_chart_mod(folder: Path) -> bool:
+    """Either kind of chart mod CDMW wrote: the `0036` archive group or a loose mod."""
+
+    return is_chart_mod(folder) or is_loose_chart_mod(folder)
+
+
+def _read_loose_chart_mod(folder: Path, manifest: Mapping[str, object]) -> ChartMod:
+    charts: dict[str, bytes] = {}
+    root = folder / CHART_ROOT.rstrip("/").split("/")[0]
+    for file in sorted(root.rglob(f"*{ACTION_CHART_EXTENSION}")):
+        if not file.is_file() or file.is_symlink():
+            continue
+        path = _normal(file.relative_to(folder).as_posix())
+        if not is_editable_action_chart_path(path):
+            continue
+        data = file.read_bytes()
+        load_editable_chart(data, path)
+        charts[path] = data
+    if not charts:
+        raise ActionChartError(f"{folder.name} holds no action charts.")
+    return ChartMod(folder, str(manifest.get("title") or manifest.get("name") or folder.name),
+                    str(manifest.get("author") or ""), str(manifest.get("version") or "1.0"),
+                    str(manifest.get("description") or ""), charts)
+
+
 def read_chart_mod(folder: Path | str) -> ChartMod:
-    """The charts an action chart mod CDMW wrote holds, read from its archive group."""
+    """The charts a chart mod CDMW wrote holds: from its archive group, or loose on disk."""
 
     from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_format import parse_archive_pamt
 
     folder = Path(folder)
+    if is_loose_chart_mod(folder):
+        return _read_loose_chart_mod(folder, json.loads((folder / "manifest.json").read_text(encoding="utf-8")))
     if not is_chart_mod(folder):
         raise ActionChartError(f"{folder.name} is not an action chart mod CDMW wrote.")
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
@@ -1249,6 +1326,7 @@ def write_action_chart_mod(
 
 __all__ = [
     "ACTION_CHART_EXTENSION",
+    "event_sound_names",
     "CHART_ROOT",
     "CLIP_ROOT",
     "DMM_ARCHIVE_GROUP",
@@ -1292,6 +1370,8 @@ __all__ = [
     "chart_users",
     "clip_info",
     "is_chart_mod",
+    "is_loose_chart_mod",
+    "is_readable_chart_mod",
     "read_chart_mod",
     "chart_archive_path",
     "chart_rate_row",

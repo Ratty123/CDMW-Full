@@ -74,6 +74,8 @@ class _PreparedChart:
     character_rows: tuple = ()
     clip_uses: Optional[dict] = None
     includes: Optional[dict] = None
+    #: The shared Wwise name index (sound event names), or None when it could not be read.
+    sound_names: object = None
 
 
 class ArchiveActionChartActionsMixin:
@@ -92,7 +94,7 @@ class ArchiveActionChartActionsMixin:
         find_action.triggered.connect(lambda _checked=False: self._open_action_chart_finder())
         open_action = menu.addAction("Open Action Chart Mod...")
         open_action.triggered.connect(lambda _checked=False: self._open_action_chart_mod())
-        speed_action = menu.addAction("Speed & Prefabs (Experimental)...")
+        speed_action = menu.addAction("Animation Speed in Motion & Combat (Experimental)...")
         speed_action.setToolTip("Make attacks, dodges and other moves play faster or slower, and save it as a DMM mod.")
         speed_action.triggered.connect(lambda _checked=False: self._open_speed_tuning())
         button.setMenu(menu)
@@ -121,6 +123,10 @@ class ArchiveActionChartActionsMixin:
         status_message = f"Preparing Action Chart Editor for {name}..."
         self.shell.set_status_message(status_message)
         root = self._action_chart_root()
+        from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
+
+        # Captured here: the worker must not read the browser's mapping while a rescan replaces it.
+        sound_lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
 
         def _prepare_action_chart(log: Callable[[str], None]) -> _PreparedChart:
             log("Indexing the game's action charts and clips (the first time takes a few seconds)")
@@ -149,8 +155,12 @@ class ArchiveActionChartActionsMixin:
                 clip_uses, includes = dict(scan.clip_uses), dict(scan.includes)
             except (ActionChartError, OSError, ValueError):
                 clip_uses = includes = None
+            log("Reading the game's sound names")
+            from cdmw.services.combat_sound_service import sound_names_for_lookup
+
             return _PreparedChart(index, entry, entry.path, data, edited, changes, catalogs,
-                                  chart_users(rows, entry.path, includes), tuple(rows), clip_uses, includes)
+                                  chart_users(rows, entry.path, includes), tuple(rows), clip_uses, includes,
+                                  sound_names_for_lookup(sound_lookup))
 
         def _open_prepared_action_chart(result: object) -> None:
             if not isinstance(result, _PreparedChart):
@@ -181,6 +191,7 @@ class ArchiveActionChartActionsMixin:
                 show_in_browser=self._show_action_chart_clip_in_browser,
                 clip_uses=prepared.clip_uses,
                 chart_users_of=lambda path: chart_users(prepared.character_rows, path, prepared.includes),
+                sound_names=prepared.sound_names,
                 export_details=lambda payload: self._ask_action_chart_export(prepared.entry, payload, mod),
                 export_writer=self._action_chart_export_writer(prepared),
                 export_done=self._action_chart_mod_written,

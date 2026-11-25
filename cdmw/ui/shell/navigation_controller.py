@@ -285,6 +285,12 @@ class NavigationControllerMixin:
         return True
 
     def _activate_tool_key(self, key: str) -> None:
+        from cdmw.ui.speed_prefabs.hosting import HIDDEN_TOOL_ATTRS, show_speed_host
+
+        if key in HIDDEN_TOOL_ATTRS and key not in self._tool_widgets_by_key:
+            # Speed & Prefabs is no tab of its own: show the tab that hosts its current page.
+            show_speed_host(self)
+            return
         widget = self._tool_widgets_by_key.get("mod_management" if key == "mod_package_retrofit" else key)
         if widget is not None and not widget.isEnabled():
             return

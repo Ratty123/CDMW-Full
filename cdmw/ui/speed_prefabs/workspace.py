@@ -9,6 +9,12 @@ the two speed tables.
 
 The tab does no archive work itself: the Archive Browser passes the calls in, so it can
 be tested with fakes.
+
+Since Motion & Combat (2026-11) the three pages live in three Authoring tabs: Animation
+speed in Motion & Combat > Moves & Speed, Prefabs in Prefabs & World, Game tables in Game
+Tables. One workspace still owns all three (the AI tools and Live Link address it as
+`speed_prefabs`); `detach_page` hands a page to its host, and `show_page` asks the
+`page_router` to show that host. Built on its own, it is still one tab with three pages.
 """
 
 from __future__ import annotations
@@ -16,7 +22,7 @@ from __future__ import annotations
 from math import log10
 from typing import Callable, Mapping, Optional, Sequence
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -186,6 +192,9 @@ class SpeedPrefabsWorkspace(QWidget):
     """Speed factors for one set at a time, prefab speed values and speed tables, in one tab."""
 
     PAGES = ("animation", "prefabs", "tables")
+    #: (clip archive path, playback factor): the move chosen in the move list, at the factor it
+    #: would play at, so Motion & Combat can play it in the 3D view. "" when no move is chosen.
+    move_preview_requested = Signal(str, float)
 
     def __init__(
         self,
@@ -208,10 +217,16 @@ class SpeedPrefabsWorkspace(QWidget):
         retry_load: Optional[Callable[[], None]] = None,
         on_show: Optional[Callable[[], None]] = None,
         confirm_discard: Optional[Callable[[str], bool]] = None,
+        export_text: str = "",
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("speedPrefabsWorkspace")
+        #: Pages handed to other tabs (`detach_page`) and who shows them (`set_page_router`).
+        self._detached: set[str] = set()
+        self._page_router: Optional[Callable[[str], None]] = None
+        self._page = "animation"
+        self._last_preview: tuple[str, float] = ("", 1.0)
         self._characters = tuple(characters)
         self._load_set = load_set
         self._plan = plan
@@ -279,28 +294,112 @@ class SpeedPrefabsWorkspace(QWidget):
         self.stack.addWidget(self._build_loading_page())
         self.stack.addWidget(self._build_animation_page())
         self.stack.setCurrentIndex(1)
+        prefab_page = self._build_prefab_page(prefab_categories)
+        table_page = self._build_table_page()
+        self._page_widgets = {"animation": self.stack, "prefabs": prefab_page, "tables": table_page}
         self.tabs.addTab(self.stack, "Animation speed")
-        self.tabs.addTab(self._build_prefab_page(prefab_categories), "Prefabs")
-        self.tabs.addTab(self._build_table_page(), "Game tables")
+        self.tabs.addTab(prefab_page, "Prefabs")
+        self.tabs.addTab(table_page, "Game tables")
         self.tabs.currentChanged.connect(self._page_changed)
+        if export_text:
+            self.export_button.setText(export_text)
+        self.move_table.currentCellChanged.connect(lambda *_args: self._emit_move_preview())
         self._fill_characters()
         self._sync_buttons()
 
     # --- pages --------------------------------------------------------------------------
 
     def current_page(self) -> str:
-        return self.PAGES[self.tabs.currentIndex()]
+        if self._page_router is not None or self.tabs.count() == 0:
+            return self._page
+        widget = self.tabs.currentWidget()
+        return next((page for page, held in self._page_widgets.items() if held is widget), self._page)
 
     def show_page(self, page: str) -> None:
-        if page in self.PAGES:
-            self.tabs.setCurrentIndex(self.PAGES.index(page))
+        if page not in self.PAGES:
+            return
+        if page in self._detached:
+            self._page = page
+            if self._page_router is not None:
+                self._page_router(page)
+            self.page_shown(page)
+            return
+        self.tabs.setCurrentIndex(self.tabs.indexOf(self._page_widgets[page]))
+
+    def page_widget(self, page: str) -> QWidget:
+        return self._page_widgets[page]
+
+    def detach_page(self, page: str) -> QWidget:
+        """Take ``page`` out of this tab for another tab to show; it stays this workspace's page."""
+
+        widget = self._page_widgets[page]
+        index = self.tabs.indexOf(widget)
+        if index >= 0:
+            blocked = self.tabs.blockSignals(True)
+            try:
+                self.tabs.removeTab(index)
+            finally:
+                self.tabs.blockSignals(blocked)
+        self._detached.add(page)
+        return widget
+
+    def set_page_router(self, router: Optional[Callable[[str], None]]) -> None:
+        """``router(page)`` shows the tab that hosts a detached page."""
+
+        self._page_router = router
+
+    def page_shown(self, page: str) -> None:
+        """A host showed ``page``: remember it, and do what the page needs on its first visit."""
+
+        if page not in self.PAGES:
+            return
+        self._page = page
+        if page == "animation" and page in self._detached and self._on_show is not None:
+            # Hosted, the workspace itself is never shown: its showEvent cannot start the read.
+            self._on_show()
+        self._first_visit(page)
 
     def _page_changed(self, index: int) -> None:
+        widget = self.tabs.widget(index)
+        page = next((key for key, held in self._page_widgets.items() if held is widget), "")
+        if page:
+            self._page = page
+            self._first_visit(page)
+
+    def _first_visit(self, page: str) -> None:
         # The first visit to Game tables reads the AI movement table, so the page is never empty.
-        if self.PAGES[index] == "tables" and self.game_table_panel is not None:
+        if page == "tables" and self.game_table_panel is not None:
             editor = getattr(self.game_table_panel, "editor", None)
             if editor is not None and not editor.loaded_table() and editor.load.isEnabled():
                 self.open_table(next(iter(self.table_buttons)))
+
+    # --- the move shown in 3D -----------------------------------------------------------
+
+    def current_move_clip(self) -> str:
+        row = self.move_table.currentRow()
+        item = self.move_table.item(row, 0) if row >= 0 else None
+        return str(item.data(_PATH_ROLE) or "") if item is not None else ""
+
+    def preview_factor(self, clip: str) -> float:
+        """How fast ``clip`` would play: its window factor times the whole-set factor.
+
+        An approximation for the 3D view: the game applies a move's factor inside its speed
+        windows only, and the set factor everywhere.
+        """
+
+        chart = self._chart
+        kind = next((move.kind for move in chart.moves if move.clip == clip), "other") if chart else "other"
+        factor = self._shown_factor(clip, kind) if kind in self.kind_spins else 1.0
+        return float(factor) * float(self.set_factor_spin.value())
+
+    def _emit_move_preview(self) -> None:
+        if not hasattr(self, "move_table") or not hasattr(self, "set_factor_spin"):
+            return  # still being built
+        clip = self.current_move_clip()
+        value = (clip, round(self.preview_factor(clip), 4) if clip else 1.0)
+        if value != self._last_preview:
+            self._last_preview = value
+            self.move_preview_requested.emit(*value)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
@@ -1517,6 +1616,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._refresh_net_labels()
         self._sync_buttons()
         self._review_timer.start()
+        self._emit_move_preview()
 
     def refresh_review(self) -> None:
         self._review_timer.stop()

@@ -31,7 +31,7 @@ from cdmw.services.atmosphere_service import (
     read_atmosphere_mod,
 )
 from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle
-from cdmw.ui.prefabs_world.workspace import ATMOSPHERE_PAGE, TOOL_KEY
+from cdmw.ui.prefabs_world.workspace import ATMOSPHERE_PAGE, SPEED_PREFABS_PAGE, TOOL_KEY
 
 COMMAND_ID = "browse.atmosphere_studio"
 COMMAND_LABEL = "Atmosphere & Weather (Experimental)"
@@ -78,8 +78,35 @@ class ArchiveAtmosphereActionsMixin:
         actions.open_texture = self._open_atmosphere_texture
         actions.browse = self._show_atmosphere_file_in_browser
         workspace = PrefabsWorldWorkspace(page, on_show=lambda: self._load_atmosphere(page))
+        workspace.add_page(SPEED_PREFABS_PAGE, "Prefabs", self._speed_prefabs_slot())
         self._prefabs_world_workspace = workspace
         return workspace
+
+    def _speed_prefabs_slot(self):
+        """Prefabs with speed values, the Prefab Inspector and Scale Listed Prefabs (once Speed & Prefabs').
+
+        The page belongs to the Speed workspace; it is built when first shown and reads nothing
+        until a search starts.
+        """
+
+        from cdmw.ui.speed_prefabs.hosting import HostedPageSlot
+
+        def provide():
+            found = self.speed_workspace_page("prefabs") if hasattr(self, "speed_workspace_page") else None
+            if found is None:
+                return None
+            shell = getattr(self, "shell", None)
+            localizer = getattr(shell, "ui_localizer", None)
+            if localizer is not None and localizer.language_code != "en":
+                localizer.apply(found[1])
+            return found[1]
+
+        def shown():
+            workspace = getattr(self, "_speed_workspace", None)
+            if workspace is not None:
+                workspace.page_shown("prefabs")
+
+        return HostedPageSlot(provide, on_shown=shown, object_name="prefabsWorldSpeedPrefabs")
 
     def _atmosphere_draft_path(self) -> Optional[Path]:
         shell = getattr(self, "shell", None)

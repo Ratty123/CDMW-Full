@@ -82,8 +82,8 @@ class LiveLinkDrawer(QDialog):
             action.triggered.connect(lambda _checked=False, chosen=target: self.promote(chosen))
         promote_menu.addSeparator()
         # The studios read the record and apply it with their own controls.
-        for text, target in (("Apply in Create New Item", "new_item"), ("Apply in Placement & Animations", "placement"),
-                             ("Apply Move Speed in Speed & Prefabs", "speed"), ("Apply Materials in Mesh Editor", "mesh")):
+        for text, target in (("Apply in Create New Item", "new_item"), ("Apply in Motion & Combat", "placement"),
+                             ("Apply Move Speed in Motion & Combat", "speed"), ("Apply Materials in Mesh Editor", "mesh")):
             action = promote_menu.addAction(text.replace("&", "&&"))
             action.triggered.connect(lambda _checked=False, chosen=target: self.apply_record(chosen))
         promote_menu.addSeparator()

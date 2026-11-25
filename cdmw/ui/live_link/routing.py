@@ -2,7 +2,7 @@
 
 Every route uses the studio's ordinary entry point: Browse Archives reveals the archive path
 in the live catalogue, the Mesh Editor opens that model (Morph & Refit runs inside it), the
-Texture Editor opens a texture, Placement & Animations selects the weapon by name and Create
+Texture Editor opens a texture, Motion & Combat selects the weapon by name and Create
 New Item starts from the item's key as its template. Nothing is written. A route that cannot
 take the item says why instead of guessing.
 """
@@ -19,7 +19,7 @@ TARGET_LABELS = {
     "mesh": "Mesh Editor",
     "refit": "Morph & Refit",
     "texture": "Texture Editor",
-    "placement": "Placement & Animations",
+    "placement": "Motion & Combat",
     "new_item": "Create New Item",
 }
 #: The shell tool keys the routes activate.
@@ -105,7 +105,7 @@ def open_item(window, target: str, item: GameItem) -> tuple[bool, str]:
                     return
 
         _when_created(window, TOOL_KEYS[target], select)
-        return True, f"Placement & Animations: select {item.label} once its studio has loaded."
+        return True, f"Motion & Combat: select {item.label} once its studio has loaded."
     if not path:
         return False, ("Live Edit reports an archive path only for the item focused in its editor. "
                        "Focus the item in Live Edit, then pick it again.")

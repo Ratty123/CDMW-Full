@@ -237,7 +237,7 @@ def preview_commands(record: PromotionRecord) -> tuple[tuple[tuple[str, dict[str
         if mode:
             commands.append(("material", {"part": index, "transparency": int(mode)}))
     if record.sections.get("carry"):
-        kept_only.append("carry destinations (Placement & Animations sets them; Live Edit's Carry page in the game)")
+        kept_only.append("carry destinations (Motion & Combat sets them; Live Edit's Carry page in the game)")
     effect = record.sections.get("effect")
     if effect and effect.get("stem"):
         commands.append(("effect_apply", {"stem": effect["stem"], "layer_id": _layer_id(effect)}))
@@ -266,7 +266,7 @@ def _layer_id(effect: Mapping[str, Any]) -> str:
 
 #: Live Edit's carry destinations by index (Live Edit's carry_runtime.hpp ``names``): 0 keeps the
 #: game's own socket; 1-2 are the hands (draw side), 3-12 the body (stow side). The names are
-#: the sockets CDMW's Placement & Animations uses (tools/placement_studio/carry.py).
+#: the sockets CDMW's Motion & Combat uses (tools/placement_studio/carry.py).
 CARRY_DESTINATIONS = (
     "", "RHand_Socket", "LHand_Socket", "Pelvis_R_Socket", "Pelvis_L_Socket", "Pelvis_B_Socket", "RThigh_Socket",
     "LThigh_Socket", "Spine2_B_MainWeapon_Socket", "Spine2_B_SubWeapon_Socket", "Spine2_B_RangeWeapon_Socket",

@@ -179,7 +179,7 @@ def test_shell_setting_normalization_and_shared_theme(tmp_path: Path) -> None:
 
 
 def test_compact_registry_has_one_textures_workspace() -> None:
-    assert len(COMPACT_TOOL_SPECS) == 18
+    assert len(COMPACT_TOOL_SPECS) == 17
     assert len({spec.key for spec in COMPACT_TOOL_SPECS}) == len(COMPACT_TOOL_SPECS)
     assert [(spec.category, spec.label) for spec in COMPACT_TOOL_SPECS] == [
         ("Assets", "Browse Archives"),
@@ -188,8 +188,7 @@ def test_compact_registry_has_one_textures_workspace() -> None:
         ("Assets", "Item Icons"),
         ("Authoring", "Mesh Editor"),
         ("Authoring", "Drafts & Mods"),
-        ("Authoring", "Placement & Animations"),
-        ("Authoring", "Speed & Prefabs"),
+        ("Authoring", "Motion & Combat"),
         ("Authoring", "Game Tables"),
         ("Authoring", "Prefabs & World"),
         ("Authoring", "Audio & Voiceover"),

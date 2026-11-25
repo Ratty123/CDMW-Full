@@ -8,11 +8,11 @@ studio has undo and shows in the studio as if the user had made it:
   then puts the placement (offset, rotation, scale) into Model & Placement, baked into every
   pose as Live Edit's "bake committed values" export does, and the effect (stem, offset,
   rotation, scale) into the effect workspace.
-- **Placement & Animations** (:func:`apply_to_placement`): selects the item, routes the drawn
+- **Motion & Combat** (:func:`apply_to_placement`): selects the item, routes the drawn
   side to the draw destination socket and carries the stowed side to the stow destination
   (the Carry box, with its own plan), and adds the placement offset to the item's child socket
   for that pose in one undo step. Scale has no socket field there; Create New Item takes it.
-- **Speed & Prefabs** (:func:`apply_speed`): opens the action chart set and fills the set
+- **Moves & Speed** (:func:`apply_speed`): opens the action chart set and fills the set
   factor and the clip factors, as Live Edit's speed page had them.
 - **Mesh Editor** (:class:`MeshPromotionApplier`): sends the transparency modes CDMW has a
   shader for (Translucent -> Equipment glass, Veil -> Sheer net veil, Clear glass -> Layered
@@ -41,7 +41,11 @@ def _tool(window, key: str):
 
     from cdmw.ui.shell.lazy_tool_tab import LazyToolTab
 
+    from cdmw.ui.speed_prefabs.hosting import hidden_tool_widget
+
     widget = getattr(window, "_tool_widgets_by_key", {}).get(key)
+    if widget is None:
+        widget = hidden_tool_widget(window, key)
     if isinstance(widget, LazyToolTab):
         return widget.ensure_widget()
     return widget
@@ -123,9 +127,9 @@ def apply_new_item_values(controller, record: PromotionRecord) -> list[str]:
     elif effect:
         lines.append("Effect: not applied; the record has no effect stem.")
     if record.sections.get("carry"):
-        lines.append("Carry: Create New Item has no socket choice; apply the record in Placement & Animations.")
+        lines.append("Carry: Create New Item has no socket choice; apply the record in Motion & Combat.")
     if record.sections.get("speed"):
-        lines.append("Move speed: apply the record in Speed & Prefabs.")
+        lines.append("Move speed: apply the record in Moves & Speed.")
     return lines or ["Nothing in the record applies to Create New Item."]
 
 
@@ -149,7 +153,7 @@ def apply_to_new_item(window, record: PromotionRecord, done: Callable[[list[str]
     return f"Create New Item is reading template {key}; the live edits follow once it is ready."
 
 
-# --- Placement & Animations ------------------------------------------------------------------
+# --- Motion & Combat ------------------------------------------------------------------
 
 def _select_text(box, text: str) -> bool:
     wanted = str(text or "").casefold()
@@ -197,19 +201,19 @@ def placement_delta(socket, position, degrees):
 
 
 def apply_to_placement(window, record: PromotionRecord) -> list[str]:
-    """Sockets and the placement offset of the record's item in Placement & Animations."""
+    """Sockets and the placement offset of the record's item in Motion & Combat."""
 
     _activate(window, "placement_studio")
     tab = _tool(window, "placement_studio")
     studio = getattr(tab, "_studio", None)
     if studio is None or getattr(studio, "_session", None) is None or getattr(studio, "_edits", None) is None:
-        return ["Placement & Animations is still preparing. Apply the record again once it shows the character."]
+        return ["Motion & Combat is still preparing. Apply the record again once it shows the character."]
     name = str(record.item.get("name", ""))
     if not _select_weapon(studio._weapon_box, record):
-        return [f"Placement & Animations lists no weapon for {record.item.get('archive_path') or name!r}; "
+        return [f"Motion & Combat lists no weapon for {record.item.get('archive_path') or name!r}; "
                 "select it there, then apply again."]
     if not studio._part_box.count():
-        return ["The item has no part Placement & Animations can place."]
+        return ["The item has no part Motion & Combat can place."]
     if not getattr(studio, "_selected_part", ""):
         studio._part_box.setCurrentIndex(0)
     lines: list[str] = []
@@ -258,11 +262,11 @@ def apply_to_placement(window, record: PromotionRecord) -> list[str]:
         if not math.isclose(float(placement.get("scale", 1.0)), 1.0, abs_tol=1e-4):
             lines.append("Placement: scale has no socket field; apply the record in Create New Item for it.")
     if record.sections.get("speed"):
-        lines.append("Move speed: apply the record in Speed & Prefabs.")
-    return lines or ["Nothing in the record applies to Placement & Animations."]
+        lines.append("Move speed: apply the record in Moves & Speed.")
+    return lines or ["Nothing in the record applies to Motion & Combat."]
 
 
-# --- Speed & Prefabs -------------------------------------------------------------------------
+# --- Moves & Speed -------------------------------------------------------------------------
 
 def _shows_set(workspace, path: str) -> bool:
     chart = getattr(workspace, "_chart", None)
@@ -270,7 +274,7 @@ def _shows_set(workspace, path: str) -> bool:
 
 
 class _SpeedApply(QObject):
-    """Waits until Speed & Prefabs has read its sets and shows the record's set, then fills the factors.
+    """Waits until Moves & Speed has read its sets and shows the record's set, then fills the factors.
 
     The set list is read in the background and the chosen set opens when it lands (showing a set
     resets its factors to the set's own), so the factors go in only after that, never before.
@@ -307,10 +311,10 @@ class _SpeedApply(QObject):
                             f"{len(self._factors.moves)} clip factors."])
             elif not loading and getattr(self._workspace, "_pending_set", "") == "" and not _shows_set(self._workspace, self._path):
                 self._stop()
-                self._done([f"Move speed: Speed & Prefabs lists no set {self._path}; nothing was changed."])
+                self._done([f"Move speed: Moves & Speed lists no set {self._path}; nothing was changed."])
             elif self._remaining_ms <= 0:
                 self._stop()
-                self._done(["Move speed: Speed & Prefabs did not finish reading its sets; nothing was changed."])
+                self._done(["Move speed: Moves & Speed did not finish reading its sets; nothing was changed."])
         except RuntimeError:  # The tab was closed.
             self._stop()
 
@@ -324,16 +328,16 @@ def apply_speed(window, record: PromotionRecord, done: Callable[[list[str]], Non
     _activate(window, "speed_prefabs")
     workspace = _tool(window, "speed_prefabs")
     if workspace is None:
-        return ["Speed & Prefabs is not available in this window."]
+        return ["Moves & Speed is not available in this window."]
     path = str(speed["path"])
     if not workspace.open_set(path):
-        return [f"Speed & Prefabs lists no set {path}."]
+        return [f"Moves & Speed lists no set {path}."]
     factors = SpeedFactors(set=float(speed.get("rate_factor", 1.0)), moves=dict(speed.get("factors") or {}))
     if not getattr(workspace, "loading", False) and _shows_set(workspace, path):
         workspace.apply_factors(factors, False)
         return [f"Move speed: {path} with set factor {factors.set} and {len(factors.moves)} clip factors."]
     _SpeedApply(workspace, path, factors, done or (lambda _lines: None))
-    return [f"Move speed: Speed & Prefabs is reading its sets; {path} gets Live Edit's factors once it is shown."]
+    return [f"Move speed: Moves & Speed is reading its sets; {path} gets Live Edit's factors once it is shown."]
 
 
 # --- Mesh Editor -----------------------------------------------------------------------------

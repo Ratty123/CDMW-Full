@@ -1,8 +1,10 @@
 """The Prefabs & World Authoring tab: world-level prefab authoring pages.
 
-One page today, Atmosphere & Weather. The tab is lazy like every shell tool:
-creating it builds widgets only, and opening it reads just the environment
-presets (no 3D rig, action chart or full prefab scan).
+Two pages: Atmosphere & Weather, and Prefabs (prefabs with speed values, the Prefab
+Inspector and Scale Listed Prefabs, once the Prefabs page of Speed & Prefabs). The tab
+is lazy like every shell tool: creating it builds widgets only, and opening it reads
+just the environment presets (no 3D rig, action chart or full prefab scan); the
+Prefabs page reads the file index when its first search starts.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from cdmw.ui.prefabs_world.atmosphere_page import AtmospherePage
 TOOL_KEY = "prefabs_world"
 TOOL_TITLE = "Prefabs & World"
 ATMOSPHERE_PAGE = "atmosphere"
+SPEED_PREFABS_PAGE = "speed_prefabs"
 
 
 class PrefabsWorldWorkspace(QWidget):
@@ -60,4 +63,4 @@ class PrefabsWorldWorkspace(QWidget):
         super().closeEvent(event)
 
 
-__all__ = ["ATMOSPHERE_PAGE", "PrefabsWorldWorkspace", "TOOL_KEY", "TOOL_TITLE"]
+__all__ = ["ATMOSPHERE_PAGE", "PrefabsWorldWorkspace", "SPEED_PREFABS_PAGE", "TOOL_KEY", "TOOL_TITLE"]

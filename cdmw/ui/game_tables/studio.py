@@ -113,7 +113,19 @@ class GameTablesStudio(QWidget):
     # ================================================================== layout
 
     def _build(self) -> None:
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        #: The relational browser, and pages other tools add (Speed tables, `add_page`).
+        self.page_tabs = QTabWidget()
+        self.page_tabs.setObjectName("gameTablesPages")
+        self.page_tabs.setDocumentMode(True)
+        self.page_tabs.tabBar().setVisible(False)  # one page: no tab bar
+        self._page_keys: list[str] = ["tables"]
+        main = QWidget()
+        main.setObjectName("gameTablesMainPage")
+        self.page_tabs.addTab(main, "Tables & recipes")
+        outer.addWidget(self.page_tabs)
+        layout = QVBoxLayout(main)
         intro = QLabel("Browse the game's tables as related records and build a recipe of value changes. "
                        "Recipes are written as DMM mods; their effect in game has not been verified.")
         intro.setObjectName("HintLabel")
@@ -281,6 +293,22 @@ class GameTablesStudio(QWidget):
         self.pages.addTab(recipe_page, translate_active_ui_text("Recipe"))
 
     # ================================================================== service and lanes
+
+    def add_page(self, key: str, title: str, widget: QWidget) -> None:
+        """Add a page beside the table browser (the tab bar shows once there are two)."""
+
+        self._page_keys.append(str(key))
+        self.page_tabs.addTab(widget, title)
+        self.page_tabs.tabBar().setVisible(self.page_tabs.count() > 1)
+
+    def show_page(self, key: str) -> bool:
+        if key not in self._page_keys:
+            return False
+        self.page_tabs.setCurrentIndex(self._page_keys.index(key))
+        return True
+
+    def current_page_key(self) -> str:
+        return self._page_keys[self.page_tabs.currentIndex()]
 
     def service(self):
         if self._service is None:

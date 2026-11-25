@@ -4854,19 +4854,15 @@
       "tool": "translation.review"
     },
     {
-      "key": "rail_page:speed_prefabs",
-      "tool": "speed.workspace"
-    },
-    {
       "key": "rail_page:game_tables",
       "tool": "tables.studio_state"
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Speed & Prefabs (Experimental)...",
+      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Animation Speed in Motion & Combat (Experimental)...",
       "command": "browse.speed_tuning"
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Speed & Prefabs (Experimental)...",
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Animation Speed in Motion & Combat (Experimental)...",
       "command": "browse.speed_tuning"
     },
     {

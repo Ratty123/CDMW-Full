@@ -543,18 +543,43 @@ class ShellToolTabsMixin:
 
         from tools.placement_studio.tab import PlacementStudioTab
 
-        tab = PlacementStudioTab(settings=self.settings, window=self)
+        archive = getattr(self, "archive", None)
+        services = archive.motion_services() if hasattr(archive, "motion_services") else None
+        tab = PlacementStudioTab(settings=self.settings, window=self, services=services)
         tab.setObjectName("placement_studio")
         return tab
 
     def _create_speed_prefabs_tab(self) -> QWidget:
-        """Animation speed, prefab speed values and speed game tables (experimental).
+        """The workspace behind Animation speed, Prefabs and the speed game tables (experimental).
 
-        The Archive Browser builds it, because it owns the archive reads and the workers.
-        Opening it starts reading the action charts on a worker; the tab shows each step.
+        Not a tab any more: its pages are shown by Motion & Combat, Prefabs & World and Game
+        Tables (`cdmw/ui/speed_prefabs/hosting.py`). The Archive Browser builds it, because it
+        owns the archive reads and the workers; building it reads nothing.
         """
 
         return self.archive.create_speed_workspace()
+
+    def _speed_page_slot(self, page: str, object_name: str) -> QWidget:
+        """A host tab's page that shows the Speed workspace's ``page`` once it is first opened."""
+
+        from cdmw.ui.speed_prefabs.hosting import HostedPageSlot
+
+        def provide():
+            archive = getattr(self, "archive", None)
+            found = archive.speed_workspace_page(page) if hasattr(archive, "speed_workspace_page") else None
+            if found is None:
+                return None
+            widget = found[1]
+            if self.ui_localizer.language_code != "en":
+                self.ui_localizer.apply(widget)
+            return widget
+
+        def shown():
+            workspace = getattr(getattr(self, "archive", None), "_speed_workspace", None)
+            if workspace is not None:
+                workspace.page_shown(page)
+
+        return HostedPageSlot(provide, on_shown=shown, object_name=object_name)
 
     def _create_game_tables_tab(self) -> QWidget:
         """Relational game tables and `.cdpatch` recipes. Building it reads nothing: the
@@ -573,6 +598,7 @@ class ShellToolTabsMixin:
 
         tab = GameTablesStudio(service_factory=service)
         tab.setObjectName("game_tables")
+        tab.add_page("speed_tables", "Speed tables", self._speed_page_slot("tables", "gameTablesSpeedTables"))
         return tab
 
     def open_game_tables(self, table: str, key: int | None = None) -> None:
@@ -974,15 +1000,20 @@ class ShellToolTabsMixin:
         # Mesh Editor and Placement are complete workspaces, so both sit directly in the
         # main strip instead of adding a second tab bar above their own workspace controls.
         self.placement_studio_tab = self._add_lazy_shell_tool(
-            "Placement & Animations",
+            "Motion & Combat",
             "placement_studio",
             self._create_placement_studio_tab,
         )
+        # Built on first use but never on the rail or in the tool stack: its pages are hosted
+        # by Motion & Combat, Prefabs & World and Game Tables. Hidden under the window so the
+        # close sweep still finds its workers.
         self.speed_prefabs_tab = self._add_lazy_shell_tool(
             "Speed & Prefabs",
             "speed_prefabs",
             self._create_speed_prefabs_tab,
         )
+        self.speed_prefabs_tab.setParent(self)
+        self.speed_prefabs_tab.hide()
         self.game_tables_tab = self._add_lazy_shell_tool(
             "Game Tables",
             "game_tables",
@@ -1033,8 +1064,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("item_icons", self.item_icons_tab, "Icon Creator")
         self._register_detachable_tool("new_item_studio", self.new_item_studio_tab, "Create New Item")
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
-        self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Placement & Animations")
-        self._register_detachable_tool("speed_prefabs", self.speed_prefabs_tab, "Speed & Prefabs")
+        self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Motion & Combat")
         self._register_detachable_tool("game_tables", self.game_tables_tab, "Game Tables")
         self._register_detachable_tool("prefabs_world", self.prefabs_world_tab, "Prefabs & World")
         self._register_detachable_tool("ui_hud_studio", self.ui_hud_studio_tab, "UI & HUD Studio")

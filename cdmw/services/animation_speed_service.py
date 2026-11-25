@@ -46,6 +46,7 @@ from cdmw.services.action_chart_edit_service import (
     apply_action_chart_edits,
     included_charts,
     is_chart_mod,
+    is_readable_chart_mod,
     is_editable_action_chart_path,
     load_editable_chart,
     mod_destination,
@@ -470,7 +471,7 @@ def _own_factors(value: object) -> bool:
 def _mod_factors(folder: Path, path: str, shipped: bytes) -> Optional[SpeedFactors]:
     """The factors the mod in `folder` holds for `path`: as saved by Speed Tuning, else from its values."""
 
-    if not folder.is_dir() or not is_chart_mod(folder):
+    if not folder.is_dir() or not is_readable_chart_mod(folder):
         return None
     try:
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
@@ -1110,7 +1111,7 @@ def speed_mod_summary(folder: Path | str, charts: Optional[Iterable[str]] = None
         mod = read_chart_mod(folder)
         paths, title, author, version = list(mod.charts), mod.title, mod.author, mod.version
     else:
-        if not is_chart_mod(folder):
+        if not is_readable_chart_mod(folder):
             raise SpeedTuningError(f"{folder.name} is not an action chart mod CDMW wrote.")
         paths = [_normal(chart) for chart in charts]
         title = str(manifest.get("title") or manifest.get("name") or folder.name)

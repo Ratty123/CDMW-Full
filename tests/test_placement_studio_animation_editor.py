@@ -59,7 +59,7 @@ def _rendered(window):
 
 def test_the_tab_sits_after_animations(window) -> None:
     tabs = [window._lower.tabText(i) for i in range(window._lower.count())]
-    assert tabs[:3] == ["Carry", "Animations", "Edit"]
+    assert tabs[:3] == ["Carry", "Moves & Speed", "Edit"]
     assert not window._clip_edit_add_button.isEnabled()
 
 
