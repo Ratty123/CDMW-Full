@@ -90,6 +90,14 @@ class TemplatePanel(QGroupBox):
         self.painting_button.clicked.connect(self._open_painting_dialog)
         self._painting_dialog = None
         row.addWidget(self.painting_button)
+        # DLC ship parts carry their model behind gimmicks, so they have a template of their own too.
+        self.ship_part_button = QPushButton("New ship part...")
+        self.ship_part_button.setObjectName("new_item_new_ship_part")
+        self.ship_part_button.setToolTip("Copy a DLC ship part (sail, figurehead, stern, cannon) as a new part with "
+                                         "its whole gimmick family, in a DMM mod. Experimental.")
+        self.ship_part_button.clicked.connect(self._open_ship_part_dialog)
+        self._ship_part_dialog = None
+        row.addWidget(self.ship_part_button)
         selection_layout.addLayout(row)
         self.compatibility = QLabel()
         self.compatibility.setWordWrap(True)
@@ -171,14 +179,45 @@ class TemplatePanel(QGroupBox):
             self._painting_dialog.reload_frames()
         self._painting_dialog.open()
 
+    def _open_ship_part_dialog(self) -> None:
+        self.open_ship_part_for(self._controller.ship_template_key())
+
+    def open_ship_part_for(self, item_key) -> None:
+        """New ship part..., on `item_key` when it is a ship part."""
+        from cdmw.ui.new_item.ship_part_dialog import ShipPartDialog
+
+        if self._ship_part_dialog is None:
+            self._ship_part_dialog = ShipPartDialog(self._controller, self, open_mesh_file=self._open_in_mesh_editor)
+        self._ship_part_dialog.open_for(item_key)
+
+    def _open_in_mesh_editor(self, path) -> bool:
+        """Open a mesh file in the Mesh Editor (where 3D PBR Paint and Edit in Blender are)."""
+        shell = getattr(self.window(), "shell", None)
+        container = getattr(shell, "mesh_editor_tab", None)
+        activate = getattr(shell, "_activate_tool_key", None)
+        ensure = getattr(container, "ensure_widget", None)
+        if not callable(activate) or not callable(ensure):
+            return False
+        activate("mesh_editor")
+        widget = ensure()
+        opener = getattr(widget, "open_mesh_file_session_async", None)
+        if not callable(opener):
+            return False
+        opener(path)
+        return True
+
     def iter_shutdown_workers(self):
-        """New painting's 3D view builds, for CDMW's exit."""
-        dialog = self._painting_dialog
-        return tuple(dialog.iter_shutdown_workers()) if dialog is not None else ()
+        """New painting's and New ship part's 3D view builds, for CDMW's exit."""
+        found = []
+        for dialog in (self._painting_dialog, self._ship_part_dialog):
+            if dialog is not None:
+                found.extend(dialog.iter_shutdown_workers())
+        return tuple(found)
 
     def request_shutdown(self) -> None:
-        if self._painting_dialog is not None:
-            self._painting_dialog.request_shutdown()
+        for dialog in (self._painting_dialog, self._ship_part_dialog):
+            if dialog is not None:
+                dialog.request_shutdown()
 
     def _refresh_categories(self):
         snapshot = self._controller.snapshot

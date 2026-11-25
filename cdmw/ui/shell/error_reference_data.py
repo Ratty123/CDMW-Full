@@ -3373,6 +3373,8 @@ ERROR_REFERENCE = [
       "Name the file: path, or several with paths.",
       "Name the project with 'folder' or 'project_id'.",
       "Name the template: match (text in its row) or row (its number).",
+      "New ship part lists no part {a['item_key']}.",
+      "No ship shop {name}.",
       "No starter {wanted}; atmosphere_presets lists them.",
       "None of these prefabs holds a speed value that can be scaled; speed_prefabs_preview gives the reason for each.",
       "Only a mesh opens in the Mesh Editor.",
@@ -3435,6 +3437,7 @@ ERROR_REFERENCE = [
       "Unknown argument {extra[0]}",
       "Unknown argument {extra[0]} for this command.",
       "Unknown category {category}; use one of {', '.join(CATEGORIES)}.",
+      "Unknown hull {name}.",
       "Unknown manager output {sorted(unknown)[0]}; the page offers {sorted(tab.profile_checkboxes)}.",
       "Unknown step kind {kind}.",
       "Unknown template field {sorted(unknown)[0]}.",
@@ -3451,6 +3454,7 @@ ERROR_REFERENCE = [
       "import_templates takes an existing .json file.",
       "keys is a key sequence such as 'Esc', 'Delete' or 'Ctrl+A' (up to four keys).",
       "menu names an entry by its text, or a path such as 'Export > Export File'.",
+      "meshes name local files and are not taken from a tool; choose the replacement mesh in the Ship Parts page or New ship part.",
       "offset is past the end ({len(data)} bytes)",
       "offset is past the end ({size} bytes).",
       "path is required",
@@ -3537,6 +3541,7 @@ ERROR_REFERENCE = [
       "cdmw/mcp/schema.py",
       "cdmw/mcp/settings_tools.py",
       "cdmw/mcp/setup_tools.py",
+      "cdmw/mcp/ship_tools.py",
       "cdmw/mcp/skeleton_tools.py",
       "cdmw/mcp/sound_tools.py",
       "cdmw/mcp/speed_tools.py",
@@ -4089,6 +4094,7 @@ ERROR_REFERENCE = [
       "No vertex is in that region; mesh_landmarks gives the bones and bounds.",
       "No {'folder' if folder else 'file'} exists at {path}.",
       "None of these mods carries recipes.",
+      "Not ship parts of this game: {unknown}.",
       "Object {change['object']} cannot take {name}; files_sound_bank_read lists what each object can add.",
       "Object {change['object']} has no added property {target} to remove.",
       "Object {change['object']} has no value {change['value']}; files_sound_bank_read lists them.",
@@ -4130,6 +4136,7 @@ ERROR_REFERENCE = [
       "The loaded archive index has no such texture.",
       "The loaded {index.table} table has no row {key}.",
       "The mesh has parts 0 to {len(parts) - 1}.",
+      "The page lists no ship part {arguments['item_key']}.",
       "The skeleton has no bone {unknown[0]}; mesh_landmarks lists them.",
       "The tab lists no preset {arguments['path']}.",
       "The tab lists no preset {path}.",
@@ -4224,6 +4231,7 @@ ERROR_REFERENCE = [
       "cdmw/mcp/research_tools.py",
       "cdmw/mcp/saved_work_tools.py",
       "cdmw/mcp/settings_tools.py",
+      "cdmw/mcp/ship_tools.py",
       "cdmw/mcp/sound_tools.py",
       "cdmw/mcp/speed_tools.py",
       "cdmw/mcp/texture_edits.py",
@@ -10749,7 +10757,7 @@ MESSAGE_REFERENCE = [
     "message": "Atmosphere export failed: {message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/atmosphere_actions.py": 272
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 273
     }
   },
   {
@@ -10893,7 +10901,7 @@ MESSAGE_REFERENCE = [
     "message": "Browse Archives could not show {path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/atmosphere_actions.py": 224
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 225
     }
   },
   {
@@ -11880,6 +11888,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Create New Item is not available.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/ship_parts_actions.py": 188
+    }
+  },
+  {
+    "area": "archive",
     "message": "Cross weapon-class placement source detected. Cross-category risky: the placement source appears to be a different weapon subclass. Default placement-only mode should be used; legacy raw prefab copy may reference incompatible source files.",
     "recovery": "internal",
     "sources": {
@@ -12324,7 +12340,8 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/atmosphere_actions.py": 274
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 275,
+      "cdmw/ui/archive_browser/ship_parts_actions.py": 291
     }
   },
   {
@@ -15879,6 +15896,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Ship parts export failed: {message}",
+    "recovery": "write",
+    "sources": {
+      "cdmw/ui/archive_browser/ship_parts_actions.py": 289
+    }
+  },
+  {
+    "area": "archive",
     "message": "Showing raw stored bytes because the decoded preview path failed.",
     "recovery": "preview",
     "sources": {
@@ -17532,6 +17557,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_archive_results.py": 232
+    }
+  },
+  {
+    "area": "archive",
+    "message": "The mesh could not be prepared: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/ship_parts_actions.py": 218
     }
   },
   {
@@ -21214,7 +21247,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} cannot be opened in the Texture Editor from here.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/atmosphere_actions.py": 215
+      "cdmw/ui/archive_browser/atmosphere_actions.py": 216
     }
   },
   {
@@ -21334,7 +21367,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/workspace.py": 253
+      "cdmw/ui/archive_browser/workspace.py": 254
     }
   },
   {
@@ -22669,6 +22702,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "Nothing is overridden yet.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/prefabs_world/ship_parts_page.py": 385
+    }
+  },
+  {
+    "area": "formats",
     "message": "Nothing removed: you cancelled.",
     "recovery": "cancelled",
     "sources": {
@@ -23792,6 +23833,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The 3D view is not available here: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/prefabs_world/ship_parts_page.py": 315
+    }
+  },
+  {
+    "area": "formats",
     "message": "The HKX Physics Editor did not open in time.",
     "recovery": "internal",
     "sources": {
@@ -23860,6 +23909,14 @@ MESSAGE_REFERENCE = [
     "recovery": "unsupported",
     "sources": {
       "cdmw/services/hkx_physics_editor_service.py": 197
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The draft could not be saved: {error}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/prefabs_world/ship_parts_page.py": 401
     }
   },
   {
@@ -24114,6 +24171,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The prefab has no child prefab {old}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_binary_edit.py": 726
+    }
+  },
+  {
+    "area": "formats",
     "message": "The prefab replacement could not be decoded: {exc}",
     "recovery": "format",
     "sources": {
@@ -24183,6 +24248,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/prefab_presence_edit.py": 222
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The renamed prefab does not decode like the original.",
+    "recovery": "format",
+    "sources": {
+      "cdmw/core/prefab_binary_edit.py": 745
     }
   },
   {
@@ -26440,6 +26513,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "{actual} is not stored where its typedef says.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_binary_edit.py": 739
+    }
+  },
+  {
+    "area": "formats",
     "message": "{bone_count} context skeleton bone(s) shown for {skeleton_link_count} skeleton-linked HKX target(s). This is visual context; held/sheathed placement still requires prefab/socket evidence.",
     "recovery": "input",
     "sources": {
@@ -27244,6 +27325,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/archive_hkx_patch_ops.py": 109
+    }
+  },
+  {
+    "area": "formats",
+    "message": "{old_text} -> {new_text} changes the type name's length.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/prefab_binary_edit.py": 715
     }
   },
   {
@@ -29962,6 +30051,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "Adding hulls is the experimental cross-hull unlock. Turn it on to add hulls.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 110
+    }
+  },
+  {
+    "area": "items",
     "message": "Ambiguous layered material binding: {row.submesh_name}",
     "recovery": "internal",
     "sources": {
@@ -30119,7 +30216,7 @@ MESSAGE_REFERENCE = [
     "message": "Another mesh was opened while this model was being prepared.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 1244
+      "cdmw/ui/new_item/tab.py": 1259
     }
   },
   {
@@ -30135,7 +30232,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply the imported placement for {state.appearance.model_path} in step 3.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 639
+      "cdmw/ui/new_item/controller.py": 646
     }
   },
   {
@@ -30167,7 +30264,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive read failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 441
+      "cdmw/ui/new_item/tab.py": 443
     }
   },
   {
@@ -30385,6 +30482,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/new_item/effect_authoring.py": 157
+    }
+  },
+  {
+    "area": "items",
+    "message": "Choose a ship part to copy.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_dialog.py": 349
     }
   },
   {
@@ -30617,7 +30722,7 @@ MESSAGE_REFERENCE = [
     "message": "Create New Item is not open yet: app_open_tool new_item_studio shows it; ask again when it is built.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 117,
+      "cdmw/mcp/new_item_tools.py": 118,
       "cdmw/mcp/new_item_workflow.py": 45
     }
   },
@@ -30874,7 +30979,7 @@ MESSAGE_REFERENCE = [
     "message": "Effect indexing failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 305
+      "cdmw/ui/new_item/tab.py": 307
     }
   },
   {
@@ -31170,6 +31275,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "Gimmick {gimmick} is not one of this part's variants.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 210
+    }
+  },
+  {
+    "area": "items",
     "message": "Give path to attach a .cdpatch recipe or remove_row to remove one.",
     "recovery": "internal",
     "sources": {
@@ -31190,6 +31303,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/new_item/rules.py": 234
+    }
+  },
+  {
+    "area": "items",
+    "message": "Give the new part an English name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_dialog.py": 352
     }
   },
   {
@@ -32335,7 +32456,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the template: match (text in its row) or row (its number).",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 158
+      "cdmw/mcp/new_item_tools.py": 159
     }
   },
   {
@@ -32423,7 +32544,23 @@ MESSAGE_REFERENCE = [
     "message": "New painting is not open: new_item_painting_open opens it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 210
+      "cdmw/mcp/new_item_tools.py": 211
+    }
+  },
+  {
+    "area": "items",
+    "message": "New ship part is not open: new_item_ship_part_open opens it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/new_item_tools.py": 295
+    }
+  },
+  {
+    "area": "items",
+    "message": "New ship part lists no part {a['item_key']}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/new_item_tools.py": 302
     }
   },
   {
@@ -32447,7 +32584,7 @@ MESSAGE_REFERENCE = [
     "message": "No deferred page {index}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 749
+      "cdmw/ui/new_item/tab.py": 754
     }
   },
   {
@@ -32480,6 +32617,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/workers/new_item_workers.py": 63
+    }
+  },
+  {
+    "area": "items",
+    "message": "No ship shop {name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/new_item_tools.py": 317
     }
   },
   {
@@ -32527,7 +32672,7 @@ MESSAGE_REFERENCE = [
     "message": "No template in the list matches. new_item_search changes the list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 167
+      "cdmw/mcp/new_item_tools.py": 168
     }
   },
   {
@@ -32747,6 +32892,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/workers/new_item_cleanup_worker.py": 90
+    }
+  },
+  {
+    "area": "items",
+    "message": "Price {text} is not a whole number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_editor.py": 371
     }
   },
   {
@@ -33079,6 +33232,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "Stat value {text} is not a whole number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_editor.py": 361
+    }
+  },
+  {
+    "area": "items",
     "message": "Stat values are signed 32-bit; {edit.value} is not.",
     "recovery": "internal",
     "sources": {
@@ -33354,7 +33515,8 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view is not available here: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/painting_dialog.py": 596
+      "cdmw/ui/new_item/painting_dialog.py": 596,
+      "cdmw/ui/new_item/ship_part_dialog.py": 258
     }
   },
   {
@@ -33548,7 +33710,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive list is empty and no game folder is set. Set the game folder in the Archive Browser first, then come back.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 407
+      "cdmw/ui/new_item/tab.py": 409
     }
   },
   {
@@ -33580,7 +33742,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives could not be read for a new item. {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 453
+      "cdmw/ui/new_item/tab.py": 455
     }
   },
   {
@@ -34170,6 +34332,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "The mesh could not be prepared: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_dialog.py": 340
+    }
+  },
+  {
+    "area": "items",
     "message": "The mod was created, but its folder could not be opened: {root}",
     "recovery": "internal",
     "sources": {
@@ -34238,6 +34408,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/new_item_fields.py": 131
+    }
+  },
+  {
+    "area": "items",
+    "message": "The part's root mesh {part.mesh} cannot be shown: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 301
     }
   },
   {
@@ -34528,6 +34706,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/new_item/controller_model_mixin.py": 198
+    }
+  },
+  {
+    "area": "items",
+    "message": "The ship part could not be built: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_dialog.py": 391
+    }
+  },
+  {
+    "area": "items",
+    "message": "The ship parts could not be read: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_dialog.py": 198
     }
   },
   {
@@ -35165,6 +35359,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "This part has no mesh to show.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 306
+    }
+  },
+  {
+    "area": "items",
     "message": "This part is unavailable in the Translucency editor.",
     "recovery": "missing",
     "sources": {
@@ -35273,6 +35475,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/new_item_recipes.py": 36
+    }
+  },
+  {
+    "area": "items",
+    "message": "This template is a DLC ship part. Its model is behind its gimmicks, not its prefab list, so the item steps would make a copy without a model. Use New ship part... to copy it with its whole gimmick family.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 71
     }
   },
   {
@@ -35494,6 +35704,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "Unknown hull {name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/new_item_tools.py": 312
+    }
+  },
+  {
+    "area": "items",
     "message": "Unknown item group key(s): {', '.join((str(k) for k in unknown))}.",
     "recovery": "internal",
     "sources": {
@@ -35609,7 +35827,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/ui/new_item/panels_template.py": 327
+      "cdmw/ui/new_item/panels_template.py": 366
     }
   },
   {
@@ -36209,6 +36427,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "it cannot be read",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 294
+    }
+  },
+  {
+    "area": "items",
     "message": "item key {candidate} is already used",
     "recovery": "internal",
     "sources": {
@@ -36292,7 +36518,7 @@ MESSAGE_REFERENCE = [
     "message": "missing family files: {', '.join(missing)}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 390
+      "cdmw/ui/new_item/controller.py": 397
     }
   },
   {
@@ -36677,6 +36903,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "{Path(chosen).name} cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/ship_part_editor.py": 326
+    }
+  },
+  {
+    "area": "items",
     "message": "{code} is not one of the shipped language tables.",
     "recovery": "internal",
     "sources": {
@@ -36824,7 +37058,7 @@ MESSAGE_REFERENCE = [
     "message": "{launch.title} could not be continued: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 1116
+      "cdmw/ui/new_item/tab.py": 1131
     }
   },
   {
@@ -36832,7 +37066,23 @@ MESSAGE_REFERENCE = [
     "message": "{launch.title} could not be continued: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 1106
+      "cdmw/ui/new_item/tab.py": 1121
+    }
+  },
+  {
+    "area": "items",
+    "message": "{len(missing)} texture(s) this part names are not in the game's archives.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 243
+    }
+  },
+  {
+    "area": "items",
+    "message": "{len(part.graph.missing)} texture(s) this part names are not in the game's archives.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 131
     }
   },
   {
@@ -36865,6 +37115,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/new_item_template_materials.py": 295
+    }
+  },
+  {
+    "area": "items",
+    "message": "{mesh} cannot be read from the game's archives.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 257
+    }
+  },
+  {
+    "area": "items",
+    "message": "{mesh} is not one of this part's meshes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_ship_parts.py": 254
     }
   },
   {
@@ -37297,7 +37563,7 @@ MESSAGE_REFERENCE = [
     "message": "{self.model_import.label} is imported but its placement is not applied yet: step 3, Apply the placement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 631
+      "cdmw/ui/new_item/controller.py": 638
     }
   },
   {
@@ -39819,6 +40085,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "RepresentColor is a .pami colour.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/pami_material.py": 280
+    }
+  },
+  {
+    "area": "materials",
     "message": "Resolved Material Authority DDS hash changed before Build Mod.",
     "recovery": "integrity",
     "sources": {
@@ -40483,6 +40757,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "The material file is not UTF-8 text: {exc}",
+    "recovery": "format",
+    "sources": {
+      "cdmw/core/pami_material.py": 114
+    }
+  },
+  {
+    "area": "materials",
+    "message": "The material file names no static mesh.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/pami_material.py": 232
+    }
+  },
+  {
+    "area": "materials",
     "message": "The material has no editable parameter vector.",
     "recovery": "internal",
     "sources": {
@@ -40571,6 +40861,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "This is not a .pac_xml material file (no <ModelPropertyList>).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/pami_material.py": 169
+    }
+  },
+  {
+    "area": "materials",
+    "message": "This is not a .pami material file (no <StaticMeshInstance>).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/pami_material.py": 132
+    }
+  },
+  {
+    "area": "materials",
     "message": "This shader has no known parameter layout to rebuild from.",
     "recovery": "internal",
     "sources": {
@@ -40599,6 +40905,14 @@ MESSAGE_REFERENCE = [
     "recovery": "limits",
     "sources": {
       "cdmw/core/pac_xml_standard_material.py": 321
+    }
+  },
+  {
+    "area": "materials",
+    "message": "Two edits overlap in one material file.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/core/pami_material.py": 212
     }
   },
   {
@@ -41225,6 +41539,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "{parameter.name}: needs a finite number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/pami_material.py": 257
+    }
+  },
+  {
+    "area": "materials",
+    "message": "{path} is not a .pami or .pac_xml material file.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/pami_material.py": 104
+    }
+  },
+  {
+    "area": "materials",
     "message": "{source_png.name}: colour texture output uses BC7_UNORM instead of template format {output_format}.",
     "recovery": "internal",
     "sources": {
@@ -41341,6 +41671,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_mesh_import_materials.py": 387
+    }
+  },
+  {
+    "area": "materials",
+    "message": "{value} cannot be written into a material file.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/pami_material.py": 222
+    }
+  },
+  {
+    "area": "materials",
+    "message": "{value} is not three colour numbers.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/pami_material.py": 241
     }
   },
   {
@@ -80188,6 +80534,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A clone must be an object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 343
+    }
+  },
+  {
+    "area": "other",
     "message": "A combat draft entry needs a path.",
     "recovery": "internal",
     "sources": {
@@ -80247,7 +80601,7 @@ MESSAGE_REFERENCE = [
     "message": "A component has no source.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 319
+      "cdmw/domain/projects/project_schema.py": 318
     }
   },
   {
@@ -80255,7 +80609,7 @@ MESSAGE_REFERENCE = [
     "message": "A component is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 331
+      "cdmw/domain/projects/project_schema.py": 330
     }
   },
   {
@@ -80288,6 +80642,14 @@ MESSAGE_REFERENCE = [
     "recovery": "conflict",
     "sources": {
       "cdmw/services/action_chart_edit_service.py": 1145
+    }
+  },
+  {
+    "area": "other",
+    "message": "A folder named {folder.name} already exists and is not a ship-part mod CDMW wrote. Choose another mod name.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 1002
     }
   },
   {
@@ -80388,6 +80750,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A material edit needs a parameter name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 128
+    }
+  },
+  {
+    "area": "other",
     "message": "A message body is a JSON object.",
     "recovery": "internal",
     "sources": {
@@ -80452,6 +80822,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A new gimmick key is out of range.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 175
+    }
+  },
+  {
+    "area": "other",
     "message": "A new hair asset would overwrite an existing path: {addition.path}",
     "recovery": "conflict",
     "sources": {
@@ -80480,6 +80858,22 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/modding/pac_cloth_paint.py": 219
+    }
+  },
+  {
+    "area": "other",
+    "message": "A part edit has an unknown field: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 271
+    }
+  },
+  {
+    "area": "other",
+    "message": "A part edit must be an object.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 265
     }
   },
   {
@@ -80519,7 +80913,7 @@ MESSAGE_REFERENCE = [
     "message": "A preset has no name or no component list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 377
+      "cdmw/domain/projects/project_schema.py": 376
     }
   },
   {
@@ -80527,7 +80921,7 @@ MESSAGE_REFERENCE = [
     "message": "A preset is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 373
+      "cdmw/domain/projects/project_schema.py": 372
     }
   },
   {
@@ -80535,7 +80929,7 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_COMPONENTS} components.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 417
+      "cdmw/domain/projects/project_schema.py": 416
     }
   },
   {
@@ -80543,7 +80937,7 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_PRESETS} presets.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 464
+      "cdmw/domain/projects/project_schema.py": 463
     }
   },
   {
@@ -80568,6 +80962,14 @@ MESSAGE_REFERENCE = [
     "recovery": "limits",
     "sources": {
       "cdmw/domain/game_tables/cdpatch_schema.py": 167
+    }
+  },
+  {
+    "area": "other",
+    "message": "A recipe lists one part's override twice; combine the edits.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 315
     }
   },
   {
@@ -80692,6 +81094,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "A ship part binds at least one gimmick.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/allocation.py": 75
+    }
+  },
+  {
+    "area": "other",
+    "message": "A shop line needs the shop's name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 231
+    }
+  },
+  {
+    "area": "other",
     "message": "A shop operation cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
@@ -80768,6 +81186,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/motion_mod_draft.py": 66
+    }
+  },
+  {
+    "area": "other",
+    "message": "A table stem is needed.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/delivery.py": 52
     }
   },
   {
@@ -81088,6 +81514,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/output_paths.py": 100
+    }
+  },
+  {
+    "area": "other",
+    "message": "An override must name the shipped part's item key.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 313
     }
   },
   {
@@ -81876,7 +82310,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {folder.name}; it is never replaced.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/patch_health_service.py": 637
+      "cdmw/services/patch_health_service.py": 681
     }
   },
   {
@@ -82591,7 +83025,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose where the unified mod goes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 630
+      "cdmw/services/cdmwproj_build.py": 710
     }
   },
   {
@@ -85302,7 +85736,8 @@ MESSAGE_REFERENCE = [
     "message": "GimmickInfo row {source_key} carries another key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/painting_records.py": 218
+      "cdmw/core/painting_records.py": 218,
+      "cdmw/core/ship_part_records.py": 74
     }
   },
   {
@@ -85331,10 +85766,19 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "GimmickInfo {source_key} has no name of the shipped ship-gimmick shape.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 78
+    }
+  },
+  {
+    "area": "other",
     "message": "GimmickInfo {source_key} names no prefab.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/painting_records.py": 229
+      "cdmw/core/painting_records.py": 229,
+      "cdmw/core/ship_part_records.py": 81
     }
   },
   {
@@ -85495,6 +85939,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/automation/authoring_commands.py": 373
+    }
+  },
+  {
+    "area": "other",
+    "message": "Give the mod a name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 996
     }
   },
   {
@@ -86790,6 +87242,54 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Item {donor_key} cannot be cloned: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 113
+    }
+  },
+  {
+    "area": "other",
+    "message": "Item {donor_key}: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 117
+    }
+  },
+  {
+    "area": "other",
+    "message": "Item {edit.item_key} is not a ship part of this game.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 941
+    }
+  },
+  {
+    "area": "other",
+    "message": "Item {item_key} is not a ship part of this game.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 291
+    }
+  },
+  {
+    "area": "other",
+    "message": "Item {part.item_key} has no docking data to extend.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/hulls.py": 101
+    }
+  },
+  {
+    "area": "other",
+    "message": "Item {self.item_key} sets {value.slot[0]} {value.slot[1:]} twice.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 238
+    }
+  },
+  {
+    "area": "other",
     "message": "Item {source_key} cannot be cloned: {exc}",
     "recovery": "input",
     "sources": {
@@ -86850,6 +87350,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/item_use_reward.py": 61
+    }
+  },
+  {
+    "area": "other",
+    "message": "ItemInfo row {donor_key} carries another key.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 109
     }
   },
   {
@@ -88076,7 +88584,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the preset.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 459
+      "cdmw/domain/projects/project_schema.py": 458
     }
   },
   {
@@ -88426,6 +88934,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "No free item or gimmick key is left in CDMW's range.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/allocation.py": 88
+    }
+  },
+  {
+    "area": "other",
+    "message": "No free same-length name is left for {name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/allocation.py": 146
+    }
+  },
+  {
+    "area": "other",
     "message": "No free {what} key is left.",
     "recovery": "internal",
     "sources": {
@@ -88439,6 +88963,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/mcp/atmosphere_tools.py": 55,
       "cdmw/mcp/combat_tools.py": 45,
+      "cdmw/mcp/ship_tools.py": 45,
       "cdmw/mcp/speed_tools.py": 72
     }
   },
@@ -88527,7 +89052,7 @@ MESSAGE_REFERENCE = [
     "message": "No project is open. Open or create one in Drafts & Mods > Project workspace, or choose a project folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 185
+      "cdmw/services/studio_project_components.py": 235
     }
   },
   {
@@ -88608,6 +89133,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/speed_tools.py": 571
+    }
+  },
+  {
+    "area": "other",
+    "message": "No shipped {part.slot} part fits the {found.label.lower()}, so there is no proven docking layout to copy. Choose another hull.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/hulls.py": 90
+    }
+  },
+  {
+    "area": "other",
+    "message": "No shipped {suffix} file is left to shape {path} on.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 490
     }
   },
   {
@@ -88761,6 +89302,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/ui/character_finder/creator_look.py": 242
+    }
+  },
+  {
+    "area": "other",
+    "message": "Not ship parts of this game: {unknown}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ship_tools.py": 242
     }
   },
   {
@@ -89999,6 +90548,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Rebinding gimmicks changed {name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 201
+    }
+  },
+  {
+    "area": "other",
     "message": "Recent changes: keep this under 1000 characters.",
     "recovery": "internal",
     "sources": {
@@ -90162,7 +90719,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement DDS files are not part of a project yet: {detail}. Swap the path to another game texture, or edit the texture in the Texture Editor.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 108
+      "cdmw/services/studio_project_components.py": 111
     }
   },
   {
@@ -90284,6 +90841,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/services/dmm_mod_base.py": 131
+    }
+  },
+  {
+    "area": "other",
+    "message": "Row {key} is not in {stem}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 426
     }
   },
   {
@@ -90802,6 +91367,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Set the game folder in Archive Browser before opening Ship Parts.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 1162
+    }
+  },
+  {
+    "area": "other",
     "message": "Set the game folder in Browse Archives before opening Game Tables.",
     "recovery": "internal",
     "sources": {
@@ -90846,6 +91419,14 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/core/action_chart_binary.py": 543
+    }
+  },
+  {
+    "area": "other",
+    "message": "Ship recipe version {version} is not one this CDMW reads (it reads {RECIPE_VERSION}).",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 356
     }
   },
   {
@@ -91819,6 +92400,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The Ship Parts page could not be built.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ship_tools.py": 198
+    }
+  },
+  {
+    "area": "other",
     "message": "The Texture Editor is unavailable.",
     "recovery": "missing",
     "sources": {
@@ -91830,7 +92419,7 @@ MESSAGE_REFERENCE = [
     "message": "The UI & HUD recipe has no edits yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 73
+      "cdmw/services/studio_project_components.py": 76
     }
   },
   {
@@ -92078,7 +92667,7 @@ MESSAGE_REFERENCE = [
     "message": "The atmosphere edits change nothing yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 112
+      "cdmw/services/studio_project_components.py": 115
     }
   },
   {
@@ -92251,6 +92840,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The clone's gimmick keys do not match the donor family.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/allocation.py": 53
+    }
+  },
+  {
+    "area": "other",
     "message": "The cloned prefab did not retain the new mesh reference.",
     "recovery": "internal",
     "sources": {
@@ -92371,6 +92968,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The copy of {self.donor} needs an English name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 289
+    }
+  },
+  {
+    "area": "other",
     "message": "The current Archive Browser selection is not a loaded existing item icon target.",
     "recovery": "input",
     "sources": {
@@ -92447,6 +93052,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 232
+    }
+  },
+  {
+    "area": "other",
+    "message": "The docking list could not be extended: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 223
     }
   },
   {
@@ -92667,6 +93280,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The extended docking list does not read back.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 225
+    }
+  },
+  {
+    "area": "other",
     "message": "The extended table does not parse back the way it was written.",
     "recovery": "format",
     "sources": {
@@ -92830,7 +93451,7 @@ MESSAGE_REFERENCE = [
     "message": "The game changed since the preview. Preview the rebase again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 696
+      "cdmw/services/patch_health_service.py": 740
     }
   },
   {
@@ -92847,6 +93468,38 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/dmm_dlc_tables.py": 154
+    }
+  },
+  {
+    "area": "other",
+    "message": "The game has no file {path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 194
+    }
+  },
+  {
+    "area": "other",
+    "message": "The game has no {stem} table.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 460
+    }
+  },
+  {
+    "area": "other",
+    "message": "The game has no {stem} table. Check the game folder.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 178
+    }
+  },
+  {
+    "area": "other",
+    "message": "The game tables have not been read yet. Read the archives first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 134
     }
   },
   {
@@ -92903,6 +93556,31 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/workers/character_finder_workers.py": 373
+    }
+  },
+  {
+    "area": "other",
+    "message": "The gimmick clone could not be written: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 97
+    }
+  },
+  {
+    "area": "other",
+    "message": "The gimmick names no prefab.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 471
+    }
+  },
+  {
+    "area": "other",
+    "message": "The gimmick row cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 468,
+      "cdmw/core/ship_part_records.py": 53
     }
   },
   {
@@ -92979,6 +93657,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The hull list could not be written: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 259
+    }
+  },
+  {
+    "area": "other",
     "message": "The id {append.id} is used twice.",
     "recovery": "internal",
     "sources": {
@@ -93027,6 +93713,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The item does not bind gimmick {missing}.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 194
+    }
+  },
+  {
+    "area": "other",
+    "message": "The item has {len(worn)} worn prefab entries, not one.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 240
+    }
+  },
+  {
+    "area": "other",
     "message": "The item is not an object.",
     "recovery": "input",
     "sources": {
@@ -93055,6 +93757,22 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/iteminfo_properties.py": 111
+    }
+  },
+  {
+    "area": "other",
+    "message": "The item row cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 108
+    }
+  },
+  {
+    "area": "other",
+    "message": "The item's prefab list cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 237
     }
   },
   {
@@ -93413,6 +94131,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The new prefab path must keep the donor path's leading slash.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 83
+    }
+  },
+  {
+    "area": "other",
     "message": "The new prefab path must keep the source path's leading slash.",
     "recovery": "input",
     "sources": {
@@ -93478,6 +94204,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The page lists no ship part {arguments['item_key']}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ship_tools.py": 223
+    }
+  },
+  {
+    "area": "other",
     "message": "The painted area cannot become a cloth guide mesh ({detail}). Paint whole faces of a single-layer surface.",
     "recovery": "input",
     "sources": {
@@ -93506,6 +94240,14 @@ MESSAGE_REFERENCE = [
     "recovery": "locked",
     "sources": {
       "cdmw/automation/authoring_commands.py": 355
+    }
+  },
+  {
+    "area": "other",
+    "message": "The part has no docking list to extend.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 217
     }
   },
   {
@@ -93625,7 +94367,7 @@ MESSAGE_REFERENCE = [
     "message": "The project already has a component {component.id}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 415
+      "cdmw/domain/projects/project_schema.py": 414
     }
   },
   {
@@ -93657,7 +94399,7 @@ MESSAGE_REFERENCE = [
     "message": "The project cannot be built: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 654
+      "cdmw/services/cdmwproj_build.py": 734
     }
   },
   {
@@ -93665,7 +94407,7 @@ MESSAGE_REFERENCE = [
     "message": "The project has no component {component_id}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 437
+      "cdmw/domain/projects/project_schema.py": 436
     }
   },
   {
@@ -93673,7 +94415,7 @@ MESSAGE_REFERENCE = [
     "message": "The project has no id.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 359
+      "cdmw/domain/projects/project_schema.py": 358
     }
   },
   {
@@ -93681,7 +94423,7 @@ MESSAGE_REFERENCE = [
     "message": "The project has no preset {name}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 487
+      "cdmw/domain/projects/project_schema.py": 486
     }
   },
   {
@@ -93705,7 +94447,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's build witness is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 390
+      "cdmw/domain/projects/project_schema.py": 389
     }
   },
   {
@@ -93713,7 +94455,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's build witness is not one CDMW writes.",
     "recovery": "write",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 394
+      "cdmw/domain/projects/project_schema.py": 393
     }
   },
   {
@@ -93721,7 +94463,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's components are not a list CDMW reads.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 362
+      "cdmw/domain/projects/project_schema.py": 361
     }
   },
   {
@@ -93729,7 +94471,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's presets are not a list CDMW reads.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 369
+      "cdmw/domain/projects/project_schema.py": 368
     }
   },
   {
@@ -93737,7 +94479,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's priority winners are not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 383
+      "cdmw/domain/projects/project_schema.py": 382
     }
   },
   {
@@ -93746,6 +94488,22 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/protocol_surface.py": 185
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe changes nothing; there is no mod to build.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 935
+    }
+  },
+  {
+    "area": "other",
+    "message": "The recipe changes nothing; there is no mod to write.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 1030
     }
   },
   {
@@ -94126,6 +94884,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The ship parts are still being read; try again shortly.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ship_tools.py": 239
+    }
+  },
+  {
+    "area": "other",
+    "message": "The ship-part recipe changes nothing yet.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/studio_project_components.py": 181
+    }
+  },
+  {
+    "area": "other",
     "message": "The shipped cursor is {old.width}x{old.height}; this one is {new.width}x{new.height}.",
     "recovery": "internal",
     "sources": {
@@ -94458,7 +95232,7 @@ MESSAGE_REFERENCE = [
     "message": "The witness for {path} is not a SHA-256.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 398
+      "cdmw/domain/projects/project_schema.py": 397
     }
   },
   {
@@ -94483,6 +95257,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/game_table_edits.py": 429
+    }
+  },
+  {
+    "area": "other",
+    "message": "The written mod archive does not read back as the planned files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 1059
     }
   },
   {
@@ -94527,6 +95309,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The {language} item texts are empty.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 742
+    }
+  },
+  {
+    "area": "other",
     "message": "The {layout.kind} clone could not be written: {exc}",
     "recovery": "internal",
     "sources": {
@@ -94554,7 +95344,7 @@ MESSAGE_REFERENCE = [
     "message": "Their names say to pick one, but several are enabled.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/conflicts/dmm_conflict_rules.py": 218
+      "cdmw/domain/conflicts/dmm_conflict_rules.py": 219
     }
   },
   {
@@ -94635,7 +95425,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no audio change to add yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 146
+      "cdmw/services/studio_project_components.py": 149
     }
   },
   {
@@ -94700,6 +95490,14 @@ MESSAGE_REFERENCE = [
     "recovery": "empty",
     "sources": {
       "cdmw/mcp/action_chart_tools.py": 223
+    }
+  },
+  {
+    "area": "other",
+    "message": "There is no ship shop named {name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 310
     }
   },
   {
@@ -95024,10 +95822,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "This is not a ship recipe.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 353
+    }
+  },
+  {
+    "area": "other",
     "message": "This is not a {PROJECT_FORMAT} project.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 356
+      "cdmw/domain/projects/project_schema.py": 355
     }
   },
   {
@@ -95099,7 +95905,7 @@ MESSAGE_REFERENCE = [
     "message": "This plan left the item packages out; build again to compose them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 657
+      "cdmw/services/cdmwproj_build.py": 737
     }
   },
   {
@@ -95456,10 +96262,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Two clones share one id.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 319
+    }
+  },
+  {
+    "area": "other",
     "message": "Two components share an id.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 366
+      "cdmw/domain/projects/project_schema.py": 365
     }
   },
   {
@@ -95467,7 +96281,7 @@ MESSAGE_REFERENCE = [
     "message": "Two presets share a name.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 380
+      "cdmw/domain/projects/project_schema.py": 379
     }
   },
   {
@@ -95624,6 +96438,15 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Unknown hull {value}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/hulls.py": 85,
+      "cdmw/domain/ship_parts/recipe.py": 223
+    }
+  },
+  {
+    "area": "other",
     "message": "Unknown interpolation {interpolation}.",
     "recovery": "internal",
     "sources": {
@@ -95636,6 +96459,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/equipment_visibility.py": 202
+    }
+  },
+  {
+    "area": "other",
+    "message": "Unknown material value kind {self.kind}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 125
     }
   },
   {
@@ -96407,7 +97238,7 @@ MESSAGE_REFERENCE = [
     "message": "Variants of one package replace the same files differently; they are probably alternatives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/conflicts/dmm_conflict_rules.py": 229
+      "cdmw/domain/conflicts/dmm_conflict_rules.py": 230
     }
   },
   {
@@ -99206,6 +100037,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "meshes name local files and are not taken from a tool; choose the replacement mesh in the Ship Parts page or New ship part.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ship_tools.py": 58
+    }
+  },
+  {
+    "area": "other",
     "message": "min must not exceed max.",
     "recovery": "limits",
     "sources": {
@@ -101461,7 +102300,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its files are not on this PC.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 268
+      "cdmw/services/cdmwproj_build.py": 305
     }
   },
   {
@@ -101469,7 +102308,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its layer folder is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 263
+      "cdmw/services/cdmwproj_build.py": 300
     }
   },
   {
@@ -101477,7 +102316,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: missing {', '.join(loaded.missing)}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 253
+      "cdmw/services/cdmwproj_build.py": 288
     }
   },
   {
@@ -101517,7 +102356,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {item.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 224
+      "cdmw/services/cdmwproj_build.py": 235
     }
   },
   {
@@ -101538,10 +102377,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{component.title}: {swap.source} is missing from the project.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/cdmwproj_build.py": 265
+    }
+  },
+  {
+    "area": "other",
     "message": "{component_id} is not a component id.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 334
+      "cdmw/domain/projects/project_schema.py": 333
     }
   },
   {
@@ -101557,7 +102404,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: enabled must be true or false.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 346
+      "cdmw/domain/projects/project_schema.py": 345
     }
   },
   {
@@ -101565,7 +102412,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: its document is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 340
+      "cdmw/domain/projects/project_schema.py": 339
     }
   },
   {
@@ -101573,7 +102420,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: its order is not a whole number.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 343
+      "cdmw/domain/projects/project_schema.py": 342
     }
   },
   {
@@ -101581,7 +102428,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: {kind} is not a component kind.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 337
+      "cdmw/domain/projects/project_schema.py": 336
     }
   },
   {
@@ -102005,7 +102852,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} already exists and CDMW did not write it. Choose another folder or rename the mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 634
+      "cdmw/services/cdmwproj_build.py": 714
     }
   },
   {
@@ -102013,7 +102860,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} changed owner during the rebase; nothing was written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 677
+      "cdmw/services/patch_health_service.py": 721
     }
   },
   {
@@ -102037,7 +102884,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} holds no cdmwproj.json; create the project in Drafts & Mods.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 179
+      "cdmw/services/studio_project_components.py": 229
     }
   },
   {
@@ -102174,7 +103021,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.path}: a plan that adds variations is written as a loose mod only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/studio_project_components.py": 149
+      "cdmw/services/studio_project_components.py": 152
     }
   },
   {
@@ -102214,7 +103061,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target}: {source.name} cannot be read ({exc}).",
     "recovery": "input",
     "sources": {
-      "cdmw/services/studio_project_components.py": 80
+      "cdmw/services/studio_project_components.py": 83
     }
   },
   {
@@ -102222,7 +103069,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target}: {source.name} changed since it was added. Add it again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/studio_project_components.py": 82,
+      "cdmw/services/studio_project_components.py": 85,
       "cdmw/services/ui_hud_export.py": 105
     }
   },
@@ -102383,7 +103230,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} is not a component source.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 326
+      "cdmw/domain/projects/project_schema.py": 325
     }
   },
   {
@@ -102556,6 +103403,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{label}: gimmick {gimmick.key} has no prefab to copy.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 872
+    }
+  },
+  {
+    "area": "other",
     "message": "{label}: keep this under {maximum} characters.",
     "recovery": "internal",
     "sources": {
@@ -102596,6 +103451,78 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{label}: the cross-hull unlock ({', '.join(unlock.added)}) is experimental. Scale, clipping and docking on the added hulls are untested in game.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 538
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: the replacement mesh cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 591
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: the replacement mesh is empty.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 593
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: the replacement sail cannot be checked against the shipped cloth ({exc}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 624
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: the replacement sail's vertices differ from the shipped sail's, and its cloth and collision ({', '.join((PurePosixPath(p).name for p in cloth))}) are built for the shipped topology. Keep the shipped vertex layout (move vertices, do not add or remove them).",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 627
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: the sail keeps the shipped cloth and collision; how the reshaped sail moves in game is untested.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 631
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: the shop {name} cannot be read.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 690
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {Path(swap.source).name} has changed since it was chosen. Choose it again.",
+    "recovery": "stale",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 596
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {Path(swap.source).name} is not the same kind of mesh as {swap.target}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 599
+    }
+  },
+  {
+    "area": "other",
     "message": "{label}: {_label(owners, titles)} write different bytes to this file. Disable one component or choose a priority winner.",
     "recovery": "write",
     "sources": {
@@ -102608,6 +103535,70 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 387
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {name} already sells it; no stock line added.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 692
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {new_path} already exists; a clone must not overwrite it.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 867
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {new} already exists; a clone must not overwrite it.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 796
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {path} could not be copied: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 851
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {path} could not take its copied child prefabs: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 865
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {path} is also used by {len(others)} other ship part(s), which change with it. Clone the part to change it alone.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 656
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {swap.target} also has a .pamlod level-of-detail mesh, which still shows the shipped model at a distance.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 609
+    }
+  },
+  {
+    "area": "other",
+    "message": "{label}: {swap.target} is not one of this part's meshes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 587
     }
   },
   {
@@ -102868,6 +103859,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{name} has no four-digit number to make a same-length copy from.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/allocation.py": 134
+    }
+  },
+  {
+    "area": "other",
     "message": "{name} is a link; a project archive holds plain files only.",
     "recovery": "internal",
     "sources": {
@@ -102896,6 +103895,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/ui_hud/layout_edits.py": 74
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name} is not a key in this row.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_part_records.py": 59
     }
   },
   {
@@ -103300,6 +104307,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{name}[{index}] has a gimmick key of {g1 - g0} bytes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 133
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name}[{index}] has no gimmick key.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 130
+    }
+  },
+  {
+    "area": "other",
     "message": "{node.type_name} contains undeclared members.",
     "recovery": "internal",
     "sources": {
@@ -103380,10 +104403,82 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{parameter}: a colour needs three numbers.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 137
+    }
+  },
+  {
+    "area": "other",
+    "message": "{parameter}: a texture must be a .dds archive path.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 133
+    }
+  },
+  {
+    "area": "other",
+    "message": "{parameter}: colour channels must be between 0 and 16.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 143
+    }
+  },
+  {
+    "area": "other",
+    "message": "{parameter}: needs a finite number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 151
+    }
+  },
+  {
+    "area": "other",
+    "message": "{parameter}: needs a number.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 149
+    }
+  },
+  {
+    "area": "other",
+    "message": "{part.label}: gimmick {edit.gimmick} is not one of this part's variants.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 547
+    }
+  },
+  {
+    "area": "other",
+    "message": "{part.label}: no material file has {edit.parameter} on {where} to change. Only values a part ships can be edited.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 581
+    }
+  },
+  {
+    "area": "other",
+    "message": "{part.label}: {edit.file} is not one of this part's material files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 550
+    }
+  },
+  {
+    "area": "other",
     "message": "{part.name}: the preview texture is unavailable for the painted transparency mask.",
     "recovery": "missing",
     "sources": {
       "cdmw/services/transparency_masks.py": 165
+    }
+  },
+  {
+    "area": "other",
+    "message": "{part.slot} parts dock at one socket, and the shipped part for the {found.label.lower()} ({donor.item_key}) docks at {', '.join(donor.sockets) or 'none'} instead of {', '.join(part.sockets) or 'none'}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/hulls.py": 96
     }
   },
   {
@@ -103530,7 +104625,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} did not read back as written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 678,
+      "cdmw/services/cdmwproj_build.py": 758,
       "cdmw/services/ui_hud_export.py": 260
     }
   },
@@ -103540,6 +104635,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/combat_tools.py": 119
+    }
+  },
+  {
+    "area": "other",
+    "message": "{path} has no file extension.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/allocation.py": 103
     }
   },
   {
@@ -103596,7 +104699,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 146,
+      "cdmw/services/cdmwproj_build.py": 147,
       "cdmw/services/ui_hud_layout.py": 96
     }
   },
@@ -103895,6 +104998,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{root.name} is not a ship-part mod CDMW wrote.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/ship_parts_service.py": 1103
+    }
+  },
+  {
+    "area": "other",
     "message": "{root} holds no {PROJECT_FILE}.",
     "recovery": "internal",
     "sources": {
@@ -104016,10 +105127,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{self.file}: material edits apply to .pami or .pac_xml files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 155
+    }
+  },
+  {
+    "area": "other",
     "message": "{self.key} is not an attribute name",
     "recovery": "input",
     "sources": {
       "cdmw/domain/ui_hud/layout_edits.py": 114
+    }
+  },
+  {
+    "area": "other",
+    "message": "{self.target}: only a .pam, .pamlod or .pac mesh can be replaced.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 183
     }
   },
   {
@@ -104272,6 +105399,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{swap.target}: {source.name} cannot be read ({exc}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/studio_project_components.py": 189
+    }
+  },
+  {
+    "area": "other",
+    "message": "{swap.target}: {source.name} changed since it was chosen. Choose it again.",
+    "recovery": "stale",
+    "sources": {
+      "cdmw/services/studio_project_components.py": 191
+    }
+  },
+  {
+    "area": "other",
     "message": "{table_label(table)} has no editable fields.",
     "recovery": "internal",
     "sources": {
@@ -104340,7 +105483,7 @@ MESSAGE_REFERENCE = [
     "message": "{target.name} already exists and CDMW did not write it; nothing was written.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/patch_health_service.py": 640
+      "cdmw/services/patch_health_service.py": 684
     }
   },
   {
@@ -104441,6 +105584,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{target}: choose the replacement mesh file.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 185
+    }
+  },
+  {
+    "area": "other",
+    "message": "{target}: the replacement must be the same kind of mesh file.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 187
+    }
+  },
+  {
+    "area": "other",
     "message": "{texture} is not a linked sky or climate texture.",
     "recovery": "input",
     "sources": {
@@ -104476,7 +105635,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} is not a game file path.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 135
+      "cdmw/domain/projects/project_schema.py": 134
     }
   },
   {
@@ -104676,7 +105835,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(value).__name__} cannot be stored in a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 308
+      "cdmw/domain/projects/project_schema.py": 307
     }
   },
   {
@@ -104748,7 +105907,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} is in {LOCAL_DIRNAME}/, which stays on this PC.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 124
+      "cdmw/domain/projects/project_schema.py": 123
     }
   },
   {
@@ -104788,7 +105947,15 @@ MESSAGE_REFERENCE = [
     "message": "{value} is not a path inside the project.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 122
+      "cdmw/domain/projects/project_schema.py": 121
+    }
+  },
+  {
+    "area": "other",
+    "message": "{value} is not a prefab path.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/ship_gimmick_graph.py": 446
     }
   },
   {
@@ -104969,10 +106136,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{what} must be a whole number.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 62
+    }
+  },
+  {
+    "area": "other",
     "message": "{what} must be between {MIN_FACTOR} and {MAX_FACTOR}; got {float(value)}.",
     "recovery": "input",
     "sources": {
       "cdmw/services/animation_speed_service.py": 335
+    }
+  },
+  {
+    "area": "other",
+    "message": "{what} must be between {low} and {high}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 64
     }
   },
   {
@@ -120147,6 +121330,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/archive_browser/remote_window_bridge.py",
     "cdmw/ui/archive_browser/render_lifecycle.py",
     "cdmw/ui/archive_browser/scan_lifecycle.py",
+    "cdmw/ui/archive_browser/ship_parts_actions.py",
     "cdmw/ui/archive_browser/skinned_decal_dialog.py",
     "cdmw/ui/archive_browser/source_mix_actions.py",
     "cdmw/ui/archive_browser/source_mix_overlay.py",
@@ -120254,6 +121438,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/archive_browser/prefab_inspector_widgets.py",
     "cdmw/ui/archive_browser/prefab_json_actions.py",
     "cdmw/ui/prefabs_world/atmosphere_page.py",
+    "cdmw/ui/prefabs_world/ship_parts_page.py",
     "cdmw/ui/prefabs_world/tone_preview.py",
     "native/cd_hkx/src/editing.rs",
     "native/cd_hkx/src/main.rs",
@@ -120295,6 +121480,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/services/new_item_rust_runtime.py",
     "cdmw/services/new_item_service.py",
     "cdmw/services/new_item_shader_controls.py",
+    "cdmw/services/new_item_ship_parts.py",
     "cdmw/services/new_item_skinning.py",
     "cdmw/services/new_item_snapshot.py",
     "cdmw/services/new_item_table_edits.py",
@@ -120320,6 +121506,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/new_item/read_failure.py",
     "cdmw/ui/new_item/rust_ui_tab.py",
     "cdmw/ui/new_item/shader_controls_editor.py",
+    "cdmw/ui/new_item/ship_part_dialog.py",
     "cdmw/ui/new_item/state.py",
     "cdmw/ui/new_item/tab.py",
     "cdmw/ui/new_item/template_preview_cache.py",
@@ -120684,6 +121871,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/core/recolor_variants.py",
     "cdmw/core/reflect_xml_edit.py",
     "cdmw/core/replace_assistant.py",
+    "cdmw/core/ship_part_records.py",
     "cdmw/core/source_mix.py",
     "cdmw/core/static_table_records.py",
     "cdmw/core/temp_cache.py",
@@ -120725,6 +121913,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/mcp/saved_work_tools.py",
     "cdmw/mcp/server.py",
     "cdmw/mcp/setup_tools.py",
+    "cdmw/mcp/ship_tools.py",
     "cdmw/mcp/sound_tools.py",
     "cdmw/mcp/speed_tools.py",
     "cdmw/mcp/tools.py",
@@ -120775,6 +121964,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/services/problem_report_service.py",
     "cdmw/services/process_job_service.py",
     "cdmw/services/replace_assistant_service.py",
+    "cdmw/services/ship_parts_service.py",
     "cdmw/services/text_search_service.py",
     "cdmw/services/ui_hud_dmm_merge.py",
     "cdmw/services/ui_hud_export.py",
@@ -121857,6 +123047,9 @@ SOURCE_COVERAGE = {
   "cdmw/core/paloc_format.py": {
     "raise": 19
   },
+  "cdmw/core/pami_material.py": {
+    "raise": 10
+  },
   "cdmw/core/papgt_format.py": {
     "raise": 12
   },
@@ -121899,7 +123092,7 @@ SOURCE_COVERAGE = {
     "raise": 57
   },
   "cdmw/core/prefab_binary_edit.py": {
-    "raise": 31
+    "raise": 35
   },
   "cdmw/core/prefab_blob_tail.py": {},
   "cdmw/core/prefab_collection_spans.py": {},
@@ -121974,6 +123167,12 @@ SOURCE_COVERAGE = {
   },
   "cdmw/core/shader_texture_store.py": {
     "raise": 5
+  },
+  "cdmw/core/ship_gimmick_graph.py": {
+    "raise": 17
+  },
+  "cdmw/core/ship_part_records.py": {
+    "raise": 11
   },
   "cdmw/core/skeleton_resolver.py": {
     "finding": 8,
@@ -122542,6 +123741,20 @@ SOURCE_COVERAGE = {
   "cdmw/domain/projects/project_schema.py": {
     "raise": 32
   },
+  "cdmw/domain/ship_parts/__init__.py": {},
+  "cdmw/domain/ship_parts/allocation.py": {
+    "raise": 6
+  },
+  "cdmw/domain/ship_parts/catalog.py": {},
+  "cdmw/domain/ship_parts/delivery.py": {
+    "raise": 1
+  },
+  "cdmw/domain/ship_parts/hulls.py": {
+    "raise": 4
+  },
+  "cdmw/domain/ship_parts/recipe.py": {
+    "raise": 26
+  },
   "cdmw/domain/texture_editor_shortcuts.py": {},
   "cdmw/domain/textures/__init__.py": {},
   "cdmw/domain/textures/editor_brush.py": {
@@ -122849,9 +124062,9 @@ SOURCE_COVERAGE = {
     "raise": 17
   },
   "cdmw/mcp/new_item_tools.py": {
-    "code": 3,
-    "raise": 8,
-    "report": 3
+    "code": 7,
+    "raise": 15,
+    "report": 4
   },
   "cdmw/mcp/new_item_workflow.py": {
     "code": 2,
@@ -122928,6 +124141,11 @@ SOURCE_COVERAGE = {
   "cdmw/mcp/setup_tools.py": {
     "code": 6,
     "raise": 7,
+    "report": 2
+  },
+  "cdmw/mcp/ship_tools.py": {
+    "code": 6,
+    "raise": 11,
     "report": 2
   },
   "cdmw/mcp/skeleton_tools.py": {
@@ -123610,8 +124828,8 @@ SOURCE_COVERAGE = {
   "cdmw/services/cache_service.py": {},
   "cdmw/services/cancellable_file_service.py": {},
   "cdmw/services/cdmwproj_build.py": {
-    "finding": 19,
-    "raise": 14
+    "finding": 20,
+    "raise": 16
   },
   "cdmw/services/cdmwproj_service.py": {
     "diagnostic_field": 1,
@@ -124367,6 +125585,10 @@ SOURCE_COVERAGE = {
   "cdmw/services/new_item_shader_controls.py": {
     "raise": 9
   },
+  "cdmw/services/new_item_ship_parts.py": {
+    "raise": 10,
+    "report": 2
+  },
   "cdmw/services/new_item_shops.py": {
     "finding": 2,
     "raise": 4
@@ -124484,6 +125706,11 @@ SOURCE_COVERAGE = {
     "raise": 4,
     "validation": 1
   },
+  "cdmw/services/ship_parts_service.py": {
+    "diagnostic_field": 1,
+    "finding": 6,
+    "raise": 44
+  },
   "cdmw/services/skinned_decal_service.py": {
     "raise": 3
   },
@@ -124495,7 +125722,7 @@ SOURCE_COVERAGE = {
     "raise": 3
   },
   "cdmw/services/studio_project_components.py": {
-    "raise": 9
+    "raise": 12
   },
   "cdmw/services/temp_data_cleanup.py": {
     "log": 1
@@ -125073,6 +126300,11 @@ SOURCE_COVERAGE = {
     "report": 1
   },
   "cdmw/ui/archive_browser/shell_idle.py": {},
+  "cdmw/ui/archive_browser/ship_parts_actions.py": {
+    "dialog": 3,
+    "display": 4,
+    "failure": 2
+  },
   "cdmw/ui/archive_browser/sidecar_index.py": {
     "diagnostic_field": 1,
     "diagnostic_text": 1,
@@ -126124,6 +127356,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/new_item/controller_preview_mixin.py": {
     "raise": 4
   },
+  "cdmw/ui/new_item/controller_ship_mixin.py": {},
   "cdmw/ui/new_item/controller_task_mixin.py": {
     "failure": 3,
     "finding": 10,
@@ -126301,6 +127534,14 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 1,
     "validation": 1
   },
+  "cdmw/ui/new_item/ship_part_dialog.py": {
+    "display": 4,
+    "raise": 3
+  },
+  "cdmw/ui/new_item/ship_part_editor.py": {
+    "display": 1,
+    "raise": 2
+  },
   "cdmw/ui/new_item/shop_picker.py": {},
   "cdmw/ui/new_item/shop_routes_editor.py": {},
   "cdmw/ui/new_item/skinning_dialog.py": {},
@@ -126358,6 +127599,11 @@ SOURCE_COVERAGE = {
     "display": 3,
     "raise": 1,
     "report": 1
+  },
+  "cdmw/ui/prefabs_world/ship_parts_page.py": {
+    "diagnostic_field": 1,
+    "display": 2,
+    "raise": 1
   },
   "cdmw/ui/prefabs_world/tone_preview.py": {
     "display": 1,

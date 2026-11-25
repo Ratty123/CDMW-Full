@@ -462,6 +462,10 @@
       "tool": "app.run_command",
       "class": "read"
     },
+    "browse.ship_parts": {
+      "tool": "app.run_command",
+      "class": "read"
+    },
     "browse.ui_hud_studio": {
       "tool": "app.run_command",
       "class": "read"
@@ -2852,6 +2856,83 @@
       "tool": "atmosphere.mod"
     },
     {
+      "id": "ship.workspace",
+      "area": "Ship Parts",
+      "what": "Show Prefabs & World on Ship Parts, on a part, and read what it shows (experimental)",
+      "class": "read",
+      "tool": "ship.workspace"
+    },
+    {
+      "id": "ship.queue",
+      "area": "Ship Parts",
+      "what": "Put ship-part overrides into the Ship Parts page for review, or open New ship part on a clone's donor (experimental)",
+      "class": "edit",
+      "tool": "ship.queue"
+    },
+    {
+      "id": "ship.parts",
+      "area": "Ship Parts",
+      "what": "The DLC ship parts by slot and hull, with their gimmicks, the slots, hulls and ship shops (experimental)",
+      "class": "read",
+      "tool": "ship.parts"
+    },
+    {
+      "id": "ship.part",
+      "area": "Ship Parts",
+      "what": "One ship part's stats, prices, docking sockets, prefab trees, missing textures and cross-hull support (experimental)",
+      "class": "read",
+      "tool": "ship.part"
+    },
+    {
+      "id": "ship.plan",
+      "area": "Ship Parts",
+      "what": "Dry-run a ship_recipe: files, shop operations, clone keys, warnings and refusals (experimental)",
+      "class": "read",
+      "tool": "ship.plan"
+    },
+    {
+      "id": "ship.export",
+      "area": "Ship Parts",
+      "what": "Write a ship_recipe as a DMM mod folder (experimental)",
+      "class": "output",
+      "tool": "ship.export"
+    },
+    {
+      "id": "ship.mod",
+      "area": "Ship Parts",
+      "what": "Read a ship-part mod CDMW wrote: its recipe and clone keys (experimental)",
+      "class": "read",
+      "tool": "ship.mod"
+    },
+    {
+      "id": "new_item.ship_part_state",
+      "area": "Create New Item",
+      "what": "Read New ship part as shown",
+      "class": "read",
+      "tool": "new_item.ship_part_state"
+    },
+    {
+      "id": "new_item.ship_part_open",
+      "area": "Create New Item",
+      "what": "Open New ship part on a DLC ship part",
+      "class": "edit",
+      "tool": "new_item.ship_part_open"
+    },
+    {
+      "id": "new_item.ship_part_set",
+      "area": "Create New Item",
+      "what": "Fill New ship part",
+      "class": "edit",
+      "tool": "new_item.ship_part_set"
+    },
+    {
+      "id": "new_item.ship_part_build",
+      "area": "Create New Item",
+      "what": "Build the ship part mod",
+      "class": "output",
+      "tool": "new_item.ship_part_build"
+    },
+    {
       "id": "blender_bridge.status",
       "area": "Mesh Editor: Blender Bridge",
       "what": "Read the Blender Bridge link, sync state and waiting Review",
@@ -5029,6 +5110,10 @@
       "key": "menu:cdmw/ui/live_link/drawer.py|Use Live Edit's Current Edits Again",
       "gap": "accepted",
       "reason": "Accepted 2026-11-24: switches the drawer back from an opened promoted record to the live state; live_link.gear always reads the live state."
+    },
+    {
+      "key": "dialog:cdmw/ui/new_item/ship_part_dialog.py|ShipPartDialog",
+      "tool": "new_item.ship_part_open"
     }
   ]
 }

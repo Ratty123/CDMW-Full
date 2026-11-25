@@ -14,7 +14,8 @@ Stages, each bound to its owner's contract:
    name the components.
 2. **declarative** -- `ui_hud_edit` recipes (`#2`) joined into one recipe and built on
    the shipped stylesheets; `atmosphere_edit` edits (`#4`) joined and built on the
-   shipped presets. Two components setting one value differently block the build.
+   shipped presets; `ship_recipe` recipes (`#8a`) merged by `merge_recipes` and planned
+   on the DLC's ship parts. Two components setting one value differently block the build.
 3. **audio** -- `audio_edit` components through `audio_edit_service.build_audio_components`
    (`#1`), applied in order to one copy of each bank.
 4. **files** -- built mods and other mod folders read with `mod_folder_payloads` (loose and
@@ -165,6 +166,8 @@ class BuildContext:
     dmm_language: Optional[str] = None
     #: Item packages are left out of this (non-writing) plan and composed when the mod is built.
     item_packages_deferred: bool = False
+    #: () -> (`ShipPartsSource`, `ShipCatalog`) for `ship_recipe` components.
+    ship_catalog: Optional[Callable[[], tuple]] = None
 
 
 def default_build_context(game_root: Path | str | None, *, stop_event: Optional[threading.Event] = None,
@@ -193,6 +196,14 @@ def default_build_context(game_root: Path | str | None, *, stop_event: Optional[
         return load_atmosphere_library(located, lambda entry: bytes(read_archive_entry_data(entry)[0]),
                                        root=str(root), stop_event=stop_event)
 
+    def ships():
+        from cdmw.services.archive_read_service import read_archive_entry_data
+        from cdmw.services.ship_parts_service import ShipPartsSource, load_ship_catalog
+
+        source = ShipPartsSource.from_entries(reader.entries().values(),
+                                              lambda entry: bytes(read_archive_entry_data(entry)[0]))
+        return source, load_ship_catalog(source, stop_event=stop_event)
+
     def packages(paths: Sequence[Path], title: str):
         from cdmw.services.dmm_mod_base import read_operations
         from cdmw.services.dmm_send import send_item_packages
@@ -204,7 +215,7 @@ def default_build_context(game_root: Path | str | None, *, stop_event: Optional[
             return files, tuple(read_operations(result.folder) or ())
 
     return BuildContext(root, reader, tables, None, atmosphere, packages if compose_item_packages else None,
-                        item_packages_deferred=not compose_item_packages)
+                        item_packages_deferred=not compose_item_packages, ship_catalog=ships)
 
 
 # --------------------------------------------------------------------------- checking a component
@@ -235,6 +246,30 @@ def _atmosphere_edits(component: ProjectComponent):
         raise ProjectServiceError(f"{component.title}: {exc}") from exc
 
 
+def _ship_recipe(project_dir: Path, component: ProjectComponent):
+    """The component's `ship_recipe`, its replacement meshes resolved inside the project."""
+
+    from cdmw.domain.ship_parts.recipe import RecipeError, recipe_from_data
+    from cdmw.services.ship_parts_service import MANIFEST_KEY
+
+    try:
+        recipe = recipe_from_data(component.document.get(MANIFEST_KEY))
+    except RecipeError as exc:
+        raise ProjectServiceError(f"{component.title}: {exc}") from exc
+
+    def resolved(edit):
+        meshes = []
+        for swap in edit.meshes:
+            source = resolve_inside(project_dir, swap.source)
+            if not source.is_file():
+                raise ProjectServiceError(f"{component.title}: {swap.source} is missing from the project.")
+            meshes.append(replace(swap, source=str(source)))
+        return replace(edit, meshes=tuple(meshes))
+
+    return replace(recipe, overrides=tuple(resolved(edit) for edit in recipe.overrides),
+                   clones=tuple(replace(clone, edit=resolved(clone.edit)) for clone in recipe.clones))
+
+
 def check_component(project_dir: Path | str, component: ProjectComponent) -> None:
     """Read the component back through its owner's loader; raise `ProjectServiceError`."""
 
@@ -255,6 +290,8 @@ def check_component(project_dir: Path | str, component: ProjectComponent) -> Non
             _hud_recipe(root, component)
         elif kind == "atmosphere_edit":
             _atmosphere_edits(component)
+        elif kind == "ship_recipe":
+            _ship_recipe(root, component)
         elif kind == "pbr_paint_edit":
             from cdmw.services.mesh_pbr_paint_edit import portable_component_files
 
@@ -442,6 +479,45 @@ def _atmosphere(components: Sequence[ProjectComponent], context: BuildContext, s
                          {item.path: item.data for item in outputs})], []
 
 
+def _ships(project_dir: Path, components: Sequence[ProjectComponent], context: BuildContext, stop_event
+           ) -> tuple[list[StagedOutput], list[ComponentIssue]]:
+    """`ship_recipe` components merged into one recipe and planned on today's ship parts."""
+
+    from cdmw.domain.ship_parts.recipe import merge_recipes
+    from cdmw.services.ship_parts_service import ShipPartsError, plan_ship_mod
+
+    issues: list[ComponentIssue] = []
+    recipes, earlier = [], {}
+    for component in components:
+        try:
+            recipes.append((component.title, _ship_recipe(project_dir, component)))
+        except ProjectServiceError as exc:
+            issues.append(ComponentIssue(component.id, component.title, str(exc)))
+            continue
+        for clone_id, record in dict(component.document.get("clones") or {}).items():
+            if isinstance(record, Mapping):
+                earlier[str(clone_id)] = dict(record)
+    if issues:
+        return [], issues
+    merged = merge_recipes(recipes)
+    if merged.conflicts:
+        ids = ",".join(item.id for item in components)
+        return [], [ComponentIssue(ids, "Ship parts recipes", conflict.text) for conflict in merged.conflicts]
+    if context.ship_catalog is None:
+        return [], [ComponentIssue(item.id, item.title, "Set the game folder: ship-part recipes are built on its "
+                                   "DLC ship parts.") for item in components]
+    try:
+        source, catalog = context.ship_catalog()
+        plan = plan_ship_mod(source, catalog, merged.recipe, earlier_clones=earlier, stop_event=stop_event)
+    except ShipPartsError as exc:
+        return [], [ComponentIssue(",".join(item.id for item in components), "Ship parts recipes", str(exc))]
+    files = dict(plan.patches)
+    files.update({path: data for path, (_template, data) in plan.additions.items()})
+    owners = tuple(item.id for item in components)
+    return [StagedOutput(owners, "Ship parts" if len(owners) > 1 else components[0].title, STAGE_DECLARATIVE,
+                         files, tuple(plan.operations), tuple(plan.warnings))], []
+
+
 def _audio(project_dir: Path, components: Sequence[ProjectComponent], context: BuildContext, stop_event, log
            ) -> tuple[list[StagedOutput], list[ComponentIssue]]:
     from cdmw.domain.audio.audio_edit import AudioEditError
@@ -573,12 +649,16 @@ def plan_build(project_dir: Path | str, project: CdmwProject, context: BuildCont
     declarative = by_stage.get(STAGE_DECLARATIVE, [])
     hud = [item for item in declarative if item.kind == "ui_hud_edit"]
     atmosphere = [item for item in declarative if item.kind == "atmosphere_edit"]
+    ships = [item for item in declarative if item.kind == "ship_recipe"]
     if hud:
         log("Building the UI & HUD edits...")
         run(_hud(root, hud, context, stop_event))
     if atmosphere:
         log("Building the atmosphere edits...")
         run(_atmosphere(atmosphere, context, stop_event))
+    if ships:
+        log("Building the ship-part recipes...")
+        run(_ships(root, ships, context, stop_event))
     if by_stage.get(STAGE_AUDIO):
         log("Building the audio edits...")
         run(_audio(root, by_stage[STAGE_AUDIO], context, stop_event, log))

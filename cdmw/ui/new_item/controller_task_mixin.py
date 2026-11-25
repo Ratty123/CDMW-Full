@@ -243,6 +243,13 @@ class NewItemTaskControllerMixin:
         if self.snapshot is None:
             self.plan_failed.emit("Read the archives first.", ())
             return False
+        if self.ship_template_key() is not None:
+            # The item steps would copy a DLC ship part without its model (it is behind its
+            # gimmicks); New ship part... copies it. Packages made earlier keep their own route.
+            from cdmw.services.new_item_ship_parts import SHIP_ROUTE_REFUSAL
+
+            self.plan_failed.emit(SHIP_ROUTE_REFUSAL, ())
+            return False
         try:
             spec = self.current_spec()
         except ValueError as exc:
@@ -364,6 +371,8 @@ class NewItemTaskControllerMixin:
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
     def start_independent_export(self, path, *, update=False) -> bool:
+        if self.refuse_ship_package():
+            return False
         if not self.independent_mode or not self.has_current_plan:
             self.status_message.emit("Choose Item package · .cdmw and build the plan first.", True)
             return False
@@ -406,6 +415,8 @@ class NewItemTaskControllerMixin:
         from cdmw.ui.new_item.state import spec_from_draft
         if self.snapshot is None:
             self.status_message.emit("Read the archives first.", True)
+            return False
+        if self.refuse_ship_package():
             return False
         try: spec=deepcopy(spec_from_draft(self.draft,self.stat_grid()))
         except ValueError as error:

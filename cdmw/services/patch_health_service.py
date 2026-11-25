@@ -9,8 +9,8 @@ game (`mod_compatibility.game_identity`):
   (`cdpatch_integration.audit_recipe` for `patch_recipe`,
   `audio_edit_service.rebase_audio_component` for `audio_edit`) and a dry build;
 - **CDMW mods**: `.cdpatch` mods through `cdpatch_integration.audit_mod`; UI & HUD,
-  atmosphere and project-built mods through the shipped-file hashes their manifest
-  records; any other CDMW mod through its `cdmw-compatibility.json` baseline and the
+  atmosphere, ship-part and project-built mods through the shipped-file hashes their
+  manifest records; any other CDMW mod through its `cdmw-compatibility.json` baseline and the
   same 3-way comparison `mod_update_service` uses;
 - **third-party mods**: always **Unverified Third-Party**, with labelled heuristics
   (stale DMM mount, DLC-layer shadowing, files that no longer parse, files older than
@@ -279,6 +279,10 @@ def audit_dmm_mod(mod, ctx: HealthContext, *, inventory=None, stop_event: Option
         evidence = _hash_record_evidence(name, hud["base"], ctx, stop_event, rebuildable=True)
         return health.verdict(key, name, replace(evidence, reasons=evidence.reasons), folder=str(folder),
                               details={"route": "ui_hud"})
+    # Ship parts (#8a) record every shipped file the mod was built from as `sources`.
+    if isinstance(manifest.get("ship_recipe"), Mapping) and isinstance(manifest.get("sources"), Mapping):
+        evidence = _hash_record_evidence(name, manifest["sources"], ctx, stop_event, rebuildable=True)
+        return health.verdict(key, name, evidence, folder=str(folder), details={"route": "ship_parts"})
     # The atmosphere studio records the shipped files' digests as `atmosphere_sources`.
     sources = manifest.get("atmosphere_sources", manifest.get("sources"))
     if ATMOSPHERE_MANIFEST_KEY in manifest and isinstance(sources, Mapping):
@@ -549,6 +553,44 @@ def _plan_atmosphere_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop
                       tuple(reasons), (folder, library, edits, title, _studio_details(manifest)))
 
 
+def _plan_ship_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
+    """A ship-part mod (#8a `ship_recipe`): its recipe planned again on today's DLC ship parts,
+    its clones keeping their item and gimmick keys, written back as the DMM mod it was."""
+
+    from cdmw.services.ship_parts_service import ShipPartsError, mod_destination, plan_ship_mod, read_ship_mod
+
+    folder = Path(verdict.folder)
+    loader = getattr(ctx.build_context, "ship_catalog", None)
+    if loader is None:
+        return RebaseStep(verdict.key, verdict.name, "ship_parts", (),
+                          ("Set the game folder: ship-part recipes are built on its DLC ship parts.",))
+    try:
+        recipe, manifest = read_ship_mod(folder)
+        source, catalog = loader()
+        plan = plan_ship_mod(source, catalog, recipe, earlier_clones=manifest.get("clones") or {},
+                             stop_event=stop_event)
+    except (ShipPartsError, OSError) as exc:
+        return RebaseStep(verdict.key, verdict.name, "ship_parts", (), (str(exc),))
+    title = str(manifest.get("title") or folder.name)
+    reasons = []
+    moved = [clone_id for clone_id, record in plan.clones.items()
+             if (manifest.get("clones") or {}).get(clone_id, {}).get("item_key") not in (None, record["item_key"])]
+    if moved:
+        reasons.append("The game now uses the item key of " + ", ".join(moved) + "; a rebuild would give it another "
+                       "key, and saves that hold it would lose it. Rebuild it from Ship Parts after checking.")
+    try:
+        destination = mod_destination(folder.parent, title)[0]
+    except ShipPartsError as exc:
+        reasons.append(str(exc))
+    else:
+        if destination != folder:
+            reasons.append(f"{folder.name} is no longer named after its mod ({title}); rebuild it from Ship Parts.")
+    new = dict(plan.patches)
+    new.update({path: data for path, (_template, data) in plan.additions.items()})
+    return RebaseStep(verdict.key, verdict.name, "ship_parts", _file_changes(_payloads(folder, stop_event), new),
+                      tuple(reasons), (folder, plan, source, title, _studio_details(manifest)))
+
+
 def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence[str], *,
                       stop_event: Optional[threading.Event] = None) -> BatchRebasePlan:
     """Preview every selected rebuild; nothing is written. Third-party mods and anything
@@ -578,6 +620,8 @@ def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence
                 steps.append(_plan_hud_mod(verdict, ctx, stop_event))
             elif route == "atmosphere":
                 steps.append(_plan_atmosphere_mod(verdict, ctx, stop_event))
+            elif route == "ship_parts":
+                steps.append(_plan_ship_mod(verdict, ctx, stop_event))
             else:
                 skipped.append((verdict.name, f"CDMW has no rebuild for its {route or 'unknown'} route."))
         except (OSError, ValueError) as exc:
@@ -739,6 +783,16 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                 log(f"Rebased {step.name}.")
                 outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
                                               "Rebuilt in place on the current game, packed as before."))
+            elif step.route == "ship_parts":
+                from cdmw.services.ship_parts_service import export_ship_mod
+
+                folder, ship_plan, source, title, details = step.payload
+                raise_if_cancelled(stop_event, "The rebase was cancelled.")
+                result = export_ship_mod(ship_plan, source, parent=folder.parent, title=title, on_log=log,
+                                         stop_event=stop_event, **details)
+                log(f"Rebased {step.name}.")
+                outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
+                                              "Rebuilt in place on the current game; clones keep their keys."))
             else:
                 folder, output, baseline, dependencies = step.payload
                 written = _rewrite_owned_mod(folder, output, baseline, dependencies, ctx, stop_event)
