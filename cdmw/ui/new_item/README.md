@@ -2711,6 +2711,20 @@ report, and successful loading hides the panel.
 Unspecified text falls back to English using the existing derived keys. Arabic is an
 item-text option, not an additional workbench UI language.
 
+### Ship part templates (New ship part...)
+
+DLC ship parts name only the dummy prefab `cd_t9999_empty`; their models are behind their
+GimmickInfo rows. The controller refuses to plan a ship template on the item steps
+(`start_plan`; packages made earlier keep their install and rebuild route), the template
+summary says why, and the controller refuses a `.cdmw` package for one. **New ship part...** (`ship_part_dialog.py`,
+edits in `ship_part_editor.py`, lanes in `controller_ship_mixin.py`) builds a
+`ShipCloneRequest` into a `ship_recipe` clone and writes a DMM mod through
+`ship_parts_service.export_ship_mod` on the `ship_parts` lane. The 3D view is
+`new_item_ship_parts.ship_preview_source`: the root and child meshes merged at their prefab
+transforms on the viewport's worker, root alone when a child cannot be read. Prefabs &
+World > Ship Parts opens it through `NewItemStudioTab.open_new_ship_part`. Tests:
+`tests/test_new_item_ship_parts.py`, `tests/test_new_item_ship_part_dialog.py`.
+
 ### Template search categories
 
 Template searches initially use the game's equipment category, with **All

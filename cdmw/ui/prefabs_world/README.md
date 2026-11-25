@@ -1,9 +1,11 @@
 # Prefabs & World (experimental)
 
-Lazy Authoring tab (`prefabs_world`) for world-level prefab authoring. It has one page
-today, **Atmosphere & Weather**, which edits the game's environment presets (weather, sky,
-fog, ocean, post-processing and global lights) as small declarative changes and writes them
-as one DMM loose mod. Plan: `docs/plans/active/atmosphere-weather-ocean-studio.md` (local).
+Lazy Authoring tab (`prefabs_world`) for world-level prefab authoring. Its pages are
+**Atmosphere & Weather**, which edits the game's environment presets (weather, sky, fog,
+ocean, post-processing and global lights) as small declarative changes and writes them as
+one DMM loose mod; **Ship Parts**, which edits the DLC's 102 ship parts as a `ship_recipe`
+(see below); and **Prefabs** (hosted from Speed & Prefabs). Plans:
+`docs/plans/active/atmosphere-weather-ocean-studio.md`, `docs/plans/active/dlc-ship-parts.md` (local).
 
 Opening the tab reads only the presets named below. It never scans the game's 52,000
 prefabs and starts no 3D rig or action chart work.
@@ -24,6 +26,14 @@ prefabs and starts no 3D rig or action chart work.
 | Browse Archives jump and command palette entry | `cdmw/ui/archive_browser/atmosphere_actions.py` |
 | Page and 2D preview | `cdmw/ui/prefabs_world/atmosphere_page.py`, `tone_preview.py` |
 | Tab shell | `cdmw/ui/prefabs_world/workspace.py` |
+| Ship Parts page (presentation only) | `cdmw/ui/prefabs_world/ship_parts_page.py` |
+| Ship Parts reads, 3D view source, export, reopen, Clone handoff | `cdmw/ui/archive_browser/ship_parts_actions.py` |
+| Ship part edits widget, shared with New ship part | `cdmw/ui/new_item/ship_part_editor.py` |
+| Ship catalogue, `ship_recipe` planning, DMM export, drafts | `cdmw/services/ship_parts_service.py` |
+| ItemInfo -> GimmickInfo -> prefab tree resolver | `cdmw/core/ship_gimmick_graph.py` |
+| Lossless `.pami` / `.pac_xml` edits | `cdmw/core/pami_material.py` |
+| Slots, hulls, recipe, merge, allocation, cross-hull rules, table layer | `cdmw/domain/ship_parts/` |
+| `ship.*` MCP tools | `cdmw/mcp/ship_tools.py` |
 
 ## What it edits
 
@@ -88,6 +98,33 @@ starter presets sit in the header.
   `atmosphere.workspace_edit` asks as an edit; `atmosphere.export` and `atmosphere.batch`
   are output tools limited to the folder named.
 
+## Ship Parts
+
+- **Census** (installed game 1.0.0.3732, 2026-11-25, read-only): 102 ship equipment rows, all
+  only in `iteminfo.dlc_01`, in seven slots (63 sails); 172 gimmicks, only in
+  `gimmickinfo.dlc_01`; 258 prefab files, every one decoding to the end; 21 `.pac` sails or
+  cloth decorations and 150 `.pami`. 39 parts name 63 textures the archives lack.
+- **Graph.** `_gimmickInfo`, `_dockingChildData` (sails, socket `B_GMK_05`) and
+  `_changeCharacterDockingChildDataList` (one record per socket) name the family; each
+  `_prefabPath` is `object/bin__/...`. Child prefabs are types named by their path, placed
+  by `_worldTransform` (scale, quaternion xyzw, translation). Hulls are only the worn entry's
+  selectors; docking records name sockets, never hulls (`_charcaterKey` is 0 everywhere).
+- **Layer.** Overrides edit the DLC rows in place; clones append new ItemInfo and
+  GimmickInfo rows to the DLC layer (`domain/ship_parts/delivery.py`), because DMM 5.2.2
+  mounts a mod's copy of a DLC table. Shop lines are V3 `array_append` operations naming the
+  DLC shop, written to `<mod> - ship shops.json`.
+- **Clones** own a key per bound gimmick, their root prefabs (any-length path), and only the
+  files an edit touches: an edited `.pami`, an edited `.pac_xml` with its `.pac` and both
+  physics `.hkx`, a replaced mesh. A child prefab is owned (same-length name, type-table
+  rename) only when something under it is.
+- **Refusals.** A stat or material value a part does not ship, a cross-hull unlock without a
+  shipped donor for `(slot, hull)`, a single-socket part whose donor docks elsewhere, a
+  replacement sail whose vertex counts differ from the shipped cloth's, a changed mesh file,
+  and any `.cdmw` package.
+- **Not done.** Blueprints (`Recipe_item_*ship*` items reach their part through ItemUseInfo,
+  not decoded for ships), hull-wide `VehicleInfo` / `ShipStationData` (Game Tables), Live Link,
+  and housing `.pcg` (`housing_recipe` stays planned).
+
 ## Evidence limits
 
 Byte-exact round trips, the presence oracle, synthetic fixtures and headless Qt tests are
@@ -106,3 +143,9 @@ every export is labelled experimental until a controlled live check says otherwi
 - `tests/test_atmosphere_service.py`: recipes, drafts, Diff, Batch Apply, export and reopen.
 - `tests/test_atmosphere_page.py`: headless page, lazy tab, controls, Textures strip.
 - `tests/test_mcp_atmosphere_tools.py`: the `atmosphere.*` tools through the real tool table.
+- `tests/test_ship_parts_domain.py`, `test_pami_material.py`, `test_ship_gimmick_graph.py`,
+  `test_ship_parts_service.py`: the ship rules, codec, graph, planning, export and drafts.
+- `tests/test_ship_parts_page.py`: the headless page, drafts, handoffs and the lazy page.
+- `tests/test_ship_parts_projects.py`: `ship_recipe` builds, conflicts and Patch Health.
+- `tests/test_mcp_ship_tools.py`: the `ship.*` tools.
+- `tests/test_ship_parts_corpus.py` (`real_game`): all 102 installed parts, read-only.

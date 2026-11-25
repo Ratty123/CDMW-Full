@@ -50,7 +50,8 @@ class ShipPartDialog(QDialog):
     def __init__(self, controller, parent: Optional[QWidget] = None, *,
                  viewport_factory: Optional[Callable[[QWidget], object]] = None,
                  open_mesh_file: Optional[Callable[[Path], bool]] = None,
-                 choose_folder: Optional[Callable[[], str]] = None) -> None:
+                 choose_folder: Optional[Callable[[], str]] = None,
+                 work_folder: Optional[Callable[[], Path]] = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("New ship part (Experimental)")
         self.setObjectName("new_item_ship_part_dialog")
@@ -59,6 +60,7 @@ class ShipPartDialog(QDialog):
         self._viewport_factory = viewport_factory or _default_viewport
         self._open_mesh_file = open_mesh_file
         self._choose_folder = choose_folder
+        self._work_folder = work_folder
         self._viewport = None
         self._retired: List[object] = []
         self._catalog = None
@@ -267,17 +269,14 @@ class ShipPartDialog(QDialog):
         part = self.current_part()
         if part is None:
             return
-        from cdmw.services.new_item_ship_parts import assembled_preview_scene
-
         gimmick = int(self.editor.variant.currentData() or 0)
-        ready = getattr(self._controller, "ship_parts", lambda: None)()
         self.subparts.clear()
-        if ready is not None:
-            try:
-                scene = assembled_preview_scene(part, ready[0].read_or_none, gimmick=gimmick)
-            except ValueError as exc:
-                self.viewport_status.setText(str(exc))
-                return
+        try:
+            scene = self._controller.ship_preview_scene(part, gimmick)
+        except ValueError as exc:
+            self.viewport_status.setText(str(exc))
+            return
+        if scene is not None:
             for label, mesh in scene.selectable():
                 item = QListWidgetItem(label)
                 item.setData(KEY_ROLE, mesh)
@@ -321,17 +320,24 @@ class ShipPartDialog(QDialog):
         part = self.current_part()
         if part is None or not mesh:
             return
-        from cdmw.app.app_folder import workspace_temp_folder
+        if self._work_folder is not None:
+            base = self._work_folder()
+        else:
+            from cdmw.app.app_folder import workspace_temp_folder
 
-        try:
-            path = self._controller.ship_mesh_for_editing(part, mesh, workspace_temp_folder() / "ship-parts"
-                                                          / str(part.item_key))
-        except (OSError, ValueError) as exc:
-            self.status.setText(f"The mesh could not be prepared: {exc}")
-            return
+            base = workspace_temp_folder() / "ship-parts"
+        self.status.setText("Preparing the mesh for the Mesh Editor...")
+        self._controller.start_ship_mesh_for_editing(part, mesh, Path(base) / str(part.item_key),
+                                                     self._mesh_ready, self._mesh_failed)
+
+    def _mesh_ready(self, path) -> None:
+        path = Path(path)
         opened = self._open_mesh_file(path) if self._open_mesh_file is not None else False
         self.status.setText(f"Opened {path.name} in the Mesh Editor. Export the edited mesh, then choose it as the "
                             "replacement mesh." if opened else f"Wrote {path} for editing; open it in the Mesh Editor.")
+
+    def _mesh_failed(self, message: str) -> None:
+        self.status.setText(f"The mesh could not be prepared: {message}")
 
     def request(self):
         """The `ShipCloneRequest` the dialog holds; raises `ValueError` with the reason."""

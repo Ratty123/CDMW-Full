@@ -134,11 +134,11 @@ class ArchiveShipPartsActionsMixin:
             return None
         from cdmw.services.new_item_ship_parts import ship_preview_source
 
-        return ship_preview_source(part, ready[0].read_or_none, gimmick=gimmick)
+        return ship_preview_source(part, ready[0].read_or_none, gimmick=gimmick, has=ready[0].has)
 
     def _ship_parts_preview_scene(self, part, gimmick: int = 0):
-        """The sub-part list of the 3D view: reads only the prefab graph CDMW already holds and the
-        part's material files (small XML, cached by the source)."""
+        """The sub-part list of the 3D view: the prefab graph CDMW already holds, with existence
+        checks only, so it reads nothing on the UI thread."""
 
         ready = self._ship_parts_ready()
         if ready is None:
@@ -146,7 +146,7 @@ class ArchiveShipPartsActionsMixin:
         from cdmw.services.new_item_ship_parts import ShipTemplateError, assembled_preview_scene
 
         try:
-            return assembled_preview_scene(part, ready[0].read_or_none, gimmick=gimmick)
+            return assembled_preview_scene(part, ready[0].has, gimmick=gimmick)
         except ShipTemplateError:
             return None
 
@@ -204,24 +204,29 @@ class ArchiveShipPartsActionsMixin:
         """Write a copy of one mesh (and its material file) and open it in the Mesh Editor."""
 
         from cdmw.app.app_folder import workspace_temp_folder
-        from cdmw.services.new_item_ship_parts import ShipTemplateError, mesh_handoff
+        from cdmw.services.new_item_ship_parts import write_mesh_for_editing
+        from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle
 
         ready = self._ship_parts_ready()
         if ready is None:
             return
-        try:
-            path, data, sidecar = mesh_handoff(part, mesh, ready[0].read_or_none)
-        except ShipTemplateError as exc:
-            page.set_status(str(exc), error=True)
-            return
         folder = workspace_temp_folder() / "ship-parts" / str(part.item_key)
-        folder.mkdir(parents=True, exist_ok=True)
-        target = folder / Path(path).name
-        target.write_bytes(data)
-        if sidecar:
-            payload = ready[0].read_or_none(sidecar)
-            if payload is not None:
-                (folder / Path(sidecar).name).write_bytes(payload)
+        read = ready[0].read_or_none
+
+        def _failed(message: str) -> None:
+            if isValid(page):
+                page.set_status(f"The mesh could not be prepared: {message}", error=True)
+
+        def _done(result: object) -> None:
+            if isValid(page) and isinstance(result, Path):
+                self._open_written_ship_mesh(page, result)
+
+        run_task_when_shell_idle(self.shell, page, status_message="Preparing the ship part's mesh for the Mesh Editor...",
+                                 task=lambda _log, _stop=None: write_mesh_for_editing(part, mesh, read, folder),
+                                 on_complete=_done, on_error=_failed, show_archive_progress=False,
+                                 task_accepts_cancel=True)
+
+    def _open_written_ship_mesh(self, page, target: Path) -> None:
         shell = self.shell
         container = getattr(shell, "mesh_editor_tab", None)
         ensure = getattr(container, "ensure_widget", None)

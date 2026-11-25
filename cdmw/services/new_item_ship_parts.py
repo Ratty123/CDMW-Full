@@ -49,6 +49,7 @@ __all__ = [
     "ship_preview_mesh",
     "ship_preview_source",
     "ship_template_notes",
+    "write_mesh_for_editing",
 ]
 
 
@@ -127,8 +128,8 @@ def ship_template_notes(part) -> Tuple[str, ...]:
         notes.append("Rigged sail: a replacement mesh must keep the shipped vertex layout, because its cloth and "
                      "collision belong to that topology.")
     if part.graph.missing:
-        notes.append(f"{len(part.graph.missing)} texture(s) this part names are not in the game's archives; the "
-                     "preview draws those surfaces untextured.")
+        notes.append(f"{len(part.graph.missing)} texture(s) this part names are not in the game's archives.")
+    notes.append("The 3D view shows the part's assembled shape without its textures.")
     notes.append(delivery.EXPERIMENTAL_NOTE)
     return tuple(notes)
 
@@ -184,32 +185,20 @@ class ShipPreviewScene:
         return tuple((part.label, part.mesh) for part in self.parts)
 
 
-def _sidecar_for(node, mesh: str, read: Callable[[str], Optional[bytes]]) -> str:
-    from cdmw.core.pami_material import MaterialSidecarError, read_material_sidecar
-    from cdmw.core.ship_gimmick_graph import pac_companions
+def _sidecar_for(node, mesh: str) -> str:
+    """The material file that dresses `mesh`, as the graph recorded it while walking."""
 
-    if mesh.endswith(".pac"):
-        companion = pac_companions(mesh)[0]
-        return companion if companion in node.sidecars else ""
-    for sidecar in node.sidecars:
-        if not sidecar.endswith(".pami"):
-            continue
-        data = read(sidecar)
-        if data is None:
-            continue
-        try:
-            if read_material_sidecar(data, sidecar).static_mesh.replace("\\", "/").strip("/").lower() == mesh:
-                return sidecar
-        except MaterialSidecarError:
-            continue
-    return ""
+    return next((sidecar for owned, sidecar in getattr(node, "mesh_materials", ()) if owned == mesh), "")
 
 
-def assembled_preview_scene(part, read: Callable[[str], Optional[bytes]], *, gimmick: int = 0,
+def assembled_preview_scene(part, has: Callable[[str], bool], *, gimmick: int = 0,
                             stop_event: Optional[threading.Event] = None) -> ShipPreviewScene:
-    """The part's meshes at their prefab transforms, or its root alone when a child is unreadable.
+    """The part's meshes at their prefab transforms, or its root alone when a child is unusable.
 
-    `gimmick` picks a variant (0: the primary gimmick, what the part looks like).
+    Reads nothing: the graph already holds the tree, and `has` only checks that a mesh is
+    in the archives, so this is cheap enough for the UI thread. Whether a mesh parses is
+    found by :func:`ship_preview_mesh` on the viewport's worker. `gimmick` picks a variant
+    (0: the primary gimmick, what the part looks like).
     """
 
     from cdmw.domain.cancellation import raise_if_cancelled
@@ -232,12 +221,12 @@ def assembled_preview_scene(part, read: Callable[[str], Optional[bytes]], *, gim
             unreadable.append(f"{prefab.path} could not be decoded to the end ({prefab.note})")
     for mesh, _matrix, _owner in placements:
         raise_if_cancelled(stop_event, "The ship preview was cancelled.")
-        if read(mesh) is None:
-            unreadable.append(f"{mesh} cannot be read")
+        if not has(mesh):
+            unreadable.append(f"{mesh} is not in the game's archives")
     root_path = node.root.path
     notes = []
     if unreadable:
-        placements = tuple(item for item in placements if item[2] == root_path and read(item[0]) is not None)
+        placements = tuple(item for item in placements if item[2] == root_path and has(item[0]))
         notes.append("Showing the root alone: " + "; ".join(unreadable[:4])
                      + (f" and {len(unreadable) - 4} more" if len(unreadable) > 4 else "") + ".")
     parts = []
@@ -247,12 +236,11 @@ def assembled_preview_scene(part, read: Callable[[str], Optional[bytes]], *, gim
         name = mesh.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         counts[name] = counts.get(name, 0) + 1
         label = name if counts[name] == 1 else f"{name} #{counts[name]}"
-        parts.append(ShipPreviewPart(mesh, tuple(matrix), owner, _sidecar_for(prefab, mesh, read) if prefab else "",
+        parts.append(ShipPreviewPart(mesh, tuple(matrix), owner, _sidecar_for(prefab, mesh) if prefab else "",
                                      label, owner == root_path))
     missing = tuple(path for path in graph.missing if path.endswith(".dds"))
     if missing:
-        notes.append(f"{len(missing)} texture(s) this part names are not in the game's archives; those surfaces "
-                     "are drawn untextured.")
+        notes.append(f"{len(missing)} texture(s) this part names are not in the game's archives.")
     return ShipPreviewScene(part.item_key, chosen, tuple(parts), bool(unreadable), tuple(notes), missing)
 
 
@@ -268,7 +256,7 @@ def mesh_handoff(part, mesh: str, read: Callable[[str], Optional[bytes]]) -> Tup
     if data is None:
         raise ShipTemplateError(f"{mesh} cannot be read from the game's archives.")
     owner = next((node for node in part.graph.nodes() if mesh in node.meshes), None)
-    return mesh, bytes(data), _sidecar_for(owner, mesh, read) if owner is not None else ""
+    return mesh, bytes(data), _sidecar_for(owner, mesh) if owner is not None else ""
 
 
 def _row_vector(matrix: Sequence[float]) -> Tuple[float, ...]:
@@ -334,11 +322,31 @@ def _merged(first, second):
     return merged
 
 
-def ship_preview_source(part, read: Callable[[str], Optional[bytes]], *, gimmick: int = 0):
+def ship_preview_source(part, read: Callable[[str], Optional[bytes]], *, gimmick: int = 0,
+                        has: Optional[Callable[[str], bool]] = None):
     """`(stop_event) -> ParsedMesh` for the viewport's own worker; nothing heavy runs on the caller."""
 
+    exists = has or (lambda path: read(path) is not None)
+
     def build(stop_event: threading.Event):
-        scene = assembled_preview_scene(part, read, gimmick=gimmick, stop_event=stop_event)
+        scene = assembled_preview_scene(part, exists, gimmick=gimmick, stop_event=stop_event)
         return ship_preview_mesh(scene, read, stop_event=stop_event)[0]
 
     return build
+
+
+def write_mesh_for_editing(part, mesh: str, read: Callable[[str], Optional[bytes]], folder) -> "Path":
+    """Write a copy of one mesh, and its material file, into `folder` for the Mesh Editor (run on a worker)."""
+
+    from pathlib import Path
+
+    path, data, sidecar = mesh_handoff(part, mesh, read)
+    target_folder = Path(folder)
+    target_folder.mkdir(parents=True, exist_ok=True)
+    target = target_folder / path.rsplit("/", 1)[-1]
+    target.write_bytes(data)
+    if sidecar:
+        payload = read(sidecar)
+        if payload is not None:
+            (target_folder / sidecar.rsplit("/", 1)[-1]).write_bytes(payload)
+    return target

@@ -215,7 +215,7 @@ class ShipPartsPage(QWidget):
         self.loading = False
         self.catalog = catalog
         self.set_status(f"{len(catalog.parts)} DLC ship parts. {catalog.missing_count} texture(s) they name are not in "
-                        "the archives; those surfaces show untextured.")
+                        "the game's archives. The 3D view shows each part's assembled shape without textures.")
         self._refill()
         self._load_draft()
 

@@ -2954,6 +2954,36 @@ observation.
   presentation state and never enter a draft, texture or package. These make no claim
   about balance or in-game dye appearance.
 
+*DLC ship parts* (reviewed 2026-11-25 on game 1.0.0.3732, read-only over the installed
+archives; source revision `rr/dlc-ship-parts-179e33`). A ship part does not reach its model
+through its prefab list: that list names only `cd_t9999_empty` and carries the hull
+selectors. The chain is ItemInfo `_gimmickInfo`, `_dockingChildData` (all 63 sails, socket
+`B_GMK_05`) and `_changeCharacterDockingChildDataList` (one record per hull socket on the
+39 figureheads, sterns and cannons) to GimmickInfo `_prefabPath`, then
+`object/bin__/<path>.prefab`. A sail's prefab draws a rigged `.pac` whose `.pac_xml`,
+meshphysics and havokphysics `.hkx` sit at the same relative path under
+`character/modelproperty` and `character/bin__/...physics`; the other parts draw `.pam`
+meshes named by `.pami` files and nest child prefabs, each instance placed by
+`_worldTransform` (scale, rotation quaternion x y z w, translation). Measured: 102 parts,
+all only in `iteminfo.dlc_01`; 172 gimmicks (one shared by two cannons), all only in
+`gimmickinfo.dlc_01`; 258 prefab files, all decoding to the end; 21 `.pac` and 150 `.pami`;
+39 parts name 63 textures the archives lack. Hull eligibility is only the worn entry's
+selectors (`verybigboat_<hull>_none`, the standard hull `verybigboat_none`); every docking
+record's character key is 0. GimmickInfo rows bind back through `_gimmickName` (text key
+`gimmick << 32 | 0x200`) and `_convertItemInfo` (101 of 172). The six ship shops are DLC-only
+store rows, and a ship shop line's `sub_data` names a shared per-tier reference rather than
+the item. Ship blueprints (`Recipe_item_*ship*`) name no part key directly; they go through
+ItemUseInfo, which CDMW has not decoded for ships.
+CDMW now writes ship-part overrides and clones to the DLC layers, relying on DMM 5.2.2's
+release note that a mod's copy of a DLC table mounts record by record. A clone copies every
+bound gimmick under new keys and owns its root prefabs and the files its edits touch; a child
+prefab it owns gets a same-length name, because child prefabs are named in the type table.
+The read-only sweep (`tests/test_ship_parts_corpus.py`) plans a clone with a material edit
+for every part, rewrites real prefabs and decodes them back; of the 566 cross-hull pairings
+356 are backed by a shipped donor and 210 refused. None of this has been mounted by DMM or
+loaded by the game: DMM's DLC routing, cloned gimmicks, cross-hull scale and sail cloth on a
+reshaped sail are unverified.
+
 **Conclusion:** Successful geometry conversion is not complete item creation.
 The dependency graph and every required registry consumer determine whether
 the final item is complete.

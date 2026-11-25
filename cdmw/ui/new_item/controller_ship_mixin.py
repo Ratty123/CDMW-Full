@@ -68,27 +68,34 @@ class NewItemShipControllerMixin:
             return None
         from cdmw.services.new_item_ship_parts import ship_preview_source
 
-        return ship_preview_source(part, ready[0].read_or_none, gimmick=gimmick)
+        return ship_preview_source(part, ready[0].read_or_none, gimmick=gimmick, has=ready[0].has)
 
-    def ship_mesh_for_editing(self, part, mesh: str, folder: Path) -> Path:
-        """Write one of the part's meshes (and its material file) to `folder` for the Mesh Editor."""
-
-        from cdmw.services.new_item_ship_parts import mesh_handoff
+    def ship_preview_scene(self, part, gimmick: int = 0):
+        """The assembled part's sub-parts and notes (no archive reads; safe on the UI thread)."""
 
         ready = self.ship_parts()
         if ready is None:
-            raise ValueError("Read the ship parts first.")
-        source = ready[0]
-        path, data, sidecar = mesh_handoff(part, mesh, source.read_or_none)
-        folder = Path(folder)
-        folder.mkdir(parents=True, exist_ok=True)
-        target = folder / Path(path).name
-        target.write_bytes(data)
-        if sidecar:
-            payload = source.read_or_none(sidecar)
-            if payload is not None:
-                (folder / Path(sidecar).name).write_bytes(payload)
-        return target
+            return None
+        from cdmw.services.new_item_ship_parts import assembled_preview_scene
+
+        return assembled_preview_scene(part, ready[0].has, gimmick=gimmick)
+
+    def start_ship_mesh_for_editing(self, part, mesh: str, folder: Path, on_done: Callable[[object], None],
+                                    on_error: Callable[[str], None]) -> bool:
+        """Write one of the part's meshes (and its material file) to `folder` on the worker lane."""
+
+        ready = self.ship_parts()
+        if ready is None:
+            on_error("Read the ship parts first.")
+            return False
+        read = ready[0].read_or_none
+
+        def task(_log, _stop):
+            from cdmw.services.new_item_ship_parts import write_mesh_for_editing
+
+            return write_mesh_for_editing(part, mesh, read, Path(folder))
+
+        return self._run("ship_parts", task, on_done, on_error)
 
     def start_ship_build(self, request, parent, title: str, on_done: Callable[[object], None],
                          on_error: Callable[[str], None]) -> bool:

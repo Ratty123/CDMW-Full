@@ -39,9 +39,9 @@ def _page(game, tmp_path, calls):
     actions = ShipPartsActions(
         export=lambda recipe: calls.append(("export", recipe)), clone=lambda key: calls.append(("clone", key)),
         open_mesh=lambda part, mesh: calls.append(("mesh", part.item_key, mesh)),
-        preview_source=lambda part, gimmick: (lambda stop: ship.assembled_preview_scene(part, source.read_or_none,
+        preview_source=lambda part, gimmick: (lambda stop: ship.assembled_preview_scene(part, source.has,
                                                                                          gimmick=gimmick)),
-        preview_scene=lambda part, gimmick: ship.assembled_preview_scene(part, source.read_or_none, gimmick=gimmick),
+        preview_scene=lambda part, gimmick: ship.assembled_preview_scene(part, source.has, gimmick=gimmick),
         draft_path=tmp_path / "drafts" / "ship_parts_draft.json", viewport_factory=Viewport)
     page = ShipPartsPage(actions)
     page.set_catalog(catalog)

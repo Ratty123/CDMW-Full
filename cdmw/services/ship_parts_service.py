@@ -133,10 +133,8 @@ class ShipPartsSource:
         if sources is None:
             raise ShipPartsError("The game tables have not been read yet. Read the archives first.")
         tables = {stem: (pair[0].path, pair[1].path) for stem, pair in sources.tables.items()}
-        try:
-            names = dict(snapshot.item_display_names())
-        except Exception:  # noqa: BLE001  (display names are a convenience)
-            names = {}
+        getter = getattr(snapshot, "item_display_names", None)
+        names = dict(getter()) if callable(getter) else {}
         return cls(
             entry_of=lambda path: snapshot.entries.get(_normal(path)),
             read_game=snapshot.payload,
@@ -606,13 +604,15 @@ def _cloth_check(builder: _Builder, part: ShipPart, swap: MeshSwap, data: bytes,
     """A rigged sail's cloth and collision belong to the shipped topology: refuse a mismatch."""
 
     if not swap.target.endswith(".pac"):
-        if builder.source.has(swap.target.rsplit(".", 1)[0] + ".pamlod"):
+        lod = str(PurePosixPath(swap.target).with_suffix(".pamlod"))
+        if builder.source.has(lod):
             builder.plan.warnings.append(
                 f"{label}: {swap.target} also has a .pamlod level-of-detail mesh, which still shows the shipped model at "
                 "a distance.")
         return
     _pac_xml, mesh_physics, havok = pac_companions(swap.target)
-    cloth = [path for path in (mesh_physics, havok, swap.target[:-4] + ".pbd") if path and builder.source.has(path)]
+    pbd = str(PurePosixPath(swap.target).with_suffix(".pbd"))
+    cloth = [path for path in (mesh_physics, havok, pbd) if path and builder.source.has(path)]
     if not cloth:
         return
     from cdmw.modding.mesh_parser import parse_pac
@@ -725,7 +725,13 @@ def _localization(builder: _Builder, plans: Sequence[Tuple[ShipPartClone, CloneK
     for language, path in sorted(source.item_paloc.items()):
         raise_if_cancelled(builder.stop_event, "Ship part plan cancelled.")
         table = parse_paloc(builder.current(path), name=path)
-        index = table.index()
+        index = dict(table.index())
+        # The DLC keeps its own items' texts beside the base file (`item.dlc_01.paloc`); new
+        # texts still go into the base file, as Create New Item writes them.
+        dlc_path = str(PurePosixPath(path).with_name("item." + delivery.TABLE_LAYER + ".paloc"))
+        if source.has(dlc_path):
+            for key, entry in parse_paloc(source.read(dlc_path), name=dlc_path).index().items():
+                index.setdefault(key, entry)
         template = next(iter(table.entries), None)
         entries = []
         for clone, keys, donor in plans:

@@ -1120,9 +1120,6 @@ def build_plan(
     for name in ("item_key", "name_key"):
         if getattr(spec, name) is None:
             raise NewItemPlanError(f"the spec's {name} is not allocated")
-    from cdmw.services.new_item_ship_parts import refuse_equipment_route
-
-    refuse_equipment_route(snapshot, spec.template_key)
     dlc_parts = snapshot.dlc_only_owned_parts(spec.template_key)
     if (spec.needs_new_stem or dlc_parts) and not spec.stem:
         raise NewItemPlanError("the spec needs a stem and none is allocated")

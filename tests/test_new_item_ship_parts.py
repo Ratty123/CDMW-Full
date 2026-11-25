@@ -61,35 +61,36 @@ def test_ship_templates_are_known_by_their_slot(game, catalog):
     assert not ship.is_ship_template(Snapshot(), 424242)
     notes = ship.ship_template_notes(catalog.part(fx.SAIL))
     assert any("vertex layout" in note for note in notes) and "DMM 5.2.2" in notes[-1]
+    assert any("without its textures" in note for note in notes)
 
 
 def test_the_assembled_preview_places_children_and_names_missing_textures(game, catalog):
     source = game.source()
-    scene = ship.assembled_preview_scene(catalog.part(fx.PROW), source.read_or_none)
+    scene = ship.assembled_preview_scene(catalog.part(fx.PROW), source.has)
     assert not scene.root_only and scene.gimmick == 1012188
     assert [(part.mesh, part.root) for part in scene.parts] == [(fx.PROW_PAM, True), (fx.PROW_LAMP_PAM, False)]
     lamp = scene.parts[1]
     assert lamp.matrix[3] == pytest.approx(0.5) and lamp.matrix[7] == pytest.approx(2.0)
     assert lamp.sidecar == fx.PROW_LAMP_PAMI and scene.parts[0].sidecar == fx.PROW_PAMI
-    assert scene.missing_textures == ("object/texture/lamp_missing.dds",) and "untextured" in scene.notes[-1]
+    assert scene.missing_textures == ("object/texture/lamp_missing.dds",) and "not in the game's archives" in scene.notes[-1]
     assert scene.selectable()[1][0] == "cd_gimmick_ship_lamp_0001"
-    variant = ship.assembled_preview_scene(catalog.part(fx.PROW), source.read_or_none, gimmick=1013602)
+    variant = ship.assembled_preview_scene(catalog.part(fx.PROW), source.has, gimmick=1013602)
     assert [part.mesh for part in variant.parts] == [fx.PROW_PAM]
     with pytest.raises(ship.ShipTemplateError, match="not one of this part's variants"):
-        ship.assembled_preview_scene(catalog.part(fx.PROW), source.read_or_none, gimmick=5)
+        ship.assembled_preview_scene(catalog.part(fx.PROW), source.has, gimmick=5)
 
 
 def test_an_unreadable_child_falls_back_to_the_root(game, catalog):
     source = game.source()
-    reader = lambda path: None if path == fx.PROW_LAMP_PAM else source.read_or_none(path)  # noqa: E731
-    scene = ship.assembled_preview_scene(catalog.part(fx.PROW), reader)
+    exists = lambda path: path != fx.PROW_LAMP_PAM and source.has(path)  # noqa: E731
+    scene = ship.assembled_preview_scene(catalog.part(fx.PROW), exists)
     assert scene.root_only and [part.mesh for part in scene.parts] == [fx.PROW_PAM]
     assert scene.notes[0].startswith("Showing the root alone") and fx.PROW_LAMP_PAM in scene.notes[0]
 
 
 def test_sail_preview_and_mesh_handoff(game, catalog):
     source = game.source()
-    scene = ship.assembled_preview_scene(catalog.part(fx.SAIL), source.read_or_none)
+    scene = ship.assembled_preview_scene(catalog.part(fx.SAIL), source.has)
     assert [(part.mesh, part.sidecar) for part in scene.parts] == [(fx.SAIL_PAC, fx.SAIL_XML)]
     mesh, data, sidecar = ship.mesh_handoff(catalog.part(fx.SAIL), fx.SAIL_PAC, source.read_or_none)
     assert data == game.files[fx.SAIL_PAC] and sidecar == fx.SAIL_XML
@@ -123,12 +124,12 @@ def _triangle(path, _data):
 
 def test_the_preview_mesh_places_every_part(game, catalog):
     source = game.source()
-    scene = ship.assembled_preview_scene(catalog.part(fx.PROW), source.read_or_none)
+    scene = ship.assembled_preview_scene(catalog.part(fx.PROW), source.has)
     mesh, notes = ship.ship_preview_mesh(scene, source.read_or_none, parse=_triangle)
     root, lamp = mesh.submeshes
     assert root.vertices[1] == pytest.approx((1.0, 0.0, 0.0))
     assert lamp.vertices[0] == pytest.approx((0.5, 2.0, -1.0)) and lamp.vertices[1] == pytest.approx((1.5, 2.0, -1.0))
-    assert mesh.bbox_max[1] == pytest.approx(3.0) and "untextured" in notes[-1]
+    assert mesh.bbox_max[1] == pytest.approx(3.0) and "not in the game's archives" in notes[-1]
 
     def broken(path, data):
         if path == fx.PROW_LAMP_PAM:

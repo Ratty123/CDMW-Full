@@ -317,6 +317,8 @@ class PrefabNode:
     children: tuple["PrefabInstance", ...] = ()
     #: Paths this prefab (or a material file it names) needs that the archives lack.
     missing: tuple[str, ...] = ()
+    #: (mesh, the `.pami` or `.pac_xml` that dresses it), read once while walking.
+    mesh_materials: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -529,6 +531,7 @@ class _Walker:
             self.cache[path] = node
             return node
         meshes, sidecars, companions, sockets, children, missing = [], [], [], [], [], []
+        dressed: list[tuple[str, str]] = []
 
         def lack(value: str) -> None:
             self.lack(value)
@@ -547,6 +550,7 @@ class _Walker:
                         companions.append(companion)
                 if self.has(pac_xml):
                     sidecars.append(pac_xml)
+                    dressed.append((resource, pac_xml))
                 else:
                     lack(pac_xml)
                 if not self.has(resource):
@@ -561,6 +565,7 @@ class _Walker:
                 mesh, _textures = self.sidecar(sidecar)
                 if mesh:
                     meshes.append(mesh)
+                    dressed.append((mesh, sidecar))
                     if not self.has(mesh):
                         lack(mesh)
                     lod = mesh[:-4] + ".pamlod" if mesh.endswith(".pam") else ""
@@ -593,7 +598,8 @@ class _Walker:
         node = PrefabNode(path, exists=True, walk_complete=document.walk_complete, note=note,
                           meshes=tuple(dict.fromkeys(meshes)), sidecars=tuple(dict.fromkeys(sidecars)),
                           companions=tuple(dict.fromkeys(companions)), sockets=tuple(dict.fromkeys(sockets)),
-                          children=tuple(children), missing=tuple(missing))
+                          children=tuple(children), missing=tuple(missing),
+                          mesh_materials=tuple(dict.fromkeys(dressed)))
         self.cache[path] = node
         return node
 

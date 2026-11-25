@@ -48,6 +48,7 @@ def typed_tools() -> list[Tool]:
     from cdmw.mcp.speed_tools import speed_tools
     from cdmw.mcp.combat_tools import combat_tools
     from cdmw.mcp.atmosphere_tools import atmosphere_tools
+    from cdmw.mcp.ship_tools import ship_tools
     from cdmw.mcp.text_search_tools import text_search_tools
     from cdmw.mcp.texture_recolor_tools import texture_recolor_tools
     from cdmw.mcp.texture_replace_tools import texture_replace_tools
@@ -62,5 +63,5 @@ def typed_tools() -> list[Tool]:
             *mesh_edit_tools(), *mesh_hair_tools(), *mesh_pbr_paint_tools(), *mesh_viewport_tools(), *mesh_shape_tools(), *mesh_refit_tools(), *mesh_document_tools(), *texture_tools(), *texture_replace_tools(), *texture_recolor_tools(), *texture_upscale_tools(), *new_item_tools(), *placement_tools(), *browse_archive_tools(), *hkx_tools(), *sound_tools(), *action_chart_tools(), *skeleton_tools(), *prefab_tools(), *game_table_tools(), *decal_tools(),
             *local_file_tools(), *saved_work_tools(), *mod_management_tools(), *translation_tools(),
             *text_search_tools(), *model_library_tools(), *item_icon_tools(), *research_tools(), *settings_tools(), *setup_tools(),
-            *speed_tools(), *combat_tools(), *atmosphere_tools(), *diagnostics_tools(), *dmm_mount_tools(), *turn_tools(), *npc_tools(), *character_finder_tools(),
+            *speed_tools(), *combat_tools(), *atmosphere_tools(), *ship_tools(), *diagnostics_tools(), *dmm_mount_tools(), *turn_tools(), *npc_tools(), *character_finder_tools(),
             *ui_hud_tools(), *project_tools(), *blender_bridge_tools(), *live_link_tools()]

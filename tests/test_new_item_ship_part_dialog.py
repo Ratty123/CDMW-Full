@@ -6,6 +6,7 @@ and export; the 3D view is a stand-in that records what it was asked to show.
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -17,6 +18,9 @@ from PySide6.QtWidgets import QApplication, QWidget
 from cdmw.services import new_item_ship_parts as ship
 from cdmw.services import ship_parts_service as service
 from tests import ship_parts_fixtures as fx
+from tests.test_new_item_p8_screens import creature_game  # noqa: F401 - the fixture
+from tests.test_new_item_rust_ui import studio  # noqa: F401 - the fixture
+from tests.test_new_item_wearers import wearer_game  # noqa: F401 - the fixture
 
 
 def _app():
@@ -58,16 +62,19 @@ class Controller(QObject):
 
     def ship_preview_source(self, part, gimmick=0):
         def build(stop):
-            scene = ship.assembled_preview_scene(part, self._ready[0].read_or_none, gimmick=gimmick)
+            scene = ship.assembled_preview_scene(part, self._ready[0].has, gimmick=gimmick)
             return [p.mesh for p in scene.parts]
         return build
 
-    def ship_mesh_for_editing(self, part, mesh, folder):
-        path, data, _sidecar = ship.mesh_handoff(part, mesh, self._ready[0].read_or_none)
-        folder.mkdir(parents=True, exist_ok=True)
-        target = folder / path.rsplit("/", 1)[-1]
-        target.write_bytes(data)
-        return target
+    def ship_preview_scene(self, part, gimmick=0):
+        return ship.assembled_preview_scene(part, self._ready[0].has, gimmick=gimmick)
+
+    def start_ship_mesh_for_editing(self, part, mesh, folder, on_done, on_error):
+        try:
+            on_done(ship.write_mesh_for_editing(part, mesh, self._ready[0].read_or_none, folder))
+        except ship.ShipTemplateError as exc:
+            on_error(str(exc))
+        return True
 
     def start_ship_build(self, request, parent, title, on_done, on_error):
         source, catalog = self._ready
@@ -91,7 +98,7 @@ def dialog(tmp_path, monkeypatch):
     controller = Controller(fx.Game(tmp_path / "game"))
     opened = []
     view = ShipPartDialog(controller, viewport_factory=Viewport, open_mesh_file=lambda path: opened.append(path) or True,
-                          choose_folder=lambda: str(tmp_path / "mods"))
+                          choose_folder=lambda: str(tmp_path / "mods"), work_folder=lambda: tmp_path / "work")
     view.opened = opened
     yield view, controller, tmp_path
     view.request_shutdown()
@@ -156,6 +163,7 @@ def test_open_in_mesh_editor_hands_over_a_copy(dialog):
     view.editor.open_mesh_button.click()
     [path] = view.opened
     assert path.name == "cd_r0048_00_smallship_sail_0001.pac" and path.read_bytes().startswith(b"PAR ")
+    assert path.parent == _tmp / "work" / str(fx.SAIL) and (path.parent / Path(fx.SAIL_XML).name).is_file()
     assert "Mesh Editor" in view.status.text()
 
 
@@ -200,3 +208,44 @@ def test_the_controller_refuses_a_cdmw_package_for_a_ship_template(tmp_path):
         assert not host.refuse_ship_package()
     finally:
         module.is_ship_template = original
+
+
+def test_the_real_controller_routes_a_ship_template_to_new_ship_part(studio, creature_game):  # noqa: F811
+    from tests.test_new_item_p8_screens import TEMPLATES, _open
+
+    _fixture, tab, _bridge = studio
+    _service, snapshot = creature_game
+    sail = TEMPLATES["ship sail"][0]
+    _open(tab, snapshot, sail)
+    controller = tab.controller
+    assert controller.ship_template_key() == sail
+    assert ship.SHIP_ROUTE_REFUSAL in controller.template_summary()
+    failures = []
+    controller.plan_failed.connect(lambda message, _issues: failures.append(message))
+    assert controller.start_plan() is False and failures == [ship.SHIP_ROUTE_REFUSAL]
+    assert controller.refuse_ship_package()
+    read = []
+    controller.start_ship_catalog(read.append, lambda message: read.append(("error", message)))
+    deadline = __import__("time").monotonic() + 20
+    while not read and __import__("time").monotonic() < deadline:
+        QApplication.processEvents()
+    (result,) = read
+    assert not isinstance(result, tuple) or result[0] != "error", result
+    source, catalog = result
+    # The catalogue reads the snapshot's table files (it needs each row's layer); this fixture
+    # adds its templates to the in-memory rows only, so here it proves the real snapshot is read.
+    assert isinstance(catalog, service.ShipCatalog) and not catalog.left_out
+    assert controller.ship_parts() == result and isinstance(source.display_names, dict)
+    assert source.tables and "eng" in source.item_paloc
+    panel = tab.template_panel
+    assert panel.ship_part_button.objectName() == "new_item_new_ship_part"
+    panel.open_ship_part_for(sail)
+    try:
+        assert panel._ship_part_dialog.isVisible() or not panel._ship_part_dialog.isHidden()
+        assert "ship parts" in panel._ship_part_dialog.status.text()
+    finally:
+        panel._ship_part_dialog.request_shutdown()
+        panel._ship_part_dialog.hide()
+    # A non-ship template keeps the item steps.
+    _open(tab, snapshot, TEMPLATES["humanoid chest"][0])
+    assert controller.ship_template_key() is None and not controller.refuse_ship_package()
