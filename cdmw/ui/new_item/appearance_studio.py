@@ -222,6 +222,12 @@ class AppearanceStudioCard(QGroupBox):
     finish_chosen = Signal(object)
     paint_requested = Signal()
     blender_requested = Signal()
+    #: (MaterialTextureRow, file path): replace this part's map with the chosen file.
+    replace_requested = Signal(object, str)
+    #: MaterialTextureRow: put this part's map back on its source texture.
+    reset_requested = Signal(object)
+    #: The card became visible: its owner may load the strip's thumbnails.
+    shown = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__("Material finish and maps", parent)
@@ -255,8 +261,26 @@ class AppearanceStudioCard(QGroupBox):
         layout.addWidget(QLabel("Texture maps per part:"))
         self.maps = QListWidget()
         self.maps.setObjectName("new_item_texture_strip")
-        self.maps.setMaximumHeight(120)
+        self.maps.setIconSize(QSize(40, 40))
+        self.maps.setMaximumHeight(180)
+        self.maps.currentRowChanged.connect(self._map_selected)
         layout.addWidget(self.maps)
+        map_buttons = QHBoxLayout()
+        self.replace_map = QPushButton("Replace…")
+        self.replace_map.setObjectName("new_item_texture_replace")
+        self.replace_map.setToolTip("Use another texture for this part's map in the DMM export. Colour maps accept "
+                                    "images (encoded as BC7); normal, material and mask maps need a DDS.")
+        self.replace_map.clicked.connect(self._choose_replacement)
+        map_buttons.addWidget(self.replace_map)
+        self.reset_map = QPushButton("Reset")
+        self.reset_map.setObjectName("new_item_texture_reset")
+        self.reset_map.setToolTip("Use the source texture again for this part's map.")
+        self.reset_map.clicked.connect(self._reset_selected)
+        map_buttons.addWidget(self.reset_map)
+        map_buttons.addStretch(1)
+        layout.addLayout(map_buttons)
+        self._rows: list = []
+        self._overridden: set = set()
         buttons = QHBoxLayout()
         self.paint = QPushButton("Paint PBR / Masks in 3D…")
         self.paint.setObjectName("new_item_paint_pbr")
@@ -275,8 +299,74 @@ class AppearanceStudioCard(QGroupBox):
     def set_glow(self, intensity: float, pulse_frequency: float = 0.0) -> None:
         self.glow.setText(glow_feedback(intensity, pulse_frequency))
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        super().showEvent(event)
+        self.shown.emit()
+
+    def set_texture_rows(self, rows, overrides=()) -> None:
+        """The model's texture maps per part (MaterialTextureRow) and the draft's overrides."""
+
+        self._rows = list(rows)
+        self._overridden = {(str(material).casefold(), parameter) for material, parameter, _digest in overrides}
+        self.maps.clear()
+        if not self._rows:
+            self.maps.addItem("The model's texture maps are listed once its materials are prepared.")
+            self._map_selected(-1)
+            return
+        from cdmw.domain.new_item.appearance import ROLE_LABELS
+
+        for row in self._rows:
+            role = ROLE_LABELS.get(row.parameter.strip("_").replace("Texture", "").casefold(), "") or row.parameter
+            name = row.path.rsplit("/", 1)[-1]
+            replaced = (row.material.casefold(), row.parameter) in self._overridden
+            status = "replaced in the export (the viewport shows the source)" if replaced else "source"
+            item = QListWidgetItem(f"{row.material} · {role} · {name} · {status}")
+            item.setToolTip(row.path)
+            self.maps.addItem(item)
+        self.maps.setCurrentRow(0)
+
+    def set_thumbnail(self, path: str, png: bytes) -> None:
+        if not png:
+            return
+        pixmap = QPixmap()
+        if not pixmap.loadFromData(bytes(png), "PNG"):
+            return
+        for index, row in enumerate(self._rows):
+            if row.path == path and self.maps.item(index) is not None:
+                self.maps.item(index).setIcon(QIcon(pixmap))
+
+    def selected_row(self):
+        index = self.maps.currentRow()
+        return self._rows[index] if 0 <= index < len(self._rows) else None
+
+    def _map_selected(self, _index: int) -> None:
+        row = self.selected_row()
+        self.replace_map.setEnabled(row is not None)
+        self.reset_map.setEnabled(row is not None and (row.material.casefold(), row.parameter) in self._overridden)
+
+    def _choose_replacement(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        from cdmw.services.new_item_texture_overrides import COLOUR_PARAMETERS
+
+        row = self.selected_row()
+        if row is None:
+            return
+        pattern = (self.tr("Textures (*.dds *.png *.jpg *.jpeg *.tga)") if row.parameter in COLOUR_PARAMETERS
+                   else self.tr("DDS textures (*.dds)"))
+        path, _filter = QFileDialog.getOpenFileName(self, self.tr("Replace texture"), "", pattern)
+        if path:
+            self.replace_requested.emit(row, path)
+
+    def _reset_selected(self) -> None:
+        row = self.selected_row()
+        if row is not None:
+            self.reset_requested.emit(row)
+
     def set_texture_slots(self, slots) -> None:
         rows = texture_strip_rows(slots)
+        self._rows = []
+        self._map_selected(-1)
         self.maps.clear()
         if not rows:
             self.maps.addItem("The model's texture maps are listed once its materials are prepared.")

@@ -178,6 +178,55 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             editor.setChecked(True)
         editor._set_choice(edit)
 
+    # ------------------------------------------------------------------ texture maps
+
+    def _read_texture_map(self, path: str) -> bytes:
+        snapshot = self._controller.snapshot
+        return bytes(snapshot.payload(path)) if snapshot is not None and snapshot.has_entry(path) else b""
+
+    def refresh_texture_maps(self) -> None:
+        self.texture_thumbnails.cancel()
+        self.appearance_studio.set_texture_rows(self._controller.material_texture_rows(),
+                                                self._controller.draft.texture_overrides)
+        if self.appearance_studio.isVisible():
+            self._request_texture_thumbnails()
+
+    def _request_texture_thumbnails(self) -> None:
+        self.texture_thumbnails.request(row.path for row in self._controller.material_texture_rows())
+
+    def _replace_texture_map(self, row, path: str) -> None:
+        from cdmw.services.new_item_texture_overrides import COLOUR_PARAMETERS, with_override
+
+        controller = self._controller
+        if row.parameter not in COLOUR_PARAMETERS and not str(path).lower().endswith(".dds"):
+            controller.status_message.emit(f"{row.parameter} needs a DDS: an image would be encoded as colour.", True)
+            return
+
+        def task(_log, stop_event):
+            from cdmw.core.shader_texture_store import store_texture
+            from cdmw.services.mesh_shader_controls import import_shader_texture
+            return store_texture(import_shader_texture(path, stop_event=stop_event))
+
+        def done(digest) -> None:
+            controller.draft.texture_overrides = with_override(controller.draft.texture_overrides, row.material,
+                                                               row.parameter, digest)
+            controller.invalidate_plan()
+            self.refresh_texture_maps()
+            controller.status_message.emit(
+                f"{row.material}: {row.parameter} is replaced in the DMM export; the viewport still shows the source.",
+                False)
+
+        controller._run("texture map", task, done, lambda message: controller.status_message.emit(message, True))
+
+    def _reset_texture_map(self, row) -> None:
+        from cdmw.services.new_item_texture_overrides import without_override
+
+        controller = self._controller
+        controller.draft.texture_overrides = without_override(controller.draft.texture_overrides, row.material,
+                                                              row.parameter)
+        controller.invalidate_plan()
+        self.refresh_texture_maps()
+
     def _appearance_handoff(self, kind: str) -> None:
         from cdmw.ui.new_item.appearance_studio import BLENDER_HINT, PAINT_PBR_HINT
 
@@ -286,6 +335,14 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.appearance_studio.finish_chosen.connect(self._apply_finish_preset)
         self.appearance_studio.paint_requested.connect(lambda: self._appearance_handoff("paint"))
         self.appearance_studio.blender_requested.connect(lambda: self._appearance_handoff("blender"))
+        from cdmw.ui.new_item.texture_thumbnails import TextureThumbnailLoader
+        self.texture_thumbnails = TextureThumbnailLoader(self._read_texture_map, self)
+        self.texture_thumbnails.thumbnail_ready.connect(self.appearance_studio.set_thumbnail)
+        self.appearance_studio.shown.connect(self._request_texture_thumbnails)
+        self.appearance_studio.replace_requested.connect(self._replace_texture_map)
+        self.appearance_studio.reset_requested.connect(self._reset_texture_map)
+        controller.template_changed.connect(lambda _key: self.refresh_texture_maps())
+        controller.model_import_changed.connect(lambda _model: self.refresh_texture_maps())
         self.glow_intensity.valueChanged.connect(lambda value: self.appearance_studio.set_glow(
             float(value), float(getattr(self._controller.draft.glow_animation, "frequency", 0.0) or 0.0)))
         self.blender_details.layout().insertWidget(0, self.blender_details.toggle)

@@ -225,6 +225,7 @@ class NewItemModelControllerMixin:
             self._template_shader_options = {}
             self._template_shader_authored = {}
             self._template_translucency = {}
+            self._template_textures = {}
             self._template_selection_lane.cancel()
             self._commit_template(None)
         else:
@@ -239,6 +240,7 @@ class NewItemModelControllerMixin:
         self._template_shader_options = facts.shader_options
         self._template_shader_authored = getattr(facts, "shader_authored", {})
         self._template_translucency = facts.translucency
+        self._template_textures = getattr(facts, "textures", {})
         self._commit_template(key)
 
     def _template_failed(self, message) -> None:

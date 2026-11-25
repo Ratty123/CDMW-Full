@@ -109,3 +109,107 @@ def test_the_planner_refuses_an_override_for_a_part_the_model_lacks(store, tmp_p
                                         display_names={"eng": "Textured"}, texture_overrides=(entry,)), snapshot)
     with pytest.raises(NewItemPlanError, match="no longer has the part a texture override names: no_such_part"):
         service.plan(spec, snapshot)
+
+
+@pytest.fixture
+def app():
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def _rows():
+    from cdmw.services.new_item_texture_overrides import material_texture_rows
+
+    return material_texture_rows(SIDECAR)
+
+
+def test_the_strip_lists_parts_and_offers_replace_and_reset(app, store):
+    from cdmw.ui.new_item.appearance_studio import AppearanceStudioCard
+
+    card = AppearanceStudioCard()
+    try:
+        asked, reset = [], []
+        card.replace_requested.connect(lambda row, path: asked.append((row.parameter, path)))
+        card.reset_requested.connect(lambda row: reset.append(row.parameter))
+        rows = _rows()
+        digest = store(_uniform_dds(1, 2, 3))
+        card.set_texture_rows(rows, ((rows[0].material, rows[0].parameter, digest),))
+        assert card.maps.count() == len(rows)
+        assert "replaced in the export" in card.maps.item(0).text() and card.reset_map.isEnabled()
+        card.maps.setCurrentRow(1)
+        assert card.maps.item(1).text().endswith("· source") and not card.reset_map.isEnabled()
+        card.maps.setCurrentRow(0)
+        card.reset_map.click()
+        assert reset == [rows[0].parameter]
+        png = _png()
+        card.set_thumbnail(rows[0].path, png)
+        assert not card.maps.item(0).icon().isNull(), "a decoded thumbnail shows on its row"
+    finally:
+        card.deleteLater()
+
+
+def _png():
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGBA", (8, 8), (200, 30, 30, 255)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_thumbnails_load_off_thread_capped_and_cached(app, monkeypatch):
+    import cdmw.ui.new_item.texture_thumbnails as thumbnails
+    from PySide6.QtCore import QThreadPool
+
+    reads = []
+    monkeypatch.setattr(thumbnails, "thumbnail_png", lambda data, stop_event=None: _png() if data else b"")
+    loader = thumbnails.TextureThumbnailLoader(lambda path: reads.append(path) or b"dds")
+    got = []
+    loader.thumbnail_ready.connect(lambda path, png: got.append((path, bool(png))))
+    paths = [f"t/{index}.dds" for index in range(thumbnails.MAX_THUMBNAILS + 4)]
+    loader.request(paths)
+    QThreadPool.globalInstance().waitForDone(5000)
+    app.processEvents()
+    assert len(reads) == thumbnails.MAX_THUMBNAILS and all(ok for _path, ok in got)
+    loader.request(paths[:2])
+    app.processEvents()
+    assert len(reads) == thumbnails.MAX_THUMBNAILS, "cached thumbnails are not decoded again"
+    assert got[-1] == (paths[1], True)
+
+
+def test_the_panel_replaces_and_resets_a_map_in_the_draft(app, store, tmp_path, monkeypatch):
+    from types import MethodType
+
+    from cdmw.ui.new_item.panels_model import ModelPanel
+
+    rows = _rows()
+    controller = SimpleNamespace(draft=SimpleNamespace(texture_overrides=()), invalidated=0, messages=[],
+                                 material_texture_rows=lambda: rows, snapshot=None)
+    controller.invalidate_plan = lambda: setattr(controller, "invalidated", controller.invalidated + 1)
+    controller.status_message = SimpleNamespace(emit=lambda text, error: controller.messages.append((text, error)))
+    controller._run = lambda lane, task, done, error: done(task(None, None))
+    dds = tmp_path / "blade.dds"
+    dds.write_bytes(_uniform_dds(5, 6, 7))
+    panel = SimpleNamespace(_controller=controller, refreshed=0)
+    panel.refresh_texture_maps = lambda: setattr(panel, "refreshed", panel.refreshed + 1)
+    replace = MethodType(ModelPanel._replace_texture_map, panel)
+    normal = next(row for row in rows if row.parameter == "_normalTexture")
+    replace(normal, str(tmp_path / "normal.png"))
+    assert controller.messages[-1][1] and controller.draft.texture_overrides == (), "a normal map needs a DDS"
+    replace(normal, str(dds))
+    assert controller.draft.texture_overrides[0][:2] == (normal.material, "_normalTexture")
+    assert controller.invalidated == 1 and panel.refreshed == 1
+    MethodType(ModelPanel._reset_texture_map, panel)(normal)
+    assert controller.draft.texture_overrides == () and controller.invalidated == 2
+
+
+def test_a_real_dds_decodes_to_a_thumbnail():
+    from cdmw.core import texture_native as backend
+    from cdmw.ui.new_item.texture_thumbnails import thumbnail_png
+
+    if backend.find_directxtex_texture_binary() is None:
+        pytest.skip("needs the DirectXTex texture helper (CDMW_DIRECTXTEX_TEXTURE_BIN)")
+    png = thumbnail_png(_uniform_dds(200, 30, 30))
+    assert png.startswith(b"\x89PNG")

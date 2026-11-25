@@ -13,6 +13,8 @@ class TemplateMaterialFacts:
     shader_authored: dict = field(default_factory=dict)
     #: authored SkinnedMeshTranslucent (thickness, extinction) by model path and folded part name
     translucency: dict = field(default_factory=dict)
+    #: texture rows (new_item_texture_overrides.MaterialTextureRow) by model path
+    textures: dict = field(default_factory=dict)
 
 
 def template_material_facts(snapshot, key, *, stop_event=None):
@@ -40,6 +42,8 @@ def template_material_facts(snapshot, key, *, stop_event=None):
                 # Ambiguous bindings already disable the experiments; show defaults.
                 facts.shader_authored[item.path.casefold()] = {}
             facts.translucency[item.path.casefold()] = authored_translucency_values(text)
+            from cdmw.services.new_item_texture_overrides import material_texture_rows
+            facts.textures[item.path.casefold()] = material_texture_rows(text)
     return facts
 
 

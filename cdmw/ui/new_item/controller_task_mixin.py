@@ -119,6 +119,7 @@ class NewItemTaskControllerMixin:
                 self._template_shader_options = {}
                 self._template_shader_authored = {}
                 self._template_translucency = {}
+                self._template_textures = {}
                 self.snapshot = result
                 self.clear_installed_reference()
                 self._snapshot_error = ""

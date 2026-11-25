@@ -778,6 +778,21 @@ class NewItemPreviewControllerMixin:
                     values.setdefault(name, pair)
         return values
 
+    def material_texture_rows(self):
+        """The template model's texture parameters per part (worker-read facts); () for an
+        import, whose Builder materials are written at export."""
+
+        if self.model_import is not None or self.model_result is not None:
+            return ()
+        identity = self.current_variant_identity()
+        selected = identity[1].casefold() if identity else None
+        rows = {}
+        for path, entries in getattr(self, "_template_textures", {}).items():
+            if selected is None or path == selected:
+                for row in entries:
+                    rows.setdefault((row.material.casefold(), row.parameter), row)
+        return tuple(rows.values())
+
     def material_parts(self) -> Tuple[Tuple[str, str], ...]:
         """Current imported materials or the template's worker-prepared bindings."""
 
