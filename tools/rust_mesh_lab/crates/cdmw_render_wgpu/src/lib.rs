@@ -8831,7 +8831,10 @@ async fn run_headless_render_smoke_internal(
         ));
     }
     let opaque_opacity_pixels = &probe_pixels[probe_index("opaque opacity")?];
-    let opacity_cutout_pixels = &probe_pixels[probe_index("opacity cutout")?];
+    let cutout_idx = probe_index("opacity cutout")?;
+    let opacity_cutout_pixels = &probe_pixels[cutout_idx];
+    let cutout_width = usize::try_from(readbacks[cutout_idx].1).map_err(|_| RenderError::ResourceLimit)?;
+    let cutout_height = usize::try_from(readbacks[cutout_idx].2).map_err(|_| RenderError::ResourceLimit)?;
     let opaque_opacity_pixels_changed =
         changed_pixel_count(base_only_pixels, opaque_opacity_pixels)?;
     if opaque_opacity_pixels_changed != 0 {
@@ -8846,11 +8849,65 @@ async fn run_headless_render_smoke_internal(
         .zip(opacity_cutout_pixels.chunks_exact(4))
         .filter(|(opaque, cutout)| *opaque != background && *cutout == background)
         .count();
+    let opacity_cutout_pixels_added = opaque_opacity_pixels
+        .chunks_exact(4)
+        .zip(opacity_cutout_pixels.chunks_exact(4))
+        .filter(|(opaque, cutout)| *opaque == background && *cutout != background)
+        .count();
+    let mut partial_non_monotone = 0_usize;
+    let mut partial_non_boundary = 0_usize;
+    for (idx, (opaque, cutout)) in opaque_opacity_pixels
+        .chunks_exact(4)
+        .zip(opacity_cutout_pixels.chunks_exact(4))
+        .enumerate()
+    {
+        if opaque == cutout || cutout == background {
+            continue;
+        }
+        let in_span = (0..3).all(|c| {
+            let lo = opaque[c].min(background[c]).saturating_sub(2);
+            let hi = opaque[c].max(background[c]).saturating_add(2);
+            (lo..=hi).contains(&cutout[c])
+        });
+        if !in_span {
+            partial_non_monotone += 1;
+        }
+        let x = idx % cutout_width;
+        let y = idx / cutout_width;
+        let mut near_bg = false;
+        for dy in -1_isize..=1 {
+            for dx in -1_isize..=1 {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                let nx = x.checked_add_signed(dx);
+                let ny = y.checked_add_signed(dy);
+                if let (Some(nx), Some(ny)) = (nx, ny)
+                    && nx < cutout_width
+                    && ny < cutout_height
+                {
+                    let nidx = ny * cutout_width + nx;
+                    if &opacity_cutout_pixels[nidx * 4..nidx * 4 + 4] == background {
+                        near_bg = true;
+                    }
+                }
+            }
+        }
+        if !near_bg {
+            partial_non_boundary += 1;
+        }
+    }
+    // Cutout renders under 4x MSAA alpha-to-coverage (`a2c_cutout`), so border
+    // texels at the cutout edge resolve as monotone surface-to-background
+    // blends beside discarded background pixels rather than snapping binary.
     if opacity_cutout_pixels_removed == 0
-        || opacity_cutout_pixels_removed != opacity_cutout_pixels_changed
+        || opacity_cutout_pixels_added != 0
+        || opacity_cutout_pixels_removed * 100 < opacity_cutout_pixels_changed * 95
+        || partial_non_monotone != 0
+        || partial_non_boundary != 0
     {
         return Err(RenderError::Device(format!(
-            "headless opacity cutout removed {opacity_cutout_pixels_removed} of {opacity_cutout_pixels_changed} changed pixels"
+            "headless opacity cutout removed {opacity_cutout_pixels_removed} of {opacity_cutout_pixels_changed} changed pixels (added={opacity_cutout_pixels_added}, non_monotone={partial_non_monotone}, non_boundary={partial_non_boundary})"
         )));
     }
     Ok(HeadlessRenderReport {

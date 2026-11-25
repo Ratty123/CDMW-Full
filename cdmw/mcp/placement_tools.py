@@ -1,4 +1,4 @@
-"""Typed controls for the resident Placement & Animations window."""
+"""Typed controls for the resident Motion & Combat window."""
 
 from __future__ import annotations
 
@@ -1048,7 +1048,7 @@ def placement_tools() -> list[Tool]:
              "the same offset and limit. Filter clips by path or events by chart.",
              {"offset": index, "limit": {"type": "integer", "minimum": 1, "maximum": 500},
               "clip_filter": text, "chart": text}, _state, "PlacementStudioWindow", effect=READ, runs_on=ON_WORKER),
-        tool("open", "Prepare Placement & Animations, select a character/weapon by name or ID, select armour "
+        tool("open", "Prepare Motion & Combat, select a character/weapon by name or ID, select armour "
              "by slot and name/path, or open a page to start indexing. Poll placement_state for readiness.",
              {"action": _enum("prepare", "character", "weapon", "armour", "clips", "constraints", "rig"),
               "name": text, "slot": text}, _open_tool, "PlacementStudioTab._start"),

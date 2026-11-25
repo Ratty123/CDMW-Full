@@ -4132,21 +4132,21 @@
       ]
     },
     {
-      "key": "1. Open Prefabs & World.\n2. Pick the preset and the field.\n3. Change the value and export.",
+      "key": "1. Open Motion & Combat, Prefabs & World, or Game Tables.\n2. Pick the move set, prefab or table.\n3. Change the factor or value and export.",
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_catalog.py",
-          "line": 114,
+          "line": 97,
           "sink": "python-data:REPORT_TOOLS"
         }
       ]
     },
     {
-      "key": "1. Open Speed & Prefabs.\n2. Pick the page, set, prefab or table.\n3. Change the factor or value and export.",
+      "key": "1. Open Prefabs & World.\n2. Pick the preset and the field.\n3. Change the value and export.",
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_catalog.py",
-          "line": 97,
+          "line": 114,
           "sink": "python-data:REPORT_TOOLS"
         }
       ]
@@ -186095,11 +186095,6 @@
           "sink": "python-return:_build_placement_texture_sections"
         },
         {
-          "path": "cdmw/ui/shell/problem_report_catalog.py",
-          "line": 92,
-          "sink": "python-data:REPORT_TOOLS"
-        },
-        {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
           "line": 1947,
           "sink": "question"
@@ -186133,6 +186128,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 930,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/problem_report_catalog.py",
+          "line": 92,
+          "sink": "python-data:REPORT_TOOLS"
         }
       ]
     },
@@ -198027,7 +198027,7 @@
       ]
     },
     {
-      "key": "The game files Placement & Animations works from match the installed game.",
+      "key": "The game files Motion & Combat works from match the installed game.",
       "origins": [
         {
           "path": "tools/placement_studio/corpus.py",
@@ -198142,7 +198142,7 @@
       ]
     },
     {
-      "key": "The game was updated after Placement & Animations opened, so these changes were made on the old game files. Close and reopen the tab, then make and save them again.",
+      "key": "The game was updated after Motion & Combat opened, so these changes were made on the old game files. Close and reopen the tab, then make and save them again.",
       "origins": [
         {
           "path": "tools/placement_studio/save_mod.py",
@@ -198642,7 +198642,7 @@
       ]
     },
     {
-      "key": "The installed game changed since Placement & Animations last read it: {value_0} file(s) updated, {value_1} no longer in the game, {value_2} newly found.",
+      "key": "The installed game changed since Motion & Combat last read it: {value_0} file(s) updated, {value_1} no longer in the game, {value_2} newly found.",
       "origins": [
         {
           "path": "tools/placement_studio/corpus.py",

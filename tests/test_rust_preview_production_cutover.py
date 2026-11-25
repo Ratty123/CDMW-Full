@@ -1597,7 +1597,8 @@ def test_release_paths_reject_and_never_stage_vortice_payloads() -> None:
         "cdmw.services.mesh_dotnet_preview_package",
         "cdmw.services.native_dotnet_preview_adapter",
     ):
-        assert retired_module in spec
+        # Commit 395fbc70a deleted these retired Vortice adapters from source altogether.
+        assert not (ROOT / (retired_module.replace(".", "/") + ".py")).exists()
     for source in (build, workflow):
         assert "dotnet_mesh_editor_experiment" not in source
         assert "cdmw-mesh-dotnet-editor" not in source

@@ -230,7 +230,7 @@ def test_mapping_reports_imported_material_status(editor, tmp_path):
     # They would start where Apply's default does: matte, without metal.
     assert status["surface"] == {"roughness": 0.5, "metallic": 0.0,
                                  "reason": "Roughness and Metallic need the item's equipment material file.",
-                                 "unsupported": []}
+                                 "unsupported": [], "shared_maps": []}
 
     (tmp_path / "plain").mkdir()
     plain = imported_material_status(prepare_import(snapshot, source_obj(tmp_path / "plain")))

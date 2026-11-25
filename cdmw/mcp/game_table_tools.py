@@ -7,9 +7,9 @@ pressing the dialog's own controls, so its range checks and its DLC-only
 refusal apply. ``tables.editor_write`` presses Write DMM Mod; the mod goes into
 DMM's mods folder, never into the game.
 
-The same editor sits on the Game tables page of the Speed & Prefabs tab
-(experimental) with its own changes and mod name; ``where`` "speed_prefabs"
-points the three tools at that page instead of the dialog. That page alone can
+The same editor sits on the Game Tables speed panel (legacy ``speed_prefabs`` route,
+experimental) with its own changes and mod name; ``where`` "speed_prefabs"
+points the three tools at that panel instead of the dialog. That panel alone can
 multiply one speed value on every row the filter matches (action ``scale``).
 
 Those three read or write no table themselves: loading and writing run on the
@@ -42,11 +42,11 @@ PAGE = 100
 CHANGES = 500
 _KEY = {"type": "integer"}
 SPEED_TAB = "speed_prefabs"
-#: The tables the Speed & Prefabs tab offers on its Game tables page.
+#: The tables the Game Tables speed panel (``where="speed_prefabs"``) offers.
 SPEED_TABLES = ("aimovespeedinfo", "gimmickinfo")
 _WHERE = {"type": "string", "enum": ["dialog", SPEED_TAB], "default": "dialog",
-          "description": "dialog is Browse Archives' Edit Game Table Values window; speed_prefabs is the Game "
-                         "tables page of the Speed & Prefabs tab (experimental), which holds its own changes."}
+          "description": "dialog is Browse Archives' Edit Game Table Values window; speed_prefabs is the legacy "
+                         "compatibility route to the Game Tables speed panel (experimental), which holds its own changes."}
 
 
 def _archive(call):
@@ -57,7 +57,7 @@ def _archive(call):
 
 
 def _speed_tab(call):
-    """The Speed & Prefabs tab, or None when the call is about the dialog."""
+    """The hosted speed workspace (`speed_prefabs` route), or None when the call is about the dialog."""
 
     if (call.arguments.get("where") or "dialog") != SPEED_TAB:
         return None
@@ -161,7 +161,7 @@ def _show_speed_table(call, tab, args) -> None:
 
     table = str(args.get("table") or "")
     if table not in SPEED_TABLES:
-        raise ToolError(INVALID_ARGUMENTS, "The Speed & Prefabs tab offers these tables: " + ", ".join(SPEED_TABLES)
+        raise ToolError(INVALID_ARGUMENTS, "The speed_prefabs route offers these tables: " + ", ".join(SPEED_TABLES)
                         + ". Other tables open in the dialog.", {"tables": list(SPEED_TABLES)})
     window(call).shell._activate_tool_key(SPEED_TAB)
     tab.open_table(table)  # before the page, whose first visit would read the other table
@@ -288,8 +288,8 @@ def _scale(panel, args) -> None:
     """Multiply one speed value on every matching row, with the Game tables page's own row."""
 
     if getattr(panel, "scale_button", None) is None:
-        raise ToolError(REFUSED, "Multiplying a value on every matching row is offered on the Game tables page "
-                                 "of the Speed & Prefabs tab only; give where speed_prefabs.")
+        raise ToolError(REFUSED, "Multiplying a value on every matching row is offered on the Game Tables speed "
+                                 "panel only; give where speed_prefabs.")
     editor = panel.editor
     if _index(editor) is None:
         raise ToolError(UNAVAILABLE, "Load a table first.")
@@ -734,7 +734,7 @@ def game_table_tools():
         tool("tables.editor_state", READ,
              "Read Browse Archives' Edit Game Table Values dialog: the loaded table, its rows in pages (query "
              "filters by name or key), one row's values with row, and the changes in this mod. where "
-             "speed_prefabs reads the Game tables page of the Speed & Prefabs tab instead (experimental).",
+             "speed_prefabs reads the Game Tables speed panel instead (legacy compatibility route, experimental).",
              "ui:GameTableEditDialog", _read,
              {"query": TEXT, "offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500},
               "row": _KEY, "where": _WHERE}),
@@ -742,8 +742,8 @@ def game_table_tools():
              "Work Edit Game Table Values: open it on a table (table, or path of a .staticinfobody file), load "
              "another table, set a value (row, value, new_value) or restore it, remove a change, or name the "
              "mod; clear removes every change. The dialog's own range checks apply; DLC-only rows cannot "
-             "change. where speed_prefabs works the Game tables page of the Speed & Prefabs tab instead "
-             "(experimental): open and load show the page on aimovespeedinfo or gimmickinfo, and scale "
+             "change. where speed_prefabs works the Game Tables speed panel instead (legacy compatibility route, "
+             "experimental): open and load show the panel on aimovespeedinfo or gimmickinfo, and scale "
              "multiplies one speed value (choice: move, turn or push) by factor on every row that query "
              "matches, adding the changes to the mod; the game's value is multiplied, so 1 takes them back, "
              "values that would leave their range are left and counted in message, and more than 5,000 changes "
@@ -758,7 +758,7 @@ def game_table_tools():
         tool("tables.editor_write", OUTPUT,
              "Press Write DMM Mod: write the changed tables as a new mod in DMM's mods folder. The game's "
              "archives are not changed. replace writes over a mod of the same name CDMW wrote earlier. where "
-             "speed_prefabs presses it on the Game tables page of the Speed & Prefabs tab (experimental).",
+             "speed_prefabs presses it on the Game Tables speed panel (legacy compatibility route, experimental).",
              "ui:GameTableEditDialog.write", _write,
              {"name": TEXT, "dmm_folder": PATH, "replace": BOOL, "where": _WHERE}, output_folders=("dmm_folder",)),
     ]

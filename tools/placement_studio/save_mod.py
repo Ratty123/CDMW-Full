@@ -1,4 +1,4 @@
-"""One "Save as mod" for everything Placement & Animations can change.
+"""One "Save as mod" for everything Motion & Combat can change.
 
 There used to be four ways out, and none of them covered the common case. `Packages...` took
 operations only and refused every hand adjustment with "Nothing to package"; `Export...` wrote
@@ -283,7 +283,7 @@ def save_mod(
             f"full stop, because it becomes a folder name."),))
     if not baseline_current():
         return SaveOutcome(problems=(translate_active_ui_text(
-            "The game was updated after Placement & Animations opened, so these changes were "
+            "The game was updated after Motion & Combat opened, so these changes were "
             "made on the old game files. Close and reopen the tab, then make and save them again."
         ),))
     metadata = PackageMetadata(
@@ -291,7 +291,7 @@ def save_mod(
         version=request.version.strip() or "1.0.0",
         author=request.author.strip(),
         description=request.description.strip()
-        or "Placement and animation changes made with CDMW's Placement & Animations.",
+        or "Placement and animation changes made with CDMW's Motion & Combat.",
     )
     try:
         destination = package_destinations(metadata, out_root=Path(request.folder),

@@ -1,4 +1,4 @@
-"""The `speed.` tools (experimental): Speed & Prefabs' services, and its tab.
+"""The `speed.` tools (experimental): animation, prefab, and table speed services and workspace routes.
 
 Animation speed works on action charts: list sets, read one as moves, preview factors,
 export a DMM mod for one set or for many sets at once, and read a speed mod back. Prefab
@@ -6,10 +6,11 @@ speed lists prefabs that declare speed values, reads one prefab's values, and sa
 values of one prefab or of many as an item package. Game table speed reads the AI movement
 and pushed-object speed rows; their edits go through Edit Game Table Values.
 
-`speed.workspace` shows the Speed & Prefabs tab and reports what it shows, and
-`speed.workspace_edit` works its controls (factors, the linked charts box, the prefab
-search) so the user sees and reviews the same thing. The tab's Game tables page is
-reached by the `tables.editor_` tools with where "speed_prefabs".
+`speed.workspace` opens the speed workspace views hosted across Motion & Combat (`animation`),
+Prefabs & World (`prefabs`), and Game Tables (`tables`) via the legacy `speed_prefabs` route,
+and `speed.workspace_edit` works its controls (factors, the linked charts box, the prefab
+search) so the user sees and reviews the same thing. The Game Tables speed panel is reached by
+the `tables.editor_` tools with where "speed_prefabs".
 
 Nothing here writes into the game folder or the running game: exports go to a folder
 the client names, checked by the server before anyone is asked.
@@ -479,7 +480,7 @@ def _table_export(call):
 
 
 def _workspace(call):
-    """The Speed & Prefabs tab: open it on a page or set, pick a prefab or table, and report what it shows."""
+    """The hosted speed workspace (`speed_prefabs` route): show a page, set, prefab or table, and report what it shows."""
 
     from cdmw.mcp.rail_actions import page, ui
 
@@ -610,20 +611,23 @@ def speed_tools() -> list[Tool]:
     from cdmw.mcp.rail_actions import tool
 
     return [
-        tool("speed.workspace", READ, EXPERIMENTAL + "The Speed & Prefabs tab (Authoring): show it, optionally on a "
+        tool("speed.workspace", READ, EXPERIMENTAL + "The speed workspace hosted across Motion & Combat (animation), "
+             "Prefabs & World (prefabs) and Game Tables (tables) via the legacy speed_prefabs route (Authoring): "
+             "show it, optionally on a "
              "page, a set (chart path), a prefab (opened in its Prefab Inspector beside the search results) or a "
              "speed table (loaded in place), and return what it shows: the set and its factors, the review, the "
              "prefab search results and the open prefab, and the loaded table. A prefab with unsaved changes "
-             "stays open unless discard_changes is given. speed_workspace_edit sets the tab's factors and starts "
+             "stays open unless discard_changes is given. speed_workspace_edit sets the workspace's factors and starts "
              "its prefab search; tables_editor_state, _edit and _write with where speed_prefabs work its Game "
-             "tables page; exports go through speed_export and speed_prefab_export or the tab's own buttons.",
+             "Tables speed panel; exports go through speed_export and speed_prefab_export or the studio's own buttons.",
              "ui:SpeedPrefabsWorkspace", _workspace,
              {"open": {"type": "boolean", "default": True},
               "page": {"type": "string", "enum": ["", "animation", "prefabs", "tables"]},
               "set": _TEXT, "prefab": _TEXT, "discard_changes": {"type": "boolean", "default": False},
               "table": {"type": "string", "enum": ["", "aimovespeedinfo", "gimmickinfo"]}},
              keywords=("speed", "experimental", "speed & prefabs")),
-        tool("speed.workspace_edit", EDIT, EXPERIMENTAL + "Work the Speed & Prefabs tab's own controls, so the "
+        tool("speed.workspace_edit", EDIT, EXPERIMENTAL + "Work the hosted speed workspace's own controls across "
+             "Motion & Combat and Prefabs & World, so the "
              "user sees the same thing: action factors puts factors (and linked) into the open set's sliders and "
              "move list, or into 'set' when given; reset puts them back to 1; preset applies a starting point "
              "(speed_workspace lists them; untested numbers); scope listed makes the factors go to every set the "

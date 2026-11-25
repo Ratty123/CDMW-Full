@@ -220,7 +220,7 @@ class TurnHistory:
             # app_undo moves only the editors' own Undo history; tell the user what it leaves as it is.
             result["not_undoable"] = [{"tool": name, "class": effect} for name, effect in sorted(untracked.items())]
             result["note"] = ("app_undo will not take back these calls: they changed something outside the "
-                              "Mesh Editor, Texture Editor, Create New Item and Placement & Animations histories, "
+                              "Mesh Editor, Texture Editor, Create New Item and Motion & Combat histories, "
                               "or wrote files. Tell the user.")
         return result
 

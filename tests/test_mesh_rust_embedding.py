@@ -245,7 +245,7 @@ def _pad_native_catalog(
 
     sample = " ".join(
         str(localizer.translate(key))
-        for key in ("Mesh Editor", "Clear Selection", "Create / update guides")
+        for key in ("CDMW Mesh Editor", "Clear Selection", "Create / update guides")
     ) * repeat
     keys = list(native_ui_source_keys())
     size = len(json.dumps(_expected_native_translations(localizer), ensure_ascii=False).encode())
@@ -281,12 +281,12 @@ def test_native_localization_payload_covers_every_language_and_live_updates(tmp_
             payload = _delivered_theme(sent[first:])
             assert payload["language"] == language.code
             assert payload["translations"] == _expected_native_translations(localizer)
-            for key in ("Clear Selection", "Mesh Editor", "Create / update guides"):
+            for key in ("Clear Selection", "CDMW Mesh Editor", "Create / update guides"):
                 assert payload["translations"].get(key, key) == localizer.translate(key)
         # A user-provided English overlay must work in the native editor too.
         localizer.load_language("en")
-        localizer.translations["Mesh Editor"] = "Custom mesh tools"
-        assert tab._rust_theme_payload()["translations"]["Mesh Editor"] == "Custom mesh tools"
+        localizer.translations["CDMW Mesh Editor"] = "Custom mesh tools"
+        assert tab._rust_theme_payload()["translations"]["CDMW Mesh Editor"] == "Custom mesh tools"
     finally:
         app.setProperty("_cdmw_ui_localizer", previous)
         localizer.shutdown()

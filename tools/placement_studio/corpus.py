@@ -522,9 +522,9 @@ class BaselineRefresh:
 
     def describe(self) -> str:
         if not self.updated:
-            return "The game files Placement & Animations works from match the installed game."
+            return "The game files Motion & Combat works from match the installed game."
         return (
-            f"The installed game changed since Placement & Animations last read it: "
+            f"The installed game changed since Motion & Combat last read it: "
             f"{len(self.changed):,} file(s) updated, {len(self.removed):,} no longer in the "
             f"game, {len(self.added):,} newly found."
         )

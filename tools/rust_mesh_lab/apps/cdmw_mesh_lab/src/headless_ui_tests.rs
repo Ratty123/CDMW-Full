@@ -7923,6 +7923,9 @@ fn integrated_selection_release_keeps_side_text_stable_and_blocks_pending_edits(
     );
     assert!(ui.application.cdmw_busy());
     ui.application.cdmw_pending_request = None;
+    // `ui.click("Inflate")` scrolled `"Viewport"` off the top of the tool rail;
+    // scroll back so both rail and inspector labels are verified after busy clears.
+    ui.scroll_tool_rail(2_000.0);
     ui.frame(Vec::new());
     assert_eq!(side_text(&ui), before);
     Ok(())

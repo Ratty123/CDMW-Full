@@ -3396,7 +3396,6 @@ ERROR_REFERENCE = [
       "That is too much for one Mesh Editor command ({size // 1024} KiB; at most {MAX_COMMAND_BYTES // 1024} KiB, about 30,000 vertex numbers). Select whole parts, a smaller region, or in several steps with operation 'add'.",
       "That name is empty once cleaned up.",
       "That page token belongs to another tool.",
-      "The Speed & Prefabs tab offers these tables: {detail}. Other tables open in the dialog.",
       "The action is one of {', '.join(ACTIONS)}.",
       "The characters are {', '.join(names.values())}.",
       "The destination must end in {suffix}.",
@@ -3417,6 +3416,7 @@ ERROR_REFERENCE = [
       "The requested region extends outside the image.",
       "The selection is on the shown LOD; leave out 'lod'.",
       "The set names a file twice.",
+      "The speed_prefabs route offers these tables: {detail}. Other tables open in the dialog.",
       "The value does not match the Settings control.",
       "The values could not be multiplied.",
       "The whole-set factor works on one set at a time; leave set at 1 for all listed sets.",
@@ -4383,7 +4383,7 @@ ERROR_REFERENCE = [
       "CDMW is not running or AI connections are off.",
       "Choose an empty folder so the export cannot replace files.",
       "Declined in CDMW.",
-      "Multiplying a value on every matching row is offered on the Game tables page of the Speed & Prefabs tab only; give where speed_prefabs.",
+      "Multiplying a value on every matching row is offered on the Game Tables speed panel only; give where speed_prefabs.",
       "Nothing was built.",
       "Only you can change this setting in CDMW: AI connections, their approvals, Full access and the game folder are never changed by a tool.",
       "Only you can change this setting in CDMW: AI connections, their approvals, Full access and the game folder are never changed by a tool. It was put back.",
@@ -42809,7 +42809,7 @@ MESSAGE_REFERENCE = [
     "message": "BMP dimensions require {expected_len} BGRA bytes, received {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9770
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9827
     }
   },
   {
@@ -45636,7 +45636,7 @@ MESSAGE_REFERENCE = [
     "message": "Conflicting shader controls",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11807
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11864
     }
   },
   {
@@ -46020,7 +46020,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS dimensions {}x{} exceed the selected device 2D texture limit of {}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13070
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13127
     }
   },
   {
@@ -46028,7 +46028,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS format is not mapped to wgpu",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13183
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13240
     }
   },
   {
@@ -46036,7 +46036,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS format {format:?} has no sRGB wgpu sampling variant",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13143
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13200
     }
   },
   {
@@ -46044,7 +46044,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS mip count {} exceeds the {} mip levels available for {}x{}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13077
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13134
     }
   },
   {
@@ -46052,7 +46052,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS mip {} dimensions {}x{} do not match the expected {}x{}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13098
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13155
     }
   },
   {
@@ -46060,7 +46060,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS mip {} upload extent {}x{} exceeds the selected device 2D texture limit of {}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13105
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13162
     }
   },
   {
@@ -46084,7 +46084,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS upload plan contains out-of-range mip level {}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13091
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13148
     }
   },
   {
@@ -46092,7 +46092,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS upload plan contains {} mip levels for a declared count of {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13083
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13140
     }
   },
   {
@@ -57817,7 +57817,7 @@ MESSAGE_REFERENCE = [
     "message": "PNG dimensions require {expected_len} BGRA bytes, received {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9831
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9888
     }
   },
   {
@@ -67063,7 +67063,7 @@ MESSAGE_REFERENCE = [
     "message": "Verified coloured, clear and overlapping glass transmission and material diagnostic pixels.",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13952
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14009
     }
   },
   {
@@ -67967,7 +67967,7 @@ MESSAGE_REFERENCE = [
     "message": "blended material {case}: BGRA pixel {actual:?}, expected {expected:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13864
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13921
     }
   },
   {
@@ -69435,7 +69435,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to create headless capture PNG {}: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9841
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9898
     }
   },
   {
@@ -69587,7 +69587,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write headless capture BMP {}: {error}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9800
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9857
     }
   },
   {
@@ -69595,7 +69595,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write headless capture PNG header {}: {error}",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9852
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9909
     }
   },
   {
@@ -69603,7 +69603,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write headless capture PNG {}: {error}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9858
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9915
     }
   },
   {
@@ -69926,7 +69926,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF HDR lighting lost highlights, roughness, hue, or category independence: {samples:?}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14075
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14132
     }
   },
   {
@@ -70190,7 +70190,7 @@ MESSAGE_REFERENCE = [
     "message": "headless capture camera must use finite yaw and pitch within -89..89 degrees",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9116
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9173
     }
   },
   {
@@ -70214,7 +70214,7 @@ MESSAGE_REFERENCE = [
     "message": "headless frame has no complete BGRA pixels",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8921
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8978
     }
   },
   {
@@ -70419,10 +70419,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "headless opacity cutout removed {opacity_cutout_pixels_removed} of {opacity_cutout_pixels_changed} changed pixels",
+    "message": "headless opacity cutout removed {opacity_cutout_pixels_removed} of {opacity_cutout_pixels_changed} changed pixels (added={opacity_cutout_pixels_added}, non_monotone={partial_non_monotone}, non_boundary={partial_non_boundary})",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8853
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8910
     }
   },
   {
@@ -70430,7 +70430,7 @@ MESSAGE_REFERENCE = [
     "message": "headless opacity texture changed an explicitly opaque material",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8839
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8842
     }
   },
   {
@@ -70438,7 +70438,7 @@ MESSAGE_REFERENCE = [
     "message": "headless pixel comparison size mismatch: {} versus {} bytes",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9867
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9924
     }
   },
   {
@@ -70446,7 +70446,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback access failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9666
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9723
     }
   },
   {
@@ -70454,7 +70454,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback callback failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9660
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9717
     }
   },
   {
@@ -70462,7 +70462,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback mapping failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9663
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9720
     }
   },
   {
@@ -70470,7 +70470,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback size mismatch: expected {expected_len}, got {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9674
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9731
     }
   },
   {
@@ -70478,7 +70478,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback wait failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9656
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9713
     }
   },
   {
@@ -71738,7 +71738,7 @@ MESSAGE_REFERENCE = [
     "message": "material capture frame sizes do not match",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9001
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9058
     }
   },
   {
@@ -71826,7 +71826,7 @@ MESSAGE_REFERENCE = [
     "message": "material isolation requires aligned positions, normals, UVs, and triangle owners",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9161
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9218
     }
   },
   {
@@ -71898,7 +71898,7 @@ MESSAGE_REFERENCE = [
     "message": "material proof panel dimensions do not match the readback dimensions",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9721
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9778
     }
   },
   {
@@ -71906,7 +71906,7 @@ MESSAGE_REFERENCE = [
     "message": "material proof requires six panels, received {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9708
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9765
     }
   },
   {
@@ -71914,7 +71914,7 @@ MESSAGE_REFERENCE = [
     "message": "material response {case}: BGRA pixel {actual:?}, expected {expected:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14004
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14061
     }
   },
   {
@@ -71954,7 +71954,7 @@ MESSAGE_REFERENCE = [
     "message": "material texture format {:?} is not writable RGBA8",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11516
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11573
     }
   },
   {
@@ -71978,7 +71978,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material_index} owns no triangles in the capture snapshot",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9208
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9265
     }
   },
   {
@@ -71986,7 +71986,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting RGB glow reveal",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11818
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11875
     }
   },
   {
@@ -71994,7 +71994,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting alpha blend modes in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11906
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11963
     }
   },
   {
@@ -72002,7 +72002,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting alpha cutoffs in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11895
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11952
     }
   },
   {
@@ -72010,7 +72010,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting base tint strengths in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11785
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11842
     }
   },
   {
@@ -72018,7 +72018,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting category codes in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11972
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12029
     }
   },
   {
@@ -72026,7 +72026,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting category confidence in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11983
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12040
     }
   },
   {
@@ -72034,7 +72034,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting emission animations",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11829
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11886
     }
   },
   {
@@ -72042,7 +72042,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting emissive colors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11761
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11818
     }
   },
   {
@@ -72050,7 +72050,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting emissive intensities in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11840
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11897
     }
   },
   {
@@ -72058,7 +72058,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting glTF PBR workflows in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11950
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12007
     }
   },
   {
@@ -72066,7 +72066,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting glow surface colors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11796
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11853
     }
   },
   {
@@ -72074,7 +72074,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting hair anisotropy policies in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11961
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12018
     }
   },
   {
@@ -72082,7 +72082,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting height scales in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11884
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11941
     }
   },
   {
@@ -72090,7 +72090,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting layer-mask channels in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12043
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12100
     }
   },
   {
@@ -72098,7 +72098,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting metalness factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11862
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11919
     }
   },
   {
@@ -72106,7 +72106,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting normal-Y policies in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11994
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12051
     }
   },
   {
@@ -72114,7 +72114,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting opacity factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11939
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11996
     }
   },
   {
@@ -72122,7 +72122,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting roughness factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11851
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11908
     }
   },
   {
@@ -72130,7 +72130,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting skin detail opacities in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12027
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12084
     }
   },
   {
@@ -72138,7 +72138,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting skin detail scales in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12016
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12073
     }
   },
   {
@@ -72146,7 +72146,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting specular factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11873
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11930
     }
   },
   {
@@ -72154,7 +72154,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting texture V-flip policies in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12005
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12062
     }
   },
   {
@@ -72162,7 +72162,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting texture tints in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11774
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11831
     }
   },
   {
@@ -72170,7 +72170,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting translucency factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11917
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11974
     }
   },
   {
@@ -72178,7 +72178,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting translucent surface factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11928
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11985
     }
   },
   {
@@ -72186,7 +72186,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has invalid layer-mask channel {layer_mask_channel} in LOD {lod_index}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12035
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12092
     }
   },
   {
@@ -72194,7 +72194,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has more than one {role:?} texture in LOD {lod_index}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11630
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11687
     }
   },
   {
@@ -76935,7 +76935,7 @@ MESSAGE_REFERENCE = [
     "message": "selected adapter does not support BC texture upload",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13051
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13108
     }
   },
   {
@@ -76943,7 +76943,7 @@ MESSAGE_REFERENCE = [
     "message": "selected adapter does not support filterable RGBA32F texture upload",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13058
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13115
     }
   },
   {
@@ -77913,7 +77913,7 @@ MESSAGE_REFERENCE = [
     "message": "the {role:?} role is not sampled by the current material approximation",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11624
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11681
     }
   },
   {
@@ -78113,7 +78113,7 @@ MESSAGE_REFERENCE = [
     "message": "transmission {case}: BGRA pixel {actual:?}, expected {expected:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13947
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14004
     }
   },
   {
@@ -78121,7 +78121,7 @@ MESSAGE_REFERENCE = [
     "message": "triangle index count is not divisible by three",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12128
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12185
     }
   },
   {
@@ -79951,7 +79951,7 @@ MESSAGE_REFERENCE = [
     "message": "{} normals have {} cached tangents",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12084
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12141
     }
   },
   {
@@ -79959,7 +79959,7 @@ MESSAGE_REFERENCE = [
     "message": "{} positions have {} authored tangents",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12121
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12178
     }
   },
   {
@@ -79967,7 +79967,7 @@ MESSAGE_REFERENCE = [
     "message": "{} positions have {} normals and {} texture coordinates",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12113
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12170
     }
   },
   {
@@ -79983,7 +79983,7 @@ MESSAGE_REFERENCE = [
     "message": "{} triangles have {} material owners",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12220
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 12277
     }
   },
   {
@@ -80471,7 +80471,7 @@ MESSAGE_REFERENCE = [
     "message": "A package holds at most {MAX_PREFAB_REPLACEMENTS} prefabs and {len(edits)} would change; give a category or fewer paths.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 419
+      "cdmw/mcp/speed_tools.py": 420
     }
   },
   {
@@ -85382,7 +85382,7 @@ MESSAGE_REFERENCE = [
     "message": "Give either edits (single values) or scale (a factor on every matching row), not both.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 453
+      "cdmw/mcp/speed_tools.py": 454
     }
   },
   {
@@ -85390,7 +85390,7 @@ MESSAGE_REFERENCE = [
     "message": "Give either factor (with optional offsets or category) or values.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 330
+      "cdmw/mcp/speed_tools.py": 331
     }
   },
   {
@@ -85438,7 +85438,7 @@ MESSAGE_REFERENCE = [
     "message": "Give mod_folder: the folder of a speed mod CDMW wrote.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 557
+      "cdmw/mcp/speed_tools.py": 558
     }
   },
   {
@@ -85454,7 +85454,7 @@ MESSAGE_REFERENCE = [
     "message": "Give paths (chart paths of the sets) or character.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 205
+      "cdmw/mcp/speed_tools.py": 206
     }
   },
   {
@@ -85462,7 +85462,7 @@ MESSAGE_REFERENCE = [
     "message": "Give paths or character, not both.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 198
+      "cdmw/mcp/speed_tools.py": 199
     }
   },
   {
@@ -85478,7 +85478,7 @@ MESSAGE_REFERENCE = [
     "message": "Give prefab_factor.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 540
+      "cdmw/mcp/speed_tools.py": 541
     }
   },
   {
@@ -87903,7 +87903,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Multiplying a value on every matching row is offered on the Game tables page of the Speed & Prefabs tab only; give where speed_prefabs.",
+    "message": "Multiplying a value on every matching row is offered on the Game Tables speed panel only; give where speed_prefabs.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 291
@@ -88325,7 +88325,7 @@ MESSAGE_REFERENCE = [
     "message": "No character {character}; speed_sets lists them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 202
+      "cdmw/mcp/speed_tools.py": 203
     }
   },
   {
@@ -88439,7 +88439,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/mcp/atmosphere_tools.py": 55,
       "cdmw/mcp/combat_tools.py": 45,
-      "cdmw/mcp/speed_tools.py": 71
+      "cdmw/mcp/speed_tools.py": 72
     }
   },
   {
@@ -88607,7 +88607,7 @@ MESSAGE_REFERENCE = [
     "message": "No set is open in the tab; give set (speed_sets lists them).",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 570
+      "cdmw/mcp/speed_tools.py": 571
     }
   },
   {
@@ -88623,7 +88623,7 @@ MESSAGE_REFERENCE = [
     "message": "No speed mod is open in the tab.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 552
+      "cdmw/mcp/speed_tools.py": 553
     }
   },
   {
@@ -88728,7 +88728,7 @@ MESSAGE_REFERENCE = [
     "message": "None of these prefabs holds a speed value that can be scaled; speed_prefabs_preview gives the reason for each.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 416
+      "cdmw/mcp/speed_tools.py": 417
     }
   },
   {
@@ -91819,14 +91819,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "The Speed & Prefabs tab offers these tables: {detail}. Other tables open in the dialog.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/mcp/game_table_tools.py": 164
-    }
-  },
-  {
-    "area": "other",
     "message": "The Texture Editor is unavailable.",
     "recovery": "missing",
     "sources": {
@@ -93481,7 +93473,7 @@ MESSAGE_REFERENCE = [
     "message": "The package path must end in {PACKAGE_EXTENSION}.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 317
+      "cdmw/mcp/speed_tools.py": 318
     }
   },
   {
@@ -93545,7 +93537,7 @@ MESSAGE_REFERENCE = [
     "message": "The prefab open in the tab has unsaved changes. Save them there, or give discard_changes to drop them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 502
+      "cdmw/mcp/speed_tools.py": 503
     }
   },
   {
@@ -93553,7 +93545,7 @@ MESSAGE_REFERENCE = [
     "message": "The prefab search cannot start now.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 546
+      "cdmw/mcp/speed_tools.py": 547
     }
   },
   {
@@ -94198,6 +94190,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The speed_prefabs route offers these tables: {detail}. Other tables open in the dialog.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/game_table_tools.py": 164
+    }
+  },
+  {
+    "area": "other",
     "message": "The staged preview holds a link; CDMW does not copy it.",
     "recovery": "internal",
     "sources": {
@@ -94289,7 +94289,7 @@ MESSAGE_REFERENCE = [
     "message": "The tab lists no set {arguments['set']}; speed_sets lists them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 568
+      "cdmw/mcp/speed_tools.py": 569
     }
   },
   {
@@ -94450,7 +94450,7 @@ MESSAGE_REFERENCE = [
     "message": "The whole-set factor works on one set at a time; leave set at 1 for all listed sets.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 587
+      "cdmw/mcp/speed_tools.py": 588
     }
   },
   {
@@ -94787,7 +94787,7 @@ MESSAGE_REFERENCE = [
     "message": "These factors change no value: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 469
+      "cdmw/mcp/speed_tools.py": 470
     }
   },
   {
@@ -94795,7 +94795,7 @@ MESSAGE_REFERENCE = [
     "message": "These values change nothing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 332
+      "cdmw/mcp/speed_tools.py": 333
     }
   },
   {
@@ -95163,7 +95163,7 @@ MESSAGE_REFERENCE = [
     "message": "This set has no move {detail}; speed_set lists its clips.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 592
+      "cdmw/mcp/speed_tools.py": 593
     }
   },
   {
@@ -95243,7 +95243,7 @@ MESSAGE_REFERENCE = [
     "message": "This tab cannot apply factors to all listed sets.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 572
+      "cdmw/mcp/speed_tools.py": 573
     }
   },
   {
@@ -95251,7 +95251,7 @@ MESSAGE_REFERENCE = [
     "message": "This tab cannot open a mod.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 563
+      "cdmw/mcp/speed_tools.py": 564
     }
   },
   {
@@ -95595,7 +95595,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown category {category}; use one of {', '.join(CATEGORIES)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 273
+      "cdmw/mcp/speed_tools.py": 274
     }
   },
   {
@@ -101621,7 +101621,7 @@ MESSAGE_REFERENCE = [
     "message": "{destination} already exists; name a new package.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 319
+      "cdmw/mcp/speed_tools.py": 320
     }
   },
   {
@@ -102086,7 +102086,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder} is not a folder.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 259
+      "cdmw/mcp/speed_tools.py": 260
     }
   },
   {
@@ -103613,7 +103613,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 291,
+      "cdmw/mcp/speed_tools.py": 292,
       "cdmw/services/animation_speed_service.py": 511,
       "cdmw/services/motion_mod_compose.py": 215,
       "cdmw/services/ui_hud_export.py": 131
