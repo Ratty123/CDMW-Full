@@ -4124,6 +4124,11 @@ impl LabApplication {
                 | "rig_normalize_weights"
                 | "rig_transfer_weights"
                 | "rig_set_weight"
+                | "rig_paint_stroke"
+                | "rig_smooth_weights"
+                | "rig_prune_weights"
+                | "rig_mirror_weights"
+                | "rig_transfer_reference_weights"
                 | "cloth_paint_set"
                 | "cloth_pin_set"
                 // The editor's own selection, also when CDMW sends these by name.
@@ -8391,6 +8396,10 @@ impl LabApplication {
                 && let Some(value) = self.cloth_brush_value()
             {
                 self.submit_cloth_brush_stroke(value);
+            } else if matches!(label, CdmwLocalEdit::Selection(_))
+                && let Some(arguments) = self.rig_brush_stroke()
+            {
+                self.submit_rig_brush_stroke(arguments);
             } else if matches!(label, CdmwLocalEdit::Selection(_))
                 && let Some(pinned) = self.cloth_pin_brush_value()
             {

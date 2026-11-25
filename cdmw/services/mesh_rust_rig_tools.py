@@ -9,7 +9,9 @@ every output (Finish, exports, drafts) keeps writing the bind pose.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from cdmw.domain.mesh.rig_weight_ops import (
@@ -19,10 +21,17 @@ from cdmw.domain.mesh.rig_weight_ops import (
     RigWeightError,
     bone_side,
     classify_rows,
+    face_adjacency,
+    laplacian_smooth,
+    mirror_row,
+    mirror_vertex_partners,
     mirrored_bone_name,
+    mirrored_slot_map,
     pack_row,
+    prune_and_normalize,
     row_pairs,
     set_slot_weight,
+    side_axis_sign,
 )
 from cdmw.domain.mesh.stress_poses import POSE_NAMES, stress_pose_rotations
 
@@ -32,11 +41,21 @@ RIG_POSE_COMMANDS = frozenset({
     "rig_clip_load", "rig_clip_clear", "rig_clip_playback", "rig_clip_scrub", "rig_clip_step",
 })
 #: Weight commands that compute explicit rows and commit them as one Undo step.
-RIG_ROW_COMMANDS = frozenset({"rig_set_weight"})
-#: Row commands that act on one named bone (the active bone unless ``bone_index`` names one).
-RIG_BONE_ROW_COMMANDS = frozenset({"rig_set_weight"})
+RIG_ROW_COMMANDS = frozenset({
+    "rig_set_weight", "rig_paint_stroke", "rig_smooth_weights", "rig_prune_weights", "rig_mirror_weights",
+    "rig_transfer_reference_weights",
+})
+#: Row commands that can act on one named bone (the active bone unless ``bone_index`` names one).
+RIG_BONE_ROW_COMMANDS = frozenset({"rig_set_weight", "rig_paint_stroke"})
 RIG_ROW_ARGUMENTS: dict[str, frozenset[str]] = {
     "rig_set_weight": frozenset({"selection", "weight", "bone_index", "vertex", "normalize"}),
+    "rig_paint_stroke": frozenset({"selection", "mode", "strength", "normalize", "symmetry", "bone_index",
+                                   "iterations"}),
+    "rig_smooth_weights": frozenset({"selection", "strength", "iterations"}),
+    "rig_prune_weights": frozenset({"selection", "threshold"}),
+    "rig_mirror_weights": frozenset({"selection", "direction"}),
+    # ``_reference`` is the worn-set route's in-process donor; JSON cannot carry one.
+    "rig_transfer_reference_weights": frozenset({"selection", "source_part", "_reference"}),
 }
 POSE_ARGUMENTS: dict[str, frozenset[str]] = {
     "rig_pose_preview": frozenset({"enabled"}),
@@ -406,9 +425,36 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
 
 # -- weight rows ----------------------------------------------------------------------
 
+@dataclass(frozen=True)
+class ReferenceSource:
+    """A donor Part's surface and rows, with bones named (never passed as JSON)."""
+
+    vertices: tuple
+    faces: tuple
+    rows: tuple  # per vertex: ((bone name, weight), ...)
+    label: str = ""
+
+
+PAINT_MODES = ("add", "subtract", "set", "smooth")
+MIRROR_DIRECTIONS = ("l_to_r", "r_to_l")
+MAX_REFERENCE_WORK = 50_000_000  # target vertices x donor faces
+ROW_LABELS = {
+    "rig_set_weight": ("set_vertex_weights", "Set Bone Weight"),
+    "rig_paint_stroke": ("paint_vertex_weights", "Paint Weights"),
+    "rig_smooth_weights": ("smooth_vertex_weights", "Smooth Weights"),
+    "rig_prune_weights": ("prune_vertex_weights", "Prune Tiny Weights"),
+    "rig_mirror_weights": ("mirror_vertex_weights", "Mirror Weights"),
+    "rig_transfer_reference_weights": ("transfer_reference_weights", "Transfer Weights from Reference"),
+}
+
+
+def row_command_needs_bone(command: str, args: Mapping[str, object]) -> bool:
+    return command == "rig_set_weight" or (command == "rig_paint_stroke" and args.get("mode") != "smooth")
+
+
 def _target_vertices(args, selection, session) -> dict[int, tuple[int, ...]]:
     """Explicit target vertices: the selection, its whole Parts, or one named vertex in it."""
-    _protocol_error, validation_error = _errors()
+    protocol_error, validation_error = _errors()
     submeshes = session.working_mesh.submeshes
     targets = {int(index): set(rows) for index, rows in selection.vertex_map().items()}
     for index in selection.source_indices:
@@ -418,7 +464,7 @@ def _target_vertices(args, selection, session) -> dict[int, tuple[int, ...]]:
     if vertex is not None:
         if (not isinstance(vertex, list) or len(vertex) != 2
                 or any(isinstance(item, bool) or not isinstance(item, int) for item in vertex)):
-            raise _protocol_error("vertex must be [part, vertex].")
+            raise protocol_error("vertex must be [part, vertex].")
         submesh_index, vertex_index = vertex
         if vertex_index not in targets.get(submesh_index, set()):
             raise validation_error("Edit a vertex that is in the explicit selection.")
@@ -442,61 +488,343 @@ def resolve_row_bone_slot(args, session, capability) -> int:
     return int(slot)
 
 
-def plan_row_command(command, args, session, selection, capability) -> dict[int, dict[int, tuple]]:
-    """Explicit new rows per part for a row command, or a refusal."""
+def slot_names(session, capability) -> dict[int, str]:
+    """Palette slot -> bone name for the session's PAC."""
+    bones = tuple(getattr(getattr(session, "skeleton", None), "bones", ()) or ())
+    return {slot: str(getattr(bones[ordinal], "name", "")) for slot, ordinal in enumerate(capability.palette)
+            if 0 <= ordinal < len(bones)}
+
+
+def _bool_arg(args, name, default, command) -> bool:
+    protocol_error, _validation_error = _errors()
+    value = args.get(name, default)
+    if type(value) is not bool:
+        raise protocol_error(f"{command} {name} must be true or false.")
+    return value
+
+
+def _fraction_arg(args, name, command, *, low_open=True) -> float:
     from cdmw.services.mesh_rust_authoring import _finite_command_float
+
+    protocol_error, _validation_error = _errors()
+    value = _finite_command_float(args.get(name), f"{command} {name}")
+    if not ((0.0 < value) if low_open else (0.0 <= value)) or value > 1.0:
+        raise protocol_error(f"{command} {name} must be {'above' if low_open else 'at least'} 0 and at most 1.")
+    return value
+
+
+def _rows_of(part):
+    return {vertex: (tuple(part.bone_indices[vertex]), tuple(part.bone_weights[vertex]))
+            for vertex in range(len(part.vertices))}
+
+
+def _guard(index, vertex, call):
+    _protocol_error, validation_error = _errors()
+    try:
+        return call()
+    except RigWeightError as exc:
+        raise validation_error(f"Part {index}, vertex {vertex}: {exc}") from exc
+
+
+def _part_tolerance(part) -> float:
+    points = [tuple(float(c) for c in tuple(v)[:3]) for v in part.vertices]
+    if not points:
+        return 1e-4
+    low = [min(p[a] for p in points) for a in range(3)]
+    high = [max(p[a] for p in points) for a in range(3)]
+    diagonal = math.sqrt(sum((h - lo) ** 2 for h, lo in zip(high, low)))
+    return max(1e-4, diagonal * 0.005)
+
+
+def _mirror_slots(session, capability):
+    names = slot_names(session, capability)
+    return names, mirrored_slot_map(names)
+
+
+def _row_op(mode, slot, strength, normalize):
+    def apply(indices, weights, capacity):
+        if mode == "set":
+            target = strength
+        else:
+            current = row_pairs(indices, weights).get(slot, 0.0)
+            target = min(1.0, max(0.0, current + (strength if mode == "add" else -strength)))
+        if normalize:
+            return set_slot_weight(indices, weights, slot, target, capacity)
+        pairs = row_pairs(indices, weights)
+        if slot not in pairs and len(pairs) >= capacity and target > 0.0:
+            raise RigWeightError(f"This vertex already holds {capacity} bones, the most its record can store.")
+        if target <= 0.0:
+            pairs.pop(slot, None)
+        else:
+            pairs[slot] = target
+        return pack_row(pairs, capacity)
+    return apply
+
+
+def _plan_set(args, session, targets, capability, command):
+    from cdmw.services.mesh_rust_authoring import _finite_command_float
+
+    protocol_error, _validation_error = _errors()
+    slot = resolve_row_bone_slot(args, session, capability)
+    weight = _finite_command_float(args.get("weight"), "bone weight")
+    if not 0.0 <= weight <= 1.0:
+        raise protocol_error("rig_set_weight weight must be from 0 to 1.")
+    operation = _row_op("set", slot, weight, _bool_arg(args, "normalize", True, command))
+    planned = {}
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        capacity = vertex_capacity_of(session, index, capability)
+        planned[index] = {vertex: _guard(index, vertex, lambda v=vertex: operation(
+            part.bone_indices[v], part.bone_weights[v], capacity(v))) for vertex in vertices}
+    return planned
+
+
+def _plan_smooth(session, targets, capability, strength, iterations):
+    planned = {}
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        adjacency = face_adjacency(part.faces, len(part.vertices))
+        rows = _rows_of(part)
+        capacity = vertex_capacity_of(session, index, capability)
+        try:
+            changed = laplacian_smooth(rows, adjacency, vertices, capacity, strength=strength, iterations=iterations)
+        except RigWeightError as exc:
+            _protocol_error, validation_error = _errors()
+            raise validation_error(f"Part {index}: {exc}") from exc
+        if changed:
+            planned[index] = changed
+    return planned
+
+
+def _symmetric_targets(session, targets):
+    """Each part's mirror partners of the targets that are not targets themselves."""
+    partners: dict[int, dict[int, int]] = {}
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        found = mirror_vertex_partners(part.vertices, vertices, tolerance=_part_tolerance(part))
+        chosen = set(vertices)
+        extra = {partner: vertex for vertex, partner in found.items() if partner not in chosen}
+        if extra:
+            partners[index] = extra
+    return partners
+
+
+def _plan_paint(args, session, targets, capability, command):
+    from cdmw.services.mesh_rust_authoring import _strict_command_index
+
+    protocol_error, validation_error = _errors()
+    mode = str(args.get("mode", "") or "")
+    if mode not in PAINT_MODES:
+        raise protocol_error(f"rig_paint_stroke mode must be one of {', '.join(PAINT_MODES)}.")
+    strength = _fraction_arg(args, "strength", command)
+    normalize = _bool_arg(args, "normalize", True, command)
+    symmetry = _bool_arg(args, "symmetry", False, command)
+    mirrored = _symmetric_targets(session, targets) if symmetry else {}
+    if mode == "smooth":
+        iterations = _strict_command_index(args.get("iterations", 1), "smoothing passes")
+        planned = _plan_smooth(session, targets, capability, strength, iterations)
+        if mirrored:
+            extra = _plan_smooth(session, {i: tuple(sorted(rows)) for i, rows in mirrored.items()},
+                                 capability, strength, iterations)
+            for index, rows in extra.items():
+                planned.setdefault(index, {}).update(rows)
+        return planned
+    slot = resolve_row_bone_slot(args, session, capability)
+    planned = {}
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        capacity = vertex_capacity_of(session, index, capability)
+        operation = _row_op(mode, slot, strength, normalize)
+        planned[index] = {vertex: _guard(index, vertex, lambda v=vertex: operation(
+            part.bone_indices[v], part.bone_weights[v], capacity(v))) for vertex in vertices}
+    if mirrored:
+        names, mapping = _mirror_slots(session, capability)
+        mirror_slot = mapping.get(slot, slot)
+        if mirror_slot is None:
+            raise validation_error(
+                f"Symmetry needs {mirrored_bone_name(names.get(slot, '')) or 'the mirrored bone'}, "
+                "which this PAC's palette does not hold. Turn symmetry off to paint one side."
+            )
+        operation = _row_op(mode, mirror_slot, strength, normalize)
+        for index, partners in mirrored.items():
+            part = session.working_mesh.submeshes[index]
+            capacity = vertex_capacity_of(session, index, capability)
+            rows = planned.setdefault(index, {})
+            for vertex in partners:
+                rows[vertex] = _guard(index, vertex, lambda v=vertex: operation(
+                    part.bone_indices[v], part.bone_weights[v], capacity(v)))
+    return planned
+
+
+def _plan_prune(args, session, targets, capability, command):
+    from cdmw.services.mesh_rust_authoring import _finite_command_float
+
+    protocol_error, _validation_error = _errors()
+    threshold = _finite_command_float(args.get("threshold", 0.01), "prune threshold")
+    if not 0.0 <= threshold <= 0.5:
+        raise protocol_error("rig_prune_weights threshold must be from 0 to 0.5.")
+    planned = {}
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        capacity = vertex_capacity_of(session, index, capability)
+        planned[index] = {vertex: _guard(index, vertex, lambda v=vertex: prune_and_normalize(
+            part.bone_indices[v], part.bone_weights[v], capacity(v), threshold=threshold)) for vertex in vertices}
+    return planned
+
+
+def _plan_mirror(args, session, targets, capability, command):
+    from cdmw.domain.mesh.skeleton import summarize_skeleton_bones
+
+    protocol_error, validation_error = _errors()
+    direction = str(args.get("direction", "") or "")
+    if direction not in MIRROR_DIRECTIONS:
+        raise protocol_error("rig_mirror_weights direction must be l_to_r or r_to_l.")
+    sign = side_axis_sign(summarize_skeleton_bones(session.skeleton))
+    if sign == 0.0:
+        raise validation_error("This rig's left and right bones cannot be told apart, so weights cannot be mirrored.")
+    names, mapping = _mirror_slots(session, capability)
+    # Targets are on the receiving side: the right side for Left to Right.
+    receiving = -sign if direction == "l_to_r" else sign
+    planned, unmatched, considered = {}, 0, 0
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        tolerance = _part_tolerance(part)
+        receivers = [v for v in vertices if float(part.vertices[v][0]) * receiving > tolerance]
+        considered += len(receivers)
+        partners = mirror_vertex_partners(part.vertices, receivers, tolerance=tolerance)
+        unmatched += len(receivers) - len(partners)
+        capacity = vertex_capacity_of(session, index, capability)
+        rows = {}
+        for vertex, partner in partners.items():
+            rows[vertex] = _guard(index, vertex, lambda p=partner, v=vertex: mirror_row(
+                part.bone_indices[p], part.bone_weights[p], mapping, capacity(v), slot_names=names))
+        if rows:
+            planned[index] = rows
+    if not considered:
+        side = "right" if direction == "l_to_r" else "left"
+        raise validation_error(f"Select vertices on the {side} side: they receive the mirrored weights.")
+    if not planned:
+        raise validation_error("No selected vertex has a mirrored partner on the other side of this part.")
+    return planned, unmatched
+
+
+def reference_source_for_part(session, part_index: int, names: Mapping[int, str], label: str = "") -> ReferenceSource:
+    _protocol_error, validation_error = _errors()
+    parts = session.working_mesh.submeshes
+    if not 0 <= part_index < len(parts):
+        raise validation_error(f"Part {part_index} does not exist.")
+    part = parts[part_index]
+    if len(part.bone_indices) != len(part.vertices) or not part.faces:
+        raise validation_error(f"Part {part_index} has no weighted surface to transfer from.")
+    rows = []
+    for indices, weights in zip(part.bone_indices, part.bone_weights):
+        rows.append(tuple((names[slot], weight) for slot, weight in row_pairs(indices, weights).items()
+                          if slot in names))
+    if not any(rows):
+        raise validation_error(f"Part {part_index} has no named skin weights to transfer.")
+    return ReferenceSource(tuple(tuple(v) for v in part.vertices), tuple(tuple(f) for f in part.faces),
+                           tuple(rows), label or f"Part {part_index}")
+
+
+def _plan_reference(args, session, targets, capability, command):
+    from cdmw.domain.mesh.weight_transfer import percentile_95, sample_weight_row, spatial_transfer_distance_limit
+    from cdmw.services.mesh_rust_authoring import _strict_command_index
+
+    protocol_error, validation_error = _errors()
+    reference = args.get("_reference")
+    names = slot_names(session, capability)
+    if reference is None:
+        source_part = _strict_command_index(args.get("source_part"), "reference part")
+        if source_part in targets:
+            raise validation_error("Choose a reference Part other than the Parts receiving the weights.")
+        reference = reference_source_for_part(session, source_part, names)
+    elif not isinstance(reference, ReferenceSource):
+        raise protocol_error("rig_transfer_reference_weights received an invalid reference.")
+    work = sum(len(v) for v in targets.values()) * max(1, len(reference.faces))
+    if work > MAX_REFERENCE_WORK:
+        raise validation_error("Too many vertices for one reference transfer; select a smaller area.")
+    bone_ids = sorted({name for row in reference.rows for name, _weight in row})
+    id_of = {name: number for number, name in enumerate(bone_ids)}
+    source_indices = [tuple(id_of[name] for name, _w in row) for row in reference.rows]
+    source_weights = [tuple(w for _name, w in row) for row in reference.rows]
+    slot_by_name = {name: slot for slot, name in names.items()}
+    limit = spatial_transfer_distance_limit(reference.vertices)
+    planned, distances, dropped = {}, [], set()
+    for index, vertices in targets.items():
+        part = session.working_mesh.submeshes[index]
+        capacity = vertex_capacity_of(session, index, capability)
+        rows = {}
+        for vertex in vertices:
+            try:
+                sample = sample_weight_row(part.vertices[vertex], reference.vertices, reference.faces,
+                                           source_indices, source_weights)
+            except ValueError as exc:
+                raise validation_error(f"Part {index}, vertex {vertex}: {exc}") from exc
+            distances.append(sample.distance)
+            pairs: dict[int, float] = {}
+            for bone_id, weight in zip(sample.bone_indices, sample.bone_weights):
+                name = bone_ids[bone_id]
+                slot = slot_by_name.get(name)
+                if slot is None:
+                    dropped.add(name)
+                    continue
+                pairs[slot] = pairs.get(slot, 0.0) + float(weight)
+            if not pairs:
+                raise validation_error(
+                    f"Part {index}, vertex {vertex}: the reference weights use only bones this PAC's palette "
+                    f"does not hold ({', '.join(sorted(dropped)[:4])})."
+                )
+            rows[vertex] = _guard(index, vertex, lambda p=pairs, v=vertex: pack_row(p, capacity(v)))
+        planned[index] = rows
+    p95 = percentile_95(distances)
+    if distances and p95 > limit:
+        raise validation_error(
+            f"The selection is too far from {reference.label}: p95 {p95:.4g} exceeds the 5% limit {limit:.4g}."
+        )
+    return planned, sorted(dropped)
+
+
+def plan_row_command(command, args, session, selection, capability):
+    """Explicit new rows per part for a row command, or a refusal. Returns (rows, detail)."""
+    from cdmw.services.mesh_rust_authoring import _strict_command_index
 
     protocol_error, validation_error = _errors()
     targets = _target_vertices(args, selection, session)
     if not targets:
         raise validation_error("Select one or more vertices or whole parts before editing skin weights.")
-    planned: dict[int, dict[int, tuple]] = {}
+    detail: dict[str, object] = {}
     if command == "rig_set_weight":
-        slot = resolve_row_bone_slot(args, session, capability)
-        weight = _finite_command_float(args.get("weight"), "bone weight")
-        if not 0.0 <= weight <= 1.0:
-            raise protocol_error("rig_set_weight weight must be from 0 to 1.")
-        normalize = args.get("normalize", True)
-        if type(normalize) is not bool:
-            raise protocol_error("rig_set_weight normalize must be true or false.")
-        for index, vertices in targets.items():
-            part = session.working_mesh.submeshes[index]
-            capacity = vertex_capacity_of(session, index, capability)
-            rows = {}
-            for vertex in vertices:
-                indices, weights = part.bone_indices[vertex], part.bone_weights[vertex]
-                try:
-                    if normalize:
-                        row = set_slot_weight(indices, weights, slot, weight, capacity(vertex))
-                    else:
-                        pairs = row_pairs(indices, weights)
-                        if slot not in pairs and len(pairs) >= capacity(vertex) and weight > 0.0:
-                            raise RigWeightError(
-                                f"This vertex already holds {capacity(vertex)} bones, the most its record can store."
-                            )
-                        pairs[slot] = weight
-                        row = pack_row(pairs, capacity(vertex))
-                except RigWeightError as exc:
-                    raise validation_error(f"Part {index}, vertex {vertex}: {exc}") from exc
-                rows[vertex] = row
-            planned[index] = rows
+        planned = _plan_set(args, session, targets, capability, command)
+    elif command == "rig_paint_stroke":
+        planned = _plan_paint(args, session, targets, capability, command)
+    elif command == "rig_smooth_weights":
+        strength = _fraction_arg(args, "strength", command)
+        iterations = _strict_command_index(args.get("iterations", 1), "smoothing passes")
+        planned = _plan_smooth(session, targets, capability, strength, iterations)
+    elif command == "rig_prune_weights":
+        planned = _plan_prune(args, session, targets, capability, command)
+    elif command == "rig_mirror_weights":
+        planned, detail["unmatched_vertex_count"] = _plan_mirror(args, session, targets, capability, command)
+    elif command == "rig_transfer_reference_weights":
+        planned, detail["dropped_bones"] = _plan_reference(args, session, targets, capability, command)
     else:
         raise protocol_error(f"Unsupported Rig command: {command}")
-    return planned
+    return planned, detail
 
 
 def run_rig_row_command(authoring, command, args, session, selection, capability) -> dict[str, object]:
     """Commit a planned row command as one Undo step; the caller proves the rows."""
-    planned = plan_row_command(command, args, session, selection, capability)
-    labels = {"rig_set_weight": ("set_vertex_weights", "Set Bone Weight")}
-    action, label = labels[command]
+    planned, detail = plan_row_command(command, args, session, selection, capability)
+    action, label = ROW_LABELS[command]
     changed = authoring.shadow_service.replace_vertex_weight_rows(
         authoring.shadow_session_id, planned, action=action, label=label)
-    return {"changed_vertex_count": changed}
+    return {"changed_vertex_count": changed, **detail}
 
 
 __all__ = [
-    "CLOTH_SLOT_CAPACITY", "POSE_ARGUMENTS", "RIG_BONE_ROW_COMMANDS", "RIG_POSE_COMMANDS", "RIG_ROW_ARGUMENTS",
-    "RIG_ROW_COMMANDS", "annotate_bone_palette", "plan_row_command", "posed_positions", "rig_diagnostics_state",
-    "rig_pose_state", "run_rig_pose_command", "run_rig_row_command", "vertex_capacity_of",
+    "CLOTH_SLOT_CAPACITY", "MIRROR_DIRECTIONS", "PAINT_MODES", "POSE_ARGUMENTS", "RIG_BONE_ROW_COMMANDS",
+    "RIG_POSE_COMMANDS", "RIG_ROW_ARGUMENTS", "RIG_ROW_COMMANDS", "ReferenceSource", "annotate_bone_palette",
+    "plan_row_command", "posed_positions", "reference_source_for_part", "rig_diagnostics_state",
+    "rig_pose_state", "row_command_needs_bone", "run_rig_pose_command", "run_rig_row_command", "slot_names",
+    "vertex_capacity_of",
 ]

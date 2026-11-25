@@ -36,7 +36,34 @@ pub(super) const RIG_DIAGNOSTICS: [(&str, &str, &str); 4] = [
     ("cloth_4slot", "Cloth 4-Slot", "Cloth-bound vertices. Their record stores four bones, not six."),
 ];
 
+/// The Rig page's touch-up weight brush: each finished stroke is one host edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RigBrush {
+    Add,
+    Subtract,
+    Set,
+    Smooth,
+}
+
+impl RigBrush {
+    const fn mode(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Subtract => "subtract",
+            Self::Set => "set",
+            Self::Smooth => "smooth",
+        }
+    }
+}
+
 pub(super) struct RigView {
+    pub brush: Option<RigBrush>,
+    pub brush_strength: f64,
+    pub auto_normalize: bool,
+    pub symmetry: bool,
+    pub flood_weight: f64,
+    pub prune_threshold: f64,
+    pub reference_part: Option<u32>,
     pub search: String,
     pub filter: RigBoneFilter,
     /// Clicking a bone point in the viewport makes it the active bone.
@@ -74,6 +101,13 @@ impl RigView {
 impl Default for RigView {
     fn default() -> Self {
         Self {
+            brush: None,
+            brush_strength: 0.1,
+            auto_normalize: true,
+            symmetry: false,
+            flood_weight: 1.0,
+            prune_threshold: 0.01,
+            reference_part: None,
             search: String::new(),
             filter: RigBoneFilter::default(),
             pick_bones: false,
@@ -934,6 +968,14 @@ impl LabApplication {
                 label: "Transfer source weights",
             });
         }
+        self.draw_rig_touch_up(
+            ui,
+            actions,
+            &skeleton,
+            weight_edit_enabled && skinned,
+            weight_edit_enabled && target_is_eligible && skinned && has_explicit_weight_target,
+            selected_bone,
+        );
         let unnormalized = state_u64(&skeleton, "unnormalized_vertex_count");
         if unnormalized > 0 {
             ui.colored_label(
@@ -958,6 +1000,235 @@ impl LabApplication {
 const RIG_TABLE_PAGE: usize = 32;
 
 impl LabApplication {
+    fn rig_brush_ready(&self) -> bool {
+        self.cdmw_rail_page == Some(CdmwRailPage::RigWeights)
+            && self.viewport_tool == ViewportTool::Select
+            && self.selection_tool == SelectionTool::Brush
+    }
+
+    /// The arguments a finished stroke sends while the Rig touch-up brush is in use.
+    pub(super) fn rig_brush_stroke(&self) -> Option<Value> {
+        let brush = self.cdmw_rig.brush?;
+        self.rig_brush_ready().then(|| {
+            json!({
+                "mode": brush.mode(),
+                "strength": self.cdmw_rig.brush_strength,
+                "normalize": self.cdmw_rig.auto_normalize,
+                "symmetry": self.cdmw_rig.symmetry,
+            })
+        })
+    }
+
+    pub(super) fn submit_rig_brush_stroke(&mut self, arguments: Value) {
+        self.submit_cdmw_command("rig_paint_stroke", arguments, "Paint weights");
+    }
+
+    fn set_rig_brush(&mut self, brush: Option<RigBrush>) {
+        self.cdmw_rig.brush = brush;
+        if brush.is_some() {
+            self.cancel_active_gesture("Weight brush selected");
+            self.cdmw_rig.pick_bones = false;
+            self.viewport_tool = ViewportTool::Select;
+            self.selection_tool = SelectionTool::Brush;
+            self.selection_domain = SelectionDomain::Vertex;
+            self.cdmw_orbit_mode = false;
+        }
+    }
+
+    fn draw_rig_touch_up(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        skeleton: &Value,
+        can_paint: bool,
+        can_clean: bool,
+        selected_bone: i64,
+    ) {
+        // Another tool or selection mode ends the weight brush.
+        if self.cdmw_rig.brush.is_some()
+            && (self.viewport_tool != ViewportTool::Select || self.selection_tool != SelectionTool::Brush)
+        {
+            self.cdmw_rig.brush = None;
+        }
+        let idle = !self.cdmw_busy();
+        crate::localization::collapsing("Touch-up and cleanup")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.small(crate::localization::tr(
+                    "For quick fixes. Paint Weights in Blender for heavy painting.",
+                ));
+                ui.horizontal_wrapped(|ui| {
+                    let current = self.cdmw_rig.brush;
+                    for (brush, label, tip) in [
+                        (RigBrush::Add, "Add weight", "Drag over the model to raise the active bone's weight."),
+                        (RigBrush::Subtract, "Subtract weight", "Drag over the model to lower the active bone's weight."),
+                        (RigBrush::Set, "Set weight", "Drag over the model to set the active bone's weight to the strength."),
+                        (RigBrush::Smooth, "Smooth weights", "Drag over the model to blend weights with the neighbouring vertices."),
+                    ] {
+                        let needs_bone = brush != RigBrush::Smooth;
+                        let on = current == Some(brush);
+                        if ui
+                            .add_enabled(
+                                idle && can_paint && (!needs_bone || selected_bone >= 0),
+                                Button::new(crate::localization::tr(label)).selected(on),
+                            )
+                            .on_hover_text(crate::localization::tr(tip))
+                            .on_disabled_hover_text(crate::localization::tr(if needs_bone && selected_bone < 0 {
+                                "Choose a bone first."
+                            } else {
+                                "Weight editing is not available for this mesh."
+                            }))
+                            .clicked()
+                        {
+                            self.set_rig_brush(if on { None } else { Some(brush) });
+                        }
+                    }
+                });
+                if self.cdmw_rig.brush.is_some() {
+                    ui.add(
+                        crate::cdmw_ui::numeric::slider(&mut self.brush_radius, 4.0..=240.0)
+                            .text(crate::localization::tr("Brush size px")),
+                    );
+                    ui.weak(crate::localization::tr("Each stroke is one Undo step."));
+                }
+                ui.add(
+                    crate::cdmw_ui::numeric::slider(&mut self.cdmw_rig.brush_strength, 0.01..=1.0)
+                        .text(crate::localization::tr("Brush strength")),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.cdmw_rig.auto_normalize, crate::localization::tr("Auto-Normalize"))
+                        .on_hover_text(crate::localization::tr(
+                            "Keep the active bone's value and share the rest among the other bones. Off: rescale every bone together. Weights always add up to 100%.",
+                        ));
+                    ui.checkbox(&mut self.cdmw_rig.symmetry, crate::localization::tr("L ↔ R symmetry"))
+                        .on_hover_text(crate::localization::tr(
+                            "Paint the mirrored vertices with the mirrored bone too. Refused when the mirrored bone is not in this PAC's palette.",
+                        ));
+                });
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(idle && can_clean, Button::new(crate::localization::tr("Smooth Selected")))
+                        .on_hover_text(crate::localization::tr("Blend the selected vertices' weights with their neighbours."))
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "rig_smooth_weights",
+                            arguments: json!({"strength": self.cdmw_rig.brush_strength.max(0.05), "iterations": 1}),
+                            label: "Smooth weights",
+                        });
+                    }
+                    if ui
+                        .add_enabled(idle && can_clean && selected_bone >= 0, Button::new(crate::localization::tr("Set / Flood")))
+                        .on_hover_text(crate::localization::tr("Give the selected vertices the flood weight for the active bone."))
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "rig_set_weight",
+                            arguments: json!({"weight": self.cdmw_rig.flood_weight, "normalize": self.cdmw_rig.auto_normalize}),
+                            label: "Flood weight",
+                        });
+                    }
+                    ui.add(
+                        crate::cdmw_ui::numeric::value(&mut self.cdmw_rig.flood_weight)
+                            .speed(0.01)
+                            .range(0.0..=1.0),
+                    )
+                    .on_hover_text(crate::localization::tr("Flood weight"));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(idle && can_clean, Button::new(crate::localization::tr("Prune Tiny")))
+                        .on_hover_text(crate::localization::tr(
+                            "Remove influences below the threshold and renormalize. Each vertex keeps at least one bone.",
+                        ))
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "rig_prune_weights",
+                            arguments: json!({"threshold": self.cdmw_rig.prune_threshold}),
+                            label: "Prune tiny weights",
+                        });
+                    }
+                    ui.add(
+                        crate::cdmw_ui::numeric::value(&mut self.cdmw_rig.prune_threshold)
+                            .speed(0.001)
+                            .range(0.0..=0.5),
+                    )
+                    .on_hover_text(crate::localization::tr("Prune threshold"));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for (direction, label, tip) in [
+                        ("l_to_r", "Mirror L → R", "Copy the left side's weights onto the selected right-side vertices, with left bones swapped for right."),
+                        ("r_to_l", "Mirror R → L", "Copy the right side's weights onto the selected left-side vertices, with right bones swapped for left."),
+                    ] {
+                        if ui
+                            .add_enabled(idle && can_clean, Button::new(crate::localization::tr(label)))
+                            .on_hover_text(crate::localization::tr(tip))
+                            .clicked()
+                        {
+                            actions.push(UiAction::CdmwCommand {
+                                command: "rig_mirror_weights",
+                                arguments: json!({"direction": direction}),
+                                label: "Mirror weights",
+                            });
+                        }
+                    }
+                });
+                let parts = skeleton["parts"].as_array().cloned().unwrap_or_default();
+                let weighted = parts
+                    .iter()
+                    .filter(|part| state_u64(part, "weighted_vertex_count") > 0)
+                    .collect::<Vec<_>>();
+                if weighted.len() > 1 {
+                    let name_of = |index: u32| {
+                        weighted
+                            .iter()
+                            .find(|part| state_u64(part, "index") as u32 == index)
+                            .and_then(|part| state_str(part, "name"))
+                            .filter(|name| !name.is_empty())
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| format!("Part {index}"))
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        crate::localization::combo("Reference Part")
+                            .selected_text(crate::localization::tr(
+                                self.cdmw_rig
+                                    .reference_part
+                                    .map_or_else(|| "Choose a Part".to_owned(), name_of),
+                            ))
+                            .show_ui(ui, |ui| {
+                                for part in &weighted {
+                                    let index = state_u64(part, "index") as u32;
+                                    ui.selectable_value(
+                                        &mut self.cdmw_rig.reference_part,
+                                        Some(index),
+                                        crate::localization::tr(name_of(index)),
+                                    );
+                                }
+                            });
+                        if ui
+                            .add_enabled(
+                                idle && can_clean && self.cdmw_rig.reference_part.is_some(),
+                                Button::new(crate::localization::tr("Transfer from Reference")),
+                            )
+                            .on_hover_text(crate::localization::tr(
+                                "Copy weights onto the selection from the nearest surface of another open Part, such as the body under a garment. Bones are matched by name; bones this PAC's palette lacks are dropped.",
+                            ))
+                            .clicked()
+                            && let Some(part) = self.cdmw_rig.reference_part
+                        {
+                            actions.push(UiAction::CdmwCommand {
+                                command: "rig_transfer_reference_weights",
+                                arguments: json!({"source_part": part}),
+                                label: "Transfer weights from reference",
+                            });
+                        }
+                    });
+                }
+            });
+    }
+
     fn draw_rig_bone_list(
         &mut self,
         ui: &mut egui::Ui,

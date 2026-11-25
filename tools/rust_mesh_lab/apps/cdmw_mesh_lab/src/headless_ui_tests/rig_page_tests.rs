@@ -273,3 +273,90 @@ fn rig_pose_overlay_replaces_draw_positions_only_while_shown() -> TestResult {
     assert_eq!(after, bind_positions);
     Ok(())
 }
+
+#[test]
+fn rig_touch_up_brush_strokes_carry_mode_strength_and_symmetry() -> TestResult {
+    let mut ui = rig_ui()?;
+    assert_eq!(ui.application.rig_brush_stroke(), None);
+    ui.click("Add weight")?;
+    let stroke = ui.application.rig_brush_stroke().ok_or("brush")?;
+    assert_eq!(stroke["mode"], json!("add"));
+    assert_eq!(stroke["normalize"], json!(true));
+    assert_eq!(stroke["symmetry"], json!(false));
+    assert_eq!(ui.application.selection_tool, SelectionTool::Brush);
+    assert!(!ui.application.cdmw_rig.pick_bones);
+    ui.click("L ↔ R symmetry")?;
+    ui.click("Smooth weights")?;
+    let stroke = ui.application.rig_brush_stroke().ok_or("brush")?;
+    assert_eq!((stroke["mode"].clone(), stroke["symmetry"].clone()), (json!("smooth"), json!(true)));
+    // Leaving the Rig page, or another selection mode, ends the brush.
+    ui.application.cdmw_rail_page = None;
+    assert_eq!(ui.application.rig_brush_stroke(), None);
+    ui.open_rig_page();
+    ui.application.selection_tool = SelectionTool::Lasso;
+    ui.frame(Vec::new());
+    assert_eq!(ui.application.rig_brush_stroke(), None);
+    assert!(ui.application.cdmw_rig.brush.is_none());
+    Ok(())
+}
+
+#[test]
+fn rig_cleanup_buttons_dispatch_selection_commands() -> TestResult {
+    let mut ui = rig_ui()?;
+    ui.application.cdmw_state["skeleton"]["parts"] = json!([
+        {"index": 0, "name": "Body", "vertex_count": 3, "weighted_vertex_count": 3},
+        {"index": 1, "name": "Cape", "vertex_count": 3, "weighted_vertex_count": 3}]);
+    ui.frame(Vec::new());
+    for (label, command) in [
+        ("Smooth Selected", "rig_smooth_weights"),
+        ("Set / Flood", "rig_set_weight"),
+        ("Prune Tiny", "rig_prune_weights"),
+        ("Mirror L → R", "rig_mirror_weights"),
+        ("Mirror R → L", "rig_mirror_weights"),
+    ] {
+        let actions = ui.actions_from_click(label)?;
+        let arguments = command_arguments(&actions, command).ok_or(format!("{label} sent no {command}"))?;
+        assert!(arguments.get("selection").is_none(), "the shared router adds the live selection");
+    }
+    let actions = ui.actions_from_click("Mirror R → L")?;
+    assert_eq!(command_arguments(&actions, "rig_mirror_weights"), Some(&json!({"direction": "r_to_l"})));
+    ui.click("Choose a Part")?;
+    ui.click("Cape")?;
+    let actions = ui.actions_from_click("Transfer from Reference")?;
+    assert_eq!(command_arguments(&actions, "rig_transfer_reference_weights"), Some(&json!({"source_part": 1})));
+    for command in ["rig_paint_stroke", "rig_smooth_weights", "rig_prune_weights", "rig_mirror_weights",
+                    "rig_transfer_reference_weights"] {
+        let routed = ui.application.cdmw_command_arguments(command, json!({}))
+            .map_err(|error| format!("routing failed: {error}"))?;
+        assert!(routed["selection"]["vertices_by_submesh"]["0"].is_array(), "{command}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_finished_weight_brush_stroke_is_one_host_request_not_a_local_edit() -> TestResult {
+    let mut ui = rig_ui()?;
+    let root = tempdir()?;
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "rig-brush", 1, 0));
+    ui.application.mesh.as_mut().ok_or("mesh")?.set_selection(Selection::default())?;
+    ui.click("Set weight")?;
+    let rectangle = ui.application.viewport_rect.ok_or("viewport")?;
+    ui.application.brush_radius = 24.0;
+    assert!(ui.application.ensure_projection(rectangle));
+    let centre = ui
+        .application
+        .projection
+        .as_ref()
+        .ok_or("projection")?
+        .interaction
+        .elements
+        .iter()
+        .find_map(|element| matches!(element.handle, ProjectedHandle::Vertex(_)).then_some(element.position))
+        .ok_or("projected vertex")?;
+    let points = (0..5).map(|i| centre + Vec2::new(i as f32 * 4.0 - 8.0, 0.0)).collect::<Vec<_>>();
+    ui.drag(&points, PointerButton::Primary);
+    let pending = ui.application.cdmw_pending_request.as_ref().ok_or("no host request")?;
+    assert_eq!(pending.label, "Paint weights");
+    assert!(!ui.application.mesh.as_ref().ok_or("mesh")?.selection.vertices.is_empty());
+    Ok(())
+}

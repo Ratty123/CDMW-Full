@@ -873,6 +873,12 @@ rig.clip_playback|rig_weights|command: "rig_clip_playback"|UiAction::CdmwCommand
 rig.clip_scrub|rig_weights|command: "rig_clip_scrub"|UiAction::CdmwCommand
 rig.clip_step|rig_weights|"rig_clip_step"|UiAction::CdmwCommand
 rig.clip_clear|rig_weights|command: "rig_clip_clear"|UiAction::CdmwCommand
+rig.touch_up_brush|rig_weights|fn rig_brush_stroke|submit_rig_brush_stroke
+rig.smooth_selected|rig_weights|command: "rig_smooth_weights"|UiAction::CdmwCommand
+rig.flood|rig_weights|"Set / Flood"|"rig_set_weight"
+rig.prune_tiny|rig_weights|command: "rig_prune_weights"|UiAction::CdmwCommand
+rig.mirror|rig_weights|command: "rig_mirror_weights"|UiAction::CdmwCommand
+rig.reference_transfer|rig_weights|command: "rig_transfer_reference_weights"|UiAction::CdmwCommand
 topology.loop_cut_parameters|topology|cdmw_loop_cut_count|cdmw_loop_cut_count
 topology.refine_parameters|topology|cdmw_refine_strength|cdmw_refine_strength
 topology.weld_distance|topology|cdmw_weld_distance|cdmw_weld_distance

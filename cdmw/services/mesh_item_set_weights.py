@@ -94,6 +94,25 @@ def item_set_weight_display(session, skeleton_state, bone_index):
     return result
 
 
+def item_set_reference(session, mesh, context, source_part):
+    """The donor Part of a worn set with its bones named by its own PAC's palette."""
+    from cdmw.services.mesh_rust_authoring import (
+        RustMeshValidationError, _rust_skin_weight_capability, _strict_command_index,
+    )
+    from cdmw.services.mesh_rust_rig_tools import reference_source_for_part, slot_names
+
+    index = _strict_command_index(source_part, "reference part")
+    bindings = item_set_bindings(mesh, context)
+    for asset in context.assets:
+        indices = bindings[asset.asset_id]
+        if index in indices:
+            local = asset_session(session, asset, mesh, indices)
+            names = slot_names(local, _rust_skin_weight_capability(local))
+            return reference_source_for_part(local, indices.index(index), names,
+                                             label=f"{asset.entry.basename} Part {index}")
+    raise RustMeshValidationError(f"Part {index} is not a piece of this set.")
+
+
 def edit_item_set_weights(authoring, command, args, selection):
     from cdmw.services.mesh_service import MeshService
     from cdmw.services.mesh_rust_authoring import _selection_payload
@@ -107,15 +126,18 @@ def edit_item_set_weights(authoring, command, args, selection):
     selected = set(selection.source_indices) | set(selection.vertex_map())
     if not selected:
         raise ValueError("Select one or more vertices or whole parts before editing skin weights.")
-    from cdmw.services.mesh_rust_rig_tools import RIG_BONE_ROW_COMMANDS
+    from cdmw.services.mesh_rust_rig_tools import RIG_BONE_ROW_COMMANDS, row_command_needs_bone
 
     bones = tuple(getattr(session.skeleton, "bones", ()) or ())
     wanted = session.selected_bone_index
     if command in RIG_BONE_ROW_COMMANDS and args.get("bone_index") is not None:
         wanted = int(args["bone_index"])
     chosen = next((bone for bone in bones if bone.index == wanted), None)
-    needs_bone = command == "rig_adjust_weight" or command in RIG_BONE_ROW_COMMANDS
-    local_args = {key: value for key, value in args.items() if key not in {"bone_index", "vertex"}}
+    needs_bone = command == "rig_adjust_weight" or row_command_needs_bone(command, args)
+    local_args = {key: value for key, value in args.items()
+                  if key not in {"bone_index", "vertex", "source_part", "_reference"}}
+    if command == "rig_transfer_reference_weights":
+        local_args["_reference"] = item_set_reference(session, candidate, context, args.get("source_part"))
     vertex = args.get("vertex")
     operations = list(mesh_edit_operations_from_dicts(session.edit_operations))
     changed = False
@@ -170,5 +192,7 @@ def edit_item_set_weights(authoring, command, args, selection):
         return service.session_view(key)
     candidate._cdmw_edit_operations = tuple(operations)
     prepared = service.prepare_working_mesh_replacement(key, candidate, archive_refit_context=context)
-    return authoring._commit_morph_preserving_replacement(prepared,
-        history_action="adjust_vertex_weights", history_label="Adjust Bone Weight")
+    from cdmw.services.mesh_rust_rig_tools import ROW_LABELS
+
+    action, label = ROW_LABELS.get(command, ("adjust_vertex_weights", "Adjust Bone Weight"))
+    return authoring._commit_morph_preserving_replacement(prepared, history_action=action, history_label=label)
