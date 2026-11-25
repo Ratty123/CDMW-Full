@@ -55,6 +55,7 @@ class DyeTestStudio(QGroupBox):
         self.setObjectName("new_item_dye_test_studio")
         self._host_provider = host_provider
         self._state = DyeTestState()
+        self._suspended = False
         self._colours = [(0.8, 0.1, 0.1), (0.1, 0.6, 0.2), (0.15, 0.3, 0.9)]
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -84,7 +85,8 @@ class DyeTestStudio(QGroupBox):
         self.highlight.setObjectName("new_item_dye_mask_highlight")
         for value, label in HIGHLIGHTS:
             self.highlight.addItem(label, value)
-        self.highlight.setToolTip("Shows which regions map to slots 0/1/2 in the Layer Mask view.")
+        self.highlight.setToolTip("Shows which regions map to slots 0/1/2. Choosing a channel switches the "
+                                  "viewport to the Layer Mask view; Off restores the previous view.")
         self.highlight.currentIndexChanged.connect(self._publish)
         form.addRow("Mask channels:", self.highlight)
         layout.addLayout(form)
@@ -128,11 +130,28 @@ class DyeTestStudio(QGroupBox):
 
     def _publish(self, *_args) -> None:
         self._state = DyeTestState(self.enabled.isChecked(), tuple(self._colours), int(self.highlight.currentData() or 0))
+        self._send(self._state)
+        self.state_changed.emit(self._state)
+
+    def _send(self, state: DyeTestState) -> None:
         host = self._host_provider()
         setter = getattr(host, "set_dye_display", None) if host is not None else None
         if callable(setter):
-            setter(self._state)
-        self.state_changed.emit(self._state)
+            setter(state)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        super().showEvent(event)
+        if self._suspended:
+            self._suspended = False
+            self._send(self._state)
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        super().hideEvent(event)
+        # Leaving the Dyes tab (or the step) drops the test dyes and the highlight from
+        # the viewport and restores its view; coming back shows them again.
+        if not self._suspended and (self._state.enabled or self._state.highlight):
+            self._suspended = True
+            self._send(DyeTestState())
 
 
 class AppearanceStudioCard(QGroupBox):

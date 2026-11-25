@@ -879,7 +879,24 @@ class RustPreviewHostFrame(DotNetPreviewHostLifecycleMixin, DotNetPreviewHostPro
         from cdmw.domain.new_item.appearance import dye_display_patch
 
         patch = dye_display_patch(state)
-        self._presentation_state.setdefault("display", {}).update(patch)
+        display = self._presentation_state.setdefault("display", {})
+        # The highlight only draws in the Layer Mask view, so a channel choice switches
+        # the viewport there. Transient: the shared Preview settings are never touched,
+        # and turning the highlight off restores the previous view, unless the view was
+        # changed meanwhile (that choice wins).
+        restore = getattr(self, "_dye_view_restore", None)
+        if patch["dye_mask_highlight"] > 0:
+            if restore is None:
+                self._dye_view_restore = {key: display.get(key) for key in ("mode", "view_mode")}
+            patch.update(mode="textured", view_mode="layer_mask")
+        elif restore is not None:
+            self._dye_view_restore = None
+            if display.get("view_mode") == "layer_mask":
+                settings = getattr(self, "effective_preview_settings", None)
+                shared = settings().get("view_mode") if callable(settings) else None
+                patch["mode"] = restore.get("mode") or "textured"
+                patch["view_mode"] = restore.get("view_mode") or shared or "textured"
+        display.update(patch)
         return self._remember_presentation_state({"display": patch})
 
     def set_effect_stage(self, stage) -> bool:

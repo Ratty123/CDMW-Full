@@ -157,6 +157,46 @@ def test_host_merges_the_dye_display_into_presentation_state(app):
     assert sent[-1]["display"]["dye_test_swatches"] == [[0.0, 1.0, 0.0], None, None]
 
 
+def test_mask_highlight_switches_to_layer_mask_and_restores_the_view(app):
+    from cdmw.ui.preview.dotnet_host import RustPreviewHostFrame
+
+    sent = []
+    stub = SimpleNamespace(_presentation_state={"display": {"mode": "textured", "view_mode": "material_preview"}},
+                           _remember_presentation_state=lambda patch: sent.append(patch) or True,
+                           effective_preview_settings=lambda: {"view_mode": "material_preview"})
+    display = stub._presentation_state["display"]
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 1))
+    assert (display["mode"], display["view_mode"]) == ("textured", "layer_mask")
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 3))
+    assert display["view_mode"] == "layer_mask", "changing channel keeps the view"
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 0))
+    assert display["view_mode"] == "material_preview", "Off restores the earlier view"
+    assert sent[-1]["display"]["view_mode"] == "material_preview"
+    # A view the user picked while the highlight was on wins over the restore.
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 2))
+    display["view_mode"] = "part_id"
+    RustPreviewHostFrame.set_dye_display(stub, DyeTestState(False, (), 0))
+    assert display["view_mode"] == "part_id" and "view_mode" not in sent[-1]["display"]
+
+
+def test_leaving_the_dyes_tab_suspends_the_viewport_dye_display(app):
+    from cdmw.ui.new_item.appearance_studio import DyeTestStudio
+
+    host = _Host()
+    studio = DyeTestStudio(lambda: host)
+    try:
+        studio.show()
+        studio.highlight.setCurrentIndex(studio.highlight.findData(1))
+        assert host.dyes[-1].highlight == 1
+        studio.hide()
+        assert host.dyes[-1] == DyeTestState(), "hidden: no highlight, no test dyes"
+        assert studio.highlight.currentData() == 1, "the control keeps its choice"
+        studio.show()
+        assert host.dyes[-1].highlight == 1, "coming back shows the highlight again"
+    finally:
+        studio.deleteLater()
+
+
 class _Panel(QWidget):
     part_editor_open_requested = Signal()
 
