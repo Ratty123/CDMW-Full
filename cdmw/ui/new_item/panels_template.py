@@ -180,11 +180,15 @@ class TemplatePanel(QGroupBox):
         self._painting_dialog.open()
 
     def _open_ship_part_dialog(self) -> None:
+        self.open_ship_part_for(self._controller.ship_template_key())
+
+    def open_ship_part_for(self, item_key) -> None:
+        """New ship part..., on `item_key` when it is a ship part."""
         from cdmw.ui.new_item.ship_part_dialog import ShipPartDialog
 
         if self._ship_part_dialog is None:
             self._ship_part_dialog = ShipPartDialog(self._controller, self, open_mesh_file=self._open_in_mesh_editor)
-        self._ship_part_dialog.open_for(self._controller.ship_template_key())
+        self._ship_part_dialog.open_for(item_key)
 
     def _open_in_mesh_editor(self, path) -> bool:
         """Open a mesh file in the Mesh Editor (where 3D PBR Paint and Edit in Blender are)."""

@@ -11,6 +11,8 @@ replaces the component and saves it in one step:
   Replacement DDS files are refused, as the studio's own export refuses them.
 - Audio & Voiceover: bank plans and finished replacement `.wem` files as an `audio_edit`
   (#1 `audio_edit_service`), each with the SHA-256 of the shipped file it was made for.
+- Ship Parts: the recipe as a `ship_recipe` (#8a), with the clone keys of an earlier build
+  so a rebuild keeps them. Replacement meshes are copied in and named by project path.
 
 Everything here runs on a worker; nothing reads or writes the game or DMM.
 """
@@ -36,6 +38,7 @@ from cdmw.services.cdmwproj_service import (
 STUDIO_UI_HUD = "ui_hud"
 STUDIO_ATMOSPHERE = "atmosphere"
 STUDIO_AUDIO = "audio"
+STUDIO_SHIP_PARTS = "ship_parts"
 
 Make = Callable[[str, str], tuple[Mapping[str, object], Mapping[str, bytes]]]
 
@@ -166,6 +169,53 @@ def audio_component(title: str, *, banks: Sequence[AudioBankPlan] = (), media: S
     return make
 
 
+# --------------------------------------------------------------------------- Ship Parts (#8a)
+
+
+def ship_component(recipe, clones: Optional[Mapping[str, Mapping]] = None) -> Make:
+    """A `ship_recipe` component for a `ShipRecipe`; replacement meshes are copied into the project."""
+
+    from cdmw.services.ship_parts_service import MANIFEST_KEY
+
+    if recipe.is_empty:
+        raise ProjectServiceError("The ship-part recipe changes nothing yet.")
+    meshes = []
+    for edit in (*recipe.overrides, *(clone.edit for clone in recipe.clones)):
+        for swap in edit.meshes:
+            source = Path(swap.source)
+            try:
+                data = source.read_bytes()
+            except OSError as exc:
+                raise ProjectServiceError(f"{swap.target}: {source.name} cannot be read ({exc}).") from exc
+            if swap.sha256 and _sha(data) != swap.sha256:
+                raise ProjectServiceError(f"{swap.target}: {source.name} changed since it was chosen. Choose it again.")
+            meshes.append((swap, source.name, data))
+    kept = {str(key): dict(value) for key, value in dict(clones or {}).items() if isinstance(value, Mapping)}
+
+    def make(_component_id: str, folder: str):
+        files: dict[str, bytes] = {}
+        taken: set[str] = set()
+        moved = {}
+        for swap, name, data in meshes:
+            if swap.source not in moved:
+                relative = f"{folder}/meshes/{_safe_name(name, taken)}"
+                files[relative] = data
+                moved[swap.source] = (relative, _sha(data))
+
+        def stored(edit):
+            return replace(edit, meshes=tuple(replace(swap, source=moved[swap.source][0], sha256=moved[swap.source][1])
+                                              for swap in edit.meshes))
+
+        portable = replace(recipe, overrides=tuple(stored(edit) for edit in recipe.overrides),
+                           clones=tuple(replace(clone, edit=stored(clone.edit)) for clone in recipe.clones))
+        document = {MANIFEST_KEY: portable.to_data()}
+        if kept:
+            document["clones"] = kept
+        return document, files
+
+    return make
+
+
 # --------------------------------------------------------------------------- the Active Project
 
 
@@ -197,4 +247,5 @@ def add_to_active_project(draft_root: Path | str, kind: str, title: str, make: M
 __all__ = [
     "AudioBankPlan", "AudioMedia", "NoActiveProject", "STUDIO_ATMOSPHERE", "STUDIO_AUDIO", "STUDIO_UI_HUD",
     "add_to_active_project", "atmosphere_component", "audio_component", "hud_component", "resolve_project",
+    "STUDIO_SHIP_PARTS", "ship_component",
 ]

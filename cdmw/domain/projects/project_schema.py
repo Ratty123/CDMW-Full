@@ -95,8 +95,7 @@ COMPONENT_KINDS: Mapping[str, ComponentKind] = {item.kind: item for item in (
     ComponentKind("morph_refit_edit", "Outfit refit", STAGE_FILES, buildable=False, planned=True, owner="#8b"),
     ComponentKind("housing_recipe", "Housing recipe", STAGE_DECLARATIVE, buildable=False, planned=True,
                   owner="#8a"),
-    ComponentKind("ship_recipe", "Ship parts recipe", STAGE_DECLARATIVE, buildable=False, planned=True,
-                  owner="#8a"),
+    ComponentKind("ship_recipe", "Ship parts recipe", STAGE_DECLARATIVE, owner="#8a"),
 )}
 
 

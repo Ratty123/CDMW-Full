@@ -160,6 +160,8 @@ class NewItemStudioTab(QWidget):
         if cache_root is not None and self.controller.effect_cache_path is None:
             self.controller.effect_cache_path = Path(cache_root) / "index" / "effect_catalogue_v1.json"
         self._pending_template: Optional[int] = None
+        #: A ship part to open in New ship part... once the archives are read (Prefabs & World's Clone).
+        self._pending_ship_part: Optional[int] = None
         self._pending_model_import: Optional[Path] = None
         #: an item package from Drafts & Mods, opened once its template is committed
         self._pending_package = None
@@ -486,6 +488,9 @@ class NewItemStudioTab(QWidget):
         if self._pending_template is not None:
             key, self._pending_template = self._pending_template, None
             self.template_panel.prefill(key)
+        if self._pending_ship_part is not None:
+            key, self._pending_ship_part = self._pending_ship_part, None
+            self.template_panel.open_ship_part_for(key)
         if self._pending_model_import is not None:
             model_path, self._pending_model_import = self._pending_model_import, None
             self.open_model_source(model_path)
@@ -1043,6 +1048,16 @@ class NewItemStudioTab(QWidget):
                 self.start_snapshot()
             return
         self.template_panel.prefill(int(template_key))
+
+    def open_new_ship_part(self, item_key: int) -> None:
+        """Open New ship part... on a DLC ship part (Prefabs & World > Ship Parts > Clone)."""
+
+        if not self.controller.ready or not self._panels_built:
+            self._pending_ship_part = int(item_key)
+            if not self.controller.ready:
+                self.start_snapshot()
+            return
+        self.template_panel.open_ship_part_for(int(item_key))
 
     def open_model_source(self, path: Path | str) -> None:
         """Open the model step and begin its normal cancellable import."""

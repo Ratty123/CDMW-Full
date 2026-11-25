@@ -340,6 +340,8 @@ def analyze_semantics(scan: ConflictScan, *, read_game: Optional[ReadGame] = Non
     findings.extend(rules.audio_findings(scan.conflicts, _names(scan, mod_paths), scan.inventory.selected_language))
     recipe_mods = {mod.key for mod in scan.inventory.mods if mod.manifest.get("cdpatch_recipes")}
     findings.extend(rules.cdpatch_handoffs(scan.conflicts, recipe_mods))
+    ship_mods = {mod.key for mod in scan.inventory.mods if isinstance(mod.manifest.get("ship_recipe"), Mapping)}
+    findings.extend(rules.ship_recipe_handoffs(scan.conflicts, ship_mods))
     unique = tuple(dict.fromkeys(findings))
     return SemanticReport(unique, analyzed, cached)
 
@@ -359,6 +361,22 @@ def recipe_merge(scan: ConflictScan, mod_keys: Sequence[str], layers_by_table, *
                     key=lambda mod: mod.order)
     return merge_installed([read_installed_mod(mod.folder) for mod in chosen], layers_by_table,
                            stop_event=stop_event)
+
+
+def ship_recipe_merge(scan: ConflictScan, mod_keys: Sequence[str]):
+    """The `#8a` merge of CDMW ship-part mods' recipes (`merge_recipes`), in DMM load order.
+
+    Returns a `RecipeMerge`: the joined recipe and every value two mods set differently.
+    Reads each mod's manifest only; nothing is written.
+    """
+
+    from cdmw.domain.ship_parts.recipe import merge_recipes
+    from cdmw.services.ship_parts_service import read_ship_mod
+
+    chosen = sorted((mod for mod in scan.inventory.mods if mod.key in set(mod_keys) and mod.folder is not None),
+                    key=lambda mod: mod.order)
+    recipes = [(mod.name, read_ship_mod(mod.folder)[0]) for mod in chosen]
+    return merge_recipes(recipes, title=" + ".join(name for name, _recipe in recipes))
 
 
 # --------------------------------------------------------------------------- layer 3
@@ -383,6 +401,8 @@ def handoffs(finding: rules.SemanticFinding, scan: ConflictScan) -> tuple[Handof
         return (Handoff(finding.handoff, "Open in the Mesh Editor", (finding.path,)),)
     if finding.handoff == rules.HANDOFF_CDPATCH_MERGE:
         return (Handoff(finding.handoff, "Merge the table recipes", folders),)
+    if finding.handoff == rules.HANDOFF_SHIP_MERGE:
+        return (Handoff(finding.handoff, "Merge the ship-part recipes", folders),)
     if scan.dry_run is not None and scan.dry_run.project_dir is not None and finding.path:
         return (Handoff(rules.HANDOFF_PROJECT_PRIORITY, "Set a priority in the project",
                         (str(scan.dry_run.project_dir), finding.path)),)
@@ -457,5 +477,5 @@ def conflict_report(scan: ConflictScan, semantics: Optional[SemanticReport] = No
 
 __all__ = [
     "ConflictScan", "DryRun", "Handoff", "SemanticCache", "SemanticReport", "analyze_semantics", "conflict_report",
-    "handoffs", "project_dry_run", "recipe_merge", "report_roots", "scan_conflicts",
+    "handoffs", "project_dry_run", "recipe_merge", "report_roots", "scan_conflicts", "ship_recipe_merge",
 ]

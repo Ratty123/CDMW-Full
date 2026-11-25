@@ -233,3 +233,7 @@ class Game:
         return ShipPartsSource(entry_of=self.entry, read_game=self.files.__getitem__, tables=self.tables,
                                status_names={1000002: "MoveSpeedLevel_Ship"}, equip_type_names=EQUIP,
                                display_names={SAIL: "Small Sail"}, item_paloc={"eng": PALOC}, overlay=overlay or {})
+
+
+def tables_path(stem: str, *, header: bool = False) -> str:
+    return f"{BIN}{stem}.{'staticinfoheader' if header else 'staticinfobody'}"

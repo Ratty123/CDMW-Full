@@ -301,6 +301,7 @@ def test_the_tab_is_lazy_and_reads_only_the_presets(app, tmp_path, monkeypatch) 
     import cdmw.services.action_chart_edit_service as charts
     import cdmw.ui.archive_browser.atmosphere_actions as actions_module
     from cdmw.ui.archive_browser.atmosphere_actions import ArchiveAtmosphereActionsMixin
+    from cdmw.ui.archive_browser.ship_parts_actions import ArchiveShipPartsActionsMixin
 
     located, payloads = _located(tmp_path)
     looked_up = []
@@ -313,7 +314,7 @@ def test_the_tab_is_lazy_and_reads_only_the_presets(app, tmp_path, monkeypatch) 
                         lambda root, **_kwargs: looked_up.append(root) or located)
     monkeypatch.setattr(actions_module, "_read", lambda entry: payloads[entry.path])
 
-    class Host(ArchiveAtmosphereActionsMixin):
+    class Host(ArchiveAtmosphereActionsMixin, ArchiveShipPartsActionsMixin):
         def __init__(self) -> None:
             self.shell = _Shell(tmp_path / "cdmw.cfg")
 
@@ -324,7 +325,7 @@ def test_the_tab_is_lazy_and_reads_only_the_presets(app, tmp_path, monkeypatch) 
     workspace = host.create_prefabs_world_workspace()
     try:
         assert looked_up == [] and workspace.atmosphere.library is None
-        assert workspace.page_keys == ["atmosphere", "speed_prefabs"]
+        assert workspace.page_keys == ["atmosphere", "ship_parts", "speed_prefabs"]
         workspace.show()
         app.processEvents()
         assert looked_up == [str(tmp_path / "game")]

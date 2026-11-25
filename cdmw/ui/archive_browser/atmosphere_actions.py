@@ -31,7 +31,7 @@ from cdmw.services.atmosphere_service import (
     read_atmosphere_mod,
 )
 from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle
-from cdmw.ui.prefabs_world.workspace import ATMOSPHERE_PAGE, SPEED_PREFABS_PAGE, TOOL_KEY
+from cdmw.ui.prefabs_world.workspace import ATMOSPHERE_PAGE, SHIP_PARTS_PAGE, SPEED_PREFABS_PAGE, TOOL_KEY
 
 COMMAND_ID = "browse.atmosphere_studio"
 COMMAND_LABEL = "Atmosphere & Weather (Experimental)"
@@ -78,6 +78,7 @@ class ArchiveAtmosphereActionsMixin:
         actions.open_texture = self._open_atmosphere_texture
         actions.browse = self._show_atmosphere_file_in_browser
         workspace = PrefabsWorldWorkspace(page, on_show=lambda: self._load_atmosphere(page))
+        workspace.add_page(SHIP_PARTS_PAGE, "Ship Parts", self._ship_parts_slot())
         workspace.add_page(SPEED_PREFABS_PAGE, "Prefabs", self._speed_prefabs_slot())
         self._prefabs_world_workspace = workspace
         return workspace

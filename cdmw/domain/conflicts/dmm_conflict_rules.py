@@ -45,6 +45,7 @@ HANDOFF_CSS_MERGE = "css_merge"
 HANDOFF_MESH_EDITOR = "mesh_editor"
 HANDOFF_PROJECT_PRIORITY = "project_priority"
 HANDOFF_CDPATCH_MERGE = "cdpatch_merge"
+HANDOFF_SHIP_MERGE = "ship_recipe_merge"
 HANDOFF_DMM_ORDER = "dmm_order"
 
 _TABLE_SUFFIXES = (".pabgb", ".pabgh", ".staticinfobody", ".staticinfoheader")
@@ -354,6 +355,27 @@ def cdpatch_handoffs(conflicts: Sequence[PathConflict], recipe_mods: Iterable[st
     return tuple(findings)
 
 
+def ship_recipe_handoffs(conflicts: Sequence[PathConflict], ship_mods: Iterable[str]) -> tuple[SemanticFinding, ...]:
+    """Collisions between CDMW ship-part mods (#8a): their `ship_recipe`s merge into one mod instead.
+
+    Two ship mods copy whole DLC tables (`iteminfo.dlc_01`, `gimmickinfo.dlc_01`) and may
+    edit the same material file; the recipes say exactly what each changes, so CDMW can
+    build one mod holding both unless they set one value differently.
+    """
+
+    carriers = set(ship_mods)
+    findings = []
+    for conflict in conflicts:
+        if conflict.kind != KIND_SHADOWED:
+            continue
+        mods = [mod for mod in conflict.mods if mod in carriers]
+        if len(mods) >= 2:
+            findings.append(SemanticFinding(conflict.path, "ship_recipe_merge", SEVERITY_INFO,
+                                            "These ship-part mods carry recipes; CDMW can merge the recipes into one "
+                                            "ship-part mod.", tuple(mods), HANDOFF_SHIP_MERGE))
+    return tuple(findings)
+
+
 # --------------------------------------------------------------------------- the shareable report
 
 
@@ -429,6 +451,7 @@ def report_markdown(report: Mapping[str, object]) -> str:
 
 __all__ = [
     "BASIS_MANIFEST", "BASIS_PREDICTED", "HANDOFF_CDPATCH_MERGE", "HANDOFF_CSS_MERGE", "HANDOFF_DMM_ORDER",
+    "HANDOFF_SHIP_MERGE", "ship_recipe_handoffs",
     "HANDOFF_MESH_EDITOR", "HANDOFF_MOD_MERGE", "HANDOFF_PROJECT_PRIORITY", "KIND_DISABLED", "KIND_DMM_MERGED",
     "KIND_IDENTICAL", "KIND_SHADOWED", "ORIGIN_MOD", "ORIGIN_PROJECT", "SEVERITY_ERROR", "SEVERITY_INFO",
     "SEVERITY_WARNING", "Claim", "PathConflict", "SemanticFinding", "SiblingWarning", "anonymize", "audio_findings",
