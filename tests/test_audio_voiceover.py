@@ -520,15 +520,15 @@ def test_shipped_named_voice_lines_match_dialogue_string_keys() -> None:
     catalog = build_voice_catalog(entries, lambda path: by_path.get(path, ()), "eng")
     english = [line for line in catalog.lines if line.language == "english(us)" and not line.numeric]
     numeric = [line for line in catalog.lines if line.numeric]
-    assert len(english) == 74_966
+    assert len(english) == 75_001
     assert len(numeric) == 208_583  # 26,073 per language, 26,072 in Korean
     matched = [line for line in english if line.string_key]
-    assert len(matched) >= 72_000  # 72,601 on 2026-11-24
+    assert len(matched) >= 72_000  # 72,635 on 1.0.0.3840
     speakers = dict(speaker_counts(english))
     assert {"unique_kliff", "unique_oongka", "unique_damian"} <= set(speakers)
     assert sum(1 for line in english if line.dlc) > 9_000
     tables = {catalog.subtitles.get(line.string_key).table for line in matched}
-    assert {"aidialog", "questdialog", "sequencer", "aidialog.dlc_01"} <= tables
+    assert {"aidialog", "questdialog", "sequencer", "sequencer.dlc_01"} <= tables
     assert all(catalog.subtitles.get(line.string_key).text for line in matched[:500])
 
 

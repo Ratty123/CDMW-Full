@@ -555,3 +555,134 @@ def test_every_tested_blender_version_has_its_proof_on_disk():
         proof = repo / row["proof"]
         assert proof.is_file(), row
         assert json.loads(proof.read_text(encoding="utf-8-sig"))["blender"] == row["version"]
+
+
+def test_animation_route_and_pinned_animation_export_contract(tmp_path):
+    assert "animation" in protocol.RETURN_ROUTES
+    assert features.PINNED_EXPORT["export_animations"] is False
+    assert features.PINNED_ANIMATION_EXPORT["export_animations"] is True
+    assert features.PINNED_ANIMATION_EXPORT["export_rest_position_armature"] is False
+    assert features.PINNED_ANIMATION_EXPORT["export_apply"] is False
+    payload = tmp_path / "returns" / "000001" / "animation.glb"
+    payload.parent.mkdir(parents=True)
+    payload.write_bytes(b"glTF")
+    msg = protocol.make_message(
+        protocol.TO_CDMW,
+        "anim-12345678",
+        1,
+        "return_ready",
+        {
+            "route": "animation",
+            "generation": 1,
+            "include_textures": False,
+            "files": [protocol.file_ref(tmp_path, payload, role="asset", asset_id="animation")],
+        },
+    )
+    protocol.validate_message(msg, direction=protocol.TO_CDMW, link_id="anim-12345678", expected_seq=1)
+
+
+def test_browse_and_hub_status_messages_round_trip_and_validate():
+    req = protocol.make_message(protocol.TO_CDMW, LINK, 1, "search_request",
+                                {"request_id": 1, "kind": "mesh", "query": "plate armor", "ext": ".pac", "limit": 50})
+    protocol.decode_message(protocol.encode_message(req), direction=protocol.TO_CDMW, link_id=LINK, expected_seq=1)
+    pull = protocol.make_message(protocol.TO_CDMW, LINK, 2, "asset_pull_request",
+                                 {"kind": "mesh", "path": "character/model/1_pc/1_phm/body.pac"})
+    protocol.decode_message(protocol.encode_message(pull), direction=protocol.TO_CDMW, link_id=LINK, expected_seq=2)
+    status = protocol.make_message(protocol.TO_BLENDER, LINK, 1, "hub_status",
+                                   {"archives_loaded": True, "archive_entries": 42})
+    protocol.decode_message(protocol.encode_message(status), direction=protocol.TO_BLENDER, link_id=LINK, expected_seq=1)
+    res = protocol.make_message(protocol.TO_BLENDER, LINK, 2, "search_results",
+                                {"request_id": 1, "kind": "mesh", "total": 1, "results": [{"path": "a.pac"}]})
+    protocol.decode_message(protocol.encode_message(res), direction=protocol.TO_BLENDER, link_id=LINK, expected_seq=2)
+
+    for bad_type, bad_body, code in (
+        ("search_request", {"kind": "audio", "query": "x", "limit": 10}, "BROWSE_KIND"),
+        ("search_request", {"kind": "mesh", "query": "x", "limit": 0}, "BROWSE_LIMIT"),
+        ("asset_pull_request", {"kind": "mesh", "path": "   "}, "BROWSE_PATH"),
+    ):
+        with pytest.raises(protocol.ProtocolError) as caught:
+            protocol.make_message(protocol.TO_CDMW, LINK, 1, bad_type, bad_body)
+        assert caught.value.code == code
+    with pytest.raises(protocol.ProtocolError) as caught:
+        protocol.make_message(protocol.TO_BLENDER, LINK, 1, "search_results", {"results": "bad"})
+    assert caught.value.code == "SEARCH_RESULTS"
+
+
+def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
+    assert protocol.ADDON_VERSION == "3.0.0"
+    assert "all" in protocol.BROWSE_CATEGORIES
+    assert {"game_file", "dmm_mod", "live_preview"} <= set(protocol.EXPORT_MODES)
+
+    glb = tmp_path / "exports" / "out.glb"
+    glb.parent.mkdir(parents=True)
+    glb.write_bytes(b"glTF")
+
+    valid = [
+        protocol.make_message(
+            protocol.TO_CDMW,
+            LINK,
+            1,
+            "search_request",
+            {"request_id": 5, "kind": "mesh", "category": "weapons", "query": "sword", "limit": 25},
+        ),
+        protocol.make_message(
+            protocol.TO_CDMW,
+            LINK,
+            2,
+            "local_import_request",
+            {"path": str(glb.with_suffix(".pac")), "options": {"load_textures": True}},
+        ),
+        protocol.make_message(
+            protocol.TO_CDMW,
+            LINK,
+            3,
+            "config_update",
+            {"game_root": "C:/Games/CrimsonDesert", "dmm_mods_root": "C:/DMM/mods"},
+        ),
+        protocol.make_message(
+            protocol.TO_CDMW,
+            LINK,
+            4,
+            "export_request",
+            {
+                "request_id": 6,
+                "mode": "game_file",
+                "route": "auto",
+                "output_path": str(tmp_path / "out.pac"),
+                "files": [protocol.file_ref(tmp_path, glb, role="asset", asset_id="piece_0")],
+            },
+        ),
+        protocol.make_message(
+            protocol.TO_CDMW,
+            LINK,
+            5,
+            "export_request",
+            {"request_id": 7, "mode": "live_preview", "route": "edit"},
+        ),
+    ]
+    for idx, msg in enumerate(valid, 1):
+        protocol.decode_message(protocol.encode_message(msg), direction=protocol.TO_CDMW, link_id=LINK, expected_seq=idx)
+
+    res = protocol.make_message(
+        protocol.TO_BLENDER,
+        LINK,
+        1,
+        "export_result",
+        {"request_id": 6, "ok": True, "mode": "game_file", "output_path": "out.pac", "message": "Exported"},
+    )
+    protocol.decode_message(protocol.encode_message(res), direction=protocol.TO_BLENDER, link_id=LINK, expected_seq=1)
+
+    for direction, mtype, bad_body, code in (
+        (protocol.TO_CDMW, "search_request", {"kind": "mesh", "category": "bogus", "limit": 10}, "BROWSE_CATEGORY"),
+        (protocol.TO_CDMW, "local_import_request", {"path": "   "}, "LOCAL_PATH"),
+        (protocol.TO_CDMW, "export_request", {"mode": "upload", "route": "edit"}, "EXPORT_MODE"),
+        (protocol.TO_CDMW, "export_request", {"mode": "game_file", "route": "edit"}, "RETURN_FILES"),
+        (protocol.TO_CDMW, "config_update", {"game_root": 123}, "CONFIG_VALUE"),
+        (protocol.TO_BLENDER, "export_result", {"ok": "yes"}, "EXPORT_RESULT"),
+    ):
+        with pytest.raises(protocol.ProtocolError) as caught:
+            protocol.make_message(direction, LINK, 1, mtype, bad_body)
+        assert caught.value.code == code
+
+    text = checks.plain_explanation({"code": "INFLUENCE_LIMIT", "max_influences": 4})
+    assert "4" in text and "Clean" in text

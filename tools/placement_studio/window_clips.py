@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from .clips import ALL_CATEGORIES, ANY, ClipIndex, read_clip
-from .playback import PlaybackError, coverage, load_clip
+from .playback import coverage, load_clip
 
 #: Rows past this are not worth painting; the filter is the way to find a clip, not scrolling.
 _LIST_LIMIT = 800
@@ -47,6 +47,7 @@ class ClipBrowserMixin:
         self._clip_index = ClipIndex()
         self._clip_scan = None
         self._clip_scan_timer = None
+        self._clip_index_task = None
         self._clip_index_started = False
         #: A list refresh asked for while the tab was not built, and the index note that
         #: stood in the status line after it; both are honoured when the tab is built.
@@ -229,6 +230,8 @@ class ClipBrowserMixin:
         self._clip_index = index
         self._populate_clip_rigs()
         self._refresh_clip_list()
+        if self._tab_built("edit"):
+            self._refresh_clip_edit_picker()
 
         self._deliver_clip_requests()
 
@@ -356,14 +359,17 @@ class ClipBrowserMixin:
 
     def _clip_prepared(self, result, error):
         if error or result is None:
+            self._clip_edit_autoload_entry = None
             if error:
                 self.statusBar().showMessage(f"Clip preparation failed: {error}")
             return
         session, entry, clip, autoplay = result
         if self._session is not session:
+            self._clip_edit_autoload_entry = None
             return
         matched = coverage(self._session.hierarchy, clip)
         if matched <= 0.0:
+            self._clip_edit_autoload_entry = None
             self.statusBar().showMessage(
                 f"{entry.name} animates no bone on this rig — it belongs to {entry.rig or 'another rig'}."
             )
@@ -389,10 +395,20 @@ class ClipBrowserMixin:
         if not entry.name.startswith(("cd_phm", "cd_phw")) and matched > 0.99:
             note += "  — authored for another character, so the pose will not read as human"
         self.statusBar().showMessage(f"Loaded {entry.name}{note}")
+        update_header = getattr(self, "_update_active_move_header", None)
+        if callable(update_header):
+            tracks = self._built_attr("_combat_timeline").tracks() if self._built_attr("_combat_timeline") is not None else None
+            track_clip = (tracks.clip.replace("\\", "/").lower().lstrip("/") if tracks is not None else "")
+            if not track_clip or not entry.path.replace("\\", "/").lower().endswith(track_clip):
+                update_header(entry.name, f"{clip.duration:.2f}s · Raw clip")
         self._apply_playback_frame()
         if autoplay:
             self._playback_loop_box.setChecked(True)
             self._on_playback_toggle()
+        if getattr(self, "_clip_edit_autoload_entry", None) is entry:
+            self._clip_edit_autoload_entry = None
+            target = entry.path if entry.path.startswith("character/") else ""
+            self._begin_clip_edit(self._playback.clip, entry.name, entry, target, from_game=bool(target))
 
     def _stop_clip_index(self) -> None:
         """A running table scan must not outlive the window."""

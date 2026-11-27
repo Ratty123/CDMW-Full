@@ -182,8 +182,21 @@ class TemplatePanel(QGroupBox):
     def _open_ship_part_dialog(self) -> None:
         self.open_ship_part_for(self._controller.ship_template_key())
 
+    def _owning_tab(self):
+        current = self.parent()
+        while current is not None:
+            if hasattr(current, "open_new_ship_part") and hasattr(current, "_ensure_ship_part_workspace"):
+                return current
+            current = current.parent()
+        return None
+
     def open_ship_part_for(self, item_key) -> None:
-        """New ship part..., on `item_key` when it is a ship part."""
+        """Open embedded Ship Parts workspace (or standalone ShipPartDialog when unhosted)."""
+        owner = self._owning_tab()
+        if owner is not None:
+            owner.open_new_ship_part(item_key)
+            self._ship_part_dialog = getattr(owner, "ship_part_workspace", None)
+            return
         from cdmw.ui.new_item.ship_part_dialog import ShipPartDialog
 
         if self._ship_part_dialog is None:
@@ -209,14 +222,18 @@ class TemplatePanel(QGroupBox):
     def iter_shutdown_workers(self):
         """New painting's and New ship part's 3D view builds, for CDMW's exit."""
         found = []
+        owner = self._owning_tab()
+        shared_ws = getattr(owner, "ship_part_workspace", None) if owner is not None else None
         for dialog in (self._painting_dialog, self._ship_part_dialog):
-            if dialog is not None:
+            if dialog is not None and dialog is not shared_ws:
                 found.extend(dialog.iter_shutdown_workers())
         return tuple(found)
 
     def request_shutdown(self) -> None:
+        owner = self._owning_tab()
+        shared_ws = getattr(owner, "ship_part_workspace", None) if owner is not None else None
         for dialog in (self._painting_dialog, self._ship_part_dialog):
-            if dialog is not None:
+            if dialog is not None and dialog is not shared_ws:
                 dialog.request_shutdown()
 
     def _refresh_categories(self):

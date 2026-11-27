@@ -269,3 +269,25 @@ def test_blend_edits_persist_compose_and_save(tmp_path, monkeypatch):
                                                            include=(BLEND_GROUP_KEY,)), chart_groups=[group])
     assert outcome.saved, outcome.problems
     assert (outcome.results[0].root / path).read_bytes() == out
+
+
+def test_resource_combat_edit_validates_composes_and_undoes(tmp_path):
+    from cdmw.core.action_chart_binary import decode_action_chart
+    from cdmw.services.motion_mod_compose import combat_edit_group
+    from cdmw.services.motion_mod_draft import check_combat_edit
+    from tests.test_placement_studio_carry_timing import CHART, chart_bytes
+
+    bad = {"type": "resource", "animation": 0}
+    with pytest.raises(SpeedTuningError):
+        check_combat_edit(bad)
+
+    custom_rel = "1_pc/1_phm/custom_draw.paa"
+    draft = MotionModDraft.load(tmp_path / "draft.json")
+    draft.add_combat_edit(CHART, "Two-hand", {"type": "resource", "animation": 0, "clip": custom_rel})
+    group = combat_edit_group(draft.combat_entries(), {CHART: chart_bytes()}.get)
+    composed = group.transforms[CHART].apply(None)
+    redecoded = decode_action_chart(composed, virtual_path=CHART)
+    assert redecoded.clip_name(redecoded.animations[0]) == custom_rel
+
+    assert draft.undo_combat_edit(CHART) is True
+    assert not draft.combat_entries()

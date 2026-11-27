@@ -32,6 +32,7 @@ __all__ = [
     "CssMergeResult",
     "UiCssError",
     "apply_css_edits",
+    "apply_css_text_edits",
     "decode_css",
     "diff_css",
     "encode_css",
@@ -77,6 +78,30 @@ def parse_css_bytes(data: bytes) -> CssDocument:
 
 def round_trip_identical(data: bytes) -> bool:
     return encode_css(parse_css_bytes(data).text()) == bytes(data)
+
+
+def apply_css_text_edits(text: str, edits: Sequence[CssEdit]) -> tuple[str, ApplyReport]:
+    """Patch one in-memory stylesheet string (e.g. `.uibinary` `inline_style`) and verify readback."""
+
+    try:
+        document = parse_css(str(text or ""))
+    except CssParseError as exc:
+        raise UiCssError(str(exc)) from exc
+    files = {edit.file for edit in edits}
+    if len(files) > 1:
+        raise UiCssError("apply_css_text_edits patches one file at a time")
+    for edit in edits:
+        try:
+            check_edit_value(edit)
+        except CssParseError as exc:
+            raise UiCssError(str(exc)) from exc
+    try:
+        report = apply_edits(document, edits)
+    except CssParseError as exc:
+        raise UiCssError(str(exc)) from exc
+    patched_text = document.text()
+    _verify(encode_css(patched_text), report)
+    return patched_text, report
 
 
 def apply_css_edits(data: bytes, edits: Sequence[CssEdit]) -> tuple[bytes, ApplyReport]:

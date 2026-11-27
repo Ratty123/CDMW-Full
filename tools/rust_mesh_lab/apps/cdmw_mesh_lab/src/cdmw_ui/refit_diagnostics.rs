@@ -27,6 +27,26 @@ fn refit_failure_parts(detail: &str, garments: &[u32]) -> Vec<u32> {
     parts
 }
 
+pub(crate) fn cdmw_pose_display_deformation_reference<'a>(
+    pose_displayed: bool,
+    heatmap_enabled: bool,
+    deformation_reference: Option<&'a mut PersistentDeformationReference>,
+    part_colours: Option<&Vec<[f32; 4]>>,
+    visible_submeshes: Option<&HashSet<u32>>,
+    snapshot: Option<&cdmw_mesh::DrawSnapshot>,
+) -> Option<&'a [[f32; 3]]> {
+    snapshot
+        .filter(|_| part_colours.is_none() && !pose_displayed)
+        .and_then(|snapshot| {
+            deformation_reference_for_snapshot(
+                heatmap_enabled,
+                deformation_reference,
+                visible_submeshes,
+                snapshot,
+            )
+        })
+}
+
 impl LabApplication {
     pub(super) fn track_cdmw_part_hover(
         &mut self,
@@ -422,17 +442,14 @@ impl LabApplication {
             None
         };
         self.cdmw_part_colours_applied = self.cdmw_identity_colours_active();
-        let deformation_reference = snapshot
-            .as_ref()
-            .filter(|_| part_colours.is_none())
-            .and_then(|snapshot| {
-                deformation_reference_for_snapshot(
-                    self.deformation_heatmap_enabled,
-                    self.deformation_reference.as_mut(),
-                    visible_submeshes.as_ref(),
-                    snapshot,
-                )
-            });
+        let deformation_reference = cdmw_pose_display_deformation_reference(
+            self.cdmw_rig.pose_displayed,
+            self.deformation_heatmap_enabled,
+            self.deformation_reference.as_mut(),
+            part_colours.as_ref(),
+            visible_submeshes.as_ref(),
+            snapshot.as_ref(),
+        );
         if let (Some(renderer), Some(snapshot)) = (&mut self.renderer, snapshot)
             && let Err(error) = crate::cdmw_references::upload_scene(
                 renderer,

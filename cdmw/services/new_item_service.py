@@ -418,6 +418,7 @@ class NewItemService:
         options: Optional[ModPackageExportOptions] = None,
         create_zip: bool = False,
         replace_existing: bool = True,
+        loose_files: bool = False,
         created_utc: Optional[str] = None,
         stop_event: Optional[threading.Event] = None,
     ) -> NewItemExportResult:
@@ -450,6 +451,7 @@ class NewItemService:
                     existing_root=root,
                     manager=manager,
                     package_info=package_info,
+                    loose_files=bool(loose_files),
                     created_utc=created_utc,
                     stop_event=stop_event,
                 )
@@ -520,12 +522,13 @@ class NewItemService:
         existing_root: Optional[Path] = None,
         manager: str,
         package_info: Optional[ModPackageInfo] = None,
+        loose_files: bool = False,
         created_utc: Optional[str] = None,
         stop_event: Optional[threading.Event] = None,
     ) -> NewItemExportResult:
-        """The mod folder as an archive group: what a manager that mounts groups reads."""
+        """Write the mod folder for DMM: standalone `0036/` archive group or loose files."""
 
-        from cdmw.services.new_item_overlay_export import export_overlay_mod
+        from cdmw.services.new_item_overlay_export import export_loose_dmm_mod, export_overlay_mod
 
         info = package_info or ModPackageInfo(
             title=f"New item {plan.spec.internal_name}",
@@ -541,19 +544,30 @@ class NewItemService:
             from cdmw.services.dmm_send import existing_mod_title
             info = replace(info, title=existing_mod_title(source_root))
         group = _existing_archive_group(source_root)
-        carried_plan = _carry_forward_archive_group(plan, source_root, group, stop_event=stop_event)
+        carried_plan, prior_loose_paths, retired_overlap = _carry_forward_mod_folder(
+            plan, source_root, stop_event=stop_event
+        )
         targets = None
+        needs_dmm_tables = False
         if str(manager or "").upper() == "DMM" and game_root is not None:
             # DMM replaces whole shop and group rows from a mod's table copy, which
             # drops what the DLC adds there, and ignores a DLC table copy entirely, so
             # those additions go to DMM as operations instead of tables.
-            from cdmw.services.dmm_dlc_tables import plan_for_dmm
-            from cdmw.services.independent_item_package import stock_snapshot
-            snapshot = stock_snapshot(game_root, stop_event=stop_event)
-            read_game = lambda path: snapshot.payload(path) if snapshot.has_entry(path) else None  # noqa: E731
-            carried_plan, targets = plan_for_dmm(carried_plan, read_game)
+            from cdmw.services.dmm_dlc_tables import is_operation_table, plan_for_dmm
+            needs_dmm_tables = (
+                any(is_operation_table(item.entry.path) for item in carried_plan.patches)
+                or any(is_operation_table(item.path) for item in carried_plan.additions)
+                or any(is_operation_table(path) for path in carried_plan.loose_files)
+            )
+            if needs_dmm_tables:
+                from cdmw.services.independent_item_package import stock_snapshot
+                snapshot = stock_snapshot(game_root, stop_event=stop_event)
+                read_game = lambda path: snapshot.payload(path) if snapshot.has_entry(path) else None  # noqa: E731
+                carried_plan, targets = plan_for_dmm(carried_plan, read_game)
+            else:
+                targets = []
         dependencies = tuple({"path": row["path"], "sha256": row["sha256"]} for row in plan.manifest.get("sources", ()))
-        if targets is not None:
+        if needs_dmm_tables and targets is not None:
             # DMM applies the operations to the game's own tables. A plan built on a DMM mod
             # base read those tables with the earlier items' operations applied, and that is
             # not what a later update check finds in the game; record the game's tables.
@@ -570,7 +584,8 @@ class NewItemService:
             game_root=game_root, metadata_files=tuple((item.path, item.payload_data) for item in carried_plan.meta_files),
             dependencies=dependencies, stop_event=stop_event)
         raise_if_cancelled(stop_event, "New item export cancelled.")
-        written = export_overlay_mod(
+        exporter = export_loose_dmm_mod if loose_files else export_overlay_mod
+        written = exporter(
             carried_plan, root,
             title=str(getattr(info, "title", "") or ""),
             description=str(getattr(info, "description", "") or ""),
@@ -589,19 +604,52 @@ class NewItemService:
             from cdmw.services.dmm_send import write_operations
             write_operations(root, str(getattr(info, "title", "") or plan.spec.internal_name), targets,
                              owned_items=plan_item_keys(plan.manifest, own_only=True))
-        if group and group != written.group:
-            # Older exports used the next free game slot. Their contents have
-            # been carried into the standalone group; retire only the copied
-            # archive members in staging, before atomic package publication.
-            from cdmw.domain.archives.safety import safe_archive_output_path
-
-            for filename in ("0.pamt", "0.paz"):
-                old_file = safe_archive_output_path(root, f"{group}/{filename}",
-                    error_message="The previous archive group escapes the mod package.")
-                old_file.unlink(missing_ok=True)
-            if not any(old_file.parent.iterdir()):
-                old_file.parent.rmdir()
-            # The record above was filed for staging that still held the copied group;
+        from cdmw.domain.archives.safety import safe_archive_output_path
+        cleaned_staging = False
+        if loose_files:
+            written_lower = {str(p).replace("\\", "/").strip("/").casefold() for p in written.paths}
+            for rel_loose in sorted(prior_loose_paths):
+                norm_loose = rel_loose.removeprefix("files/") if rel_loose.casefold().startswith("files/") else rel_loose
+                if norm_loose.casefold() not in written_lower:
+                    old_loose = safe_archive_output_path(
+                        root, rel_loose,
+                        error_message="The previous loose file escapes the mod package.",
+                    )
+                    if old_loose.is_file():
+                        old_loose.unlink(missing_ok=True)
+                        _prune_empty_dirs(old_loose.parent, stop_at=root)
+                        cleaned_staging = True
+            if retired_overlap:
+                from cdmw.core.eye_cover_overlap import RENDERPASS_PATH
+                stale_overlap = safe_archive_output_path(
+                    root, RENDERPASS_PATH,
+                    error_message="The previous overlap file escapes the mod package.",
+                )
+                if stale_overlap.is_file():
+                    stale_overlap.unlink(missing_ok=True)
+                    _prune_empty_dirs(stale_overlap.parent, stop_at=root)
+                    cleaned_staging = True
+        if not loose_files:
+            if group and group != written.group:
+                # Older exports used the next free game slot. Their contents have
+                # been carried into the standalone group; retire only the copied
+                # archive members in staging, before atomic package publication.
+                for filename in ("0.pamt", "0.paz"):
+                    old_file = safe_archive_output_path(root, f"{group}/{filename}",
+                        error_message="The previous archive group escapes the mod package.")
+                    old_file.unlink(missing_ok=True)
+                if not any(old_file.parent.iterdir()):
+                    old_file.parent.rmdir()
+                cleaned_staging = True
+            for rel_loose in sorted(prior_loose_paths):
+                old_loose = safe_archive_output_path(root, rel_loose,
+                    error_message="The previous loose file escapes the mod package.")
+                if old_loose.is_file():
+                    old_loose.unlink(missing_ok=True)
+                    _prune_empty_dirs(old_loose.parent, stop_at=root)
+                    cleaned_staging = True
+        if cleaned_staging:
+            # The record above was filed for staging that still held retired files;
             # file it again for the bytes that are published.
             from cdmw.core.mod_compatibility import write_compatibility
 
@@ -725,6 +773,76 @@ def _existing_archive_group(root: Path) -> str:
     )
 
 
+def _prune_empty_dirs(folder: Path, *, stop_at: Path) -> None:
+    current = Path(folder)
+    boundary = Path(stop_at)
+    while current != boundary and current.is_dir():
+        try:
+            if any(current.iterdir()):
+                break
+            current.rmdir()
+        except OSError:
+            break
+        current = current.parent
+
+
+def _carry_forward_mod_folder(
+    plan: NewItemPlan,
+    root: Path,
+    *,
+    stop_event: Optional[threading.Event] = None,
+) -> tuple[NewItemPlan, frozenset[str], bool]:
+    """Keep files from a prior DMM export (archive group or loose) not replaced by `plan`."""
+
+    source = Path(root)
+    if not source.is_dir():
+        return plan, frozenset(), False
+    from cdmw.core.eye_cover_overlap import RENDERPASS_PATH
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    payloads = mod_folder_payloads(source, stop_event=stop_event)
+    if not payloads:
+        return plan, frozenset(), False
+
+    changed = {
+        str(request.entry.path).replace("\\", "/").strip("/").casefold()
+        for request in plan.patches
+    }
+    changed.update(str(item.path).replace("\\", "/").strip("/").casefold() for item in plan.additions)
+    prior_loose_paths: set[str] = set()
+    carried: list[ArchiveAddRequest] = []
+    retired_overlap = False
+
+    for rel_lower, item in sorted(payloads.items()):
+        raise_if_cancelled(stop_event, "New item export cancelled.")
+        if item.path is not None:
+            rel_on_disk = item.path.relative_to(source).as_posix()
+            prior_loose_paths.add(rel_on_disk)
+            parts = item.path.relative_to(source).parts
+            game_path = PurePosixPath(*parts[1:]).as_posix() if parts and parts[0].lower() == "files" else rel_on_disk
+        else:
+            game_path = str(getattr(item.entry, "path", rel_lower)).replace("\\", "/").strip("/")
+        if rel_lower in {"meta/0.pathc", "meta/0.papgt"} or rel_lower in changed:
+            continue
+        payload = item.read_bytes()
+        if rel_lower == RENDERPASS_PATH:
+            from cdmw.services.new_item_eye_cover_overlap import retire_exported_overlap_test
+            if retire_exported_overlap_test(plan, source, payload, stop_event=stop_event):
+                retired_overlap = True
+                continue
+        entry = item.entry
+        carried.append(
+            ArchiveAddRequest(
+                pamt_path=Path(entry.pamt_path) if entry is not None else Path(),
+                path=game_path,
+                payload_data=bytes(payload),
+                flags=int(entry.flags) if entry is not None else 0,
+            )
+        )
+    updated_plan = replace(plan, additions=tuple(carried) + tuple(plan.additions)) if carried else plan
+    return updated_plan, frozenset(prior_loose_paths), retired_overlap
+
+
 def _carry_forward_archive_group(
     plan: NewItemPlan,
     root: Path,
@@ -734,40 +852,8 @@ def _carry_forward_archive_group(
 ) -> NewItemPlan:
     """Keep files from a prior DMM export that the new plan does not replace."""
 
-    if not group:
-        return plan
-    pamt = Path(root) / group / "0.pamt"
-    if not pamt.is_file():
-        return plan
-    from cdmw.core.archive_extraction import read_archive_entry_data
-    from cdmw.core.archive_format import parse_archive_pamt
-
-    changed = {
-        str(request.entry.path).replace("\\", "/").strip("/").casefold()
-        for request in plan.patches
-    }
-    changed.update(str(item.path).replace("\\", "/").strip("/").casefold() for item in plan.additions)
-    carried = []
-    for entry in parse_archive_pamt(pamt):
-        raise_if_cancelled(stop_event, "New item export cancelled.")
-        path = str(entry.path).replace("\\", "/").strip("/")
-        if path.casefold() in changed:
-            continue
-        payload, _decompressed, _note = read_archive_entry_data(entry, stop_event=stop_event)
-        from cdmw.core.eye_cover_overlap import RENDERPASS_PATH
-        if path.casefold() == RENDERPASS_PATH:
-            from cdmw.services.new_item_eye_cover_overlap import retire_exported_overlap_test
-            if retire_exported_overlap_test(plan, root, payload, stop_event=stop_event):
-                continue
-        carried.append(
-            ArchiveAddRequest(
-                pamt_path=Path(entry.pamt_path),
-                path=path,
-                payload_data=bytes(payload),
-                flags=int(entry.flags),
-            )
-        )
-    return replace(plan, additions=tuple(carried) + tuple(plan.additions)) if carried else plan
+    del group
+    return _carry_forward_mod_folder(plan, root, stop_event=stop_event)[0]
 
 
 def _package_root_of(plan: NewItemPlan) -> Path:
@@ -775,6 +861,8 @@ def _package_root_of(plan: NewItemPlan) -> Path:
 
     for pamt_path in [Path(request.entry.pamt_path) for request in plan.patches] + [
             Path(addition.pamt_path) for addition in plan.additions]:
+        if not str(pamt_path) or str(pamt_path) == ".":
+            continue
         root = pamt_path.parent.parent
         # A DLC's table layers sit in `dlc/dlc_01/<group>`; the install is two levels up.
         return root.parent.parent if root.parent.name.casefold() == "dlc" else root

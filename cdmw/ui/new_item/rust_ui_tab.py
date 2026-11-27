@@ -25,6 +25,8 @@ from cdmw.workers.utility_workers import UtilityWorker
 _DEVICE_RESET_SIGNS = (
     "device instance has been suspended", "DEVICE_REMOVED", "DEVICE_RESET", "DEVICE_HUNG",
     "0x887A0005", "0x887A0006", "0x887A0007", "Parent device is lost", "Device lost", "device lost",
+    "Invalid surface", "Surface::configure", "Validation Error", "preview's renderer is not ready",
+    "shared preview helper stopped",
 )
 
 
@@ -95,6 +97,7 @@ class RustNewItemStudioTab(QWidget):
         self._stopping = False
         self._restart_pending = False
         self._device_resets = []
+        self._last_failure = ""
         self._reader = JsonLineReader()
         self._stderr = ""
         self._sent_generation = 0
@@ -143,6 +146,16 @@ class RustNewItemStudioTab(QWidget):
 
     def prefill_template(self, key):
         self.workflow.prefill_template(key)
+
+    def open_ship_parts(self, item_key=None, *, mode="override"):
+        self.workflow.open_ship_parts(item_key, mode=mode)
+        self._state_fingerprint = b""
+        self._publish_state()
+
+    def open_new_ship_part(self, item_key=None):
+        self.workflow.open_new_ship_part(item_key)
+        self._state_fingerprint = b""
+        self._publish_state()
 
     def open_model_source(self, path):
         self.workflow.open_model_source(path)
@@ -364,7 +377,13 @@ class RustNewItemStudioTab(QWidget):
                 if self.isVisible():
                     self._portals.update(self._bridge.document, message)
         elif kind == "failed":
-            self._fail(str(message.get("message", "The Rust renderer stopped.")))
+            reason = str(message.get("message", "The Rust renderer stopped."))
+            self._last_failure = reason
+            if any(sign in reason for sign in _DEVICE_RESET_SIGNS) and self._can_recover_now():
+                self._schedule_device_reset_recovery()
+                self._stop_renderer()
+            else:
+                self._fail(reason)
         elif kind == "app_shortcut":
             # A chord that belongs to CDMW, pressed with focus in this page (P12).
             if message.get("command") == "command_palette":
@@ -454,7 +473,8 @@ class RustNewItemStudioTab(QWidget):
             self._process_finished()
 
     @Slot()
-    def _process_finished(self, *_args):
+    def _process_finished(self, *args):
+        self._read_stderr()
         self._startup_deadline.stop()
         self._stop_deadline.stop()
         self._timer.stop()
@@ -463,35 +483,54 @@ class RustNewItemStudioTab(QWidget):
         self._portals.restore()
         self._host.detach_child_window()
         process, self._process = self._process, None
+        was_page_channel = hasattr(process, "refusal") if process is not None else False
+        exit_code = int(args[0]) if args and isinstance(args[0], int) else 0
         if process is not None:
             process.deleteLater()
         if self._launch is not None:
             self._launch.cleanup()
             self._launch = None
         if not self._stopping and not self._closed and self._rust_mode:
-            if self._recover_from_device_reset():
+            if self._recover_from_device_reset(was_page_channel=was_page_channel, exit_code=exit_code):
                 return
-            self._host.show_error("The Rust interface stopped. Use Retry to reopen the same workspace.\n" + self._stderr[-2000:])
+            detail = self._stderr.strip()[-2000:] or self._last_failure
+            suffix = f"\n{detail}" if detail else ""
+            self._host.show_error("The Rust interface stopped. Use Retry to reopen the same workspace." + suffix)
         self._restart_if_idle()
 
-    def _recover_from_device_reset(self):
+    def _can_recover_now(self):
+        now = time.monotonic()
+        recent = [stamp for stamp in self._device_resets if now - stamp < 60]
+        return len(recent) < 3
+
+    def _schedule_device_reset_recovery(self):
+        now = time.monotonic()
+        self._device_resets = [stamp for stamp in self._device_resets if now - stamp < 60] + [now]
+        self._restart_pending = False
+        self.status_message_requested.emit("The graphics driver was reset. Reopening the workspace…", False)
+        QTimer.singleShot(500, self, self._retry)
+
+    def _recover_from_device_reset(self, *, was_page_channel=False, exit_code=0):
         """Reopen the interface after the graphics device was reset, as Retry does.
 
         A driver install, update or GPU reset removes the device under every Direct3D
         window; the interface cannot keep drawing, but the workspace state lives here.
         A few resets a minute are recovered; more fall through to the Retry message.
         """
-        if not any(sign in self._stderr for sign in _DEVICE_RESET_SIGNS):
+        combined = f"{self._stderr}\n{self._last_failure}"
+        has_reset_sign = any(sign in combined for sign in _DEVICE_RESET_SIGNS)
+        if not has_reset_sign and not (was_page_channel and (exit_code != 0 or not self._first_frame_ready)):
+            return False
+        if not self._can_recover_now():
             return False
         now = time.monotonic()
         self._device_resets = [stamp for stamp in self._device_resets if now - stamp < 60] + [now]
-        if len(self._device_resets) > 3:
-            return False
         self.status_message_requested.emit("The graphics driver was reset. Reopening the workspace…", False)
-        QTimer.singleShot(2000, self, self._retry)
+        QTimer.singleShot(500, self, self._retry)
         return True
 
     def _fail(self, message):
+        self._last_failure = message
         self._restart_pending = False
         self._host.show_error(message)
         if not self._prewarming or self.isVisible():

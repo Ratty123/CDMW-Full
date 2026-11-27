@@ -186,6 +186,7 @@ class PlacementStudioTab(QWidget):
         self._services = services
         self._speed_requested = False
         self._chart_requested: Optional[str] = None
+        self._blender_anim_requested: Optional[dict] = None
         self._thread: Optional[QThread] = None
         self._worker: Optional[BaselineWorker] = None
         self._studio: Optional[QWidget] = None
@@ -244,7 +245,7 @@ class PlacementStudioTab(QWidget):
         self.live_link_carry_button = PreviewInLiveEditButton(
             draw_spec, op="draw", label="Draw in Game",
             extra=(("Stow in Game", stow_spec, "stow"),
-                   ("Preview Move Speed in Game (Moves & Speed set)", speed_from_workspace, "speed_live")))
+                   ("Preview Move Speed in Game (Moves & Animation set)", speed_from_workspace, "speed_live")))
         live_link_row.addWidget(self.live_link_carry_button)
         self._layout.addLayout(live_link_row)
         self._layout.addWidget(self._bootstrap_panel, 1)
@@ -340,6 +341,9 @@ class PlacementStudioTab(QWidget):
         if self._chart_requested is not None:
             path, self._chart_requested = self._chart_requested, None
             self._studio.show_all_charts(path)
+        if self._blender_anim_requested is not None:
+            payload, self._blender_anim_requested = self._blender_anim_requested, None
+            self._studio.apply_blender_hub_animation(**payload)
 
     def show_all_charts(self, path: str = "") -> None:
         """Open Moves & Speed > All charts (on ``path``), now or once the studio is ready."""
@@ -356,6 +360,22 @@ class PlacementStudioTab(QWidget):
             self._studio.show_speed_page()
         else:
             self._speed_requested = True
+
+    def open_blender_animation_return(self, payload: dict) -> None:
+        """Apply a Blender Bridge Hub animation return in Clip Editor, now or once ready."""
+
+        data = {
+            "glb_path": str(payload.get("glb_path") or ""),
+            "clip_name": str(payload.get("clip_name") or ""),
+            "source_path": str(payload.get("source_path") or ""),
+            "skeleton_path": str(payload.get("skeleton_path") or ""),
+            "on_complete": payload.get("on_complete"),
+        }
+        if self._studio is not None:
+            self._studio.apply_blender_hub_animation(**data)
+        else:
+            self._blender_anim_requested = data
+            self._start()
 
     # ── lifecycle ───────────────────────────────────────────────────
 

@@ -86,7 +86,7 @@ class TweakTarget:
 
 TWEAK_TARGETS = (
     TweakTarget("minimap", "Minimap", PLAY + "minimaphudview2.css", ".minimap-hud", "minimaphudview2"),
-    TweakTarget("quest", "Quest tracker", PLAY + "minimaphudview2.css", "#QuestHudWrap", "minimaphudview2"),
+    TweakTarget("quest", "Quest tracker", "ui/xml/gamemain/template/cdcommon.css", "#QuestHudWrap", "minimaphudview2"),
     TweakTarget("gauges", "Health and stamina gauges", PLAY + "statusgaugeview2.css", ".status-gauge-container",
                 "statusgaugeview2"),
     TweakTarget("quickslots", "Item quick slots", PLAY + "itemquickslotview2.css", ".quickslot-item-list-section",

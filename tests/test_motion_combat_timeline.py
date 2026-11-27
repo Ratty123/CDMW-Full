@@ -70,7 +70,7 @@ def test_tracks_carry_the_edits_their_edges_make(combat_chart):
     attack = tracks.track("attack")[0]
     assert (attack.begin, attack.end, attack.shared_by) == (pytest.approx(0.3), pytest.approx(0.6), (0, 1))
     assert dict(attack.fields)["attack id"] == 0x1234
-    sound = tracks.track("fx")[0]
+    sound = tracks.track("sounds")[0]
     assert sound.instant and sound.is_sound and sound.label == "sfx_wpn_swing" and sound.event_key == 0xABCD
     speed = tracks.track("speed")[0]
     guard = tracks.track("guard")[0]
@@ -118,7 +118,7 @@ def test_the_timeline_seeks_selects_and_retimes_by_dragging_an_edge(qt_app, comb
     empty = QPointF(timeline.x_of(1.2), timeline.lane_rect("sockets").center().y()).toPoint()
     QTest.mouseClick(timeline, Qt.LeftButton, pos=empty)
     assert seen["seek"][-1] == pytest.approx(1.2, abs=0.02)
-    sound = tracks.track("fx")[0]
+    sound = tracks.track("sounds")[0]
     srect = timeline.bar_rect(sound)
     QTest.mouseDClick(timeline, Qt.LeftButton, pos=srect.center().toPoint())
     assert seen["audition"] and seen["audition"][-1].event_key == 0xABCD
@@ -207,11 +207,14 @@ def test_the_footer_switches_between_the_three_strips(studio):
     window, _draft = studio
     window._lower.setCurrentWidget(window._tab_page("animations"))
     window._show_animation_page("speed")
+    assert window._sequencer_dock.isVisibleTo(window)
     assert window._combat_footer.isVisibleTo(window) and not window._timing_plot.isVisibleTo(window)
-    window._show_animation_page("timing")
+    window.show_animate_page()
+    assert window._sequencer_dock.isVisibleTo(window)
+    assert window._combat_footer.isVisibleTo(window) and window._key_timeline.isVisibleTo(window)
+    window.show_carry_page("timing")
+    assert not window._sequencer_dock.isVisibleTo(window)
     assert window._timing_plot.isVisibleTo(window) and not window._combat_footer.isVisibleTo(window)
-    window._lower.setCurrentWidget(window._tab_page("edit"))
-    assert not window._combat_footer.isVisibleTo(window)
     window.set_centre_view("split")
     assert window._combo_graph.isVisibleTo(window) and window._viewport.isVisibleTo(window)
     window.set_centre_view("graph")
@@ -252,7 +255,7 @@ def test_play_needs_an_audition_service_and_says_so(studio):
     window, _draft = studio
     window._ensure_tab("animations")
     window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0)
-    sound = window._combat_timeline.tracks().track("fx")[0]
+    sound = window._combat_timeline.tracks().track("sounds")[0]
     window._combat_timeline.select(sound)
     assert not window._combat_play_button.isEnabled()  # no audition service here
     window._audition_bar(sound)
@@ -291,6 +294,58 @@ def test_the_overlay_marks_an_active_attack(studio):
     window._update_combat_overlay(sample=False)
     assert not window._viewport.combat_overlay()[1]
     window._playback.clip = None
+
+
+def test_combo_graph_panel_focus_mode_search_and_friendly_labels(studio):
+    from tools.placement_studio.combo_graph import friendly_node_label, graph_model
+
+    assert friendly_node_label("cd_phm_sword_00_01_normal_attack_000") == "Sword 00 01 Normal Attack 000"
+    window, _draft = studio
+    window._ensure_tab("animations")
+    assert window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0)
+    panel = window._combo_graph_panel
+    assert panel.graph.view_mode() == "focus"
+    assert panel.mode_combo.currentData() == "focus"
+    panel.search_edit.setText("sword")
+    assert panel.graph.view_mode() == "grid"
+    panel.search_edit.setText("")
+    assert panel.graph.view_mode() == "focus"
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData("grid"))
+    assert panel.graph.view_mode() == "grid"
+    assert isinstance(panel.graph.model(), type(graph_model(window._combat_chart)))
+
+
+def test_play_in_3d_switches_from_graph_to_viewport_without_overwriting_chart(studio, monkeypatch):
+    from PySide6.QtWidgets import QListWidgetItem
+    from tools.placement_studio.window_combat import _PATH_ROLE
+
+    window, _draft = studio
+    window._ensure_tab("animations")
+    path = "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac"
+    assert window.load_combat_chart(path, animation=0)
+    item = QListWidgetItem("Sword Upper")
+    item.setData(_PATH_ROLE, path)
+    window._charts_list.addItem(item)
+    window._charts_list.setCurrentItem(item)
+    monkeypatch.setattr(
+        window,
+        "_catalog_entry",
+        lambda _p: SimpleNamespace(path=path, skeleton="character/model/1_pc/1_phm/phm.pab",
+                                   playable="1_pc/1_phm", has_skeleton=True, label="Sword Upper"),
+    )
+    window.set_centre_view("graph")
+    assert window._viewport.isHidden()
+    followed = []
+    played = []
+    monkeypatch.setattr(window, "_combat_follow_move", lambda clip: followed.append(clip))
+    monkeypatch.setattr(window, "_play_clip_entry", lambda entry, autoplay=False: played.append((entry.name, autoplay)))
+    monkeypatch.setattr(window, "_when_clips_ready", lambda _k, action: action())
+    window._clip_index = SimpleNamespace(find=lambda p: SimpleNamespace(name="sword_clip", path=p))
+    window._play_chart_animation()
+    assert not window._viewport.isHidden()
+    assert window._combo_graph_panel.isHidden()
+    assert followed == []
+    assert played and played[-1][1] is True
 
 
 # --- real_game ---------------------------------------------------------------------------------
@@ -349,3 +404,50 @@ def test_the_inspector_duplicates_and_deletes_through_the_draft(studio):
     window._structure_selected("delete")
     assert not window._combat_timeline.tracks().track("speed")
     assert [edit["op"] for edit in draft.combat_entries()[0].edits] == ["duplicate_event", "delete_window"]
+
+
+def test_combo_graph_blueprint_zoom_pan_wire_hit_and_retarget_drop(studio):
+    from tests.test_branch_graph import NODE0, NODE1, graph_chart
+
+    window, draft = studio
+    data = graph_chart()
+    window._ensure_tab("animations")
+    window._combat_shipped = data
+    window._combat_path = "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac"
+    window._combat_label = "Sword"
+    window._combat_names = _Names()
+    window._combat_clip = ""
+    window._rebuild_combat(0)
+    window.set_centre_view("graph")
+
+    graph = window._combo_graph
+    panel = window._combo_graph_panel
+    assert panel.zoom_out_button is not None and panel.reset_view_button is not None and panel.zoom_in_button is not None
+    graph.set_view_mode("grid")
+    graph.resize(640, 320)
+    graph.select_node_index(0)
+    graph.grab()  # paints Blueprint cards, pins, grid, and wires on top
+
+    # Zoom & pan + reset
+    graph.set_zoom(1.5, QPointF(100.0, 100.0))
+    assert graph.zoom() == pytest.approx(1.5)
+    assert panel.reset_view_button.text() == "150%"
+    graph.reset_view()
+    assert graph.zoom() == pytest.approx(1.0)
+    assert graph.pan_offset() == QPointF(0.0, 0.0)
+
+    # Wires were recorded on top of cards and carry editable branch indices
+    assert graph._wires
+    hit_edge = next((e for e, _inc, _p, _tip in graph._wires if e.source == 0 and e.target == 1), None)
+    assert hit_edge is not None and (0, False) in hit_edge.branches
+
+    # Retarget drop queues branch.target_hash into the draft and updates the chart graph model
+    graph.retarget_drop(source_node=1, target_node=0, branch_index=0)
+    entries = draft.combat_entries()
+    assert any(
+        edit.get("type") == "value" and edit.get("field") == "branch.target_hash" and edit.get("value") == NODE0
+        for entry in entries
+        for edit in entry.edits
+    )
+    # Branch 0 was pointed at NODE0 (was NODE1), confirming u32 node hash write took effect
+    assert NODE1 != NODE0

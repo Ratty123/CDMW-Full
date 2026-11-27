@@ -122,10 +122,12 @@ class ShipPartsSource:
     status_names: Mapping[int, str] = field(default_factory=dict)
     equip_type_names: Mapping[int, str] = field(default_factory=dict)
     display_names: Mapping[int, str] = field(default_factory=dict)
+    string_display_names: Mapping[str, str] = field(default_factory=dict)
     item_paloc: Mapping[str, str] = field(default_factory=dict)
     overlay: Mapping[str, Callable[[], bytes]] = field(default_factory=dict)
     _cache: Dict[str, bytes] = field(default_factory=dict, repr=False)
     _rows: Dict[str, Dict[int, bytes]] = field(default_factory=dict, repr=False)
+    _meta: Dict[str, Tuple[Optional[str], Dict[int, str], int]] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_snapshot(cls, snapshot, overlay: Optional[Mapping[str, Callable[[], bytes]]] = None) -> "ShipPartsSource":
@@ -182,8 +184,28 @@ class ShipPartsSource:
         status = dict(parse_status_names(*pair("statusinfo")))
         palocs = {path.split("/")[-2]: path for path in by_path
                   if path.startswith("gamedata/stringtable/binary__/") and path.endswith("/item.paloc")}
+        string_names: Dict[str, str] = {}
+        eng_dir = "gamedata/stringtable/binary__/eng/"
+        eng_palocs = []
+        if eng_dir + "item.paloc" in by_path:
+            eng_palocs.append(eng_dir + "item.paloc")
+        eng_palocs.extend(sorted(
+            path for path in by_path
+            if path.startswith(eng_dir + "item.dlc_") and path.endswith(".paloc")
+        ))
+        if eng_palocs:
+            try:
+                from cdmw.core.paloc_format import parse_paloc
+
+                for paloc_path in eng_palocs:
+                    table = parse_paloc(read(paloc_path), name=paloc_path)
+                    for key, entry_item in table.index().items():
+                        if entry_item.text:
+                            string_names[key] = entry_item.text
+            except Exception:  # noqa: BLE001 - unreadable localization falls back to string_key
+                pass
         return cls(entry_of=by_path.get, read_game=read, tables=tables, status_names=status, equip_type_names=equip,
-                   item_paloc=palocs, overlay=dict(overlay or {}))
+                   string_display_names=string_names, item_paloc=palocs, overlay=dict(overlay or {}))
 
     def has(self, path: str) -> bool:
         return _normal(path) in self.overlay or self.entry_of(_normal(path)) is not None
@@ -214,6 +236,7 @@ class ShipPartsSource:
             return self._rows[stem]
         paths = self.tables.get(stem)
         result: Dict[int, bytes] = {}
+        meta: Tuple[Optional[str], Dict[int, str], int] = (None, {}, -1)
         if paths is not None:
             from cdmw.core.structured_binary_editor import parse_pabgh_table
 
@@ -222,9 +245,36 @@ class ShipPartsSource:
                 result = {}  # an empty layer
             else:
                 parsed = parse_pabgh_table(header, payload=body)
-                result = {int(row.row_id): body[start:end] for row, start, end in parsed.row_spans(len(body))}
+                max_idx = -1
+                if parsed.key_layout == "indexed":
+                    kw = int(parsed.key_width)
+                    for row, start, end in parsed.row_spans(len(body)):
+                        result[int(row.row_id)] = body[start:end]
+                        if end - start >= kw + 4:
+                            idx = int.from_bytes(body[start + kw:start + kw + 4], "little")
+                            if idx > max_idx:
+                                max_idx = idx
+                else:
+                    result = {int(row.row_id): body[start:end] for row, start, end in parsed.row_spans(len(body))}
+                meta = (parsed.key_layout, {int(row.row_id): row.string_key for row in parsed.rows}, max_idx)
+        self._meta[stem] = meta
         self._rows[stem] = result
         return result
+
+    def table_key_layout(self, stem: str) -> Optional[str]:
+        if stem not in self._meta:
+            self.rows(stem)
+        return self._meta.get(stem, (None, {}, -1))[0]
+
+    def row_string_key(self, stem: str, key: int) -> str:
+        if stem not in self._meta:
+            self.rows(stem)
+        return self._meta.get(stem, (None, {}, -1))[1].get(int(key), "")
+
+    def table_max_static_index(self, stem: str) -> int:
+        if stem not in self._meta:
+            self.rows(stem)
+        return self._meta.get(stem, (None, {}, -1))[2]
 
     def layered_rows(self, stem: str) -> Dict[int, Tuple[str, bytes]]:
         """`key -> (stem the row is read from, row)`: the DLC layer replaces the base row."""
@@ -319,9 +369,11 @@ def _ship_stores(source: ShipPartsSource) -> Tuple[ShipShop, ...]:
 
     found = []
     for key, (stem, raw) in sorted(source.layered_rows("storeinfo").items()):
+        name = source.row_string_key(stem, key)
+        key_layout = source.table_key_layout(stem)
         for layout in ("compact", "current", "legacy"):
             try:
-                row = parse_store_row(raw, key=key, layout=layout)
+                row = parse_store_row(raw, key=key, layout=layout, name=name, key_layout=key_layout)
             except ValueError:
                 continue
             if "ship" in row.name.casefold():
@@ -344,8 +396,10 @@ def load_ship_catalog(source: ShipPartsSource, *, stop_event: Optional[threading
     users: Dict[str, List[int]] = {}
     for key in sorted(items):
         stem, raw = items[key]
+        key_layout = source.table_key_layout(stem)
+        string_key = source.row_string_key(stem, key)
         try:
-            row = parse_iteminfo_row(raw)
+            row = parse_iteminfo_row(raw, string_key=string_key, key_layout=key_layout)
         except Exception:  # noqa: BLE001  (rows CDMW cannot read are not ship parts it can show)
             continue
         slot = source.equip_type_names.get(row.equip_type_key, "")
@@ -353,15 +407,29 @@ def load_ship_catalog(source: ShipPartsSource, *, stop_event: Optional[threading
             continue
         raise_if_cancelled(stop_event, "Reading the ship parts was cancelled.")
         try:
-            graph = resolve_ship_part(raw, slot=slot, gimmick_row=lambda k: (gimmicks.get(k) or (None, None))[1],
-                                      read=source.read_or_none, has=source.has, walker=walker)
+            graph = resolve_ship_part(
+                raw,
+                slot=slot,
+                gimmick_row=lambda k: (gimmicks.get(k) or (None, None))[1],
+                read=source.read_or_none,
+                has=source.has,
+                walker=walker,
+                key_layout=key_layout,
+                gimmick_key_layout=lambda k: source.table_key_layout(gimmicks[k][0]) if k in gimmicks else None,
+                string_key=row.string_key,
+            )
         except ShipGraphError as exc:
             left_out.append((key, str(exc)))
             continue
         stats = tuple(ShipStat(level.level, stat.status_key, source.status_names.get(stat.status_key, f"#{stat.status_key}"),
                                stat.value) for level in row.enchant_levels for stat in level.stats)
         prices = tuple((entry.item_key, entry.price) for entry in row.price_list)
-        part = ShipPart(key, row.string_key, str(source.display_names.get(key, "") or ""), slot, stem,
+        display_name = str(
+            source.display_names.get(key)
+            or source.string_display_names.get(row.string_key.casefold(), "")
+            or ""
+        )
+        part = ShipPart(key, row.string_key, display_name, slot, stem,
                         hull_keys(graph.selectors), stats, prices, graph)
         parts.append(part)
         for path in graph.files():
@@ -413,7 +481,7 @@ class _Builder:
         self.read_local = read_local
         self.stop_event = stop_event
         self.rows: Dict[str, Dict[int, bytes]] = {}
-        self.appended: Dict[str, List[Tuple[int, bytes]]] = {}
+        self.appended: Dict[str, List[Tuple[int, bytes, str]]] = {}
         self.files: Dict[str, bytes] = {}
 
     # -- tables
@@ -429,8 +497,8 @@ class _Builder:
     def set_row(self, stem: str, key: int, raw: bytes) -> None:
         self.rows.setdefault(stem, {})[int(key)] = bytes(raw)
 
-    def append_row(self, stem: str, key: int, raw: bytes) -> None:
-        self.appended.setdefault(stem, []).append((int(key), bytes(raw)))
+    def append_row(self, stem: str, key: int, raw: bytes, string_key: str = "") -> None:
+        self.appended.setdefault(stem, []).append((int(key), bytes(raw), str(string_key)))
 
     # -- files
     def current(self, path: str) -> bytes:
@@ -452,7 +520,9 @@ class _Builder:
         return key in self.files or self.source.has(key)
 
     def finish(self) -> None:
-        from cdmw.core.structured_binary_editor import append_table_rows, replace_table_row
+        from cdmw.core.structured_binary_editor import (
+            append_table_rows, parse_pabgh_table, replace_table_row, set_row_static_info_index,
+        )
 
         for stem in sorted(set(self.rows) | set(self.appended)):
             paths = self.source.tables.get(stem)
@@ -463,7 +533,21 @@ class _Builder:
                 body, header = replace_table_row(body, header, key, raw)
             added = self.appended.get(stem, [])
             if added:
-                body, header = append_table_rows(body, header, [raw for _key, raw in added])
+                table = parse_pabgh_table(header, payload=body)
+                if table.header_format == "indexed_3840":
+                    base = stem.removesuffix("." + delivery.TABLE_LAYER)
+                    family_stems = [
+                        s for s in dict.fromkeys((base, delivery.layer_stem(base), stem))
+                        if s in self.source.tables
+                    ]
+                    next_idx = max((self.source.table_max_static_index(s) for s in family_stems), default=-1) + 1
+                    stamped = [
+                        set_row_static_info_index(raw, table.key_width, next_idx + i)
+                        for i, (_key, raw, _sk) in enumerate(added)
+                    ]
+                    body, header = append_table_rows(body, header, stamped, string_keys=[sk for _key, _raw, sk in added])
+                else:
+                    body, header = append_table_rows(body, header, [raw for _key, raw, _sk in added])
             self.plan.patches[paths[0]] = body
             self.witness(paths[0])
             self.witness(paths[1])
@@ -494,18 +578,19 @@ def _item_layer(part: ShipPart) -> str:
     return part.table if part.table.endswith("." + delivery.TABLE_LAYER) else delivery.layer_stem(part.table)
 
 
-def _apply_values(builder: _Builder, raw: bytes, edit: ShipPartEdit, label: str) -> bytes:
+def _apply_values(builder: _Builder, raw: bytes, edit: ShipPartEdit, label: str, *,
+                  key_layout: Optional[str] = None) -> bytes:
     from cdmw.core.ship_part_records import ShipRecordError, apply_item_values
 
     try:
         return apply_item_values(raw, stats=[(s.level, s.status_key, s.value) for s in edit.stats],
-                                 prices=[(p.currency, p.price) for p in edit.prices])
+                                 prices=[(p.currency, p.price) for p in edit.prices], key_layout=key_layout)
     except ShipRecordError as exc:
         raise ShipPartsError(f"{label}: {exc}") from exc
 
 
 def _apply_hulls(builder: _Builder, part: ShipPart, raw: bytes, hulls: Sequence[str], gimmick_family: Sequence[int],
-                 label: str) -> bytes:
+                 label: str, *, key_layout: Optional[str] = None) -> bytes:
     if not hulls:
         return raw
     try:
@@ -514,14 +599,16 @@ def _apply_hulls(builder: _Builder, part: ShipPart, raw: bytes, hulls: Sequence[
         raise ShipPartsError(f"{label}: {exc}") from exc
     if unlock.is_empty:
         return raw
-    selectors = list(hull_selectors(raw)) + [hull(name).selector for name in unlock.added]
-    raw = set_hull_selectors(raw, selectors)
+    selectors = list(hull_selectors(raw, key_layout=key_layout)) + [hull(name).selector for name in unlock.added]
+    raw = set_hull_selectors(raw, selectors, key_layout=key_layout)
     elements = []
     family = list(gimmick_family)
     for donor_key, socket in unlock.sockets:
         donor = builder.catalog.part(donor_key)
         donor_raw = builder.source.rows(donor.table)[donor_key]
-        binding = next(b for b in docking_bindings(donor_raw) if b.field == DOCK_LIST_FIELD and b.parent_socket == socket)
+        donor_layout = builder.source.table_key_layout(donor.table)
+        binding = next(b for b in docking_bindings(donor_raw, key_layout=donor_layout)
+                       if b.field == DOCK_LIST_FIELD and b.parent_socket == socket)
         donor_family = list(donor.graph.gimmick_keys)
         index = donor_family.index(binding.gimmick) if binding.gimmick in donor_family else 0
         target = family[index] if index < len(family) else family[0]
@@ -530,7 +617,7 @@ def _apply_hulls(builder: _Builder, part: ShipPart, raw: bytes, hulls: Sequence[
         element[offset:offset + 4] = int(target).to_bytes(4, "little")
         elements.append(bytes(element))
     try:
-        raw = append_docking_elements(raw, elements)
+        raw = append_docking_elements(raw, elements, key_layout=key_layout)
     except ShipGraphError as exc:
         raise ShipPartsError(f"{label}: {exc}") from exc
     donors = ", ".join(f"{name} from {key}" for name, key in unlock.donors.items())
@@ -636,9 +723,10 @@ def _plan_override(builder: _Builder, edit: ShipPartEdit) -> None:
     part = builder.catalog.part(edit.item_key)
     label = part.label
     stem = part.table
+    key_layout = builder.source.table_key_layout(stem)
     raw = builder.row(stem, part.item_key)
-    changed = _apply_values(builder, raw, edit, label)
-    changed = _apply_hulls(builder, part, changed, edit.hulls, part.graph.gimmick_keys, label)
+    changed = _apply_values(builder, raw, edit, label, key_layout=key_layout)
+    changed = _apply_hulls(builder, part, changed, edit.hulls, part.graph.gimmick_keys, label, key_layout=key_layout)
     if changed != raw:
         builder.set_row(stem, part.item_key, changed)
         if edit.stats or edit.prices:
@@ -679,10 +767,12 @@ def _plan_shops(builder: _Builder, item_key: int, shops: Sequence[str], label: s
     for name in shops:
         shop = builder.catalog.shop(name)
         raw = builder.source.rows(shop.table)[shop.key]
+        shop_name = builder.source.row_string_key(shop.table, shop.key)
+        shop_key_layout = builder.source.table_key_layout(shop.table)
         row = None
         for layout in ("compact", "current", "legacy"):
             try:
-                row = parse_store_row(raw, key=shop.key, layout=layout)
+                row = parse_store_row(raw, key=shop.key, layout=layout, name=shop_name, key_layout=shop_key_layout)
                 break
             except ValueError:
                 continue
@@ -702,7 +792,11 @@ def _plan_shops(builder: _Builder, item_key: int, shops: Sequence[str], label: s
         except StoreInfoError as exc:
             raise ShipPartsError(f"{label}: {name}: {exc}") from exc
         entry = grown.entries_for(item_key)[0]
-        value = stock_value(encode_stock_entry(dc_replace(entry, stock_index=len(row.entries))))
+        entry_kl = entry.key_layout or shop_key_layout
+        value = stock_value(
+            encode_stock_entry(dc_replace(entry, stock_index=len(row.entries)), key_layout=entry_kl),
+            key_layout=entry_kl,
+        )
         target = next((t for t in builder.plan.operations if t["file"] == "storeinfo.pabgb"), None)
         if target is None:
             target = {"file": "storeinfo.pabgb", "intents": []}
@@ -833,9 +927,14 @@ def _clone_files(builder: _Builder, donor: ShipPart, keys: CloneKeys, edit: Ship
     for gimmick in donor.graph.gimmicks:
         if gimmick.root is not None:
             prefab_names[gimmick.root.path] = _normal(cloned_path(gimmick.prefab_file, stem))
+    reserved_prefabs = set(prefab_names.values())
     for path, node in nodes.items():
         if path not in prefab_names and needs(node):
-            prefab_names[path] = _normal(same_length_clone_path(path, stem, builder.taken))
+            chosen = _normal(same_length_clone_path(
+                path, stem, lambda cand: builder.taken(cand) or _normal(cand) in reserved_prefabs
+            ))
+            prefab_names[path] = chosen
+            reserved_prefabs.add(chosen)
     for path, new_path in prefab_names.items():
         node = nodes[path]
         data = builder.source.read(path)
@@ -888,23 +987,27 @@ def _plan_clone(builder: _Builder, clone: ShipPartClone, keys: CloneKeys) -> Tup
     gimmick_layer = delivery.layer_stem("gimmickinfo")
     for old, new in gimmick_map.items():
         stem, raw = gimmick_rows[old]
+        g_layout = builder.source.table_key_layout(stem)
+        g_sk = cloned_string_key(gimmick_string_key(raw, key_layout=g_layout, name=builder.source.row_string_key(stem, old)),
+                                 keys.item)
         try:
             row = clone_ship_gimmick(raw, source_key=old, new_key=new, donor_item=donor.item_key, new_item=keys.item,
-                                     prefab_value=prefab_values[old],
-                                     string_key=cloned_string_key(gimmick_string_key(raw), keys.item))
+                                     prefab_value=prefab_values[old], string_key=g_sk, key_layout=g_layout)
         except ShipRecordError as exc:
             raise ShipPartsError(f"{label}: {exc}") from exc
-        builder.append_row(gimmick_layer, new, row)
+        builder.append_row(gimmick_layer, new, row, string_key=g_sk)
     name_key, desc_key = localization_keys(keys.item)
+    item_layout = builder.source.table_key_layout(donor.table)
+    item_sk = cloned_string_key(donor.string_key, keys.item)
     try:
         item = clone_ship_item(builder.source.rows(donor.table)[donor.item_key], donor_key=donor.item_key, new_key=keys.item,
-                               string_key=cloned_string_key(donor.string_key, keys.item), name_key=str(name_key),
-                               desc_key=str(desc_key), gimmick_map=gimmick_map)
+                               string_key=item_sk, name_key=str(name_key), desc_key=str(desc_key),
+                               gimmick_map=gimmick_map, key_layout=item_layout, donor_string_key=donor.string_key)
     except ShipRecordError as exc:
         raise ShipPartsError(f"{label}: {exc}") from exc
-    item = _apply_values(builder, item, clone.edit, label)
-    item = _apply_hulls(builder, donor, item, clone.edit.hulls, keys.gimmicks, label)
-    builder.append_row(item_layer, keys.item, item)
+    item = _apply_values(builder, item, clone.edit, label, key_layout=item_layout)
+    item = _apply_hulls(builder, donor, item, clone.edit.hulls, keys.gimmicks, label, key_layout=item_layout)
+    builder.append_row(item_layer, keys.item, item, string_key=item_sk)
     _plan_shops(builder, keys.item, clone.edit.shops, label, like=donor.item_key)
     builder.plan.summary.append(f"{label}: new item {keys.item}, gimmicks " + ", ".join(
         f"{old}->{new}" for old, new in gimmick_map.items()))

@@ -110,11 +110,26 @@ def test_a_renamed_hud_folder_is_not_rebuilt_beside_itself(world):
 
 @pytest.fixture
 def atmosphere(tmp_path):
-    from cdmw.services import atmosphere_service as service
-    from tests.test_atmosphere_page import _located
+    import struct
 
-    located, payloads = _located(tmp_path)
-    return located, payloads, service
+    from cdmw.domain.atmosphere import catalog
+    from cdmw.services import atmosphere_service as service
+    from tests.atmosphere_builder import LIGHT_PRESET_XML, POSTPROCESS_XML, build_environment_prefab
+    from tests.test_atmosphere_service import FLASHBACK, OUTDOOR, TORNADO, WEATHER, _entry
+
+    payloads = {
+        WEATHER: build_environment_prefab(),
+        OUTDOOR: build_environment_prefab(weather={"_cloudiness": struct.pack("<f", 0.25)},
+                                          post={"_filmGrainRatio": struct.pack("<f", 0.1)}),
+        FLASHBACK: build_environment_prefab(with_weather=False),
+        TORNADO: build_environment_prefab(with_post=False),
+        catalog.POSTPROCESS_XML: POSTPROCESS_XML,
+        catalog.LIGHT_PRESET_XML: LIGHT_PRESET_XML,
+    }
+    entries = [_entry(tmp_path / "game", path, "dlc/dlc_01/0000" if path == TORNADO else "0000") for path in payloads]
+    entries.append(_entry(tmp_path / "game", "texture/moon.dds", "0002"))
+    entries.append(_entry(tmp_path / "game", "effect/binary__/releasebin/fx_weather_a__rain.pae", "0007"))
+    return service.locate_atmosphere_entries(entries), payloads, service
 
 
 def _library(located, payloads, service):

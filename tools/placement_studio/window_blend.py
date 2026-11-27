@@ -51,7 +51,7 @@ class BlendSpaceMixin:
         buttons.addStretch(1)
         buttons.addWidget(self._blend_add_button)
         layout.addLayout(buttons)
-        self._blend_status = QLabel("Open a set or a chart in Moves & Speed first.")
+        self._blend_status = QLabel("Open a set or a chart in Moves & Animation first.")
         self._blend_status.setObjectName("HintLabel")
         self._blend_status.setWordWrap(True)
         layout.addWidget(self._blend_status)

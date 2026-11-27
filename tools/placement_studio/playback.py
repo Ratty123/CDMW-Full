@@ -81,7 +81,7 @@ def travel_extent(clip: MotionClip) -> float:
 
 
 def posed_hierarchy(
-    hierarchy: BoneHierarchy, clip: MotionClip, frame: float, matrices=None
+    hierarchy: BoneHierarchy, clip: Optional[MotionClip] = None, frame: float = 0.0, matrices=None
 ) -> BoneHierarchy:
     """`hierarchy` with every bind matrix replaced by its animated world matrix.
 
@@ -90,11 +90,11 @@ def posed_hierarchy(
     """
 
     parsed = getattr(hierarchy, "parsed", None)
-    if parsed is None:
-        raise PlaybackError(
-            "this rig was not loaded from a .pab, so it carries no bone hashes to match a clip"
-        )
     if matrices is None:
+        if parsed is None:
+            raise PlaybackError(
+                "this rig was not loaded from a .pab, so it carries no bone hashes to match a clip"
+            )
         matrices = world_matrices(parsed, clip, frame)
     bones = [
         BoneNode(
@@ -119,6 +119,8 @@ class Playback:
     playing: bool = False
     looping: bool = True
     speed: float = 1.0
+    chart_rate: float = 1.0
+    speed_windows: tuple[tuple[float, float, float], ...] = ()
 
     @property
     def loaded(self) -> bool:
@@ -136,40 +138,70 @@ class Playback:
     def duration(self) -> float:
         return duration_seconds(self.clip) if self.clip else 0.0
 
+    def set_speed_profile(
+        self,
+        *,
+        rate: float = 1.0,
+        windows: tuple[tuple[float, float, float], ...] = (),
+    ) -> None:
+        self.chart_rate = max(0.05, float(rate)) if rate > 0 else 1.0
+        self.speed_windows = tuple((float(s), float(e), max(0.05, float(f))) for s, e, f in windows)
+
+    def effective_speed_at(self, time_s: float) -> float:
+        win_factor = 1.0
+        for start, end, factor in self.speed_windows:
+            if start <= time_s <= end:
+                win_factor = factor
+        return max(0.05, float(self.speed) * float(self.chart_rate) * win_factor)
+
     def load(self, clip: MotionClip, label: str) -> None:
         validate_timing(clip)
         self.clip = clip
         self.label = label
         self.frame = 0.0
         self.playing = False
+        self.speed = 1.0
+        self.chart_rate = 1.0
+        self.speed_windows = ()
 
     def clear(self) -> None:
         self.clip = None
         self.label = ""
         self.frame = 0.0
         self.playing = False
+        self.speed = 1.0
+        self.chart_rate = 1.0
+        self.speed_windows = ()
 
     def seek(self, frame: float) -> None:
         self.frame = max(0.0, min(float(frame), self.duration * FPS))
 
-    def advance(self, seconds: float) -> bool:
-        """Step the playhead. Returns False when a non-looping clip has reached its end."""
+    def advance_step(self, seconds: float) -> tuple[bool, float, float]:
+        """Step the playhead. Returns ``(continuing, prev_seconds, curr_seconds)``."""
 
         if not self.loaded or not self.playing:
-            return True
+            return True, self.seconds, self.seconds
         end = self.duration * FPS
         if end <= 0:
             self.playing = False
-            return False
-        self.frame += max(0.0, seconds) * FPS * self.speed
+            return False, 0.0, 0.0
+        prev_s = self.seconds
+        rate = self.effective_speed_at(prev_s)
+        self.frame += max(0.0, seconds) * FPS * rate
         if self.frame < end:
-            return True
+            return True, prev_s, self.seconds
         if self.looping:
             self.frame %= end
-            return True
+            return True, prev_s, self.seconds
         self.frame = end
         self.playing = False
-        return False
+        return False, prev_s, self.seconds
+
+    def advance(self, seconds: float) -> bool:
+        """Step the playhead. Returns False when a non-looping clip has reached its end."""
+
+        continuing, _prev_s, _curr_s = self.advance_step(seconds)
+        return continuing
 
     def summary(self) -> str:
         if not self.loaded:

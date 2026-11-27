@@ -270,10 +270,10 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         try:
             if document is not None:
                 self._document = document
-                self._determined = bool(determined) if determined is not None else walk_is_determined(self._original)
+                self._determined = bool(determined) if determined is not None else walk_is_determined(self._original, document=document)
             else:
                 self._document = decode_prefab_binary(self._original)
-                self._determined = walk_is_determined(self._original)
+                self._determined = walk_is_determined(self._original, document=self._document)
         except Exception as exc:  # noqa: BLE001 - surfaced in the banner
             self._error = str(exc)
         self._speed_filter_requested = bool(speed_filter)
@@ -318,7 +318,9 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         heading.setSpacing(2)
         self.title_label = QLabel(self._heading)
         self.title_label.setObjectName("prefabInspectorTitle")
-        self.title_label.setStyleSheet("font-size: 12pt; font-weight: 600;")
+        from cdmw.ui.shell.theme_controller import apply_relative_font
+
+        apply_relative_font(self.title_label, delta=2, bold=True)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.title_label.setToolTip(intro_text)
         heading.addWidget(self.title_label)
@@ -340,6 +342,7 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
             tabs.setDocumentMode(True)
         tabs.addTab(self._build_objects_tab(), "What this prefab contains")
         tabs.addTab(self._build_schema_tab(), "Fields explained")
+        tabs.currentChanged.connect(self._on_main_tab_changed)
         layout.addWidget(tabs, 1)
 
         self.status = QLabel("")
@@ -1005,10 +1008,31 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         for column in (0, 1, 2):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
-        self._populate_schema()
+        self._schema_populated = False
+        if not self._should_defer_schema():
+            self._ensure_schema_populated()
         box.addWidget(self.schema_tree, 1)
-        self._apply_filter("")
         return page
+
+    def _should_defer_schema(self) -> bool:
+        document = self._document
+        if document is None:
+            return False
+        if self._embedded:
+            return True
+        total_members = sum(len(t.members) for t in getattr(document, "types", ()))
+        return len(getattr(document, "objects", ())) > 40 or total_members > 250
+
+    def _on_main_tab_changed(self, index: int) -> None:
+        if index == 1:
+            self._ensure_schema_populated()
+
+    def _ensure_schema_populated(self) -> None:
+        if self._schema_populated:
+            return
+        self._schema_populated = True
+        self._populate_schema()
+        self._apply_filter(self.filter_box.text())
 
     def _used_field_names(self) -> set[str]:
         document = self._document

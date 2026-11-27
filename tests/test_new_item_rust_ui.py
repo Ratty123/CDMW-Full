@@ -308,6 +308,39 @@ def test_rust_new_item_tab_omits_unchanged_png_hex_and_resends_after_eviction(st
     finally:
         host_tab._timer.stop()
         host_tab._startup_deadline.stop()
+
+
+def test_rust_new_item_tab_auto_recovers_recoverable_surface_failures_before_showing_error(studio, monkeypatch):
+    from cdmw.ui.new_item.rust_ui_tab import RustNewItemStudioTab
+
+    _fixture, tab, _bridge = studio
+    host_tab = RustNewItemStudioTab(workflow=tab)
+    errors = []
+    statuses = []
+    scheduled = []
+    host_tab._host.show_error = errors.append
+    host_tab.status_message_requested.connect(lambda msg, is_err: statuses.append((msg, is_err)))
+    host_tab._bridge = SimpleNamespace(session="s", close=lambda: None)
+    host_tab._rust_mode = True
+    monkeypatch.setattr(QTimer, "singleShot", lambda ms, *_args: scheduled.append(ms))
+    try:
+        for _ in range(3):
+            host_tab._handle_message({"protocol": PROTOCOL, "session": "s", "type": "failed",
+                                      "message": "GPU rendering stopped: In Surface::configure Invalid surface"})
+        assert errors == []
+        assert len(host_tab._device_resets) == 3
+        assert len(scheduled) == 3
+        assert any("graphics driver was reset" in msg for msg, is_err in statuses if not is_err)
+
+        # Fourth reset inside the 60s window surfaces the error panel cleanly.
+        host_tab._handle_message({"protocol": PROTOCOL, "session": "s", "type": "failed",
+                                  "message": "GPU rendering stopped: In Surface::configure Invalid surface"})
+        assert len(errors) == 1
+        assert "Invalid surface" in errors[0]
+    finally:
+        host_tab._timer.stop()
+        host_tab._startup_deadline.stop()
+        host_tab._closed = True
         host_tab._stop_deadline.stop()
         host_tab.deleteLater()
         QApplication.processEvents()

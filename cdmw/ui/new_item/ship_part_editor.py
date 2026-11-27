@@ -65,12 +65,19 @@ class ShipPartEditor(QWidget):
     #: The variant chosen for material edits (0: every variant); the 3D view follows it.
     variant_changed = Signal(int)
 
-    def __init__(self, parent: Optional[QWidget] = None, *, choose_mesh: Optional[Callable[[], str]] = None) -> None:
+    def __init__(
+        self,
+        parent: Optional[QWidget] = None,
+        *,
+        choose_mesh: Optional[Callable[[], str]] = None,
+        for_clone: bool = False,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("shipPartEditor")
         self._part = None
         self._catalog = None
         self._filling = False
+        self._for_clone = bool(for_clone)
         self._choose_mesh = choose_mesh
         self._meshes: dict[str, tuple[str, str]] = {}
         layout = QVBoxLayout(self)
@@ -94,13 +101,24 @@ class ShipPartEditor(QWidget):
         self.stats = QTableWidget(0, 3)
         self.stats.setObjectName("shipPartStats")
         self.stats.setHorizontalHeaderLabels(["Enhancement level", "Ship stat", "Stat value"])
+        self.stats.verticalHeader().setVisible(False)
+        self.stats.setProperty("_cdmwPrimaryColumn", 1)
+        self.stats.setProperty("_cdmwKeepElide", True)
+        self.stats.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.stats.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.stats.setColumnWidth(0, 72)
+        self.stats.setColumnWidth(2, 96)
         self.stats.itemChanged.connect(self._emit_changed)
         layout.addWidget(self.stats, 1)
         self.prices = QTableWidget(0, 2)
         self.prices.setObjectName("shipPartPrices")
         self.prices.setHorizontalHeaderLabels(["Currency item", "Ship part price"])
+        self.prices.verticalHeader().setVisible(False)
+        self.prices.setProperty("_cdmwPrimaryColumn", 0)
+        self.prices.setProperty("_cdmwKeepElide", True)
+        self.prices.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.prices.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.prices.setColumnWidth(1, 96)
         self.prices.itemChanged.connect(self._emit_changed)
         self.prices.setMaximumHeight(self.prices.fontMetrics().height() * 6)
         layout.addWidget(self.prices)
@@ -112,22 +130,31 @@ class ShipPartEditor(QWidget):
         form = QFormLayout()
         self.variant = QComboBox()
         self.variant.setObjectName("shipPartVariant")
+        self.variant.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.variant.setMinimumContentsLength(16)
         self.variant.setToolTip("Material edits apply to every gimmick variant, or only to the one chosen here.")
         self.variant.currentIndexChanged.connect(self._variant_chosen)
         form.addRow("Variant:", self.variant)
         self.material_file = QComboBox()
         self.material_file.setObjectName("shipPartMaterialFile")
+        self.material_file.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.material_file.setMinimumContentsLength(16)
         form.addRow("Material file:", self.material_file)
         layout.addLayout(form)
         self.materials = QTableWidget(0, 4)
         self.materials.setObjectName("shipPartMaterials")
         self.materials.setHorizontalHeaderLabels(["Material file", "Material name", "Parameter", "New value"])
+        self.materials.verticalHeader().setVisible(False)
+        self.materials.setProperty("_cdmwPrimaryColumn", 3)
+        self.materials.setProperty("_cdmwKeepElide", True)
         self.materials.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.materials.setMinimumWidth(200)
         self.materials.itemChanged.connect(self._emit_changed)
         layout.addWidget(self.materials, 1)
-        row = QHBoxLayout()
+        fields_row = QHBoxLayout()
         self.parameter = QLineEdit()
         self.parameter.setObjectName("shipPartParameter")
+        self.parameter.setMinimumWidth(80)
         self.parameter.setPlaceholderText("_baseColorTexture")
         self.kind = QComboBox()
         self.kind.setObjectName("shipPartParameterKind")
@@ -135,22 +162,35 @@ class ShipPartEditor(QWidget):
             self.kind.addItem(label, key)
         self.value = QLineEdit()
         self.value.setObjectName("shipPartParameterValue")
+        self.value.setMinimumWidth(100)
         self.value.setPlaceholderText("object/texture/my_texture.dds or 0.8 0.6 0.4")
+        fields_row.addWidget(self.parameter, 2)
+        fields_row.addWidget(self.kind)
+        fields_row.addWidget(self.value, 3)
+        layout.addLayout(fields_row)
+        material_buttons = QHBoxLayout()
+        material_buttons.setSpacing(6)
         self.add_material = QPushButton("Add material edit")
         self.add_material.setObjectName("shipPartAddMaterial")
         self.add_material.clicked.connect(self._add_material)
         self.remove_material = QPushButton("Remove material edit")
         self.remove_material.setObjectName("shipPartRemoveMaterial")
         self.remove_material.clicked.connect(self._remove_material)
-        for widget in (self.parameter, self.kind, self.value, self.add_material, self.remove_material):
-            row.addWidget(widget)
-        layout.addLayout(row)
+        material_buttons.addWidget(self.add_material)
+        material_buttons.addWidget(self.remove_material)
+        material_buttons.addStretch(1)
+        layout.addLayout(material_buttons)
+        self.material_state = QLabel("")
+        self.material_state.setObjectName("shipPartMaterialState")
+        self.material_state.setWordWrap(True)
+        layout.addWidget(self.material_state)
         mesh_box = QGroupBox("Replace a mesh")
         mesh_layout = QFormLayout(mesh_box)
         self.mesh = QComboBox()
         self.mesh.setObjectName("shipPartMesh")
+        self.mesh.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.mesh.setMinimumContentsLength(16)
         mesh_layout.addRow("Mesh:", self.mesh)
-        buttons = QHBoxLayout()
         self.choose_mesh_button = QPushButton("Choose replacement mesh...")
         self.choose_mesh_button.setObjectName("shipPartChooseMesh")
         self.choose_mesh_button.clicked.connect(self._choose_replacement)
@@ -162,9 +202,9 @@ class ShipPartEditor(QWidget):
         self.open_mesh_button.setToolTip("Edit a copy in the Mesh Editor (3D PBR Paint and Edit in Blender are there), "
                                          "export it, then choose it as the replacement mesh.")
         self.open_mesh_button.clicked.connect(lambda: self.open_mesh_requested.emit(str(self.mesh.currentData() or "")))
-        for widget in (self.choose_mesh_button, self.clear_mesh_button, self.open_mesh_button):
-            buttons.addWidget(widget)
-        mesh_layout.addRow(buttons)
+        mesh_layout.addRow(self.choose_mesh_button)
+        mesh_layout.addRow(self.clear_mesh_button)
+        mesh_layout.addRow(self.open_mesh_button)
         self.mesh_state = QLabel("")
         self.mesh_state.setObjectName("shipPartMeshState")
         self.mesh_state.setWordWrap(True)
@@ -237,6 +277,7 @@ class ShipPartEditor(QWidget):
                 self.variant.addItem(f"Gimmick {gimmick.key} ({gimmick.role})", gimmick.key)
             self.variant.blockSignals(False)
             self._fill_material_files(0)
+            self.material_state.setText("")
             self.materials.setRowCount(0)
             for value in edit.materials:
                 self._append_material(value)
@@ -261,7 +302,7 @@ class ShipPartEditor(QWidget):
                 box.setObjectName(f"shipPartShop_{shop.key}")
                 sold = part.item_key in shop.items if part.item_key else False
                 box.setChecked(sold or shop.name in edit.shops)
-                box.setEnabled(not sold)
+                box.setEnabled(not sold or self._for_clone)
                 box.toggled.connect(self._emit_changed)
                 self.shop_layout.addWidget(box)
                 self.shop_boxes[shop.name] = box
@@ -301,8 +342,9 @@ class ShipPartEditor(QWidget):
                                  kind=str(self.kind.currentData()), gimmick=int(self.variant.currentData() or 0),
                                  file=str(self.material_file.currentData() or ""))
         except RecipeError as exc:
-            self.mesh_state.setText(str(exc))
+            self.material_state.setText(str(exc))
             return
+        self.material_state.setText("")
         self._append_material(value)
         self._emit_changed()
 

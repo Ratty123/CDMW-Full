@@ -28,7 +28,6 @@ WORKER_TAB_NAMES = (
     "recolor_variants_tab",
     "mod_management_tab",
     "placement_studio_tab",
-    "ui_hud_studio_tab",
     "audio_studio_tab",
     "format_explorer_tab",
     "translation_studio_tab",
@@ -485,6 +484,12 @@ class CloseControllerMixin:
         self.archive.pending_archive_preview_request = None
         self.archive.scheduled_archive_preview_request = None
         self.archive.archive_preview_request_id += 1
+        try:
+            from cdmw.ui.mesh_editor.local_mesh_open import cancel_pending_local_mesh_open
+
+            cancel_pending_local_mesh_open(self)
+        except Exception:
+            pass
         self.archive.archive_item_icon_preload_queue.clear()
         self.archive.archive_item_icon_priority_queue.clear()
         self.archive.archive_item_icon_visible_warmup_remaining = 0
@@ -578,6 +583,12 @@ class CloseControllerMixin:
         self.archive.pending_archive_preview_request = None
         self.archive.scheduled_archive_preview_request = None
         self.archive.archive_preview_request_id += 1
+        try:
+            from cdmw.ui.mesh_editor.local_mesh_open import cancel_pending_local_mesh_open
+
+            cancel_pending_local_mesh_open(self)
+        except Exception:
+            pass
         self.settings.setValue("window/geometry", self.saveGeometry())
         self.flush_settings_save()
         self.settings_tab.flush_settings_save()

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -37,7 +38,7 @@ class WaveformView(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("audioStudioWaveform")
-        self.setMinimumHeight(72)
+        self.setMinimumHeight(48)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.envelope: tuple[float, ...] = ()
         self.duration = 0.0
@@ -112,31 +113,72 @@ class AuditionPanel(QWidget):
         self.setObjectName("audioStudioAudition")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
         self.waveform = WaveformView(self)
         layout.addWidget(self.waveform)
         row = QHBoxLayout()
         self.play_button = QPushButton("Play")
         self.play_button.setObjectName("audioStudioPlayButton")
+        self.pause_button = QPushButton("Pause")
+        self.pause_button.setObjectName("audioStudioPauseButton")
+        self.pause_button.setEnabled(False)
         self.stop_button = QPushButton("Stop")
         self.stop_button.setObjectName("audioStudioStopButton")
+        self.time_label = QLabel("0:00.00 / 0:00.00")
+        self.time_label.setObjectName("audioStudioTimeLabel")
+        self.volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.volume_slider.setObjectName("audioStudioVolumeSlider")
+        self.volume_slider.setRange(0, 100)
+        self.volume_slider.setValue(85)
+        self.volume_slider.setMaximumWidth(90)
+        self.volume_slider.setToolTip("Playback volume")
         self.status_label = QLabel("Nothing decoded yet.")
         self.status_label.setObjectName("HintLabel")
         self.status_label.setWordWrap(True)
         row.addWidget(self.play_button)
+        row.addWidget(self.pause_button)
         row.addWidget(self.stop_button)
+        row.addWidget(self.time_label)
+        row.addWidget(self.volume_slider)
         row.addWidget(self.status_label, 1)
         layout.addLayout(row)
         self.wav_path = ""
+        self._duration_seconds = 0.0
         self.player = None
         self.audio_output = None
         if QMediaPlayer is not None and QAudioOutput is not None:
             self.audio_output = QAudioOutput(self)
+            self.audio_output.setVolume(self.volume_slider.value() / 100.0)
             self.player = QMediaPlayer(self)
             self.player.setAudioOutput(self.audio_output)
-            self.player.positionChanged.connect(lambda ms: self.waveform.set_position(ms / 1000.0))
+            self.player.positionChanged.connect(self._on_position_changed)
+            self.player.playbackStateChanged.connect(self._on_playback_state_changed)
+            self.volume_slider.valueChanged.connect(lambda value: self.audio_output.setVolume(value / 100.0))
             self.waveform.seek_requested.connect(lambda seconds: self.player.setPosition(int(seconds * 1000)))
         self.play_button.clicked.connect(self.play_requested.emit)
+        self.pause_button.clicked.connect(self.toggle_pause)
         self.stop_button.clicked.connect(self.stop)
+
+    def _on_position_changed(self, ms: int) -> None:
+        seconds = max(0.0, ms / 1000.0)
+        self.waveform.set_position(seconds)
+        self.time_label.setText(f"{_seconds(seconds)} / {_seconds(self._duration_seconds)}")
+
+    def _on_playback_state_changed(self, state) -> None:
+        if QMediaPlayer is None:
+            return
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        paused = state == QMediaPlayer.PlaybackState.PausedState
+        self.pause_button.setEnabled((playing or paused) and bool(self.wav_path))
+        self.pause_button.setText("Resume" if paused else "Pause")
+
+    def toggle_pause(self) -> None:
+        if self.player is None or QMediaPlayer is None:
+            return
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        elif self.player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
+            self.player.play()
 
     def show_decoding(self, what: str) -> None:
         self.stop()
@@ -149,7 +191,9 @@ class AuditionPanel(QWidget):
         """Shows an `AuditionResult` and plays it."""
 
         self.wav_path = str(result.wav_path)
+        self._duration_seconds = max(0.0, float(result.duration_seconds))
         self.waveform.set_waveform(result.envelope, result.duration_seconds, result.loop, result.markers)
+        self.time_label.setText(f"0:00.00 / {_seconds(self._duration_seconds)}")
         parts = [f"{_seconds(result.duration_seconds)}"]
         if result.detail:
             parts.append(result.detail)
@@ -171,6 +215,9 @@ class AuditionPanel(QWidget):
         if self.player is not None:
             self.player.stop()
             self.waveform.set_position(0.0)
+            self.time_label.setText(f"0:00.00 / {_seconds(self._duration_seconds)}")
+            self.pause_button.setText("Pause")
+            self.pause_button.setEnabled(False)
 
     def release_media(self) -> None:
         """Lets go of the WAV file so the cache can be cleared (Windows keeps open files locked)."""

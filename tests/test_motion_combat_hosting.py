@@ -37,7 +37,7 @@ def test_building_the_workspace_reads_nothing_and_every_page_routes_to_its_host(
     browser = _browser()
     workspace = browser.create_speed_workspace()
     assert not browser.shell.tasks and not workspace.loading
-    for page, host in (("prefabs", "prefabs_world"), ("tables", "game_tables"), ("animation", "placement_studio")):
+    for page, host in (("tables", "game_tables"), ("animation", "placement_studio")):
         workspace.show_page(page)
         assert browser.shell.activated[-1] == host and workspace.current_page() == page
     # Only showing Animation speed read the sets; the tables page read its first table.

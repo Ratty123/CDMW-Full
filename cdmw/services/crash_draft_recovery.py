@@ -159,14 +159,7 @@ def projects_saved_during(heartbeat: Mapping[str, object], project_dirs: Iterabl
 def default_studio_autosaves() -> tuple[tuple[str, Path], ...]:
     """(studio name, autosave file) for the studios that keep one in the CDMW folder."""
 
-    found = []
-    try:
-        from cdmw.services.ui_hud_export import draft_path
-
-        found.append(("UI & HUD Studio", draft_path()))
-    except (ImportError, OSError, RuntimeError, ValueError):
-        pass
-    return tuple(found)
+    return ()
 
 
 def autosaves_saved_during(heartbeat: Mapping[str, object], autosaves: Iterable[tuple[str, Path | str]]

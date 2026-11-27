@@ -13,6 +13,7 @@ egui.workspace = true
 egui-wgpu.workspace = true
 glam.workspace = true
 png.workspace = true
+pollster.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 wgpu.workspace = true

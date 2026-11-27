@@ -107,14 +107,6 @@ def _editable_chart(browser, entry) -> str:
     return "" if is_editable_action_chart_path(entry.path) else "This action chart cannot be edited."
 
 
-def _atmosphere(_browser, entry) -> str:
-    from cdmw.domain.atmosphere.catalog import is_atmosphere_path
-
-    if is_atmosphere_path(getattr(entry, "path", "")):
-        return ""
-    return "Offered for the environment presets, default.xml and lightpreset.xml."
-
-
 def _audio_export(browser, entry) -> str:
     from cdmw.domain.archives.constants import ARCHIVE_AUDIO_EXPORT_EXTENSIONS, ARCHIVE_AUDIO_PATCH_EXTENSIONS
 
@@ -186,14 +178,12 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b.archive_remote_bridge.preview_only_current_file()),
     ContextCommand("add_to_scene", "Add to scene", "read", scene_add_reason, _add_to_scene),
     ContextCommand("continue_earlier_work", "Continue Earlier Work...", "read", _mesh, _continue_work),
-    ContextCommand("prefab_inspector", "Open Prefab Inspector...", "edit", _only(".prefab"),
+    ContextCommand("prefab_inspector", "Open Prefab Inspector (Quick Dialog)...", "edit", _only(".prefab"),
                    lambda b, e: b._open_current_archive_prefab_inspector()),
     ContextCommand("prefab_edit_export_json", "Export Prefab Edit JSON...", "output", _only(".prefab"),
                    lambda b, e: b._export_current_archive_prefab_edit_json()),
     ContextCommand("prefab_edit_import_json", "Import Prefab Edit JSON...", "edit", _only(".prefab"),
                    lambda b, e: b._import_current_archive_prefab_edit_json()),
-    ContextCommand("open_in_atmosphere", "Open in Atmosphere & Weather...", "read", _atmosphere,
-                   lambda b, e: b._open_current_archive_atmosphere()),
     ContextCommand("add_bones", "Add Bones...", "edit", _only(".pab"),
                    lambda b, e: b._open_current_archive_pab_bone_editor()),
     ContextCommand("skeleton_edit_export_json", "Export Skeleton Edit JSON...", "output", _only(".pab"),

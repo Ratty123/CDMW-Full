@@ -53,10 +53,11 @@ __all__ = [
     "zip_hud_mod",
 ]
 
-GENERATOR = "CDMW UI & HUD Studio"
+GENERATOR = "CDMW UI & HUD Editor"
+LEGACY_GENERATORS = frozenset({"CDMW UI & HUD Studio", "CDMW UI & HUD Editor"})
 MAX_TITLE = 120
 MAX_REPLACEMENT_BYTES = 64 * 1024 * 1024
-_EXPERIMENTAL_NOTE = ("Made with CDMW's UI & HUD Studio (experimental). These edits have not been confirmed "
+_EXPERIMENTAL_NOTE = ("Made with CDMW's UI & HUD Editor (experimental). These edits have not been confirmed "
                       "in game; disable the mod in DMM to undo them. The game's own files were only read.")
 
 
@@ -119,14 +120,22 @@ def build_hud_files(
     *,
     stop_event: Optional[threading.Event] = None,
     dom_builder: Optional[Callable[[HudRecipe, object], Mapping[str, bytes]]] = None,
+    sync_html_style: bool = False,
 ) -> HudBuild:
     """Every game file the recipe changes, built on the files `index` reads now."""
+
+    from cdmw.domain.ui_hud.css_delta import inline_style_layout_path, is_inline_style_path
 
     if recipe.empty:
         raise HudExportError("The recipe has no edits yet.")
     build = HudBuild()
+    inline_style_by_layout: dict[str, list[CssEdit]] = {}
     for path, edits in group_by_file(recipe.css).items():
         _check_stop(stop_event)
+        if is_inline_style_path(path):
+            layout_path = inline_style_layout_path(path)
+            inline_style_by_layout.setdefault(layout_path, []).extend(edits)
+            continue
         if not index.has(path):
             raise HudExportError(f"{path} is not in the game archives.")
         vanilla = index.read(path)
@@ -151,19 +160,74 @@ def build_hud_files(
             build.warnings.append(f"{item.target}: the replacement is the shipped file, so it is not exported.")
             continue
         build.files[item.target] = data
-    if recipe.dom:
-        if dom_builder is None:
-            from cdmw.services.ui_hud_layout import LayoutPatchError, build_layout_files
+    if recipe.dom or inline_style_by_layout:
+        if dom_builder is not None and not inline_style_by_layout:
+            for path, data in dom_builder(recipe, index).items():
+                _check_stop(stop_event)
+                build.base[path] = sha256(index.read(path))
+                build.files[path] = data
+        else:
+            from cdmw.services.ui_hud_layout import (
+                LayoutPatchError,
+                companion_component_path,
+                load_layout,
+                patch_html_inline_style,
+                patch_layout_combined,
+            )
 
-            def dom_builder(recipe_, index_):
+            dom_by_file: dict[str, list] = {}
+            for edit in recipe.dom:
+                dom_by_file.setdefault(edit.file, []).append(edit)
+            all_layouts = tuple(dict.fromkeys(list(dom_by_file) + list(inline_style_by_layout)))
+            for path in all_layouts:
+                _check_stop(stop_event)
+                if not index.has(path):
+                    raise HudExportError(f"Layout edit refused: {path} is not in the game archives.")
+                shipped = index.read(path)
+                dom_edits = dom_by_file.get(path, ())
+                style_edits = inline_style_by_layout.get(path, ())
                 try:
-                    return build_layout_files(recipe_, index_, stop_event=stop_event)
+                    patched, _outcomes, report = patch_layout_combined(shipped, dom_edits, style_edits)
                 except LayoutPatchError as exc:
-                    raise HudExportError(f"Layout edit refused: {exc}") from exc
-        for path, data in dom_builder(recipe, index).items():
-            _check_stop(stop_event)
-            build.base[path] = sha256(index.read(path))
-            build.files[path] = data
+                    raise HudExportError(f"Layout edit refused: {path}: {exc}") from exc
+                build.base[path] = sha256(shipped)
+                if report is not None:
+                    build.reports[f"{path}#style"] = report
+                if patched == shipped:
+                    build.warnings.append(f"{path}: the edits leave the shipped layout unchanged, so it is not exported.")
+                    continue
+                build.files[path] = patched
+
+                comp_path = companion_component_path(path)
+                if comp_path and index.has(comp_path) and comp_path not in dom_by_file and comp_path not in inline_style_by_layout:
+                    comp_shipped = index.read(comp_path)
+                    try:
+                        comp_patched, _c_outcomes, _c_report = patch_layout_combined(comp_shipped, dom_edits, style_edits)
+                    except LayoutPatchError as exc:
+                        build.warnings.append(f"{comp_path}: companion layout skipped ({exc}).")
+                    else:
+                        if comp_patched != comp_shipped:
+                            build.base[comp_path] = sha256(comp_shipped)
+                            build.files[comp_path] = comp_patched
+
+                if sync_html_style and style_edits:
+                    try:
+                        source_path = load_layout(shipped).source_path
+                    except Exception:  # noqa: BLE001 - optional HTML sync
+                        source_path = ""
+                    norm_src = normalize_game_path(source_path)
+                    if norm_src and not norm_src.startswith("ui/xml/"):
+                        norm_src = f"ui/xml/{norm_src[3:]}" if norm_src.startswith("ui/") else f"ui/xml/{norm_src}"
+                    if norm_src and index.has(norm_src):
+                        html_shipped = index.read(norm_src)
+                        try:
+                            html_patched = patch_html_inline_style(html_shipped, style_edits)
+                        except UiCssError as exc:
+                            build.warnings.append(f"{norm_src}: HTML <style> sync skipped ({exc}).")
+                        else:
+                            if html_patched != html_shipped:
+                                build.base[norm_src] = sha256(html_shipped)
+                                build.files[norm_src] = html_patched
     if not build.files:
         raise HudExportError("Nothing to export: every edit leaves the game's files as shipped.")
     return build
@@ -192,7 +256,7 @@ def _read_manifest(folder: Path) -> Optional[dict]:
 
 def is_hud_mod(folder: Path | str) -> bool:
     manifest = _read_manifest(Path(folder))
-    return bool(manifest) and manifest.get("generator") == GENERATOR
+    return bool(manifest) and manifest.get("generator") in LEGACY_GENERATORS
 
 
 def mod_destination(parent: Path | str, title: str) -> tuple[Path, bool]:
@@ -206,7 +270,7 @@ def mod_destination(parent: Path | str, title: str) -> tuple[Path, bool]:
         return folder, False
     if is_hud_mod(folder):
         return folder, True
-    raise HudExportError(f"A folder named {folder.name} already exists and the UI & HUD Studio did not write it. "
+    raise HudExportError(f"A folder named {folder.name} already exists and the UI & HUD Editor did not write it. "
                          "Choose another mod name.")
 
 
@@ -301,8 +365,8 @@ def zip_hud_mod(folder: Path | str, target: Optional[Path | str] = None) -> Path
 
 def read_hud_mod(folder: Path | str) -> HudRecipe:
     manifest = _read_manifest(Path(folder))
-    if not manifest or manifest.get("generator") != GENERATOR:
-        raise HudExportError(f"{Path(folder).name} was not written by the UI & HUD Studio.")
+    if not manifest or manifest.get("generator") not in LEGACY_GENERATORS:
+        raise HudExportError(f"{Path(folder).name} was not written by the UI & HUD Editor.")
     try:
         recipe = HudRecipe.from_data(manifest.get(MANIFEST_KEY))
     except RecipeError as exc:

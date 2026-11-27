@@ -125,3 +125,17 @@ def test_an_overlay_from_an_earlier_version_does_not_block_sending_to_dmm(tmp_pa
     Backups(tmp_path).apply(prepare_install(files[:1], root).preparation)
     resolved, composed, _flags, _pathc = compose_packages(files, (), root)
     assert len(resolved.registry['items']) == 2 and composed
+
+
+def test_send_plan_loose_files_writes_exposed_dmm_mod(tmp_path):
+    service, snapshot = setup(tmp_path)
+    plan = service.plan(spec("CompactOwned"), snapshot, capture_independent=True)
+    _install, mods = _dmm(tmp_path)
+    result = send_plan(plan, mods, "Frost loose", service=service, loose_files=True)
+    assert result.folder == mods / "Frost loose"
+    assert not (result.folder / "0036").exists()
+    assert not (result.folder / "meta" / "0.pathc").exists()
+    manifest = json.loads((result.folder / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["structure"] == "game_relative" and manifest["kind"] == "archive_loose_mod"
+    assert (result.folder / "gamedata" / "binarystaticinfo__" / "bin" / "iteminfo.staticinfobody").is_file()
+    assert (result.folder / "CDMW items - shops and groups.json").is_file()

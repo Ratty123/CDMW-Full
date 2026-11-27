@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication
 from tools.placement_studio import corpus
 from tests.test_placement_studio_operations import FILES
 
-_LAZY = ("animations", "edit", "armour", "mod", "advanced")
+_LAZY = ("animations", "edit", "armour", "replace", "timing", "mod", "advanced")
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_only_the_carry_tab_is_built_at_startup(window) -> None:
     QApplication.processEvents()
     assert window._lazy_built == set()
     assert window._lower.currentIndex() == 0
-    assert window._lower.tabText(3) == "Your mod"
+    assert window._lower.tabText(2) == "Your mod"
 
 
 def test_the_attribute_list_matches_what_each_builder_creates(window) -> None:
@@ -59,21 +59,21 @@ def test_the_attribute_list_matches_what_each_builder_creates(window) -> None:
 
 def test_opening_a_tab_builds_it_in_place(window) -> None:
     labels = [window._lower.tabText(i) for i in range(window._lower.count())]
-    placeholder = window._lower.widget(4)
-    window._lower.setCurrentIndex(4)
+    placeholder = window._lower.widget(3)
+    window._lower.setCurrentIndex(3)
     assert "advanced" in window._lazy_built
-    assert window._lower.currentIndex() == 4
-    assert window._lower.widget(4) is not placeholder
-    assert window._lower.indexOf(window._advanced_tabs.parentWidget()) == 4
+    assert window._lower.currentIndex() == 3
+    assert window._lower.widget(3) is not placeholder
+    assert window._lower.indexOf(window._advanced_tabs.parentWidget()) == 3
     assert [window._lower.tabText(i) for i in range(window._lower.count())] == labels
-    assert window._lower.tabToolTip(4).startswith("Attach points")
+    assert window._lower.tabToolTip(3).startswith("Attach points")
 
 
 def test_reading_an_unbuilt_widget_builds_its_tab(window) -> None:
     assert "mod" not in window._lazy_built
     page = window._mod_page
     assert "mod" in window._lazy_built
-    assert window._lower.indexOf(page) == 3
+    assert window._lower.indexOf(page) == 2
     # The open tab stays open.
     assert window._lower.currentIndex() == 0
     with pytest.raises(AttributeError):
@@ -87,8 +87,8 @@ def test_the_mod_count_reaches_a_closed_tab(window, monkeypatch) -> None:
     monkeypatch.setattr(type(window), "_mod_changes", lambda self: [change, change])
     window._refresh_mod_list()
     assert "mod" not in window._lazy_built
-    assert window._lower.tabText(3) == "Your mod (2)"
+    assert window._lower.tabText(2) == "Your mod (2)"
     assert window._mod_summary_button.text() == "Your mod: 2 changes"
-    window._lower.setCurrentIndex(3)
-    assert window._lower.tabText(3) == "Your mod (2)"
+    window._lower.setCurrentIndex(2)
+    assert window._lower.tabText(2) == "Your mod (2)"
     assert window._mod_list.topLevelItemCount() == 2

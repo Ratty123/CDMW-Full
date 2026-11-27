@@ -33,6 +33,7 @@ class ShellMenusMixin:
         self.window_menu.addSeparator()
         # Live Link with Crimson Live Edit (cdmw/ui/live_link): the drawer, with Setup.
         self.live_link_action = self.window_menu.addAction("Live Link...")
+        self.blender_bridge_action = self.window_menu.addAction("Blender Bridge...")
         self.window_menu.addSeparator()
         self.help_menu = menu_bar.addMenu("Help")
         self.open_documentation_action = self.help_menu.addAction("Documentation")

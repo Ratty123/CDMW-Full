@@ -205,9 +205,9 @@ class MeshModExportDialog(QDialog):
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
         self.layers_hint = QLabel(self.tr(
-            "Changes every prefab that uses this mesh and ships the game's partshrinkdesc.xml, "
-            "so another mod that ships that file conflicts with this one. Lowerbody is pants; "
-            "layers this garment never cut are reported and change nothing."), self)
+            "Changes every prefab using this mesh and ships a shared global body-hiding file, so it will "
+            "conflict with other mods that edit body hiding. Lowerbody controls pants/legs; unused layers are "
+            "reported and left unchanged."), self)
         self.layers_hint.setWordWrap(True)
         layout.addWidget(self.keep_layers)
         layout.addWidget(self.layers)
@@ -245,8 +245,8 @@ class MeshModExportDialog(QDialog):
                 self.port_strict.setObjectName("mesh_refit_port_build_strict")
                 self.port_strict.setChecked(bool(port.get("strict", True)))
                 self.port_strict.setToolTip(self.tr(
-                    "Off: palette slots for bones the body lacks stay in the file, unused. The game's handling of "
-                    "them is unproven; the build names them."))
+                    "When off, extra unused bones from the original outfit remain in the exported mesh. "
+                    "Untested in game; the export report lists them."))
                 layout.addWidget(self.port_strict)
                 wearer = str(port.get("wearer_label", "") or "")
                 if wearer:

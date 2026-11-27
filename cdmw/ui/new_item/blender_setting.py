@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-__all__ = ["BLENDER_SETTING", "blender_for_fbx", "remember_blender", "suggested_blender"]
+__all__ = ["BLENDER_SETTING", "blender_for_fbx", "prompt_for_blender_executable", "remember_blender", "suggested_blender"]
 
 #: the studio's own settings scope, the one the Model step already writes into
 BLENDER_SETTING = "new_item/blender_executable"
@@ -59,3 +59,19 @@ def suggested_blender() -> Optional[Path]:
 
     found = likely_blender_executables()
     return found[0] if found else None
+
+
+def prompt_for_blender_executable(parent=None) -> str:
+    """Open a file dialog so the user can locate blender.exe and save it cleanly."""
+
+    from PySide6.QtWidgets import QFileDialog
+
+    start = suggested_blender()
+    start_dir = str(start.parent if start is not None else "")
+    chosen, _ = QFileDialog.getOpenFileName(
+        parent,
+        "Locate Blender Executable",
+        start_dir,
+        "Blender (blender.exe blender);;Programs (*.exe);;All files (*)",
+    )
+    return remember_blender(chosen) if chosen else blender_for_fbx()

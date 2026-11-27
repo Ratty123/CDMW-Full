@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -18,17 +19,128 @@ from typing import Any, Mapping
 import bpy
 
 from . import blender_io
-from .core import checks, features, mailbox, protocol
+from .core import checks, features, mailbox, protocol, registry
 
 HEARTBEAT_SECONDS = 2.0
 STATUS_SECONDS = 1.0
-CAPABILITIES = ("edit_v1", "replacement_v1", "physics_badges_v1", "autofix_v1")
+AUTO_CONNECT_SECONDS = 1.0
+DAEMON_RETRY_SECONDS = 15.0
+CAPABILITIES = (
+    "edit_v1",
+    "replacement_v1",
+    "physics_badges_v1",
+    "autofix_v1",
+    "animation_v1",
+    "browse_v1",
+    "hub_characters",
+    "hub_animations",
+    "send_target_selector",
+    "blender_studio_v3",
+)
 
 _sessions: dict[str, "BridgeSession"] = {}
+_user_disconnected = False
+_last_auto_connect = 0.0
+_last_daemon_start = 0.0
+_daemon_starting = False
+_search_callbacks: list = []
+
+
+def is_daemon_starting() -> bool:
+    return bool(_daemon_starting)
+
+
+def _bookmarks_path(root: Path | None) -> Path | None:
+    if root is None:
+        return None
+    return Path(root) / "blender_bookmarks.json"
+
+
+def load_bookmarks(root: Path | None) -> dict[str, list[dict[str, str]]]:
+    path = _bookmarks_path(root)
+    if path is None or not path.is_file():
+        return {"favorites": [], "recents": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        favs = [r for r in data.get("favorites", ()) if isinstance(r, dict) and r.get("path")]
+        recs = [r for r in data.get("recents", ()) if isinstance(r, dict) and r.get("path")]
+        return {"favorites": favs[:40], "recents": recs[:20]}
+    except (OSError, ValueError, TypeError):
+        return {"favorites": [], "recents": []}
+
+
+def save_bookmarks(root: Path | None, data: Mapping[str, Any]) -> None:
+    path = _bookmarks_path(root)
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(data), indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def toggle_favorite(root: Path | None, asset_path: str, name: str, kind: str) -> bool:
+    """Toggle `asset_path` in favorites; returns True if now favorited."""
+
+    data = load_bookmarks(root)
+    favs = [r for r in data["favorites"] if r.get("path") != asset_path]
+    if len(favs) < len(data["favorites"]):
+        data["favorites"] = favs
+        save_bookmarks(root, data)
+        return False
+    favs.insert(0, {"path": asset_path, "name": name or asset_path.rsplit("/", 1)[-1], "kind": kind or "mesh"})
+    data["favorites"] = favs[:40]
+    save_bookmarks(root, data)
+    return True
+
+
+def record_recent(root: Path | None, asset_path: str, name: str, kind: str) -> None:
+    if not asset_path:
+        return
+    data = load_bookmarks(root)
+    recs = [r for r in data["recents"] if r.get("path") != asset_path]
+    recs.insert(0, {"path": asset_path, "name": name or asset_path.rsplit("/", 1)[-1], "kind": kind or "mesh"})
+    data["recents"] = recs[:20]
+    save_bookmarks(root, data)
+
+
+def set_user_disconnected(value: bool) -> None:
+    global _user_disconnected
+    _user_disconnected = bool(value)
+
+
+def register_search_callback(callback) -> None:
+    if callback not in _search_callbacks:
+        _search_callbacks.append(callback)
+
+
+def unregister_search_callback(callback) -> None:
+    if callback in _search_callbacks:
+        _search_callbacks.remove(callback)
+
+
+def _tag_redraw() -> None:
+    wm = getattr(bpy.context, "window_manager", None)
+    if wm is None:
+        return
+    for window in getattr(wm, "windows", ()) or ():
+        screen = getattr(window, "screen", None)
+        for area in getattr(screen, "areas", ()) or ():
+            if getattr(area, "type", "") == "VIEW_3D":
+                area.tag_redraw()
 
 
 def active_sessions() -> list["BridgeSession"]:
     return list(_sessions.values())
+
+
+def hub_session() -> "BridgeSession | None":
+    return next((s for s in _sessions.values() if s.link_kind == "hub"), None)
+
+
+def edit_session() -> "BridgeSession | None":
+    return next((s for s in _sessions.values() if s.link_kind != "hub"), None)
 
 
 def get_session(link_id: str) -> "BridgeSession | None":
@@ -48,6 +160,7 @@ class BridgeSession:
             raise ValueError(f"Invalid link id {link_id!r}")
         self.root = Path(link_root)
         self.link_id = link_id
+        self.link_kind = "hub" if link_id.startswith("CDMW-") else "edit"
         self.mailbox = mailbox.Mailbox(self.root, link_id, outbox=protocol.TO_CDMW, inbox=protocol.TO_BLENDER)
         self.package: dict[str, Any] = {}
         self.generation = 0
@@ -66,6 +179,24 @@ class BridgeSession:
         self.last_textures: list[str] = []
         #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
         self.touched: set[str] = set()
+        # Hub browse & multi-asset state
+        self.archives_loaded = False
+        self.archive_entries = 0
+        self.search_seq = 0
+        self.search_results: list[dict[str, Any]] = []
+        self.search_total = 0
+        self.search_query = ""
+        self.search_pending = False
+        self.search_error = ""
+        self.pull_pending = False
+        self.pulled_assets: dict[str, dict[str, Any]] = {}
+        self.active_animation: dict[str, Any] = {}
+        self.game_root = ""
+        self.dmm_mods_root = ""
+        self.live_link_available = False
+        self.export_seq = 0
+        self.export_pending = False
+        self.last_export_result: dict[str, Any] = {}
         _sessions[link_id] = self
 
     # -- lifecycle ---------------------------------------------------------
@@ -91,6 +222,7 @@ class BridgeSession:
         finally:
             self.closed = True
             _sessions.pop(self.link_id, None)
+            _tag_redraw()
 
     def _heartbeat(self, *, force: bool = False) -> None:
         now = time.time()
@@ -113,13 +245,43 @@ class BridgeSession:
             self.last_error = f"{exc.code}: {exc}"
         self._heartbeat()
         self._report_status()
+        if handled:
+            _tag_redraw()
         return handled
 
     def _handle(self, message: Mapping[str, Any]) -> None:
         kind = message["type"]
         body = message["body"]
         if kind == "package_ready":
+            self.pull_pending = False
             self._load_package(body)
+        elif kind == "hub_status":
+            self.link_kind = "hub"
+            self.state = "connected"
+            global _daemon_starting
+            _daemon_starting = False
+            was_loaded = self.archives_loaded
+            self.archives_loaded = bool(body.get("archives_loaded", False))
+            self.archive_entries = int(body.get("archive_entries", 0) or 0)
+            self.game_root = str(body.get("game_root", "") or self.game_root)
+            self.dmm_mods_root = str(body.get("dmm_mods_root", "") or self.dmm_mods_root)
+            self.live_link_available = bool(body.get("live_link_available", False))
+            if self.archives_loaded and (not was_loaded or (not self.search_results and not self.search_pending)):
+                self.request_search("mesh", self.search_query or "", ext="all", hide_lods=True)
+        elif kind == "export_result":
+            self.export_pending = False
+            self.last_export_result = dict(body)
+        elif kind == "search_results":
+            self.search_pending = False
+            self.search_results = list(body.get("results") or ())
+            self.search_total = int(body.get("total", 0) or 0)
+            self.search_query = str(body.get("query", "") or "")
+            self.search_error = str(body.get("error", "") or "")
+            for cb in list(_search_callbacks):
+                try:
+                    cb(self)
+                except Exception:  # noqa: BLE001
+                    pass
         elif kind == "return_result":
             self.last_result = dict(body)
             if body.get("outcome") == "applied":
@@ -156,31 +318,132 @@ class BridgeSession:
             self.mailbox.send("loaded", {"generation": int(package["generation"]), "assets": [], "parts": [],
                                          "rig": package.get("target")})
             return
+        if package.get("kind") in {"animation", "pulled_animation"}:
+            asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
+            asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
+            ref = asset_refs[str(asset_meta["asset_id"])]
+            generation = int(package["generation"])
+            glb_file = protocol.resolve_payload(self.root, ref)
+            if package.get("kind") == "pulled_animation":
+                loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation)
+                self.active_animation = {
+                    "asset_id": str(asset_meta["asset_id"]),
+                    "clip_name": str(package.get("clip_name") or package.get("source") or "animation"),
+                    "source_path": str(package.get("source_path") or ""),
+                    "skeleton_path": str(package.get("skeleton_path") or ""),
+                    "generation": generation,
+                }
+                if not self.package:
+                    self.package = package
+            else:
+                loaded = blender_io.load_animation(glb_file, package, link_id=self.link_id, generation=generation)
+                self.package = package
+                self.generation = generation
+                self.synced_revision = int(package.get("mesh_revision", 0) or 0)
+                self.baseline = {}
+                self.touched = set()
+                self.sync = "in_sync"
+            self.state = "connected"
+            self.last_error = ""
+            self.mailbox.send("loaded", {
+                "generation": generation,
+                "assets": [str(asset_meta["asset_id"])],
+                "parts": [],
+                "objects": len(loaded),
+            })
+            return
         asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
         generation = int(package["generation"])
         existing = blender_io.tagged_parts(self.link_id)
+        prior_active = getattr(getattr(getattr(bpy.context, "view_layer", None), "objects", None), "active", None)
+        attach_armature = (
+            prior_active
+            if package.get("attach_selected_rig")
+            and prior_active is not None
+            and getattr(prior_active, "type", "") == "ARMATURE"
+            else None
+        )
         loaded = []
+        all_imported = []
+        source_path = str(package.get("source_path", "") or "")
+        asset_sources = dict(package.get("asset_sources") or {})
+        char_stem = str(package.get("character_stem") or "")
         for asset in package["assets"]:
-            glb = protocol.resolve_payload(self.root, asset_refs[str(asset["asset_id"])])
-            mine = [o for o in existing if str(o.get("cdmw_asset_id")) == str(asset["asset_id"])]
+            aid = str(asset["asset_id"])
+            glb = protocol.resolve_payload(self.root, asset_refs[aid])
+            piece_source_path = str(asset_sources.get(aid, source_path) or "")
+            mine = [o for o in existing if str(o.get("cdmw_asset_id")) == aid]
             if mine:
                 created = blender_io.import_glb(glb)
                 updated = blender_io.update_in_place(mine, created)
-                rows = [r for r in package.get("parts", ()) if str(r.get("asset_id")) == str(asset["asset_id"])]
+                rows = [r for r in package.get("parts", ()) if str(r.get("asset_id")) == aid]
                 for obj in updated:
                     obj["cdmw_generation"] = generation
+                    if piece_source_path:
+                        obj["cdmw_source_path"] = piece_source_path
+                    if char_stem:
+                        obj["cdmw_character_stem"] = char_stem
                     # Materials live on the mesh datablock, so the swapped-in ones need the normal flip too.
                     blender_io.wire_pbr_material(obj, rows)
                 from . import textures
 
                 textures.mark_sources(updated)
                 loaded.extend(updated)
+                all_imported.extend(updated)
             else:
-                loaded.extend(blender_io.load_asset(glb, package, asset, link_id=self.link_id, generation=generation))
+                new_objs = blender_io.load_asset(
+                    glb,
+                    package,
+                    asset,
+                    link_id=self.link_id,
+                    generation=generation,
+                    root_subcollection=char_stem,
+                )
+                all_imported.extend(new_objs)
+                for obj in new_objs:
+                    if piece_source_path:
+                        obj["cdmw_source_path"] = piece_source_path
+                    if char_stem:
+                        obj["cdmw_character_stem"] = char_stem
+                    if obj.type == "MESH" and "cdmw_part_index" in obj.keys():
+                        loaded.append(obj)
+            if package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"):
+                self.pulled_assets[aid] = {
+                    "asset_id": aid,
+                    "stem": str(asset.get("stem") or aid),
+                    "character_stem": char_stem,
+                    "source_path": piece_source_path,
+                    "generation": generation,
+                    "local_file": bool(package.get("local_file", False)),
+                }
+        if attach_armature is not None and all_imported:
+            blender_io.attach_meshes_to_armature(all_imported, attach_armature)
+        elif package.get("fuse_armature") and char_stem and all_imported:
+            blender_io.fuse_character_armatures(all_imported, char_stem)
+        from . import ui as _ui
+
+        record_recent(_ui.bridge_root(), source_path, str(package.get("source") or ""), str(package.get("kind") or "mesh"))
         if "reference" in refs and not any(o.get("cdmw_reference") for o in bpy.data.objects):
             blender_io.load_reference(protocol.resolve_payload(self.root, refs["reference"]))
-        self.package = package
+        if (package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append")) and self.package:
+            incoming_ids = {str(a["asset_id"]) for a in package.get("assets", ())}
+            merged_assets = [a for a in self.package.get("assets", ()) if str(a.get("asset_id")) not in incoming_ids]
+            merged_assets.extend(package.get("assets", ()))
+            merged_parts = [p for p in self.package.get("parts", ()) if str(p.get("asset_id")) not in incoming_ids]
+            merged_parts.extend(package.get("parts", ()))
+            merged_poses = dict(self.package.get("test_poses") or {})
+            if package.get("test_poses"):
+                merged_poses = dict(package["test_poses"])
+            self.package = {
+                **package,
+                "assets": merged_assets,
+                "parts": merged_parts,
+                **({"test_poses": merged_poses} if merged_poses else {}),
+            }
+        else:
+            self.package = package
         self.generation = generation
+        self.last_error = ""
         _start_mode(loaded, package.get("start"))
         self.synced_revision = int(package.get("mesh_revision", 0) or 0)
         self.baseline = self._fingerprints()
@@ -234,16 +497,305 @@ class BridgeSession:
                 self.sync = "both_changed"
             self.mailbox.send("status", {"dirty": dirty, "sync": self.sync, "dirty_assets": sorted(self.touched)})
 
+    # -- hub search, local import & direct export -------------------------------
+    def request_search(
+        self,
+        kind: str = "mesh",
+        query: str = "",
+        *,
+        category: str = "all",
+        ext: str = "all",
+        hide_lods: bool = True,
+        limit: int = 80,
+    ) -> dict[str, Any]:
+        self.search_seq += 1
+        self.search_pending = True
+        self.search_error = ""
+        return self.mailbox.send("search_request", {
+            "request_id": self.search_seq,
+            "kind": str(kind),
+            "category": str(category or "all"),
+            "query": str(query),
+            "ext": str(ext),
+            "hide_lods": bool(hide_lods),
+            "limit": int(limit),
+        })
+
+    def pull_asset(self, kind: str, path: str, *, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        self.pull_pending = True
+        self.last_error = ""
+        body: dict[str, Any] = {"kind": str(kind), "path": str(path)}
+        if options:
+            body["options"] = dict(options)
+        return self.mailbox.send("asset_pull_request", body)
+
+    def request_local_import(self, file_path: str, *, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        self.pull_pending = True
+        self.last_error = ""
+        body: dict[str, Any] = {"path": str(file_path)}
+        if options:
+            body["options"] = dict(options)
+        return self.mailbox.send("local_import_request", body)
+
+    def send_config_update(self, *, game_root: str = "", dmm_mods_root: str = "") -> dict[str, Any]:
+        return self.mailbox.send("config_update", {
+            "game_root": str(game_root or ""),
+            "dmm_mods_root": str(dmm_mods_root or ""),
+        })
+
+    def detect_export_context(self, preferred_asset_id: str = "") -> dict[str, Any]:
+        """Auto-detect what artist work is selected/edited and choose the safest route."""
+
+        if self.package.get("kind") == "animation" or (self.active_animation and self._active_is_animation()):
+            anim_meta = self.active_animation or self.package
+            anim_summary = self.check("animation")
+            return {
+                "kind": "animation",
+                "route": "animation",
+                "label": str(anim_meta.get("clip_name") or anim_meta.get("source") or "Animation"),
+                "mode_label": "Animation Clip (.paa)",
+                "asset_id": str(anim_meta.get("asset_id") or "animation"),
+                "source_path": str(anim_meta.get("source_path") or ""),
+                "skeleton_path": str(anim_meta.get("skeleton_path") or ""),
+                "ready": not anim_summary["blocked"],
+                "issues": list(anim_summary.get("findings") or ()),
+                "session_kind": self.link_kind,
+            }
+
+        target_id = self.active_pulled_asset_id(preferred_asset_id) if self.link_kind == "hub" else None
+        parts = blender_io.tagged_parts(self.link_id)
+        if target_id:
+            parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
+        if parts:
+            edit_summary = self.check("edit", asset_id=target_id)
+            if not edit_summary["blocked"]:
+                info = self.pulled_assets.get(target_id or "", {})
+                label = str(info.get("stem") or parts[0].get("cdmw_node_name") or parts[0].name)
+                return {
+                    "kind": "mesh_edit",
+                    "route": "edit",
+                    "label": label,
+                    "mode_label": "Exact Edit (keeps cloth & weights)",
+                    "asset_id": str(target_id or (parts[0].get("cdmw_asset_id") or "")),
+                    "source_path": str(info.get("source_path") or parts[0].get("cdmw_source_path") or ""),
+                    "ready": True,
+                    "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                    "session_kind": self.link_kind,
+                }
+            rep_summary = self.check("replacement", asset_id=target_id)
+            topo_only = all(
+                c in {"TOPOLOGY_CHANGED", "ID_MISSING", "ID_INVALID", "UV_SEAM_ADDED"}
+                for c in edit_summary.get("blocking_codes", ())
+            )
+            info = self.pulled_assets.get(target_id or "", {})
+            label = str(info.get("stem") or parts[0].get("cdmw_node_name") or parts[0].name)
+            if topo_only:
+                return {
+                    "kind": "mesh_replacement",
+                    "route": "replacement",
+                    "label": label,
+                    "mode_label": "Full Replacement (topology changed)",
+                    "asset_id": str(target_id or (parts[0].get("cdmw_asset_id") or "")),
+                    "source_path": str(info.get("source_path") or parts[0].get("cdmw_source_path") or ""),
+                    "ready": not rep_summary["blocked"],
+                    "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                    "session_kind": self.link_kind,
+                }
+            return {
+                "kind": "mesh_edit",
+                "route": "edit",
+                "label": label,
+                "mode_label": "Needs Quick Fix before Export",
+                "asset_id": str(target_id or (parts[0].get("cdmw_asset_id") or "")),
+                "source_path": str(info.get("source_path") or parts[0].get("cdmw_source_path") or ""),
+                "ready": False,
+                "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                "session_kind": self.link_kind,
+            }
+
+        models = blender_io.user_models(self.link_id)
+        if models:
+            new_summary = self.check("new_item")
+            return {
+                "kind": "new_item",
+                "route": "new_item",
+                "label": str(models[0].name),
+                "mode_label": "Custom Model (Create New Item)",
+                "asset_id": "model",
+                "source_path": "",
+                "ready": not new_summary["blocked"],
+                "issues": [f for f in new_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                "session_kind": self.link_kind,
+            }
+
+        if self.active_animation:
+            anim_summary = self.check("animation")
+            return {
+                "kind": "animation",
+                "route": "animation",
+                "label": str(self.active_animation.get("clip_name") or "Animation"),
+                "mode_label": "Animation Clip (.paa)",
+                "asset_id": str(self.active_animation.get("asset_id") or "animation"),
+                "source_path": str(self.active_animation.get("source_path") or ""),
+                "skeleton_path": str(self.active_animation.get("skeleton_path") or ""),
+                "ready": not anim_summary["blocked"],
+                "issues": list(anim_summary.get("findings") or ()),
+                "session_kind": self.link_kind,
+            }
+
+        return {
+            "kind": "none",
+            "route": "edit",
+            "label": "",
+            "mode_label": "Import or select a mesh first",
+            "asset_id": "",
+            "source_path": "",
+            "ready": False,
+            "issues": [],
+            "session_kind": self.link_kind,
+        }
+
+    def _active_is_animation(self) -> bool:
+        active = getattr(getattr(getattr(bpy.context, "view_layer", None), "objects", None), "active", None)
+        if active is None:
+            return False
+        return bool(active.type == "ARMATURE" or active.get("cdmw_anim_role") == "animation")
+
+    def export_direct(
+        self,
+        mode: str,
+        *,
+        output_path: str = "",
+        mod_title: str = "",
+        target_asset_id: str = "",
+    ) -> dict[str, Any]:
+        """Export active target GLB straight through CDMW's safe binary/DMM exporter."""
+
+        ctx = self.detect_export_context(target_asset_id)
+        if ctx["kind"] == "none":
+            raise SendRefused({"blocked": True, "blocking_codes": ["PART_MISSING"], "findings": [], "route": "edit"})
+        route = str(ctx["route"])
+        if route == "new_item" and mode in {"dmm_mod", "game_file"}:
+            raise SendRefused({
+                "blocked": True,
+                "blocking_codes": ["ID_MISSING"],
+                "findings": [{
+                    "severity": "block",
+                    "code": "ID_MISSING",
+                    "part": ctx["label"],
+                    "message": "Custom models export as DMM mods via Open in CDMW (Create New Item).",
+                }],
+                "route": "new_item",
+            })
+
+        self.export_seq += 1
+        req_id = self.export_seq
+        if mode == "live_preview":
+            self.export_pending = True
+            return self.mailbox.send("export_request", {
+                "request_id": req_id,
+                "mode": "live_preview",
+                "route": route,
+                "asset_id": str(ctx.get("asset_id") or ""),
+                "source_path": str(ctx.get("source_path") or ""),
+            })
+
+        summary = self.check(route, asset_id=ctx.get("asset_id"))
+        if summary["blocked"]:
+            raise SendRefused(summary)
+
+        folder = self.root / "returns" / f"exp_{self.mailbox.last_sent + 1:06d}"
+        if route == "animation":
+            anim_objs = blender_io.tagged_animation_objects(self.link_id)
+            glb_out = folder / "animation.glb"
+            blender_io.export_animation(anim_objs, glb_out)
+            aid = str(ctx.get("asset_id") or "animation")
+        else:
+            aid = str(ctx.get("asset_id") or "")
+            parts = [o for o in blender_io.tagged_parts(self.link_id) if not aid or str(o.get("cdmw_asset_id")) == aid]
+            if not parts:
+                raise SendRefused({"blocked": True, "blocking_codes": ["PART_MISSING"], "findings": [], "route": route})
+            aid = str(parts[0].get("cdmw_asset_id") or aid)
+            glb_out = folder / f"{aid}.glb"
+            blender_io.export_parts(parts, glb_out)
+
+        self.export_pending = True
+        self.last_export_result = {}
+        return self.mailbox.send("export_request", {
+            "request_id": req_id,
+            "mode": str(mode),
+            "route": route,
+            "output_path": str(output_path or ""),
+            "mod_title": str(mod_title or ctx.get("label") or "Blender_Mod"),
+            "asset_id": aid,
+            "source_path": str(ctx.get("source_path") or ""),
+            "clip_name": str(ctx.get("label") or ""),
+            "skeleton_path": str(ctx.get("skeleton_path") or ""),
+            "files": [protocol.file_ref(self.root, glb_out, role="asset", asset_id=aid)],
+        })
+
     # -- sending -----------------------------------------------------------------
     def worn_set(self) -> bool:
         return len({str(p.get("piece")) for p in self.package.get("parts", ())}) > 1
 
-    def check(self, route: str = "edit") -> dict[str, Any]:
+    def send_target_choices(self) -> list[tuple[str, str, str]]:
+        """Choices for which pulled scene asset to verify or send back to CDMW."""
+
+        choices = [("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")]
+        for aid, info in self.pulled_assets.items():
+            char_prefix = f"{info['character_stem']}: " if info.get("character_stem") else ""
+            label = f"{char_prefix}{info.get('stem') or aid}"
+            choices.append((aid, label, str(info.get("source_path") or "")))
+        return choices
+
+    def active_pulled_asset_id(self, preferred: str = "") -> str | None:
+        """Pick the pulled asset targeted by explicit choice, selection, dirty state, or first pulled."""
+
+        if not self.pulled_assets:
+            return None
+        if preferred and preferred != "__auto__" and preferred in self.pulled_assets:
+            return preferred
+        active = getattr(getattr(bpy.context, "view_layer", None), "objects", None)
+        active_obj = getattr(active, "active", None)
+        if active_obj is not None:
+            aid = str(active_obj.get("cdmw_asset_id", "") or "")
+            if aid in self.pulled_assets:
+                return aid
+        for aid in self.dirty_assets():
+            if aid in self.pulled_assets:
+                return aid
+        return next(iter(self.pulled_assets), None)
+
+    def check(self, route: str = "edit", *, asset_id: str | None = None) -> dict[str, Any]:
+        if route == "animation":
+            anim_objs = blender_io.tagged_animation_objects(self.link_id)
+            if not anim_objs:
+                return {
+                    "blocked": True,
+                    "blocking_codes": ["PART_MISSING"],
+                    "findings": [{
+                        "severity": "block",
+                        "code": "PART_MISSING",
+                        "message": "No animation armature found for this CDMW link.",
+                        "part": "",
+                    }],
+                    "route": "animation",
+                }
+            return {"blocked": False, "blocking_codes": [], "findings": [], "route": "animation"}
         if route == "new_item":
             return blender_io.run_new_item_checks(blender_io.user_models(self.link_id), self.rig.get("bones", ()))
-        dirty = (self.dirty_assets() or None) if route == "edit" and self.worn_set() else None
-        return blender_io.run_checks(blender_io.tagged_parts(self.link_id), self.package, route,
-                                     link_id=self.link_id, dirty_assets=dirty)
+        parts = blender_io.tagged_parts(self.link_id)
+        target_id = self.active_pulled_asset_id(asset_id or "") if self.link_kind == "hub" else (asset_id or None)
+        pkg = self.package
+        if target_id:
+            parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
+            pkg = {
+                **self.package,
+                "assets": [a for a in self.package.get("assets", ()) if str(a.get("asset_id")) == target_id],
+                "parts": [p for p in self.package.get("parts", ()) if str(p.get("asset_id")) == target_id],
+            }
+        dirty = (self.dirty_assets() or None) if route == "edit" and self.worn_set() and not target_id else None
+        return blender_io.run_checks(parts, pkg, route, link_id=self.link_id, dirty_assets=dirty)
 
     def pull_rig(self, target: str) -> dict[str, Any]:
         """Ask CDMW for a target rig and reference body (Blender-first)."""
@@ -251,14 +803,41 @@ class BridgeSession:
         self.last_error, self.rig = "", {}
         return self.mailbox.send("rig_pull_request", {"target": str(target)})
 
-    def send_return(self, route: str = "edit", *, include_textures: bool = False) -> dict[str, Any]:
+    def send_return(self, route: str = "edit", *, include_textures: bool = False,
+                    asset_id: str | None = None) -> dict[str, Any]:
         if route not in protocol.RETURN_ROUTES:
             raise ValueError(route)
-        summary = self.check(route)
+        target_id = (
+            self.active_pulled_asset_id(asset_id or "")
+            if self.link_kind == "hub" and route not in {"new_item", "animation"}
+            else (asset_id if asset_id and asset_id != "__auto__" else None)
+        )
+        summary = self.check(route, asset_id=target_id)
         if summary["blocked"]:
             raise SendRefused(summary)
         self._send_count += 1
         folder = self.root / "returns" / f"{self.mailbox.last_sent + 1:06d}"
+        if route == "animation":
+            anim_objs = blender_io.tagged_animation_objects(self.link_id)
+            target = folder / "animation.glb"
+            blender_io.export_animation(anim_objs, target)
+            meta = self.active_animation or {}
+            anim_id = str(meta.get("asset_id") or "animation")
+            anim_gen = int(meta.get("generation") or self.generation)
+            body: dict[str, Any] = {
+                "route": route,
+                "generation": anim_gen,
+                "include_textures": False,
+                "asset_id": anim_id,
+                "clip_name": str(meta.get("clip_name") or self.package.get("clip_name") or self.package.get("source") or ""),
+                "source_path": str(meta.get("source_path") or self.package.get("source_path") or ""),
+                "skeleton_path": str(meta.get("skeleton_path") or self.package.get("skeleton_path") or ""),
+                "files": [protocol.file_ref(self.root, target, role="asset", asset_id=anim_id)],
+                "checks": {"blocking_codes": [], "findings": []},
+            }
+            message = self.mailbox.send("return_ready", body)
+            self.sync = "return_waiting"
+            return message
         if route == "new_item":
             models = blender_io.user_models(self.link_id)
             if not models:
@@ -276,22 +855,28 @@ class BridgeSession:
             self.sync = "return_waiting"
             return message
         parts = blender_io.tagged_parts(self.link_id)
-        assets = [a["asset_id"] for a in self.package.get("assets", ())]
-        dirty_pieces = self.dirty_assets() if self.worn_set() else []
+        if target_id:
+            parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
+            assets = [target_id]
+            generation = int(self.pulled_assets.get(target_id, {}).get("generation", self.generation))
+        else:
+            assets = [a["asset_id"] for a in self.package.get("assets", ())]
+            generation = self.generation
+        dirty_pieces = self.dirty_assets() if self.worn_set() and not target_id else []
         files = []
-        for asset_id in assets:
-            mine = [o for o in parts if str(o["cdmw_asset_id"]) == str(asset_id)]
+        for aid in assets:
+            mine = [o for o in parts if str(o["cdmw_asset_id"]) == str(aid)]
             if not mine:
                 continue
-            target = folder / f"{asset_id}.glb"
+            target = folder / f"{aid}.glb"
             blender_io.export_parts(mine, target)
-            files.append(protocol.file_ref(self.root, target, role="asset", asset_id=str(asset_id)))
+            files.append(protocol.file_ref(self.root, target, role="asset", asset_id=str(aid)))
         if include_textures:
             from . import textures
 
             files.extend(textures.export_role_textures(self, folder, parts))
         message = self.mailbox.send("return_ready", {
-            "route": route, "generation": self.generation, "files": files, "include_textures": include_textures,
+            "route": route, "generation": generation, "files": files, "include_textures": include_textures,
             "dirty_pieces": dirty_pieces,
             "checks": {"blocking_codes": summary["blocking_codes"],
                        "findings": [f for f in summary["findings"] if f["severity"] != checks.INFO][:32]},
@@ -361,9 +946,81 @@ def on_depsgraph_update(scene, depsgraph) -> None:
                 current.touched.add(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
 
 
-def pump_all() -> float | None:
-    """Timer callback: pump every open link; keep running while any is open."""
+def _auto_connect_hub() -> bool:
+    from . import ui
 
+    root = ui.bridge_root()
+    if root is None:
+        return False
+    links = registry.live_links(root, ui._pid_alive)
+    target = next((row for row in links if row.get("kind") == "hub"), None)
+    if target is None and not _sessions and len(links) == 1:
+        target = links[0]
+    if target is not None and get_session(target["link_id"]) is None:
+        open_link(root / target["link_id"], target["link_id"])
+        return True
+    return target is not None
+
+
+def _maybe_start_daemon() -> None:
+    global _last_daemon_start, _daemon_starting
+    from . import ui
+
+    now = time.time()
+    if now - _last_daemon_start < DAEMON_RETRY_SECONDS:
+        return
+    prefs = ui.addon_preferences()
+    if prefs is not None and not getattr(prefs, "auto_start_engine", True):
+        return
+    config = ui.daemon_launch_config()
+    root = ui.bridge_root()
+    if config is None or root is None:
+        return
+    cmd, cwd = config
+    if prefs is not None:
+        gf = str(getattr(prefs, "game_folder", "") or "").strip()
+        if gf and Path(gf).is_dir():
+            cmd = [*cmd, "--bridge-game-root", gf]
+    cmd = [*cmd, "--bridge-workspace", str(root.parent)]
+    env = dict(os.environ)
+    for key in ("PYTHONHOME", "PYTHONPATH"):
+        env.pop(key, None)
+    kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+        "env": env,
+    }
+    if cwd and Path(cwd).is_dir():
+        kwargs["cwd"] = cwd
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    _last_daemon_start = now
+    try:
+        subprocess.Popen(cmd, **kwargs)
+        _daemon_starting = True
+    except OSError:
+        _daemon_starting = False
+
+
+def pump_all() -> float | None:
+    """Timer callback: pump every open link and auto-connect or launch the headless CDMW Hub."""
+
+    global _last_auto_connect
+    if hub_session() is None and not _user_disconnected:
+        now = time.time()
+        if now - _last_auto_connect >= AUTO_CONNECT_SECONDS:
+            _last_auto_connect = now
+            connected = False
+            try:
+                connected = _auto_connect_hub()
+            except Exception:  # noqa: BLE001 - auto-connect never kills the timer
+                connected = False
+            if not connected:
+                _maybe_start_daemon()
     for session in list(_sessions.values()):
         try:
             session.pump()
@@ -373,4 +1030,8 @@ def pump_all() -> float | None:
     return 0.25
 
 
-__all__ = ["BridgeSession", "CAPABILITIES", "SendRefused", "active_sessions", "get_session", "open_link", "pump_all"]
+__all__ = [
+    "BridgeSession", "CAPABILITIES", "SendRefused", "active_sessions", "edit_session", "get_session",
+    "hub_session", "is_daemon_starting", "load_bookmarks", "open_link", "pump_all", "record_recent",
+    "register_search_callback", "set_user_disconnected", "toggle_favorite", "unregister_search_callback",
+]

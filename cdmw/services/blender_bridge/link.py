@@ -167,8 +167,11 @@ class CdmwLink:
         if kind == "return_ready":
             self.return_waiting = message
             return [{"kind": "return_ready", "seq": message["seq"], "route": body.get("route")}]
-        if kind == "rig_pull_request":
-            return [{"kind": "rig_pull_request", "seq": message["seq"], "body": dict(body)}]
+        if kind in {
+            "rig_pull_request", "search_request", "asset_pull_request",
+            "local_import_request", "export_request", "config_update",
+        }:
+            return [{"kind": kind, "seq": message["seq"], "body": dict(body)}]
         if kind == "goodbye":
             self._advance("goodbye", reason=str(body.get("reason", "")))
             return [{"kind": "blender_closed", "text": self.status.reason}]

@@ -275,3 +275,442 @@ def test_the_poll_worker_delivers_stops_promptly_and_drops_stale_generations(tmp
     polls = controller.polls
     time.sleep(0.1)
     assert controller.polls == polls
+
+
+def test_stage_addon_handles_meipass_bundle_and_rejects_missing_source(tmp_path, monkeypatch):
+    import sys
+
+    empty_dir = tmp_path / "empty_addon"
+    empty_dir.mkdir()
+    with pytest.raises(launcher.BlenderBridgeLaunchError, match="not found"):
+        launcher.stage_addon(tmp_path / "install_fail", source=empty_dir, bridge_root=tmp_path / "bridge")
+
+    # Simulate frozen PyInstaller bundle under sys._MEIPASS when editable path is absent.
+    meipass = tmp_path / "meipass"
+    bundled = meipass / "cdmw" / "blender_addon" / "cdmw_blender_bridge"
+    bundled.mkdir(parents=True)
+    (bundled / "blender_manifest.toml").write_text('schema_version = "1.0.0"\nid = "cdmw_blender_bridge"\n', encoding="utf-8")
+    (bundled / "__init__.py").write_text("bl_info = {}\n", encoding="utf-8")
+
+    monkeypatch.setattr(sys, "_MEIPASS", str(meipass), raising=False)
+    monkeypatch.setattr(launcher, "ADDON_SOURCE", tmp_path / "missing_editable_addon")
+    staged = launcher.stage_addon(tmp_path / "install_ok", source=launcher._default_addon_source(),
+                                  bridge_root=tmp_path / "bridge_home")
+    assert (staged / "blender_manifest.toml").is_file()
+    home = json.loads((staged / "cdmw_home.json").read_text(encoding="utf-8"))
+    assert home["bridge_root"] == str(tmp_path / "bridge_home")
+    assert isinstance(home.get("cdmw_command"), list) and home["cdmw_command"]
+    assert isinstance(home.get("cdmw_cwd"), str) and home["cdmw_cwd"]
+
+
+def test_animation_bridge_controller_round_trips_clip_glb_with_fake_blender(tmp_path):
+    from cdmw.services.blender_bridge.animation_controller import AnimationBlenderBridgeController
+    from tests.test_placement_studio_animation_editor import _clip, _skeleton
+    from tools.paa_motion.gltf import write_glb
+    from tools.paa_motion.format import parse_paa
+    from tools.paa_motion.encode import encode_paa
+
+    skeleton = _skeleton()
+    base_clip = parse_paa(encode_paa(_clip()))
+    launches = []
+    blender_exe = fake_blender_exe(tmp_path)
+    ctrl = AnimationBlenderBridgeController(
+        tmp_path / "ws",
+        alive=lambda _pid: True,
+        launch=lambda cmd: launches.append(list(cmd)) or 5151,
+    )
+    try:
+        out = ctrl.edit_clip_in_blender(base_clip, skeleton, blender=blender_exe, clip_name="slash_combo")
+        assert out["launched"] is True and out["state"] == "waiting_hello"
+        assert len(launches) == 1
+
+        link = ctrl.link
+        assert link is not None
+        peer = FakeBlender(link.root, link.link_id, pid=5151)
+        got = peer.receive()
+        assert [m["type"] for m in got] == ["package_ready"]
+        assert peer.package["kind"] == "animation"
+        assert peer.package["clip_name"] == "slash_combo"
+        assert "animation" in peer.assets and peer.assets["animation"].is_file()
+
+        peer.hello()
+        peer.mailbox.send("loaded", {"generation": peer.generation, "assets": ["animation"], "parts": []})
+        events = ctrl.poll()
+        assert any(e["kind"] == "hello" for e in events)
+        assert ctrl.state_summary()["state"] == "connected"
+
+        # Produce a valid edited GLB and return it over route="animation"
+        edited_glb = tmp_path / "edited.glb"
+        write_glb(edited_glb, skeleton, base_clip, name="slash_combo_edited")
+        peer.send_glb(edited_glb.read_bytes(), route="animation", asset_id="animation", generation=peer.generation)
+
+        events = ctrl.poll()
+        assert any(e["kind"] == "return_ready" and e["route"] == "animation" for e in events)
+        assert ctrl.has_pending_return() is True
+
+        report = ctrl.apply_returned_animation(skeleton, base_clip)
+        assert report.animation == "slash_combo_edited"
+        assert len(report.matched) >= 1
+        assert ctrl.has_pending_return() is False
+
+        peer.receive()
+        assert peer.results()[-1]["outcome"] == "applied"
+    finally:
+        ctrl.close()
+
+
+def test_hub_answers_search_pull_and_stages_pulled_mesh_return(tmp_path):
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.package import rewrite_glb_json
+    from tests.test_blender_bridge_bodies import _archive
+
+    bodies, _index = _archive(tmp_path)
+    bodies._dmm_library = lambda: None
+    catalog = ArchiveMeshCatalog(bodies)
+    hub = BlenderBridgeHub(tmp_path / "ws", resolve_body=bodies.resolve, list_targets=bodies.targets,
+                           catalog=catalog, alive=lambda pid: True)
+    try:
+        row = next(r for r in registry.read_registry(hub.link.bridge_root) if r["link_id"] == hub.link.link_id)
+        assert row["archives_loaded"] is True
+        peer = FakeBlender(hub.link.root, hub.link.link_id)
+        peer.hello()
+        hub.poll()
+        got = peer.receive()
+        assert [m["type"] for m in got] == ["hub_status"]
+        assert got[0]["body"]["archives_loaded"] is True
+
+        peer.mailbox.send("search_request", {"request_id": 7, "kind": "mesh", "query": "nude", "ext": ".pac", "limit": 20})
+        hub.poll()
+        search_msgs = [m for m in peer.receive() if m["type"] == "search_results"]
+        assert search_msgs and search_msgs[-1]["body"]["request_id"] == 7
+        target_path = "character/model/1_pc/1_phm/nude/cd_phm_00_nude_00_0001.pac"
+        assert any(r["path"] == target_path for r in search_msgs[-1]["body"]["results"])
+
+        peer.mailbox.send("asset_pull_request", {"kind": "mesh", "path": target_path})
+        events = hub.poll()
+        assert [e["kind"] for e in events] == ["asset_sent"]
+        peer.receive()
+        assert peer.package["kind"] == "pulled_mesh" and peer.package["append"] is True
+        asset_id = peer.package["assets"][0]["asset_id"]
+
+        # Return an edited GLB over route="edit" and verify Hub stages it for Mesh Editor handoff.
+        peer.send_glb(rewrite_glb_json(peer.original_glb(asset_id), lambda _d: None),
+                      route="edit", asset_id=asset_id, generation=peer.generation)
+        events = hub.poll()
+        assert [e["kind"] for e in events] == ["hub_mesh_return_ready"]
+        assert events[0]["source_path"] == target_path
+        hub.complete_mesh_return(events[0]["seq"], outcome="applied", reasons=["Done"])
+        peer.receive()
+        assert peer.results()[-1]["outcome"] == "applied"
+    finally:
+        hub.close()
+
+
+def test_hub_handles_character_and_animation_search_pull_and_returns(tmp_path):
+    from types import SimpleNamespace
+
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.package import rewrite_glb_json
+    from tests.test_blender_bridge_bodies import _archive, _body_pac
+
+    bodies, index = _archive(tmp_path)
+    bodies._dmm_library = lambda: None
+    pac_a = "character/model/1_pc/1_phm/armor/cd_phm_hero_body.pac"
+    pac_b = "character/model/1_pc/1_phm/armor/cd_phm_hero_gloves.pac"
+    app_xml = "character/model/1_pc/1_phm/cd_phm_hero.app_xml"
+    index.files[pac_a] = _body_pac()
+    index.by_path[pac_a] = [SimpleNamespace(path=pac_a)]
+    index.files[pac_b] = _body_pac()
+    index.by_path[pac_b] = [SimpleNamespace(path=pac_b)]
+    index.files[app_xml] = (
+        b"<Appearance>"
+        b"<UpperBody Name=\"cd_phm_hero_body\"/>"
+        b"<Gloves Name=\"cd_phm_hero_gloves\"/>"
+        b"</Appearance>"
+    )
+    index.by_path[app_xml] = [SimpleNamespace(path=app_xml)]
+
+    catalog = ArchiveMeshCatalog(bodies)
+    hub = BlenderBridgeHub(
+        tmp_path / "ws",
+        resolve_body=bodies.resolve,
+        list_targets=bodies.targets,
+        catalog=catalog,
+        alive=lambda pid: True,
+    )
+    try:
+        peer = FakeBlender(hub.link.root, hub.link.link_id)
+        peer.hello()
+        hub.poll()
+        peer.receive()
+
+        # 1. Character search + multi-piece pull + single-piece edit return
+        peer.mailbox.send("search_request", {"request_id": 11, "kind": "character", "query": "hero"})
+        hub.poll()
+        char_search = [m for m in peer.receive() if m["type"] == "search_results"][-1]["body"]
+        assert [r["path"] for r in char_search["results"]] == [app_xml]
+
+        peer.mailbox.send("asset_pull_request", {"kind": "character", "path": app_xml})
+        events = hub.poll()
+        assert [e["kind"] for e in events] == ["character_sent"]
+        peer.receive()
+        assert peer.package["kind"] == "pulled_character"
+        assert peer.package["fuse_armature"] is True
+        assert len(peer.package["assets"]) == 2
+        second_aid = peer.package["assets"][1]["asset_id"]
+        second_src = peer.package["asset_sources"][second_aid]
+        peer.send_glb(
+            rewrite_glb_json(peer.original_glb(second_aid), lambda _d: None),
+            route="edit",
+            asset_id=second_aid,
+            generation=peer.generation,
+        )
+        ret_events = hub.poll()
+        assert [e["kind"] for e in ret_events] == ["hub_mesh_return_ready"]
+        assert ret_events[0]["source_path"] == second_src
+        hub.complete_mesh_return(ret_events[0]["seq"], outcome="applied", reasons=["Applied piece"])
+        peer.receive()
+        assert peer.results()[-1]["outcome"] == "applied"
+
+        # 2. Animation search + pull + route="animation" return
+        peer.mailbox.send("search_request", {"request_id": 12, "kind": "animation", "query": "walkfast"})
+        hub.poll()
+        anim_search = [m for m in peer.receive() if m["type"] == "search_results"][-1]["body"]
+        anim_path = "character/motion/1_pc/1_phm/cd_phm_longsword_01_00_normal_move_walkfast_f_weapon_out_000.paa"
+        assert [r["path"] for r in anim_search["results"]] == [anim_path]
+
+        peer.mailbox.send("asset_pull_request", {"kind": "animation", "path": anim_path})
+        events = hub.poll()
+        assert [e["kind"] for e in events] == ["animation_sent"]
+        peer.receive()
+        assert peer.package["kind"] == "pulled_animation"
+        anim_aid = peer.package["assets"][0]["asset_id"]
+        edited_anim = peer.root / "returns" / "000099" / "animation.glb"
+        edited_anim.parent.mkdir(parents=True, exist_ok=True)
+        edited_anim.write_bytes(peer.original_glb(anim_aid))
+        peer.mailbox.send(
+            "return_ready",
+            {
+                "route": "animation",
+                "generation": peer.generation,
+                "include_textures": False,
+                "asset_id": anim_aid,
+                "clip_name": peer.package["clip_name"],
+                "source_path": anim_path,
+                "skeleton_path": peer.package["skeleton_path"],
+                "files": [protocol.file_ref(peer.root, edited_anim, role="asset", asset_id=anim_aid)],
+                "checks": {"blocking_codes": [], "findings": []},
+            },
+        )
+        anim_events = hub.poll()
+        assert [e["kind"] for e in anim_events] == ["hub_animation_return_ready"]
+        assert anim_events[0]["source_path"] == anim_path
+        assert Path(anim_events[0]["glb_path"]).is_file()
+        hub.complete_animation_return(anim_events[0]["seq"], outcome="applied", reasons=["Imported"])
+        peer.receive()
+        assert peer.results()[-1]["outcome"] == "applied"
+    finally:
+        hub.close()
+
+
+def test_exporter_writes_game_file_and_dmm_mod(tmp_path):
+    from cdmw.modding.skeleton_parser import parse_pab
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
+    from cdmw.services.mesh_service import MeshService
+    from tests.test_blender_bridge_bodies import _archive, _body_pac, pab_bytes, RIG
+    from tools.paa_motion import parse_paa
+
+    bodies, _index = _archive(tmp_path)
+    catalog = ArchiveMeshCatalog(bodies)
+    exporter = BlenderDirectExporter()
+
+    orig_pac = _body_pac()
+    local_pac = tmp_path / "local_item.pac"
+    local_pac.write_bytes(orig_pac)
+    (tmp_path / "phm_01.pab").write_bytes(pab_bytes(RIG))
+    resolved = catalog.resolve_local_file_for_bridge(str(local_pac), work_dir=tmp_path / "work")
+    assert isinstance(resolved, dict)
+    glb_path = tmp_path / "edited.glb"
+    glb_path.write_bytes(resolved["prepared"].glb_bytes)
+
+    mesh_bytes, route, _warns = exporter.export_mesh_bytes(
+        glb_path=glb_path,
+        sidecar_path=Path(resolved["sidecar"]),
+        original_bytes=orig_pac,
+        source_path=str(local_pac),
+        route="auto",
+    )
+    assert route == "edit"
+    assert MeshService().load_mesh_bytes(mesh_bytes, str(local_pac), run_roundtrip=False).submeshes
+
+    out_pac = exporter.write_game_file(tmp_path / "out" / "custom.pac", mesh_bytes)
+    assert out_pac.is_file()
+
+    mod_dir, mod_warns = exporter.build_dmm_mod(
+        entries_payloads=[(None, "character/armor/custom.pac", mesh_bytes)],
+        output_root=tmp_path / "dmm_mods",
+        mod_title="Knight Armor!",
+    )
+    assert (mod_dir / "character" / "armor" / "custom.pac").is_file()
+    assert (mod_dir / "cdmw_mod_manifest.json").is_file()
+    assert mod_warns
+
+    anim_path = "character/motion/1_pc/1_phm/cd_phm_longsword_01_01_normal_stand_idle_000.paa"
+    pulled_anim = catalog.resolve_animation_for_bridge(anim_path, work_dir=tmp_path / "work_anim")
+    assert isinstance(pulled_anim, dict)
+    anim_entry = bodies.entry(anim_path)
+    skel = parse_pab(pab_bytes(RIG), "phm_01.pab")
+    template = parse_paa(bodies.read(anim_entry), name="idle")
+    anim_bytes, anim_route, _ = exporter.export_animation_bytes(
+        glb_path=Path(pulled_anim["glb_path"]),
+        skeleton=skel,
+        template_clip=template,
+    )
+    assert anim_route == "animation"
+    assert parse_paa(anim_bytes, name="rebuilt").tracks
+
+
+def test_hub_handles_local_import_config_update_and_export_request(tmp_path):
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from tests.test_blender_bridge_bodies import _archive, _body_pac
+
+    bodies, _index = _archive(tmp_path)
+    catalog = ArchiveMeshCatalog(bodies)
+    seen_configs = []
+    hub = BlenderBridgeHub(
+        tmp_path / "ws",
+        resolve_body=bodies.resolve,
+        list_targets=bodies.targets,
+        catalog=catalog,
+        exporter=BlenderDirectExporter(),
+        on_config_update=lambda body: seen_configs.append(dict(body)),
+        alive=lambda pid: True,
+    )
+    try:
+        peer = FakeBlender(hub.link.root, hub.link.link_id)
+        peer.hello()
+        hub.poll()
+        peer.receive()
+
+        peer.mailbox.send("config_update", {"game_root": str(tmp_path), "dmm_mods_root": str(tmp_path / "dmm")})
+        events = hub.poll()
+        assert [e["kind"] for e in events] == ["config_updated"]
+        assert seen_configs[-1]["dmm_mods_root"] == str(tmp_path / "dmm")
+
+        local_pac = tmp_path / "shield_local.pac"
+        local_pac.write_bytes(_body_pac())
+        peer.mailbox.send("local_import_request", {"path": str(local_pac), "options": {"load_textures": False}})
+        imp_events = hub.poll()
+        assert [e["kind"] for e in imp_events] == ["asset_sent"]
+        peer.receive()
+        assert peer.package["kind"] == "pulled_mesh"
+        aid = peer.package["assets"][0]["asset_id"]
+
+        edited_glb = peer.root / "returns" / "000010" / "edited.glb"
+        edited_glb.parent.mkdir(parents=True, exist_ok=True)
+        edited_glb.write_bytes(peer.original_glb(aid))
+        out_file = tmp_path / "exported" / "shield_out.pac"
+
+        peer.mailbox.send(
+            "export_request",
+            {
+                "request_id": 21,
+                "mode": "game_file",
+                "route": "edit",
+                "asset_id": aid,
+                "source_path": str(local_pac),
+                "output_path": str(out_file),
+                "files": [protocol.file_ref(peer.root, edited_glb, role="asset", asset_id=aid)],
+            },
+        )
+        exp_events = hub.poll()
+        assert [e["kind"] for e in exp_events] == ["export_completed"]
+        msgs = [m for m in peer.receive() if m["type"] == "export_result"]
+        assert msgs[-1]["body"]["ok"] is True
+        assert out_file.is_file()
+
+        peer.mailbox.send(
+            "export_request",
+            {
+                "request_id": 22,
+                "mode": "dmm_mod",
+                "route": "edit",
+                "asset_id": aid,
+                "source_path": str(local_pac),
+                "output_path": str(tmp_path / "dmm"),
+                "mod_title": "Shield Test",
+                "files": [protocol.file_ref(peer.root, edited_glb, role="asset", asset_id=aid)],
+            },
+        )
+        dmm_events = hub.poll()
+        assert [e["kind"] for e in dmm_events] == ["export_completed"]
+        msgs = [m for m in peer.receive() if m["type"] == "export_result"]
+        assert msgs[-1]["body"]["ok"] is True
+        assert (tmp_path / "dmm" / "Shield Test" / "shield_local.pac").is_file()
+    finally:
+        hub.close()
+
+
+def test_headless_bridge_daemon_and_version_tracking(tmp_path):
+    from cdmw.services.blender_bridge import daemon
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from tests.test_blender_bridge_bodies import _archive, _body_pac
+    from types import SimpleNamespace
+
+    assert launcher.addon_version() == "3.0.0"
+    assert "--bridge-daemon" in launcher.daemon_launch_info()["command"]
+
+    work_dir = tmp_path / "install"
+    work_dir.mkdir()
+    (work_dir / "installed_meta.json").write_text(json.dumps({"addon_version": "3.0.0"}), encoding="utf-8")
+    assert launcher.installed_addon_version(work_dir) == "3.0.0"
+
+    # Existing live GUI Hub prevents daemon from spawning a duplicate Hub.
+    gui_ws = tmp_path / "gui_ws"
+    gui_hub = BlenderBridgeHub(gui_ws, alive=lambda pid: True)
+    loader_calls = []
+    try:
+        rc = daemon.run_bridge_daemon(
+            workspace=gui_ws,
+            game_root=tmp_path,
+            archive_loader=lambda root: (loader_calls.append(root) or (None, lambda _e: b"")),
+            max_polls=2,
+            sleeper=lambda _dt: None,
+            alive=lambda pid: True,
+        )
+        assert rc == 0
+        assert loader_calls == []
+    finally:
+        gui_hub.close()
+
+    # Empty workspace starts daemon cleanly, mounts read-only index, and exits at max_polls.
+    daemon_ws = tmp_path / "daemon_ws"
+    bodies, fake_index = _archive(tmp_path)
+    fake_index.files["weapon/daemon_blade.pac"] = _body_pac()
+    fake_index.by_path["weapon/daemon_blade.pac"] = [SimpleNamespace(path="weapon/daemon_blade.pac")]
+    game_dir = tmp_path / "game"
+    game_dir.mkdir()
+    now = Clock(10.0)
+
+    def _loader(_root):
+        idx = daemon.SimpleArchiveIndex(
+            [SimpleNamespace(path=p, basename=p.rsplit("/", 1)[-1]) for p in fake_index.files]
+        )
+        return idx, lambda entry: fake_index.files[entry.path]
+
+    rc = daemon.run_bridge_daemon(
+        workspace=daemon_ws,
+        game_root=game_dir,
+        archive_loader=_loader,
+        poll_interval=0.0,
+        max_polls=3,
+        clock=now,
+        alive=lambda pid: True,
+        sleeper=lambda _dt: now.__setattr__("now", now.now + 0.05),
+    )
+    assert rc == 0

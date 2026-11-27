@@ -44,14 +44,18 @@ CREATE_NEW_ITEM_SECTION = {
     <p><b>Build mod</b> writes a DMM mod folder. Each painting gets its own item, gimmick and housing object with new keys and joins the paintings' housing group. The frame's mesh is shared and the picture becomes a texture of its own, so no painting of the game is replaced. To add more paintings later, build them into the same folder; the paintings already in it are kept. A folder holding another mod is refused.</p>
     <p>A new painting keeps the price and knowledge entry of a game painting with the same frame, and is added to no shop or item group. Custom paintings have not been tested in the game: whether they appear in the housing menu, and how a player obtains one, are not established.</p>
     <h4>Ship parts</h4>
-    <p>The DLC's ship parts (sails, figureheads, stern decorations and cannons) keep their models behind their gimmicks, not in their prefab list, so the item steps refuse a ship template instead of making a copy without a model. <b>New ship part...</b>, beside New painting, copies one with its whole gimmick family: every variant gets a new gimmick key and the part a new item key.</p>
+    <p>The DLC's ship parts (sails, figureheads, stern decorations and cannons) keep their models behind their gimmicks, not in their prefab list, so the item steps refuse a ship template instead of making a copy without a model. Choose <b>Ship Parts (Experimental)</b> at the top of Create New Item (or <b>New ship part...</b> beside Find) to open the unified Ship Parts workspace with two modes:</p>
+    <ul>
+      <li><b>Edit Existing Ship Parts (Override)</b>: edit the DLC's 102 ship parts in place (stats, prices, material textures and colours, meshes, hulls, or ship shops), keep unsaved overrides in a draft, and click <b>Export DMM Mod...</b> or <b>Add to Active Project (.cdmwproj)</b>. <b>Open Ship Mod...</b> continues a mod CDMW wrote, and <b>Clone as New Ship Part...</b> switches straight to cloning the selected part.</li>
+      <li><b>Clone as New Ship Part</b>: copy a part with its whole gimmick family under new item and gimmick keys into a new DMM mod folder.</li>
+    </ul>
     <ol>
       <li>Choose the part by slot and hull. The 3D view shows it assembled from its prefabs; when a child prefab cannot be read it shows the part's root alone and says why.</li>
-      <li>Type its name. Change its stats and prices, edit material textures and colours for every variant or one, replace a mesh, or open a mesh in the Mesh Editor, where 3D PBR Paint and Edit in Blender are.</li>
+      <li>Change its stats and prices, edit material textures and colours for every variant or one, replace a mesh, or open a mesh in the Mesh Editor, where 3D PBR Paint and Edit in Blender are.</li>
       <li>On Hulls &amp; shops, choose the ship shops that sell it. The Experimental cross-hull unlock adds other hulls by copying the docking layout of a shipped part that fits them; with no such part it is refused.</li>
-      <li>Click Build DMM mod... A ship part is never written as a .cdmw item package.</li>
+      <li>Export or build a DMM mod folder. A ship part is never written as a .cdmw item package.</li>
     </ol>
-    <p>A sail's cloth and collision belong to its shipped vertex layout, so a replacement sail must keep the same vertices. Ship-part mods need the DLC and DMM 5.2.2 or newer, and they are untested in game: mounting, scale on other hulls, sail cloth and the new gimmicks.</p>
+    <p>A sail's cloth and collision belong to its shipped vertex layout, so a replacement sail must keep the same vertices. Ship-part mods need the DLC and DMM 5.2.2 or newer, and they are untested in game: mounting, scale on other hulls, sail cloth and the new gimmicks. The Conflict Inspector offers to merge two ship-part mods' recipes, and Patch Health rebuilds a ship-part mod after a game update. AI apps can read the parts, dry-run a recipe and queue edits through the experimental ship tools.</p>
     <h4>Identity</h4>
     <p>Use the player-facing name and description for what the player sees. Automatic technical identifiers avoid known collisions; Manual is an advanced choice. Changing the mod folder name changes package metadata, not the item's identity. Updating an existing independent package must preserve its selected package identity explicitly.</p>
     <h4>Continue a package</h4>
@@ -170,7 +174,7 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
                   <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:game_tables">Game Tables</a>, <a href="topic:prefabs_world">Prefabs &amp; World</a>, <a href="topic:ui_hud_studio">UI &amp; HUD Studio</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, <a href="topic:live_link">Live Link</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
+                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:game_tables">Game Tables</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, <a href="topic:live_link">Live Link</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
                   <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
@@ -564,7 +568,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Only the fields listed above can change here. Branches, conditions and other frame-event contents stay as shipped, and the shared commonactioninfo tables cannot be edited; Motion &amp; Combat edits combat windows and branch window values and adds or removes frame events and windows. CDMW warns when a clip, blend space or sequencer is not in the game's archives, or when a socket, part or effect name is not in the chart; a socket or part the character does not have does nothing. If a new clip is longer or shorter, adjust the animation's start and end times. Clip changes (once every chart that plays the clip was changed), the chart speed rate and speed windows worked in game; other timing values and event edits have not been tested in game yet.</p>
                 <p>Asset Family lists a clip's event metadata, distance LOD and other voice-language copies as Path layout. A lip-sync clip and the voice line with the same name and language are paired as Line name; neither file names the other. Wwise sound details show the codec, length, loop points and markers.</p>
                 <p>The search is read-only and cancellable. Files above 32 MiB are skipped; searches continue in bounded batches without a fixed total byte limit, up to 2,000 results. Review skipped, unreadable and unsupported counts; no matches does not mean unused.</p>
-                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Authoring. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Speed &gt; Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos. Prefab speeds are on the Prefabs page of <a href="topic:prefabs_world">Prefabs &amp; World</a>, and AI movement speeds on the Speed tables page of <a href="topic:game_tables">Game Tables</a>.</p>
+                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Authoring. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Speed &gt; Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos. AI movement speeds are on the Speed tables page of <a href="topic:game_tables">Game Tables</a>.</p>
                 <p>Edit Game Table Values also offers AI movement speeds and the pushed object speed rate (experimental, not tested in game).</p>
                 <h4>Edit game table values</h4>
                 <ol>
@@ -688,7 +692,9 @@ class AboutDocumentationEnglishMixin:
                 <p>Open in Mesh Editor edits one piece with the others as references. Switch editable piece asks you to resolve unsaved changes before changing the editable file.</p>
                 <h4>Open and author a mesh</h4>
                 <ul>
-                  <li>Choose Open in Mesh Editor for a supported PAC, PAM, or PAMLOD. Imported geometry uses the available Free Edit route.</li>
+                  <li>Choose Open in Mesh Editor for a supported PAC, PAM, or PAMLOD in Archive Browser, or click <b>Open Local Mesh...</b> (or press <code>Ctrl+Shift+P</code>) to open a loose or non-vanilla PAC, PAM, or PAMLOD directly from disk without packing it into an archive or loading game archives.</li>
+                  <li>You can also drag and drop supported files onto Mesh Editor (including the 3D viewport): <code>.pac</code>, <code>.pam</code>, <code>.pamlod</code>, mod folders, editable round-trip packages or <code>.glb</code>/<code>.gltf</code>/<code>.fbx</code>/<code>.obj</code>/<code>.dae</code> replacements, <code>.paa</code> pose clips, or image/DDS textures (opened in Textures &gt; Edit).</li>
+                  <li>For a local mesh, CDMW loads sibling material sidecars, <code>.dds</code> textures and <code>.pab</code> skeletons from the file's folder first and uses loaded game archives for any remaining vanilla references. A bare file with no game-relative folder path can be exported to GLB/FBX/OBJ or saved with <b>Export PAC As…</b> (which refuses to overwrite the source file), while <b>Build Mod</b> requires a game-relative folder path.</li>
                   <li>Use selection, transforms, brushes, topology, cleanup, normals, UVs, layers, and Morph &amp; Refit where enabled. Each disabled control explains its limit.</li>
                   <li>Exact Game Asset preserves protected source records. Free Edit permits supported geometry changes for a new validated output.</li>
                   <li>Geometry Layers also work in Exact for PAC files: Copy Selection and Paste New Layer, and Finish writes each copy into the game Part it came from, at full detail only. A copy must stay inside that Part's bounds; PAM, PAMLOD and Archive Refit need Free Edit for new geometry.</li>
@@ -853,7 +859,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Choose New Project... to group related work, then Move to Project... to put the selected drafts and mods in it. Deleting a project keeps its drafts and mods.</li>
                   <li>Choose Duplicate... to copy a draft and try a variation without changing the original.</li>
                   <li>Choose Delete... to remove a draft. For a built mod, Remove from List... keeps the mod folder; use Open Folder to delete its files yourself.</li>
-                  <li>Choose Add Mod Folder... for a mod built by an earlier version or by someone else. Continue Editing opens its finished mesh as a new edit pass, with the game's own materials, skeleton and textures.</li>
+                  <li>Choose Add Mod Folder... for a mod built by an earlier version or by someone else, including custom non-vanilla loose meshes (shown as Custom file (not in vanilla game)). Continue Editing opens its finished mesh as a new edit pass, with local or game materials, skeleton and textures.</li>
                   <li><b>Add Mod Folder...</b> also opens mods with only pac_xml material files. For a large extracted folder, use the model picker's name and shader filters.</li>
                   <li>Select two or more built mods that change different game files, such as two pieces of one armour, and choose Combine into One Mod... to write them into one new mod. CDMW first lists every file the new mod will hold and whether it becomes a loose mod or a DMM archive group; when two builds change the same game file, it names the file and both builds and writes nothing. Give a title and a new or empty folder outside the game folder, then choose Combine. The selected mods are kept as they are and the new mod is listed beside them. Cancel stops at any point and leaves no folder behind.</li>
                   <li>Create New Item lists each .cdmw item package it writes, with the settings it was written from. Select the package and choose Continue Editing to open it in Create New Item.</li>
@@ -941,114 +947,84 @@ class AboutDocumentationEnglishMixin:
                 "id": "placement_studio",
                 "title": "Motion & Combat",
                 "summary": "Move where a weapon is carried, give it other animations, change how fast moves play, read and edit a move's combat events and combos, and save one DMM mod (experimental).",
-                "keywords": "motion combat placement animations weapon carry move it mirror left hand position fine-tune attach point socket draw put away timing hand-off contact armour clipping your mod save dmm edit animation keys timeline reach ik plant foot join blend blender moves speed animation speed attack speed faster slower factor action chart all charts combat timeline combo graph branch cancel window hitstop camera shake sound event inspector duplicate delete structural blend space motionblending bosses npcs oongka experimental",
+                "keywords": "motion combat placement animations weapon carry move it mirror left hand position fine-tune attach point socket draw put away timing hand-off contact armour clipping your mod save dmm edit animation keys timeline reach ik plant foot join blend blender moves speed animation speed attack speed faster slower factor action chart all charts combat timeline combo graph branch cancel window hitstop camera shake sound event inspector duplicate delete structural blend space motionblending bosses npcs oongka mocap motion capture video webcam bvh mixamo smpl rokoko onnx retarget cleanup upper body weapon grip experimental",
                 "html": """
-                <p><b>Motion &amp; Combat</b> (Authoring; called Placement &amp; Animations before) changes where a character carries a weapon, which animations go with it and how its moves play and fight, then saves the result as one mod for DMM. Choose the <b>Character</b>, <b>Weapon</b> and <b>Slot</b> at the top. The 3D view is in the middle and the tabs are on the right: <b>Carry &amp; Fit</b>, <b>Moves &amp; Speed</b>, <b>Clip Editor</b>, <b>Your mod</b> and <b>Rig &amp; Charts</b>. The <b>?</b> button beside the tabs opens this page. The game's files are only read.</p>
+                <p><b>Motion &amp; Combat</b> (Authoring; called Placement &amp; Animations before) changes where a character carries a weapon, which animations go with it, how its moves fight and play, and even creates or edits <code>.paa</code> clips, then saves everything as one mod for DMM. Choose the <b>Character</b>, <b>Weapon</b> and <b>Slot</b> at the top when carrying gear; on <b>Moves &amp; Animation</b> the top bar shows the active move and contextual <b>Undo / Redo</b> (<code>Ctrl+Z</code> / <code>Ctrl+Y</code>), with <b>Viewport / Combo Graph / Split</b> above the 3D view and playback controls below it. The right panel holds four tabs: <b>Carry &amp; Fit</b>, <b>Moves &amp; Animation</b>, <b>Your mod</b> and <b>Rig &amp; Charts</b>. The game's files are only read.</p>
                 <p><b>Move a weapon somewhere else on the body</b></p>
                 <ol>
-                  <li>Open <b>Carry &amp; Fit</b> and choose <b>Carry</b>. <b>Where it hangs</b> shows where the weapon hangs and which hand holds it. It explains missing points, such as a female Kliff musket point added by another mod. CDMW can move only points in the game's files.</li>
+                  <li>Open <b>Carry &amp; Fit &gt; Carry</b>. <b>Where it hangs</b> shows where the weapon hangs and which hand holds it. It explains missing points, such as a female Kliff musket point added by another mod. CDMW can move only points in the game's files.</li>
                   <li>Pick a spot in <b>Move to</b>. The footer says what the move does; hover over it for every row and file it changes.</li>
                   <li>Keep <b>Mirror to the other side</b> ticked for a body that holds the weapon in the left hand, such as Damiane or a female Kliff. A new attach point then hangs the weapon on the reflected spot.</li>
                   <li>Press <b>Move it</b>. The weapon and its case move together, and nothing else that hangs from that spot moves with them.</li>
-                  <li>Optional: open <b>Check the fit</b> and press <b>Check for clipping</b>, or try armour on the <b>Armour</b> page.</li>
+                  <li>Optional: check clipping under <b>Check the fit</b>, or try armour on <b>Carry &amp; Fit &gt; Armour</b>.</li>
                 </ol>
-                <p><b>Weapon and case rows…</b> lists the rows in this body's descriptor that decide where the weapon and its case hang.</p>
                 <p><b>Fine-tune the position or angle</b></p>
                 <ul>
-                  <li>Under <b>Carry &gt; Fine-tune</b>, choose in <b>Adjust</b> whether to move the item's point or the body point. A shared body point moves every item named in the note, and the change can be saved.</li>
-                  <li><b>Over the other shoulder</b> mirrors a back point without a left or right partner in each of the body's files. For hip points, use <b>Mirror to the other side</b> under <b>Where it hangs</b>.</li>
-                  <li><b>Hang like…</b> copies another item's point into the selected item's file. All models sharing that file change together, such as every model of one shield type.</li>
-                  <li><b>On the back</b> moves one kind of item at a shared body point. Pick a direction or turn and step with − or +. <b>With the files in step</b> also moves its other files, such as both sheaths. One Undo restores them.</li>
-                  <li>Type a <b>Position</b> or <b>Angle</b>, use the <b>Nudge</b> and <b>Turn</b> arrows with their step, or choose <b>Move</b>, <b>Rotate</b> or <b>Tilt</b> above the view and drag the item.</li>
-                  <li>To turn the view without moving the item, hold Alt while you drag, or drag with the right mouse button.</li>
-                  <li>Switch the view between <b>In hand</b> and <b>Put away</b> above the view. The <b>Show</b> menu under the view turns the skeleton, labels, unused points, meshes and solid body on or off.</li>
+                  <li>Under <b>Carry &gt; Fine-tune</b>, choose in <b>Adjust</b> whether to move the item's point or the body point. A shared body point moves every item named in the note and can be saved.</li>
+                  <li><b>Over the other shoulder</b> mirrors a back point without a partner in each of the body's files; <b>Hang like…</b> copies another item's point into the selected item's file; <b>On the back</b> steps one item kind across a shared back point with its files in step.</li>
+                  <li>Type a <b>Position</b> or <b>Angle</b>, use <b>Nudge</b> and <b>Turn</b>, or choose <b>Move</b>, <b>Rotate</b> or <b>Tilt</b> above the view and drag the item. Right-drag or Alt+drag turns the view; switch <b>In hand</b> / <b>Put away</b> above the view and use <b>Show</b> under it for skeleton, labels and meshes.</li>
                 </ul>
                 <p>A manual edit to an item point shared by several slots in the same file cannot be saved. Use <b>Move it</b> for a slot-specific change. The new carry adjustments have not been checked in game.</p>
-                <p><b>Give it draws that reach the new spot</b></p>
+                <p><b>Replace draws &amp; fix hand-off timing</b></p>
                 <ol>
-                  <li>Open <b>Moves &amp; Speed</b> and choose <b>Replace draws</b>.</li>
-                  <li>Press <b>Find which draws fit</b> to see which draws reach each spot, or <b>Use another weapon's animations…</b> to take another weapon's draws and put-aways. You see every file it would change, and can watch the result, before anything changes.</li>
+                  <li>Open <b>Carry &amp; Fit &gt; Replace draws</b> to press <b>Find which draws fit</b> or <b>Use another weapon's animations…</b> before anything changes.</li>
+                  <li>Open <b>Carry &amp; Fit &gt; Timing</b> and press <b>Measure</b> to scan each draw and put-away; select rows and press <b>Move selected</b> or <b>Move all to contact</b>. Near misses move only when selected.</li>
                 </ol>
-                <p><b>Fix when the hand takes the weapon</b></p>
-                <ol>
-                  <li>Open <b>Moves &amp; Speed &gt; Timing</b> and press <b>Measure</b>. Each draw and put-away is played to find the moment the hand reaches the weapon.</li>
-                  <li>The list shows <b>Needs a move</b> by default; choose <b>All</b> to see every row. Select a row to see its gap under the view.</li>
-                  <li>Press <b>Move all to contact</b> to move every sure hand-off, or select rows and press <b>Move selected</b>. Near misses move only when you select them.</li>
-                </ol>
-                <p><b>Browse</b> finds and plays any animation in the game. Type in the search line, narrow it by rig and kind, and press <b>Play</b>.</p>
+                <p><b>Browse moves, action charts and animations</b></p>
+                <p>Open <b>Moves &amp; Animation &gt; Moves</b>. The <b>Now editing</b> bar above the sub-tabs always shows the loaded move, chart, animation index, length and any unsaved clip edits:</p>
+                <ul>
+                  <li><b>Playable sets</b>: pick a set and click a move to load its timeline and play it in 3D right away.</li>
+                  <li><b>All 558 charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
+                  <li><b>Raw .paa clips</b>: filter any animation clip in the archives by rig, kind or name and play it directly.</li>
+                </ul>
                 <p><b>Change how fast moves play</b></p>
                 <ol>
-                  <li>Open <b>Moves &amp; Speed &gt; Speed</b>, then pick a character and a set. A set is one action chart, such as Two-handed sword or Basic (legs). The first visit reads the game's action charts, which takes a few seconds.</li>
-                  <li>Set a factor from 0.1x to 5x: for the whole set, for a kind of move (attacks, jumps, guard and parry, dodges, draw and sheathe, movement, idle), for <b>Moves named</b> or for one move. 2x plays twice as fast. <b>Moves named</b> takes parts of clip names, such as finish, takedown, and gives its factor to every move whose clip name contains one. A move's own factor beats Moves named, which beats its kind's; the whole-set factor scales the chart's speed rate on top.</li>
-                  <li>Choose a move to play it in the 3D view at its factor; changing a factor changes the playback at once.</li>
-                  <li><b>Also change linked charts</b> should stay ticked: a move can play from another chart, so a change to one chart alone can show nothing in game.</li>
-                  <li>Press <b>Add to Your mod</b>. The set waits in <b>Your mod</b> with your other changes; a set put back to 1x leaves it.</li>
+                  <li>Open <b>Moves &amp; Animation &gt; Set Speed</b> and set factors from 0.1x to 5x for a whole set, a move kind, <b>Moves named</b> or one move; choose <b>All listed sets</b> or <b>Start from…</b> presets for batch scaling, or open an earlier speed mod.</li>
+                  <li>Keep <b>Also change linked charts</b> ticked so shared moves scale together, then press <b>Add to Your mod</b>.</li>
                 </ol>
-                <p><b>Show unused</b> above the move categories displays categories the selected set does not use. To change a whole character at once, choose <b>All listed sets</b> beside <b>Apply to</b>: the factors go to every set the list shows (type in <b>Search sets</b> to narrow it), one entry per set in Your mod. <b>Start from…</b> fills in a starting point, such as Faster attacks (1.25x) or Slow-motion finishers (0.5x); the numbers are a first guess to adjust in game. <b>A speed mod you made…</b> opens the folder of a speed mod CDMW wrote, and its sets open with the factors the mod holds.</p>
-                <p><b>Read a move's combat events</b></p>
+                <p><b>Sequencer timeline and Event Inspector</b></p>
                 <ol>
-                  <li>Choose a move on <b>Speed</b> or <b>All charts</b>. The combat timeline under the 3D view has a track each for <b>Speed windows</b>, <b>Active attacks</b>, <b>Guard &amp; perfect parry</b>, <b>Hitstop &amp; camera shake</b>, <b>Effects &amp; sounds</b>, <b>Socket hand-offs</b> and <b>Branch windows</b>.</li>
-                  <li>Click empty track space to move the playhead, and click a bar to inspect it. Sound events show their Wwise names, and <b>Play</b> in the Inspector (or a double-click on a sound bar) plays the sound the event starts.</li>
-                  <li>The view shows the hand socket's path during attack windows, highlights an attack that is active and marks where an event places something. It draws no hit shape: an attack carries only an id.</li>
-                  <li><b>Branch windows</b> shows the windows in which the move's node can take a branch. It is read-only, and every move of a node shows the same windows.</li>
+                  <li>When <b>Moves &amp; Animation</b> is open, the full-width <b>Sequencer</b> spans the bottom of the window. Tracks are grouped into collapsible <b>Combat</b>, <b>Audio &amp; FX</b> and <b>Other Events</b> sections with a dedicated <b>Sounds</b> track, <b>Show all lanes</b> toggle, <b>Seconds / Frames</b> switch and zoom controls.</li>
+                  <li>Click empty track space to seek, drag a bar's edge to retime it, drag a bar's body to slide it, double-click a sound bar to hear its Wwise audio, or click <b>+ Add at playhead</b> to insert a safe chart event or window.</li>
+                  <li>Clicking any bar switches to <b>Moves &amp; Animation &gt; Event</b>, showing friendly controls (Wwise sound picker with preview, chart reference pickers, sliders/hints), <b>Only this move</b> / <b>Apply to all</b> scope, <b>Duplicate</b> / <b>Delete</b> and an expandable <b>Advanced / Raw fields</b> drawer.</li>
+                  <li>In the centre view, <b>Viewport / Combo Graph / Split</b> opens the chart's nodes and local branches; external-chart and shared-set leads are counted beside the graph.</li>
                 </ol>
-                <p><b>Edit a move's combat events</b></p>
+                <p>Field meanings past stored types/offsets are not proven in game, and branches cannot be added, removed or duplicated.</p>
+                <p><b>Create or capture animations (Motion Capture &amp; Animate)</b></p>
                 <ol>
-                  <li>Drag the edge of a bar to retime it. An instant event is a tick with no end to drag.</li>
-                  <li>In the Inspector, pick a <b>Field</b> and type a <b>Value</b>. Choose <b>Only this move</b>, which copies a shared event for this move first, or <b>Apply to all</b>, which changes every move that uses it, then press <b>Add to Your mod</b>.</li>
-                  <li><b>Duplicate</b> adds a copy of the selected frame event or speed, parry or defence window to the move, and <b>Delete</b> takes it out. Events another move still uses stay for that move.</li>
-                  <li>Every edit is checked when you add it, and one that would break the chart is refused with a reason.</li>
+                  <li>Open <b>Moves &amp; Animation &gt; Animate</b>. Both the combat tracks and multi-bone keyframe tracks appear together in the bottom Sequencer. Under <b>Create &amp; Capture</b>:
+                    <ul>
+                      <li>Press <b>Live Webcam Puppet</b> to attach your webcam directly to the 3D character at 30 FPS so you can watch the skinned character, active weapon attach point (stowed vs. in hand), and sockets follow your motion live before recording. Calibrate your facing angle with <b>Calibrate neutral</b>, tweak live smoothing/upper-body/weapon-grip/mirror toggles, record with a countdown, scrub-trim directly on the 3D rig (<b>Set In</b> / <b>Set Out</b>), and press <b>Apply to Timeline</b>.</li>
+                      <li>Press <b>Track Video / Studio…</b> to track humanoid movement from an <code>.mp4</code>/<code>.mov</code> video (with In/Out trim) or a live webcam using CPU ONNX pose models downloaded on first use (<b>Fast / Webcam BlazePose 3D</b> or <b>High Accuracy / Video RTMW3D-L Body + Hands</b>, or browse a local <code>.onnx</code> file). Automatic capture targets standard humanoid <code>Bip01</code> skeletons and keeps lower legs in their neutral pose when only upper body is in frame; monster/boss creature rigs are refused cleanly.</li>
+                      <li>Press <b>Import Mocap…</b> to retarget <code>.bvh</code>, Mixamo/SMPL/Rokoko/Rigify/CMU <code>.glb</code>/<code>.gltf</code>, or <code>.fbx</code> (via Blender) onto <code>Bip01</code>, with an editable bone-mapping table for custom rigs.</li>
+                      <li>Press <b>Edit in Blender</b> for Blender Bridge glTF 2.0 round-tripping, or open <b>+ More…</b> for <b>Blank animation (Bind pose)</b>, <b>Hold current pose</b> or <b>Copy playing animation</b>.</li>
+                    </ul>
+                  </li>
+                  <li>Under <b>Tune Motion</b>, live-adjust <b>Mocap Cleanup</b> filters (<b>Smoothing</b>, <b>Lock in place</b>, <b>Upper body only</b> over game legs, <b>Keep weapon grip</b> to preserve sword/finger grip, <b>Lock feet to floor</b> IK, and <b>Loop blend</b>) plus <b>Speed</b>, trimming, hold, distance, yaw and L↔R mirror. When clip length differs from the open chart move, the banner above the timeline offers <b>Update move end time</b> or <b>Scale events &amp; windows</b>.</li>
+                  <li>Open the collapsed <b>Advanced / Manual Editing</b> drawer only when you want raw clip browsing, manual 3D bone Rotate/Move gizmo keys, Pose Copy/Paste/Mirror, Reach/Plant IK, <b>Borrow body parts</b> or <b>Join another animation</b>.</li>
+                  <li>Captured/imported clips default to <b>This move only (custom .paa — experimental)</b> when a chart move is open (or <b>Replace original .paa everywhere</b>), then press <b>Add to Your mod</b> or <b>Export .paa…</b>. Single-camera tracking can show depth wobble on spins/occlusions and new/captured clips remain preview-only until verified in game.</li>
                 </ol>
-                <p>Field names give a value's type and place, such as <code>float +20</code>; what a value does in game is not proven. Branches cannot be added, removed or duplicated: the game matches a branch's target and a shared branch set by name hash among the charts it loads together, so one chart cannot show such an edit safe.</p>
-                <p><b>See a chart's combos</b></p>
+                <p><b>Blend spaces, Rig &amp; Charts, and Your mod</b></p>
                 <ol>
-                  <li>Use the <b>Viewport</b>, <b>Combo Graph</b> and <b>Split</b> switch above the view to show the 3D view, the graph or both.</li>
-                  <li>The graph lists the chart's nodes. Choose a node to select its first move; its outgoing branches are drawn solid and incoming ones dashed.</li>
-                  <li>Only branches that lead to a node of the same chart are drawn. Leads to another chart, leads through a shared branch set and leads of kinds the game's own lookup skips are counted next to the graph, not drawn. The meaning of branch conditions and of those skipped kinds is not known.</li>
+                  <li><b>Rig &amp; Charts</b> holds <b>Attach points</b>, <b>Driven bones</b>, <b>Rig behaviour</b>, <b>Action charts</b>, <b>File changes</b> and <b>Blend spaces</b>.</li>
+                  <li>Open <b>Your mod</b> to review every carry, clip, chart, speed and blend change in plain words, untick or <b>Remove</b> items, and press <b>Save as DMM mod</b>. Mount in DMM and check the generated README checklist in game.</li>
                 </ol>
-                <p><b>All charts</b> lists every action chart in the game, bosses and NPCs included, with the skeleton its moves play on and the characters whose package loads it; <b>Filter charts</b> narrows the list. Choose a move and press <b>Play in 3D</b>. Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>; a chart on another rig plays skeleton-only, and <b>Back to the character</b> returns. A chart whose skeleton is not found plays nothing in 3D. Oongka has no chart folder of his own: his package loads Kliff's charts, which this list shows. Browse Archives' <b>Open in Motion &amp; Combat</b> opens a chart here.</p>
-                <p><b>Blend spaces</b></p>
-                <ol>
-                  <li>Open <b>Rig &amp; Charts</b>, choose <b>Blend spaces</b> in the <b>Page</b> list and pick a blend space the open chart names, then press <b>Read</b>.</li>
-                  <li>Change a stored value, such as the animation scale, the smoothing speeds, the loop flag or a parameter's range, and press <b>Add to Your mod</b>.</li>
-                </ol>
-                <p>Only values the file stores can change here: adding a value, moving parameter points or reshaping the blend space is refused, as is a blend space the typed reader cannot read.</p>
-                <p><b>Change an animation, or make a new one</b></p>
-                <ol>
-                  <li>Play an animation, open <b>Clip Editor</b> and choose <b>Playing animation</b>. <b>This pose</b> starts a new animation from the pose on screen instead.</li>
-                  <li>Under <b>Pose a bone</b>, pick a bone or click its joint in the view, move the playhead on the timeline under the view, and turn or move the bone. Each change sets a key there; between keys the bone eases from one to the next. Drag a key to move it, or right-click it to remove it.</li>
-                  <li>Under <b>Reach with a hand or foot</b>, move a hand or foot and the arm or leg bends to get it there. <b>Plant here</b> holds it in place, such as a foot on the ground, until <b>Let go here</b>.</li>
-                  <li>Under <b>Timing and mirror</b>, change the speed, the part used, the hold at the end and the distance travelled, play it backwards, or mirror left and right.</li>
-                  <li>Under <b>Borrow body parts</b>, take a part such as the arms from the animation selected on <b>Moves &amp; Speed</b>. <b>Join another animation</b> plays that animation straight after this one, blended over the fade.</li>
-                  <li>To animate in Blender, choose <b>Export…</b>, animate the joints in Blender, export glTF 2.0 with the animation, and choose <b>Import…</b>. Bones are matched by name.</li>
-                  <li>Check <b>Replaces</b>, which names the game animation it replaces, then choose <b>Add to Your mod</b>. Distance (LOD) copies are not edited.</li>
-                </ol>
-                <p><b>Save the mod</b></p>
-                <ol>
-                  <li>Open <b>Your mod</b>. Every change is listed in plain words, with the speed sets, combat edits and blend space edits you added; untick anything to leave out, or select it and press <b>Remove</b>. Changes to one chart are combined into one mod.</li>
-                  <li>Give the mod a name, choose <b>DMM's mods folder</b> or <b>A folder I choose</b>, and press <b>Save as DMM mod</b>.</li>
-                  <li>In DMM, tick the mod and press Mount. The mod's README.txt lists what to check in game.</li>
-                </ol>
-                <p>An item's own socket edits usually save as a <code>.sockets.xml.patch</code>. A new point can require the whole file. Another mod that supplies the whole file can override your patch.</p>
-                <p><b>Rig &amp; Charts</b> has a <b>Page</b> dropdown: <b>Attach points</b> (the full list with what each one affects, and new points), <b>Driven bones</b> (experimental: the game may not read these files), <b>Rig behaviour</b>, <b>Action charts</b> (retargeting), <b>File changes</b> (the exact files and values) and <b>Blend spaces</b>.</p>
-                <p><b>Undo</b> and <b>Redo</b> also cover edits in <b>Constraints</b> and <b>Rig Behaviour</b>, and are available in the animation editor.</p>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> edited and new animations, Reach, Plant, joins and retiming, and mods saved from <b>Your mod</b> have not been tested in game yet. Chart speed windows and the chart speed rate worked in game when changed through Crimson Live Edit; combat event, window, branch value, blend space and structural edits were checked only on the shipped files and in CDMW, not in game. Check the result in game before relying on it. AI apps reach the charts through the experimental <code>combat_*</code> tools.</div>
-                <p>Each time the tool opens it checks its copies of the game files against the installed game and refreshes them after an update. Changes made before an update cannot be saved. Previews and checks in this tool do not prove in-game behaviour; test the mod in game.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> edited and new <code>.paa</code> animations, per-move custom clip pointers, Reach, Plant, joins, bone gizmo poses, combat event/window/value/structural/blend edits, carry edits and mods saved from <b>Your mod</b> have not been tested in game unless verified through Live Edit. Chart speed windows and chart speed rate worked in game via Crimson Live Edit. Previews in CDMW never prove in-game behaviour; test mods in game.</div>
                 """,
             },
             {
                 "id": "speed_prefabs",
                 "title": "Speed & Prefabs (moved)",
-                "summary": "Animation speed, Prefabs and the speed game tables now live in Motion & Combat, Prefabs & World and Game Tables.",
+                "summary": "Animation speed and the speed game tables now live in Motion & Combat and Game Tables.",
                 "keywords": "speed tuning animation speed attack speed faster slower factor action chart prefab inspector camera wind cloud ai movement pushed objects game tables experimental",
                 "html": """
-                <p><b>Speed &amp; Prefabs</b> is no tab of its own any more. Its three pages moved:</p>
+                <p><b>Speed &amp; Prefabs</b> is no tab of its own any more:</p>
                 <ul>
-                  <li><b>Animation speed</b> moved to the <b>Moves &amp; Speed &gt; Speed</b> page of <a href="topic:placement_studio">Motion &amp; Combat</a>.</li>
-                  <li><b>Prefabs</b> moved to the <b>Prefabs</b> page of <a href="topic:prefabs_world">Prefabs &amp; World</a>.</li>
+                  <li><b>Animation speed</b> moved to <b>Moves &amp; Speed &gt; Speed</b> in <a href="topic:placement_studio">Motion &amp; Combat</a>.</li>
                   <li><b>Game tables</b> moved to the <b>Speed tables</b> page of <a href="topic:game_tables">Game Tables</a>.</li>
+                  <li>For individual <code>.prefab</code> files, right-click a <code>.prefab</code> in <a href="topic:archive_browser">Archive Browser</a> and choose <b>Open Prefab Inspector (Quick Dialog)...</b>.</li>
                 </ul>
-                <p>The steps for each page are in its new section. AI apps still reach all three through the experimental speed tools.</p>
+                <p>The steps for each page are in its new section. AI apps still reach Speed &amp; Prefabs through the experimental speed tools.</p>
                 """,
             },
             {
@@ -1096,85 +1072,6 @@ class AboutDocumentationEnglishMixin:
                 """,
             },
             {
-                "id": "prefabs_world",
-                "title": "Prefabs & World",
-                "summary": "Edit the game's weather, sky, ocean, post-processing and light presets, and the DLC's ship parts, and write them as DMM mods (experimental).",
-                "keywords": "prefabs world atmosphere weather ocean sea sky sun moon fog cloud rain snow wind post processing tonemapping aces hable grading bloom vignette film grain color temperature lux lumen lightpreset default.xml preset override inherited check batch apply compare start from recipe draft climate texture dmm mod prefabs speed values scale listed prefab inspector ship parts sail figurehead stern cannon hull gimmick dlc clone experimental",
-                "html": """
-                <p><b>Prefabs &amp; World</b> (Authoring) holds world-level prefab tools. Its pages are <b>Atmosphere &amp; Weather</b>, which edits the game's environment presets (weather, sky, fog, ocean, post-processing and global lights) and writes them as a DMM mod, <b>Ship Parts</b>, which edits the DLC's ship parts, and <b>Prefabs</b>, which finds prefabs that carry speed values and scales them. The game's files are only read, and opening the tab reads just the presets listed here: it does not scan the game's prefabs, and only a <b>Prefabs</b> search does.</p>
-                <p><b>What it edits</b></p>
-                <ul>
-                  <li>32 environment presets (<code>.prefab</code>): the weather, housing and cut-scene presets and 26 post-processing presets, plus the DLC's ocean tornado.</li>
-                  <li>Two global XML presets: <code>miscellaneous/postprocess/default.xml</code> and <code>miscellaneous/lightpreset.xml</code>.</li>
-                  <li>The sky and climate textures the presets link to, on the Textures page.</li>
-                </ul>
-                <p><b>Change a preset</b></p>
-                <ol>
-                  <li>Choose a preset on the left. Its values are in five sections: Weather &amp; Precipitation, Sky, Sun, Moon &amp; Fog, Ocean &amp; Underwater, Post-Processing, Tonemapping &amp; Grading, and Global Lights.</li>
-                  <li>Change a value. A changed value is marked, and Preview draws the tone curve and the grading on a gradient or on a screenshot you load.</li>
-                  <li>A preset stores only the values it overrides. A value it leaves out is marked Inherited, which means the game's own default or another preset decides it. Tick its Override box to add that value, or untick the box of a stored value to return it to Inherited. Only single numbers, yes/no values, vectors and colours can be added or removed.</li>
-                  <li>Use Compare to see two presets side by side (Only differences hides the rest). Batch Apply sets one value across every checked preset, and Zero Film Grain, Chromatic Aberration &amp; Vignette does that in one click. Check All and Check None choose the presets.</li>
-                  <li>Start from offers starter changes. Recipe imports and exports your edits as a JSON file, and unsaved edits from an earlier session can be recovered.</li>
-                </ol>
-                <p><b>Write the mod</b></p>
-                <ol>
-                  <li>Click Export Mod... and choose the folder, whether to send it to DMM and whether to make a ZIP.</li>
-                  <li>Enable the mod in DMM and click Mount. Open Mod... continues a mod CDMW wrote, because its manifest.json keeps the edits.</li>
-                </ol>
-                <p><b>Textures</b></p>
-                <p>The Textures page lists the sky and climate textures a preset links to. Edit in Texture Editor opens one for painting, Swap Path... points the preset at another texture in the archives, Reset Path undoes that, and Show in Browse Archives finds it. Version 1 does not export a replacement .dds file from this page: the texture you edit has to be added to the mod from the Texture Editor, and a path swap needs a texture the game already has.</p>
-                <p>CDMW refuses to write a preset it cannot read to the end, or one whose layout it cannot determine, and it reads each edit back from the written file.</p>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> atmosphere mods have not been tested in game. Colours are stored differently in the binary presets (blue, green, red, alpha) and the XML presets (#RRGGBBAA); CDMW converts them. Some values have a "check" flag beside them that is stored as 00 in every shipped preset; CDMW reads that as switching the value off, which is inferred from the shipped files and not proven, and adding a value with Override writes it without that flag. The preview is a two-dimensional approximation of the tone curve and grading: it does not show volumetric sky, clouds, fog or ocean waves, so check the mod in game. AI apps can read, compare and check presets and write the mod through the experimental atmosphere tools.</div>
-                <p><b>Ship Parts</b></p>
-                <p>Ship Parts lists the DLC's 102 ship parts by slot and hull. The middle shows the chosen part assembled from its prefabs, with its sub-parts listed; Variant chooses one gimmick variant.</p>
-                <ol>
-                  <li>Change the part's stats and prices, material textures and colours, a mesh, its hulls or the ship shops that sell it. Edited parts are marked, and unsaved edits come back after a restart.</li>
-                  <li>Click Export DMM Mod..., or Add to Active Project (.cdmwproj) to build it with a project. Open Ship Mod... continues a mod CDMW wrote.</li>
-                  <li>Clone as New Ship Part... opens New ship part in Create New Item on the chosen part.</li>
-                </ol>
-                <p>Every ship part is only in the DLC's tables, so a ship-part mod writes the DLC's item and gimmick tables and needs DMM 5.2.2 or newer, which takes a mod's copy of a DLC table; shop lines are DMM operations. A material file that several parts share changes for all of them, and the page says so. Some lamps and decorations name textures the game does not ship. The 3D view shows a part's assembled shape without its textures. The Conflict Inspector offers to merge two ship-part mods' recipes, and Patch Health rebuilds a ship-part mod after a game update.</p>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> ship-part mods have not been tested in game. Mounting, scale and clipping on another hull, sail cloth and new gimmicks are untested. AI apps can read the parts, dry-run a recipe and write the mod through the experimental ship tools.</div>
-                <p><b>Prefabs</b></p>
-                <ol>
-                  <li>Choose a category and click <b>Search</b> to list prefabs that carry speed values (scene cameras, spinning and wind-driven objects, cloud drift). The first search reads every prefab and shows its progress; later searches are quick.</li>
-                  <li><b>Speed values</b> is a column that shows how many values each prefab holds and which; prefabs that hold none, or that are only partly read, are greyed and cannot be scaled.</li>
-                  <li>Pick a prefab and the Prefab Inspector opens beside the list with <b>Speed values (experimental)</b> ticked. Select rows, click <b>Scale by factor...</b>, then <b>Save changes...</b> and choose how to save the prefab.</li>
-                  <li>To change many at once, type a factor beside <b>Scale listed by</b> and click <b>Scale Listed Prefabs…</b>: CDMW tells you how many values change and which prefabs are left out, then saves one item package (at most 128 prefabs) to add on the Mods page.</li>
-                </ol>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> prefab speed edits have not been tested in game, and prefab effect (emitter) speeds cannot be edited yet because CDMW cannot read that far into those prefabs. AI apps reach the Prefabs page through the experimental speed tools.</div>
-                """,
-            },
-            {
-                "id": "ui_hud_studio",
-                "title": "UI & HUD Studio",
-                "summary": "Change the HUD's stylesheets and layouts as small edits and write them as a DMM mod (experimental).",
-                "keywords": "ui hud studio interface css stylesheet pa-css uibinary layout quick tweaks minimap quest tracker gauges quick slots crosshair boss bar play guide opacity scale offset safe zone ultrawide 21:9 font size larger text merger dmm hud mod fonts cursors sprite atlas textureid canvas recipe rebase undo redo experimental",
-                "html": """
-                <p><b>UI &amp; HUD Studio</b> (Authoring) changes the game's HUD as small edits instead of whole-file overwrites, and writes them as one DMM mod. The game's files are only read: each edit names one declaration or one element, and the mod is rebuilt from the game's current files plus those edits.</p>
-                <p><b>Quick changes</b></p>
-                <ol>
-                  <li>Open Quick Tweaks. Seven HUD parts are listed: minimap, quest tracker, health and stamina gauges, item quick slots, crosshair, boss health bar and play guide panel.</li>
-                  <li>For each part, tick Hide, or set its opacity, scale, horizontal and vertical offset and anchor. Reset Every Quick-Tweak puts them back.</li>
-                  <li>Start from... applies a ready-made set (Minimal HUD, Compact HUD, Ultrawide at 21:9 or 16:9, Larger text, No crosshair), and Empty recipe clears the edits.</li>
-                  <li>Open HUD Canvas to see the parts on a 16:9, 16:10, 21:9 or 32:9 screen. Drag a part to move it and drag a corner to scale it; the sliders follow. A screenshot can be loaded as the backdrop.</li>
-                </ol>
-                <p><b>Precise changes</b></p>
-                <ul>
-                  <li>Stylesheets lists the game's 178 interface stylesheets. Select a rule, then Set a property, Add rule or Remove property. Each edit changes only the declaration you name, and a value with braces, semicolons or comments is refused.</li>
-                  <li>Layouts (.uibinary) shows a screen's elements. You can set an element's classes, id, an attribute or a plain text. Expressions, events, actions and the other special records are locked, and an edit that would move other elements is refused instead of editing the wrong one.</li>
-                  <li>All Edits lists everything in the recipe; Remove selected edits or Remove every edit takes them out. Undo and Redo (Ctrl+Z, Ctrl+Y) step through every change, whichever page made it.</li>
-                  <li>Fonts &amp; Cursors replaces a font or a cursor with a file you choose (Replace with a file...). A font has to cover the shipped font's characters. Sprite Atlases shows the interface's sprites; Edit atlas DDS in Texture Editor opens one and Copy textureid(...) copies a sprite's reference.</li>
-                </ul>
-                <p><b>Write and reopen</b></p>
-                <ol>
-                  <li>Open Export, choose the folder, and click Export to folder or Send to DMM. Also make a ZIP adds a copy.</li>
-                  <li>Save recipe... keeps the edits as a file, Open recipe... reads one back, and Reopen mod... continues a mod the studio wrote. Rebase onto current game files rebuilds it on the game's current files after a patch and lists what moved.</li>
-                  <li>DMM HUD Mod Merger compares HUD mods side by side (Find HUD mods, then Merge the ticked mods). Edits that agree or do not overlap merge; a property set two ways is a conflict you resolve before using the merged edits.</li>
-                </ol>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> HUD mods have not been tested in game. CDMW has checked that it reads all 178 stylesheets and rewrites them unchanged, and that it reads and rewrites all 356 compiled layouts byte for byte; it has not checked that the game loads a loose stylesheet or an edited layout, which copy of a layout it reads, or what it does when both a compiled layout and its .html exist. HUD Canvas is approximate: it ignores the rest of the cascade, the game's own visibility states, shaders and real text sizes. AI apps can read the studio and change only its recipe through the experimental HUD tools.</div>
-                """,
-            },
-            {
                 "id": "audio_studio",
                 "title": "Audio & Voiceover",
                 "summary": "Browse the game's sounds by name, mix its buses, work with voice lines and subtitles, and replace audio as a DMM mod (experimental).",
@@ -1216,7 +1113,7 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>In Project workspace (.cdmwproj) click New... and choose an empty folder. To return to a project later, choose it in the project box.</li>
                   <li>Click Add Recipe... or Add Mod Folder... to bring files in. Select drafts, built mods or item packages in the list and click Link Selected Work (they stay where they are) or Adopt Selected Work (their files are copied into the project).</li>
-                  <li>Add to Active Project (.cdmwproj), on Bus Mixer, Batch Replace, UI &amp; HUD Studio's Export page and Atmosphere &amp; Weather, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
+                  <li>Add to Active Project (.cdmwproj), on Bus Mixer and Batch Replace, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
                   <li>Untick a component in the Included column to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
                   <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build, so untick one of them.</li>
                   <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths; Import .cdmwproj.zip... reads one.</li>
@@ -1225,7 +1122,7 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>Open Mod Management &gt; Conflict Inspector and click Scan Loadout.</li>
                   <li>Each row is a file two or more mods write: Game file, Conflict outcome (Shadowed, Identical copies, Merged by DMM, Sibling mistake), Serving mod and Decided by. DMM's manifest means the mount names the winner; Predicted from DMM's order means the later mod wins.</li>
-                  <li>Tick Include disabled mods or Deep Scan All for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor, UI &amp; HUD Studio or a merge of table recipes into a new mod.</li>
+                  <li>Tick Include disabled mods or Deep Scan All for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor or a merge of table recipes into a new mod.</li>
                   <li>Click Dry-Run in Conflict Inspector in Drafts &amp; Mods to add a project's planned mod as the last mod before it is sent. Copy DMM Steps lists what to change in DMM; Export Report... saves a report with your paths replaced.</li>
                 </ol>
                 <p><b>Check mods against the game build</b></p>
@@ -1335,7 +1232,10 @@ class AboutDocumentationEnglishMixin:
                   <li>Test Pose buttons in Blender preview Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing. Some come from game clips and some are built-in turns. Send always uses Rest.</li>
                   <li>Send to CDMW with modified textures sends changed textures. They land in the Docked Textures panel with their own Undo, and need one matching texture open in the Texture Editor. A glTF metallic-roughness map is not pasted. Texture Editor edits on the linked mesh are pushed to Blender.</li>
                   <li>Apply + Also Preview in Live Edit appears only while Live Link is connected.</li>
-                  <li>To start in Blender, use Pull Target Rig &amp; Reference Body from CDMW, then Send to Create New Item. Open Create New Item first.</li>
+                  <li>To start in Blender, auto-connect to the open CDMW Hub (or click Launch CDMW), then browse loaded archives from Browse &amp; Import or File &gt; Import &gt; Crimson Desert (CDMW)...: Meshes, Complete Characters (.app_xml onto one fused armature), Animations (.paa onto a selected armature or rig), or Ref Rigs.</li>
+                  <li>When several pulled assets are open in Blender, pick Send Target before checking or sending; CDMW automatically opens Mesh Editor, Create New Item, or Motion &amp; Combat &gt; Clip Editor for returned work.</li>
+                  <li>From Blender alone, the installed v3.0.0 add-on can start a silent headless engine (--bridge-daemon) when CDMW is closed, organizes tools into three drawers (Import, Rig &amp; Weights, Export &amp; Mod) plus Add-on Preferences, adds category chips, Favorites, LOD filtering, and local .pac/.pam/.pamlod/.paa/.cdmw file import, and provides Auto-Bind, Transfer Weights, Clean &amp; Limit (6/4 bones), and Mirror L/R in Rig &amp; Weights.</li>
+                  <li>Direct Build DMM Mod... and Export Game File... write clean mod folders or .pac/.pam/.pamlod/.paa files through CDMW's exporter without modifying .paz/.pamt game archives, alongside Open in CDMW and Preview in Game (Live Link).</li>
                 </ul>
                 <p><b>Cloth</b></p>
                 <p>A same-topology edit keeps a Part's cloth binding, and such a Part holds at most 4 weights per vertex. A changed shape cannot keep it: the replacement drops the binding, so bind cloth again in Cloth / Guides.</p>

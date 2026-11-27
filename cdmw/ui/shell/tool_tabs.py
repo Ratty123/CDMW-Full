@@ -91,7 +91,6 @@ _LAZY_TOOL_UI_MODULES: dict[str, tuple[str, ...]] = {
     "texture_editor": ("cdmw.ui.texture_editor_tab",),
     "mod_management": ("cdmw.ui.tools.mod_management",),
     "placement_studio": ("tools.placement_studio.tab", "tools.placement_studio.window"),
-    "ui_hud_studio": ("cdmw.ui.ui_hud_studio.workspace",),
     "format_explorer": ("tools.format_explorer.tab",),
     "translation_studio": ("tools.translation_studio.tab",),
     "game_tables": ("cdmw.ui.game_tables.studio",),
@@ -250,6 +249,10 @@ class ShellToolTabsMixin:
                 lambda event, fields, sink=runtime_recorder: sink(event, **dict(fields or {}))
             )
         tab.open_archive_session_requested.connect(self._launch_archive_mesh_editor_for_entry)
+        tab.open_local_mesh_requested.connect(self._open_local_mesh_editor_file)
+        tab.dropped_paths_requested.connect(
+            lambda paths, current=tab: self._handle_mesh_editor_dropped_paths(current, paths)
+        )
         from cdmw.ui.mesh_editor.item_set_preparation import switch_item_piece
         tab.switch_item_piece_requested.connect(lambda index: switch_item_piece(self, index))
         tab.archive_result_ready.connect(self.archive.add_mesh_editor_result)
@@ -621,41 +624,6 @@ class ShellToolTabsMixin:
         else:
             apply_request(container)
 
-    def _create_prefabs_world_tab(self) -> QWidget:
-        """World-level prefab authoring: Atmosphere & Weather (experimental).
-
-        The Archive Browser builds it, because it owns the archive reads and the workers.
-        Opening it reads only the environment presets, on a worker.
-        """
-
-        return self.archive.create_prefabs_world_workspace()
-
-    def _create_ui_hud_studio_tab(self) -> QWidget:
-        """UI & HUD Studio (experimental): HUD stylesheet deltas, DMM HUD merges, fonts and atlases.
-
-        Opening it indexes only the game's UI files on its own worker; nothing is decoded
-        on the UI thread and the game archives are only read.
-        """
-
-        from cdmw.services.dmm_send import DMM_FOLDER_SETTING
-        from cdmw.ui.ui_hud_studio.workspace import UiHudStudioWorkspace
-
-        archive = getattr(self, "archive", None)
-
-        def _game_root() -> str:
-            edit = getattr(archive, "archive_package_root_edit", None)
-            return str(edit.text() if edit is not None else "").strip()
-
-        def _dmm_folder() -> str:
-            return str(self.settings.value(DMM_FOLDER_SETTING, "") or "")
-
-        tab = UiHudStudioWorkspace(game_root=_game_root, dmm_folder=_dmm_folder)
-        textures = getattr(self, "textures", None)
-        opener = getattr(textures, "_open_source_in_texture_editor", None)
-        if callable(opener):
-            tab.open_in_texture_editor_requested.connect(opener)
-        return tab
-
     def _create_audio_studio_tab(self) -> QWidget:
         """Wwise names, HIRC trees, the init-bank mixer, voice lines and batch audio (Audio & Voiceover).
 
@@ -1019,16 +987,6 @@ class ShellToolTabsMixin:
             "game_tables",
             self._create_game_tables_tab,
         )
-        self.prefabs_world_tab = self._add_lazy_shell_tool(
-            "Prefabs & World",
-            "prefabs_world",
-            self._create_prefabs_world_tab,
-        )
-        self.ui_hud_studio_tab = self._add_lazy_shell_tool(
-            "UI & HUD Studio",
-            "ui_hud_studio",
-            self._create_ui_hud_studio_tab,
-        )
         self.audio_studio_tab = self._add_lazy_shell_tool(
             "Audio & Voiceover",
             "audio_studio",
@@ -1066,8 +1024,6 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Motion & Combat")
         self._register_detachable_tool("game_tables", self.game_tables_tab, "Game Tables")
-        self._register_detachable_tool("prefabs_world", self.prefabs_world_tab, "Prefabs & World")
-        self._register_detachable_tool("ui_hud_studio", self.ui_hud_studio_tab, "UI & HUD Studio")
         self._register_detachable_tool("audio_studio", self.audio_studio_tab, "Audio & Voiceover")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(

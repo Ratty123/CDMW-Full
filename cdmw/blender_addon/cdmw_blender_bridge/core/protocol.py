@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
 PROTOCOL_VERSION = 1
+ADDON_VERSION = "3.0.0"
 #: Largest control message either side accepts, in bytes.
 MAX_MESSAGE_BYTES = 256 * 1024
 #: Largest payload file (GLB, PNG, package.json) either side reads, in bytes.
@@ -24,15 +25,22 @@ DIRECTIONS = (TO_BLENDER, TO_CDMW)
 
 #: Message types each direction may carry.
 BLENDER_TO_CDMW_TYPES = frozenset({
-    "hello", "loaded", "status", "rig_pull_request", "return_ready", "goodbye",
+    "hello", "loaded", "status", "rig_pull_request", "search_request", "asset_pull_request",
+    "local_import_request", "export_request", "config_update", "return_ready", "goodbye",
 })
 CDMW_TO_BLENDER_TYPES = frozenset({
-    "package_ready", "texture_update", "return_result", "cdmw_changed", "link_closing",
+    "package_ready", "texture_update", "return_result", "cdmw_changed", "search_results",
+    "hub_status", "export_result", "link_closing",
 })
 MESSAGE_TYPES = {TO_CDMW: BLENDER_TO_CDMW_TYPES, TO_BLENDER: CDMW_TO_BLENDER_TYPES}
 
+#: Asset kinds & smart browse categories supported by Hub search & pull.
+BROWSE_KINDS = frozenset({"mesh", "character", "animation"})
+BROWSE_CATEGORIES = ("all", "outfits", "weapons", "hair", "characters", "animations", "props", "npcs")
+EXPORT_MODES = frozenset({"dmm_mod", "game_file", "live_preview"})
+
 #: Return routes a `return_ready` message may name.
-RETURN_ROUTES = ("edit", "replacement", "new_item")
+RETURN_ROUTES = ("edit", "replacement", "new_item", "animation")
 #: Outcomes CDMW reports in `return_result`.
 RETURN_OUTCOMES = ("applied", "refused", "discarded", "superseded")
 #: Role PNGs either side may carry.
@@ -152,6 +160,51 @@ def _validate_body(message_type: str, body: Mapping[str, Any]) -> None:
         for role in (body.get("textures") or {}):
             if role not in TEXTURE_ROLES:
                 raise ProtocolError("TEXTURE_ROLE", f"Unknown texture role {role!r}.")
+    elif message_type == "search_request":
+        kind = body.get("kind", "mesh")
+        if kind not in BROWSE_KINDS:
+            raise ProtocolError("BROWSE_KIND", f"Unknown browse kind {kind!r}.")
+        category = body.get("category", "all")
+        if not isinstance(category, str) or category not in BROWSE_CATEGORIES:
+            raise ProtocolError("BROWSE_CATEGORY", f"Unknown browse category {category!r}.")
+        query = body.get("query", "")
+        if not isinstance(query, str) or len(query) > 256:
+            raise ProtocolError("BROWSE_QUERY", "A search query is a short string.")
+        limit = body.get("limit", 80)
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ProtocolError("BROWSE_LIMIT", "Search limit must be between 1 and 500.")
+    elif message_type == "asset_pull_request":
+        kind = body.get("kind", "mesh")
+        if kind not in BROWSE_KINDS:
+            raise ProtocolError("BROWSE_KIND", f"Unknown browse kind {kind!r}.")
+        path = body.get("path", "")
+        if not isinstance(path, str) or not path.strip() or len(path) > 512:
+            raise ProtocolError("BROWSE_PATH", "An asset pull request requires an archive path.")
+    elif message_type == "local_import_request":
+        path = body.get("path", "")
+        if not isinstance(path, str) or not path.strip() or len(path) > 1024:
+            raise ProtocolError("LOCAL_PATH", "A local import request requires a file path.")
+    elif message_type == "export_request":
+        mode = body.get("mode", "")
+        if mode not in EXPORT_MODES:
+            raise ProtocolError("EXPORT_MODE", f"Unknown export mode {mode!r}.")
+        route = body.get("route", "auto")
+        if route not in ("auto", *RETURN_ROUTES):
+            raise ProtocolError("RETURN_ROUTE", f"Unknown export route {route!r}.")
+        if mode != "live_preview" and not body.get("files"):
+            raise ProtocolError("RETURN_FILES", "An export request must include an asset file.")
+    elif message_type == "config_update":
+        for key in ("game_root", "dmm_mods_root"):
+            val = body.get(key, "")
+            if not isinstance(val, str) or len(val) > 1024:
+                raise ProtocolError("CONFIG_VALUE", f"Invalid configuration string for {key}.")
+    elif message_type == "export_result":
+        if not isinstance(body.get("ok"), bool):
+            raise ProtocolError("EXPORT_RESULT", "Export result must indicate ok status.")
+    elif message_type == "search_results":
+        results = body.get("results", ())
+        if not isinstance(results, list):
+            raise ProtocolError("SEARCH_RESULTS", "Search results must be a list.")
 
 
 def validate_relative_path(value: object) -> str:
@@ -237,10 +290,11 @@ def finite_numbers(values) -> bool:
 
 
 __all__ = [
-    "BLENDER_TO_CDMW_TYPES", "CDMW_TO_BLENDER_TYPES", "DIRECTIONS", "HEARTBEAT_STALE_SECONDS",
-    "HELLO_TIMEOUT_SECONDS", "LINK_STATES", "MAX_MESSAGE_BYTES", "MAX_PAYLOAD_BYTES", "MESSAGE_TYPES",
-    "PROTOCOL_VERSION", "ProtocolError", "RETURN_OUTCOMES", "RETURN_ROUTES", "SYNC_STATES", "TEXTURE_ROLES",
-    "TO_BLENDER", "TO_CDMW", "decode_message", "encode_message", "file_ref", "finite_numbers",
-    "is_valid_link_id", "make_link_id", "make_message", "resolve_payload", "sha256_file",
-    "validate_file_ref", "validate_message", "validate_relative_path",
+    "ADDON_VERSION", "BLENDER_TO_CDMW_TYPES", "BROWSE_CATEGORIES", "BROWSE_KINDS", "CDMW_TO_BLENDER_TYPES",
+    "DIRECTIONS", "EXPORT_MODES", "HEARTBEAT_STALE_SECONDS", "HELLO_TIMEOUT_SECONDS", "LINK_STATES",
+    "MAX_MESSAGE_BYTES", "MAX_PAYLOAD_BYTES", "MESSAGE_TYPES", "PROTOCOL_VERSION", "ProtocolError",
+    "RETURN_OUTCOMES", "RETURN_ROUTES", "SYNC_STATES", "TEXTURE_ROLES", "TO_BLENDER", "TO_CDMW",
+    "decode_message", "encode_message", "file_ref", "finite_numbers", "is_valid_link_id", "make_link_id",
+    "make_message", "resolve_payload", "sha256_file", "validate_file_ref", "validate_message",
+    "validate_relative_path",
 ]

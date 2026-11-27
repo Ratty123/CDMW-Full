@@ -261,11 +261,14 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         request_id = self.archive_session_load_request_id
         entry_snapshot = copy.deepcopy(entry)
         resume_path = Path(resume_manifest_path) if resume_manifest_path is not None else None
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+        local_mesh = is_local_mesh_entry(entry)
         # Only an open that names no draft asks which one to continue.
         self.archive_session_offers_drafts = bool(
-            draft_request is None and resume_path is None and prepared_result is None
+            not local_mesh and draft_request is None and resume_path is None and prepared_result is None
         )
-        if draft_request is None:
+        if draft_request is None and not local_mesh:
             from cdmw.ui.mesh_editor.saved_work_launch import default_session_draft_request
 
             draft_request = default_session_draft_request(entry, archive_dependencies)
@@ -325,8 +328,9 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         self.standalone_mesh_label = str(entry.path)
         self.empty_state.setVisible(False)
         self.workspace_stack.setCurrentWidget(self.standalone_workspace)
-        self.standalone_status_label.setText(f"Loading archive mesh: {entry.path}")
-        self.standalone_native_host_frame.show_loading(f"Loading archive mesh: {entry.path}")
+        loading_prefix = "Loading local mesh" if local_mesh else "Loading archive mesh"
+        self.standalone_status_label.setText(f"{loading_prefix}: {entry.path}")
+        self.standalone_native_host_frame.show_loading(f"{loading_prefix}: {entry.path}")
         self.update_editor_session_state(None)
         if getattr(self, "_pending_hair_start", None) is None:
             from cdmw.ui.mesh_editor.hair_flow import clear_hair_entry_status
@@ -339,7 +343,10 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
             self._start_archive_session_load_when_indexes_ready(
                 request_id, entry_snapshot, resume_manifest_path=resume_path,
             )
-        self.status_message_requested.emit(f"Mesh Editor loading archive mesh: {entry.basename}", False)
+        self.status_message_requested.emit(
+            f"Mesh Editor loading {'local' if local_mesh else 'archive'} mesh: {entry.basename}",
+            False,
+        )
         return request_id
 
     def _start_archive_session_load_when_indexes_ready(
@@ -353,7 +360,9 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         if int(request_id) != int(self.archive_session_load_request_id):
             return
         archive_path_index, archive_basename_index = self._archive_texture_indexes()
-        if not archive_path_index and not archive_basename_index:
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+        if not archive_path_index and not archive_basename_index and not is_local_mesh_entry(entry):
             ensure = getattr(self, "ensure_archive_texture_indexes", None)
             try:
                 building = bool(ensure()) if callable(ensure) else False

@@ -289,8 +289,8 @@ def _css_finding(conflict: rules.PathConflict) -> Optional[rules.SemanticFinding
     if conflict.category != "css" or conflict.kind != rules.KIND_SHADOWED:
         return None
     return rules.SemanticFinding(conflict.path, "css_rules", rules.SEVERITY_WARNING,
-                                 "Stylesheets are replaced whole; only one mod's rules apply. The UI & HUD Studio "
-                                 "can rebuild both mods' rule changes into one stylesheet.", conflict.mods,
+                                 "Stylesheets are replaced whole; only one mod's rules apply. Keep one mod "
+                                 "enabled or combine their CSS edits manually.", conflict.mods,
                                  rules.HANDOFF_CSS_MERGE)
 
 
@@ -396,7 +396,7 @@ def handoffs(finding: rules.SemanticFinding, scan: ConflictScan) -> tuple[Handof
     if finding.handoff == rules.HANDOFF_MOD_MERGE and len(folders) >= 2:
         return (Handoff(finding.handoff, "Combine into a compatibility mod", folders),)
     if finding.handoff == rules.HANDOFF_CSS_MERGE:
-        return (Handoff(finding.handoff, "Open in UI & HUD Studio", (finding.path,)),)
+        return ()
     if finding.handoff == rules.HANDOFF_MESH_EDITOR:
         return (Handoff(finding.handoff, "Open in the Mesh Editor", (finding.path,)),)
     if finding.handoff == rules.HANDOFF_CDPATCH_MERGE:

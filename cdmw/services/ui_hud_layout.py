@@ -40,9 +40,12 @@ __all__ = [
     "LayoutPatchError",
     "LayoutRow",
     "build_layout_files",
+    "companion_component_path",
     "layout_rows",
     "load_layout",
+    "patch_html_inline_style",
     "patch_layout",
+    "patch_layout_combined",
 ]
 
 
@@ -60,15 +63,43 @@ def load_layout(data: bytes) -> UiBinaryDocument:
 
 
 def patch_layout(data: bytes, edits: Iterable[LayoutEdit]) -> tuple[bytes, list[LayoutOutcome]]:
+    patched, outcomes, _report = patch_layout_combined(data, edits, ())
+    return patched, outcomes
+
+
+def patch_layout_combined(
+    data: bytes,
+    edits: Iterable[LayoutEdit],
+    style_edits=(),
+) -> tuple[bytes, list[LayoutOutcome], object]:
+    """Patch DOM `edits` and/or inline `<style>` `style_edits` in one fail-closed pass."""
+
+    from cdmw.core.ui_css_patch import UiCssError, apply_css_text_edits
+
     edits = list(edits)
+    style_edits = list(style_edits)
     try:
         document = load_layout(data)
     except UiBinaryError as exc:
         raise LayoutPatchError(str(exc)) from exc
-    outcomes = apply_layout_edits(document.data, edits)
-    problems = [outcome for outcome in outcomes if outcome.status in ("conflict", "missing")]
-    if problems:
-        raise LayoutPatchError("; ".join(f"{outcome.edit.describe_target()}: {outcome.note}" for outcome in problems))
+    outcomes: list[LayoutOutcome] = []
+    if edits:
+        outcomes = apply_layout_edits(document.data, edits)
+        problems = [outcome for outcome in outcomes if outcome.status in ("conflict", "missing")]
+        if problems:
+            raise LayoutPatchError(
+                "; ".join(f"{outcome.edit.describe_target()}: {outcome.note}" for outcome in problems)
+            )
+    report = None
+    if style_edits:
+        if not document.dialect.endswith("3840"):
+            raise LayoutPatchError("this pre-2.06 .uibinary dialect has no inline <style> section")
+        inline_text = str(document.data.get("inline_style") or "")
+        try:
+            patched_css, report = apply_css_text_edits(inline_text, style_edits)
+        except UiCssError as exc:
+            raise LayoutPatchError(f"inline <style>: {exc}") from exc
+        document.data["inline_style"] = patched_css
     try:
         patched = encode_uibinary(document)
         check = decode_uibinary(patched)
@@ -79,7 +110,37 @@ def patch_layout(data: bytes, edits: Iterable[LayoutEdit]) -> tuple[bytes, list[
         if node is None or current_value(node, edit.op, edit.key) != (
                 tuple(edit.value) if edit.op == "classes" else edit.value):
             raise LayoutPatchError(f"{edit.describe_target()}: the edit did not read back from the written layout")
-    return patched, outcomes
+    return patched, outcomes, report
+
+
+def companion_component_path(layout_path: str) -> str:
+    """Map `ui/bin__/foo_game.uibinary` -> `ui/bin__/foo_component_game.uibinary` (or '' if not a _game layout)."""
+
+    clean = str(layout_path or "").replace("\\", "/").strip().lower()
+    if clean.endswith("_game.uibinary") and not clean.endswith("_component_game.uibinary"):
+        return clean[: -len("_game.uibinary")] + "_component_game.uibinary"
+    return ""
+
+
+def patch_html_inline_style(html_bytes: bytes, style_edits) -> bytes:
+    """Replace the first `<style>...</style>` block inside an `.html`/`.thtml` file losslessly."""
+
+    import re
+    from cdmw.core.ui_css_patch import UiCssError, apply_css_text_edits, decode_css, encode_css
+
+    text = decode_css(html_bytes)
+    match = re.search(r"(<style\b[^>]*>)(.*?)(</style>)", text, flags=re.I | re.S)
+    if match is None:
+        nl = "\r\n" if "\r\n" in text else "\n"
+        patched_css, _report = apply_css_text_edits("", list(style_edits))
+        insert = f"{nl}\t<style>{nl}{patched_css}{nl}\t</style>{nl}"
+        head_end = re.search(r"</head>|<body\b|</html>", text, flags=re.I)
+        if head_end is not None:
+            pos = head_end.start()
+            return encode_css(text[:pos] + insert + text[pos:])
+        return encode_css(text + insert)
+    patched_css, _report = apply_css_text_edits(match.group(2), list(style_edits))
+    return encode_css(text[: match.start(2)] + patched_css + text[match.end(2) :])
 
 
 def build_layout_files(recipe, index, *, stop_event: Optional[threading.Event] = None) -> dict[str, bytes]:

@@ -62,6 +62,7 @@ class EngineViewportChannel(QObject):
         self.window_id = self.viewport_id
         self._arguments: list[str] = []
         self._buffer = bytearray()
+        self._error_buffer = bytearray()
         self._running = False
         self._ended = False
         self.refusal = ""
@@ -131,6 +132,8 @@ class EngineViewportChannel(QObject):
     def process_lost(self, exit_code: int = -1) -> None:
         """Browse's helper exited: report it as this window's crash."""
 
+        self._error_buffer += b"The shared preview helper stopped.\n"
+        self.readyReadStandardError.emit()
         self._end(exit_code=exit_code, crashed=True)
 
     # ----- what the controller calls ------------------------------------------
@@ -159,7 +162,8 @@ class EngineViewportChannel(QObject):
         return QByteArray(data)
 
     def readAllStandardError(self) -> QByteArray:  # noqa: N802 - QProcess shape
-        return QByteArray()
+        data, self._error_buffer = bytes(self._error_buffer), bytearray()
+        return QByteArray(data)
 
     def bytesAvailable(self) -> int:  # noqa: N802 - QProcess shape
         return len(self._buffer)
@@ -207,6 +211,9 @@ class EngineViewportChannel(QObject):
 
     def _refused(self, reason: str) -> None:
         self.refusal = reason
+        if reason:
+            self._error_buffer += reason.encode("utf-8", errors="replace") + b"\n"
+            self.readyReadStandardError.emit()
         if self._on_refused is not None:
             self._on_refused(reason)
 

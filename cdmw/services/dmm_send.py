@@ -25,7 +25,7 @@ DMM_FOLDER_SETTING = "dmm/install_folder"
 from cdmw.services.dmm_mod_base import OPERATIONS_FILE  # noqa: E402  (one name for both)
 _CDMW_GENERATOR = "Crimson Desert Mod Workbench"
 #: CDMW tools whose generator does not start with `_CDMW_GENERATOR` (`ui_hud_export.GENERATOR`).
-_CDMW_STUDIO_GENERATORS = ("CDMW UI & HUD Studio",)
+_CDMW_STUDIO_GENERATORS = ("CDMW UI & HUD Studio", "CDMW UI & HUD Editor")
 
 
 @dataclass(frozen=True)
@@ -170,6 +170,7 @@ def send_target(mods: Path, title: str, mod_base: Optional[Path] = None) -> tupl
 
 def send_plan(plan, mods: Path, title: str, *, service=None, package_info=None,
               mod_base: Optional[Path] = None,
+              loose_files: bool = False,
               stop_event: Optional[threading.Event] = None) -> DmmSendResult:
     """Write a planned new item as a DMM mod in DMM's mods folder.
 
@@ -194,7 +195,8 @@ def send_plan(plan, mods: Path, title: str, *, service=None, package_info=None,
             staged.mkdir()
             shutil.copyfile(earlier, staged / OPERATIONS_FILE)
         (service or NewItemService()).export_loose(plan, staged, manager="DMM", package_info=info,
-                                                   replace_existing=staged.is_dir(), stop_event=stop_event)
+                                                   replace_existing=staged.is_dir(), loose_files=loose_files,
+                                                   stop_event=stop_event)
         raise_if_cancelled(stop_event, "Send to DMM cancelled.")
         send_target(mods, title, mod_base)  # Refuse a folder that appeared meanwhile.
         _publish(staged, folder, Path(staging))

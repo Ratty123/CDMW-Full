@@ -185,7 +185,9 @@ class NpcFinderDialog(QDialog):
         heading.setSpacing(2)
         self._title = QLabel("Select an NPC.")
         self._title.setObjectName("NpcFinderTitle")
-        self._title.setStyleSheet("font-size: 13pt; font-weight: 600;")
+        from cdmw.ui.shell.theme_controller import apply_relative_font
+
+        apply_relative_font(self._title, delta=2, bold=True)
         self._title.setWordWrap(True)
         self._title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self._title)

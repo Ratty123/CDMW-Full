@@ -32,6 +32,7 @@ from cdmw.domain.ui_hud.css_document import (
 )
 
 __all__ = [
+    "INLINE_STYLE_SUFFIX",
     "ApplyOutcome",
     "ApplyReport",
     "CssConflict",
@@ -39,13 +40,33 @@ __all__ = [
     "MergePlan",
     "apply_edits",
     "diff_documents",
+    "inline_style_layout_path",
+    "is_inline_style_path",
     "merge_edit_sets",
     "normalize_game_path",
 ]
 
+INLINE_STYLE_SUFFIX = "#style"
+
 
 def normalize_game_path(path: str) -> str:
     return str(path or "").replace("\\", "/").strip().strip("/").lower()
+
+
+def is_inline_style_path(path: str) -> bool:
+    """Whether `path` addresses a compiled `.uibinary`'s inline `<style>` block."""
+
+    clean = normalize_game_path(path)
+    return clean.startswith("ui/bin__/") and clean.endswith(f".uibinary{INLINE_STYLE_SUFFIX}")
+
+
+def inline_style_layout_path(path: str) -> str:
+    """Strip `#style` from a `.uibinary#style` path to yield the owning `.uibinary` path."""
+
+    clean = normalize_game_path(path)
+    if clean.endswith(INLINE_STYLE_SUFFIX):
+        return clean[: -len(INLINE_STYLE_SUFFIX)]
+    return clean
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +86,8 @@ class CssEdit:
         object.__setattr__(self, "property", str(self.property or "").strip())
         if self.value is not None:
             object.__setattr__(self, "value", " ".join(str(self.value).split()))
-        if not self.file.endswith(".css"):
-            raise ValueError(f"a CSS edit targets a .css file, not {self.file!r}")
+        if not (self.file.endswith(".css") or is_inline_style_path(self.file)):
+            raise ValueError(f"a CSS edit targets a .css or .uibinary#style file, not {self.file!r}")
         if not path or not all(path):
             raise ValueError("a CSS edit needs a selector")
         if len(occurrences) != len(path):

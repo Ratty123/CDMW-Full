@@ -44,6 +44,7 @@ from cdmw.ui.log_view import LiveLogBinding
 # Both review tabs scroll locally inside the remaining workspace height.
 _COMPACT_SUMMARY_HEIGHT = 120
 _OPEN_FOLDER_SETTING = "ui/new_item_open_folder_after_creation"
+_LOOSE_FILES_SETTING = "ui/new_item_dmm_loose_files"
 
 CHECKLIST = (
     "In game: the item shows in the shop you chose (or in the inventory when given by other means).",
@@ -209,6 +210,15 @@ class OutputPanel(QGroupBox):
         self.destination_note = QLabel("")
         self.destination_note.setWordWrap(True)
         export.addWidget(self.destination_note)
+        self.loose_files = QCheckBox(self.tr("Export loose files"))
+        self.loose_files.setToolTip(self.tr(
+            "Write files directly to their game-relative folders instead of packing 0036/0.pamt and 0.paz, "
+            "so XML material files and DDS textures can be inspected or edited directly. Requires DMM 5 or newer; untested in game."
+        ))
+        stored_loose = self._settings.value(_LOOSE_FILES_SETTING, False)
+        self.loose_files.setChecked(str(stored_loose).lower() in {"true", "1", "yes", "on"})
+        self.loose_files.toggled.connect(self._remember_loose_files)
+        export.addWidget(self.loose_files)
         self.create_zip = QCheckBox("Also create a ZIP file")
         self.create_zip.setToolTip("Save a ZIP copy beside the mod folder, ready to share.")
         export.addWidget(self.create_zip)
@@ -446,6 +456,10 @@ class OutputPanel(QGroupBox):
         self._settings.setValue(_OPEN_FOLDER_SETTING, checked)
         request_settings_sync(self._settings)
 
+    def _remember_loose_files(self, checked: bool) -> None:
+        self._settings.setValue(_LOOSE_FILES_SETTING, checked)
+        request_settings_sync(self._settings)
+
     def _pick_root(self) -> None:
         title = self.tr("Choose the existing mod folder") if self.add_to_mod.isChecked() else self.tr("Choose where to create the mod folder")
         path = QFileDialog.getExistingDirectory(self, title, self.export_root.text() or "")
@@ -520,7 +534,8 @@ class OutputPanel(QGroupBox):
         self._open_export_folder = self.open_folder_after_creation.isChecked()
         return self._start_write(
             lambda: self._controller.start_export(root, self.manager.currentText(), create_zip=self.create_zip.isChecked(),
-                                                  replace_existing=self.add_to_mod.isChecked()),
+                                                  replace_existing=self.add_to_mod.isChecked(),
+                                                  loose_files=self.loose_files.isChecked()),
             notify,
         )
 
@@ -645,7 +660,10 @@ class OutputPanel(QGroupBox):
                 self.tr("Replace the mod named {value_0} that CDMW wrote earlier?").format(value_0=title),
         ) != QMessageBox.StandardButton.Yes:
             return False
-        return self._start_write(lambda: self._controller.start_send_to_dmm(mods), notify)
+        return self._start_write(
+            lambda: self._controller.start_send_to_dmm(mods, loose_files=self.loose_files.isChecked()),
+            notify,
+        )
 
     def _dmm_mods_folder(self):
         from cdmw.ui.new_item.dmm_send_ui import choose_dmm_mods_folder

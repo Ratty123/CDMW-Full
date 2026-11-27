@@ -225,10 +225,13 @@ class TimingPanelMixin:
             button.setEnabled(False)
         layout.addWidget(kit.row(self._timing_move, None, self._timing_move_all, stretch=False))
 
-        # Under the view, on the playback bar's time scale; shown while this page is open.
+        # Under the view, on the playback bar's time scale; shown while Carry & Fit > Timing is open.
         self._timing_plot = GapPlot()
         self._timing_plot.setMaximumHeight(150)
         self._timing_plot.setVisible(False)
+        footer_layout = getattr(self, "_view_footer", None)
+        if footer_layout is not None:
+            footer_layout.addWidget(self._timing_plot)
         return page
 
     # ── measuring ───────────────────────────────────────────────────

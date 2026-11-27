@@ -123,7 +123,9 @@ impl TextureViewer {
                     view_formats: vec![],
                     desired_maximum_frame_latency: 2,
                 };
-                surface.configure(&device, &config);
+                if size.width > 0 && size.height > 0 {
+                    let _ = crate::try_configure_surface(surface, &device, &config);
+                }
                 Ok(config)
             })
             .transpose()?;
@@ -217,14 +219,15 @@ impl TextureViewer {
 
     pub fn resize(&mut self, width: u32, height: u32) {
         if let (Some(surface), Some(config)) = (&self.surface, &mut self.config) {
-            let width = width.max(1);
-            let height = height.max(1);
+            if width == 0 || height == 0 {
+                return;
+            }
             if config.width == width && config.height == height {
                 return;
             }
             config.width = width;
             config.height = height;
-            surface.configure(&self.device, config);
+            let _ = crate::try_configure_surface(surface, &self.device, config);
         }
     }
 
@@ -302,7 +305,7 @@ impl TextureViewer {
                 return Ok(false);
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                surface.configure(&self.device, config);
+                let _ = crate::try_configure_surface(surface, &self.device, config);
                 return Ok(false);
             }
             other => {

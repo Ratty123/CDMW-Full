@@ -42,16 +42,22 @@ class Controller(QObject):
         self.cancelled = []
         self.thumbnails = dict(thumbnails or {})
 
-    def start_painting_frames(self, on_done, on_error):
+    def start_painting_frames(self, on_done, on_error, on_cancel=None):
         if self.busy:
             return False
+        self.on_cancel_cb = on_cancel
+        self.on_error_cb = on_error
         on_done((PaintingFrameCatalogue(frames=(frame(SMALL, (0.5, 0.4)), frame(LARGE, (1.5, 2.0))),
                                         left_out=(("object/a/turned.pam", "no canvas"),)), self.thumbnails))
         return True
 
-    def start_painting_build(self, requests, folder, title, on_done, on_error):
-        self.builds.append((requests, folder, title))
+    def start_painting_build(self, requests, folder, title, on_done, on_error, on_cancel=None, *, loose_files=False):
+        if self.busy:
+            return False
+        self.builds.append((requests, folder, title, loose_files))
         self.finish = on_done
+        self.on_error_cb = on_error
+        self.on_cancel_cb = on_cancel
         return True
 
     def cancel_operation(self, lane=""):
@@ -122,8 +128,8 @@ def test_two_paintings_become_two_requests_with_their_own_texts(dialog, tmp_path
     assert view.frame.currentData() == SMALL
     view.folder.setText(str(tmp_path / "mod"))
     view.build_button.click()
-    requests, folder, title = controller.builds[-1]
-    assert len(requests) == 2 and str(folder) == str(tmp_path / "mod") and title == "Custom paintings"
+    requests, folder, title, loose = controller.builds[-1]
+    assert len(requests) == 2 and str(folder) == str(tmp_path / "mod") and title == "Custom paintings" and loose is False
     # Once written, the paintings leave the list, so a second Build mod cannot write them twice.
     controller.finish(SimpleNamespace(plan=SimpleNamespace(summary_lines=("ItemInfo: 2 painting item(s) appended",)),
                                       export=SimpleNamespace(package_root=tmp_path / "mod"),
@@ -147,8 +153,46 @@ def test_a_busy_controller_is_reported():
     from cdmw.ui.new_item.painting_dialog import PaintingDialog
     view = PaintingDialog(Controller(busy=True))
     assert "busy with another step" in view.status.text()
+    assert view.status.font().bold()
     assert view.build_button.isEnabled()
     view.deleteLater()
+
+
+def test_busy_cancel_and_build_failure_feedback(dialog, tmp_path):
+    view, controller = dialog
+    view.folder.setText(str(tmp_path / "mod"))
+    controller.busy = True
+    view.build_button.click()
+    assert "busy with another step" in view.status.text()
+    assert view.status.font().bold()
+    assert view.build_button.isEnabled()
+
+    controller.busy = False
+    view.build_button.click()
+    assert not view.build_button.isEnabled()
+    assert view.cancel_button.isEnabled()
+    controller.on_cancel_cb()
+    assert view.build_button.isEnabled()
+    assert not view.cancel_button.isEnabled()
+    assert view.status.text() == "Cancelled."
+
+    view.build_button.click()
+    controller.on_error_cb("Could not write painting")
+    assert view.build_button.isEnabled()
+    assert view.status.text() == "Could not write painting"
+    assert view.status.font().bold()
+    assert view.log_toggle.isChecked()
+    assert "Could not write painting" in view.log.toPlainText()
+
+
+def test_loose_files_checkbox_defaults_off_and_forwards_to_build(dialog, tmp_path):
+    view, controller = dialog
+    assert not view.loose_files.isChecked()
+    view.folder.setText(str(tmp_path / "loose-paint"))
+    view.loose_files.setChecked(True)
+    view.build_button.click()
+    _requests, _folder, _title, loose = controller.builds[-1]
+    assert loose is True
 
 
 def test_a_dialog_opened_again_after_close_still_shows_its_build_log(dialog, tmp_path):

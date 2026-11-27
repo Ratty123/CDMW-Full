@@ -54,6 +54,25 @@ const JIGGLE_REGIONS: [(&str, &str); 4] = [
     ("selected", "Selected parts"),
 ];
 
+const COMMON_HIDING_LAYERS: [&str; 7] = [
+    "Nude",
+    "Underwear",
+    "Upperbody",
+    "Lowerbody",
+    "Foot",
+    "Hand",
+    "Hair",
+];
+
+fn toggle_layer_name(csv: &mut String, name: &str, present: bool) {
+    let mut list = receiver_list(csv);
+    list.retain(|entry| !entry.eq_ignore_ascii_case(name));
+    if present {
+        list.push(name.to_owned());
+    }
+    *csv = list.join(", ");
+}
+
 fn receiver_list(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     for name in text
@@ -146,7 +165,7 @@ impl LabApplication {
                     return;
                 }
                 ui.small(crate::localization::tr(
-                    "Build Mod, drafts and the batch use these settings. They are checked in the editor, not in game.",
+                    "Optional step-by-step build adjustments used by Build Mod, drafts, and Batch Queue. Verified in the editor only; test the exported mod in game.",
                 ));
                 self.draw_cdmw_refit_port(ui, actions, &state["cross_body"]);
                 ui.separator();
@@ -165,6 +184,9 @@ impl LabApplication {
         port: &Value,
     ) {
         ui.strong(crate::localization::tr("Cross-Body Port"));
+        ui.small(crate::localization::tr(
+            "Step 1 (only needed across different character rigs): maps bones and proportions when fitting an outfit onto a different body.",
+        ));
         let detected = &port["detected"];
         let busy = self.cdmw_busy();
         if !port["settings"].is_null() {
@@ -177,7 +199,7 @@ impl LabApplication {
                 .add_enabled(!busy, egui::Checkbox::new(&mut strict,
                     crate::localization::tr("Refuse bones the body's skeleton lacks (recommended)")))
                 .on_hover_text(crate::localization::tr(
-                    "Off: palette slots for bones the body lacks stay in the file, unused. The game's handling of them is unproven; the build names them.",
+                    "When off, unused extra bones from the original outfit stay in the exported mesh instead of being blocked. Untested in game; the export log lists kept bones.",
                 ))
                 .changed()
             {
@@ -193,6 +215,10 @@ impl LabApplication {
                 state_str(detected, "source_label").unwrap_or(""),
                 state_str(detected, "target_label").unwrap_or("")
             )));
+        } else {
+            ui.weak(crate::localization::tr(
+                "Same skeleton as the body — no cross-body port needed.",
+            ));
         }
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -242,6 +268,9 @@ impl LabApplication {
     ) {
         ui.strong(crate::localization::tr(
             "Transfer body jiggle (Experimental)",
+        ));
+        ui.small(crate::localization::tr(
+            "Step 2 (optional): copies skin softness/bounce onto tight clothing near the body, while leaving loose cloaks intact.",
         ));
         self.cdmw_refit_extensions.hydrate(&jiggle["settings"]);
         let busy = self.cdmw_busy();
@@ -377,6 +406,9 @@ impl LabApplication {
         hiding: &Value,
     ) {
         ui.strong(crate::localization::tr("Body hiding"));
+        ui.small(crate::localization::tr(
+            "Step 3 (optional): controls which underlying body or underwear parts the game hides while this outfit is worn.",
+        ));
         let choice = &hiding["choice"];
         self.cdmw_refit_extensions.hydrate_hiding(choice);
         let busy = self.cdmw_busy();
@@ -385,7 +417,7 @@ impl LabApplication {
             if ui
                 .add_enabled(!busy, Button::new(crate::localization::tr("Load shipped shrink tags")))
                 .on_hover_text(crate::localization::tr(
-                    "Read the game's partshrinkdesc.xml. Choosing a shipped tag changes only this outfit's prefab, so it never conflicts with other mods.",
+                    "Load the game's built-in body-hiding presets. Picking one edits only this outfit's item data, so it never conflicts with other mods.",
                 ))
                 .clicked()
             {
@@ -476,9 +508,30 @@ impl LabApplication {
                 cdmw_readable(ui, REFIT_ARMOR_COLOUR),
                 crate::localization::tr(state_str(hiding, "conflict_warning").unwrap_or("")),
             );
+            ui.weak(crate::localization::tr("Quick layer toggles (or edit names directly):"));
+            ui.small(crate::localization::tr("Also hide layers:"));
+            ui.horizontal_wrapped(|ui| {
+                let current_add = receiver_list(&edits.add_receivers);
+                for layer in COMMON_HIDING_LAYERS {
+                    let mut checked = current_add.iter().any(|item| item.eq_ignore_ascii_case(layer));
+                    if ui.checkbox(&mut checked, layer).changed() {
+                        toggle_layer_name(&mut edits.add_receivers, layer, checked);
+                    }
+                }
+            });
             ui.horizontal(|ui| {
                 ui.label(crate::localization::tr("Also hide"));
                 ui.text_edit_singleline(&mut edits.add_receivers);
+            });
+            ui.small(crate::localization::tr("Stop hiding layers:"));
+            ui.horizontal_wrapped(|ui| {
+                let current_remove = receiver_list(&edits.remove_receivers);
+                for layer in COMMON_HIDING_LAYERS {
+                    let mut checked = current_remove.iter().any(|item| item.eq_ignore_ascii_case(layer));
+                    if ui.checkbox(&mut checked, layer).changed() {
+                        toggle_layer_name(&mut edits.remove_receivers, layer, checked);
+                    }
+                }
             });
             ui.horizontal(|ui| {
                 ui.label(crate::localization::tr("Stop hiding"));
@@ -492,7 +545,7 @@ impl LabApplication {
                     Button::new(crate::localization::tr("Use custom rule")),
                 )
                 .on_disabled_hover_text(crate::localization::tr(
-                    "Name a layer to add or remove, such as Nude or Upperbody.",
+                    "Tick or name a layer to add or remove, such as Nude or Upperbody.",
                 ))
                 .clicked()
             {
@@ -542,20 +595,43 @@ impl LabApplication {
     ) {
         let queue = self.cdmw_refit_batch.clone();
         let running = state_bool(&queue, "busy");
+        let outfits = batch["outfits"].as_array().cloned().unwrap_or_default();
         let mut title = crate::localization::tr("Batch Queue");
         if running {
             title.push_str(" · ");
             title.push_str(&crate::localization::tr("Running"));
+        } else if !outfits.is_empty() {
+            title.push_str(&format!(" ({})", outfits.len()));
         }
+        let ext = self.cdmw_state["morph_refit_extensions"].clone();
+        let mut active_parts: Vec<String> = Vec::new();
+        if !ext["cross_body"]["settings"].is_null() {
+            active_parts.push(crate::localization::tr("Cross-Body Port ON"));
+        }
+        if !ext["jiggle_transfer"]["settings"].is_null() {
+            active_parts.push(crate::localization::tr("Jiggle Transfer ON"));
+        }
+        if let Some(tag) = ext["body_hiding"]["choice"]["tag"].as_str().filter(|s| !s.is_empty()) {
+            active_parts.push(format!("{}: {tag}", crate::localization::tr("Body hiding")));
+        }
+        let recipe_summary = if active_parts.is_empty() {
+            crate::localization::tr("Active recipe: Standard refit (no extra port, jiggle, or hiding overrides)")
+        } else {
+            format!(
+                "{}: {}",
+                crate::localization::tr("Active recipe"),
+                active_parts.join(" · ")
+            )
+        };
         egui::CollapsingHeader::new(title)
             .id_salt("cdmw-refit-batch")
             .default_open(false)
             .show(ui, |ui| {
                 ui.small(crate::localization::tr(
-                    "Fit more outfits to this body with the settings above. Each is checked and built as its own mod; nothing is written to the game.",
+                    "Fit multiple outfits to this body using the settings above. Each outfit is verified and built as its own mod; nothing is written to the game.",
                 ));
+                ui.weak(recipe_summary);
                 let busy = self.cdmw_busy();
-                let outfits = batch["outfits"].as_array().cloned().unwrap_or_default();
                 for (index, outfit) in outfits.iter().enumerate() {
                     let path = outfit.as_str().unwrap_or("");
                     ui.horizontal(|ui| {

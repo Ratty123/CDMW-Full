@@ -1,0 +1,405 @@
+"""Universal mocap file importer dialog (`.bvh`, `.glb`, `.gltf`, `.fbx`) for Motion & Combat."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Callable, Dict, Optional
+
+from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QSlider,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+)
+
+from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.workers.thread_lifetime import release_worker_after_thread
+from tools.paa_motion.mocap_cleanup import MocapCleanupOptions
+
+from . import ui_kit as kit
+
+
+class _MocapImportWorker(QObject):
+    finished = Signal(int, object, object, str)  # request_id, report, raw_clip, error
+
+    def __init__(
+        self,
+        request_id: int,
+        path: str,
+        skeleton,
+        template,
+        custom_mapping: Optional[Dict[str, str]],
+        cleanup: MocapCleanupOptions,
+        base_clip,
+        blender_exe: str,
+        stop_event: threading.Event,
+    ) -> None:
+        super().__init__()
+        self._request_id = request_id
+        self._path = path
+        self._skeleton = skeleton
+        self._template = template
+        self._custom_mapping = custom_mapping
+        self._cleanup = cleanup
+        self._base_clip = base_clip
+        self._blender_exe = blender_exe
+        self._stop = stop_event
+
+    @Slot()
+    def run(self) -> None:
+        from tools.paa_motion.gltf_import import import_mocap_file
+
+        try:
+            report, raw_clip = import_mocap_file(
+                self._path,
+                self._skeleton,
+                self._template,
+                custom_mapping=self._custom_mapping,
+                cleanup=self._cleanup,
+                base_clip=self._base_clip,
+                blender_exe=self._blender_exe,
+                should_stop=self._stop.is_set,
+            )
+            self.finished.emit(self._request_id, report, raw_clip, "")
+        except Exception as exc:  # noqa: BLE001
+            self.finished.emit(self._request_id, None, None, str(exc))
+
+
+class MocapImportDialog(QDialog):
+    """Browse a `.bvh`, `.glb`, `.gltf`, or `.fbx` file, review bone mapping & cleanup, and import."""
+
+    def __init__(
+        self,
+        skeleton,
+        *,
+        template=None,
+        base_clip=None,
+        blender_provider: Optional[Callable[[], str]] = None,
+        parent=None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(translate_active_ui_text("Import Mocap Animation"))
+        self.resize(740, 480)
+        self._skeleton = skeleton
+        self._template = template
+        self._base_clip = base_clip
+        self._blender_provider = blender_provider
+        self._request_id = 0
+        self._active_thread: Optional[QThread] = None
+        self._active_worker: Optional[_MocapImportWorker] = None
+        self._stop_event = threading.Event()
+        self._source_joints: tuple[str, ...] = ()
+        self._custom_mapping: Dict[str, str] = {}
+
+        self.result_clip = None
+        self.result_raw_clip = None
+        self.result_label = ""
+        self.result_cleanup: Optional[MocapCleanupOptions] = None
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(12, 12, 12, 12)
+        root.setSpacing(8)
+
+        intro = QLabel(translate_active_ui_text(
+            "Load a .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx motion clip. "
+            "Standard humanoid rigs map automatically onto Bip01."
+        ))
+        intro.setObjectName("HintLabel")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        file_row = QHBoxLayout()
+        file_row.setContentsMargins(0, 0, 0, 0)
+        file_row.setSpacing(6)
+        self._path_edit = QLineEdit()
+        self._path_edit.setPlaceholderText(translate_active_ui_text("Choose a .bvh, .glb, .gltf, or .fbx animation file…"))
+        self._browse_button = QPushButton(translate_active_ui_text("Browse…"))
+        self._browse_button.clicked.connect(self._browse_file)
+        file_row.addWidget(self._path_edit, 1)
+        file_row.addWidget(self._browse_button)
+        root.addLayout(file_row)
+
+        self._summary_label = QLabel(translate_active_ui_text("No file inspected yet."))
+        self._summary_label.setObjectName("HintLabel")
+        self._summary_label.setWordWrap(True)
+        root.addWidget(self._summary_label)
+
+        # Collapsible bone-mapping table for custom rigs.
+        self._mapping_table = QTableWidget(0, 2)
+        self._mapping_table.setHorizontalHeaderLabels([
+            translate_active_ui_text("Source joint"),
+            translate_active_ui_text("Target Bip01 bone"),
+        ])
+        self._mapping_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self._mapping_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._mapping_table.setMinimumHeight(140)
+        self._mapping_section = kit.Section(
+            translate_active_ui_text("Bone mapping"),
+            self._mapping_table,
+            expanded=False,
+        )
+        root.addWidget(self._mapping_section)
+
+        # Cleanup options.
+        cleanup_form = kit.Form()
+        smooth_row = QHBoxLayout()
+        smooth_row.setContentsMargins(0, 0, 0, 0)
+        smooth_row.setSpacing(6)
+        self._smooth_slider = QSlider(Qt.Orientation.Horizontal)
+        self._smooth_slider.setRange(0, 100)
+        self._smooth_slider.setValue(35)
+        self._smooth_value_label = QLabel("35%")
+        self._smooth_slider.valueChanged.connect(lambda v: self._smooth_value_label.setText(f"{v}%"))
+        smooth_row.addWidget(self._smooth_slider, 1)
+        smooth_row.addWidget(self._smooth_value_label)
+        cleanup_form.add(translate_active_ui_text("Smoothing"), smooth_row)
+
+        self._in_place_box = QCheckBox(translate_active_ui_text("Lock in place (strip horizontal travel)"))
+        self._upper_body_box = QCheckBox(translate_active_ui_text("Upper body only (keep game legs)"))
+        self._preserve_grip_box = QCheckBox(translate_active_ui_text("Preserve weapon hand && finger grip"))
+        self._preserve_grip_box.setChecked(True)
+        self._foot_lock_box = QCheckBox(translate_active_ui_text("Lock feet to floor"))
+        self._foot_lock_box.setChecked(True)
+        self._mirror_box = QCheckBox(translate_active_ui_text("Mirror left && right"))
+        cleanup_form.add(
+            translate_active_ui_text("Cleanup"),
+            kit.row(self._in_place_box, self._upper_body_box, spacing=12),
+        )
+        cleanup_form.add(
+            "",
+            kit.row(self._preserve_grip_box, self._foot_lock_box, spacing=12),
+        )
+        cleanup_form.add(
+            "",
+            kit.row(self._mirror_box, spacing=12),
+        )
+
+        self._speed_spin = QDoubleSpinBox()
+        self._speed_spin.setRange(0.2, 4.0)
+        self._speed_spin.setSingleStep(0.1)
+        self._speed_spin.setValue(1.0)
+        self._speed_spin.setSuffix("×")
+        self._loop_spin = QSpinBox()
+        self._loop_spin.setRange(0, 30)
+        self._loop_spin.setValue(0)
+        self._loop_spin.setSuffix(" f")
+        cleanup_form.add(
+            translate_active_ui_text("Speed / Loop"),
+            kit.row(
+                kit.caption(translate_active_ui_text("Speed")),
+                self._speed_spin,
+                kit.caption(translate_active_ui_text("Loop blend")),
+                self._loop_spin,
+            ),
+        )
+        root.addWidget(kit.Section(translate_active_ui_text("Motion Cleanup"), cleanup_form, expanded=True))
+        root.addStretch(1)
+
+        self._status_label = QLabel("")
+        self._status_label.setObjectName("HintLabel")
+        self._status_label.setWordWrap(True)
+        self._status_label.setVisible(False)
+        root.addWidget(self._status_label)
+
+        buttons = QHBoxLayout()
+        buttons.setContentsMargins(0, 4, 0, 0)
+        buttons.addStretch(1)
+        self._cancel_button = QPushButton(translate_active_ui_text("Cancel"))
+        self._cancel_button.clicked.connect(self.reject)
+        self._apply_button = QPushButton(translate_active_ui_text("Apply to Character"))
+        self._apply_button.setObjectName("EditorPrimaryButton")
+        self._apply_button.setEnabled(False)
+        self._apply_button.clicked.connect(self._start_import)
+        buttons.addWidget(self._cancel_button)
+        buttons.addWidget(self._apply_button)
+        root.addLayout(buttons)
+
+        self._path_edit.textChanged.connect(self._on_path_changed)
+
+    def _browse_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            translate_active_ui_text("Choose a mocap file"),
+            "",
+            "Motion Capture (*.bvh *.glb *.gltf *.fbx)",
+        )
+        if path:
+            self._path_edit.setText(path)
+
+    def _on_path_changed(self, text: str) -> None:
+        p = Path(text.strip()) if text.strip() else None
+        if p is None or not p.is_file():
+            self._apply_button.setEnabled(False)
+            self._summary_label.setText(translate_active_ui_text("Choose a valid .bvh, .glb, .gltf, or .fbx file."))
+            return
+        self.load_file(p)
+
+    def load_file(self, path: Path | str) -> None:
+        """Inspect `path` cleanly and populate preset + editable bone-mapping table."""
+
+        p = Path(path)
+        if self._path_edit.text().strip() != str(p):
+            self._path_edit.blockSignals(True)
+            self._path_edit.setText(str(p))
+            self._path_edit.blockSignals(False)
+
+        if p.suffix.lower() == ".fbx":
+            self._source_joints = ()
+            self._mapping_table.setRowCount(0)
+            self._mapping_section.set_expanded(False)
+            self._summary_label.setText(translate_active_ui_text(
+                f"{p.name}: FBX file — converts via Blender and maps onto Bip01 on Apply."
+            ))
+            self._apply_button.setEnabled(True)
+            return
+
+        from tools.paa_motion.gltf_import import inspect_mocap_file
+
+        try:
+            info = inspect_mocap_file(p, self._skeleton)
+        except Exception as exc:  # noqa: BLE001
+            self._summary_label.setText(str(exc))
+            self._apply_button.setEnabled(False)
+            return
+
+        self._source_joints = info.source_joints
+        self._custom_mapping = dict(info.mapping)
+        self._populate_mapping_table(info.source_joints, info.mapping)
+        pct = int(round(info.coverage * 100))
+        self._summary_label.setText(translate_active_ui_text(
+            f"Detected rig: {info.preset} · {len(info.mapping)} matched bone(s) · "
+            f"{pct}% core coverage · {info.duration_s:.2f} s ({info.frame_count} frames)."
+        ))
+        self._mapping_section.set_expanded(info.preset == "unknown" or info.coverage < 0.5)
+        self._apply_button.setEnabled(True)
+
+    def _populate_mapping_table(self, source_joints: tuple[str, ...], mapping: Dict[str, str]) -> None:
+        target_names = [""] + [b.name for b in getattr(self._skeleton, "bones", ()) or ()]
+        self._mapping_table.setRowCount(len(source_joints))
+        for row_idx, src in enumerate(source_joints):
+            item = QTableWidgetItem(src)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self._mapping_table.setItem(row_idx, 0, item)
+            combo = QComboBox()
+            combo.addItem("(unmapped)", "")
+            for name in target_names[1:]:
+                combo.addItem(name, name)
+            chosen = mapping.get(src, "")
+            idx = combo.findData(chosen)
+            combo.setCurrentIndex(max(0, idx))
+            combo.currentIndexChanged.connect(lambda _i, s=src, c=combo: self._on_map_changed(s, c))
+            self._mapping_table.setCellWidget(row_idx, 1, combo)
+
+    def _on_map_changed(self, source_joint: str, combo: QComboBox) -> None:
+        target = str(combo.currentData() or "")
+        self._custom_mapping[source_joint] = target
+
+    def cleanup_options(self) -> MocapCleanupOptions:
+        return MocapCleanupOptions(
+            smoothing=self._smooth_slider.value() / 100.0,
+            in_place=self._in_place_box.isChecked(),
+            upper_body_only=self._upper_body_box.isChecked(),
+            preserve_weapon_grip=self._preserve_grip_box.isChecked(),
+            foot_ground_lock=self._foot_lock_box.isChecked(),
+            loop_blend_frames=self._loop_spin.value(),
+            mirror=self._mirror_box.isChecked(),
+            speed=self._speed_spin.value(),
+        )
+
+    def _start_import(self) -> None:
+        path_text = self._path_edit.text().strip()
+        if not path_text or not Path(path_text).is_file():
+            return
+        blender_exe = ""
+        if Path(path_text).suffix.lower() == ".fbx":
+            blender_exe = self._blender_provider() if callable(self._blender_provider) else ""
+            if not blender_exe:
+                from cdmw.ui.new_item.blender_setting import blender_for_fbx, prompt_for_blender_executable
+
+                blender_exe = blender_for_fbx() or prompt_for_blender_executable(self)
+                if not blender_exe:
+                    return
+
+        self._cancel_worker()
+        self._request_id += 1
+        req_id = self._request_id
+        self._stop_event = threading.Event()
+        self._apply_button.setEnabled(False)
+        self._browse_button.setEnabled(False)
+        self._status_label.setText(translate_active_ui_text("Retargeting and cleaning up motion…"))
+        self._status_label.setVisible(True)
+
+        custom_map = dict(self._custom_mapping) if self._source_joints else None
+        thread = QThread(self)
+        worker = _MocapImportWorker(
+            req_id,
+            path_text,
+            self._skeleton,
+            self._template,
+            custom_map,
+            self.cleanup_options(),
+            self._base_clip,
+            blender_exe,
+            self._stop_event,
+        )
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.finished.connect(self._on_import_finished, Qt.ConnectionType.QueuedConnection)
+        worker.finished.connect(thread.quit)
+        thread.finished.connect(lambda t=thread, w=worker: release_worker_after_thread(t, w))
+        self._active_thread = thread
+        self._active_worker = worker
+        thread.start()
+
+    @Slot(int, object, object, str)
+    def _on_import_finished(self, request_id: int, report, raw_clip, error: str) -> None:
+        if request_id != self._request_id:
+            return
+        self._active_thread = None
+        self._active_worker = None
+        self._apply_button.setEnabled(True)
+        self._browse_button.setEnabled(True)
+        if error:
+            self._status_label.setText(error)
+            QMessageBox.warning(self, translate_active_ui_text("Import Mocap Animation"), error)
+            return
+        self.result_clip = report.clip
+        self.result_raw_clip = raw_clip
+        self.result_label = Path(self._path_edit.text().strip()).stem or "mocap_clip"
+        self.result_cleanup = self.cleanup_options()
+        self.accept()
+
+    def _cancel_worker(self) -> None:
+        self._request_id += 1
+        self._stop_event.set()
+        thread = self._active_thread
+        if thread is not None and thread.isRunning():
+            thread.quit()
+            thread.wait(1500)
+        self._active_thread = None
+        self._active_worker = None
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._cancel_worker()
+        super().closeEvent(event)
+
+    def reject(self) -> None:
+        self._cancel_worker()
+        super().reject()
+
+
+__all__ = ["MocapImportDialog"]

@@ -252,11 +252,11 @@ class _Controller(QObject):
         self.snapshot = object()
         self.busy = False
 
-    def start_painting_frames(self, on_done, _on_error):
+    def start_painting_frames(self, on_done, _on_error, on_cancel=None):
         QTimer.singleShot(0, lambda: on_done((SimpleNamespace(frames=self.frames, left_out=()), {})))
         return True
 
-    def start_painting_build(self, requests, folder, title, on_done, _on_error):
+    def start_painting_build(self, requests, folder, title, on_done, _on_error, on_cancel=None, *, loose_files=False):
         self.builds.append((tuple(requests), Path(folder), title))
         result = SimpleNamespace(plan=SimpleNamespace(summary_lines=["1 painting"]),
                                  paintings=[{"names": {"eng": requests[0].names["eng"]}}],

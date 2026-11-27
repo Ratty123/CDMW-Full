@@ -285,7 +285,7 @@ def ship_preview_mesh(scene: ShipPreviewScene, read: Callable[[str], Optional[by
     from cdmw.services.new_item_template_model import transform_template_mesh
 
     parse = parse or _parse_mesh
-    placed, notes = None, list(scene.notes)
+    placed_meshes, notes = [], list(scene.notes)
     for part in scene.parts:
         raise_if_cancelled(stop_event, "The ship preview was cancelled.")
         data = read(part.mesh)
@@ -301,25 +301,33 @@ def ship_preview_mesh(scene: ShipPreviewScene, read: Callable[[str], Optional[by
                 raise ShipTemplateError(f"The part's root mesh {part.mesh} cannot be shown: {exc}") from exc
             notes.append(f"Left out {part.label}: {exc}.")
             continue
-        placed = mesh if placed is None else _merged(placed, mesh)
-    if placed is None:
+        placed_meshes.append(mesh)
+    if not placed_meshes:
         raise ShipTemplateError("This part has no mesh to show.")
+    placed = placed_meshes[0] if len(placed_meshes) == 1 else _merged_many(placed_meshes)
     return placed, tuple(notes)
 
 
-def _merged(first, second):
-    """One mesh holding both meshes' parts, with bounds and totals refreshed."""
+def _merged_many(meshes: Sequence[object]):
+    """Merge multiple placed meshes in a single pass with bounds and totals refreshed."""
 
     from cdmw.services.mesh_workflow_service import clone_mesh_for_editing, refresh_mesh_totals
 
-    merged = clone_mesh_for_editing(first)
-    merged.submeshes.extend(clone_mesh_for_editing(second).submeshes)
+    merged = clone_mesh_for_editing(meshes[0])
+    for extra in meshes[1:]:
+        merged.submeshes.extend(clone_mesh_for_editing(extra).submeshes)
     vertices = [vertex for submesh in tuple(merged.submeshes or ()) for vertex in tuple(submesh.vertices or ())]
     if vertices:
         merged.bbox_min = tuple(min(float(vertex[axis]) for vertex in vertices) for axis in range(3))
         merged.bbox_max = tuple(max(float(vertex[axis]) for vertex in vertices) for axis in range(3))
     refresh_mesh_totals(merged)
     return merged
+
+
+def _merged(first, second):
+    """One mesh holding both meshes' parts, with bounds and totals refreshed."""
+
+    return _merged_many((first, second))
 
 
 def ship_preview_source(part, read: Callable[[str], Optional[bytes]], *, gimmick: int = 0,

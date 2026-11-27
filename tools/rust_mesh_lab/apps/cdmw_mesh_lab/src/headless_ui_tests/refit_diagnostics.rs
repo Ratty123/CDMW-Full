@@ -168,9 +168,17 @@ fn diagnostics_render_current_body_and_layer_measurements_with_sample_limits() -
     ui.application.cdmw_refit_diagnostics = Some(report());
     ui.last_actions.clear();
     ui.frame(Vec::new());
+    ui.reveal("Samples: 2048 / 3000")?;
+    let mut text = painted_text(&ui);
     ui.reveal("Minimum body distance: 0.000500")?;
+    text.push('\n');
+    text.push_str(&painted_text(&ui));
     ui.reveal("Minimum layer gap: 0.003000")?;
-    let text = painted_text(&ui);
+    text.push('\n');
+    text.push_str(&painted_text(&ui));
+    ui.reveal("Ambiguous layer candidates omitted: 3")?;
+    text.push('\n');
+    text.push_str(&painted_text(&ui));
     for expected in [
         "Samples: 2048 / 3000",
         "Partial analysis",

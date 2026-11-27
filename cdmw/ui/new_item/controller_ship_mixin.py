@@ -127,6 +127,33 @@ class NewItemShipControllerMixin:
 
         return self._run("ship_parts", task, done, on_error, publishes_result=True)
 
+    def start_ship_override_export(self, recipe, parent: Path, title: str, on_done: Callable[[object], None],
+                                   on_error: Callable[[str], None], *,
+                                   earlier_clones: Optional[dict] = None,
+                                   author: str = "", version: str = "1.0",
+                                   description: str = "") -> bool:
+        """Plan and write ship-part overrides (`ShipRecipe`) as a DMM mod on the worker lane."""
+
+        ready = self.ship_parts()
+        if ready is None:
+            on_error("Read the ship parts first.")
+            return False
+        source, catalog = ready
+        clones = dict(earlier_clones or {})
+
+        def task(log, stop):
+            from cdmw.services.ship_parts_service import export_ship_mod, plan_ship_mod
+
+            log(f"Ship Parts (experimental): writing {title}")
+            built = plan_ship_mod(source, catalog, recipe, earlier_clones=clones, stop_event=stop)
+            for line in built.summary:
+                log(line)
+            return built, export_ship_mod(built, source, parent=Path(parent), title=title,
+                                           author=author, version=version, description=description,
+                                           on_log=log, stop_event=stop)
+
+        return self._run("ship_parts", task, on_done, on_error, publishes_result=True)
+
     def refuse_ship_package(self) -> bool:
         """True (and says why) when the current template is a ship part, which never becomes a `.cdmw`."""
 

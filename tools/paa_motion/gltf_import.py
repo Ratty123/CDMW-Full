@@ -253,4 +253,157 @@ def _stretch(track: BoneTrack, last: int, template: MotionClip) -> BoneTrack:
     return replace(track, **keep)
 
 
-__all__ = ["GltfImportError", "ImportReport", "import_animation"]
+@dataclass(frozen=True)
+class MocapInspectResult:
+    source_format: str
+    preset: str
+    source_joints: Tuple[str, ...]
+    mapping: Dict[str, str]
+    unmatched: Tuple[str, ...]
+    coverage: float
+    duration_s: float
+    frame_count: int
+
+
+def inspect_mocap_file(path, skeleton, *, animation: int = 0) -> MocapInspectResult:
+    """Inspect a `.bvh`, `.glb`, or `.gltf` clip's joint hierarchy and auto-detected rig mapping."""
+
+    from .bvh import parse_bvh
+    from .retarget import detect_rig_mapping
+
+    src = Path(path)
+    ext = src.suffix.lower()
+    if ext == ".bvh":
+        motion = parse_bvh(src)
+        names = [j.name for j in motion.joints]
+        res = detect_rig_mapping(names, skeleton)
+        return MocapInspectResult(
+            source_format="bvh",
+            preset=res.preset,
+            source_joints=tuple(names),
+            mapping=dict(res.mapping),
+            unmatched=res.unmatched_sources,
+            coverage=res.coverage,
+            duration_s=motion.duration,
+            frame_count=motion.frame_count,
+        )
+    if ext in {".glb", ".gltf"}:
+        document, blob = _load(src)
+        animations = document.get("animations") or []
+        if not animations:
+            raise GltfImportError("The file has no animation in it")
+        chosen = animations[min(max(0, animation), len(animations) - 1)]
+        nodes = document.get("nodes") or []
+        indices = sorted({
+            ch.get("target", {}).get("node")
+            for ch in chosen.get("channels", [])
+            if ch.get("target", {}).get("node") is not None
+        })
+        names = [
+            str(nodes[i].get("name", f"node {i}")) if i < len(nodes) else f"node {i}"
+            for i in indices
+        ]
+        end = 0.0
+        for ch in chosen.get("channels", []):
+            sampler = chosen["samplers"][ch["sampler"]]
+            times = [row[0] for row in _accessor(document, blob, sampler["input"])]
+            if times:
+                end = max(end, times[-1])
+        res = detect_rig_mapping(names, skeleton)
+        return MocapInspectResult(
+            source_format=ext.lstrip("."),
+            preset=res.preset,
+            source_joints=tuple(names),
+            mapping=dict(res.mapping),
+            unmatched=res.unmatched_sources,
+            coverage=res.coverage,
+            duration_s=end,
+            frame_count=max(1, int(round(end * FPS)) + 1),
+        )
+    raise GltfImportError(f"Unsupported mocap format for direct inspection: {src.suffix}")
+
+
+def import_mocap_file(
+    path,
+    skeleton,
+    template: MotionClip | None = None,
+    *,
+    animation: int = 0,
+    custom_mapping=None,
+    cleanup=None,
+    base_clip: MotionClip | None = None,
+    blender_exe: str = "",
+    should_stop=None,
+):
+    """Import `.bvh`, `.glb`, `.gltf`, or `.fbx` onto `skeleton` and optionally apply mocap cleanup."""
+
+    import tempfile
+    from .bvh import parse_bvh
+    from .mocap_cleanup import apply_mocap_cleanup
+    from .retarget import RetargetReport, retarget_bvh_to_clip, retarget_gltf_to_clip
+
+    src = Path(path)
+    ext = src.suffix.lower()
+    raw_report: RetargetReport
+    if ext == ".bvh":
+        motion = parse_bvh(src)
+        raw_report = retarget_bvh_to_clip(
+            motion, skeleton, template, custom_mapping=custom_mapping, should_stop=should_stop
+        )
+    elif ext in {".glb", ".gltf"}:
+        raw_report = retarget_gltf_to_clip(
+            src,
+            skeleton,
+            template,
+            animation=animation,
+            custom_mapping=custom_mapping,
+            should_stop=should_stop,
+        )
+    elif ext == ".fbx":
+        from cdmw.services.fbx_blender_conversion import convert_fbx_to_glb
+
+        blender = str(blender_exe or "").strip()
+        if not blender:
+            from cdmw.ui.new_item.blender_setting import blender_for_fbx
+
+            blender = blender_for_fbx()
+        with tempfile.TemporaryDirectory(prefix="cdmw_mocap_fbx_") as tmp_dir:
+            converted = convert_fbx_to_glb(src, blender, output_dir=Path(tmp_dir))
+            raw_report = retarget_gltf_to_clip(
+                converted.glb,
+                skeleton,
+                template,
+                animation=animation,
+                custom_mapping=custom_mapping,
+                should_stop=should_stop,
+            )
+    else:
+        raise GltfImportError(f"Unsupported mocap file extension: {src.suffix}")
+
+    final_clip = raw_report.clip
+    if cleanup is not None:
+        final_clip = apply_mocap_cleanup(
+            raw_report.clip,
+            skeleton,
+            cleanup,
+            base_clip=base_clip or template,
+            should_stop=should_stop,
+        )
+    return RetargetReport(
+        clip=final_clip,
+        preset=raw_report.preset,
+        matched=raw_report.matched,
+        unmatched=raw_report.unmatched,
+        seconds=final_clip.duration,
+        animation=raw_report.animation,
+    ), raw_report.clip
+
+
+__all__ = [
+    "GltfImportError",
+    "ImportReport",
+    "MocapInspectResult",
+    "import_animation",
+    "import_mocap_file",
+    "inspect_mocap_file",
+]

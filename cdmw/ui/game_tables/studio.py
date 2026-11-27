@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cdmw.core.static_table_records import ALWAYS_LOCKED, DECODED_TABLES
+from cdmw.core.static_table_records import ALWAYS_LOCKED, DECODED_TABLES, editable_kinds
 from cdmw.domain.game_tables.cdpatch_compiler import compile_recipe
 from cdmw.domain.game_tables.cdpatch_schema import (
     FORMAT,
@@ -58,7 +58,7 @@ from cdmw.ui.game_tables.rows_model import RowsModel
 from cdmw.ui.game_tables.templates import template
 from cdmw.workers.game_table_workers import GameTableLane
 
-LANES = ("table", "names", "detail", "used_by", "preview", "files")
+LANES = ("table", "names", "values", "detail", "used_by", "preview", "files")
 #: The Values page lists at most this many values of one row (a quest row holds 57,604).
 VALUES_LIMIT = 2000
 EXPERIMENTAL_LABEL = "Advanced: All Proven Fixed-Width Scalars (Experimental)"
@@ -68,6 +68,31 @@ def _value_text(value) -> str:
     if isinstance(value, float):
         return f"{value:.6g}"
     return f"{value:,}" if isinstance(value, int) else str(value)
+
+
+def _discover_builder_fields(loaded) -> tuple[list[tuple[str, object]], list[tuple[str, object]]]:
+    fields: list[tuple[str, object]] = [
+        (translate_active_ui_text("String key (_stringKey)"), "_stringKey"),
+        (translate_active_ui_text("Row key (_key)"), "_key"),
+    ]
+    targets: list[tuple[str, object]] = []
+    seen: set[object] = {"_key", "_stringKey"}
+    for row in loaded.view.rows[:2000]:
+        for value in row.values:
+            if isinstance(value.target, str):
+                key: object = value.target
+                label = f"{target_label(key)} ({key})"
+            else:
+                key = (value.owner, "*", value.target[-1])
+                label = f"{value.owner} *: {target_label(value.target[-1])} ({value.target[-1]})"
+            if key in seen:
+                continue
+            seen.add(key)
+            fields.append((label, key))
+            if value.rule is not None and (not isinstance(key, str) or key not in ALWAYS_LOCKED):
+                suffix = translate_active_ui_text(" (experimental, Set only)") if value.rule.experimental else ""
+                targets.append((label + suffix, key))
+    return fields, targets
 
 
 class GameTablesStudio(QWidget):
@@ -90,6 +115,8 @@ class GameTablesStudio(QWidget):
         self.choose_open_path = choose_open_path or self._ask_open_path
         self.choose_dmm_folder = choose_dmm_folder or self._ask_dmm_folder
         self.confirm = confirm or self._ask
+        self._synchronous = bool(synchronous)
+        self._editable_tables = editable_kinds()
         self.lanes = {name: GameTableLane(name, synchronous=synchronous, parent=self) for name in LANES}
         for name, lane in self.lanes.items():
             lane.completed.connect(lambda generation, result, n=name: self._lane_completed(n, generation, result))
@@ -103,21 +130,53 @@ class GameTablesStudio(QWidget):
         self.history: list[tuple[str, int]] = []
         self.history_index = -1
         self._links: list = []
+        self._value_targets: list = []
         self._used: tuple = ()
         self._template_after_load: Optional[dict] = None
         self.rules: list[dict] = []
         #: An opened recipe's own id, author, version, build, description and DMM appends.
         self._recipe_meta: dict = {}
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(150)
+        self._filter_timer.timeout.connect(self._apply_filter)
         self._build()
 
     # ================================================================== layout
+
+    def _populate_table_combo(self, *, editable_only: bool, preserve: str = "") -> None:
+        current = preserve or str(self.table_combo.currentData() or "")
+        self.table_combo.blockSignals(True)
+        try:
+            self.table_combo.clear()
+            curated = sorted(TABLE_LABELS, key=lambda kind: table_label(kind).casefold())
+            browse_suffix = translate_active_ui_text(" (browse only)")
+            for kind in curated:
+                if editable_only and kind not in self._editable_tables and kind != preserve:
+                    continue
+                label = translate_active_ui_text(table_label(kind))
+                if kind not in self._editable_tables:
+                    label += browse_suffix
+                self.table_combo.addItem(label, kind)
+            if not editable_only:
+                for kind in sorted(DECODED_TABLES - set(curated)):
+                    label = kind if kind in self._editable_tables else f"{kind}{browse_suffix}"
+                    self.table_combo.addItem(label, kind)
+            elif preserve and preserve in DECODED_TABLES and preserve not in self._editable_tables and preserve not in curated:
+                self.table_combo.addItem(f"{preserve}{browse_suffix}", preserve)
+            if current:
+                pos = self.table_combo.findData(current)
+                if pos >= 0:
+                    self.table_combo.setCurrentIndex(pos)
+        finally:
+            self.table_combo.blockSignals(False)
 
     def _build(self) -> None:
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         #: The relational browser, and pages other tools add (Speed tables, `add_page`).
         self.page_tabs = QTabWidget()
-        self.page_tabs.setObjectName("gameTablesPages")
+        self.page_tabs.setObjectName("gameTablesRootPages")
         self.page_tabs.setDocumentMode(True)
         self.page_tabs.tabBar().setVisible(False)  # one page: no tab bar
         self._page_keys: list[str] = ["tables"]
@@ -126,8 +185,10 @@ class GameTablesStudio(QWidget):
         self.page_tabs.addTab(main, "Tables & recipes")
         outer.addWidget(self.page_tabs)
         layout = QVBoxLayout(main)
-        intro = QLabel("Browse the game's tables as related records and build a recipe of value changes. "
-                       "Recipes are written as DMM mods; their effect in game has not been verified.")
+        intro = QLabel(
+            "Step 1: Choose a table (loads automatically). Step 2: Inspect rows in Values/Links or "
+            "build batch edits in Formula, then write a DMM mod from Recipe. Effect in game has not been verified."
+        )
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -136,20 +197,29 @@ class GameTablesStudio(QWidget):
         top.addWidget(QLabel("Table:"))
         self.table_combo = QComboBox()
         self.table_combo.setObjectName("gameTablesTableCombo")
-        curated = sorted(TABLE_LABELS, key=lambda kind: table_label(kind).casefold())
-        for kind in curated:
-            self.table_combo.addItem(translate_active_ui_text(table_label(kind)), kind)
-        for kind in sorted(DECODED_TABLES - set(curated)):
-            self.table_combo.addItem(kind, kind)
+        self.table_combo.activated.connect(lambda _index: self.open_table(str(self.table_combo.currentData())))
         top.addWidget(self.table_combo, 2)
-        self.load_button = QPushButton("Load Table")
+        self.editable_only_checkbox = QCheckBox("Editable tables only")
+        self.editable_only_checkbox.setObjectName("gameTablesEditableOnly")
+        self.editable_only_checkbox.setChecked(True)
+        self.editable_only_checkbox.setToolTip(translate_active_ui_text(
+            "Show only tables with curated editable fields. Uncheck to browse all decoded game tables."
+        ))
+        self.editable_only_checkbox.toggled.connect(
+            lambda checked: self._populate_table_combo(editable_only=checked)
+        )
+        top.addWidget(self.editable_only_checkbox)
+        self._populate_table_combo(editable_only=True)
+        self.load_button = QPushButton("Reload")
         self.load_button.setObjectName("gameTablesLoad")
         self.load_button.clicked.connect(lambda _checked=False: self.open_table(str(self.table_combo.currentData())))
         top.addWidget(self.load_button)
         self.filter = QLineEdit()
         self.filter.setObjectName("gameTablesFilter")
+        self.filter.setClearButtonEnabled(True)
         self.filter.setPlaceholderText(translate_active_ui_text("Filter rows by key, name or string key"))
         self.filter.textChanged.connect(self._filter_changed)
+        self.filter.returnPressed.connect(self._apply_filter)
         top.addWidget(self.filter, 2)
         self.experimental = QCheckBox(EXPERIMENTAL_LABEL)
         self.experimental.setObjectName("gameTablesExperimental")
@@ -159,6 +229,12 @@ class GameTablesStudio(QWidget):
         self.experimental.toggled.connect(self._experimental_toggled)
         top.addWidget(self.experimental)
         layout.addLayout(top)
+
+        self.table_mode_label = QLabel("")
+        self.table_mode_label.setObjectName("gameTablesModeBanner")
+        self.table_mode_label.setWordWrap(True)
+        self.table_mode_label.hide()
+        layout.addWidget(self.table_mode_label)
 
         crumbs = QHBoxLayout()
         self.back_button = QToolButton()
@@ -201,7 +277,7 @@ class GameTablesStudio(QWidget):
         splitter.setStretchFactor(1, 3)
         layout.addWidget(splitter, 1)
 
-        self.message = QLabel("Choose a table and load it.")
+        self.message = QLabel("Choose a table above to load its rows.")
         self.message.setObjectName("gameTablesMessage")
         self.message.setWordWrap(True)
         layout.addWidget(self.message)
@@ -219,13 +295,23 @@ class GameTablesStudio(QWidget):
         self.values.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.values.verticalHeader().setVisible(False)
         self.values.cellDoubleClicked.connect(lambda row, _column: self.follow_link(row))
+        self.values.itemSelectionChanged.connect(self._update_controls)
         values_page = QWidget()
         values_layout = QVBoxLayout(values_page)
         values_layout.addWidget(self.values, 1)
+        values_buttons = QHBoxLayout()
         self.follow_button = QPushButton("Open Linked Row")
         self.follow_button.setObjectName("gameTablesFollow")
         self.follow_button.clicked.connect(lambda _checked=False: self.follow_link(self.values.currentRow()))
-        values_layout.addWidget(self.follow_button, 0, Qt.AlignmentFlag.AlignLeft)
+        values_buttons.addWidget(self.follow_button)
+        self.edit_in_formula_button = QPushButton("Edit in Formula →")
+        self.edit_in_formula_button.setObjectName("gameTablesEditInFormula")
+        self.edit_in_formula_button.clicked.connect(
+            lambda _checked=False: self.edit_selected_in_formula(self.values.currentRow())
+        )
+        values_buttons.addWidget(self.edit_in_formula_button)
+        values_buttons.addStretch(1)
+        values_layout.addLayout(values_buttons)
         self.pages.addTab(values_page, translate_active_ui_text("Values"))
 
         used_page = QWidget()
@@ -277,6 +363,9 @@ class GameTablesStudio(QWidget):
         recipe_buttons = QHBoxLayout()
         self.remove_rule_button = QPushButton("Remove Rule")
         self.remove_rule_button.clicked.connect(lambda _checked=False: self.remove_rule(self.rule_list.currentRow()))
+        self.clear_rules_button = QPushButton("Clear Rules")
+        self.clear_rules_button.setObjectName("gameTablesClearRules")
+        self.clear_rules_button.clicked.connect(lambda _checked=False: self.clear_rules())
         self.save_button = QPushButton("Save Recipe...")
         self.save_button.setObjectName("gameTablesSaveRecipe")
         self.save_button.clicked.connect(lambda _checked=False: self.save_recipe())
@@ -286,11 +375,11 @@ class GameTablesStudio(QWidget):
         self.export_button.setObjectName("gameTablesWriteMod")
         self.export_button.setProperty("primaryAction", True)
         self.export_button.clicked.connect(lambda _checked=False: self.write_mod())
-        for button in (self.remove_rule_button, self.save_button, self.open_button, self.export_button):
+        for button in (self.remove_rule_button, self.clear_rules_button, self.save_button, self.open_button, self.export_button):
             recipe_buttons.addWidget(button)
         recipe_buttons.addStretch(1)
         recipe_layout.addLayout(recipe_buttons)
-        self.pages.addTab(recipe_page, translate_active_ui_text("Recipe"))
+        self._recipe_tab_index = self.pages.addTab(recipe_page, translate_active_ui_text("Recipe"))
 
     # ================================================================== service and lanes
 
@@ -382,29 +471,42 @@ class GameTablesStudio(QWidget):
         experimental = self.experimental.isChecked()
         self._pending_row = row
         position = self.table_combo.findData(table)
+        if position < 0:
+            self._populate_table_combo(
+                editable_only=self.editable_only_checkbox.isChecked(),
+                preserve=table,
+            )
+            position = self.table_combo.findData(table)
         if position >= 0:
-            self.table_combo.setCurrentIndex(position)
-        for lane in ("names", "detail", "used_by", "preview"):
+            self.table_combo.blockSignals(True)
+            try:
+                self.table_combo.setCurrentIndex(position)
+            finally:
+                self.table_combo.blockSignals(False)
+        for lane in ("names", "values", "detail", "used_by", "preview"):
             self.lanes[lane].cancel()
         self._show_studio_message(translate_active_ui_text("Reading {table}...").format(table=table_label(table)))
         self.load_button.setEnabled(False)
 
         def task(_log, stop_event: threading.Event):
-            return service.load(table, experimental=experimental, stop_event=stop_event)
+            loaded = service.load(table, experimental=experimental, stop_event=stop_event)
+            fields, targets = _discover_builder_fields(loaded)
+            return loaded, fields, targets
 
         self._submit("table", task, (table, experimental))
 
-    def _table_done(self, loaded, table: str, _experimental: bool) -> None:
+    def _table_done(self, result, table: str, _experimental: bool) -> None:
+        loaded, fields, targets = result
         self.loaded = loaded
         self._key_sets[table] = frozenset(loaded.index)
         self.names = {}
-        self.rows_model.set_rows(loaded.view.rows)
-        self.rows_model.set_filter(self.filter.text(), force=True)
+        self.rows_model.set_rows(loaded.view.rows, filter_text=self.filter.text())
         refused = len(loaded.view.refused)
         self._show_studio_message(translate_active_ui_text("{table}: {rows:,} rows{refused}.").format(
             table=table_label(table), rows=len(loaded.view.rows),
             refused=translate_active_ui_text("; {count:,} could not be read").format(count=refused) if refused else ""))
-        self._fill_builder()
+        self.builder.set_fields(fields, targets, has_loaded_table=True)
+        self._update_table_mode_banner(table, len(targets))
         rule, self._template_after_load = self._template_after_load, None
         if rule is not None and rule.get("table") == table:
             self.builder.load_rule(rule)
@@ -415,6 +517,22 @@ class GameTablesStudio(QWidget):
         elif self.rows_model.rowCount():
             self.rows.selectRow(0)
         self._update_controls()
+
+    def _update_table_mode_banner(self, table: str, target_count: int) -> None:
+        if table in self._editable_tables:
+            text = translate_active_ui_text(
+                "Editable table ({name}): inspect rows on Values, or compose batch rules on Formula -> Recipe."
+            ).format(name=table_label(table))
+        elif target_count > 0:
+            text = translate_active_ui_text(
+                "Experimental scalars enabled for {name}: fixed-width Set rules are available (untested in game)."
+            ).format(name=table_label(table))
+        else:
+            text = translate_active_ui_text(
+                "Browse-only table ({name}): view Values, Links, and Used By (no curated editable fields yet)."
+            ).format(name=table_label(table))
+        self.table_mode_label.setText(text)
+        self.table_mode_label.show()
 
     def _request_names(self, loaded) -> None:
         service = self.service()
@@ -431,8 +549,15 @@ class GameTablesStudio(QWidget):
         self.rows_model.set_names(self.names)
         self._update_breadcrumbs()
 
-    def _filter_changed(self, text: str) -> None:
-        self.rows_model.set_filter(text)
+    def _filter_changed(self, _text: str) -> None:
+        if self._synchronous:
+            self._apply_filter()
+            return
+        self._filter_timer.start()
+
+    def _apply_filter(self) -> None:
+        self._filter_timer.stop()
+        self.rows_model.set_filter(self.filter.text())
         self._update_controls()
 
     def _experimental_toggled(self, _checked: bool) -> None:
@@ -444,6 +569,8 @@ class GameTablesStudio(QWidget):
         position = self.rows_model.position_of(int(key))
         if position < 0 and self.filter.text():
             self.filter.clear()
+            if not self._synchronous:
+                self._apply_filter()
             position = self.rows_model.position_of(int(key))
         if position < 0:
             self._show_studio_message(translate_active_ui_text("{table} has no row {key}.").format(
@@ -457,6 +584,8 @@ class GameTablesStudio(QWidget):
         row = self.rows_model.row_at(position)
         if row is None or self.loaded is None:
             self.values.setRowCount(0)
+            self._links = []
+            self._value_targets = []
             self._update_controls()
             return
         entry = (self.loaded.table, row.key)
@@ -483,54 +612,106 @@ class GameTablesStudio(QWidget):
     # ================================================================== values and links
 
     def _fill_values(self, row) -> None:
-        references = {}
-        for reference in self.service().references(self.loaded, row.key):
-            references.setdefault(reference.path if not isinstance(reference.path, list) else tuple(reference.path),
-                                  reference)
-        entries = []
-        for value in row.values:
-            entries.append((value, references.pop(value.target, None)))
-        for reference in references.values():  # list elements: no ValueView of their own
-            entries.append((None, reference))
-        if len(entries) > VALUES_LIMIT:
+        service, loaded, key = self.service(), self.loaded, row.key
+        key_sets = dict(self._key_sets)
+        limit = VALUES_LIMIT
+
+        def task(_log, _stop_event):
+            references = {}
+            for reference in service.references(loaded, key):
+                references.setdefault(
+                    reference.path if not isinstance(reference.path, list) else tuple(reference.path),
+                    reference,
+                )
+            entries = []
+            for value in row.values:
+                entries.append((value, references.pop(value.target, None)))
+            for reference in references.values():  # list elements: no ValueView of their own
+                entries.append((None, reference))
+            total = len(entries)
+            capped = total > limit
+            if capped:
+                entries = entries[:limit]
+            prepared = []
+            links = []
+            targets = []
+            for value, reference in entries:
+                editable_target = None
+                if value is not None:
+                    name = value.target if isinstance(value.target, str) else value.target[-1]
+                    label = target_label(value.target, value.owner) if not isinstance(value.target, str) else \
+                        f"{target_label(value.target)} ({value.target})"
+                    current = _value_text(value.value)
+                    if name in ALWAYS_LOCKED:
+                        editing = translate_active_ui_text("Locked: row identity")
+                    elif value.rule is None:
+                        editing = translate_active_ui_text("Locked")
+                    elif value.rule.experimental:
+                        editing = translate_active_ui_text("Experimental: Set only")
+                        editable_target = value.target if isinstance(value.target, str) else (value.owner, "*", value.target[-1])
+                    else:
+                        editing = translate_active_ui_text("Editable")
+                        editable_target = value.target if isinstance(value.target, str) else (value.owner, "*", value.target[-1])
+                    is_bold = value.rule is not None
+                else:
+                    label = "/".join(str(part) for part in reference.path)
+                    current = _value_text(reference.value)
+                    editing = translate_active_ui_text("Locked: reference list")
+                    is_bold = False
+                link = ""
+                if reference is not None:
+                    known = key_sets.get(reference.relation.target)
+                    link = f"-> {table_label(reference.relation.target)} {reference.value:,}"
+                    if known is not None and reference.value not in known:
+                        link += translate_active_ui_text(" (not a row)")
+                links.append(reference)
+                targets.append(editable_target)
+                prepared.append(((label, current, editing, link), is_bold))
+            return prepared, links, targets, capped, total, limit
+
+        self._submit("values", task, (loaded, key))
+
+    def _values_done(self, result, loaded, key: int) -> None:
+        if loaded is not self.loaded:
+            return
+        prepared, links, targets, capped, total, limit = result
+        if capped:
             self._show_studio_message(translate_active_ui_text(
                 "Showing the first {shown:,} of {total:,} values of this row. The Formula page reaches all of "
-                "them.").format(shown=VALUES_LIMIT, total=len(entries)))
-            entries = entries[:VALUES_LIMIT]
-        self._links = []
-        self.values.setRowCount(len(entries))
-        bold = QFont()
+                "them.").format(shown=limit, total=total))
+        self._links = links
+        self._value_targets = targets
+        bold = QFont(self.values.font())
         bold.setBold(True)
-        for position, (value, reference) in enumerate(entries):
-            if value is not None:
-                name = value.target if isinstance(value.target, str) else value.target[-1]
-                label = target_label(value.target, value.owner) if not isinstance(value.target, str) else \
-                    f"{target_label(value.target)} ({value.target})"
-                current = _value_text(value.value)
-                if name in ALWAYS_LOCKED:
-                    editing = translate_active_ui_text("Locked: row identity")
-                elif value.rule is None:
-                    editing = translate_active_ui_text("Locked")
-                elif value.rule.experimental:
-                    editing = translate_active_ui_text("Experimental: Set only")
-                else:
-                    editing = translate_active_ui_text("Editable")
-            else:
-                label = "/".join(str(part) for part in reference.path)
-                current = _value_text(reference.value)
-                editing = translate_active_ui_text("Locked: reference list")
-            link = ""
-            if reference is not None:
-                known = self._key_sets.get(reference.relation.target)
-                link = f"-> {table_label(reference.relation.target)} {reference.value:,}"
-                if known is not None and reference.value not in known:
-                    link += translate_active_ui_text(" (not a row)")
-            self._links.append(reference)
-            for column, text in enumerate((label, current, editing, link)):
-                item = QTableWidgetItem(text)
-                if column == 2 and value is not None and value.rule is not None:
-                    item.setFont(bold)
-                self.values.setItem(position, column, item)
+        self.values.setUpdatesEnabled(False)
+        self.values.blockSignals(True)
+        try:
+            self.values.setRowCount(len(prepared))
+            for position, (cells, is_bold) in enumerate(prepared):
+                for column, text in enumerate(cells):
+                    item = QTableWidgetItem(text)
+                    if column == 2 and is_bold:
+                        item.setFont(bold)
+                    self.values.setItem(position, column, item)
+        finally:
+            self.values.blockSignals(False)
+            self.values.setUpdatesEnabled(True)
+        self._update_controls()
+
+    def edit_selected_in_formula(self, position: int = -1) -> bool:
+        """Jump from an editable field in Values straight into the Formula builder."""
+
+        target = None
+        if 0 <= position < len(self._value_targets):
+            target = self._value_targets[position]
+        if target is None:
+            target = next((item for item in self._value_targets if item is not None), None)
+        if target is None:
+            return False
+        if not self.builder.load_field_for_edit(target, row_only=True):
+            return False
+        self.pages.setCurrentWidget(self.builder)
+        return True
 
     def follow_link(self, position: int) -> bool:
         """Open the row the value at `position` names; False when it names none."""
@@ -598,10 +779,16 @@ class GameTablesStudio(QWidget):
         self._submit("used_by", task, (table, key))
 
     def _used_by_done(self, found, table: str, key: int) -> None:
-        self.used_by.setRowCount(len(found))
-        for position, item in enumerate(found):
-            for column, text in enumerate((table_label(item.source), str(item.key), item.string_key, item.field)):
-                self.used_by.setItem(position, column, QTableWidgetItem(text))
+        self.used_by.setUpdatesEnabled(False)
+        self.used_by.blockSignals(True)
+        try:
+            self.used_by.setRowCount(len(found))
+            for position, item in enumerate(found):
+                for column, text in enumerate((table_label(item.source), str(item.key), item.string_key, item.field)):
+                    self.used_by.setItem(position, column, QTableWidgetItem(text))
+        finally:
+            self.used_by.blockSignals(False)
+            self.used_by.setUpdatesEnabled(True)
         self._used = tuple(found)
         self._show_studio_message(translate_active_ui_text("{count:,} rows refer to {table} {key}.").format(
             count=len(found), table=table_label(table), key=key))
@@ -633,35 +820,24 @@ class GameTablesStudio(QWidget):
         base = next((v.values for v in versions if "." not in v.stem), {})
         dlc = next((v.values for v in versions if "." in v.stem), {})
         names = [name for name in dict.fromkeys((*base, *dlc)) if base.get(name) != dlc.get(name)]
-        self.diff.setRowCount(len(names))
-        for position, name in enumerate(names):
-            for column, text in enumerate((name, _value_text(base.get(name, "")), _value_text(dlc.get(name, "")))):
-                self.diff.setItem(position, column, QTableWidgetItem(text))
+        self.diff.setUpdatesEnabled(False)
+        self.diff.blockSignals(True)
+        try:
+            self.diff.setRowCount(len(names))
+            for position, name in enumerate(names):
+                for column, text in enumerate((name, _value_text(base.get(name, "")), _value_text(dlc.get(name, "")))):
+                    self.diff.setItem(position, column, QTableWidgetItem(text))
+        finally:
+            self.diff.blockSignals(False)
+            self.diff.setUpdatesEnabled(True)
         self.layer_badge.setText(translate_active_ui_text("{badge}: {count:,} values differ from the base copy.").format(
             badge=translate_active_ui_text(BADGE_OVERRIDE), count=len(names)))
 
     # ================================================================== formula and recipe
 
     def _fill_builder(self) -> None:
-        fields = [(translate_active_ui_text("String key (_stringKey)"), "_stringKey"),
-                  (translate_active_ui_text("Row key (_key)"), "_key")]
-        targets, seen = [], {"_key", "_stringKey"}
-        for row in self.loaded.view.rows[:2000]:
-            for value in row.values:
-                if isinstance(value.target, str):
-                    key = value.target
-                    label = f"{target_label(key)} ({key})"
-                else:
-                    key = (value.owner, "*", value.target[-1])
-                    label = f"{value.owner} *: {target_label(value.target[-1])} ({value.target[-1]})"
-                if key in seen:
-                    continue
-                seen.add(key)
-                fields.append((label, key))
-                if value.rule is not None and (not isinstance(key, str) or key not in ALWAYS_LOCKED):
-                    suffix = translate_active_ui_text(" (experimental, Set only)") if value.rule.experimental else ""
-                    targets.append((label + suffix, key))
-        self.builder.set_fields(fields, targets)
+        fields, targets = _discover_builder_fields(self.loaded)
+        self.builder.set_fields(fields, targets, has_loaded_table=True)
 
     def recipe_id(self) -> str:
         """The opened recipe's id, else one made from the title (recipes merge by id)."""
@@ -742,6 +918,11 @@ class GameTablesStudio(QWidget):
             del self.rules[position]  # the other rules keep their ids
             self._refresh_rules()
 
+    def clear_rules(self) -> None:
+        if self.rules:
+            self.rules.clear()
+            self._refresh_rules()
+
     def _refresh_rules(self) -> None:
         self.rule_list.clear()
         for rule in self.rules:
@@ -751,6 +932,9 @@ class GameTablesStudio(QWidget):
                     else translate_active_ui_text("{count} condition(s)").format(count=len(selector["where"])))
             self.rule_list.addItem(f"{rule['id']}: {table_label(rule['table'])} {target}, {rows}, "
                                    f"{rule['operation']['op']}")
+        count = len(self.rules)
+        base_label = translate_active_ui_text("Recipe")
+        self.pages.setTabText(self._recipe_tab_index, f"{base_label} ({count})" if count else base_label)
         self._update_controls()
 
     def apply_template(self, key: str) -> None:
@@ -902,10 +1086,17 @@ class GameTablesStudio(QWidget):
         self.export_csv_button.setEnabled(loaded)
         self.export_json_button.setEnabled(loaded)
         self.follow_button.setEnabled(any(link is not None for link in self._links))
+        selected_val = self.values.currentRow()
+        if 0 <= selected_val < len(self._value_targets):
+            can_formula = self._value_targets[selected_val] is not None
+        else:
+            can_formula = any(target is not None for target in self._value_targets)
+        self.edit_in_formula_button.setEnabled(can_formula)
         has_rules = bool(self.rules)
         self.save_button.setEnabled(has_rules)
         self.export_button.setEnabled(has_rules)
         self.remove_rule_button.setEnabled(has_rules)
+        self.clear_rules_button.setEnabled(has_rules)
 
 
 

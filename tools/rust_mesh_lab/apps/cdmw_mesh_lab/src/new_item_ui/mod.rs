@@ -165,8 +165,11 @@ pub fn try_run() -> Result<bool> {
         window: None,
         input: None,
         renderer: None,
+        gpu_recovery: cdmw_render_wgpu::GpuRecovery::default(),
+        surface_failures: 0,
         state: None,
         view: PresentationView::default(),
+        cached_images: std::collections::HashMap::new(),
         textures: egui::TexturesDelta::default(),
         requests: VecDeque::new(),
         next_request: 0,
@@ -258,8 +261,19 @@ fn headless_report(
 }
 
 fn load_images(context: &egui::Context, view: &mut PresentationView, state: &State) -> Result<()> {
+    let mut unused = std::collections::HashMap::new();
+    load_images_cached(context, view, state, &mut unused)
+}
+
+fn load_images_cached(
+    context: &egui::Context,
+    view: &mut PresentationView,
+    state: &State,
+    cached_images: &mut std::collections::HashMap<String, egui::ColorImage>,
+) -> Result<()> {
     view.textures
         .retain(|key, _| state.assets.contains_key(key));
+    cached_images.retain(|key, _| state.assets.contains_key(key));
     for (id, image) in &state.assets {
         if view.textures.contains_key(id) {
             continue;
@@ -317,6 +331,7 @@ fn load_images(context: &egui::Context, view: &mut PresentationView, state: &Sta
             }
             _ => bail!("Unsupported New Item image colour format"),
         };
+        cached_images.insert(id.clone(), color.clone());
         view.textures.insert(
             id.clone(),
             context.load_texture(id, color, egui::TextureOptions::LINEAR),
@@ -338,8 +353,11 @@ pub(crate) struct Application {
     window: Option<Arc<Window>>,
     input: Option<egui_winit::State>,
     renderer: Option<cdmw_render_wgpu::EguiWindowRenderer>,
+    gpu_recovery: cdmw_render_wgpu::GpuRecovery,
+    surface_failures: u32,
     state: Option<State>,
     view: PresentationView,
+    cached_images: std::collections::HashMap<String, egui::ColorImage>,
     textures: egui::TexturesDelta,
     requests: VecDeque<Input>,
     next_request: u64,
@@ -380,8 +398,11 @@ pub(crate) fn open_in_engine(
         window: None,
         input: None,
         renderer: None,
+        gpu_recovery: cdmw_render_wgpu::GpuRecovery::default(),
+        surface_failures: 0,
         state: None,
         view: PresentationView::default(),
+        cached_images: std::collections::HashMap::new(),
         textures: egui::TexturesDelta::default(),
         requests: VecDeque::new(),
         next_request: 0,
@@ -439,15 +460,22 @@ impl Application {
         }
     }
 
+    fn make_standalone_renderer(
+        &self,
+        window: Arc<Window>,
+    ) -> Result<cdmw_render_wgpu::EguiWindowRenderer> {
+        Ok(pollster::block_on(
+            cdmw_render_wgpu::EguiWindowRenderer::new(window),
+        )?)
+    }
+
     fn make_renderer(&self, window: Arc<Window>) -> Result<cdmw_render_wgpu::EguiWindowRenderer> {
         if let Some(gpu) = &self.shared_gpu
             && let Ok(renderer) = cdmw_render_wgpu::EguiWindowRenderer::new_on(gpu, window.clone())
         {
             return Ok(renderer);
         }
-        Ok(pollster::block_on(
-            cdmw_render_wgpu::EguiWindowRenderer::new(window),
-        )?)
+        self.make_standalone_renderer(window)
     }
 
     fn poll_messages(&mut self, event_loop: &ActiveEventLoop) -> Result<bool> {
@@ -477,7 +505,12 @@ impl Application {
                     }
                     apply_theme(&self.context, &state.theme);
                     crate::shortcuts::apply_app_command_chords(&state.theme);
-                    load_images(&self.context, &mut self.view, &state)?;
+                    load_images_cached(
+                        &self.context,
+                        &mut self.view,
+                        &state,
+                        &mut self.cached_images,
+                    )?;
                     self.emit(
                         &json!({"protocol":PROTOCOL,"type":"state_received","session":self.session,"generation":state.generation}),
                     )?;
@@ -553,6 +586,10 @@ impl Application {
         let Some(window) = self.window.clone() else {
             return Ok(());
         };
+        if window.is_visible() == Some(false) || window.is_minimized() == Some(true) {
+            self.next_repaint = None;
+            return Ok(());
+        }
         if let Some(state) = &self.state {
             sync_host_scale(&self.context, &state.theme, window.scale_factor() as f32);
         }
@@ -602,11 +639,41 @@ impl Application {
         let jobs = self
             .context
             .tessellate(output.shapes, output.pixels_per_point);
-        if let Some(renderer) = &mut self.renderer {
-            crate::render_pending_egui_textures(&mut self.textures, |textures| {
+        let rendered = if let Some(renderer) = &mut self.renderer {
+            match crate::render_pending_egui_textures(&mut self.textures, |textures| {
                 renderer.render_egui(&jobs, textures, output.pixels_per_point)
-            })?;
-        }
+            }) {
+                Ok(()) => {
+                    self.surface_failures = 0;
+                    true
+                }
+                Err(error) => {
+                    match &error {
+                        cdmw_render_wgpu::RenderError::SurfaceFrame(reason)
+                            if reason == "occluded" || reason == "minimized" =>
+                        {
+                            self.surface_failures = 0;
+                        }
+                        cdmw_render_wgpu::RenderError::SurfaceFrame(_)
+                            if self.surface_failures < 5 =>
+                        {
+                            self.surface_failures += 1;
+                            self.next_repaint = Some(Instant::now() + Duration::from_millis(50));
+                        }
+                        _ => {
+                            self.renderer = None;
+                            self.surface_failures = 0;
+                            if !self.gpu_recovery.schedule(Instant::now()) {
+                                return Err(error.into());
+                            }
+                        }
+                    }
+                    false
+                }
+            }
+        } else {
+            false
+        };
         if palette {
             self.emit(
                 &json!({"protocol":PROTOCOL,"type":"app_shortcut","session":self.session,
@@ -616,7 +683,7 @@ impl Application {
         for input in self.view.inputs.drain(..) {
             enqueue_input(&mut self.requests, input);
         }
-        if let Some(state) = &self.state {
+        if rendered && let Some(state) = &self.state {
             let portals = self.view.portals.clone();
             let layout = json!({"protocol":PROTOCOL,"type":"layout","session":self.session,
                 "generation":state.generation,"pixels_per_point":output.pixels_per_point,"portals":portals});
@@ -713,11 +780,9 @@ impl ApplicationHandler for Application {
             }
             WindowEvent::RedrawRequested => {
                 repaint = false;
-                if self
-                    .window
-                    .as_ref()
-                    .is_some_and(|window| window.is_visible() == Some(false))
-                {
+                if self.window.as_ref().is_some_and(|window| {
+                    window.is_visible() == Some(false) || window.is_minimized() == Some(true)
+                }) {
                     self.next_repaint = None;
                 } else if let Err(error) = self.redraw(event_loop) {
                     self.failed(event_loop, error);
@@ -731,11 +796,39 @@ impl ApplicationHandler for Application {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self
-            .window
-            .as_ref()
-            .is_some_and(|window| window.is_visible() == Some(false))
+        if self.gpu_recovery.take_due(Instant::now())
+            && let Some(window) = self.window.clone()
         {
+            let restored = self.make_standalone_renderer(window.clone()).and_then(
+                |mut renderer| {
+                    renderer.restore_egui_font_atlas(self.context.fonts(|fonts| fonts.image()));
+                    for (id, color) in &self.cached_images {
+                        self.view.textures.insert(
+                            id.clone(),
+                            self.context.load_texture(
+                                id,
+                                color.clone(),
+                                egui::TextureOptions::LINEAR,
+                            ),
+                        );
+                    }
+                    renderer.check_health()?;
+                    Ok(renderer)
+                },
+            );
+            match restored {
+                Ok(renderer) => {
+                    self.renderer = Some(renderer);
+                    self.surface_failures = 0;
+                    self.last_layout.clear();
+                    window.request_redraw();
+                }
+                Err(error) => self.failed(event_loop, error),
+            }
+        }
+        if self.window.as_ref().is_some_and(|window| {
+            window.is_visible() == Some(false) || window.is_minimized() == Some(true)
+        }) {
             self.next_repaint = None;
         }
         if self
@@ -747,8 +840,12 @@ impl ApplicationHandler for Application {
                 window.request_redraw();
             }
         }
+        let deadline = [self.next_repaint, self.gpu_recovery.deadline()]
+            .into_iter()
+            .flatten()
+            .min();
         event_loop.set_control_flow(
-            self.next_repaint
+            deadline
                 .map(ControlFlow::WaitUntil)
                 .unwrap_or(ControlFlow::Wait),
         );

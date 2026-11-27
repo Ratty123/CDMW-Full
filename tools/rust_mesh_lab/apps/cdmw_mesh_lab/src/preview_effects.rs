@@ -287,8 +287,25 @@ pub(crate) fn push_effect_line(
     ]);
 }
 
+fn volume_transform_matrix(emitter: &Value) -> Option<Mat4> {
+    let values = emitter.get("spawn_volume_transform").and_then(Value::as_array)?;
+    if values.len() != 16 {
+        return None;
+    }
+    let mut cols = [0.0_f32; 16];
+    for (out, item) in cols.iter_mut().zip(values) {
+        let v = item.as_f64()? as f32;
+        if !v.is_finite() {
+            return None;
+        }
+        *out = v;
+    }
+    Some(Mat4::from_cols_array(&cols))
+}
+
 fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
-    if emitter["spawn_volume_type"].as_u64() == Some(0) {
+    let spawn_type = emitter["spawn_volume_type"].as_u64();
+    if spawn_type == Some(0) {
         // Explicit point mode must not keep an inherited surface point cloud.
         let transform = emitter["spawn_volume_transform"].as_array();
         return transform
@@ -302,6 +319,63 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
             })
             .filter(|v| v.is_finite())
             .unwrap_or(Vec3::ZERO);
+    }
+    if let Some(kind @ 1..=4) = spawn_type
+        && let Some(values) = emitter.get("spawn_volume_data").and_then(Value::as_array)
+        && values.len() >= 3
+    {
+        let read_at = |i: usize| -> f32 {
+            values
+                .get(i)
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .abs()
+        };
+        let (d0, d1, d2) = (read_at(0), read_at(1), read_at(2));
+        if d0 > 1.0e-6 || d1 > 1.0e-6 || d2 > 1.0e-6 {
+            let tau = std::f32::consts::TAU;
+            let local = match kind {
+                // 1: Box half-extents (x, y, z)
+                1 => Vec3::new(
+                    seed_signed(seed + 1.37) * d0,
+                    seed_signed(seed + 4.11) * d1,
+                    seed_signed(seed + 7.93) * d2,
+                ),
+                // 2: Sphere / shell (outer=max(d0, d1), inner=min(d2, outer))
+                2 => {
+                    let outer = d0.max(d1);
+                    let inner = d2.clamp(0.0, outer);
+                    let z = seed_signed(seed + 1.37).clamp(-1.0, 1.0);
+                    let theta = seed_unit(seed + 4.11) * tau;
+                    let xy = (1.0 - z * z).max(0.0).sqrt();
+                    let radius = inner + (outer - inner) * seed_unit(seed + 7.93).cbrt();
+                    Vec3::new(xy * theta.cos(), z, xy * theta.sin()) * radius
+                }
+                // 3: Cylinder / ring (radius=d0, height=d1, inner=d2)
+                3 => {
+                    let outer = d0.max(1.0e-4);
+                    let inner = d2.clamp(0.0, outer);
+                    let theta = seed_unit(seed + 4.11) * tau;
+                    let radius = (inner * inner + (outer * outer - inner * inner) * seed_unit(seed + 7.93)).sqrt();
+                    let y = seed_signed(seed + 1.37) * (d1 * 0.5);
+                    Vec3::new(radius * theta.cos(), y, radius * theta.sin())
+                }
+                // 4: Cone (half-angle deg=d0, height=max(d1, d2))
+                _ => {
+                    let half_angle = d0.clamp(1.0, 89.0).to_radians();
+                    let height = d1.max(d2).max(0.05);
+                    let h_frac = seed_unit(seed + 1.37).cbrt();
+                    let max_r = height * h_frac * half_angle.tan();
+                    let radius = max_r * seed_unit(seed + 7.93).sqrt();
+                    let theta = seed_unit(seed + 4.11) * tau;
+                    Vec3::new(radius * theta.cos(), height * h_frac, radius * theta.sin())
+                }
+            };
+            return volume_transform_matrix(emitter)
+                .map_or(local, |m| m.transform_point3(local));
+        }
     }
     if emitter.get("spawn").and_then(Value::as_str) == Some("points")
         && let Some(points) = emitter.get("points").and_then(Value::as_array)
@@ -767,6 +841,25 @@ pub(crate) fn effect_emitter_particles(
                 speed_limit,
             );
             let velocity = if held { Vec3::ZERO } else { velocity };
+            let turbulence = emitter
+                .get("turbulence")
+                .or_else(|| emitter.get("curl_strength"))
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .max(0.0);
+            let local_center = if !held && !surface_spawn && turbulence > 1.0e-5 && age > 0.0 {
+                let amp = turbulence * (age / life.max(0.05)).clamp(0.0, 1.5);
+                local_center
+                    + Vec3::new(
+                        (age * 5.1 + seed * 1.7).sin(),
+                        (age * 4.3 + seed * 2.9).cos() * 0.65,
+                        (age * 5.7 + seed * 3.3).cos(),
+                    ) * amp
+            } else {
+                local_center
+            };
             let center = model_matrix.transform_point3(local_center);
             let alpha = curve_sample(emitter.get("alpha_over_life"), progress, 1.0).clamp(0.0, 1.0);
             if alpha <= 0.001 {
@@ -929,12 +1022,14 @@ pub(crate) fn effect_emitter_particles(
                     .normalize_or(Vec3::Y)
                     .cross(camera_forward)
                     .normalize_or(camera_right);
+                let segments = 12usize;
                 let mut previous = center;
-                for segment in 1..=6 {
+                for segment in 1..=segments {
                     if instances.len() >= max_instances_per_emitter {
                         break;
                     }
-                    let fraction = segment as f32 / 6.0;
+                    let fraction = segment as f32 / segments as f32;
+                    let mid_fraction = (segment as f32 - 0.5) / segments as f32;
                     let current = center
                         + beam_delta * fraction
                         + side
@@ -943,20 +1038,18 @@ pub(crate) fn effect_emitter_particles(
                             * jitter
                             * (std::f32::consts::PI * fraction).sin();
                     let segment_axis = current - previous;
+                    let taper = 0.25 + 0.90 * (std::f32::consts::PI * mid_fraction).sin().max(0.0).powf(0.5);
                     let ribbon_up = camera_forward.cross(segment_axis).normalize_or(camera_up)
-                        * width
+                        * (width * taper)
                         * scene_scale;
+                    let uv_u0 = uv_rect[0] + uv_rect[2] * (segment - 1) as f32 / segments as f32;
+                    let uv_du = uv_rect[2] / segments as f32;
                     instances.push(EffectBillboardInstance {
                         center: ((previous + current) * 0.5).to_array(),
                         axis_right: (segment_axis * 0.5).to_array(),
                         axis_up: ribbon_up.to_array(),
                         colour,
-                        uv_rect: [
-                            uv_rect[0] + uv_rect[2] * (segment - 1) as f32 / 6.0,
-                            uv_rect[1],
-                            uv_rect[2] / 6.0,
-                            uv_rect[3],
-                        ],
+                        uv_rect: [uv_u0, uv_rect[1], uv_du, uv_rect[3]],
                         texture_channel,
                         frame_blend: 0.0,
                         triangle_uvs: None,
@@ -965,6 +1058,28 @@ pub(crate) fn effect_emitter_particles(
                         depth: 0.0,
                         material,
                     });
+                    if blend == EffectBlendMode::Additive && instances.len() < max_instances_per_emitter {
+                        let hot_colour = [
+                            (colour[0] * 1.65).min(64.0),
+                            (colour[1] * 1.65).min(64.0),
+                            (colour[2] * 1.65).min(64.0),
+                            colour[3],
+                        ];
+                        instances.push(EffectBillboardInstance {
+                            center: ((previous + current) * 0.5).to_array(),
+                            axis_right: (segment_axis * 0.5).to_array(),
+                            axis_up: (ribbon_up * 0.42).to_array(),
+                            colour: hot_colour,
+                            uv_rect: [uv_u0, uv_rect[1], uv_du, uv_rect[3]],
+                            texture_channel,
+                            frame_blend: 0.0,
+                            triangle_uvs: None,
+                            texture_index,
+                            blend,
+                            depth: 0.0,
+                            material,
+                        });
+                    }
                     previous = current;
                 }
             } else {
@@ -1615,5 +1730,40 @@ mod tests {
         assert_eq!(early[0].colour, late[0].colour);
         e["particle_normals"] = json!([]);
         assert_eq!(draw(&e, 0.4)[0].center, draw(&e, 1.4)[0].center);
+    }
+
+    #[test]
+    fn procedural_spawn_volumes_turbulence_and_tapered_beams_enrich_simulation() {
+        for (kind, data) in [
+            (1u64, json!([0.5, 0.25, 0.5, 0.0])),
+            (2u64, json!([0.6, 0.6, 0.2, 0.0])),
+            (3u64, json!([0.5, 1.0, 0.25, 0.0])),
+            (4u64, json!([25.0, 1.0, 1.0, 0.0])),
+        ] {
+            let mut e = emitter();
+            e["spawn_volume_type"] = json!(kind);
+            e["spawn_volume_data"] = data;
+            let p1 = effect_spawn_position(&e, 1.25);
+            let p2 = effect_spawn_position(&e, 7.75);
+            assert!(p1.length() > 1.0e-4 && p1 != p2, "kind {kind} should distribute particles");
+        }
+
+        let mut turb = emitter();
+        turb["turbulence"] = json!(0.25);
+        let drifted = draw(&turb, 0.8);
+        assert_eq!(drifted.len(), 1);
+        assert!(Vec3::from_array(drifted[0].center).length() > 1.0e-3);
+
+        let mut beam = emitter();
+        beam["kind"] = json!("beam");
+        beam["blend"] = json!("additive");
+        beam["beam_width"] = json!(0.08);
+        beam["beam_length"] = json!(1.2);
+        let ribbon = draw(&beam, 0.5);
+        assert_eq!(ribbon.len(), 24);
+        let tip_up = Vec3::from_array(ribbon[0].axis_up).length();
+        let mid_up = Vec3::from_array(ribbon[10].axis_up).length();
+        assert!(mid_up > tip_up, "tapered beam should be wider at mid-span ({mid_up} vs {tip_up})");
+        assert!(ribbon[1].colour[0] > ribbon[0].colour[0], "hot core should glow brighter than outer ribbon");
     }
 }

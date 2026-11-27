@@ -15,7 +15,9 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 | Stage, verify, review and apply a return | `returns.py` |
 | Hand a return to Import Replacement or Create New Item | `handoff.py` |
 | Launch Blender detached; stage, build, validate and install the extension | `launcher.py` |
-| Blender-first hub (Pull Target Rig & Reference Body, Send to Create New Item) | `hub.py` |
+| Blender-first hub (Pull Rig/Body, search, local import, direct export, Send to Create New Item) | `hub.py` |
+| Headless background engine (`cdmw --bridge-daemon`) when CDMW GUI is closed | `daemon.py` |
+| Direct safe `.pac`/`.pam`/`.pamlod`/`.paa` & DMM overlay/loose mod writer | `exporter.py` |
 | Rig and body targets, DMM bodies, pose clips from the archives | `bodies.py` |
 | Built-in Test Poses | `poses.py` |
 | Optional chain into Live Link | `live_link.py` |
@@ -43,9 +45,19 @@ lock in the controller serializes both. Nothing here runs link I/O on the UI thr
 - `<workspace>/blender_bridge/links.json` lists open links so an installed
   Blender can join one. Only CDMW writes it. The hub row has `kind: "hub"`.
 - Messages: Blender to CDMW `hello`, `loaded`, `status`, `rig_pull_request`,
-  `return_ready`, `goodbye`; CDMW to Blender `package_ready`, `texture_update`,
-  `return_result`, `cdmw_changed`, `link_closing`. Routes: `edit`, `replacement`,
-  `new_item`. Outcomes: `applied`, `refused`, `discarded`, `superseded`.
+  `search_request` (with `category` & `hide_lods`), `asset_pull_request` (with
+  import `options`), `local_import_request`, `export_request`, `config_update`,
+  `return_ready`, `goodbye`; CDMW to Blender `package_ready`, `hub_status`,
+  `search_results`, `export_result`, `texture_update`, `return_result`,
+  `cdmw_changed`, `link_closing`. Routes: `auto`, `edit`, `replacement`,
+  `new_item`, `animation`. Export modes: `game_file`, `dmm_mod`, `live_preview`.
+  Outcomes: `applied`, `refused`, `discarded`, `superseded`.
+- Hub services: `catalog.py` (`ArchiveMeshCatalog`) provides read-only archive search
+  (category chips + `hide_lods`) and local file loading (`.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw`)
+  for meshes, characters, and animations; `daemon.py` runs the headless read-only Hub via
+  `cdmw --bridge-daemon` and exits if a GUI Hub is active; `exporter.py` writes
+  single game files and DMM mod folders without touching `.paz`/`.pamt` archives;
+  `hub.py` routes returns to Mesh Editor, Create New Item, or Motion & Combat > Clip Editor.
 - A hello that does not come within 60 s ends the link as "Blender did not
   answer"; a stale heartbeat (10 s) with a dead pid ends it as "Blender closed".
 - The protocol and rule modules under `cdmw/blender_addon/cdmw_blender_bridge/core/`
@@ -84,9 +96,9 @@ Fast Apply stays off unless the user turns it on. It still opens Review for
 - Only the Blender saved on Create New Item's Model step (`new_item/blender_executable`,
   **Choose blender.exe...**) is ever launched. The environment passed to Blender drops
   Python, Qt, `CDMW_` and PyInstaller variables.
-- Frozen builds: the PyInstaller spec lists no data entry for the add-on at the time
-  of writing, so a packaged app may lack the add-on's files. Confirm against a build
-  before relying on it; see `docs/test-matrix.md`.
+- Frozen builds: `CrimsonDesertModWorkbench.spec` bundles
+  `cdmw/blender_addon/cdmw_blender_bridge` into `datas` for packaged
+  `Install / Update Bridge` and `launch.py` staging.
 
 ## Evidence
 

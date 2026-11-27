@@ -147,7 +147,9 @@ class MeshEditorTabShellMixin(
         layout.addWidget(self.mesh_editor_backend_reason_label)
         self._initialize_mesh_editor_backend_selector()
 
-        self.empty_status_label = QLabel("Select a supported archive mesh, then open it here for mesh editing.")
+        self.empty_status_label = QLabel(
+            "Select a supported archive mesh or open a local .pac, .pam, or .pamlod file from disk for mesh editing and export."
+        )
         self.empty_status_label.setObjectName("MeshEditorEmptyStatus")
         self.empty_status_label.setWordWrap(True)
         layout.addWidget(self.empty_status_label)
@@ -161,6 +163,13 @@ class MeshEditorTabShellMixin(
             "Open the selected archive mesh directly in the resident mesh-authoring workspace."
         )
         workflow_row.addWidget(self.open_selected_mesh_button)
+        self.empty_open_local_mesh_button = QPushButton("Open Local Mesh...")
+        self.empty_open_local_mesh_button.setObjectName("MeshEditorEmptyOpenLocalMeshButton")
+        self.empty_open_local_mesh_button.setToolTip(
+            "Open a loose .pac, .pam, or .pamlod mesh file directly from disk."
+        )
+        self.empty_open_local_mesh_button.clicked.connect(lambda _checked=False: self.open_local_mesh_requested.emit())
+        workflow_row.addWidget(self.empty_open_local_mesh_button)
         workflow_row.addWidget(self.open_archive_button)
         workflow_row.addStretch(1)
         layout.addLayout(workflow_row)

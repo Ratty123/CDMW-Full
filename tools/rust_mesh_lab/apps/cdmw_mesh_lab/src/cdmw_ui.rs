@@ -14,6 +14,7 @@ mod morph_body_controls;
 mod morph_outfit_workflows;
 mod morph_workflow;
 mod refit_diagnostics;
+pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
 #[cfg(test)]
 mod theme_readability;
 
@@ -1547,53 +1548,18 @@ fn cdmw_side_panel_fit(ui: &egui::Ui, rows: impl IntoIterator<Item = f32>) -> f3
         .ceil()
 }
 
-/// Shows a side panel that is only as wide as its content needs. While nothing
-/// in it is open the panel is exactly `compact` wide and cannot be dragged; the
-/// width the user gave it is kept and comes back as soon as a section needs the
-/// room. `needs_room` is what the caller knows before drawing (an active tool,
-/// an open list). The contents report a section they show open through the
-/// `&mut bool`, and the next frame sizes the panel by it. `panel` carries the
-/// sizing rules for the open panel.
+/// Shows a side panel at its user-chosen or default width without auto-shrinking
+/// or snapping narrower when collapsible sections open and close.
 fn cdmw_show_fitted_side_panel<R>(
     root_ui: &mut egui::Ui,
     panel: egui::Panel,
-    id: egui::Id,
-    compact: f32,
-    needs_room: bool,
+    _id: egui::Id,
+    _compact: f32,
+    _needs_room: bool,
     add_contents: impl FnOnce(&mut egui::Ui, &mut bool) -> R,
 ) -> R {
-    use egui::containers::panel::PanelState;
-    let context = root_ui.ctx().clone();
-    let open_id = id.with("cdmw-fit-open");
-    let was_open = context.data(|data| data.get_temp::<bool>(open_id).unwrap_or(false));
-    let fitted = !needs_room && !was_open;
-    let mut open = needs_room;
-    let response = if fitted {
-        let remembered = PanelState::load(&context, id);
-        let response = panel
-            .exact_size(compact)
-            .resizable(false)
-            .show(root_ui, |ui| add_contents(ui, &mut open));
-        // egui stores the compact width as the panel's own; put back the
-        // user's width (or none, so the first open gets the default).
-        context.data_mut(|data| match remembered {
-            Some(state) => data.insert_persisted(id, state),
-            None => {
-                data.remove::<PanelState>(id);
-            }
-        });
-        response
-    } else {
-        panel.show(root_ui, |ui| add_contents(ui, &mut open))
-    };
-    if open != was_open {
-        context.data_mut(|data| data.insert_temp(open_id, open));
-    }
-    if open == fitted {
-        // A section opened or closed in this frame: size the panel for it.
-        context.request_repaint();
-    }
-    response.inner
+    let mut open = false;
+    panel.show(root_ui, |ui| add_contents(ui, &mut open)).inner
 }
 
 // Both lists share the same aligned View / Include columns. Names and physics
@@ -3140,7 +3106,7 @@ impl LabApplication {
         let panel = egui::Panel::left("cdmw_tool_rail")
             .default_size(264.0_f32.max(compact))
             .min_size(compact)
-            .max_size(340.0_f32.max(compact))
+            .max_size(480.0_f32.max(compact))
             .resizable(true);
         cdmw_show_fitted_side_panel(
             root_ui,
@@ -3173,7 +3139,7 @@ impl LabApplication {
                 };
                 ScrollArea::vertical()
                     .max_height((ui.available_height() - footer_height).max(1.0))
-                    .auto_shrink([false, !morph_active])
+                    .auto_shrink([false, false])
                     .id_salt("cdmw-tool-scroll")
                     .show(ui, |ui| {
                         ui.add_enabled_ui(!busy, |ui| {
@@ -3805,6 +3771,7 @@ impl LabApplication {
             self.draw_cdmw_output_policy(ui, actions, false);
         });
         if self.cdmw_returns_to_new_item() {
+            self.draw_cdmw_blender_bridge_section(ui, actions);
             return;
         }
         ui.separator();
@@ -5682,7 +5649,9 @@ impl LabApplication {
                     });
                     return;
                 }
-                ScrollArea::vertical().show(ui, |ui| {
+                ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
                     self.draw_hair_controls(ui, actions);
                     *open |= ui
                         .add_enabled_ui(!busy, |ui| self.draw_item_set_references(ui, actions))

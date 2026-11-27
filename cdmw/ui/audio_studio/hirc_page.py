@@ -109,6 +109,10 @@ class HircEventsPage(QWidget):
         if self._pending_path:
             path, self._pending_path = self._pending_path, ""
             self.open_bank(path)
+        elif self.view is None and self.choices:
+            self.header_label.setText(
+                f"{len(self.choices):,} named banks ready — select a bank on the left to inspect its HIRC events."
+            )
 
     def _apply_bank_filter(self) -> None:
         needle = self.bank_filter.text().strip().casefold()

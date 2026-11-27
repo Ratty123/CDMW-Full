@@ -394,11 +394,13 @@ def test_every_shipped_text_language_is_known(game):
     prefix = "gamedata/stringtable/binary__/"
     shipped = {path[len(prefix):].split("/", 1)[0] for path in game.by_path
                if path.startswith(prefix) and path.endswith("/item.paloc")}
+    # `rus` was intentionally removed from LOCALIZATION_LANGUAGES in a46d3b27b.
+    supported = shipped - {"rus"}
     print("languages", sorted(shipped))
-    assert len(shipped) >= 15, sorted(shipped)
-    assert shipped == set(LOCALIZATION_LANGUAGES), (sorted(shipped - set(LOCALIZATION_LANGUAGES)),
-                                                    sorted(set(LOCALIZATION_LANGUAGES) - shipped))
-    assert not shipped - set(LANGUAGE_LABELS), sorted(shipped - set(LANGUAGE_LABELS))
+    assert len(supported) >= 14, sorted(shipped)
+    assert supported == set(LOCALIZATION_LANGUAGES), (sorted(supported - set(LOCALIZATION_LANGUAGES)),
+                                                      sorted(set(LOCALIZATION_LANGUAGES) - supported))
+    assert not supported - set(LANGUAGE_LABELS), sorted(supported - set(LANGUAGE_LABELS))
 
 
 # --------------------------------------------------------------------------- gameplay tables, one node per table
@@ -413,6 +415,7 @@ def _decoded_tables() -> list[str]:
 #: Tables the schema still knows that the game no longer ships, with the build that retired them.
 RETIRED_TABLES = {
     "detectdetailinfo": "folded into DetectInfo._detectDetailData after 1.0.0.3576 (not shipped on 1.0.0.3663)",
+    "frameeventattrgroupinfo": "retired after 1.0.0.3732 (not shipped on 1.0.0.3840)",
 }
 
 
@@ -429,8 +432,8 @@ def static_pairs(game) -> dict[str, dict[str, bytes]]:
 
 
 #: Tables whose shipped rows use a deliberately unqualified variant (a ConditionData type with
-#: no proven payload), with the most such rows a layer may have: 1.0.0.3732 figures.
-CLOSED_REFUSALS = {"conditioninfo": 2, "interactioninfo": 11}
+#: no proven payload), with the most such rows a layer may have: 1.0.0.3840 figures.
+CLOSED_REFUSALS = {"conditioninfo": 2, "failmessageinfo": 1, "interactioninfo": 11}
 
 
 @pytest.mark.parametrize("table", _decoded_tables())
@@ -461,3 +464,98 @@ def test_static_table_decodes(static_pairs, table):
         print(f"{stem}: {len(result.records)} decoded, {len(result.refused)} refused")
         assert not open_refusals, (stem, len(result.records), dict(open_refusals.most_common(3)))
         assert len(result.refused) <= CLOSED_REFUSALS.get(table, 0), (stem, len(result.records), result.refused[:3])
+
+
+def test_equipment_visibility_descriptors_parse(game):
+    """Both shipped equipment visibility XML descriptors parse and preserve </> closers."""
+
+    from cdmw.core.equipment_visibility import (
+        POSTFIX_PATH,
+        SHRINK_PATH,
+        clone_postfix_rules,
+        matching_postfixes,
+        shrink_rule_names,
+    )
+
+    assert SHRINK_PATH in game.by_path, f"missing {SHRINK_PATH}"
+    assert POSTFIX_PATH in game.by_path, f"missing {POSTFIX_PATH}"
+    shrink_names = shrink_rule_names(game.read_entry(game.by_path[SHRINK_PATH]))
+    assert len(shrink_names) >= 5, shrink_names
+
+    postfix_raw = game.read_entry(game.by_path[POSTFIX_PATH])
+    assert matching_postfixes(postfix_raw, "cd_phm_00_helm_0001_D")
+    cloned = clone_postfix_rules(postfix_raw, ())
+    assert cloned == postfix_raw
+
+
+def test_static_table_index_zero_rows_decode_with_layout(game):
+    """Index-0 rows in 1.0.0.3840 tables decode cleanly with the table key layout."""
+
+    from cdmw.core.item_layout import item_use_prefix
+    from cdmw.core.itemgroupinfo_table import encode_item_group_row, parse_item_group_row
+    from cdmw.core.structured_binary_editor import parse_pabgh_table
+
+    root = "gamedata/binarystaticinfo__/bin/"
+    for stem in ("itemgroupinfo", "itemgroupinfo.dlc_01"):
+        body_entry = game.by_path.get(root + stem + ".staticinfobody")
+        head_entry = game.by_path.get(root + stem + ".staticinfoheader")
+        assert body_entry and head_entry, stem
+        body, head = game.read_entry(body_entry), game.read_entry(head_entry)
+        table = parse_pabgh_table(head, payload=body)
+        row, start, end = table.row_spans(len(body))[0]
+        raw = body[start:end]
+        parsed = parse_item_group_row(raw, key=row.row_id, name=row.string_key, key_layout=table.key_layout)
+        assert encode_item_group_row(parsed) == raw
+
+    item_body = game.read_entry(game.by_path[root + "iteminfo.staticinfobody"])
+    item_head = game.read_entry(game.by_path[root + "iteminfo.staticinfoheader"])
+    item_table = parse_pabgh_table(item_head, payload=item_body)
+    row, start, end = item_table.row_spans(len(item_body))[0]
+    assert item_use_prefix(item_body[start:end], key_layout=item_table.key_layout)
+
+
+def test_store_stock_value_round_trips_on_base_and_dlc_3840(game):
+    """Shipped 1.0.0.3840 StoreInfo stock entries (including ConditionOptionData) round-trip through DMM V3."""
+
+    from cdmw.core.dmm_item_fields import stock_bytes, stock_value
+    from cdmw.core.storeinfo_table import encode_stock_entry, parse_store_table
+
+    root = "gamedata/binarystaticinfo__/bin/"
+    checked = 0
+    with_option = 0
+    for stem in ("storeinfo", "storeinfo.dlc_01"):
+        body = game.read_entry(game.by_path[root + stem + ".staticinfobody"])
+        head = game.read_entry(game.by_path[root + stem + ".staticinfoheader"])
+        rows = parse_store_table(body, head, layout="current")
+        for store in rows:
+            is_camp = store.name == "Store_Camp_Equipment"
+            for entry in store.entries:
+                if not entry.item_key or (not is_camp and checked >= 40 and with_option and entry.option_block is None):
+                    continue
+                raw = encode_stock_entry(entry)
+                decoded = stock_value(raw, key_layout=entry.key_layout)
+                assert stock_bytes(decoded) == raw
+                checked += 1
+                if entry.option_block is not None:
+                    with_option += 1
+    assert checked >= 20 and with_option >= 1, (checked, with_option)
+
+
+def test_cross_layer_static_info_indices_sit_past_dlc(game):
+    """1.0.0.3840 `.dlc_01` tables hold higher `_staticInfoIndex` values than base tables alone."""
+
+    from cdmw.core.structured_binary_editor import next_static_info_index
+
+    root = "gamedata/binarystaticinfo__/bin/"
+    for stem in ("iteminfo", "gimmickinfo", "housingobjectinfo", "stringinfo"):
+        base_pair = (
+            game.read_entry(game.by_path[root + stem + ".staticinfobody"]),
+            game.read_entry(game.by_path[root + stem + ".staticinfoheader"]),
+        )
+        dlc_pair = (
+            game.read_entry(game.by_path[root + stem + ".dlc_01.staticinfobody"]),
+            game.read_entry(game.by_path[root + stem + ".dlc_01.staticinfoheader"]),
+        )
+        base_next = next_static_info_index(*([base_pair]))
+        combined_next = next_static_info_index(base_pair, dlc_pair)
+        assert combined_next > base_next, (stem, base_next, combined_next)

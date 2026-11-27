@@ -1,12 +1,10 @@
-"""A key timeline for the Edit tab: see the keys, scrub, drag keys to retime them.
+"""A key timeline for the Animate panel: see the keys, scrub, drag keys to retime them.
 
 One lane per thing being keyed (the selected bone's pose keys, the selected hand or foot's
-reach keys), seconds along the top, the playhead across everything, and a shaded band for
-each joined animation with its fade drawn as a ramp. Clicking or dragging on empty space
-scrubs; dragging a key moves it to another frame; right-clicking a key offers to remove it.
-
-The widget only reports what the animator did (`seek_requested`, `key_moved`,
-`key_removed`); the tab owns the edit and changes it.
+reach keys, plus any additional keyed bones/limbs), seconds or frames along the top, the
+playhead across everything, and a shaded band for each joined animation with its fade drawn
+as a ramp. Clicking or dragging on empty space scrubs; dragging a key moves it to another
+frame; right-clicking a key offers to remove it.
 """
 
 from __future__ import annotations
@@ -21,7 +19,7 @@ from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 from cdmw.services.active_ui_translation import translate_active_ui_text
 
 FPS = 30
-_LABEL_WIDTH = 108
+_DEFAULT_LABEL_WIDTH = 108
 _RULER_HEIGHT = 18
 _LANE_HEIGHT = 22
 _HIT_PIXELS = 7
@@ -66,17 +64,33 @@ class KeyTimeline(QWidget):
         self._scrubbing = False
         self._pending_seek_frame: Optional[float] = None
         self._last_scrub_frame: Optional[float] = None
+        self._label_width = _DEFAULT_LABEL_WIDTH
+        self._zoom = 1.0
+        self._scroll_seconds = 0.0
+        self._time_unit = "seconds"
         self._scrub_timer = QTimer(self)
         self._scrub_timer.setSingleShot(True)
         self._scrub_timer.setInterval(16)
         self._scrub_timer.timeout.connect(self._flush_scrub_seek)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setMinimumHeight(46)
+        self.setMaximumHeight(106)
         self.setToolTip(translate_active_ui_text(
             "Click or drag to move the playhead. Drag a key to move it to another moment; "
             "right-click a key to remove it."))
 
     # ── what to show ────────────────────────────────────────────────
+
+    def set_label_width(self, width: int) -> None:
+        self._label_width = max(72, int(width))
+        self.update()
+
+    def set_view(self, zoom: float, scroll_seconds: float, time_unit: str = "seconds") -> None:
+        self._zoom = max(1.0, float(zoom))
+        self._scroll_seconds = max(0.0, float(scroll_seconds))
+        self._time_unit = "frames" if time_unit == "frames" else "seconds"
+        self.update()
 
     def set_length(self, last_frame: int) -> None:
         self._last_frame = max(0, int(last_frame))
@@ -108,16 +122,24 @@ class KeyTimeline(QWidget):
     # ── geometry ────────────────────────────────────────────────────
 
     def _track_rect(self) -> QRectF:
-        return QRectF(_LABEL_WIDTH, 0, max(1.0, self.width() - _LABEL_WIDTH - 8), self.height())
+        return QRectF(self._label_width, 0, max(1.0, self.width() - self._label_width - 8), self.height())
+
+    def _visible_frame_window(self) -> tuple[float, float]:
+        total = float(max(1, self._last_frame))
+        span = max(1e-6, total / max(1.0, self._zoom))
+        start = max(0.0, min(max(0.0, total - span), self._scroll_seconds * FPS))
+        return start, span
 
     def x_of(self, frame: float) -> float:
         rect = self._track_rect()
-        return rect.left() + rect.width() * min(1.0, max(0.0, frame / max(1, self._last_frame)))
+        start, span = self._visible_frame_window()
+        return rect.left() + rect.width() * min(1.0, max(0.0, (frame - start) / span))
 
     def frame_at(self, x: float) -> int:
         rect = self._track_rect()
+        start, span = self._visible_frame_window()
         t = (x - rect.left()) / rect.width()
-        return int(round(min(1.0, max(0.0, t)) * max(1, self._last_frame)))
+        return int(round(start + min(1.0, max(0.0, t)) * span))
 
     def _lane_at(self, y: float) -> Optional[int]:
         index = int((y - _RULER_HEIGHT) // _LANE_HEIGHT)
@@ -152,6 +174,8 @@ class KeyTimeline(QWidget):
         accent = palette.highlight().color()
         painter.fillRect(self.rect(), base)
         rect = self._track_rect()
+        start_f, span_f = self._visible_frame_window()
+        end_f = start_f + span_f
 
         # Joined animations: a band, its fade drawn as a ramp up to full height.
         for band in self._bands:
@@ -170,28 +194,50 @@ class KeyTimeline(QWidget):
                 painter.drawText(QRectF(fade + 3, 1, max(0.0, right - fade - 6), _RULER_HEIGHT - 2),
                                  Qt.AlignLeft | Qt.AlignVCenter, band.label)
 
-        # The ruler: a tick every second, labelled; finer ticks when there is room.
+        # The ruler: seconds or frames aligned with the visible window.
         painter.setPen(QPen(mid, 1))
         painter.drawLine(QPointF(rect.left(), _RULER_HEIGHT - 0.5), QPointF(rect.right(), _RULER_HEIGHT - 0.5))
-        seconds = self._last_frame / FPS
-        step = 1.0 if rect.width() / max(seconds, 1e-6) >= 28 else 5.0
-        fine = rect.width() / max(seconds, 1e-6) >= 120
-        t = 0.0
-        while t <= seconds + 1e-9:
-            x = self.x_of(t * FPS)
-            painter.setPen(QPen(mid, 1))
-            painter.drawLine(QPointF(x, _RULER_HEIGHT - 6), QPointF(x, self.height()))
-            if not self._bands or not any(self.x_of(b.start + b.fade) <= x <= self.x_of(b.end) for b in self._bands):
-                painter.setPen(text)
-                painter.drawText(QPointF(x + 2, _RULER_HEIGHT - 6), f"{t:g} s")
-            if fine:
-                for tenth in range(1, 10):
-                    sub = t + tenth / 10.0
-                    if sub > seconds:
-                        break
-                    xs = self.x_of(sub * FPS)
-                    painter.drawLine(QPointF(xs, _RULER_HEIGHT - 3), QPointF(xs, _RULER_HEIGHT - 1))
-            t += step
+        seconds_span = span_f / FPS
+        fm = painter.fontMetrics()
+        if self._time_unit == "frames":
+            step_f = 5 if span_f <= 30 else (10 if span_f <= 90 else 30)
+            f = int(start_f // step_f) * step_f
+            while f <= end_f + 1e-6:
+                if f >= start_f - 1e-6:
+                    x = self.x_of(f)
+                    painter.setPen(QPen(mid, 1))
+                    painter.drawLine(QPointF(x, _RULER_HEIGHT - 6), QPointF(x, self.height()))
+                    painter.setPen(text)
+                    tick_text = f"{f}f"
+                    tw = fm.horizontalAdvance(tick_text)
+                    draw_x = max(rect.left(), min(x + 2, rect.right() - tw))
+                    painter.drawText(QPointF(draw_x, _RULER_HEIGHT - 6), tick_text)
+                f += step_f
+        else:
+            step = 0.25 if seconds_span <= 1.2 else (1.0 if rect.width() / max(seconds_span, 1e-6) >= 28 else 5.0)
+            fine = rect.width() / max(seconds_span, 1e-6) >= 120
+            start_s, end_s = start_f / FPS, end_f / FPS
+            t = int(start_s / step) * step
+            while t <= end_s + 1e-9:
+                if t >= start_s - 1e-9:
+                    x = self.x_of(t * FPS)
+                    painter.setPen(QPen(mid, 1))
+                    painter.drawLine(QPointF(x, _RULER_HEIGHT - 6), QPointF(x, self.height()))
+                    if not self._bands or not any(
+                        self.x_of(b.start + b.fade) <= x <= self.x_of(b.end) for b in self._bands
+                    ):
+                        painter.setPen(text)
+                        tick_text = f"{t:g} s"
+                        tw = fm.horizontalAdvance(tick_text)
+                        draw_x = max(rect.left(), min(x + 2, rect.right() - tw))
+                        painter.drawText(QPointF(draw_x, _RULER_HEIGHT - 6), tick_text)
+                if fine:
+                    for tenth in range(1, 10):
+                        sub = t + tenth / 10.0
+                        if start_s <= sub <= end_s:
+                            xs = self.x_of(sub * FPS)
+                            painter.drawLine(QPointF(xs, _RULER_HEIGHT - 3), QPointF(xs, _RULER_HEIGHT - 1))
+                t += step
 
         # Lanes and their keys.
         for index, lane in enumerate(self._lanes):
@@ -199,12 +245,14 @@ class KeyTimeline(QWidget):
             painter.setPen(QPen(mid, 1, Qt.DotLine))
             painter.drawLine(QPointF(rect.left(), centre), QPointF(rect.right(), centre))
             painter.setPen(text)
-            painter.drawText(QRectF(4, centre - _LANE_HEIGHT / 2, _LABEL_WIDTH - 8, _LANE_HEIGHT),
+            painter.drawText(QRectF(4, centre - _LANE_HEIGHT / 2, self._label_width - 8, _LANE_HEIGHT),
                              Qt.AlignLeft | Qt.AlignVCenter,
-                             painter.fontMetrics().elidedText(lane.label, Qt.ElideRight, _LABEL_WIDTH - 8))
+                             painter.fontMetrics().elidedText(lane.label, Qt.ElideRight, self._label_width - 8))
             for frame in lane.frames:
                 dragging = self._drag == (lane.key, frame) and self._drag_to is not None
                 shown = self._drag_to if dragging else frame
+                if not (start_f - 1.0 <= shown <= end_f + 1.0):
+                    continue
                 self._draw_key(painter, self.x_of(shown), centre, frame in lane.filled, accent, text,
                                ghost=False)
                 if dragging and shown != frame:
@@ -212,9 +260,10 @@ class KeyTimeline(QWidget):
                                    ghost=True)
 
         # The playhead over everything.
-        x = self.x_of(self._playhead)
-        painter.setPen(QPen(accent, 2))
-        painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+        if start_f <= self._playhead <= end_f:
+            x = self.x_of(self._playhead)
+            painter.setPen(QPen(accent, 2))
+            painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
         painter.end()
 
     @staticmethod
@@ -236,7 +285,7 @@ class KeyTimeline(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
         point = event.position()
-        if point.x() < _LABEL_WIDTH:
+        if point.x() < self._label_width:
             return
         hit = self.key_at(point)
         if event.button() == Qt.RightButton:

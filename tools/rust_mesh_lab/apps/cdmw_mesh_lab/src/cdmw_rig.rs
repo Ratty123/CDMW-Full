@@ -1749,6 +1749,7 @@ impl LabApplication {
             return snapshot;
         }
         snapshot.positions = posed;
+        snapshot.normals = recompute_pose_normals(&snapshot.positions, &snapshot.indices, &snapshot.normals);
         snapshot.draw_revision = snapshot.draw_revision.wrapping_add(pose.revision | 1);
         snapshot
     }
@@ -1982,6 +1983,48 @@ impl LabApplication {
             }
         });
     }
+}
+
+fn recompute_pose_normals(
+    positions: &[[f32; 3]],
+    indices: &[u32],
+    fallback_normals: &[[f32; 3]],
+) -> Vec<[f32; 3]> {
+    if positions.is_empty() || fallback_normals.len() != positions.len() {
+        return fallback_normals.to_vec();
+    }
+    let mut accum = vec![[0.0f32; 3]; positions.len()];
+    for tri in indices.chunks_exact(3) {
+        let (ia, ib, ic) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        let (Some(a), Some(b), Some(c)) = (positions.get(ia), positions.get(ib), positions.get(ic)) else {
+            continue;
+        };
+        let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let cross = [
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        ];
+        for idx in [ia, ib, ic] {
+            accum[idx][0] += cross[0];
+            accum[idx][1] += cross[1];
+            accum[idx][2] += cross[2];
+        }
+    }
+    accum
+        .into_iter()
+        .zip(fallback_normals.iter().copied())
+        .map(|(n, fallback)| {
+            let len_sq = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+            if len_sq.is_finite() && len_sq > 1.0e-24 {
+                let inv = len_sq.sqrt().recip();
+                [n[0] * inv, n[1] * inv, n[2] * inv]
+            } else {
+                fallback
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

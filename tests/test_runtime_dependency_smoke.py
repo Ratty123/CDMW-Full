@@ -27,6 +27,7 @@ class RuntimeDependencySmokeTests(unittest.TestCase):
             "lz4": "lz4.block",
             "Pillow": "PIL",
             "numpy": "numpy",
+            "onnxruntime": "onnxruntime",
             "opencv-python-headless": "cv2",
         }
         missing: list[str] = []

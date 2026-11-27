@@ -38,6 +38,35 @@ class BlenderBridgeError(ValueError):
     pass
 
 
+class _HubReturnLinkAdapter:
+    """Adapter letting a Mesh Editor controller review/apply a return staged by BlenderBridgeHub."""
+
+    def __init__(self, hub_link, package: Mapping[str, Any], staged: StagedReturn, on_result: Callable[..., None]) -> None:
+        self.root = hub_link.root
+        self.private_root = hub_link.private_root
+        self.bridge_root = hub_link.bridge_root
+        self.link_id = hub_link.link_id
+        self.package = dict(package)
+        self.status = LinkStatus(state="connected", since=time.time())
+        self.blender_dirty = False
+        self.mesh_revision_sent = 0
+        self.return_waiting = {"seq": staged.seq, "body": {"route": staged.route, "generation": staged.generation}}
+        self._on_result = on_result
+
+    def cdmw_changed_since_send(self, _revision: int) -> bool:
+        return False
+
+    def poll(self) -> list[dict[str, Any]]:
+        return []
+
+    def send_result(self, outcome: str, *, seq: int, reasons=(), **_extra: Any) -> None:
+        self.return_waiting = None
+        self._on_result(int(seq), outcome=str(outcome), reasons=[str(r) for r in reasons])
+
+    def close(self) -> None:
+        return None
+
+
 class BlenderBridgeController:
     def __init__(self, workspace: Path | str, *, clock: Callable[[], float] = time.time,
                  alive: Callable[[int], bool] = pid_alive, launch: Callable[..., int] | None = None) -> None:
@@ -104,7 +133,7 @@ class BlenderBridgeController:
         working = service.working_mesh(session_id, clone=False)
         stem = Path(str(getattr(working, "path", "") or "mesh")).name or "mesh"
         with self._lock:
-            if self.link is None or self.link.status.state in {"closed", "faulted"}:
+            if not isinstance(self.link, CdmwLink) or self.link.status.state in {"closed", "faulted"}:
                 self.link = CdmwLink(self.workspace, stem, asset_label=stem, clock=self.clock, alive=self.alive)
             link = self.link
             reuse = link.status.state == "connected" and self.alive(link.status.blender_pid)
@@ -266,6 +295,39 @@ class BlenderBridgeController:
             self.message = "Review Blender's return." if not self.fast_apply else (
                 "Fast Apply paused: " + ", ".join(r for r in reasons if r != "FAST_APPLY_OFF"))
             return {"blender_bridge": self.state(), "outcome": "review", "pause_reasons": list(reasons)}
+
+    def adopt_hub_return(self, authoring, staged: StagedReturn, package: Mapping[str, Any], *,
+                         hub_link, on_result: Callable[..., None]) -> dict[str, Any]:
+        """Attach a return staged by BlenderBridgeHub into this Mesh Editor session for Review."""
+
+        service = authoring.shadow_service
+        session = service._session(authoring.shadow_session_id)
+        original = service.working_mesh(authoring.shadow_session_id, clone=True)
+        edited = import_staged_edit(staged.assets[0]) if staged.route == "edit" else None
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        from .live_link import live_link_available
+
+        context = session.archive_refit_context
+        summary = review_summary(
+            original,
+            edited,
+            package.get("parts", ()),
+            route=staged.route,
+            conflict=False,
+            fit_active=self._morph_active(authoring),
+            archive_refit=context is not None and not is_item_set(context),
+            textures=staged.textures,
+            live_link=live_link_available(),
+        )
+        with self._lock:
+            self.link = _HubReturnLinkAdapter(hub_link, package, staged, on_result)
+            self.staged = staged
+            self.review = summary
+            self.pending_cloth_drop = False
+            self.handoff_seq = None
+            self.message = "Review Blender's return."
+            return self.state()
 
     def apply_return(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
         with self._lock:

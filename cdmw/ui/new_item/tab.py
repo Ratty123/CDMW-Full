@@ -17,6 +17,7 @@ from typing import Callable, Iterable, Optional
 from PySide6.QtCore import QEvent, Qt, Signal, QTimer
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from cdmw.ui.display_scaling import CurrentToolStack
 
 from cdmw.models import (
     ArchiveEntry,
@@ -177,6 +179,7 @@ class NewItemStudioTab(QWidget):
         self._stats_panel = None
         self._perks_panel = None
         self._placement_panel = None
+        self.ship_part_workspace = None
         preview_settings_provider = getattr(getattr(window, "archive", None), "_current_model_preview_render_settings", None)
         self._preview_render_settings: ModelPreviewRenderSettings = clamp_model_preview_render_settings(
             preview_settings_provider() if callable(preview_settings_provider) else None
@@ -490,7 +493,9 @@ class NewItemStudioTab(QWidget):
             self.template_panel.prefill(key)
         if self._pending_ship_part is not None:
             key, self._pending_ship_part = self._pending_ship_part, None
-            self.template_panel.open_ship_part_for(key)
+            mode = getattr(self, "_pending_ship_mode", "clone")
+            self._pending_ship_mode = "clone"
+            self.open_ship_parts(None if key == -1 else key, mode=mode)
         if self._pending_model_import is not None:
             model_path, self._pending_model_import = self._pending_model_import, None
             self.open_model_source(model_path)
@@ -581,10 +586,43 @@ class NewItemStudioTab(QWidget):
         footer.addWidget(self.step_hint, 1)
         footer.addWidget(self.continue_button)
         body_layout.addLayout(footer)
+
+        # Unified workspace host: switch seamlessly between Equipment & Usables and embedded Ship Parts.
+        host = QWidget()
+        host_layout = QVBoxLayout(host)
+        host_layout.setContentsMargins(0, 0, 0, 0)
+        host_layout.setSpacing(4)
+        mode_bar = QHBoxLayout()
+        mode_bar.setContentsMargins(10, 6, 10, 0)
+        mode_bar.setSpacing(6)
+        self.equipment_mode_button = QPushButton("Equipment & Usables")
+        self.equipment_mode_button.setObjectName("newItemEquipmentMode")
+        self.equipment_mode_button.setCheckable(True)
+        self.equipment_mode_button.setChecked(True)
+        self.ship_parts_mode_button = QPushButton("Ship Parts (Experimental)")
+        self.ship_parts_mode_button.setObjectName("newItemShipPartsMode")
+        self.ship_parts_mode_button.setCheckable(True)
+        self._mode_group = QButtonGroup(host)
+        self._mode_group.setExclusive(True)
+        self._mode_group.addButton(self.equipment_mode_button)
+        self._mode_group.addButton(self.ship_parts_mode_button)
+        self.equipment_mode_button.clicked.connect(lambda: self._switch_studio_mode("equipment"))
+        self.ship_parts_mode_button.clicked.connect(lambda: self._switch_studio_mode("ship_parts", ship_mode="override"))
+        mode_bar.addWidget(self.equipment_mode_button)
+        mode_bar.addWidget(self.ship_parts_mode_button)
+        mode_bar.addStretch(1)
+        host_layout.addLayout(mode_bar)
+
+        self._mode_stack = CurrentToolStack()
+        self._mode_stack.addWidget(body)
+        self._ship_parts_placeholder = QWidget()
+        self._mode_stack.addWidget(self._ship_parts_placeholder)
+        host_layout.addWidget(self._mode_stack, 1)
+
         # Attached while still small, and hidden until every panel is in place.
-        body.hide()
-        self._layout.addWidget(body, 1)
-        self._step_body = body
+        host.hide()
+        self._layout.addWidget(host, 1)
+        self._step_body = host
 
     def _mount_step_page(self, index, panel) -> None:
         old = self.pages.widget(index)
@@ -1049,15 +1087,72 @@ class NewItemStudioTab(QWidget):
             return
         self.template_panel.prefill(int(template_key))
 
-    def open_new_ship_part(self, item_key: int) -> None:
-        """Open New ship part... on a DLC ship part (Prefabs & World > Ship Parts > Clone)."""
+    def _ensure_ship_part_workspace(self):
+        if self.ship_part_workspace is None:
+            from cdmw.ui.new_item.ship_part_dialog import ShipPartWorkspace
+
+            open_mesh = getattr(getattr(self, "template_panel", None), "_open_in_mesh_editor", None)
+            settings_path = getattr(self._window, "settings_file_path", None)
+            draft_path = Path(settings_path).parent / "drafts" / "ship_parts_draft.json" if settings_path else None
+            draft_root = (
+                (lambda: getattr(self._window, "_mesh_saved_work_root", lambda: "")())
+                if self._window is not None
+                else None
+            )
+            self.ship_part_workspace = ShipPartWorkspace(
+                self.controller,
+                self,
+                open_mesh_file=open_mesh,
+                on_back=lambda: self._switch_studio_mode("equipment"),
+                draft_path=draft_path,
+                draft_root=draft_root,
+            )
+            idx = self._mode_stack.indexOf(self._ship_parts_placeholder)
+            if idx >= 0:
+                old = self._mode_stack.widget(idx)
+                self._mode_stack.removeWidget(old)
+                old.deleteLater()
+                self._mode_stack.insertWidget(idx, self.ship_part_workspace)
+            else:
+                self._mode_stack.addWidget(self.ship_part_workspace)
+            if getattr(self, "template_panel", None) is not None:
+                self.template_panel._ship_part_dialog = self.ship_part_workspace
+        return self.ship_part_workspace
+
+    def _switch_studio_mode(self, mode: str, item_key: Optional[int] = None, *, ship_mode: str = "clone") -> None:
+        if mode == "ship_parts":
+            if not self.controller.ready or not self._panels_built:
+                self._pending_ship_part = int(item_key) if item_key is not None else -1
+                self._pending_ship_mode = ship_mode
+                if not self.controller.ready:
+                    self.start_snapshot()
+                return
+            ws = self._ensure_ship_part_workspace()
+            if getattr(self, "ship_parts_mode_button", None) is not None:
+                self.ship_parts_mode_button.setChecked(True)
+            self._mode_stack.setCurrentWidget(ws)
+            ws.open_for(item_key, mode=ship_mode)
+            return
+        if getattr(self, "equipment_mode_button", None) is not None:
+            self.equipment_mode_button.setChecked(True)
+        if getattr(self, "_mode_stack", None) is not None:
+            self._mode_stack.setCurrentIndex(0)
+
+    def open_ship_parts(self, item_key: Optional[int] = None, *, mode: str = "override") -> None:
+        """Open embedded Ship Parts workspace in ``mode`` ('override' or 'clone')."""
 
         if not self.controller.ready or not self._panels_built:
-            self._pending_ship_part = int(item_key)
+            self._pending_ship_part = int(item_key) if item_key is not None else -1
+            self._pending_ship_mode = mode
             if not self.controller.ready:
                 self.start_snapshot()
             return
-        self.template_panel.open_ship_part_for(int(item_key))
+        self._switch_studio_mode("ship_parts", int(item_key) if item_key is not None else None, ship_mode=mode)
+
+    def open_new_ship_part(self, item_key: Optional[int] = None) -> None:
+        """Open embedded Ship Parts workspace in Clone mode (or queue until snapshots & panels are ready)."""
+
+        self.open_ship_parts(item_key, mode="clone")
 
     def open_model_source(self, path: Path | str) -> None:
         """Open the model step and begin its normal cancellable import."""
@@ -1470,6 +1565,8 @@ class NewItemStudioTab(QWidget):
         template_panel = getattr(self, "template_panel", None)
         if template_panel is not None:
             workers.extend(template_panel.iter_shutdown_workers())
+        if getattr(self, "ship_part_workspace", None) is not None:
+            workers.extend(self.ship_part_workspace.iter_shutdown_workers())
         return tuple(workers)
 
     def request_shutdown(self) -> None:
@@ -1491,6 +1588,8 @@ class NewItemStudioTab(QWidget):
         template_panel = getattr(self, "template_panel", None)
         if template_panel is not None:
             template_panel.request_shutdown()
+        if getattr(self, "ship_part_workspace", None) is not None:
+            self.ship_part_workspace.request_shutdown()
 
     def shutdown(self) -> None:
         self.request_shutdown()

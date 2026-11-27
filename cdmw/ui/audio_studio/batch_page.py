@@ -248,9 +248,8 @@ class BatchReplacerPage(QWidget):
             raise ValueError("Check the batch first.")
         if plan.refused:
             raise ValueError("Remove or fix the refused rows first.")
-        host = self.studio.host
         lookup = lookup_from_browser_mapping(self.studio._mapping())
-        entries = tuple(host.archive_entries()) if host.archive_entries is not None else ()
+        entries = self.studio._archive_entries()
         work_root = Path(self.studio.cache_dir).parent / "audio_batch"
         console = self.wwise_console()
         encoder = WwiseConsoleEncoder(console, work_root) if plan.needs_wwise and console else None
@@ -376,7 +375,7 @@ class BatchReplacerPage(QWidget):
         if plan is None or plan.refused or host.write_loose_files is None:
             return
         lookup = lookup_from_browser_mapping(self.studio._mapping())
-        entries = tuple(host.archive_entries()) if host.archive_entries is not None else ()
+        entries = self.studio._archive_entries()
         work_root = Path(self.studio.cache_dir).parent / "audio_batch"
         console = self.wwise_console()
         encoder = WwiseConsoleEncoder(console, work_root) if plan.needs_wwise and console else None

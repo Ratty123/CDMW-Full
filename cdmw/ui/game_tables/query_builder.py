@@ -166,6 +166,15 @@ class QueryBuilder(QWidget):
         self.add_condition_button.clicked.connect(lambda _checked=False: self.add_condition())
         layout.addWidget(self.add_condition_button, 0, Qt.AlignmentFlag.AlignLeft)
 
+        self.readonly_banner = QLabel(
+            "This table has no directly editable fields yet (browse-only). Pick an editable table from the "
+            "list, or enable 'Advanced: All Proven Fixed-Width Scalars (Experimental)' to inspect raw scalars."
+        )
+        self.readonly_banner.setObjectName("gameTablesFormulaReadOnly")
+        self.readonly_banner.setWordWrap(True)
+        self.readonly_banner.hide()
+        layout.addWidget(self.readonly_banner)
+
         formula = QGridLayout()
         formula.addWidget(QLabel("Change:"), 0, 0)
         self.target = QComboBox()
@@ -176,6 +185,7 @@ class QueryBuilder(QWidget):
         self.operation.setObjectName("gameTablesOperationCombo")
         for op in _OPERATION_LABELS:  # multiply first, the usual rule
             self.operation.addItem(translate_active_ui_text(_OPERATION_LABELS[op]), op)
+        self.operation.currentIndexChanged.connect(self._update_operation_controls)
         formula.addWidget(self.operation, 1, 1)
         self.amount = QLineEdit("2")
         self.amount.setObjectName("gameTablesAmount")
@@ -184,7 +194,8 @@ class QueryBuilder(QWidget):
         for mode in ROUNDING:
             self.rounding.addItem(translate_active_ui_text(_ROUNDING_LABELS[mode]), mode)
         formula.addWidget(self.rounding, 1, 3)
-        formula.addWidget(QLabel("Keep between:"), 2, 0)
+        self.bounds_label = QLabel("Keep between:")
+        formula.addWidget(self.bounds_label, 2, 0)
         self.minimum = QLineEdit()
         self.minimum.setPlaceholderText(translate_active_ui_text("lowest (optional)"))
         self.maximum = QLineEdit()
@@ -192,6 +203,7 @@ class QueryBuilder(QWidget):
         formula.addWidget(self.minimum, 2, 1)
         formula.addWidget(self.maximum, 2, 2)
         layout.addLayout(formula)
+        self._update_operation_controls()
 
         buttons = QHBoxLayout()
         self.preview_button = QPushButton("Preview")
@@ -221,11 +233,46 @@ class QueryBuilder(QWidget):
 
     # ----------------------------------------------------------------- table
 
+    def _update_operation_controls(self) -> None:
+        op = str(self.operation.currentData() or "multiply")
+        needs_amount = op != "clamp"
+        needs_round = op in ("multiply", "add")
+        needs_bounds = op != "set"
+        self.amount.setEnabled(needs_amount)
+        self.rounding.setVisible(needs_round)
+        self.bounds_label.setVisible(needs_bounds)
+        self.minimum.setVisible(needs_bounds)
+        self.maximum.setVisible(needs_bounds)
+        placeholders = {
+            "multiply": "Multiplier (e.g. 2)",
+            "add": "Amount to add (e.g. 10)",
+            "set": "Exact value to set",
+            "clamp": "Use Keep between bounds below",
+        }
+        self.amount.setPlaceholderText(translate_active_ui_text(placeholders.get(op, "")))
+
+    def load_field_for_edit(self, target, *, row_only: bool = True) -> bool:
+        """Select `target` in the Formula builder so users can jump straight from Values."""
+
+        position = find_data(self.target, target)
+        if position < 0:
+            return False
+        if row_only:
+            idx = self.mode.findData("row")
+            if idx >= 0:
+                self.mode.setCurrentIndex(idx)
+        self.target.setCurrentIndex(position)
+        set_idx = self.operation.findData("set")
+        if set_idx >= 0 and not self.amount.text().strip():
+            self.operation.setCurrentIndex(set_idx)
+        self.clear_preview()
+        return True
+
     def set_enabled(self, enabled: bool) -> None:
         for widget in (self.preview_button, self.add_button, self.add_condition_button, self.target, self.mode):
             widget.setEnabled(bool(enabled))
 
-    def set_fields(self, fields, targets) -> None:
+    def set_fields(self, fields, targets, *, has_loaded_table: bool = True) -> None:
         """`fields`: [(label, target)] a condition can read; `targets`: [(label, target)] a rule may change."""
 
         self._fields, self._targets = list(fields), list(targets)
@@ -234,7 +281,9 @@ class QueryBuilder(QWidget):
         self.target.clear()
         for label, target in self._targets:
             self.target.addItem(label, target)
-        self.set_enabled(bool(self._targets))
+        editable = bool(self._targets)
+        self.set_enabled(editable)
+        self.readonly_banner.setVisible(has_loaded_table and bool(fields) and not editable)
         self.clear_preview()
 
     def add_condition(self, document: Optional[Mapping] = None) -> Optional[_Condition]:
@@ -348,17 +397,21 @@ class QueryBuilder(QWidget):
             "{skipped}.").format(rows=report.matched_rows, changed=report.changed, unchanged=report.unchanged,
                                  clamped=report.clamped, skipped=f"; skipped: {skipped}" if skipped else ""))
         changes = compiled.changes[:PREVIEW_ROWS]
-        self.preview.setRowCount(len(changes))
-        clamp_brush = QBrush(QColor(214, 140, 40))
-        for position, change in enumerate(changes):
-            note = translate_active_ui_text("clamped") if change.clamped else ""
-            cells = (str(change.key), str(names.get(change.key, change.string_key)),
-                     _label_for(change.target, change.owner), _fmt(change.before), _fmt(change.after), note)
-            for column, text in enumerate(cells):
-                item = QTableWidgetItem(text)
-                if change.clamped and column in (4, 5):
-                    item.setForeground(clamp_brush)
-                self.preview.setItem(position, column, item)
+        self.preview.setUpdatesEnabled(False)
+        try:
+            self.preview.setRowCount(len(changes))
+            clamp_brush = QBrush(QColor(214, 140, 40))
+            for position, change in enumerate(changes):
+                note = translate_active_ui_text("clamped") if change.clamped else ""
+                cells = (str(change.key), str(names.get(change.key, change.string_key)),
+                         _label_for(change.target, change.owner), _fmt(change.before), _fmt(change.after), note)
+                for column, text in enumerate(cells):
+                    item = QTableWidgetItem(text)
+                    if change.clamped and column in (4, 5):
+                        item.setForeground(clamp_brush)
+                    self.preview.setItem(position, column, item)
+        finally:
+            self.preview.setUpdatesEnabled(True)
 
 
 def _fmt(value) -> str:

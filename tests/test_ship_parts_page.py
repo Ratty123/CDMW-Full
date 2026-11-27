@@ -32,7 +32,7 @@ def game(tmp_path, monkeypatch):
 
 
 def _page(game, tmp_path, calls):
-    from cdmw.ui.prefabs_world.ship_parts_page import ShipPartsActions, ShipPartsPage
+    from cdmw.ui.new_item.ship_parts_page import ShipPartsActions, ShipPartsPage
 
     source = game.source()
     catalog = service.load_ship_catalog(source)
@@ -120,46 +120,25 @@ def test_a_reopened_mod_shows_its_recipe(app, game, tmp_path):
         page.deleteLater()
 
 
-def test_the_page_is_built_and_read_only_when_shown(app, game, tmp_path, monkeypatch):
-    from cdmw.ui.archive_browser.atmosphere_actions import ArchiveAtmosphereActionsMixin
-    from cdmw.ui.archive_browser.ship_parts_actions import ArchiveShipPartsActionsMixin
-    from tests.test_atmosphere_page import _Shell
+def test_the_page_is_built_and_read_only_when_shown(app, game, tmp_path):
+    from cdmw.ui.new_item.ship_part_dialog import ShipPartWorkspace
+    from tests.test_new_item_ship_part_dialog import Controller
 
-    opened = []
-
-    def fake_open(root, **_kwargs):
-        opened.append(root)
-        source = game.source()
-        return source, service.load_ship_catalog(source)
-
-    monkeypatch.setattr(service, "open_ship_catalog", fake_open)
-
-    class Host(ArchiveAtmosphereActionsMixin, ArchiveShipPartsActionsMixin):
-        def __init__(self) -> None:
-            self.shell = _Shell(tmp_path / "cdmw.cfg")
-
-        def _action_chart_root(self) -> str:
-            return str(tmp_path / "game")
-
-    monkeypatch.setattr(ArchiveAtmosphereActionsMixin, "_load_atmosphere", lambda *_a, **_k: None)
-    host = Host()
-    workspace = host.create_prefabs_world_workspace()
+    controller = Controller(game)
+    ws = ShipPartWorkspace(controller, viewport_factory=Viewport, draft_path=tmp_path / "drafts" / "ship_parts_draft.json")
     try:
-        slot = workspace.stack.widget(workspace.page_keys.index("ship_parts"))
-        assert slot.page is None and opened == []
-        workspace.show()
-        workspace.show_page("ship_parts")
+        # Override page is lazy until Override mode is activated.
+        assert ws.override_page is None and ws.current_mode() == "clone"
+        ws.open_for(fx.PROW, mode="override")
         app.processEvents()
-        assert slot.page is not None and opened == [str(tmp_path / "game")]
-        assert slot.page.catalog is not None and slot.page.parts.count() == 4
-        workspace.show_page("atmosphere")
-        workspace.show_page("ship_parts")
+        assert ws.override_page is not None and ws.current_mode() == "override"
+        assert ws.override_page.catalog is not None and ws.override_page.parts.count() == 4
+        assert ws.override_page.current_key() == fx.PROW
+        # Clicking Clone inside Override switches straight to Clone mode on that part.
+        ws.override_page.clone_button.click()
         app.processEvents()
-        assert len(opened) == 1  # read once per game folder
-        assert host._ship_parts_draft_path() == tmp_path / "drafts" / "ship_parts_draft.json"
-        source = host._ship_parts_preview_source(slot.page.catalog.part(fx.PROW), 0)
-        assert callable(source)
+        assert ws.current_mode() == "clone" and ws.current_key() == fx.PROW
     finally:
-        workspace.close()
-        workspace.deleteLater()
+        ws.request_shutdown()
+        ws.deleteLater()
         app.processEvents()

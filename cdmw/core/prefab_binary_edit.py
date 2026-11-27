@@ -117,6 +117,28 @@ def _string_byte_mask(data: bytes, document: PrefabDocument) -> bytes:
     return bytes(mask)
 
 
+def _value_byte_mask(data: bytes, document: PrefabDocument) -> bytes:
+    """One flag per byte: is this byte inside a decoded string or numeric/struct value?"""
+    mask = bytearray(_string_byte_mask(data, document))
+    for number in (*document.root_numbers, *(n for obj in document.objects for n in obj.numbers)):
+        start = number.offset
+        stop = min(len(data), start + len(number.raw))
+        if 0 <= start < stop:
+            mask[start:stop] = b"\x01" * (stop - start)
+    return bytes(mask)
+
+
+def _blob_pointer_sites(data: bytes, document: PrefabDocument) -> tuple[int, ...]:
+    """Pointer sites in the blob, excluding coincidental matches inside decoded values."""
+    in_value = _value_byte_mask(data, document)
+    known = {site for site, _field in document.pointee_length_fields}
+    return tuple(
+        site
+        for site in pointer_sites(data, document.blob_offset, document.blob_length)
+        if site in known or not any(in_value[site : site + 4])
+    )
+
+
 def affected_length_fields(
     payload: bytes,
     document: PrefabDocument,
@@ -355,7 +377,7 @@ def rewrite_prefab_paths(
             proof_lines=("No matching resource paths; payload returned unchanged.",),
         )
 
-    sites = pointer_sites(payload, document.blob_offset, document.blob_length)
+    sites = _blob_pointer_sites(payload, document)
     edit_positions = [edit.offset for edit in edits]
     length_fields = affected_length_fields(
         payload,
@@ -547,7 +569,7 @@ def _verify_rewrite(
             f"The rewritten prefab reads back {differing[1]!r} where {differing[0]!r} was expected"
         )
 
-    if len(pointer_sites(rebuilt, after.blob_offset, after.blob_length)) != pointer_count:
+    if len(_blob_pointer_sites(rebuilt, after)) != pointer_count:
         raise PrefabEditError("Rewriting changed how many pointers the file contains")
     stated = struct.unpack_from("<I", rebuilt, after.blob_offset - 24)[0]
     if stated != len(rebuilt):

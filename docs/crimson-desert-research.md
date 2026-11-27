@@ -376,6 +376,8 @@ table that refuses rows. The game now ships 141 tables in 212 non-empty base and
 pairs (DetectDetailInfo is retired); 139 have a closed schema. This is corpus and
 executable-label evidence; no changed table has been loaded by the game.
 
+**26 November 2026 game 2.06 (`1.0.0.3840`, Steam build `26949954`) updates:** `.staticinfoheader` switched from inline-string-key directories to `indexed_3840` entries (`(key, index, offset, size, string_key)`) while `.staticinfobody` rows replace inline `_stringKey` with a 4-byte `_staticInfoIndex` right after `_key` across static tables (`ItemInfo`, `DyeColorData`, `StoreInfo`, ship-part tables, and `decode_static_table`). `FrameEventAttrGroupInfo` (`frameeventattrgroupinfo` / `.dlc_01`) is retired, `FailMessageInfo` leaves `1` virtualized condition row undecoded, `.paloc` files consolidated from `1,155` to `690` across `14` shipped languages (`rus` directory removed), and `.pamu` (`MaterialPermutationUsage` XML under `shadercache__/`) became the `100`th shipped extension (`155` total in the capability manifest). Evidence scope: read-only corpus inspection and offline reader/writer tests only; no edited `1.0.0.3840` asset has been tested in the running game.
+
 Numbered archive groups pair a `.pamt` index with numbered `.paz` payloads.
 The index records paths, payload locations, stored/original sizes and flags.
 `meta/0.papgt` describes mounted archive groups and their ordering. Correct
@@ -603,12 +605,22 @@ channel to the render targets shows:
 - `_materialTexture`, although declared by the Ver2 material files, is not read
   by these shaders. An unbound texture samples as zero, so a Ver2 material with
   its layers removed renders at roughness 0, which is mirror-like.
+- `_detailDiffuseMaskR` is sampled unconditionally by layer R before the
+  `_overlayColorTexture` Photoshop Overlay pass. When dropped, it defaults to
+  `Texture/NoneTexture0x00000000.dds` (black), crushing `_overlayColorTexture`
+  channels below 0.5 to black and `>= 0.5` to `2O - 1`; binding the shipped
+  2x2 uniform 0x80 grey `texture/nonetexture0xff888888.dds` passes
+  `_overlayColorTexture` through uncrushed without UV-rotation artifacts.
 - Layer UVs are `rotate((uv - 0.5 - offset) / scale) + 0.5` with the angle
   `byte * 2π/255 - π` from `_dyeingPropertyBlend`; no byte gives exactly zero
   (±0.7°), so only a uniform layer value reproduces exactly on the mesh UVs.
 
 Mesh Editor's imported materials use this to set Roughness and Metallic as a
-uniform layer R. In-game appearance has not yet been checked.
+uniform layer R and bind `texture/nonetexture0xff888888.dds` as `_detailDiffuseMaskR`.
+The neutral-grey `_detailDiffuseMaskR` fix was confirmed in game by a user on
+replaced `SkinnedMeshCloth_Ver2` / `SkinnedMeshStandard_Ver2` helmet
+`cd_phm_00_hel_00_0415` (26 November 2026); broader roughness/metallic slider
+values and other shader families remain unchecked in game.
 
 Standard-technique surface response (static DXIL analysis, 17 November 2026, game
 1.0.0.3446). The `.material` files of `SkinnedMeshStandard`, `Cloth`, `Emissive`,
@@ -2139,8 +2151,11 @@ runtime dump, archives read-only):
   of the expected kind. Projectile +296 and SoundEvent +228 hold one odd constant and
   stay opaque. Most other node, key-guide and frame-event payload fields stay raw bytes,
   as do the values of branch conditions, two u32 hashes and a second rate after
-  `ActionSpeedRate`. How branches are owned and where they lead is decoded (see the
-  branch graph below).
+  `ActionSpeedRate`. On `1.0.0.3840` (`2.06`), charts omit the empty `ShareValue`
+  block, resize six frame event kinds (`5`->52, `58`->60, `102`->28, `131`->220,
+  `161`->68, `178`->16 bytes), use `Rotate +56` as flags on 60-byte events, and carry
+  varying values at `Projectile +248` and `+280` (kept opaque). How branches are owned
+  and where they lead is decoded (see the branch graph below).
 - **Branch graph (2026-11-25, game 2.05 + dlc_01; exe read-only, the
   326,610,840-byte `CrimsonDesert.exe` dated 2026-11-19, VAs below).** The loader
   (`0x1421c24f0`) maps `branchInstanceArray` in place as three counted arrays with
@@ -3767,8 +3782,11 @@ a file names its dialect; every shipped file with an override record parses unde
 exactly one, and the decoder keeps the one that parsed. The writer changes only an
 element's class list, a plain attribute, its id or a plain text entry, refuses
 expressions, events, actions, LocalString keys and override records, and requires the
-written file to read back as asked. Several field names (node tail bytes, the component
-flag, an expression's trailing `u32`) are working labels.
+written file to read back as asked. Flag-names in `.uibinary` (`node` tail bytes, the component
+flag, an expression's trailing `u32`) are working labels. On `1.0.0.3840` (`2.06`),
+stylesheets consolidated from `178` to `94` files (`#QuestHudWrap` moved into
+`ui/xml/gamemain/template/cdcommon.css`), and the `356` `.uibinary` files decode and
+round-trip byte for byte under `N3840` (`325` files), `N` (`17`), and `O3840` (`14`).
 
 Evidence scope: offline file format. Whether the game loads a loose stylesheet, which of
 a layout's `_game` and `_component_game` copies (templates are copied into the layouts
@@ -5187,7 +5205,7 @@ Source: [capability manifest](../schemas/archive_content_capabilities.v1.json).
 | `.pastage` | PA | Surface | Constrained |
 | `.pma` | PA | Full | Full |
 
-### Materials and metadata (73 formats)
+### Materials and metadata (74 formats)
 
 | Extension | Origin | Read | Write |
 | --- | --- | --- | --- |
@@ -5229,6 +5247,7 @@ Source: [capability manifest](../schemas/archive_content_capabilities.v1.json).
 | `.pami` | PA | Full | Full |
 | `.pamlod_xml` | PA | Full | Full |
 | `.pampg` | PA | Surface | None |
+| `.pamu` | PA | Full | Full |
 | `.pamt` | PA | None | None |
 | `.pappt` | PA | Full | Constrained |
 | `.paproj` | PA | None | None |

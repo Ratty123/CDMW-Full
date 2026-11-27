@@ -291,3 +291,173 @@ def test_blender_textures_land_in_the_real_texture_editor_as_one_undo_step(tmp_p
         dock.deleteLater()
         parent.deleteLater()
         app.processEvents()
+
+
+# -- ArchiveMeshCatalog search & tagged GLB pull ----------------------------------------
+
+def test_archive_mesh_catalog_searches_by_token_display_name_and_extension(tmp_path):
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, _index = _archive(tmp_path)
+    bodies._index.files["weapon/sword_CantaBlade_01.pam"] = b"pam"
+    bodies._index.by_path["weapon/sword_CantaBlade_01.pam"] = [SimpleNamespace(path="weapon/sword_CantaBlade_01.pam")]
+    bodies._index.files["world/rock_01.pamlod"] = b"lod"
+    bodies._index.by_path["world/rock_01.pamlod"] = [SimpleNamespace(path="world/rock_01.pamlod")]
+
+    catalog = ArchiveMeshCatalog(
+        bodies,
+        display_names={"weapon/sword_cantablade_01.pam": "Vow of the Dead King"},
+    )
+    assert catalog.status()["archives_loaded"] is True
+    assert catalog.search_meshes("", ext="all")["total"] >= 5
+    by_display = catalog.search_meshes("Dead King", ext=".pam")
+    assert [r["path"] for r in by_display["results"]] == ["weapon/sword_cantablade_01.pam"]
+    assert by_display["results"][0]["display_name"] == "Vow of the Dead King"
+    by_camel = catalog.search_meshes("canta blade")
+    assert [r["path"] for r in by_camel["results"]] == ["weapon/sword_cantablade_01.pam"]
+    assert catalog.search_meshes("rock", ext=".pac")["results"] == []
+    assert ArchiveMeshCatalog(ArchiveBodies()).search_meshes("nude")["error"] == "Load the game archives in CDMW first."
+
+
+def test_archive_mesh_catalog_resolves_tagged_glb_with_skeleton_and_poses(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, _index = _archive(tmp_path)
+    catalog = ArchiveMeshCatalog(bodies)
+    target = "character/model/1_pc/1_phm/nude/cd_phm_00_nude_00_0001.pac"
+    pulled = catalog.resolve_mesh_for_bridge(target, work_dir=tmp_path / "work")
+    assert isinstance(pulled, dict)
+    assert pulled["source_path"] == target
+    assert Path(pulled["sidecar"]).is_file()
+    assert pulled["poses"] is not None and "Idle" in pulled["poses"]["poses"]
+    tables = glb_verify.part_tables(pulled["prepared"].glb_bytes)
+    assert tables and all(row["has_vertex_ids"] for row in tables.values())
+
+
+def test_archive_mesh_catalog_searches_and_resolves_complete_character(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, index = _archive(tmp_path)
+    pac_a = "character/model/1_pc/1_phm/armor/cd_phm_knight_body.pac"
+    pac_b = "character/model/1_pc/1_phm/armor/cd_phm_knight_boots.pac"
+    app_xml = "character/model/1_pc/1_phm/cd_phm_knight.app_xml"
+    index.files[pac_a] = _body_pac()
+    index.by_path[pac_a] = [SimpleNamespace(path=pac_a)]
+    index.files[pac_b] = _body_pac()
+    index.by_path[pac_b] = [SimpleNamespace(path=pac_b)]
+    index.files[app_xml] = (
+        b"<Appearance>"
+        b"<UpperBody Name=\"cd_phm_knight_body\"/>"
+        b"<Shoes Name=\"cd_phm_knight_boots\"/>"
+        b"</Appearance>"
+    )
+    index.by_path[app_xml] = [SimpleNamespace(path=app_xml)]
+
+    catalog = ArchiveMeshCatalog(bodies)
+    search = catalog.search_characters("knight")
+    assert [r["path"] for r in search["results"]] == [app_xml]
+    pulled = catalog.resolve_character_for_bridge(app_xml, work_dir=tmp_path / "work")
+    assert isinstance(pulled, dict)
+    assert pulled["character_stem"] == "cd_phm_knight"
+    assert len(pulled["prepared"]) == 2
+    assert set(pulled["asset_sources"].values()) == {pac_a, pac_b}
+    assert pulled["poses"] is not None and "Idle" in pulled["poses"]["poses"]
+    for prep in pulled["prepared"]:
+        tables = glb_verify.part_tables(prep.glb_bytes)
+        assert tables and all(row["has_vertex_ids"] for row in tables.values())
+
+
+def test_archive_mesh_catalog_searches_and_resolves_animation_glb(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, _index = _archive(tmp_path)
+    catalog = ArchiveMeshCatalog(bodies)
+    found = catalog.search_animations("idle")
+    target = "character/motion/1_pc/1_phm/cd_phm_longsword_01_01_normal_stand_idle_000.paa"
+    assert [r["path"] for r in found["results"]] == [target]
+
+    pulled = catalog.resolve_animation_for_bridge(target, work_dir=tmp_path / "work")
+    assert isinstance(pulled, dict)
+    assert pulled["source_path"] == target
+    assert "1_phm" in pulled["skeleton_path"]
+    assert pulled["frame_end"] >= 1
+    glb_path = Path(pulled["glb_path"])
+    assert glb_path.is_file()
+    doc, _ = glb_verify.parse_glb(glb_path.read_bytes())
+    assert doc.get("animations")
+
+
+def test_catalog_search_assets_categories_and_hide_lods(tmp_path):
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, index = _archive(tmp_path)
+    extra = {
+        "weapon/sword_hero_01.pac": _body_pac(),
+        "character/model/1_pc/1_phm/armor/cd_phm_knight_chest.pac": _body_pac(),
+        "character/model/1_pc/1_phm/hair/cd_phm_hair_01.pac": _body_pac(),
+        "character/model/2_npc/guard_01.pac": _body_pac(),
+        "character/model/1_pc/1_phm/cd_phm_starter.app_xml": b"<Appearance/>",
+    }
+    for path, data in extra.items():
+        index.files[path] = data
+        index.by_path[path] = [SimpleNamespace(path=path)]
+
+    catalog = ArchiveMeshCatalog(bodies)
+    hidden = catalog.search_assets("", kind="mesh", hide_lods=True)
+    shown = catalog.search_assets("", kind="mesh", hide_lods=False)
+    assert all("_lod_" not in row["path"].lower() for row in hidden["results"])
+    assert any("_lod_" in row["path"].lower() for row in shown["results"])
+
+    assert [r["path"] for r in catalog.search_assets("", kind="mesh", category="weapons")["results"]] == [
+        "weapon/sword_hero_01.pac"
+    ]
+    assert [r["path"] for r in catalog.search_assets("", kind="mesh", category="hair")["results"]] == [
+        "character/model/1_pc/1_phm/hair/cd_phm_hair_01.pac"
+    ]
+    assert [r["path"] for r in catalog.search_assets("", kind="mesh", category="npcs")["results"]] == [
+        "character/model/2_npc/guard_01.pac"
+    ]
+    outfit_paths = [r["path"] for r in catalog.search_assets("", kind="mesh", category="outfits")["results"]]
+    assert "character/model/1_pc/1_phm/armor/cd_phm_knight_chest.pac" in outfit_paths
+    assert [r["path"] for r in catalog.search_assets("", kind="character", category="characters")["results"]] == [
+        "character/model/1_pc/1_phm/cd_phm_starter.app_xml"
+    ]
+    assert catalog.search_assets("", kind="animation", category="animations")["total"] >= 2
+
+
+def test_catalog_resolves_local_pac_paa_and_cdmw_files(tmp_path):
+    import zipfile
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, _index = _archive(tmp_path)
+    catalog = ArchiveMeshCatalog(bodies)
+    local_dir = tmp_path / "local"
+    local_dir.mkdir()
+    pac_path = local_dir / "custom_armor.pac"
+    pac_path.write_bytes(_body_pac())
+    pab_path = local_dir / "phm_01.pab"
+    pab_path.write_bytes(pab_bytes(RIG))
+    paa_path = local_dir / "custom_idle.paa"
+    paa_path.write_bytes(_clip(0xA2000001))
+    cdmw_path = local_dir / "custom_pack.cdmw"
+    with zipfile.ZipFile(cdmw_path, "w") as zf:
+        zf.writestr("mesh/inside_pack.pac", _body_pac())
+
+    pulled_pac = catalog.resolve_local_file_for_bridge(str(pac_path), work_dir=tmp_path / "work")
+    assert isinstance(pulled_pac, dict)
+    assert pulled_pac["kind"] == "pulled_mesh"
+    assert glb_verify.part_tables(pulled_pac["prepared"].glb_bytes)
+
+    pulled_cdmw = catalog.resolve_local_file_for_bridge(str(cdmw_path), work_dir=tmp_path / "work")
+    assert isinstance(pulled_cdmw, dict)
+    assert pulled_cdmw["kind"] == "pulled_mesh"
+
+    pulled_paa = catalog.resolve_local_file_for_bridge(str(paa_path), work_dir=tmp_path / "work")
+    assert isinstance(pulled_paa, dict)
+    assert pulled_paa["kind"] == "pulled_animation"
+    doc, _ = glb_verify.parse_glb(Path(pulled_paa["glb_path"]).read_bytes())
+    assert doc.get("animations")

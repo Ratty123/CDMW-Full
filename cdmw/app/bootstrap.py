@@ -61,6 +61,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         write_current_pyinstaller_runtime_marker()
         return run_bridge()
 
+    if args.bridge_daemon:
+        from cdmw.services.blender_bridge.daemon import run_bridge_daemon
+
+        write_current_pyinstaller_runtime_marker()
+        return run_bridge_daemon(
+            workspace=args.bridge_workspace or None,
+            game_root=args.bridge_game_root or None,
+            idle_seconds=float(args.bridge_idle_seconds),
+        )
+
     if args.automation:
         os.environ["CDMW_AUTOMATION"] = "1"
     if os.environ.get("CDMW_AUTOMATION", "").strip() == "1":

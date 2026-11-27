@@ -3620,12 +3620,15 @@ pub struct WindowRenderer {
     staged_texture: Option<texture_upload::PendingDdsUpload>,
     retained_upload_textures: BTreeMap<String, Arc<wgpu::Texture>>,
     retained_textures: texture_cache::DeviceRetainedTextures<wgpu::Texture>,
-    _instance: wgpu::Instance,
+    instance: wgpu::Instance,
     surface: wgpu::Surface<'static>,
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
+    window: Arc<Window>,
     config: wgpu::SurfaceConfiguration,
+    surface_configured: bool,
+    needs_reconfigure: bool,
     solid_pipeline: wgpu::RenderPipeline,
     cutout_pipeline: Option<wgpu::RenderPipeline>,
     blended_pipeline: wgpu::RenderPipeline,
@@ -3711,7 +3714,7 @@ impl WindowRenderer {
     #[must_use]
     pub fn shared_gpu(&self) -> SharedGpu {
         SharedGpu {
-            instance: self._instance.clone(),
+            instance: self.instance.clone(),
             adapter: self.adapter.clone(),
             device: self.device.clone(),
             queue: self.queue.clone(),
@@ -4116,7 +4119,7 @@ impl WindowRenderer {
             DeviceTextures::default(),
             Arc::default(),
             DevicePipelines::default(),
-            window.inner_size(),
+            window,
         )
     }
 
@@ -4148,7 +4151,7 @@ impl WindowRenderer {
             Arc::clone(&gpu.textures),
             Arc::clone(&gpu.retained),
             Arc::clone(&gpu.pipelines),
-            window.inner_size(),
+            window,
         )
     }
 
@@ -4163,12 +4166,21 @@ impl WindowRenderer {
         device_textures: DeviceTextures,
         retained_textures: texture_cache::DeviceRetainedTextures<wgpu::Texture>,
         device_pipelines: DevicePipelines,
-        size: winit::dpi::PhysicalSize<u32>,
+        window: Arc<Window>,
     ) -> Result<Self, RenderError> {
         material_layers::record_device_support(&device);
+        let size = window.inner_size();
         let config = build_surface_config(&surface, &adapter, size)?;
         let format = config.format;
-        surface.configure(&device, &config);
+        let (surface_configured, needs_reconfigure) =
+            if size.width > 0 && size.height > 0 && window.is_minimized() != Some(true) {
+                match try_configure_surface(&surface, &device, &config) {
+                    Ok(()) => (true, false),
+                    Err(_) => (false, true),
+                }
+            } else {
+                (false, true)
+            };
         let sample_count = preferred_sample_count(&adapter, format);
         let anisotropy_clamp =
             preferred_anisotropy_clamp(adapter.get_downlevel_capabilities().flags);
@@ -4336,12 +4348,15 @@ impl WindowRenderer {
             staged_texture: None,
             retained_upload_textures: BTreeMap::new(),
             retained_textures,
-            _instance: instance,
+            instance,
             surface,
             adapter,
             device,
             queue,
+            window,
             config,
+            surface_configured,
+            needs_reconfigure,
             solid_pipeline: pipelines.solid,
             cutout_pipeline: pipelines.cutout,
             blended_pipeline: pipelines.blended,
@@ -5147,6 +5162,10 @@ impl WindowRenderer {
         }
     }
 
+    pub fn set_effect_bloom_strength(&mut self, strength: f32) {
+        self.effect_hdr.set_bloom_strength(&self.queue, strength);
+    }
+
     pub fn add_dds_texture(
         &mut self,
         bytes: &[u8],
@@ -5481,6 +5500,7 @@ impl WindowRenderer {
 
     pub fn resize(&mut self, size: PhysicalSize<u32>) {
         if size.width == 0 || size.height == 0 {
+            self.needs_reconfigure = true;
             return;
         }
         self.pending_size = (self.config.width != size.width || self.config.height != size.height)
@@ -5496,7 +5516,7 @@ impl WindowRenderer {
         }
         self.config.width = size.width;
         self.config.height = size.height;
-        self.surface.configure(&self.device, &self.config);
+        self.needs_reconfigure = true;
         self.depth_target = create_depth_target_with_sample_count(
             &self.device,
             size.width,
@@ -5928,13 +5948,33 @@ impl WindowRenderer {
         egui_frame: Option<(&egui::TexturesDelta, f32)>,
     ) -> Result<(), RenderError> {
         self.check_health()?;
+        if self.window.is_minimized() == Some(true) {
+            self.needs_reconfigure = true;
+            return Err(RenderError::SurfaceFrame("occluded".to_owned()));
+        }
+        let live_size = self.window.inner_size();
+        if live_size.width == 0 || live_size.height == 0 {
+            self.needs_reconfigure = true;
+            return Err(RenderError::SurfaceFrame("occluded".to_owned()));
+        }
+        if self.pending_size.is_none()
+            && (live_size.width != self.config.width || live_size.height != self.config.height)
+        {
+            self.pending_size = Some(live_size);
+        }
         self.apply_pending_resize();
-        let frame = acquire_surface_frame(
-            &self.surface,
+        let acquired = acquire_surface_frame(
+            &self.instance,
+            &mut self.surface,
+            &self.adapter,
             &self.device,
             &self.config,
+            &self.window,
             &self.gpu_faults,
+            &mut self.surface_configured,
+            &mut self.needs_reconfigure,
         )?;
+        let frame = acquired.frame;
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -5998,6 +6038,9 @@ impl WindowRenderer {
         command_buffers.push(encoder.finish());
         self.queue.submit(command_buffers);
         self.queue.present(frame);
+        if acquired.needs_reconfigure_after_present {
+            self.needs_reconfigure = true;
+        }
         if let Some((textures, _)) = egui_frame {
             for id in &textures.free {
                 self.egui_renderer.free_texture(id);
@@ -6035,33 +6078,157 @@ fn build_surface_config(
     })
 }
 
-fn acquire_surface_frame(
-    surface: &wgpu::Surface<'static>,
+pub(crate) fn try_configure_surface(
+    surface: &wgpu::Surface<'_>,
     device: &wgpu::Device,
     config: &wgpu::SurfaceConfiguration,
+) -> Result<(), String> {
+    if config.width == 0 || config.height == 0 {
+        return Err("minimized".to_owned());
+    }
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    surface.configure(device, config);
+    if let Some(error) = pollster::block_on(scope.pop()) {
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+struct AcquiredSurfaceFrame {
+    frame: wgpu::SurfaceTexture,
+    needs_reconfigure_after_present: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ensure_surface_configured(
+    instance: &wgpu::Instance,
+    surface: &mut wgpu::Surface<'static>,
+    adapter: &wgpu::Adapter,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+    window: &Arc<Window>,
+    surface_configured: &mut bool,
+    needs_reconfigure: &mut bool,
+) -> Result<(), RenderError> {
+    let live_size = window.inner_size();
+    if window.is_minimized() == Some(true) || live_size.width == 0 || live_size.height == 0 {
+        *needs_reconfigure = true;
+        return Err(RenderError::SurfaceFrame("occluded".to_owned()));
+    }
+    if *surface_configured && !*needs_reconfigure {
+        return Ok(());
+    }
+    match try_configure_surface(surface, device, config) {
+        Ok(()) => {
+            *surface_configured = true;
+            *needs_reconfigure = false;
+            Ok(())
+        }
+        Err(first_error) => {
+            *surface_configured = false;
+            let new_surface = instance
+                .create_surface(window.clone())
+                .map_err(|error| RenderError::SurfaceFrame(format!("recreate: {error}")))?;
+            if !adapter.is_surface_supported(&new_surface) {
+                return Err(RenderError::SurfaceFrame(first_error));
+            }
+            *surface = new_surface;
+            try_configure_surface(surface, device, config).map_err(RenderError::SurfaceFrame)?;
+            *surface_configured = true;
+            *needs_reconfigure = false;
+            Ok(())
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn acquire_surface_frame(
+    instance: &wgpu::Instance,
+    surface: &mut wgpu::Surface<'static>,
+    adapter: &wgpu::Adapter,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+    window: &Arc<Window>,
     gpu_faults: &GpuFaults,
-) -> Result<wgpu::SurfaceTexture, RenderError> {
-    match surface.get_current_texture() {
-        wgpu::CurrentSurfaceTexture::Success(frame) => Ok(frame),
-        wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-            surface.configure(device, config);
-            Ok(frame)
-        }
-        wgpu::CurrentSurfaceTexture::Timeout => Err(RenderError::SurfaceFrame("timeout".to_owned())),
-        wgpu::CurrentSurfaceTexture::Occluded => {
-            Err(RenderError::SurfaceFrame("occluded".to_owned()))
-        }
-        wgpu::CurrentSurfaceTexture::Outdated => {
-            surface.configure(device, config);
-            Err(RenderError::SurfaceFrame("outdated".to_owned()))
-        }
-        wgpu::CurrentSurfaceTexture::Lost => {
-            gpu_faults.check()?;
-            surface.configure(device, config);
-            Err(RenderError::SurfaceFrame("lost".to_owned()))
-        }
-        wgpu::CurrentSurfaceTexture::Validation => {
-            Err(RenderError::SurfaceFrame("validation".to_owned()))
+    surface_configured: &mut bool,
+    needs_reconfigure: &mut bool,
+) -> Result<AcquiredSurfaceFrame, RenderError> {
+    ensure_surface_configured(
+        instance,
+        surface,
+        adapter,
+        device,
+        config,
+        window,
+        surface_configured,
+        needs_reconfigure,
+    )?;
+    let mut attempt = 0;
+    loop {
+        match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) => {
+                return Ok(AcquiredSurfaceFrame {
+                    frame,
+                    needs_reconfigure_after_present: false,
+                });
+            }
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                // Defer reconfigure until after queue.present(frame) drops `frame`.
+                return Ok(AcquiredSurfaceFrame {
+                    frame,
+                    needs_reconfigure_after_present: true,
+                });
+            }
+            wgpu::CurrentSurfaceTexture::Timeout => {
+                return Err(RenderError::SurfaceFrame("timeout".to_owned()));
+            }
+            wgpu::CurrentSurfaceTexture::Occluded => {
+                return Err(RenderError::SurfaceFrame("occluded".to_owned()));
+            }
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                *surface_configured = false;
+                *needs_reconfigure = true;
+                if attempt == 0 {
+                    attempt = 1;
+                    ensure_surface_configured(
+                        instance,
+                        surface,
+                        adapter,
+                        device,
+                        config,
+                        window,
+                        surface_configured,
+                        needs_reconfigure,
+                    )?;
+                    continue;
+                }
+                return Err(RenderError::SurfaceFrame("outdated".to_owned()));
+            }
+            wgpu::CurrentSurfaceTexture::Lost => {
+                gpu_faults.check()?;
+                *surface_configured = false;
+                *needs_reconfigure = true;
+                if attempt == 0 {
+                    attempt = 1;
+                    ensure_surface_configured(
+                        instance,
+                        surface,
+                        adapter,
+                        device,
+                        config,
+                        window,
+                        surface_configured,
+                        needs_reconfigure,
+                    )?;
+                    continue;
+                }
+                return Err(RenderError::SurfaceFrame("lost".to_owned()));
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                *surface_configured = false;
+                *needs_reconfigure = true;
+                return Err(RenderError::SurfaceFrame("validation".to_owned()));
+            }
         }
     }
 }
@@ -6070,11 +6237,15 @@ fn acquire_surface_frame(
 /// not need 3D shadow maps, IBL cubemaps, MSAA targets, or mesh pipelines.
 pub struct EguiWindowRenderer {
     gpu_faults: GpuFaults,
-    _instance: wgpu::Instance,
+    instance: wgpu::Instance,
     surface: wgpu::Surface<'static>,
+    adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
+    window: Arc<Window>,
     config: wgpu::SurfaceConfiguration,
+    surface_configured: bool,
+    needs_reconfigure: bool,
     pending_size: Option<PhysicalSize<u32>>,
     egui_renderer: egui_wgpu::Renderer,
     clear_colour: wgpu::Color,
@@ -6126,7 +6297,7 @@ impl EguiWindowRenderer {
             device,
             queue,
             gpu_faults,
-            window.inner_size(),
+            window,
         )
     }
 
@@ -6148,7 +6319,7 @@ impl EguiWindowRenderer {
             gpu.device.clone(),
             gpu.queue.clone(),
             gpu.faults.clone(),
-            window.inner_size(),
+            window,
         )
     }
 
@@ -6159,10 +6330,19 @@ impl EguiWindowRenderer {
         device: wgpu::Device,
         queue: wgpu::Queue,
         gpu_faults: GpuFaults,
-        size: PhysicalSize<u32>,
+        window: Arc<Window>,
     ) -> Result<Self, RenderError> {
+        let size = window.inner_size();
         let config = build_surface_config(&surface, &adapter, size)?;
-        surface.configure(&device, &config);
+        let (surface_configured, needs_reconfigure) =
+            if size.width > 0 && size.height > 0 && window.is_minimized() != Some(true) {
+                match try_configure_surface(&surface, &device, &config) {
+                    Ok(()) => (true, false),
+                    Err(_) => (false, true),
+                }
+            } else {
+                (false, true)
+            };
         let egui_renderer =
             egui_wgpu::Renderer::new(&device, config.format, egui_wgpu::RendererOptions::default());
         let clear_colour =
@@ -6170,15 +6350,28 @@ impl EguiWindowRenderer {
         gpu_faults.check()?;
         Ok(Self {
             gpu_faults,
-            _instance: instance,
+            instance,
             surface,
+            adapter,
             device,
             queue,
+            window,
             config,
+            surface_configured,
+            needs_reconfigure,
             pending_size: None,
             egui_renderer,
             clear_colour,
         })
+    }
+
+    pub fn restore_egui_font_atlas(&mut self, image: egui::ColorImage) {
+        self.egui_renderer.update_texture(
+            &self.device,
+            &self.queue,
+            egui::TextureId::default(),
+            &egui::epaint::ImageDelta::full(image, egui::TextureOptions::LINEAR),
+        );
     }
 
     pub fn check_health(&self) -> Result<(), RenderError> {
@@ -6187,6 +6380,7 @@ impl EguiWindowRenderer {
 
     pub fn resize(&mut self, size: PhysicalSize<u32>) {
         if size.width == 0 || size.height == 0 {
+            self.needs_reconfigure = true;
             return;
         }
         self.pending_size = (self.config.width != size.width || self.config.height != size.height)
@@ -6200,19 +6394,39 @@ impl EguiWindowRenderer {
         pixels_per_point: f32,
     ) -> Result<(), RenderError> {
         self.check_health()?;
+        if self.window.is_minimized() == Some(true) {
+            self.needs_reconfigure = true;
+            return Err(RenderError::SurfaceFrame("occluded".to_owned()));
+        }
+        let live_size = self.window.inner_size();
+        if live_size.width == 0 || live_size.height == 0 {
+            self.needs_reconfigure = true;
+            return Err(RenderError::SurfaceFrame("occluded".to_owned()));
+        }
+        if self.pending_size.is_none()
+            && (live_size.width != self.config.width || live_size.height != self.config.height)
+        {
+            self.pending_size = Some(live_size);
+        }
         if let Some(size) = self.pending_size.take()
             && (self.config.width != size.width || self.config.height != size.height)
         {
             self.config.width = size.width;
             self.config.height = size.height;
-            self.surface.configure(&self.device, &self.config);
+            self.needs_reconfigure = true;
         }
-        let frame = acquire_surface_frame(
-            &self.surface,
+        let acquired = acquire_surface_frame(
+            &self.instance,
+            &mut self.surface,
+            &self.adapter,
             &self.device,
             &self.config,
+            &self.window,
             &self.gpu_faults,
+            &mut self.surface_configured,
+            &mut self.needs_reconfigure,
         )?;
+        let frame = acquired.frame;
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -6261,6 +6475,9 @@ impl EguiWindowRenderer {
         command_buffers.push(encoder.finish());
         self.queue.submit(command_buffers);
         self.queue.present(frame);
+        if acquired.needs_reconfigure_after_present {
+            self.needs_reconfigure = true;
+        }
         for id in &textures.free {
             self.egui_renderer.free_texture(id);
         }

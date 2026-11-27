@@ -12,13 +12,26 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from cdmw.ui.audio_studio.hirc_page import HircEventsPage
 from cdmw.ui.audio_studio.mixer_page import BusMixerPage
 from cdmw.workers.audio_studio_workers import AudioStudioTaskRunner
 
+class _CurrentPageTabWidget(QTabWidget):
+    """Prevent inactive tabs from inflating the workspace height and causing outer page scroll."""
+
+    def minimumSizeHint(self) -> QSize:  # type: ignore[override]
+        current = self.currentWidget()
+        if current is None:
+            return super().minimumSizeHint()
+        hint = current.minimumSizeHint().expandedTo(current.minimumSize())
+        bar_h = self.tabBar().sizeHint().height() if not self.tabBar().isHidden() else 0
+        bar_w = self.tabBar().sizeHint().width() if not self.tabBar().isHidden() else 0
+        return QSize(max(320, bar_w, hint.width() + 8), max(220, hint.height() + bar_h + 12))
 TOOL_KEY = "audio_studio"
+LANE_SCAN = "scan"
 LANE_NAMES = "names"
 LANE_BANK = "bank"
 LANE_MIXER = "mixer"
@@ -60,6 +73,8 @@ class AudioStudioHost:
     """Browse Archives' flat listing (for the voice-line catalog and the banks a replacement updates)."""
 
     save_wwise_console_path: Callable[[str], None] | None = None
+    game_root: Callable[[], str] | None = None
+    """Optional getter for the configured Crimson Desert game folder when Browse runs standalone."""
 
 
 class AudioStudioWorkspace(QWidget):
@@ -74,6 +89,8 @@ class AudioStudioWorkspace(QWidget):
         self.names = None
         self.bank_choices = ()
         self._audition_page = None
+        self._scanned_mapping: dict[str, tuple[object, ...]] = {}
+        self._scanned_entries: tuple[object, ...] = ()
         self._loaded_once = False
         self._names_done = False
         self._mixer_loaded = False
@@ -81,11 +98,18 @@ class AudioStudioWorkspace(QWidget):
         self._pending_open = ""
 
         layout = QVBoxLayout(self)
+        header = QHBoxLayout()
         self.status_label = QLabel("Reading Wwise names from the archives starts when this tool is opened.")
         self.status_label.setObjectName("audioStudioStatus")
         self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
-        self.tabs = QTabWidget(self)
+        self.reload_button = QPushButton("Reload Archives")
+        self.reload_button.setObjectName("audioStudioReloadButton")
+        self.reload_button.setToolTip("Scan audio, soundbanks, and dialogue subtitles from the game folder")
+        self.reload_button.clicked.connect(lambda: self.refresh(force_rescan=True))
+        header.addWidget(self.status_label, 1)
+        header.addWidget(self.reload_button)
+        layout.addLayout(header)
+        self.tabs = _CurrentPageTabWidget(self)
         self.tabs.setObjectName("audioStudioTabs")
         self.hirc_page = HircEventsPage(self)
         self.mixer_page = BusMixerPage(self)
@@ -96,6 +120,7 @@ class AudioStudioWorkspace(QWidget):
         self.tabs.addTab(self.voiceover_page, "Voiceover && Script")
         self.tabs.addTab(self.batch_page, "Batch && Configs")
         layout.addWidget(self.tabs, 1)
+        self.tabs.currentChanged.connect(lambda _idx: self.tabs.updateGeometry())
         self.tabs.currentChanged.connect(self._tab_changed)
 
     # ------------------------------------------------------------------ construction hooks
@@ -119,21 +144,46 @@ class AudioStudioWorkspace(QWidget):
         if not self._loaded_once:
             self.refresh()
 
-    def refresh(self) -> None:
+    def refresh(self, *, force_rescan: bool = False) -> None:
         """Rebuilds the name index and bank list for the archives as scanned now."""
 
+        from cdmw.services.audio_studio_service import scan_audio_archive_entries
+
+        if force_rescan:
+            self._scanned_mapping = {}
+            self._scanned_entries = ()
+            self._loaded_once = False
+            reset_vo = getattr(self.voiceover_page, "reset_catalog", None)
+            if callable(reset_vo):
+                reset_vo()
+        self._mixer_loaded = self._configs_loaded = self._names_done = False
+        mapping = self._mapping()
+        if not mapping:
+            game_root = self._game_root()
+            if game_root and Path(game_root).is_dir():
+                self._loaded_once = True
+                self._status("Scanning audio, soundbanks, and dialogue tables from the game folder...")
+                self.runner.submit(
+                    LANE_SCAN,
+                    lambda stop_event: scan_audio_archive_entries(game_root, stop_event=stop_event),
+                )
+                return
+            # Not latched: the next time the tool is shown it tries again.
+            self._loaded_once = False
+            self._status(
+                "Scan the game's archives in Browse Archives or set your game folder in Settings, then click Reload Archives.",
+                True,
+            )
+            return
+        self._start_names_load(mapping)
+
+    def _start_names_load(self, mapping: Mapping) -> None:
         from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
         from cdmw.services.audio_studio_service import (
             bank_choices,
             lookup_from_browser_mapping,
         )
 
-        self._mixer_loaded = self._configs_loaded = self._names_done = False
-        mapping = self._mapping()
-        if not mapping:
-            # Not latched: the next time the tool is shown it tries again.
-            self._status("Scan the game's archives in Browse Archives first; Audio & Voiceover reads them.", True)
-            return
         self._loaded_once = True
         names_lookup = entry_lookup_from_mapping(mapping)
         lookup = lookup_from_browser_mapping(mapping)
@@ -275,6 +325,16 @@ class AudioStudioWorkspace(QWidget):
     # ------------------------------------------------------------------ results
 
     def _succeeded(self, lane: str, result: object) -> None:
+        if lane == LANE_SCAN:
+            mapping, entries = result
+            self._scanned_mapping = dict(mapping or {})
+            self._scanned_entries = tuple(entries or ())
+            if not self._scanned_mapping:
+                self._loaded_once = False
+                self._status("No audio files were found in the configured game folder.", True)
+                return
+            self._start_names_load(self._mapping())
+            return
         if lane == LANE_NAMES:
             if result is None:
                 return
@@ -310,6 +370,10 @@ class AudioStudioWorkspace(QWidget):
                 handler(lane, result)
 
     def _failed(self, lane: str, message: str) -> None:
+        if lane == LANE_SCAN:
+            self._loaded_once = False
+            self._status(message, True)
+            return
         if lane == LANE_NAMES:
             self._names_done = True
             self._status(f"Wwise names could not be read: {message}", True)
@@ -351,11 +415,36 @@ class AudioStudioWorkspace(QWidget):
             lines.append(f"{root}: " + ", ".join(f"{value:,} {key.replace('_', ' ')}" for key, value in counts.items()))
         self._status("Names from .pasound - " + "; ".join(lines))
 
+    def _game_root(self) -> str:
+        if self.host.game_root is None:
+            return ""
+        try:
+            return str(self.host.game_root() or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def current_entries_mapping(self) -> Mapping:
+        return self._mapping()
+
+    def current_archive_entries(self) -> tuple:
+        return self._archive_entries()
+
     def _mapping(self) -> Mapping:
         try:
-            return self.host.entries_by_normalized_path() or {}
+            host_mapping = self.host.entries_by_normalized_path() or {}
         except Exception:  # noqa: BLE001 - no archives yet
-            return {}
+            host_mapping = {}
+        return host_mapping or self._scanned_mapping
+
+    def _archive_entries(self) -> tuple:
+        if self.host.archive_entries is not None:
+            try:
+                host_entries = tuple(self.host.archive_entries() or ())
+            except Exception:  # noqa: BLE001
+                host_entries = ()
+            if host_entries:
+                return host_entries
+        return self._scanned_entries
 
     def _status(self, message: str, error: bool = False) -> None:
         self.status_label.setText(message)

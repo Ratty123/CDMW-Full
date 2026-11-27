@@ -68,7 +68,8 @@ class PrefabRowsMixin:
                     self._collection_members(document.root_type),
                 )
                 root_item.setExpanded(True)
-            for obj in document.objects:
+            large_tree = len(document.objects) > 40
+            for obj_index, obj in enumerate(document.objects):
                 # A nested prefab instance has no name of its own; the prefab it
                 # instantiates is its identity, so lead with that rather than
                 # labelling every copy "(unnamed)".
@@ -114,11 +115,16 @@ class PrefabRowsMixin:
                     obj.numbers,
                     self._collection_members(obj.component_type),
                 )
-                node.setExpanded(True)
+                if not large_tree or obj_index == 0:
+                    node.setExpanded(True)
         finally:
             self.tree.setUpdatesEnabled(True)
-        for column in (0, 1):
-            self.tree.resizeColumnToContents(column)
+        if len(document.objects) > 40:
+            self.tree.setColumnWidth(0, 260)
+            self.tree.setColumnWidth(1, 220)
+        else:
+            for column in (0, 1):
+                self.tree.resizeColumnToContents(column)
 
     def _add_recovered_rows(self, document: object) -> None:
         """List the files a partly-read prefab references.

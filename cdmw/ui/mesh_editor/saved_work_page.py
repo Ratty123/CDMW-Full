@@ -37,10 +37,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.services.local_mesh_source import has_inferred_game_path
 from cdmw.services.mesh_saved_work_service import (
     STATUS_CHECKING,
     STATUS_GAME_NOT_LOADED,
     STATUS_GAME_UPDATED,
+    STATUS_LOCAL_ONLY,
     STATUS_MATCHES,
     STATUS_MOD_MISSING,
     STATUS_ORIGINAL_UNKNOWN,
@@ -60,6 +62,7 @@ from cdmw.services.mesh_saved_work_service import (
     duplicate_saved_draft,
     list_projects,
     list_saved_work,
+    local_built_mod_mesh_path,
     remove_built_mod_from_list,
     rename_project,
     saved_work_status,
@@ -103,6 +106,8 @@ def saved_work_status_text(code: str) -> str:
         return "Original game version unknown"
     if code == STATUS_GAME_NOT_LOADED:
         return "Load the game in Archive Browser to check"
+    if code == STATUS_LOCAL_ONLY:
+        return "Custom file (not in vanilla game)"
     if code == STATUS_PACKAGE_FOUND:
         return "Package file found"
     if code == STATUS_PACKAGE_MISSING:
@@ -620,12 +625,27 @@ class SavedWorkPage(QWidget):
             return
         rows = self._rows
         if sources is None:
+            loose_rows = [
+                row for row in rows
+                if row.is_built_mod
+                and row.manifest_path is None
+                and not has_inferred_game_path(row.source_archive_path)
+            ]
             for row in rows:
                 # Missing folders and every package status need no game files.
                 code = saved_work_status(row, found=True)
                 kept = code in (STATUS_MOD_MISSING, STATUS_PACKAGE_FOUND, STATUS_PACKAGE_MISSING)
                 self._statuses[_row_key(row)] = code if kept else STATUS_GAME_NOT_LOADED
             self._populate()
+            if loose_rows:
+                def check_loose() -> dict[str, str]:
+                    statuses: dict[str, str] = {}
+                    for row in loose_rows:
+                        if local_built_mod_mesh_path(row) is not None:
+                            statuses[_row_key(row)] = STATUS_LOCAL_ONLY
+                    return statuses
+
+                self._run(check_loose, self._status_done)
             return
         live = dict(sources)
         cache = self._hash_cache
@@ -645,7 +665,13 @@ class SavedWorkPage(QWidget):
                         except Exception:
                             cache[key] = ""
                     current = cache[key]
-                statuses[_row_key(row)] = saved_work_status(row, found=entry is not None, current_sha256=current)
+                local_exists = entry is None and local_built_mod_mesh_path(row) is not None
+                statuses[_row_key(row)] = saved_work_status(
+                    row,
+                    found=entry is not None,
+                    current_sha256=current,
+                    local_file_exists=local_exists,
+                )
             return statuses
 
         self._run(compute, self._status_done)

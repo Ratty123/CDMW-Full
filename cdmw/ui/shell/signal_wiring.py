@@ -13,8 +13,10 @@ class ShellSignalWiringMixin:
         # The shell's menu entries are views of registry commands (P12): state,
         # reason and running come from the command, wherever the action is shown.
         from cdmw.ui.shell.shell_commands import install_shell_commands
+        from cdmw.ui.mesh_editor.local_mesh_commands import install_local_mesh_commands
 
         install_shell_commands(self)
+        install_local_mesh_commands(self)
         from PySide6.QtWidgets import QWidget
 
         if isinstance(self, QWidget):  # a real window, not a wiring stub

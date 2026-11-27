@@ -1747,7 +1747,7 @@ def _walk_blob(
     return selected, objects, True, "", collected, cursor
 
 
-def walk_is_determined(data: bytes) -> bool:
+def walk_is_determined(data: bytes, *, document: Optional[PrefabDocument] = None) -> bool:
     """Does only one reading of this file's ambiguous collections close the blob?
 
     Most collection headers are locally ambiguous: both the narrow and the wide
@@ -1772,10 +1772,11 @@ def walk_is_determined(data: bytes) -> bool:
     exactly as it was before.
     """
 
-    try:
-        document = decode_prefab_binary(data)
-    except PrefabBinaryError:
-        return True
+    if document is None:
+        try:
+            document = decode_prefab_binary(data)
+        except PrefabBinaryError:
+            return True
     if not document.walk_complete:
         return True          # partial walks are already refused elsewhere
     if document.reading == READING_GROUP_LISTS:

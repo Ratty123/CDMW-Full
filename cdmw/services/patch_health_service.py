@@ -772,7 +772,7 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                                         **details)
                 log(f"Rebased {step.name}.")
                 outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
-                                              "Rebuilt on the current game by UI & HUD Studio's exporter."))
+                                              "Rebuilt on the current game by UI & HUD Editor's exporter."))
             elif step.route == "atmosphere":
                 from cdmw.services.atmosphere_service import export_atmosphere_mod
 

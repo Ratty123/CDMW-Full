@@ -70,6 +70,26 @@ def _start_ai_connections(window: object, settings: object) -> object | None:
         return None
 
 
+def _start_blender_bridge_hub(window: object) -> None:
+    """Start the always-on Blender Bridge Hub so Blender sees CDMW without opening Mesh Editor first."""
+
+    try:
+        from cdmw.ui.mesh_editor.blender_bridge_flow import ensure_hub_for_window
+
+        ensure_hub_for_window(window)
+    except Exception:
+        logging.getLogger(__name__).exception("Blender Bridge Hub could not start; the app runs without it.")
+
+
+def _stop_blender_bridge_hub() -> None:
+    try:
+        from cdmw.ui.mesh_editor.blender_bridge_flow import stop_hub
+
+        stop_hub()
+    except Exception:
+        logging.getLogger(__name__).exception("Blender Bridge Hub shutdown failed.")
+
+
 def _shutdown_qt(window: object, app: object) -> bool:
     from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtWidgets import QApplication
@@ -481,6 +501,8 @@ def run_gui() -> int:
             self._configure_system_tray_icon(app_icon)
 
             self._build_shell_menus()
+            if hasattr(self, "blender_bridge_action"):
+                self.blender_bridge_action.triggered.connect(self.focus_blender_bridge_setup)
             central = self._build_shell_root_tabs()
 
             self.textures._build_texture_workflow_shell_tab(pump_startup_splash)
@@ -585,8 +607,10 @@ def run_gui() -> int:
         # AI connections (P13 stage C): a setting already on starts with the app,
         # and Full access ends unless it was kept.
         ai_connections = _start_ai_connections(window, application_startup.settings)
+        _start_blender_bridge_hub(window)
         queue_startup_archive_autoload(window, startup_splash, _write_heartbeat)
         exit_code = run_shell_event_loop(app, _write_crash_report)
+        _stop_blender_bridge_hub()
         if ai_connections is not None:
             ai_connections.stop()
         if automation is not None:

@@ -16,12 +16,21 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QSplitter, QVBoxLayo
 
 from cdmw.ui.new_item.rust_ui_bridge import NewItemPresentationBridge
 from cdmw.ui.new_item.rust_ui_portals import PreviewPortals
+from cdmw.ui.preview.scene_panel_binding import attach_scene_panel
 
 _APP = QApplication.instance() or QApplication([])
 
 
+class _StubController(QObject):
+    package_applied = Signal(str, int)
+
+
 class RustPreviewHostFrame(QFrame):
     """Stands in for the preview host: the document knows it by this class name."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.controller = _StubController(self)
 
 
 def _pump() -> None:
@@ -91,3 +100,37 @@ def test_restore_puts_the_viewport_back_in_its_splitter_slot(scene):
     _pump()
     assert host.parentWidget() is row and row.indexOf(host) == 0 and row.count() == 2
     assert not host.isHidden()
+
+
+def test_lazy_attach_scene_panel_under_visible_workflow_keeps_portal_slot():
+    workflow = QWidget()
+    workflow.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    layout = QVBoxLayout(workflow)
+    layout.addWidget(QLabel("Preview", workflow))
+    page = QWidget()
+    page.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    page.resize(800, 600)
+    workflow.resize(800, 600)
+    page.show()
+    workflow.show()
+    _pump()
+
+    host = RustPreviewHostFrame(workflow)
+    layout.insertWidget(1, host, 1)
+    binding = attach_scene_panel(host)
+    assert binding is not None
+    _pump()
+
+    bridge = NewItemPresentationBridge(workflow)
+    portals = PreviewPortals(page)
+    try:
+        slots = _slots(bridge)
+        assert len(slots) == 1
+        _layout(portals, bridge, page, slots)
+        assert host.parentWidget() is page and host.isVisible()
+        assert _slots(bridge) == slots
+    finally:
+        portals.restore()
+        workflow.deleteLater()
+        page.deleteLater()
+        _pump()

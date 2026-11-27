@@ -242,3 +242,34 @@ def test_the_page_factory_asks_browse_s_process_first(monkeypatch) -> None:
     assert isinstance(make(QObject()), EnginePageChannel)
     browse.blocker = "this preview process cannot open pages"
     assert isinstance(make(QObject()), QProcess)
+
+
+def test_page_channel_preserves_refusal_and_loss_diagnostics_on_stderr(tmp_path: Path) -> None:
+    from cdmw.ui.preview.engine_viewport import NEW_ITEM_UI_PROTOCOL, PAGE_OPEN_CAPABILITY, EnginePageChannel
+
+    controller, process, _package = _start_controller(tmp_path)
+    controller._test_handshake_capabilities = {PAGE_OPEN_CAPABILITY}  # noqa: SLF001
+    _make_ready(controller)
+    try:
+        stderr_events = []
+        refusals = []
+        page = EnginePageChannel(controller, on_refused=refusals.append)
+        page.readyReadStandardError.connect(lambda: stderr_events.append(bytes(page.readAllStandardError())))
+        page.setArguments(["--cdmw-new-item-session", "C:/sessions/mod_mgmt.json", "--embedded-parent-hwnd", "77"])
+        page.start()
+        _emit_stdout(process, _line({"protocol": NEW_ITEM_UI_PROTOCOL, "type": "page_refused",
+                                     "page_id": page.window_id, "reason": "the preview's renderer is not ready"}))
+        QApplication.processEvents()
+        assert refusals == ["the preview's renderer is not ready"]
+        assert b"the preview's renderer is not ready" in b"".join(stderr_events)
+
+        page2 = EnginePageChannel(controller)
+        stderr_events.clear()
+        page2.readyReadStandardError.connect(lambda: stderr_events.append(bytes(page2.readAllStandardError())))
+        page2.setArguments(["--cdmw-new-item-session", "C:/sessions/mod_mgmt.json", "--embedded-parent-hwnd", "78"])
+        page2.start()
+        page2.process_lost(-1)
+        QApplication.processEvents()
+        assert b"shared preview helper stopped" in b"".join(stderr_events)
+    finally:
+        controller.shutdown()

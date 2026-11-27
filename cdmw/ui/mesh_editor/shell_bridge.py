@@ -220,6 +220,17 @@ def _ui_thread_relay(owner: object) -> _UiThreadRelay:
 
 class MeshEditorShellBridgeMixin:
     """Route shell/archive actions into Mesh Editor sessions."""
+    def _open_local_mesh_editor_file(self) -> None:
+        from cdmw.ui.mesh_editor.local_mesh_open import prompt_open_local_mesh
+
+        prompt_open_local_mesh(self)
+
+    def _handle_mesh_editor_dropped_paths(self, tab: object, paths: object) -> None:
+        from cdmw.ui.mesh_editor.local_mesh_drop import handle_mesh_editor_dropped_paths
+
+        raw = tuple(paths) if isinstance(paths, (list, tuple)) else ()
+        handle_mesh_editor_dropped_paths(self, tab, raw)
+
     def _export_current_archive_mesh(self, export_format: str) -> None:
         current_entry = self.archive._current_archive_mesh_entry()
         if current_entry is None:
@@ -1302,6 +1313,8 @@ class MeshEditorShellBridgeMixin:
     def _show_document_editing(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple = ()) -> bool:
         """Another document already edits ``entry`` (with the same set files, ``wanted``): show it (P15)."""
 
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
         view = self._mesh_documents()
         if view is None or replace_same:
             return False
@@ -1313,6 +1326,8 @@ class MeshEditorShellBridgeMixin:
             has = getattr(document, "has_active_standalone_session", None)
             if (callable(has) and has() and isinstance(current, ArchiveEntry)
                     and current.identity == entry.identity and current.prepared_sha256 == entry.prepared_sha256
+                    and (not (is_local_mesh_entry(entry) or is_local_mesh_entry(current))
+                         or current.prepared_path == entry.prepared_path)
                     and _open_target_files(current, getattr(document, "item_set_contexts", ()))
                     == (wanted or _open_target_files(entry, ()))):
                 view.set_active(view.index_of(document))
@@ -1324,6 +1339,7 @@ class MeshEditorShellBridgeMixin:
     def _open_in_other_document(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple = ()) -> bool:
         """The shown document has an unfinished edit of another target: open ``entry`` beside it (P15)."""
 
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
         from cdmw.ui.mesh_editor.live_edit.end_edit_prompt import has_pending_edit
 
         view = self._mesh_documents()
@@ -1336,6 +1352,8 @@ class MeshEditorShellBridgeMixin:
         current_entry = target() if callable(target) else None
         if (isinstance(current_entry, ArchiveEntry)
                 and current_entry.identity == entry.identity
+                and (not (is_local_mesh_entry(entry) or is_local_mesh_entry(current_entry))
+                     or current_entry.prepared_path == entry.prepared_path)
                 and _open_target_files(current_entry, getattr(current, "item_set_contexts", ()))
                 == (wanted or _open_target_files(entry, ()))):
             return False

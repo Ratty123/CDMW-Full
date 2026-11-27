@@ -415,3 +415,69 @@ def test_the_version_4_header_identifier_survives_an_edit() -> None:
     result = rewrite_prefab_paths(payload, {PATH: PATH + "_but_rather_longer.pac"})
     assert result.byte_delta != 0, "the edit has to actually move bytes"
     assert result.data[6:14] == before
+
+
+def test_rewrite_ignores_coincidental_float_bytes_at_0x3f7c() -> None:
+    """Scale floats `1.0, 1.0` at offset 0x3f7a encode 0x00003f80 == 0x3f7c + 4."""
+    from cdmw.core.prefab_binary import pointer_sites
+    from cdmw.domain.archives.prefab_values import read_placement
+
+    types = bytearray()
+    types += _text("SceneObject") + struct.pack("<H", 3)
+    types += _member("_socketName", "IndexedStringA", KIND_STRING, 1)
+    types += _member("_meshFile", "ReflectObjectPtr", KIND_POINTER, 8)
+    types += _member("_worldTransform", "Transform", 0x0000, 40)
+    types += _text("ResourceReferencePath_SkinnedMesh") + struct.pack("<H", 0)
+
+    header = bytearray()
+    header += struct.pack("<HHH", 0xFFFF, 4, 0) + b"\x00" * 8
+    header += struct.pack("<I", 15) + struct.pack("<H", 2) + types
+
+    socket_bytes = _text("Pelvis_R_Socket")
+    pointee = bytearray(struct.pack("<I", 0) + _text(PATH))
+    blob_prefix = bytearray()
+    blob_prefix += struct.pack("<H", 2)
+    blob_prefix += (0b111).to_bytes(6, "little")
+    blob_prefix += socket_bytes
+    blob_prefix += struct.pack("<Q", 0xFFFFFFFFFFFFFFFF)
+    rel_pointer_pos = len(blob_prefix)
+
+    # Compute pool size so _worldTransform starts at exact file offset 0x3F7A.
+    after_ptr = 4 + len(pointee) + 4
+    target_pool_size = 0x3F7A - (len(header) + 28 + rel_pointer_pos + after_ptr)
+    assert target_pool_size > 16
+    entries: list[bytes] = []
+    used = 4
+    while target_pool_size - used > 100:
+        entries.append(_text("P" * 96))
+        used += 100
+    rem = target_pool_size - used
+    assert rem >= 4
+    entries.append(_text("Q" * (rem - 4)))
+    pool = struct.pack("<I", len(entries)) + b"".join(entries)
+    assert len(pool) == target_pool_size
+
+    blob_offset = len(header) + len(pool) + 28
+    blob = bytearray(blob_prefix)
+    blob += struct.pack("<I", blob_offset + len(blob) + 4)
+    blob += pointee + struct.pack("<I", len(pointee))
+    transform_at = blob_offset + len(blob)
+    assert transform_at == 0x3F7A
+    blob += struct.pack("<10f", 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 3.0)
+    blob += b"\x00" * 5
+
+    data_header = struct.pack("<III", 1, blob_offset + len(blob), 0)
+    data_header += struct.pack("<Q", 0xFFFFFFFFFFFFFFFF)
+    data_header += struct.pack("<II", blob_offset, len(blob))
+    payload = bytes(header + pool + data_header + blob)
+
+    assert struct.unpack_from("<I", payload, 0x3F7C)[0] == 0x3F80
+    raw_sites = pointer_sites(payload, blob_offset, len(blob))
+    assert 0x3F7C in raw_sites
+
+    result = rewrite_prefab_paths(payload, {PATH: PATH + "_longer.pac"})
+    after = decode_prefab_binary(result.data)
+    assert after.walk_complete
+    placement = read_placement(_first_placement(after).raw)
+    assert placement is not None
+    assert placement.scale == (1.0, 1.0, 1.0)

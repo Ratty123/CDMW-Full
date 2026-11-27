@@ -64,6 +64,7 @@ STATUS_SOURCE_MISSING = "source_missing"
 STATUS_MOD_MISSING = "mod_missing"
 STATUS_ORIGINAL_UNKNOWN = "original_unknown"
 STATUS_GAME_NOT_LOADED = "game_not_loaded"
+STATUS_LOCAL_ONLY = "local_only"
 STATUS_PACKAGE_FOUND = "package_found"
 STATUS_PACKAGE_MISSING = "package_missing"
 
@@ -600,7 +601,13 @@ def list_saved_work(draft_root: Path | str, *, path_filter: str = "") -> tuple[S
     return tuple(sorted(rows, key=lambda row: row.saved_at, reverse=True))
 
 
-def saved_work_status(row: SavedWorkRow, *, found: bool, current_sha256: str = "") -> str:
+def saved_work_status(
+    row: SavedWorkRow,
+    *,
+    found: bool,
+    current_sha256: str = "",
+    local_file_exists: bool = False,
+) -> str:
     """Compare a row's original game file with the current game file."""
 
     if row.is_item_package:
@@ -610,6 +617,8 @@ def saved_work_status(row: SavedWorkRow, *, found: bool, current_sha256: str = "
     if row.is_built_mod and (row.mod_root is None or not row.mod_root.is_dir()):
         return STATUS_MOD_MISSING
     if not found:
+        if row.is_built_mod and row.manifest_path is None and local_file_exists:
+            return STATUS_LOCAL_ONLY
         return STATUS_SOURCE_MISSING
     current = _clean_sha(current_sha256)
     original = row.game_source_sha256 or (row.source_sha256 if row.edit_pass == 1 else "")
@@ -1202,6 +1211,23 @@ def _archive_group_mesh_paths(mod_root: Path) -> list[str]:
     return paths
 
 
+def local_built_mod_mesh_path(row: SavedWorkRow) -> Path | None:
+    """Return the loose mesh path inside ``row.mod_root`` when present, or None."""
+
+    if not row.is_built_mod or row.manifest_path is not None or row.mod_root is None:
+        return None
+    folder = Path(row.mod_root)
+    if not folder.is_dir():
+        return None
+    wanted = str(row.source_archive_path or "").replace("\\", "/").strip("/").casefold()
+    if not wanted:
+        return None
+    candidate = _FolderFiles(folder.resolve()).find(wanted)
+    if candidate is not None and candidate.is_file() and not candidate.is_symlink():
+        return candidate
+    return None
+
+
 def read_built_mod_mesh(
     mod_root: Path | str,
     archive_path: str,
@@ -1485,6 +1511,7 @@ __all__ = [
     "STATUS_CHECKING",
     "STATUS_GAME_NOT_LOADED",
     "STATUS_GAME_UPDATED",
+    "STATUS_LOCAL_ONLY",
     "STATUS_MATCHES",
     "STATUS_MOD_MISSING",
     "STATUS_ORIGINAL_UNKNOWN",
@@ -1516,6 +1543,7 @@ __all__ = [
     "entry_record",
     "list_projects",
     "list_saved_work",
+    "local_built_mod_mesh_path",
     "name_session_draft",
     "plan_session_draft",
     "prepare_saved_work_launch",

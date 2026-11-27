@@ -21,8 +21,22 @@ from typing import Mapping, Sequence
 
 from cdmw.blender_addon import cdmw_blender_bridge
 
-ADDON_SOURCE = Path(cdmw_blender_bridge.__file__).resolve().parent
 ADDON_ID = "cdmw_blender_bridge"
+
+
+def _default_addon_source() -> Path:
+    source = Path(cdmw_blender_bridge.__file__).resolve().parent
+    if (source / "blender_manifest.toml").is_file():
+        return source
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "cdmw" / "blender_addon" / ADDON_ID
+        if (bundled / "blender_manifest.toml").is_file():
+            return bundled
+    return source
+
+
+ADDON_SOURCE = _default_addon_source()
 #: Environment names a frozen or Qt parent sets that would break Blender's own Python or Qt.
 _DROPPED_PREFIXES = ("PYTHON", "QT_", "QML", "_MEI", "_PYI_", "PYI_", "CDMW_", "TCL_", "TK_", "PYSIDE")
 _DROPPED_NAMES = frozenset({"SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "VIRTUAL_ENV", "CONDA_PREFIX"})
@@ -34,15 +48,63 @@ class BlenderBridgeLaunchError(RuntimeError):
 
 
 def addon_files(source: Path = ADDON_SOURCE) -> list[Path]:
-    return sorted(p for p in source.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+    resolved = Path(source)
+    if not resolved.exists() and resolved == ADDON_SOURCE:
+        resolved = _default_addon_source()
+    return sorted(p for p in resolved.rglob("*") if p.is_file() and "__pycache__" not in p.parts
                   and p.suffix not in {".pyc", ".pyo"})
+
+
+def addon_version() -> str:
+    """Return the bundled CDMW Bridge add-on version."""
+
+    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
+    return str(protocol.ADDON_VERSION)
+
+
+def installed_addon_version(work_dir: Path | str) -> str:
+    """Return the version recorded by the last Install / Update run, or empty if unknown."""
+
+    import json
+
+    meta = Path(work_dir) / "installed_meta.json"
+    if not meta.is_file():
+        return ""
+    try:
+        payload = json.loads(meta.read_text(encoding="utf-8"))
+        return str(payload.get("addon_version", "") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def cdmw_launch_info() -> dict[str, object]:
+    """Return the detached command and working directory Blender uses to launch CDMW."""
+
+    executable = Path(sys.executable).resolve()
+    if getattr(sys, "frozen", False):
+        return {"command": [str(executable)], "cwd": str(executable.parent)}
+    app_py = Path(__file__).resolve().parents[3] / "cdmw_app.py"
+    if app_py.is_file():
+        return {"command": [str(executable), str(app_py)], "cwd": str(app_py.parent)}
+    return {"command": [str(executable), "-m", "cdmw"], "cwd": str(Path.cwd())}
+
+
+def daemon_launch_info() -> dict[str, object]:
+    """Return the detached command for the silent headless CDMW bridge daemon."""
+
+    info = cdmw_launch_info()
+    return {
+        "command": [*list(info["command"]), "--bridge-daemon"],
+        "cwd": str(info["cwd"]),
+    }
 
 
 def stage_addon(target_parent: Path, *, source: Path = ADDON_SOURCE, bridge_root: Path | None = None) -> Path:
     """Copy the add-on to `<target_parent>/cdmw_blender_bridge` atomically; return that folder.
 
-    `bridge_root` is written into the copy as `cdmw_home.json`, so an
-    installed extension finds this CDMW's open links without any setting.
+    `bridge_root` and CDMW's launch command are written into the copy as `cdmw_home.json`,
+    so an installed extension finds this CDMW's open links or launches CDMW when closed.
     """
 
     target_parent = Path(target_parent)
@@ -51,14 +113,35 @@ def stage_addon(target_parent: Path, *, source: Path = ADDON_SOURCE, bridge_root
     staging = target_parent / f".{ADDON_ID}.staging"
     if staging.exists():
         shutil.rmtree(staging)
-    for path in addon_files(source):
-        destination = staging / path.relative_to(source)
+    files = addon_files(source)
+    if not files:
+        raise BlenderBridgeLaunchError(f"Bundled CDMW Bridge add-on files were not found under {source}.")
+    staging.mkdir(parents=True, exist_ok=True)
+    source_root = files[0].parent if len(files) == 1 else Path(os.path.commonpath([str(p.parent) for p in files]))
+    if Path(source).exists():
+        source_root = Path(source)
+    elif (source_root / "blender_manifest.toml").is_file():
+        pass
+    for path in files:
+        destination = staging / path.relative_to(source_root)
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
     if bridge_root is not None:
         import json
 
-        (staging / "cdmw_home.json").write_text(json.dumps({"bridge_root": str(Path(bridge_root))}), encoding="utf-8")
+        launch_info = cdmw_launch_info()
+        daemon_info = daemon_launch_info()
+        (staging / "cdmw_home.json").write_text(
+            json.dumps({
+                "addon_version": addon_version(),
+                "bridge_root": str(Path(bridge_root)),
+                "cdmw_command": launch_info["command"],
+                "cdmw_cwd": launch_info["cwd"],
+                "daemon_command": daemon_info["command"],
+                "daemon_cwd": daemon_info["cwd"],
+            }),
+            encoding="utf-8",
+        )
     if final.exists():
         retired = target_parent / f".{ADDON_ID}.old"
         if retired.exists():
@@ -170,13 +253,21 @@ def install_extension(blender: str, archive: Path, *, stop_event=None, env: Mapp
 
 def install_or_update(blender: str, work_dir: Path, *, bridge_root: Path, stop_event=None,
                       env: Mapping[str, str] | None = None) -> dict:
-    staged = stage_addon(Path(work_dir) / "source", bridge_root=bridge_root)
-    archive = build_extension(blender, staged, Path(work_dir) / "dist", stop_event=stop_event)
+    import json
+
+    work_dir = Path(work_dir)
+    staged = stage_addon(work_dir / "source", bridge_root=bridge_root)
+    archive = build_extension(blender, staged, work_dir / "dist", stop_event=stop_event)
     validate_extension(blender, archive, stop_event=stop_event)
     log = install_extension(blender, archive, stop_event=stop_event, env=env)
-    return {"archive": str(archive), "log": log.strip()[-2000:]}
+    version = addon_version()
+    (work_dir / "installed_meta.json").write_text(
+        json.dumps({"addon_version": version, "archive": str(archive)}),
+        encoding="utf-8",
+    )
+    return {"archive": str(archive), "version": version, "log": log.strip()[-2000:]}
 
 
-__all__ = ["ADDON_ID", "ADDON_SOURCE", "BlenderBridgeLaunchError", "addon_files", "build_extension",
-           "child_environment", "install_extension", "install_or_update", "launch_command", "launch_detached",
-           "stage_addon", "validate_extension"]
+__all__ = ["ADDON_ID", "ADDON_SOURCE", "BlenderBridgeLaunchError", "addon_files", "addon_version", "build_extension",
+           "cdmw_launch_info", "child_environment", "daemon_launch_info", "install_extension", "install_or_update",
+           "installed_addon_version", "launch_command", "launch_detached", "stage_addon", "validate_extension"]

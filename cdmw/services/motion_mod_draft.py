@@ -25,7 +25,7 @@ DRAFT_SCHEMA = 1
 DRAFT_FILE_NAME = "motion_combat_draft.json"
 #: Kinds of combat edit a draft keeps: a chart value (`ChartValueEdit`), an event field (`EventEdit`)
 #: or a structural edit (insert, duplicate or delete a frame event or a window).
-COMBAT_EDIT_TYPES = ("value", "event", "structure")
+COMBAT_EDIT_TYPES = ("value", "event", "structure", "resource")
 STRUCTURE_OPS = ("insert_event", "duplicate_event", "delete_event", "insert_window", "duplicate_window",
                  "delete_window")
 
@@ -59,7 +59,19 @@ def check_combat_edit(value: object) -> dict:
     """A combat edit as plain data, checked for shape (the chart checks the values when it is saved)."""
 
     if not isinstance(value, Mapping) or value.get("type") not in COMBAT_EDIT_TYPES:
-        raise SpeedTuningError("A combat edit needs a type: value, event or structure.")
+        raise SpeedTuningError("A combat edit needs a type: value, event, structure or resource.")
+    if value["type"] == "resource":
+        out: dict[str, object] = {"type": "resource", "animation": int(value.get("animation", 0))}
+        if value.get("clip") is not None:
+            clip = str(value["clip"]).strip()
+            if not clip:
+                raise SpeedTuningError("A resource edit's clip cannot be empty.")
+            out["clip"] = clip
+        if value.get("blend") is not None:
+            out["blend"] = str(value["blend"])
+        if "clip" not in out and "blend" not in out:
+            raise SpeedTuningError("A resource edit needs a clip or blend path.")
+        return out
     if value["type"] == "structure":
         op = str(value.get("op") or "")
         if op not in STRUCTURE_OPS:

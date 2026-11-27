@@ -1030,24 +1030,49 @@ class EditPanelMixin:
     def _visible_history(self):
         from .layout_util import is_current_page
 
-        for area, page in (("constraints", "_constraints_page"), ("rig", "_behaviour_page"),
-                           ("animation", "_animation_editor_page")):
-            if is_current_page(self._built_attr(page)) and any(self._history_position(area)):
+        if is_current_page(self._built_attr("_constraints_page")) and any(self._history_position("constraints")):
+            return "constraints"
+        if is_current_page(self._built_attr("_behaviour_page")) and any(self._history_position("rig")):
+            return "rig"
+        if is_current_page(self._built_attr("_animation_editor_page")):
+            if any(self._history_position("animation")):
+                return "animation"
+            if any(self._history_position("combat")):
+                return "combat"
+        if is_current_page(self._built_attr("_animation_page")) and any(self._history_position("combat")):
+            return "combat"
+        for area in reversed(getattr(self, "_undo_context_stack", ())):
+            if any(self._history_position(area)):
                 return area
         return "placement"
 
     def _history_position(self, area):
         if area == "animation":
             return len(self._clip_edit_undo), bool(self._clip_edit_redo)
+        if area == "combat":
+            can_undo = bool(getattr(self, "_can_undo_combat", lambda: False)())
+            can_redo = bool(getattr(self, "_can_redo_combat", lambda: False)())
+            return int(can_undo), can_redo
         if area in ("constraints", "rig"):
             history = self._constraint_history if area == "constraints" else self._behaviour_history
             return len(history.undo), bool(history.redo)
         return (self._edits.command_count, self._edits.can_redo) if self._edits else (0, False)
 
     def _refresh_history_buttons(self):
-        position, can_redo = self._history_position(self._visible_history())
+        area = self._visible_history()
+        position, can_redo = self._history_position(area)
         self._undo_button.setEnabled(bool(position))
         self._redo_button.setEnabled(can_redo)
+        labels = {
+            "combat": ("Undo timeline edit (Ctrl+Z)", "Redo timeline edit (Ctrl+Y)"),
+            "animation": ("Undo clip edit (Ctrl+Z)", "Redo clip edit (Ctrl+Y)"),
+            "constraints": ("Undo constraint edit (Ctrl+Z)", "Redo constraint edit (Ctrl+Y)"),
+            "rig": ("Undo rig behaviour edit (Ctrl+Z)", "Redo rig behaviour edit (Ctrl+Y)"),
+            "placement": ("Undo placement edit (Ctrl+Z)", "Redo placement edit (Ctrl+Y)"),
+        }
+        undo_tip, redo_tip = labels.get(area, ("Undo (Ctrl+Z)", "Redo (Ctrl+Y)"))
+        self._undo_button.setToolTip(undo_tip)
+        self._redo_button.setToolTip(redo_tip)
 
     def _step_history(self, area, *, redo):
         position, can_redo = self._history_position(area)
@@ -1057,6 +1082,8 @@ class EditPanelMixin:
             self._step_constraint_history(redo=redo)
         elif area == "rig":
             self._step_behaviour_history(redo=redo)
+        elif area == "combat":
+            self._redo_combat_edit() if redo else self._undo_combat_edit()
         elif area == "animation":
             self._redo_clip_edit() if redo else self._undo_clip_edit()
         else:
@@ -1134,6 +1161,10 @@ class EditPanelMixin:
             self._inspector.setHtml(inspector_html(self._describe_socket(self._selected_socket)))
         # A move can give the item a new attach point; follow it unless one was picked by hand.
         self._auto_select_attach_point()
+        if self._edits is not None and self._edits.command_count > 0:
+            record_ctx = getattr(self, "_record_undo_context", None)
+            if callable(record_ctx):
+                record_ctx("placement")
         self._report_status()
 
     def _rebuild_session_from_edits(self) -> None:

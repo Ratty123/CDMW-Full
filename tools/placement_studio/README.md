@@ -15,13 +15,16 @@ covers what the combat work (2026-11) added and where everything is owned.
 | Concern | Owner |
 |---|---|
 | Window, tabs, top bar, view toolbar | `window.py`, `window_tasks.py`, `tab.py` (embedded wrapper and baseline bootstrap) |
-| Carry & Fit, Armour | `window_carry.py`, `window_armour.py`, `carry*.py`, `move_*.py` |
-| Moves & Speed: Browse, Replace draws, Timing | `window_animation.py`, `window_clips.py`, `window_timing.py`, `clips.py` |
-| Moves & Speed > Speed (Animation speed inside the studio) | `window_speed.py`; the page itself is `cdmw/ui/speed_prefabs/workspace.py` |
-| Moves & Speed > All charts, the combat footer and its Inspector, centre-view switch | `window_combat.py` |
+| Carry & Fit, Armour, Replace draws, Timing | `window_carry.py`, `window_armour.py`, `window_timing.py`, `carry*.py`, `move_*.py` |
+| Moves & Animation: shell, sub-tab switching & Now editing bar | `window_animation.py` |
+| Moves & Animation > Moves (Playable sets, All 558 charts, Raw .paa clips) | `window_moves_browser.py`, `window_clips.py`, `clips.py` |
+| Moves & Animation > Event inspector | `window_combat_inspector.py` |
+| Moves & Animation > Set Speed | `window_speed.py`; the page itself is `cdmw/ui/speed_prefabs/workspace.py` |
+| Combat Sequencer footer, chart playback, Duration Sync banner & Combat undo | `window_combat.py` |
 | Combat timeline widget and its model | `combat_timeline.py`, `combat_tracks.py` (no Qt in the model) |
 | Combo Graph | `combo_graph.py` (the model reads `decode_branch_graph`) |
-| Clip Editor | `window_animation_editor.py`, `animation.py`, `key_timeline.py` |
+| Moves & Animation > Animate (`ClipEdit`, Live Webcam Puppet, Video/Mocap import, Tune Motion cleanup, Advanced manual tools, Custom `.paa`) | `window_animation_editor.py`, `window_live_mocap.py`, `mocap_studio_dialog.py`, `mocap_import_dialog.py`, `animation.py`, `key_timeline.py`, `cdmw/services/mocap_models.py`, `cdmw/services/mocap_tracker.py`, `cdmw/workers/mocap_worker.py`, `tools/paa_motion/{bvh,retarget,mocap_cleanup}.py` (`LiveLandmarkRetargeter`) |
+| 3D viewport & direct bone Rotate/Move gizmo | `viewport.py`, `gizmo.py` |
 | Rig & Charts pages, Blend spaces page | `window_rig_tabs.py`, `window_rig_behaviour.py`, `window_tasks.py`, `window_blend.py` |
 | `.motionblending` model and in-place writer | `motionblending.py` (`decode`, `blend_fields`, `apply_blend_edits`) |
 | Services the host hands in (chart reader, draft, sound cues, names, chart catalogue) | `motion_services.py` (`MotionServices`); embedded, the Archive Browser supplies them |
@@ -39,40 +42,24 @@ covers what the combat work (2026-11) added and where everything is owned.
 
 ## Tabs
 
-The tab bar on the right of the 3D view:
+The tab bar on the right of the 3D view holds **4 top-level tabs** above the resizable full-width **Sequencer** dock (`_sequencer_dock`, shown while **Moves & Animation** is open):
 
-- **Carry & Fit** has **Carry** (where the weapon hangs, mirrored for a left hand,
-  fine-tuning, checking the fit) and **Armour** (dress the character to check an item
-  against real gear). Armour used to be a tab of its own.
-- **Moves & Speed** has five pages: **Browse**, **Replace draws**, **Timing**, **Speed** and
-  **All charts**.
-  - **Speed** is CDMW's Animation speed page, built the first time it is shown: factors for a
-    set, a kind of move, named moves or one move. Choosing a move plays it in the 3D view at
-    its factor, and changing a factor re-times playback at once. **Add to Your mod** queues the
-    set in the draft; it writes no mod by itself.
-  - **All charts** lists every action chart in the game, bosses and NPCs included, with the
-    skeleton its moves play on and the characters whose package loads it. **Play in 3D** plays
-    the chosen move; **Back to the character** returns from a foreign rig.
-  - **Speed** and **All charts** show the combat timeline and Inspector under the 3D view. One
-    footer strip shows at a time: the key timeline (Clip Editor), the gap plot (Timing) or the
-    combat timeline.
-- **Clip Editor**: pose bones, Reach and Plant, retime, mirror, borrow body parts, join
-  animations, or work in Blender.
-- **Your mod**: every change in plain words, **Remove**, **Start over** and **Save as DMM mod**.
-- **Rig & Charts**: a **Page** dropdown picks Attach points, Driven bones, Rig behaviour,
-  Action charts, File changes or **Blend spaces**.
+- **Carry & Fit**: **Carry** (weapon/sheath slot move, left-hand mirror, fine-tune, fit check), **Armour** (dress gear), **Replace draws** (draw-clip swap), and **Timing** (`GapPlot` under the 3D view).
+- **Moves & Animation** opens with an always-visible **Now editing** bar and four sub-tabs:
+  - **Moves**: unified browser (`Playable sets`, `All 558 charts`, `Raw .paa clips`) with immediate 3D preview and foreign-rig **Back to character**.
+  - **Event**: friendly-first Event & Window Inspector (searchable Wwise sound picker, chart reference dropdowns, typed controls, folded `Advanced / Raw fields`).
+  - **Animate**: Creator-first layout with **Create & Capture** (**Live Webcam Puppet** attaching your webcam directly to the 3D character at 30 FPS via `LiveLandmarkRetargeter` + `PlacementSession.apply_pose_matrices`, with live stowed/held weapon switching, neutral yaw calibration, live tuning, countdown recording, and 3D scrub-trimming directly on the viewport rig; **Track Video / Studio…** for offline `.mp4`/`.mov` videos and BlazePose/RTMW3D capture; **Import Mocap…** for `.bvh`/foreign `.glb`/`.gltf`/`.fbx` with automatic Mixamo/SMPL/Rokoko/Rigify/CMU presets and custom rig bone mapping; **Edit in Blender**; and **+ More…**), **Tune Motion** (live non-destructive **Mocap Cleanup** — Smoothing, Lock in place, Upper body only over game legs, Keep weapon grip, Foot ground-lock IK, Loop blend — plus trim/speed/mirror), collapsed **Advanced / Manual Editing** drawer (raw clip picker, 3D bone gizmo, Pose Copy/Paste/Mirror, Reach/Plant IK, Borrow/Join), multi-bone `KeyTimeline` alongside `CombatTimeline` in the Sequencer, and **This move only (custom .paa — experimental)** defaulting safely when a chart move is open. Humanoid `Bip01` skeletons are enforced for automatic video capture.
+  - **Set Speed**: Animation speed factors (0.1x–5x), batch presets, and linked chart propagation.
+- **Your mod**: every change in plain words, **Remove**, **Start over**, and **Save as DMM mod**.
+- **Rig & Charts**: **Attach points**, **Driven bones**, **Rig behaviour**, **Action charts**, **File changes**, and **Blend spaces**.
 
-The view toolbar has the **Viewport / Combo Graph / Split** switch: the 3D view, the Combo
-Graph, or both side by side. Choosing a node in the graph selects that node's first move.
-
-Browse Archives has **Animation Speed in Motion & Combat (Experimental)...** and **Open in
-Motion & Combat** on action charts; both call into `tab.py` (`show_all_charts`, the Speed page).
+The top header switches dynamically between Carry controls and Moves & Animation active-move context while providing contextual **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`); **Viewport / Combo Graph / Split** sits on the view toolbar above the 3D view and playback controls sit below it. When an edited clip's duration diverges from the open chart move, a **Duration Sync** banner offers **Update move end time** or proportional **Scale events & windows**.
 
 ## Dissolved Speed & Prefabs
 
 Speed & Prefabs no longer has a tab. Its three pages live in their new owners:
 
-- **Animation speed**: Motion & Combat > Moves & Speed > Speed.
+- **Animation speed**: Motion & Combat > Moves & Animation > Set Speed.
 - **Prefabs**: the **Prefabs** page of Prefabs & World (prefabs with speed values, the Prefab
   Inspector, Scale Listed Prefabs).
 - **Game tables**: the **Speed tables** page of Game Tables (AI movement speeds, pushed objects).

@@ -1,10 +1,8 @@
 """CDMW's always-open link for Blender-first work.
 
-An artist modelling in their own `.blend` joins this link from the CDMW
-panel, pulls the target rig and reference body, and sends the finished model
-to Create New Item. No Mesh Editor session owns it, so it works with no mesh
-open. Reference bodies come from a resolver the application provides; with
-none, a pull is answered with the reason.
+An artist modelling or browsing inside Blender joins this link automatically,
+searches and pulls game meshes, rigs, and reference bodies, and sends edits or
+new models back to CDMW. No Mesh Editor session needs to be open upfront.
 """
 
 from __future__ import annotations
@@ -28,30 +26,100 @@ BodyResolver = Callable[[str], "tuple[Any, Any] | str"]
 
 
 class BlenderBridgeHub:
-    def __init__(self, workspace: Path | str, *, resolve_body: BodyResolver | None = None,
-                 list_targets: Callable[[], list[str]] | None = None, clock: Callable[[], float] = time.time,
-                 alive: Callable[[int], bool] = pid_alive) -> None:
+    def __init__(
+        self,
+        workspace: Path | str,
+        *,
+        resolve_body: BodyResolver | None = None,
+        list_targets: Callable[[], list[str]] | None = None,
+        catalog: Any = None,
+        exporter: Any = None,
+        game_root: str = "",
+        dmm_mods_root: str = "",
+        on_config_update: Callable[[dict[str, Any]], None] | None = None,
+        live_preview_handler: Callable[[dict[str, Any]], str] | None = None,
+        clock: Callable[[], float] = time.time,
+        alive: Callable[[int], bool] = pid_alive,
+    ) -> None:
         self.workspace = Path(workspace)
         self.resolve_body = resolve_body
         self.list_targets = list_targets
+        self.catalog = catalog
+        self.exporter = exporter
+        self.game_root = str(game_root or "")
+        self.dmm_mods_root = str(dmm_mods_root or "")
+        self.on_config_update = on_config_update
+        self.live_preview_handler = live_preview_handler
         self._lock = threading.RLock()
         self.link = CdmwLink(self.workspace, HUB_STEM, asset_label="CDMW (Blender-first)", clock=clock, alive=alive)
         self.link.begin_export()
         self.link.mark_attach()
         self.generation = 0
         self.new_item: StagedReturn | None = None
+        self.pending_mesh_returns: dict[int, dict[str, Any]] = {}
+        self.pending_animation_returns: dict[int, dict[str, Any]] = {}
+        #: asset_id -> pulled package snapshot for round-trip verification
+        self.pulled_assets: dict[str, dict[str, Any]] = {}
+        #: asset_id -> pulled animation metadata for round-trip verification
+        self.pulled_animations: dict[str, dict[str, Any]] = {}
         self.message = ""
         self.package: dict[str, Any] = {"generation": 0, "assets": [], "parts": []}
         # The fixed targets now; installed DMM bodies on the first poll, off the UI thread.
         self._extra_targets: list[str] | None = None
+        self._last_archives_loaded: bool | None = None
         self._advertise()
+
+    def _catalog_status(self) -> dict[str, Any]:
+        if self.catalog is None:
+            return {"archives_loaded": False, "archive_entries": 0}
+        try:
+            return dict(self.catalog.status())
+        except Exception:  # noqa: BLE001
+            return {"archives_loaded": False, "archive_entries": 0}
 
     def _advertise(self) -> None:
         from cdmw.blender_addon.cdmw_blender_bridge.core import registry
 
-        self.link.registry_extra = {"kind": "hub", "targets": self.targets()}
-        registry.register_link(self.link.bridge_root, link_id=self.link.link_id, asset_label=self.link.asset_label,
-                               cdmw_pid=self.link.cdmw_pid, **self.link.registry_extra)
+        status = self._catalog_status()
+        self._last_archives_loaded = bool(status.get("archives_loaded", False))
+        self.link.registry_extra = {
+            "kind": "hub",
+            "targets": self.targets(),
+            "archives_loaded": self._last_archives_loaded,
+        }
+        registry.register_link(
+            self.link.bridge_root,
+            link_id=self.link.link_id,
+            asset_label=self.link.asset_label,
+            cdmw_pid=self.link.cdmw_pid,
+            **self.link.registry_extra,
+        )
+
+    def notify_archives_changed(self) -> None:
+        """Refresh registry and tell a connected Blender that archive availability changed."""
+
+        with self._lock:
+            self._advertise()
+            if self.link.status.state == "connected":
+                self._send_hub_status()
+
+    def _send_hub_status(self) -> None:
+        status = self._catalog_status()
+        live_ok = False
+        try:
+            from .live_link import live_link_available
+
+            live_ok = bool(live_link_available())
+        except Exception:  # noqa: BLE001
+            live_ok = False
+        self.link.mailbox.send("hub_status", {
+            "archives_loaded": bool(status.get("archives_loaded", False)),
+            "archive_entries": int(status.get("archive_entries", 0) or 0),
+            "targets": self.targets(),
+            "game_root": self.game_root,
+            "dmm_mods_root": self.dmm_mods_root,
+            "live_link_available": live_ok,
+        })
 
     def targets(self) -> list[str]:
         extra = self._extra_targets or []
@@ -72,9 +140,28 @@ class BlenderBridgeHub:
             events = self.link.poll()
             out = []
             for event in events:
-                if event["kind"] == "rig_pull_request":
+                kind = event.get("kind")
+                if kind == "hello":
+                    self._send_hub_status()
+                    out.append(event)
+                elif kind == "rig_pull_request":
                     out.append(self._answer_rig_pull(event["seq"], event["body"]))
-                elif event["kind"] == "return_ready":
+                elif kind == "search_request":
+                    out.append(self._answer_search(event["seq"], event["body"]))
+                elif kind == "asset_pull_request":
+                    out.append(self._answer_asset_pull(event["seq"], event["body"]))
+                elif kind == "local_import_request":
+                    out.append(self._answer_local_import(event["seq"], event["body"]))
+                elif kind == "export_request":
+                    out.append(self._answer_export_request(event["seq"], event["body"]))
+                elif kind == "config_update":
+                    if callable(self.on_config_update):
+                        try:
+                            self.on_config_update(dict(event["body"]))
+                        except Exception:  # noqa: BLE001
+                            pass
+                    out.append({"kind": "config_updated"})
+                elif kind == "return_ready":
                     out.append(self._take_return())
                 else:
                     out.append(event)
@@ -84,6 +171,440 @@ class BlenderBridgeHub:
 
                 self.link.status = replace(self.link.status, state="waiting_hello", since=self.link.clock(), reason="")
             return out
+
+    def _answer_search(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        request_id = body.get("request_id", int(seq))
+        kind = str(body.get("kind", "mesh") or "mesh")
+        category = str(body.get("category", "all") or "all")
+        query = str(body.get("query", "") or "")
+        ext = str(body.get("ext", "all") or "all")
+        hide_lods = bool(body.get("hide_lods", True)) if "hide_lods" in body else False
+        limit = int(body.get("limit", 80) or 80)
+        if self.catalog is None:
+            payload = {
+                "request_id": request_id,
+                "kind": kind,
+                "category": category,
+                "query": query,
+                "ext": ext,
+                "total": 0,
+                "results": [],
+                "error": "Load the game archives in CDMW first.",
+            }
+        elif kind in {"mesh", "character", "animation"}:
+            if hasattr(self.catalog, "search_assets") and (category != "all" or "hide_lods" in body):
+                payload = self.catalog.search_assets(
+                    query, kind=kind, category=category, ext=ext, hide_lods=hide_lods, limit=limit,
+                )
+            elif kind == "mesh":
+                payload = self.catalog.search_meshes(query, ext=ext, category=category, hide_lods=hide_lods, limit=limit)
+            elif kind == "character":
+                payload = self.catalog.search_characters(query, limit=limit)
+            else:
+                payload = self.catalog.search_animations(query, hide_lods=hide_lods, limit=limit)
+            payload["request_id"] = request_id
+        else:
+            payload = {
+                "request_id": request_id,
+                "kind": kind,
+                "category": category,
+                "query": query,
+                "ext": ext,
+                "total": 0,
+                "results": [],
+                "error": f"Unknown browse category: {kind}.",
+            }
+        self.link.mailbox.send("search_results", payload)
+        return {"kind": "search_answered", "query": query, "total": int(payload.get("total", 0) or 0)}
+
+    def _answer_asset_pull(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        kind = str(body.get("kind", "mesh") or "mesh")
+        path = str(body.get("path", "") or "").strip()
+        options = dict(body.get("options") or {})
+        self.generation += 1
+        generation = self.generation
+        if self.catalog is None:
+            return self._refuse_pull(generation, path or kind, "Load the game archives in CDMW first.")
+        if kind == "character":
+            return self._answer_character_pull(seq, generation, path, options=options)
+        if kind == "animation":
+            return self._answer_animation_pull(seq, generation, path, options=options)
+        if kind != "mesh":
+            return self._refuse_pull(generation, path or kind, f"Unknown asset kind: {kind}.")
+        try:
+            resolved = self.catalog.resolve_mesh_for_bridge(path, work_dir=self.link.private_root, options=options)
+        except TypeError:
+            resolved = self.catalog.resolve_mesh_for_bridge(path, work_dir=self.link.private_root)
+        except Exception as exc:  # noqa: BLE001
+            return self._refuse_pull(generation, path or "mesh", str(exc))
+        return self._publish_pulled_mesh(seq, generation, path, resolved, options=options)
+
+    def _publish_pulled_mesh(
+        self,
+        seq: int,
+        generation: int,
+        path: str,
+        resolved: Any,
+        *,
+        options: Mapping[str, Any] | None = None,
+        local_file: bool = False,
+    ) -> dict[str, Any]:
+        if isinstance(resolved, str) or not isinstance(resolved, Mapping):
+            return self._refuse_pull(generation, path or "mesh", str(resolved or "Could not load that mesh."))
+        prepared = resolved["prepared"]
+        opts = dict(options or {})
+        extras: dict[str, Any] = {
+            "kind": "pulled_mesh",
+            "append": True,
+            "local_file": bool(local_file),
+            "attach_selected_rig": bool(opts.get("attach_selected_rig", False)),
+            "source": resolved["stem"],
+            "source_path": resolved["source_path"],
+            "request_seq": int(seq),
+        }
+        if resolved.get("poses") is not None:
+            extras["test_poses"] = resolved["poses"]
+        reply = write_package(
+            self.link.root,
+            self.link.private_root,
+            generation,
+            [prepared],
+            sidecars={prepared.asset_id: Path(resolved["sidecar"])},
+            extras=extras,
+        )
+        pkg = self.link.load_package_json(generation)
+        self.pulled_assets[prepared.asset_id] = {
+            "asset_id": prepared.asset_id,
+            "stem": resolved["stem"],
+            "source_path": resolved["source_path"],
+            "sidecar": str(resolved["sidecar"]),
+            "local_file": bool(local_file),
+            "generation": generation,
+            "package": pkg,
+        }
+        self._merge_pulled_package(generation, pkg)
+        self.link.publish_package({**reply, "kind": "pulled_mesh", "source_path": resolved["source_path"]}, pkg, mesh_revision=0)
+        self.message = f"Sent {resolved['stem']} to Blender."
+        return {"kind": "asset_sent", "asset_id": prepared.asset_id, "path": resolved["source_path"]}
+
+    def _merge_pulled_package(self, generation: int, pkg: Mapping[str, Any]) -> None:
+        incoming_ids = {str(a.get("asset_id")) for a in pkg.get("assets", ())}
+        merged_assets = [a for a in self.package.get("assets", ()) if str(a.get("asset_id")) not in incoming_ids]
+        merged_assets.extend(pkg.get("assets", ()))
+        merged_parts = [p for p in self.package.get("parts", ()) if str(p.get("asset_id")) not in incoming_ids]
+        merged_parts.extend(pkg.get("parts", ()))
+        self.package = {**self.package, "generation": generation, "assets": merged_assets, "parts": merged_parts}
+
+    def _answer_character_pull(
+        self,
+        seq: int,
+        generation: int,
+        path: str,
+        *,
+        options: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        opts = dict(options or {})
+        try:
+            resolved = self.catalog.resolve_character_for_bridge(path, work_dir=self.link.private_root, options=opts)
+        except TypeError:
+            resolved = self.catalog.resolve_character_for_bridge(path, work_dir=self.link.private_root)
+        except Exception as exc:  # noqa: BLE001
+            return self._refuse_pull(generation, path or "character", str(exc))
+        if isinstance(resolved, str) or not isinstance(resolved, Mapping):
+            return self._refuse_pull(generation, path or "character", str(resolved or "Could not load that character."))
+        prepared_list = list(resolved["prepared"])
+        extras: dict[str, Any] = {
+            "kind": "pulled_character",
+            "append": True,
+            "fuse_armature": True,
+            "attach_selected_rig": bool(opts.get("attach_selected_rig", False)),
+            "character_stem": resolved["character_stem"],
+            "source": resolved["character_stem"],
+            "source_path": resolved["source_path"],
+            "asset_sources": dict(resolved.get("asset_sources") or {}),
+            "request_seq": int(seq),
+        }
+        if resolved.get("poses") is not None:
+            extras["test_poses"] = resolved["poses"]
+        reply = write_package(
+            self.link.root,
+            self.link.private_root,
+            generation,
+            prepared_list,
+            sidecars={k: Path(v) for k, v in dict(resolved["sidecars"]).items()},
+            extras=extras,
+        )
+        pkg = self.link.load_package_json(generation)
+        asset_sources = dict(resolved.get("asset_sources") or {})
+        asset_stems = dict(resolved.get("asset_stems") or {})
+        sidecars = dict(resolved.get("sidecars") or {})
+        for prep in prepared_list:
+            aid = prep.asset_id
+            self.pulled_assets[aid] = {
+                "asset_id": aid,
+                "stem": asset_stems.get(aid, prep.stem),
+                "character_stem": resolved["character_stem"],
+                "source_path": asset_sources.get(aid, resolved["source_path"]),
+                "sidecar": str(sidecars.get(aid) or ""),
+                "generation": generation,
+                "package": pkg,
+            }
+        self._merge_pulled_package(generation, pkg)
+        self.link.publish_package(
+            {
+                **reply,
+                "kind": "pulled_character",
+                "source_path": resolved["source_path"],
+                "character_stem": resolved["character_stem"],
+            },
+            pkg,
+            mesh_revision=0,
+        )
+        self.message = f"Sent character {resolved['character_stem']} ({len(prepared_list)} pieces) to Blender."
+        return {
+            "kind": "character_sent",
+            "character_stem": resolved["character_stem"],
+            "assets": [p.asset_id for p in prepared_list],
+            "path": resolved["source_path"],
+        }
+
+    def _answer_animation_pull(
+        self,
+        seq: int,
+        generation: int,
+        path: str,
+        *,
+        options: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        try:
+            resolved = self.catalog.resolve_animation_for_bridge(path, work_dir=self.link.private_root)
+        except Exception as exc:  # noqa: BLE001
+            return self._refuse_pull(generation, path or "animation", str(exc))
+        return self._publish_pulled_animation(seq, generation, path, resolved, local_file=False)
+
+    def _publish_pulled_animation(
+        self,
+        seq: int,
+        generation: int,
+        path: str,
+        resolved: Any,
+        *,
+        local_file: bool = False,
+    ) -> dict[str, Any]:
+        import shutil
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+        from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_json
+        from .package import PACKAGE_SCHEMA
+
+        if isinstance(resolved, str) or not isinstance(resolved, Mapping):
+            return self._refuse_pull(generation, path or "animation", str(resolved or "Could not load that animation."))
+        asset_id = str(resolved["asset_id"])
+        clip_name = str(resolved["clip_name"])
+        folder = self.link.root / "packages" / f"{generation:04d}"
+        staging = folder.with_name(folder.name + ".staging")
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(resolved["glb_path"]), staging / "animation.glb")
+        package: dict[str, Any] = {
+            "schema": PACKAGE_SCHEMA,
+            "kind": "pulled_animation",
+            "generation": int(generation),
+            "local_file": bool(local_file),
+            "source": clip_name,
+            "clip_name": clip_name,
+            "source_path": str(resolved["source_path"]),
+            "skeleton_path": str(resolved["skeleton_path"]),
+            "frame_start": int(resolved.get("frame_start", 0)),
+            "frame_end": int(resolved.get("frame_end", 1)),
+            "request_seq": int(seq),
+            "assets": [{"asset_id": asset_id, "stem": str(resolved["stem"]), "glb": "animation.glb"}],
+            "parts": [],
+        }
+        atomic_write_json(staging / "package.json", package)
+        if folder.exists():
+            shutil.rmtree(folder)
+        staging.replace(folder)
+        files = [
+            protocol.file_ref(self.link.root, folder / "package.json", role="package"),
+            protocol.file_ref(self.link.root, folder / "animation.glb", role="asset", asset_id=asset_id),
+        ]
+        self.pulled_animations[asset_id] = {
+            "asset_id": asset_id,
+            "clip_name": clip_name,
+            "source_path": str(resolved["source_path"]),
+            "skeleton_path": str(resolved["skeleton_path"]),
+            "local_file": bool(local_file),
+            "generation": generation,
+        }
+        reply = {
+            "generation": int(generation),
+            "files": files,
+            "assets": 1,
+            "parts": 0,
+            "kind": "pulled_animation",
+            "source_path": str(resolved["source_path"]),
+            "clip_name": clip_name,
+        }
+        self.link.publish_package(reply, package, mesh_revision=0)
+        self.message = f"Sent animation {clip_name} to Blender."
+        return {"kind": "animation_sent", "asset_id": asset_id, "path": resolved["source_path"]}
+
+    def _answer_local_import(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        path = str(body.get("path", "") or "").strip()
+        options = dict(body.get("options") or {})
+        self.generation += 1
+        generation = self.generation
+        if self.catalog is None:
+            return self._refuse_pull(generation, path or "local", "Bridge catalog is unavailable.")
+        try:
+            resolved = self.catalog.resolve_local_file_for_bridge(path, work_dir=self.link.private_root, options=options)
+        except Exception as exc:  # noqa: BLE001
+            return self._refuse_pull(generation, path or "local", str(exc))
+        if isinstance(resolved, str) or not isinstance(resolved, Mapping):
+            return self._refuse_pull(generation, path or "local", str(resolved or "Could not import local file."))
+        if resolved.get("kind") == "pulled_animation":
+            return self._publish_pulled_animation(seq, generation, path, resolved, local_file=True)
+        return self._publish_pulled_mesh(seq, generation, path, resolved, options=options, local_file=True)
+
+    def _answer_export_request(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+        from .exporter import BlenderDirectExporter
+
+        mode = str(body.get("mode", "game_file") or "game_file")
+        request_id = body.get("request_id", int(seq))
+        exporter = self.exporter or BlenderDirectExporter()
+
+        def _send_result(ok: bool, output_path: str, message: str, warnings: list[str] | None = None) -> dict[str, Any]:
+            self.link.mailbox.send("export_result", {
+                "request_id": request_id,
+                "ok": bool(ok),
+                "mode": mode,
+                "output_path": str(output_path or ""),
+                "message": str(message),
+                "warnings": list(warnings or ()),
+            })
+            self.message = str(message)
+            return {
+                "kind": "export_completed" if ok else "export_failed",
+                "mode": mode,
+                "output_path": str(output_path or ""),
+                "text": str(message),
+            }
+
+        if mode == "live_preview":
+            if callable(self.live_preview_handler):
+                try:
+                    problem = str(self.live_preview_handler(dict(body)) or "")
+                except Exception as exc:  # noqa: BLE001
+                    return _send_result(False, "", str(exc))
+                if problem:
+                    return _send_result(False, "", problem)
+                return _send_result(True, "", "Updated Live Edit preview in game.")
+            return _send_result(False, "", "Live Edit preview requires CDMW running with Live Link connected.")
+
+        files = body.get("files") or ()
+        asset_ref = next((ref for ref in files if ref.get("role", "asset") != "texture"), None)
+        if asset_ref is None:
+            return _send_result(False, "", "No exported GLB file was attached.")
+        try:
+            glb_path = protocol.resolve_payload(self.link.root, asset_ref)
+        except protocol.ProtocolError as exc:
+            return _send_result(False, "", str(exc))
+
+        route = str(body.get("route", "auto") or "auto")
+        asset_id = str(body.get("asset_id") or asset_ref.get("asset_id") or "")
+        source_path = str(body.get("source_path") or "")
+
+        if route == "animation":
+            anim_meta = self.pulled_animations.get(asset_id) or {}
+            source_path = source_path or str(anim_meta.get("source_path") or "")
+            skel_path = str(body.get("skeleton_path") or anim_meta.get("skeleton_path") or "")
+            if not source_path:
+                return _send_result(False, "", "This animation has no original .paa source path to overwrite/build from.")
+            entry = None
+            raw_paa = b""
+            if self.catalog is not None and not Path(source_path).is_file():
+                norm = source_path.replace("\\", "/").strip("/").lower()
+                entry = self.catalog.bodies.entry(norm)
+                if entry is not None:
+                    raw_paa = self.catalog.bodies.read(entry)
+            elif Path(source_path).is_file():
+                raw_paa = Path(source_path).read_bytes()
+            if not raw_paa:
+                return _send_result(False, "", f"Could not read original animation bytes for {source_path}.")
+            from cdmw.modding.skeleton_parser import parse_pab
+            from tools.paa_motion import parse_paa
+
+            template_clip = parse_paa(raw_paa, name=str(body.get("clip_name") or Path(source_path).stem))
+            skeleton = None
+            if skel_path and Path(skel_path).is_file():
+                skeleton = parse_pab(Path(skel_path).read_bytes(), skel_path)
+            elif skel_path and self.catalog is not None:
+                s_entry = self.catalog.bodies.entry(skel_path.replace("\\", "/").strip("/").lower())
+                if s_entry is not None:
+                    skeleton = parse_pab(self.catalog.bodies.read(s_entry), str(s_entry.path))
+            if skeleton is None and self.catalog is not None:
+                skeleton = self.catalog._find_skeleton_for_animation(source_path.replace("\\", "/").strip("/").lower())
+            try:
+                rebuilt_bytes, _used_route, warnings = exporter.export_animation_bytes(
+                    glb_path=glb_path, skeleton=skeleton, template_clip=template_clip,
+                )
+            except Exception as exc:  # noqa: BLE001
+                return _send_result(False, "", str(exc))
+            rel_path = str(entry.path) if entry is not None else (Path(source_path).name or "animation.paa")
+        else:
+            pulled = self.pulled_assets.get(asset_id) or {}
+            source_path = source_path or str(pulled.get("source_path") or "")
+            sidecar_str = str(pulled.get("sidecar") or "")
+            sidecar_path = Path(sidecar_str) if sidecar_str and Path(sidecar_str).is_file() else None
+            if not source_path:
+                return _send_result(False, "", "Only pulled or local game assets can export directly as .pac/.pam/.paa or DMM mods.")
+            entry = None
+            orig_bytes = b""
+            if Path(source_path).is_file():
+                orig_bytes = Path(source_path).read_bytes()
+            elif self.catalog is not None:
+                norm = source_path.replace("\\", "/").strip("/").lower()
+                entry = self.catalog.bodies.entry(norm)
+                if entry is not None:
+                    orig_bytes = self.catalog.bodies.read(entry)
+            if not orig_bytes:
+                return _send_result(False, "", f"Original source bytes for {source_path} are unavailable.")
+            try:
+                rebuilt_bytes, _used_route, warnings = exporter.export_mesh_bytes(
+                    glb_path=glb_path,
+                    sidecar_path=sidecar_path,
+                    original_bytes=orig_bytes,
+                    source_path=source_path,
+                    route=route,
+                )
+            except Exception as exc:  # noqa: BLE001
+                return _send_result(False, "", str(exc))
+            rel_path = str(entry.path) if entry is not None else (Path(source_path).name or "mesh.pac")
+
+        try:
+            if mode == "game_file":
+                out_raw = str(body.get("output_path") or "").strip()
+                if not out_raw:
+                    return _send_result(False, "", "Choose an output file path first.")
+                written = exporter.write_game_file(Path(out_raw), rebuilt_bytes)
+                return _send_result(True, str(written), f"Exported {written.name}.", warnings)
+            if mode == "dmm_mod":
+                out_root = str(body.get("output_path") or self.dmm_mods_root or "").strip()
+                if not out_root:
+                    return _send_result(False, "", "Choose your DMM Mods folder first.")
+                title = str(body.get("mod_title") or Path(source_path).stem or "Blender_Mod")
+                mod_dir, dmm_warns = exporter.build_dmm_mod(
+                    entries_payloads=[(entry, rel_path, rebuilt_bytes)],
+                    output_root=Path(out_root),
+                    mod_title=title,
+                    game_root=Path(self.game_root) if self.game_root else None,
+                )
+                return _send_result(True, str(mod_dir), f"Built DMM mod in {mod_dir.name}.", [*warnings, *dmm_warns])
+        except Exception as exc:  # noqa: BLE001
+            return _send_result(False, "", str(exc))
+        return _send_result(False, "", f"Unknown export mode: {mode!r}.")
 
     def _answer_rig_pull(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         target = str(body.get("target", ""))
@@ -116,22 +637,108 @@ class BlenderBridgeHub:
         return {"kind": "rig_refused", "target": target, "text": reason}
 
     def _take_return(self) -> dict[str, Any]:
+        import shutil
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
         message = self.link.return_waiting
-        route = message["body"].get("route")
-        if route != "new_item":
-            self.link.send_result("refused", seq=int(message["seq"]),
-                                  reasons=["The CDMW link takes models for Create New Item; open the mesh in "
-                                           "CDMW to send edits back."])
-            return {"kind": "refused", "text": "Only Send to Create New Item works without a Mesh Editor session."}
-        try:
-            staged = stage_return(self.link.root, self.link.private_root, message, self.package)
-        except ReturnRefused as exc:
-            self.link.send_result("refused", seq=int(message["seq"]), reasons=[f"{exc.code}: {exc}"])
-            return {"kind": "refused", "text": str(exc)}
-        self.new_item = staged
-        self.message = "Blender sent a model for Create New Item."
-        return {"kind": "new_item_ready", "seq": staged.seq, "path": str(staged.assets[0].glb),
-                "checks": dict(staged.blender_summary)}
+        route = str(message["body"].get("route", "") or "")
+        seq = int(message["seq"])
+        if route == "new_item":
+            try:
+                staged = stage_return(self.link.root, self.link.private_root, message, self.package)
+            except ReturnRefused as exc:
+                self.link.send_result("refused", seq=seq, reasons=[f"{exc.code}: {exc}"])
+                return {"kind": "refused", "text": str(exc)}
+            self.new_item = staged
+            self.message = "Blender sent a model for Create New Item."
+            return {"kind": "new_item_ready", "seq": staged.seq, "path": str(staged.assets[0].glb),
+                    "checks": dict(staged.blender_summary)}
+
+        if route in {"edit", "replacement"}:
+            files = message.get("body", {}).get("files") or ()
+            asset_ids = [str(ref.get("asset_id", "")) for ref in files if ref.get("role", "asset") != "texture"]
+            matched = [self.pulled_assets[aid] for aid in asset_ids if aid in self.pulled_assets]
+            if not matched:
+                self.link.send_result("refused", seq=seq,
+                                      reasons=["Open the mesh in CDMW or import it via Browse & Import first."])
+                return {"kind": "refused", "text": "No pulled mesh matched this return."}
+            pulled = matched[0]
+            if len(matched) == 1:
+                validation_pkg = pulled["package"]
+            else:
+                # Merge validation metadata when a character return carries multiple pulled pieces.
+                base_pkg = dict(pulled["package"])
+                seen_aid: set[str] = set()
+                merged_assets = []
+                merged_parts = []
+                for item in matched:
+                    pkg = item["package"]
+                    for a in pkg.get("assets", ()):
+                        aid = str(a.get("asset_id"))
+                        if aid not in seen_aid and aid in asset_ids:
+                            seen_aid.add(aid)
+                            merged_assets.append(a)
+                    for p in pkg.get("parts", ()):
+                        if str(p.get("asset_id")) in asset_ids:
+                            merged_parts.append(p)
+                base_pkg["assets"] = merged_assets
+                base_pkg["parts"] = merged_parts
+                validation_pkg = base_pkg
+            try:
+                staged = stage_return(self.link.root, self.link.private_root, message, validation_pkg)
+            except ReturnRefused as exc:
+                outcome = "superseded" if exc.code == "SUPERSEDED" else "refused"
+                self.link.send_result(outcome, seq=seq, reasons=[f"{exc.code}: {exc}"])
+                return {"kind": "refused", "text": str(exc)}
+            record = {
+                "seq": staged.seq,
+                "route": route,
+                "asset_id": pulled["asset_id"],
+                "source_path": pulled["source_path"],
+                "staged": staged,
+                "package": validation_pkg,
+            }
+            self.pending_mesh_returns[staged.seq] = record
+            self.message = f"Blender sent edits for {pulled['stem']}."
+            return {"kind": "hub_mesh_return_ready", **record}
+
+        if route == "animation":
+            body = message.get("body") or {}
+            files = body.get("files") or ()
+            asset_ref = next((ref for ref in files if ref.get("role") == "asset"), None) or (files[0] if files else None)
+            if asset_ref is None:
+                self.link.send_result("refused", seq=seq, reasons=["No animation GLB file was attached."])
+                return {"kind": "refused", "text": "No animation GLB file was attached."}
+            try:
+                resolved_glb = protocol.resolve_payload(self.link.root, asset_ref)
+            except protocol.ProtocolError as exc:
+                self.link.send_result("refused", seq=seq, reasons=[str(exc)])
+                return {"kind": "refused", "text": str(exc)}
+            dest_dir = self.link.private_root / "returns"
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / f"{seq:06d}_anim.glb"
+            shutil.copyfile(resolved_glb, dest)
+            aid = str(body.get("asset_id") or asset_ref.get("asset_id") or "")
+            anim_meta = self.pulled_animations.get(aid) or (
+                next(reversed(self.pulled_animations.values())) if self.pulled_animations else {}
+            )
+            clip_name = str(body.get("clip_name") or anim_meta.get("clip_name") or "animation")
+            source_path = str(body.get("source_path") or anim_meta.get("source_path") or "")
+            skeleton_path = str(body.get("skeleton_path") or anim_meta.get("skeleton_path") or "")
+            record = {
+                "seq": seq,
+                "glb_path": str(dest),
+                "clip_name": clip_name,
+                "source_path": source_path,
+                "skeleton_path": skeleton_path,
+            }
+            self.pending_animation_returns[seq] = record
+            self.message = f"Blender sent animation '{clip_name}' for Clip Editor."
+            return {"kind": "hub_animation_return_ready", **record}
+
+        self.link.send_result("refused", seq=seq,
+                              reasons=["The CDMW hub supports Create New Item, pulled mesh edits, and animations."])
+        return {"kind": "refused", "text": f"Unsupported hub return route: {route!r}."}
 
     def complete_new_item(self, *, accepted: bool, reason: str = "") -> None:
         with self._lock:
@@ -142,10 +749,27 @@ class BlenderBridgeHub:
                                   reasons=[reason or ("Opened in Create New Item with Keep Imported Weights."
                                                       if accepted else "Create New Item could not take it.")])
 
+    def complete_mesh_return(self, seq: int, *, outcome: str = "applied", reasons: list[str] | None = None) -> None:
+        with self._lock:
+            self.pending_mesh_returns.pop(int(seq), None)
+            self.link.send_result(outcome, seq=int(seq), reasons=reasons or [])
+
+    def complete_animation_return(self, seq: int, *, outcome: str = "applied", reasons: list[str] | None = None) -> None:
+        with self._lock:
+            self.pending_animation_returns.pop(int(seq), None)
+            self.link.send_result(outcome, seq=int(seq), reasons=reasons or [])
+
     def state(self, **_kw) -> dict[str, Any]:
         with self._lock:
-            return {"link": self.link.status.state, "link_id": self.link.link_id, "message": self.message,
-                    "new_item_waiting": self.new_item is not None, "targets": self.targets()}
+            status = self._catalog_status()
+            return {
+                "link": self.link.status.state,
+                "link_id": self.link.link_id,
+                "message": self.message,
+                "new_item_waiting": self.new_item is not None,
+                "archives_loaded": bool(status.get("archives_loaded", False)),
+                "targets": self.targets(),
+            }
 
     def close(self) -> None:
         with self._lock:

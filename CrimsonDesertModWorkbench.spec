@@ -49,6 +49,8 @@ def _add_data_tree_if_exists(items, source, destination, *, suffixes=None):
         return
     allowed_suffixes = {suffix.lower() for suffix in suffixes} if suffixes is not None else None
     for path in sorted(candidate for candidate in root.rglob("*") if candidate.is_file()):
+        if "__pycache__" in path.parts or path.suffix.lower() in {".pyc", ".pyo"}:
+            continue
         if allowed_suffixes is not None and path.suffix.lower() not in allowed_suffixes:
             continue
         relative_parent = Path(destination) / path.relative_to(root).parent
@@ -76,8 +78,20 @@ def _should_collect_numpy_submodule(name):
 
 
 def _should_collect_cdmw_submodule(name):
-    # Modules named here stay in source but out of the frozen app. None at present.
-    retired_prefixes: tuple[str, ...] = ()
+    # Modules named here stay in source or local archives but out of the frozen Alpha.8 app.
+    retired_prefixes: tuple[str, ...] = (
+        "cdmw.ui.ui_hud_studio",
+        "cdmw.ui.archive_browser.ui_hud_actions",
+        "cdmw.mcp.ui_hud_tools",
+        "cdmw.workers.ui_hud_scene_loader",
+        "cdmw.workers.ui_hud_canvas_assets",
+        "cdmw.workers.ui_hud_workers",
+        "cdmw.ui.prefabs_world",
+        "cdmw.ui.archive_browser.atmosphere_actions",
+        "cdmw.ui.archive_browser.prefab_studio_actions",
+        "cdmw.services.prefab_studio_service",
+        "cdmw.mcp.atmosphere_tools",
+    )
     return not any(
         name == prefix or name.startswith(prefix + ".")
         for prefix in retired_prefixes
@@ -92,6 +106,7 @@ hiddenimports += collect_submodules("cdmw", filter=_should_collect_cdmw_submodul
 # the cdmw sweep. Without this the tab imports fine from source and fails only in a frozen
 # build — the worst possible place to find out.
 hiddenimports += collect_submodules("tools.placement_studio")
+hiddenimports += collect_submodules("tools.paa_motion")
 # Same reasoning for Translation Studio: its AI provider modules are imported from inside
 # button handlers, which is the shape static analysis is worst at following.
 hiddenimports += collect_submodules("tools.translation_studio")
@@ -176,6 +191,11 @@ _add_data_tree_if_exists(
 )
 # Only the catalogue validator reads this list, at build time.
 datas = [item for item in datas if Path(item[0]).name != "source_identical_terms.json"]
+_add_data_tree_if_exists(
+    datas,
+    "cdmw/blender_addon/cdmw_blender_bridge",
+    "cdmw/blender_addon/cdmw_blender_bridge",
+)
 # Settings > Shortcuts reads the Mesh Editor's commands from here while no editor runs.
 _add_data_if_exists(datas, "cdmw/resources/mesh_editor_commands.json", "cdmw/resources", required_release=True)
 # The MCP server serves this as cdmw://coverage (resources/read).
@@ -486,6 +506,19 @@ numpy_datas, numpy_binaries, numpy_hiddenimports = collect_all(
 datas += numpy_datas
 binaries += numpy_binaries
 hiddenimports += numpy_hiddenimports
+
+onnx_datas, onnx_binaries, onnx_hiddenimports = collect_all(
+    "onnxruntime",
+    include_py_files=False,
+    exclude_datas=[
+        "**/tests",
+        "**/tests/**",
+        "**/*.pyi",
+    ],
+)
+datas += onnx_datas
+binaries += onnx_binaries
+hiddenimports += onnx_hiddenimports
 
 icon_path = ROOT / "assets" / "cdmw.ico"
 hook_path = ROOT / "pyinstaller_hooks"

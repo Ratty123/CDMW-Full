@@ -280,6 +280,7 @@ class TranslationStudioTab(QWidget):
         self._shutdown_requested = False
         self._language_refresh_pending = False
         self._archive_load_invalidated = False
+        self._pending_focus: Optional[tuple[str, str]] = None
         self._archive_root = self._game_root()
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -618,6 +619,63 @@ class TranslationStudioTab(QWidget):
             self.language_box.setCurrentIndex(languages.index("eng"))
         self._update_load_controls()
         self.archive_label.setText(f"{len(languages)} languages available in: {self._game_root()}")
+        if self._pending_focus is not None:
+            lang, key = self._pending_focus
+            QTimer.singleShot(0, self, lambda lang=lang, key=key: self.focus_entry(lang, key))
+
+    def focus_entry(self, language: str, key: str) -> bool:
+        """Load ``language`` (if needed), filter to ``key``, select its exact row, and scroll to it."""
+
+        target_key = str(key or "").strip()
+        target_lang = str(language or "").strip()
+        if not target_key:
+            return False
+        self._pending_focus = (target_lang, target_key)
+        if self._catalogue is not None and (
+            not target_lang or self._catalogue.language.casefold() == target_lang.casefold()
+        ):
+            self._apply_pending_focus()
+            return True
+        if self.language_box.count() == 0:
+            # Wait for `_on_languages` to finish and re-enter `focus_entry`.
+            return True
+        if target_lang:
+            for idx in range(self.language_box.count()):
+                if self.language_box.itemText(idx).casefold() == target_lang.casefold():
+                    self.language_box.setCurrentIndex(idx)
+                    break
+        if self._thread is None and self._game_root():
+            self._on_load()
+        return True
+
+    def _apply_pending_focus(self) -> None:
+        if self._pending_focus is None or self._catalogue is None:
+            return
+        _lang, key = self._pending_focus
+        self._pending_focus = None
+        self.edited_only.blockSignals(True)
+        self.edited_only.setChecked(False)
+        self.edited_only.blockSignals(False)
+        self.category_box.blockSignals(True)
+        if self.category_box.count() > 0:
+            self.category_box.setCurrentIndex(0)
+        self.category_box.blockSignals(False)
+        self.search_box.blockSignals(True)
+        self.search_box.setText(key)
+        self.search_box.blockSignals(False)
+        self._refresh_view()
+        row_count = self.model.rowCount()
+        target_row = 0 if row_count > 0 else -1
+        for row in range(row_count):
+            entry_idx = self.model.entry_index(row)
+            if self._catalogue.row(entry_idx).key.casefold() == key.casefold():
+                target_row = row
+                break
+        if target_row >= 0:
+            self.table.selectRow(target_row)
+            self.table.scrollTo(self.model.index(target_row, 0))
+            self.table.setFocus()
+            self.status_label.setText(f"Focused {key} in {self._catalogue.language}.")
 
     def _confirm_replace(self) -> bool:
         if self._catalogue is None or not self._catalogue.edit_count:
@@ -736,6 +794,10 @@ class TranslationStudioTab(QWidget):
             self.status_label.setText(f"{len(catalogue):,} lines in {language} from {self._worker.file_path}")
         self._refresh_view()
         self._update_load_controls()
+        if self._pending_focus is not None:
+            lang, _key = self._pending_focus
+            if not lang or catalogue.language.casefold() == lang.casefold():
+                self._apply_pending_focus()
 
     def _update_load_controls(self) -> None:
         busy = self._thread is not None or self._export_thread is not None
@@ -805,6 +867,9 @@ class TranslationStudioTab(QWidget):
                 self.progress_bar.setVisible(False)
                 self.status_label.setText("Game path changed. Load a language from the updated list.")
             self._update_load_controls()
+            if self._pending_focus is not None and not self._shutdown_requested:
+                lang, key = self._pending_focus
+                QTimer.singleShot(0, self, lambda lang=lang, key=key: self.focus_entry(lang, key))
         if thread is self._export_thread:
             self._export_thread = None
             self._export_worker = None

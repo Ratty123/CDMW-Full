@@ -182,9 +182,9 @@ def _text(payload: Optional[bytes], field: str) -> str:
     return payload[4:].decode("utf-8")
 
 
-def _read(raw: bytes, kind: str):
+def _read(raw: bytes, kind: str, *, key_layout: Optional[str] = None):
     try:
-        return read_compact_layout(bytes(raw), kind)
+        return read_compact_layout(bytes(raw), kind, key_layout=key_layout)
     except RecordError as exc:
         raise PaintingRecordError(f"The source {kind} row cannot be read: {exc}") from exc
 
@@ -204,6 +204,7 @@ def clone_painting_gimmick(
     source_housing: int,
     keys: PaintingKeys,
     prefab_value: str,
+    key_layout: Optional[str] = None,
 ) -> bytes:
     """The source painting's GimmickInfo row with the new painting's identity.
 
@@ -213,7 +214,7 @@ def clone_painting_gimmick(
     its name must carry its own text key, as all 78 shipped painting gimmicks do.
     """
 
-    layout = _read(raw, "gimmickinfo")
+    layout = _read(raw, "gimmickinfo", key_layout=key_layout)
     if _u(layout, "_key", 4) != int(source_key):
         raise PaintingRecordError(f"GimmickInfo row {source_key} carries another key.")
     if _u(layout, "_convertItemInfo", 4) != int(source_item):
@@ -231,47 +232,56 @@ def clone_painting_gimmick(
         raise PaintingRecordError("The new prefab path must keep the source path's leading slash.")
     new_text_key = keys.gimmick_text_key
     edits = {
-        "_stringKey": field_bytes(layout, "_stringKey", text_bytes(keys.name)),
         "_key": field_bytes(layout, "_key", struct.pack("<I", keys.gimmick)),
         "_prefabPath": field_bytes(layout, "_prefabPath", text_bytes(str(prefab_value))),
         "_gimmickName": name[:1] + struct.pack("<Q", new_text_key) + text_bytes(str(new_text_key)),
         "_convertItemInfo": field_bytes(layout, "_convertItemInfo", struct.pack("<I", keys.item)),
         "_housingObjectInfo": field_bytes(layout, "_housingObjectInfo", struct.pack("<H", keys.housing)),
     }
+    if "_stringKey" in layout.fields:
+        edits["_stringKey"] = field_bytes(layout, "_stringKey", text_bytes(keys.name))
     return _replace(layout, edits).raw
 
 
-def clone_painting_housing(raw: bytes, *, source_key: int, source_gimmick: int, keys: PaintingKeys) -> bytes:
+def clone_painting_housing(
+    raw: bytes,
+    *,
+    source_key: int,
+    source_gimmick: int,
+    keys: PaintingKeys,
+    key_layout: Optional[str] = None,
+) -> bytes:
     """The source painting's HousingObjectInfo row with the new name, key and gimmick."""
 
-    layout = _read(raw, "housingobjectinfo")
+    layout = _read(raw, "housingobjectinfo", key_layout=key_layout)
     if _u(layout, "_key", 2) != int(source_key):
         raise PaintingRecordError(f"HousingObjectInfo row {source_key} carries another key.")
     if _u(layout, "_gimmickInfo", 4) != int(source_gimmick):
         raise PaintingRecordError(f"HousingObjectInfo {source_key} does not name gimmick {source_gimmick}.")
     edits = {
-        "_stringKey": field_bytes(layout, "_stringKey", text_bytes(keys.name)),
         "_key": field_bytes(layout, "_key", struct.pack("<H", keys.housing)),
         "_gimmickInfo": field_bytes(layout, "_gimmickInfo", struct.pack("<I", keys.gimmick)),
     }
+    if "_stringKey" in layout.fields:
+        edits["_stringKey"] = field_bytes(layout, "_stringKey", text_bytes(keys.name))
     return _replace(layout, edits).raw
 
 
-def housing_group_members(raw: bytes) -> Tuple[int, ...]:
+def housing_group_members(raw: bytes, *, key_layout: Optional[str] = None) -> Tuple[int, ...]:
     """The housing keys a HousingObjectGroupInfo row lists."""
 
-    layout = _read(raw, "housingobjectgroupinfo")
+    layout = _read(raw, "housingobjectgroupinfo", key_layout=key_layout)
     try:
         return counted_integers(layout, "_housingObjectInfoList", width=2)
     except RecordError as exc:
         raise PaintingRecordError(f"The housing group's member list cannot be read: {exc}") from exc
 
 
-def add_housing_group_member(raw: bytes, housing_key: int) -> bytes:
+def add_housing_group_member(raw: bytes, housing_key: int, *, key_layout: Optional[str] = None) -> bytes:
     """The HousingObjectGroupInfo row with `housing_key` appended to its member list."""
 
-    layout = _read(raw, "housingobjectgroupinfo")
-    members = housing_group_members(raw)
+    layout = _read(raw, "housingobjectgroupinfo", key_layout=key_layout)
+    members = housing_group_members(raw, key_layout=key_layout)
     if int(housing_key) in members:
         raise PaintingRecordError(f"Housing object {housing_key} is already in this group.")
     values = (*members, int(housing_key))
@@ -288,6 +298,7 @@ def clone_painting_item(
     name_key: str,
     desc_key: Optional[str],
     icon_hashes: Mapping[int, int],
+    key_layout: Optional[str] = None,
 ) -> bytes:
     """The source painting's ItemInfo row as the new item: key, name, texts, icon, gimmick.
 
@@ -299,12 +310,12 @@ def clone_painting_item(
     from cdmw.core.iteminfo_row import ItemInfoRowError, clone_iteminfo_row, parse_iteminfo_row
 
     try:
-        row = parse_iteminfo_row(bytes(raw))
+        row = parse_iteminfo_row(bytes(raw), string_key=keys.name, key_layout=key_layout)
         if row.key != int(source_key):
             raise PaintingRecordError(f"ItemInfo row {source_key} carries another key.")
         cloned = clone_iteminfo_row(row, key=keys.item, string_key=keys.name, name_key=str(name_key),
                                     desc_key=desc_key, replace_hashes=dict(icon_hashes) or None)
-        layout = read_item_layout(cloned)
+        layout = read_item_layout(cloned, key_layout=key_layout)
     except (ItemInfoRowError, RecordError) as exc:
         raise PaintingRecordError(f"Item {source_key} cannot be cloned: {exc}") from exc
     if _u(layout, "_gimmickInfo", 4) != int(source_gimmick):

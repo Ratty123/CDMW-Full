@@ -246,3 +246,37 @@ def test_opening_before_the_scan_retries_when_shown_again(app, archives, tmp_pat
     workspace.runner.wait_for_done(5000)
     workspace.deleteLater()
     app.processEvents()
+
+
+def test_standalone_browser_falls_back_to_game_root_audio_scan(app, archives, tmp_path, monkeypatch) -> None:
+    from cdmw.services import audio_studio_service
+    from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace
+
+    game_dir = tmp_path / "game"
+    game_dir.mkdir()
+    pamt = game_dir / "pad00000.pamt"
+    pamt.write_bytes(b"")
+    flat_entries = [entry for group in archives.values() for entry in group]
+    monkeypatch.setattr("cdmw.core.archive_format.discover_pamt_files", lambda root: [pamt] if root == game_dir else [])
+    monkeypatch.setattr("cdmw.core.archive_format.parse_archive_pamt", lambda _table: flat_entries)
+
+    workspace = AudioStudioWorkspace(
+        AudioStudioHost(
+            entries_by_normalized_path=lambda: {},
+            archive_entries=lambda: (),
+            game_root=lambda: str(game_dir),
+            cache_dir=tmp_path / "cache",
+        )
+    )
+    workspace.resize(1100, 700)
+    workspace.show()
+    assert _pump(app, lambda: workspace.names is not None and workspace.hirc_page.bank_list.count() == 2)
+    assert workspace.current_entries_mapping()
+    assert len(workspace.current_archive_entries()) == len(flat_entries)
+    workspace.hirc_page.bank_list.setCurrentRow(1)
+    assert _pump(app, lambda: workspace.hirc_page.view is not None and workspace.hirc_page.tree.topLevelItemCount() > 0)
+    workspace.shutdown()
+    workspace.runner.wait_for_done(5000)
+    workspace.close()
+    workspace.deleteLater()
+    app.processEvents()

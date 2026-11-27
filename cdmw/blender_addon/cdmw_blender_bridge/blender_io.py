@@ -131,12 +131,14 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
 
 
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
-               generation: int) -> list:
-    """Import one package GLB; each worn-set piece gets its own `CDMW/<piece>` collection."""
+               generation: int, root_subcollection: str = "") -> list:
+    """Import one package GLB; each piece gets its own collection under `CDMW/`."""
 
     created = import_glb(glb_path)
     root = _collection(ROOT_COLLECTION)
-    target = _collection(f"{ROOT_COLLECTION}/{asset.get('stem') or asset['asset_id']}", root)
+    parent_col = _collection(f"{ROOT_COLLECTION}/{root_subcollection}", root) if root_subcollection else root
+    col_prefix = f"{ROOT_COLLECTION}/{root_subcollection}" if root_subcollection else ROOT_COLLECTION
+    target = _collection(f"{col_prefix}/{asset.get('stem') or asset['asset_id']}", parent_col)
     _move_to(created, target)
     tagged = tag_objects(created, package, asset, link_id=link_id, generation=generation)
     rows = {int(r["part_index"]): r for r in _part_rows(package, str(asset["asset_id"]))}
@@ -145,12 +147,77 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
         row = rows.get(int(obj["cdmw_part_index"]), {})
         obj["cdmw_piece"] = str(row.get("piece") or asset["asset_id"])
         if len(pieces) > 1:
-            _move_to([obj], _collection(f"{ROOT_COLLECTION}/{row.get('piece_stem') or obj['cdmw_piece']}", root))
+            _move_to([obj], _collection(f"{col_prefix}/{row.get('piece_stem') or obj['cdmw_piece']}", parent_col))
         wire_pbr_material(obj, rows.values())
     from . import textures
 
     textures.mark_sources(tagged)
-    return tagged
+    return created
+
+
+def fuse_character_armatures(objects: Iterable, character_name: str):
+    """Merge per-piece imported GLB armatures onto one shared character rig."""
+
+    all_objs = list(objects)
+    armatures = [obj for obj in all_objs if getattr(obj, "type", "") == "ARMATURE"]
+    if not armatures:
+        return None
+    primary = armatures[0]
+    root = _collection(ROOT_COLLECTION)
+    char_col = _collection(f"{ROOT_COLLECTION}/{character_name}", root)
+    primary.name = f"{character_name}_Rig"
+    _move_to([primary], char_col)
+    secondary = set(armatures[1:])
+    for obj in all_objs:
+        if getattr(obj, "type", "") != "MESH":
+            continue
+        if obj.parent in secondary:
+            world_mtx = obj.matrix_world.copy()
+            obj.parent = primary
+            try:
+                obj.matrix_world = world_mtx
+            except Exception:  # noqa: BLE001
+                pass
+        for mod in getattr(obj, "modifiers", ()) or ():
+            if getattr(mod, "type", "") == "ARMATURE" and getattr(mod, "object", None) in armatures:
+                mod.object = primary
+    for extra in armatures[1:]:
+        try:
+            bpy.data.objects.remove(extra, do_unlink=True)
+        except Exception:  # noqa: BLE001
+            pass
+    return primary
+
+
+def attach_meshes_to_armature(imported_objects: Iterable, target_armature) -> int:
+    """Attach newly imported meshes onto an existing `target_armature` and drop duplicate rigs."""
+
+    if target_armature is None or getattr(target_armature, "type", "") != "ARMATURE":
+        return 0
+    objs = list(imported_objects)
+    imported_arms = [o for o in objs if getattr(o, "type", "") == "ARMATURE" and o is not target_armature]
+    attached = 0
+    for obj in objs:
+        if getattr(obj, "type", "") != "MESH":
+            continue
+        world = obj.matrix_world.copy()
+        obj.parent = target_armature
+        try:
+            obj.matrix_world = world
+        except Exception:  # noqa: BLE001
+            pass
+        arm_mod = next((m for m in obj.modifiers if m.type == "ARMATURE"), None)
+        if arm_mod is None:
+            arm_mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+        arm_mod.object = target_armature
+        arm_mod.use_vertex_groups = True
+        attached += 1
+    for extra in imported_arms:
+        try:
+            bpy.data.objects.remove(extra, do_unlink=True)
+        except Exception:  # noqa: BLE001
+            pass
+    return attached
 
 
 def load_rig(glb_path: Path | str) -> list:
@@ -182,6 +249,101 @@ def load_reference(glb_path: Path | str) -> list:
     for obj in created:
         obj["cdmw_reference"] = True
         obj.hide_select = True
+    return created
+
+
+def tagged_animation_objects(link_id: str | None = None) -> list:
+    """Armatures and animation objects loaded for a CDMW Clip Editor bridge link."""
+
+    objs = [
+        obj for obj in bpy.data.objects
+        if (obj.get("cdmw_role") == "animation" or obj.get("cdmw_anim_role") == "animation")
+        and (link_id is None or obj.get("cdmw_link_id") == link_id)
+    ]
+    if objs:
+        return objs
+    return [obj for obj in bpy.data.objects if obj.type == "ARMATURE" and not obj.get("cdmw_reference")]
+
+
+def _set_scene_frame_range(package: Mapping[str, Any]) -> None:
+    scene = bpy.context.scene
+    frame_end = package.get("frame_end")
+    if isinstance(frame_end, int) and frame_end >= 1:
+        scene.frame_start = int(package.get("frame_start", 0) or 0)
+        scene.frame_end = int(frame_end)
+
+
+def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int) -> list:
+    """Bake a pulled `.paa` GLB onto the selected Armature, or spawn its matching rig."""
+
+    asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
+    asset_id = str(asset_meta.get("asset_id") or "animation")
+    view_objs = getattr(getattr(bpy.context, "view_layer", None), "objects", None)
+    active_obj = getattr(view_objs, "active", None)
+    if active_obj is not None and getattr(active_obj, "type", "") == "ARMATURE" and not active_obj.get("cdmw_reference"):
+        created = import_glb(glb_path)
+        action = None
+        for obj in created:
+            anim_data = getattr(obj, "animation_data", None)
+            if anim_data is not None and getattr(anim_data, "action", None) is not None:
+                action = anim_data.action
+                break
+        if action is not None:
+            if active_obj.animation_data is None:
+                active_obj.animation_data_create()
+            active_obj.animation_data.action = action
+            active_obj["cdmw_link_id"] = link_id
+            active_obj["cdmw_generation"] = int(generation)
+            active_obj["cdmw_anim_asset_id"] = asset_id
+            active_obj["cdmw_anim_role"] = "animation"
+            active_obj["cdmw_clip_name"] = str(package.get("clip_name") or package.get("source") or "")
+            active_obj["cdmw_source_path"] = str(package.get("source_path") or "")
+            active_obj["cdmw_skeleton_path"] = str(package.get("skeleton_path") or "")
+            for tmp_obj in created:
+                if tmp_obj is not active_obj:
+                    try:
+                        bpy.data.objects.remove(tmp_obj, do_unlink=True)
+                    except Exception:  # noqa: BLE001
+                        pass
+            _set_scene_frame_range(package)
+            return [active_obj]
+    loaded = load_animation(glb_path, package, link_id=link_id, generation=generation)
+    for obj in loaded:
+        obj["cdmw_asset_id"] = asset_id
+        obj["cdmw_anim_asset_id"] = asset_id
+        obj["cdmw_anim_role"] = "animation"
+        obj["cdmw_clip_name"] = str(package.get("clip_name") or package.get("source") or "")
+        obj["cdmw_source_path"] = str(package.get("source_path") or "")
+        obj["cdmw_skeleton_path"] = str(package.get("skeleton_path") or "")
+    return loaded
+
+
+def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int) -> list:
+    """Import an animation GLB from Clip Editor into ``CDMW/<clip>`` and tag its hierarchy."""
+
+    created = import_glb(glb_path)
+    stem = str(package.get("clip_name") or package.get("source") or "Animation")
+    root = _collection(ROOT_COLLECTION)
+    target = _collection(f"{ROOT_COLLECTION}/{stem}", root)
+    _move_to(created, target)
+    for obj in created:
+        obj["cdmw_link_id"] = link_id
+        obj["cdmw_generation"] = int(generation)
+        obj["cdmw_asset_id"] = "animation"
+        obj["cdmw_role"] = "animation"
+    _set_scene_frame_range(package)
+    armatures = [obj for obj in created if obj.type == "ARMATURE"]
+    focus = armatures[0] if armatures else (created[0] if created else None)
+    if focus is not None:
+        try:
+            if bpy.context.object is not None and bpy.context.object.mode != "OBJECT":
+                bpy.ops.object.mode_set(mode="OBJECT")
+            for other in bpy.context.view_layer.objects:
+                other.select_set(False)
+            focus.select_set(True)
+            bpy.context.view_layer.objects.active = focus
+        except (RuntimeError, ReferenceError, AttributeError):
+            pass
     return created
 
 
@@ -411,6 +573,27 @@ def export_objects(objects: list, path: Path | str) -> dict[str, Any]:
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
     return glb_verify.verify_glb_file(path)
+
+
+def export_animation(objects: list, path: Path | str) -> dict[str, Any]:
+    """Export the linked animation hierarchy with ``PINNED_ANIMATION_EXPORT`` (animations enabled)."""
+
+    require_features()
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    selected = []
+    seen = set()
+    for obj in objects:
+        for candidate in (obj, *getattr(obj, "children_recursive", ())):
+            if candidate not in seen:
+                seen.add(candidate)
+                selected.append(candidate)
+    with object_mode(), _selection(selected):
+        result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_ANIMATION_EXPORT)
+    if "FINISHED" not in result:
+        raise RuntimeError("Blender's glTF animation exporter did not finish.")
+    glb_verify.parse_glb(path.read_bytes())
+    return {"objects": len(selected)}
 
 
 def run_new_item_checks(objects: list, rig_bones: Iterable[str]) -> dict[str, Any]:

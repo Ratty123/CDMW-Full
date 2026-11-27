@@ -67,7 +67,30 @@ class MeshDocumentsView(QWidget):
         self.stack = QStackedWidget(self)
         layout.addWidget(self.tab_bar)
         layout.addWidget(self.stack, 1)
+        self.setAcceptDrops(True)
         self.add_document()
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt API
+        from cdmw.ui.mesh_editor.local_mesh_drop import can_accept_drop_urls
+
+        mime = event.mimeData() if hasattr(event, "mimeData") else None
+        if mime is not None and mime.hasUrls() and can_accept_drop_urls(mime.urls()):
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt API
+        from cdmw.ui.mesh_editor.local_mesh_drop import drop_urls_to_paths
+
+        mime = event.mimeData() if hasattr(event, "mimeData") else None
+        paths = drop_urls_to_paths(mime.urls() if mime is not None else ())
+        if paths and self._documents:
+            event.acceptProposedAction()
+            signal = getattr(self.active, "dropped_paths_requested", None)
+            if signal is not None and hasattr(signal, "emit"):
+                signal.emit(paths)
+            return
+        super().dropEvent(event)
 
     # ----- the documents ------------------------------------------------------
     @property

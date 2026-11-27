@@ -96,9 +96,13 @@ def field_operations(files: Mapping[str, bytes], read_game: Callable[[str], Opti
 
     def stock(row, original):
         added = _store_additions("storeinfo", original, row)
-        return [dict(op="array_append", key=row.key, field="stock_data_list",
-                     new=stock_value(encode_stock_entry(replace(entry, stock_index=len(original.entries) + index))))
-                for index, entry in enumerate(added)], [entry.item_key for entry in added]
+        operations = []
+        for index, entry in enumerate(added):
+            entry_kl = entry.key_layout or original.key_layout
+            encoded = encode_stock_entry(replace(entry, stock_index=len(original.entries) + index), key_layout=entry_kl)
+            operations.append(dict(op="array_append", key=row.key, field="stock_data_list",
+                                   new=stock_value(encoded, key_layout=entry_kl)))
+        return operations, [entry.item_key for entry in added]
 
     def group(row, original):
         added = _group_additions(original, row)

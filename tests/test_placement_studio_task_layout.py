@@ -66,7 +66,7 @@ def shared_grip_window(monkeypatch, tmp_path):
 
 def test_the_tabs_are_named_for_the_jobs(window) -> None:
     tabs = [window._lower.tabText(i) for i in range(window._lower.count())]
-    assert tabs == ["Carry & Fit", "Moves & Speed", "Clip Editor", "Your mod", "Rig & Charts"]
+    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Rig && Charts"]
     advanced = [window._advanced_tabs.tabText(i) for i in range(window._advanced_tabs.count())]
     assert advanced[:4] == ["Attach points", "Driven bones", "Rig behaviour", "Action charts"]
     assert advanced[4].startswith("File changes")

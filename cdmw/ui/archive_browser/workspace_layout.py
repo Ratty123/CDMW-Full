@@ -68,19 +68,10 @@ class ArchiveWorkspaceLayoutMixin:
         from cdmw.ui.archive_browser.speed_tuning_actions import install_speed_tuning_command
 
         install_speed_tuning_command(self)
-        # Atmosphere & Weather (experimental), in Prefabs & World.
-        from cdmw.ui.archive_browser.atmosphere_actions import install_atmosphere_command
-
-        install_atmosphere_command(self)
-        # Ship Parts (experimental), in Prefabs & World.
+        # Ship Parts (experimental), in Create New Item.
         from cdmw.ui.archive_browser.ship_parts_actions import install_ship_parts_command
 
         install_ship_parts_command(self)
-
-        # UI & HUD Studio (experimental) as a command, for the palette and AI tools.
-        from cdmw.ui.archive_browser.ui_hud_actions import install_ui_hud_command
-
-        install_ui_hud_command(self)
 
 
 __all__ = ["ArchiveWorkspaceLayoutMixin"]

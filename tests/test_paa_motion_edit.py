@@ -291,5 +291,64 @@ class GltfRoundTripTests(unittest.TestCase):
                 import_animation(path, stranger, clip)
 
 
+class MotionPathsAndYawTests(unittest.TestCase):
+    def test_root_yaw_rotates_horizontal_travel_and_samples_paths_and_ghosts(self) -> None:
+        from tools.paa_motion.edit import sample_motion_paths, sample_pose_ghosts
+
+        skeleton = _skeleton()
+        root_clip = MotionClip(
+            version=(2, 3), flags=0, tag="", unit_scale=0.0, skeleton_path="",
+            duration=1.0, key_bytes=0, skeletal_bone_count=1, root_bone_count=1,
+            tracks=(
+                BoneTrack(0x1000 + 5, rotation=((0, _q((1, 0, 0), 0.0)), (30, _q((1, 0, 0), 45.0)))),
+                BoneTrack(0x1000, root_motion=True,
+                          translation=((0, (0.0, 0.0, 0.0)), (30, (0.0, 0.0, 2.0)))),
+            ),
+        )
+        turned = render(ClipEdit(root_clip, root_distance=1.5, root_yaw=90.0), skeleton)
+        paths = sample_motion_paths(turned, skeleton, steps=6)
+        self.assertEqual(len(paths["root"]), 6)
+        start = paths["root_start"]
+        end = paths["root_end"]
+        self.assertAlmostEqual(start[0], 0.0, places=3)
+        self.assertAlmostEqual(end[0], 3.0, places=3)
+        self.assertAlmostEqual(end[2], 0.0, places=3)
+        self.assertIn("Bip01 L Hand", paths["joints"])
+        self.assertEqual(len(paths["joints"]["Bip01 L Hand"]), 6)
+        ghosts = sample_pose_ghosts(turned, skeleton, count=3)
+        self.assertEqual(len(ghosts), 3)
+        self.assertGreater(len(ghosts[0]), 0)
+
+
+class BlankAndPoseToolsTests(unittest.TestCase):
+    def test_blank_clip_round_trips_with_bind_pose(self) -> None:
+        skeleton = _skeleton()
+        blank = edit.blank_clip(skeleton, length=1.2)
+        parsed = parse_paa(encode_paa(blank))
+        self.assertAlmostEqual(parsed.duration, 1.2, places=3)
+        mats_blank = world_matrices(skeleton, blank, 15)
+        mats_parsed = world_matrices(skeleton, parsed, 15)
+        for a, b in zip(mats_blank, mats_parsed):
+            self.assertAlmostEqual(math.dist(a[12:15], b[12:15]), 0.0, places=3)
+
+    def test_capture_paste_and_mirror_pose_at_frame(self) -> None:
+        skeleton = _skeleton()
+        base_clip = parse_paa(encode_paa(_clip()))
+        ce = ClipEdit(base_clip)
+        m10_orig = world_matrices(skeleton, base_clip, 10)
+        captured = edit.capture_pose_at(ce, skeleton, 10)
+        pasted = edit.paste_pose_at(ce, skeleton, 20, captured)
+        baked = render(pasted, skeleton)
+        m20 = world_matrices(skeleton, baked, 20)
+        for a, b in zip(m10_orig, m20):
+            self.assertLess(math.dist(a[12:15], b[12:15]), 0.005)
+        mirrored = edit.mirror_pose_at(pasted, skeleton, 20)
+        baked_m = render(mirrored, skeleton)
+        mm20 = world_matrices(skeleton, baked_m, 20)
+        l_hand = next(b.index for b in skeleton.bones if b.name == "Bip01 L Hand")
+        r_hand = next(b.index for b in skeleton.bones if b.name == "Bip01 R Hand")
+        self.assertAlmostEqual(mm20[r_hand][12], -m10_orig[l_hand][12], places=2)
+
+
 if __name__ == "__main__":
     unittest.main()

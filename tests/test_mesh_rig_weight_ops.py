@@ -147,3 +147,47 @@ def test_stress_poses_turn_named_bones_and_mirror_sides() -> None:
     # A rig no keyword matches still gets a deterministic pose.
     generic = [SimpleNamespace(index=i, name=f"Bone {i}", parent_index=i - 1) for i in range(4)]
     assert stress_pose_rotations(generic, "Crouch")
+
+
+def test_stress_poses_skip_helper_bones_and_project_biped_world_axes() -> None:
+    from cdmw.domain.mesh.skeleton import _bone_skinning_matrices, _transform_point
+
+    # Simulate 3ds Max Biped row-major bind matrices (Spine: local X=world +Y, Y=+X, Z=-Z;
+    # Thigh: local X=world -Y, Y=-X, Z=-Z), plus helper bones that must NOT be rotated separately.
+    spine_bind = (0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 1.0)
+    spine1_bind = (0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.25, 0.0, 1.0)
+    l_thigh_bind = (0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.1, 0.9, 0.0, 1.0)
+    l_upper_bind = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.2, 1.45, 0.0, 1.0)
+    r_upper_bind = (-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, -0.2, 1.45, 0.0, 1.0)
+    bones = [
+        SimpleNamespace(index=0, name="Bip01 Pelvis", parent_index=-1, bind_matrix=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.0, 0, 1)),
+        SimpleNamespace(index=1, name="Bip01 Spine", parent_index=0, bind_matrix=spine_bind),
+        SimpleNamespace(index=2, name="Bip01 Spine1", parent_index=1, bind_matrix=spine1_bind),
+        SimpleNamespace(index=3, name="Bip01 Spine_Sub", parent_index=1, bind_matrix=spine_bind),
+        SimpleNamespace(index=4, name="Bip01 L Thigh", parent_index=0, bind_matrix=l_thigh_bind),
+        SimpleNamespace(index=5, name="Bip01 L ThighTwist", parent_index=4, bind_matrix=l_thigh_bind),
+        SimpleNamespace(index=6, name="Bip01 L UpperArm", parent_index=2, bind_matrix=l_upper_bind),
+        SimpleNamespace(index=7, name="Bip01 R UpperArm", parent_index=2, bind_matrix=r_upper_bind),
+        SimpleNamespace(index=8, name="Bip01 R ForearmTwist_Side", parent_index=7, bind_matrix=r_upper_bind),
+    ]
+    crouch = stress_pose_rotations(bones, "Crouch")
+    swing = stress_pose_rotations(bones, "Weapon Swing")
+    # Helper bones (3, 5, 8) are excluded cleanly.
+    assert 3 not in swing and 5 not in crouch and 8 not in swing
+    # Crouch must swing L Thigh FORWARD (-Z) rather than twisting in place.
+    crouch_mats = _bone_skinning_matrices(tuple(bones), crouch)
+    knee = _transform_point(crouch_mats[4], (0.1, 0.5, 0.0))
+    assert knee[2] < -0.25 and knee[1] > 0.5
+    # Weapon Swing leans torso slightly forward (-Z), never arched 90deg backwards (+Z).
+    swing_mats = _bone_skinning_matrices(tuple(bones), swing)
+    top_spine = _transform_point(swing_mats[2], (0.0, 1.65, 0.0))
+    assert top_spine[2] < 0.0 and top_spine[1] > 1.55
+    # Exact 4x4 affine inversion handles non-unit bone scale cleanly with zero rest drift.
+    scaled_bind = (0.95, 0.0, 0.0, 0.0, 0.0, 1.05, 0.0, 0.0, 0.0, 0.0, 0.98, 0.0, 0.0, 0.0, 0.0, 1.0)
+    scaled_child = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0)
+    scaled_bones = (
+        SimpleNamespace(index=0, name="B_EnemyCatch_C_00", parent_index=-1, bind_matrix=scaled_bind),
+        SimpleNamespace(index=1, name="B_EnemyCatch_C_Child_00", parent_index=0, bind_matrix=scaled_child),
+    )
+    zero_mats = _bone_skinning_matrices(scaled_bones, {})
+    assert _transform_point(zero_mats[1], (0.3, 1.2, -0.4)) == pytest.approx((0.3, 1.2, -0.4), abs=1e-6)

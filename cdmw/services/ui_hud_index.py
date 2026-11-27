@@ -25,12 +25,22 @@ __all__ = [
     "UI_ROOTS",
     "UiHudIndex",
     "UiIndexCancelled",
+    "load_ui_strings",
+    "normalize",
     "scan_ui_index",
 ]
 
-UI_ROOTS = ("ui/xml/", "ui/bin__/", "ui/fonts/", "ui/cursor/", "ui/texture/")
+UI_ROOTS = ("ui/xml/", "ui/bin__/", "ui/fonts/", "ui/cursor/", "ui/texture/", "gamedata/stringtable/binary__/")
 _CACHE_ENTRIES = 96
 _CACHE_BYTES = 48 * 1024 * 1024
+
+
+def _is_indexed_ui_path(path: str) -> bool:
+    if not path.startswith(UI_ROOTS):
+        return False
+    if path.startswith("gamedata/stringtable/binary__/"):
+        return path.endswith("/ui.paloc")
+    return True
 
 
 class UiIndexCancelled(RuntimeError):
@@ -79,6 +89,10 @@ class UiHudIndex:
     @property
     def cursor_paths(self) -> tuple[str, ...]:
         return tuple(sorted(path for path in self.entries if path.endswith(".ani")))
+
+    @property
+    def ui_paloc_paths(self) -> tuple[str, ...]:
+        return self.paths("ui.paloc", "gamedata/stringtable/binary__/")
 
     def has(self, path: str) -> bool:
         return normalize(path) in self.entries
@@ -141,7 +155,7 @@ def index_from_entries(root: Path, entries: Iterable[ArchiveEntry],
     found: dict[str, ArchiveEntry] = {}
     for entry in entries:
         path = normalize(entry.path)
-        if path.startswith(UI_ROOTS) and _prefer(found.get(path), entry):
+        if _is_indexed_ui_path(path) and _prefer(found.get(path), entry):
             found[path] = entry
     return UiHudIndex(Path(root), found, read_entry)
 
@@ -168,13 +182,37 @@ def scan_ui_index(
             parsed = parse_archive_pamt(table)
         except Exception:  # noqa: BLE001 - one unreadable package must not hide the rest
             continue
-        entries.extend(entry for entry in parsed if normalize(entry.path).startswith(UI_ROOTS))
+        entries.extend(entry for entry in parsed if _is_indexed_ui_path(normalize(entry.path)))
         if on_progress is not None:
             on_progress(number, len(tables))
     index = index_from_entries(root, entries)
     if not index.css_paths:
         raise FileNotFoundError(f"No UI stylesheets were found under {root}. Is this the game folder?")
     return index
+
+
+def load_ui_strings(index, language: str = "eng") -> dict[str, str]:
+    """Read `<lang>/ui.paloc` (falling back to `eng/ui.paloc`) as `{key: text}`."""
+
+    from cdmw.core.paloc_format import PalocFormatError, parse_paloc
+
+    lang = str(language or "eng").strip().lower() or "eng"
+    candidates = [f"gamedata/stringtable/binary__/{lang}/ui.paloc"]
+    if lang != "eng":
+        candidates.append("gamedata/stringtable/binary__/eng/ui.paloc")
+    paloc_paths = getattr(index, "ui_paloc_paths", ()) or ()
+    for extra in paloc_paths:
+        if extra not in candidates:
+            candidates.append(extra)
+    for path in candidates:
+        if not index.has(path):
+            continue
+        try:
+            table = parse_paloc(index.read(path))
+        except (PalocFormatError, OSError, ValueError):
+            continue
+        return {entry.key: entry.text for entry in table.entries if entry.key}
+    return {}
 
 
 def suffix_of(path: str) -> str:

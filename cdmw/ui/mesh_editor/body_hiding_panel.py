@@ -61,8 +61,9 @@ class BodyHidingPanel(QGroupBox):
         for widget in (self.remove_label, self.remove_list, self.add_label, self.add_list):
             layout.addWidget(widget)
         self.conflict = QLabel(self.tr(
-            "A custom shrink rule ships the game's shared partshrinkdesc.xml. Any other mod that ships that "
-            "file replaces this rule, or loses its own; DMM cannot merge them. Prefer a shipped tag."), self)
+            "Warning: A custom rule modifies a shared global game file (body-hiding rules). Any other mod that "
+            "touches that file will overwrite this rule. Whenever possible, pick a built-in preset tag above "
+            "instead so your mod stays isolated to this outfit."), self)
         self.conflict.setObjectName("mesh_refit_body_hiding_conflict")
         self.conflict.setWordWrap(True)
         layout.addWidget(self.conflict)

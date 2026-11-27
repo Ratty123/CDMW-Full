@@ -123,10 +123,8 @@ class ArchiveActionChartActionsMixin:
         status_message = f"Preparing Action Chart Editor for {name}..."
         self.shell.set_status_message(status_message)
         root = self._action_chart_root()
-        from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
-
         # Captured here: the worker must not read the browser's mapping while a rescan replaces it.
-        sound_lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
+        sound_mapping = dict(getattr(self, "archive_entries_by_normalized_path", None) or {})
 
         def _prepare_action_chart(log: Callable[[str], None]) -> _PreparedChart:
             log("Indexing the game's action charts and clips (the first time takes a few seconds)")
@@ -156,11 +154,11 @@ class ArchiveActionChartActionsMixin:
             except (ActionChartError, OSError, ValueError):
                 clip_uses = includes = None
             log("Reading the game's sound names")
-            from cdmw.services.combat_sound_service import sound_names_for_lookup
+            from cdmw.services.combat_sound_service import sound_names_with_fallback
 
             return _PreparedChart(index, entry, entry.path, data, edited, changes, catalogs,
                                   chart_users(rows, entry.path, includes), tuple(rows), clip_uses, includes,
-                                  sound_names_for_lookup(sound_lookup))
+                                  sound_names_with_fallback(root, sound_mapping))
 
         def _open_prepared_action_chart(result: object) -> None:
             if not isinstance(result, _PreparedChart):

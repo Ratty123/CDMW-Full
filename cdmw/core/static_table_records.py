@@ -214,7 +214,7 @@ def editable_kinds() -> frozenset[str]:
 # --------------------------------------------------------------------------- experimental scalars
 
 #: Never editable, whatever rules a caller passes: the row's identity.
-ALWAYS_LOCKED = frozenset({"_key", "_stringKey"})
+ALWAYS_LOCKED = frozenset({"_key", "_stringKey", "_staticInfoIndex"})
 # "Advanced: All Proven Fixed-Width Scalars (Experimental)" refuses, besides keys, every
 # name that reads as a reference, an identifier, a count, an index or an enum/discriminant.
 # A re-decode cannot catch a changed reference or a count another field depends on (shop
@@ -563,27 +563,27 @@ def _field_value(parts, data):
     return "nested", len(data)
 
 
-def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4,
-                  member_rules: Mapping | None = None) -> StaticRecord:
+def decode_record(kind: str, raw: bytes, *, start: int = 0, key_width: int = 4, name: str = "",
+                  key_layout: str | None = None, member_rules: Mapping | None = None) -> StaticRecord:
     """One row's fields; `members` lists the nested values `member_rules` (default: the
     curated `EDITABLE_MEMBERS`) can edit."""
 
     if kind not in DECODED_TABLES:
         raise StaticTableError(f"{kind} has no closed record schema.")
-    layout = read_compact_layout(raw, kind)
+    layout = read_compact_layout(raw, kind, key_layout=key_layout)
     shapes = _top_level_shapes(kind)
     fields = []
-    for name, span in layout.fields.items():
-        shape_name, value = _field_value(shapes.get(name, [("nested",)]), raw[span.start:span.end])
-        fields.append(StaticField(name, shape_name, start + span.start, start + span.end, value))
+    for field_name, span in layout.fields.items():
+        shape_name, value = _field_value(shapes.get(field_name, [("nested",)]), raw[span.start:span.end])
+        fields.append(StaticField(field_name, shape_name, start + span.start, start + span.end, value))
     fields.sort(key=lambda field: field.start)
-    name = _text(layout.data("_stringKey")) if "_stringKey" in layout.fields else ""
+    resolved_name = _text(layout.data("_stringKey")) if "_stringKey" in layout.fields else str(name or "")
     rules = EDITABLE_MEMBERS.get(kind, {}) if member_rules is None else member_rules
     members = tuple(
         StaticMember(m.owner, tuple(m.path) + (m.name,), start + m.span.start, start + m.span.end,
                      int.from_bytes(raw[m.span.start:m.span.end], "little"), rules[(m.owner, m.name)])
         for m in layout.members if (m.owner, m.name) in rules and m.span.size == rules[(m.owner, m.name)].width)
-    return StaticRecord(layout.integer("_key", width=key_width), name, start, start + len(raw), tuple(fields), members)
+    return StaticRecord(layout.integer("_key", width=key_width), resolved_name, start, start + len(raw), tuple(fields), members)
 
 
 def decode_static_table(kind: str, header: bytes, body: bytes, *,
@@ -603,8 +603,15 @@ def decode_static_table(kind: str, header: bytes, body: bytes, *,
 
             raise_if_cancelled(stop_event, f"Reading {kind} was cancelled.")
         try:
-            record = decode_record(kind, body[start:end], start=start, key_width=table.key_width,
-                                   member_rules=member_rules)
+            record = decode_record(
+                kind,
+                body[start:end],
+                start=start,
+                key_width=table.key_width,
+                name=directory.string_key,
+                key_layout=table.key_layout,
+                member_rules=member_rules,
+            )
             # Composite-key tables keep only the leading u32 in row_id.
             if record.key != int.from_bytes(directory.key or directory.row_id.to_bytes(table.key_width, "little"), "little"):
                 raise RecordError("The row's inline key differs from its directory key.")
@@ -695,7 +702,7 @@ def apply_field_edits(
         if key in ambiguous:
             raise StaticTableError(f"{kind} lists key {key} more than once.")
         start, end = spans[key]
-        layout = read_compact_layout(bytes(body[start:end]), kind)
+        layout = read_compact_layout(bytes(body[start:end]), kind, key_layout=table.key_layout)
         if layout.data("_key") != keys[key]:
             raise StaticTableError(f"{kind} row {key} carries a different inline key; the header does not match the body.")
         if isinstance(field, tuple):
@@ -712,12 +719,12 @@ def apply_field_edits(
     if kind == "inventory":
         for key in rows:
             start, end = spans[key]
-            layout = read_compact_layout(bytes(edited[start:end]), kind)
+            layout = read_compact_layout(bytes(edited[start:end]), kind, key_layout=table.key_layout)
             if layout.integer("_defaultSlotCount", width=2) > layout.integer("_maxSlotCount", width=2):
                 raise StaticTableError(f"Inventory {key}: default slots exceed the maximum.")
     for key, ranges in rows.items():
         start, end = spans[key]
-        read_compact_layout(bytes(edited[start:end]), kind)
+        read_compact_layout(bytes(edited[start:end]), kind, key_layout=table.key_layout)
         for position in range(start, end):
             if edited[position] != body[position] and not any(lo <= position < hi for lo, hi in ranges):
                 raise StaticTableError(f"Edit of row {key} changed bytes outside its fields.")

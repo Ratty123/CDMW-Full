@@ -136,6 +136,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self._asset_authoring_helper_worker: object | None = None
         self._asset_authoring_helpers_loaded = False
         self._asset_authoring_helper_discovery_scheduled = False
+        self._blender_bridge_install_thread: object | None = None
+        self._blender_bridge_install_worker: object | None = None
         self._settings_save_timer = QTimer(self)
         self._settings_save_timer.setSingleShot(True)
         self._settings_save_timer.setInterval(250)
@@ -1022,6 +1024,37 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         asset_authoring_layout.addWidget(self.asset_authoring_helper_status_label)
         asset_authoring_layout.addWidget(asset_authoring_button_widget)
         self.setup_page_layout.addWidget(asset_authoring_group)
+
+        blender_bridge_group = QGroupBox("Blender & Blender Bridge")
+        blender_bridge_layout = QVBoxLayout(blender_bridge_group)
+        blender_bridge_layout.setContentsMargins(12, 14, 12, 12)
+        blender_bridge_layout.setSpacing(8)
+        blender_bridge_hint = QLabel(
+            "Choose your Blender executable and install the bundled CDMW Bridge extension so Edit in Blender works from Mesh Editor and Clip Editor."
+        )
+        blender_bridge_hint.setWordWrap(True)
+        blender_bridge_hint.setObjectName("HintLabel")
+        self.blender_executable_path_label = QLabel("")
+        self.blender_executable_path_label.setWordWrap(True)
+        self.blender_executable_path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.blender_bridge_status_label = QLabel("")
+        self.blender_bridge_status_label.setWordWrap(True)
+        self.blender_bridge_status_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.choose_blender_button = QPushButton("Choose Blender...")
+        self.install_blender_bridge_button = QPushButton("Install / Update Bridge in Blender")
+        blender_button_row = QHBoxLayout()
+        blender_button_row.setContentsMargins(0, 0, 0, 0)
+        blender_button_row.setSpacing(8)
+        blender_button_row.addWidget(self.choose_blender_button)
+        blender_button_row.addWidget(self.install_blender_bridge_button)
+        blender_button_row.addStretch(1)
+        blender_button_widget = QWidget()
+        blender_button_widget.setLayout(blender_button_row)
+        blender_bridge_layout.addWidget(blender_bridge_hint)
+        blender_bridge_layout.addWidget(self.blender_executable_path_label)
+        blender_bridge_layout.addWidget(self.blender_bridge_status_label)
+        blender_bridge_layout.addWidget(blender_button_widget)
+        self.setup_page_layout.addWidget(blender_bridge_group)
         self.section_nav_list.currentRowChanged.connect(self._handle_settings_section_changed)
 
         notes = QLabel(
@@ -1088,8 +1121,11 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
                 widget.valueChanged.connect(self._handle_model_preview_changed)
         self.reset_model_preview_settings_button.clicked.connect(self._reset_model_preview_settings)
         self.asset_authoring_helper_refresh_button.clicked.connect(self._start_asset_authoring_helper_version_refresh)
+        self.choose_blender_button.clicked.connect(self._choose_blender_executable)
+        self.install_blender_bridge_button.clicked.connect(self._start_blender_bridge_install)
 
         self._load_settings(theme_key)
+        self.refresh_blender_bridge_setup()
         self.sync_archive_performance_controls()
         self._apply_section_nav_style()
         self._settings_ready = True
@@ -1461,7 +1497,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         current: Dict[str, object],
     ) -> Dict[str, object]:
         changed = tuple(key for key, value in current.items() if previous.get(key) != value)
-        full_theme_keys = {"theme", "ui_density"}
+        full_theme_keys = {"theme", "ui_density", "ui_font_size"}
         ui_font_keys = {"ui_font_family", "ui_font_size", "data_font_size"}
         data_font_keys = {"log_font_family", "log_font_size", "log_font_bold"}
         text_color_keys = {"log_text_style", "log_color_scheme", "preview_color_scheme"}

@@ -59,7 +59,7 @@ def _rendered(window):
 
 def test_the_tab_sits_after_animations(window) -> None:
     tabs = [window._lower.tabText(i) for i in range(window._lower.count())]
-    assert tabs[:3] == ["Carry & Fit", "Moves & Speed", "Clip Editor"]
+    assert tabs[:2] == ["Carry && Fit", "Moves && Animation"]
     assert not window._clip_edit_add_button.isEnabled()
 
 
@@ -206,7 +206,7 @@ def test_joining_an_animation_lengthens_the_edit_and_shows_the_fade(window) -> N
 
 
 def test_clicking_a_joint_picks_that_bone_while_the_tab_is_open(window) -> None:
-    window._lower.setCurrentWidget(window._animation_editor_page)
+    window.show_animate_page()
     window._start_clip_edit()
     assert window._viewport._bone_picking
     window._on_bone_clicked("Bip01 L Hand")
@@ -380,3 +380,230 @@ def test_the_replace_prompt_appears_in_any_language(window, tmp_path, monkeypatc
     window._on_save_mod()
     assert asked
     assert [r.replace_existing for r in requests] == [False, True]
+
+
+def test_clip_editor_embedded_clip_picker_filters_and_loads_clip(window, monkeypatch) -> None:
+    from tools.placement_studio.clips import ClipEntry, ClipIndex
+
+    window._ensure_tab("edit")
+    fake_clip = window._playback.clip if window._playback.loaded else None
+    entry = ClipEntry(
+        path="character/motion/1_pc/1_phm/cd_phm_test_picker.paa",
+        rig="1_pc/1_phm",
+        category="idle",
+        is_lod=False,
+        source=None,
+    )
+    index = ClipIndex((entry,))
+    window._on_clip_index_ready(index)
+    assert window._clip_edit_picker_combo.count() == 1
+    window._clip_edit_picker_search.setText("nonexistent")
+    assert window._clip_edit_picker_combo.count() == 0
+    assert not window._clip_edit_picker_load_button.isEnabled()
+    window._clip_edit_picker_search.setText("picker")
+    assert window._clip_edit_picker_combo.count() == 1
+    assert window._clip_edit_picker_load_button.isEnabled()
+    loaded = []
+    monkeypatch.setattr(window, "_play_clip_entry", lambda item, autoplay=False: loaded.append((item, autoplay)))
+    window._clip_edit_picker_load_button.click()
+    assert loaded == [(entry, False)]
+    assert window._clip_edit_autoload_entry is entry
+    window._clip_edit_autoload_entry = None
+    assert fake_clip is None or loaded
+
+
+def test_clip_editor_motion_paths_yaw_and_handle_drag(window) -> None:
+    window.show_animate_page()
+    window._start_clip_edit()
+    assert window._clip_edit is not None
+    assert window._edit_show_paths.isChecked()
+    assert not window._edit_show_ghosts.isChecked()
+
+    window._edit_yaw.setValue(45.0)
+    assert window._clip_edit.root_yaw == pytest.approx(45.0)
+    window._edit_show_ghosts.setChecked(True)
+    assert window._viewport._show_pose_ghosts is True
+
+    window._on_root_handle_dragged(2.0, 2.0)
+    assert abs(window._clip_edit.root_yaw) > 0.0
+
+    before_move = [spin.value() for spin in window._reach_move]
+    if window._reach_end_box.count() > 0:
+        window._on_reach_handle_dragged(0.1, 0.2, 0.0)
+        after_move = [spin.value() for spin in window._reach_move]
+        assert after_move != before_move
+        assert window._clip_edit.reach_track(window._selected_reach_end()) is not None
+
+
+def test_combo_chain_strip_displays_and_reorders_joined_clips(window, monkeypatch) -> None:
+    window._start_clip_edit()
+    window._join_read((ClipEntry("character/first_slash.paa", "", "", False, None), 0.15,
+                       parse_paa(encode_paa(_clip())), window._clip_edit.base), "")
+    window._join_read((ClipEntry("character/second_slash.paa", "", "", False, None), 0.30,
+                       parse_paa(encode_paa(_clip())), window._clip_edit.base), "")
+    strip_text = window._join_chain_strip.text()
+    assert "first_slash" in strip_text and "second_slash" in strip_text and "fade" in strip_text
+    assert [j.label for j in window._clip_edit.joins] == ["first_slash", "second_slash"]
+
+    window._join_list.setCurrentRow(1)
+    assert window._join_move_up.isEnabled()
+    window._join_move_up.click()
+    assert [j.label for j in window._clip_edit.joins] == ["second_slash", "first_slash"]
+    assert window._join_list.currentRow() == 0
+    assert window._join_move_down.isEnabled()
+
+    # Fallback: joining picks Clip Editor's embedded picker entry when Animations tab has no selection
+    fallback_entry = ClipEntry("character/fallback_finisher.paa", "1_pc/1_phm", "slash", False, None)
+    window._clip_edit_picker_combo.clear()
+    window._clip_edit_picker_combo.addItem("fallback_finisher.paa", fallback_entry)
+    listing = window._built_attr("_clip_list")
+    if listing is not None:
+        listing.setCurrentItem(None)
+    picked = []
+    fake_task = type("FakeTask", (), {"submit": lambda _s, fn: picked.append(fn), "shutdown": lambda _s: None})()
+    monkeypatch.setattr(window, "_join_task", fake_task, raising=False)
+    # Call _add_join with patched clips.read_clip to ensure it resolves picker fallback instead of aborting
+    monkeypatch.setattr("tools.placement_studio.clips.read_clip", lambda entry: b"dummy")
+    window._add_join()
+    assert len(picked) == 1
+
+
+def test_clip_editor_one_click_blender_bridge_edit_and_apply(window, monkeypatch, tmp_path) -> None:
+    from cdmw.services.blender_bridge.animation_controller import AnimationBlenderBridgeController
+    from tests.blender_bridge_helpers import FakeBlender
+    from tools.paa_motion.gltf import write_glb
+
+    window._ensure_tab("edit")
+    blender_exe = tmp_path / "blender.exe"
+    blender_exe.write_bytes(b"")
+    monkeypatch.setattr("cdmw.ui.new_item.blender_setting.blender_for_fbx", lambda: str(blender_exe))
+
+    launches = []
+    ctrl = AnimationBlenderBridgeController(
+        tmp_path / "bridge_ws",
+        alive=lambda _pid: True,
+        launch=lambda cmd: launches.append(list(cmd)) or 6161,
+    )
+    window._bridge_anim_controller = ctrl
+
+    assert not window._bridge_apply_blender_button.isEnabled()
+    window._bridge_edit_blender_button.click()
+    assert len(launches) == 1
+    assert window._bridge_poll_timer.isActive()
+
+    link = ctrl.link
+    assert link is not None
+    peer = FakeBlender(link.root, link.link_id, pid=6161)
+    peer.receive()
+    peer.hello()
+    edited = tmp_path / "returned.glb"
+    write_glb(edited, window._editor_skeleton(), window._playback.clip, name="bridge_return")
+    peer.send_glb(edited.read_bytes(), route="animation", asset_id="animation", generation=peer.generation)
+
+    window._poll_animation_bridge()
+    assert window._bridge_apply_blender_button.isEnabled()
+    window._bridge_apply_blender_button.click()
+    assert window._clip_edit is not None
+    assert window._clip_edit_label == "bridge_return"
+    assert not window._bridge_apply_blender_button.isEnabled()
+
+
+def test_blank_clip_pose_copy_paste_mirror_and_multi_bone_lanes(window) -> None:
+    window.show_animate_page()
+    window._new_length.setValue(1.5)
+    window._start_blank_clip()
+    assert window._clip_edit is not None
+    assert window._clip_edit.duration == pytest.approx(1.5, abs=0.04)
+
+    r_idx = window._pose_bone_box.findText("Bip01 R Hand")
+    l_idx = window._pose_bone_box.findText("Bip01 L Hand")
+    window._pose_bone_box.setCurrentIndex(r_idx)
+    window._playback.seek(5)
+    window._pose_turn[0].setValue(25.0)
+
+    window._pose_bone_box.setCurrentIndex(l_idx)
+    window._playback.seek(12)
+    window._pose_turn[1].setValue(-20.0)
+
+    lanes = {lane.key: lane for lane in window._key_timeline.lanes()}
+    assert "pose" in lanes
+    assert any(k.startswith("pose:") for k in lanes)
+
+    window._playback.seek(5)
+    window._copy_pose_at_frame()
+    assert window._pose_paste_button.isEnabled()
+    window._playback.seek(18)
+    window._paste_pose_at_frame()
+    r_hash = window._pose_bone_box.itemData(r_idx)
+    assert any(k.frame == 18 for k in window._clip_edit.pose_track(r_hash).keys)
+
+    from PySide6.QtWidgets import QAbstractButton
+
+    window._mirror_pose_at_frame()
+    l_hash = window._pose_bone_box.itemData(l_idx)
+    assert any(k.frame == 18 for k in window._clip_edit.pose_track(l_hash).keys)
+    section_titles = [
+        btn.text() for btn in window._clip_edit_body.findChildren(QAbstractButton)
+    ]
+    assert any("Tune Motion" in t for t in section_titles)
+
+
+def test_3d_bone_gizmo_drag_rotates_and_moves_bone(window) -> None:
+    window.show_animate_page()
+    window._start_clip_edit()
+    window._pose_gizmo_switch.buttons["rotate"].click()
+    assert window._viewport._bone_gizmo_mode == "rotate"
+
+    window._viewport.bone_rotated.emit("Bip01 R Hand", 0.0, 1.0, 0.0, 15.0)
+    r_hash = window._selected_bone_hash()
+    track = window._clip_edit.pose_track(r_hash)
+    assert track is not None and len(track.keys) == 1
+
+    window._pose_gizmo_switch.buttons["move"].click()
+    assert window._viewport._bone_gizmo_mode == "move"
+    window._viewport.bone_moved.emit("Bip01 R Hand", 0.1, 0.0, 0.0)
+    track = window._clip_edit.pose_track(r_hash)
+    assert any(abs(v) > 1e-4 for v in track.keys[0].translation)
+
+
+def test_this_move_only_scope_writes_custom_paa_and_resource_edit(window, monkeypatch) -> None:
+    from tools.placement_studio.combat_tracks import CombatTracks
+
+    window.show_animate_page()
+    window._start_clip_edit()
+    window._pose_turn[0].setValue(20.0)
+    _wait(lambda: _rendered(window) is not None)
+
+    window._combat_path = "actionchart/bin__/upperaction/1_pc/1_phm/sword.paac"
+    window._combat_chart = object()
+    window._combat_timeline.set_tracks(CombatTracks(
+        animation=2,
+        clip="1_pc/1_phm/clip.paa",
+        length=1.0,
+        bars=(),
+    ))
+    queued = []
+    monkeypatch.setattr(window, "_queue_combat_edits", lambda edits: queued.extend(edits) or True)
+
+    idx = window._clip_edit_scope_combo.findData("move_only")
+    window._clip_edit_scope_combo.setCurrentIndex(idx)
+    window._clip_edit_add_button.click()
+
+    custom_paths = [p for p in window._edits.modified_paths() if "_custom_sword_m2.paa" in p]
+    assert len(custom_paths) == 1
+    assert queued and queued[0]["type"] == "resource" and queued[0]["animation"] == 2
+    assert "_custom_sword_m2.paa" in queued[0]["clip"]
+
+    # Verify active move header stays intact when refreshing clip controls
+    window._update_active_move_header("Sword Upper · clip.paa", "anim 2 · 1.00s")
+    window._pose_turn[0].setValue(35.0)
+    _wait(lambda: window._clip_edit_rendered_for is window._clip_edit)
+    assert window._moves_active_label.text() == "Sword Upper · clip.paa"
+    assert window._moves_active_badge.text() == "Unsaved clip edits"
+
+    # If chart repointing fails (returns False), no new custom .paa operation is recorded
+    monkeypatch.setattr(window, "_queue_combat_edits", lambda _edits: False)
+    before_ops = list(window._edits.operations())
+    window._clip_edit_add_button.click()
+    assert list(window._edits.operations()) == before_ops
+    assert "not added" in window._clip_edit_status.text()

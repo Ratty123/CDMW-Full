@@ -61,6 +61,14 @@ class MeshEditorDirectOutputMixin:
         if dependencies is None:
             self.status_message_requested.emit("Reopen this mesh from Archive Browser to retain its source dependencies.", True)
             return
+        from cdmw.services.local_mesh_source import has_inferred_game_path, is_local_mesh_entry
+
+        if is_local_mesh_entry(entry) and not has_inferred_game_path(entry):
+            self.status_message_requested.emit(
+                "This loose mesh has no game-relative path, so it cannot be added to Archive Browser Edited Results.",
+                True,
+            )
+            return
         controller = self.standalone_controller
         sources = {entry.identity: dependencies}
         session = controller.mesh_service._session(controller.active_session_id)
@@ -123,6 +131,16 @@ class MeshEditorDirectOutputMixin:
     def _start_mesh_mod_build_requested(self) -> None:
         entry = self._mesh_output_target()
         if entry is None:
+            return
+        from cdmw.services.local_mesh_source import has_inferred_game_path, is_local_mesh_entry
+
+        if is_local_mesh_entry(entry) and not has_inferred_game_path(entry):
+            message = (
+                "This loose mesh has no game-relative path, so Build Mod cannot place it in a DMM mod folder. "
+                "Use Export PAC As… to save the edited PAC, or place the file inside a game-path folder structure."
+            )
+            self.status_message_requested.emit(message, True)
+            _tab.QMessageBox.warning(self, "Build Mod", message)
             return
         textures_only = False
         if not self._standalone_export_validation_ok():

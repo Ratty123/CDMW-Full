@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import json
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtWidgets import QApplication, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 
 from cdmw.ui.preview.scene_panel_binding import attach_scene_panel
 
@@ -147,3 +147,54 @@ def test_a_set_shown_from_the_preview_cache_lists_its_files_and_parts(tmp_path) 
     # A source with another part count is not trusted: its indices would not match.
     other = _resident_package(tmp_path / "other", canonical, 2)
     assert "batches" not in read_part_manifest(__import__("pathlib").Path(other))
+
+
+def test_attaching_to_an_already_visible_box_layout_keeps_the_host_visible(tmp_path) -> None:
+    QApplication.instance() or QApplication([])
+    window = QWidget()
+    layout = QVBoxLayout(window)
+    window.show()
+    QApplication.processEvents()
+
+    host = _Host()
+    layout.addWidget(host, 1)
+    binding = attach_scene_panel(host)
+    assert binding is not None
+    QApplication.processEvents()
+
+    row = host.parentWidget()
+    assert row is not None and row.objectName() == "ScenePanelRow"
+    assert not row.isHidden() and row.isVisible()
+    assert host.isVisible()
+    assert not binding.panel.isVisible()
+
+    host.controller.package_applied.emit(
+        _package(tmp_path, [_batch(0, SWORD, 0), _batch(1, SWORD, 1)]),
+        1,
+    )
+    QApplication.processEvents()
+    assert binding.panel.isVisible()
+    window.close()
+
+
+def test_attaching_to_an_already_visible_splitter_replaces_slot_in_place() -> None:
+    QApplication.instance() or QApplication([])
+    splitter = QSplitter(Qt.Orientation.Horizontal)
+    host = _Host()
+    sibling = QWidget()
+    splitter.addWidget(host)
+    splitter.addWidget(sibling)
+    splitter.show()
+    QApplication.processEvents()
+
+    binding = attach_scene_panel(host)
+    assert binding is not None
+    QApplication.processEvents()
+
+    row = host.parentWidget()
+    assert row is not None and row.objectName() == "ScenePanelRow"
+    assert splitter.count() == 2
+    assert splitter.indexOf(row) == 0
+    assert row.isVisible()
+    assert host.isVisible()
+    splitter.close()

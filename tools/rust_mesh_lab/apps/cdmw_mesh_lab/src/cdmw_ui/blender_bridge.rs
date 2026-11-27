@@ -53,7 +53,7 @@ impl LabApplication {
         None
     }
 
-    /// A closed header by default: one row in Output until the user opens it.
+    /// Open by default in Output so Edit in Blender and Install / Update Bridge are easy to find.
     pub(super) fn draw_cdmw_blender_bridge_section(
         &mut self,
         ui: &mut egui::Ui,
@@ -71,7 +71,7 @@ impl LabApplication {
         ui.separator();
         egui::CollapsingHeader::new(title)
             .id_salt("Blender Bridge")
-            .default_open(false)
+            .default_open(true)
             .show(ui, |ui| self.draw_cdmw_blender_bridge_body(ui, actions));
     }
 

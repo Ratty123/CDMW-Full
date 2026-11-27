@@ -87,8 +87,12 @@ def attach_scene_panel(host: QWidget, anchor: QWidget | None = None) -> ScenePan
     owner = parent.layout() if parent is not None and not isinstance(parent, QSplitter) else None
     if not isinstance(parent, QSplitter) and (not isinstance(owner, QBoxLayout) or owner.indexOf(anchor) < 0):
         return None  # a preview laid out otherwise simply has no panel
+    if isinstance(parent, QSplitter) and parent.indexOf(anchor) < 0:
+        return None
+    anchor_visible = not anchor.isHidden()
     # A splitter, so the panel's width can be dragged (and is remembered).
-    row = QSplitter(Qt.Orientation.Horizontal, parent)
+    # Made without a parent first so QSplitter.replaceWidget places it in anchor's slot.
+    row = QSplitter(Qt.Orientation.Horizontal)
     row.setObjectName("ScenePanelRow")
     if isinstance(parent, QSplitter):
         index = parent.indexOf(anchor)
@@ -103,6 +107,9 @@ def attach_scene_panel(host: QWidget, anchor: QWidget | None = None) -> ScenePan
     panel = ScenePanel(row, opens_editor=False)
     row.addWidget(panel)
     remember_scene_panel_width(row, panel)
+    if anchor_visible:
+        row.show()
+        anchor.show()
     return ScenePanelBinding(host, panel)
 
 

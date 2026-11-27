@@ -20,33 +20,33 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QButtonGroup,
+    QCheckBox,
     QComboBox,
-    QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
-    QRadioButton,
+    QScrollArea,
+    QScrollBar,
+    QSizePolicy,
     QSplitter,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from .combat_timeline import CombatTimeline
-from .combat_tracks import animation_tracks, field_edit
-from .combo_graph import ComboGraph, graph_model
+from .combat_tracks import animation_tracks, chart_insert_templates, insert_edit
+from .combo_graph import ComboGraphPanel, graph_model
 
 #: The hand socket whose path is drawn during attack windows.
 SWEEP_SOCKET = "RHand_Socket"
 SWEEP_SAMPLES = 12
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 7
-#: Window arrays the Inspector can duplicate or delete records of (array -> structural key).
-_WINDOW_KEYS = {"animationSpeedInfoArray": "speed", "justTimeFrameTagInfo": "parry", "defenceInfoArray": "defence"}
-NO_MIRROR = ("Timing edits are not mirrored onto linked charts: they play the clip from other animations "
-             "with their own timings. Speed factors can be mirrored on the Speed page.")
 
 
 class MotionCombatMixin:
@@ -69,88 +69,137 @@ class MotionCombatMixin:
         self._combat_shipped: Optional[bytes] = None
         self._combat_sweep: tuple = ()
         self._pending_chart = ""
+        self._pending_chart_play = None
+        self._sound_wav_cache: dict[int, object] = {}
+        self._sound_decoding: set[int] = set()
+        self._active_sound_effects: list = []
+        self._combat_sound_catalog_cache = None
+        self._undo_context_stack: list[str] = []
+        self._combat_redo: dict[str, list[dict]] = {}
+        self._duration_sync_dismissed: Optional[tuple] = None
 
-    # ── construction (called from the Moves & Speed builder) ────────
+    # ── construction (called from Moves & Animation builder) ────────
 
     def _build_combat_footer(self) -> QWidget:
+        from . import ui_kit as kit
+
         footer = QWidget()
         footer.setObjectName("combatFooter")
-        row = QHBoxLayout(footer)
-        row.setContentsMargins(0, 0, 0, 0)
+        col = QVBoxLayout(footer)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(2)
+
+        toolbar = QHBoxLayout()
+        toolbar.setContentsMargins(2, 0, 2, 0)
+        toolbar.setSpacing(6)
+
+        self._combat_add_button = QToolButton()
+        self._combat_add_button.setObjectName("combatAddButton")
+        self._combat_add_button.setText("+ Add at playhead")
+        self._combat_add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._combat_add_button.setToolTip(
+            "Insert a frame event or window (copied from a safe template in this chart) at the playhead."
+        )
+        self._combat_add_menu = QMenu(self._combat_add_button)
+        self._combat_add_menu.aboutToShow.connect(self._populate_combat_add_menu)
+        self._combat_add_button.setMenu(self._combat_add_menu)
+        self._combat_add_button.setEnabled(False)
+        toolbar.addWidget(self._combat_add_button)
+
+        self._timeline_show_empty_box = QCheckBox("Show all lanes")
+        self._timeline_show_empty_box.setChecked(False)
+        self._timeline_show_empty_box.setToolTip("Show tracks that have no bars in the selected move.")
+        self._timeline_show_empty_box.toggled.connect(
+            lambda checked: self._combat_timeline.set_show_empty_lanes(bool(checked))
+        )
+        toolbar.addWidget(self._timeline_show_empty_box)
+
+        self._timeline_unit_switch = kit.Segmented((
+            ("seconds", "Seconds", "Show the timeline ruler in seconds."),
+            ("frames", "Frames", "Show the timeline ruler in 30 fps frames."),
+        ), value="seconds")
+        self._timeline_unit_switch.changed.connect(self._on_timeline_unit_changed)
+        toolbar.addWidget(self._timeline_unit_switch)
+
+        toolbar.addStretch(1)
+
+        self._timeline_zoom_out = QToolButton()
+        self._timeline_zoom_out.setText("−")
+        self._timeline_zoom_out.setToolTip("Zoom timeline out.")
+        self._timeline_zoom_out.clicked.connect(
+            lambda: self._combat_timeline.set_zoom(self._combat_timeline.zoom() / 1.4)
+        )
+        self._timeline_zoom_label = QLabel("1.0×")
+        self._timeline_zoom_label.setObjectName("HintLabel")
+        self._timeline_zoom_in = QToolButton()
+        self._timeline_zoom_in.setText("+")
+        self._timeline_zoom_in.setToolTip("Zoom timeline in.")
+        self._timeline_zoom_in.clicked.connect(
+            lambda: self._combat_timeline.set_zoom(self._combat_timeline.zoom() * 1.4)
+        )
+        self._timeline_zoom_reset = QToolButton()
+        self._timeline_zoom_reset.setText("Fit")
+        self._timeline_zoom_reset.setToolTip("Reset timeline zoom to full clip.")
+        self._timeline_zoom_reset.clicked.connect(lambda: self._combat_timeline.set_zoom(1.0))
+        toolbar.addWidget(self._timeline_zoom_out)
+        toolbar.addWidget(self._timeline_zoom_label)
+        toolbar.addWidget(self._timeline_zoom_in)
+        toolbar.addWidget(self._timeline_zoom_reset)
+        col.addLayout(toolbar)
+
+        self._duration_sync_bar = QFrame()
+        self._duration_sync_bar.setObjectName("DurationSyncBar")
+        self._duration_sync_bar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        sync_row = QHBoxLayout(self._duration_sync_bar)
+        sync_row.setContentsMargins(6, 2, 6, 2)
+        sync_row.setSpacing(6)
+        self._duration_sync_label = QLabel("")
+        self._duration_sync_label.setObjectName("HintLabel")
+        self._duration_sync_end_button = QPushButton("Update move end time")
+        self._duration_sync_end_button.setToolTip(
+            "Set this animation's chart end time to match the edited clip length."
+        )
+        self._duration_sync_end_button.clicked.connect(self._apply_duration_sync_end)
+        self._duration_sync_scale_button = QPushButton("Scale events && windows")
+        self._duration_sync_scale_button.setToolTip(
+            "Scale this move's events, windows, and end time proportionally to match the new clip length."
+        )
+        self._duration_sync_scale_button.clicked.connect(self._apply_duration_sync_scale)
+        self._duration_sync_dismiss_button = QPushButton("Dismiss")
+        self._duration_sync_dismiss_button.clicked.connect(self._dismiss_duration_sync)
+        sync_row.addWidget(self._duration_sync_label, 1)
+        sync_row.addWidget(self._duration_sync_end_button)
+        sync_row.addWidget(self._duration_sync_scale_button)
+        sync_row.addWidget(self._duration_sync_dismiss_button)
+        self._duration_sync_bar.setVisible(False)
+        col.addWidget(self._duration_sync_bar)
+
         self._combat_timeline = CombatTimeline()
+        self._combat_timeline.set_show_empty_lanes(False)
         self._combat_timeline.seek_requested.connect(self._on_combat_seek)
-        self._combat_timeline.bar_selected.connect(self._show_combat_bar)
+        self._combat_timeline.bar_selected.connect(self._on_combat_bar_clicked)
         self._combat_timeline.bar_retimed.connect(self._on_combat_retimed)
+        self._combat_timeline.bar_slid.connect(self._on_combat_slid)
         self._combat_timeline.audition_requested.connect(self._audition_bar)
-        row.addWidget(self._combat_timeline, 1)
-        row.addWidget(self._build_combat_inspector())
+        self._combat_timeline.view_changed.connect(self._on_timeline_view_changed)
+        self._combat_timeline_scroll = QScrollArea()
+        self._combat_timeline_scroll.setWidgetResizable(True)
+        self._combat_timeline_scroll.setFrameShape(QFrame.NoFrame)
+        self._combat_timeline_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._combat_timeline_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self._combat_timeline_scroll.setMinimumHeight(84)
+        self._combat_timeline_scroll.setWidget(self._combat_timeline)
+        col.addWidget(self._combat_timeline_scroll, 1)
+
+        self._timeline_hscroll = QScrollBar(Qt.Orientation.Horizontal)
+        self._timeline_hscroll.setRange(0, 0)
+        self._timeline_hscroll.setVisible(False)
+        self._timeline_hscroll.valueChanged.connect(self._on_timeline_hscroll)
+        col.addWidget(self._timeline_hscroll)
+
         footer.setVisible(False)
         self._combat_footer = footer
         return footer
-
-    def _build_combat_inspector(self) -> QWidget:
-        panel = QWidget()
-        panel.setObjectName("combatInspector")
-        panel.setFixedWidth(300)
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(4, 0, 0, 0)
-        self._combat_title = QLabel("Select a bar")
-        self._combat_title.setWordWrap(True)
-        layout.addWidget(self._combat_title)
-        self._combat_shared = QLabel("")
-        self._combat_shared.setObjectName("HintLabel")
-        self._combat_shared.setWordWrap(True)
-        layout.addWidget(self._combat_shared)
-        self._combat_form = QFormLayout()
-        layout.addLayout(self._combat_form)
-        self._combat_field_box = QComboBox()
-        self._combat_field_box.setToolTip("A value of the event's payload; its meaning in game is not proven.")
-        self._combat_value_edit = QLineEdit()
-        self._combat_form.addRow("Field", self._combat_field_box)
-        self._combat_form.addRow("Value", self._combat_value_edit)
-        self._combat_field_box.currentIndexChanged.connect(self._on_combat_field_chosen)
-        scope = QHBoxLayout()
-        self._combat_only_this = QRadioButton("Only this move")
-        self._combat_only_this.setChecked(True)
-        self._combat_only_this.setToolTip("A shared event is copied for this move first, so other moves keep it.")
-        self._combat_apply_all = QRadioButton("Apply to all")
-        group = QButtonGroup(panel)
-        group.addButton(self._combat_only_this)
-        group.addButton(self._combat_apply_all)
-        scope.addWidget(self._combat_only_this)
-        scope.addWidget(self._combat_apply_all)
-        layout.addLayout(scope)
-        buttons = QHBoxLayout()
-        self._combat_apply_button = QPushButton("Add to Your mod")
-        self._combat_apply_button.clicked.connect(self._apply_combat_field)
-        self._combat_play_button = QPushButton("Play")
-        self._combat_play_button.setToolTip("Play the sound this event starts (the first one it reaches).")
-        self._combat_play_button.clicked.connect(lambda: self._audition_bar(self._combat_timeline.selected()))
-        buttons.addWidget(self._combat_apply_button)
-        buttons.addWidget(self._combat_play_button)
-        layout.addLayout(buttons)
-        structure = QHBoxLayout()
-        self._combat_duplicate_button = QPushButton("Duplicate")
-        self._combat_duplicate_button.setToolTip("Add a copy of this event or window to the move (a structural edit).")
-        self._combat_duplicate_button.clicked.connect(lambda: self._structure_selected("duplicate"))
-        self._combat_delete_button = QPushButton("Delete")
-        self._combat_delete_button.setToolTip("Take this event or window out of the move (a structural edit).")
-        self._combat_delete_button.clicked.connect(lambda: self._structure_selected("delete"))
-        structure.addWidget(self._combat_duplicate_button)
-        structure.addWidget(self._combat_delete_button)
-        layout.addLayout(structure)
-        self._combat_mirror = QLabel(NO_MIRROR)
-        self._combat_mirror.setObjectName("HintLabel")
-        self._combat_mirror.setWordWrap(True)
-        layout.addWidget(self._combat_mirror)
-        self._combat_status = QLabel("")
-        self._combat_status.setObjectName("HintLabel")
-        self._combat_status.setWordWrap(True)
-        layout.addWidget(self._combat_status)
-        self._audition_panel = None
-        layout.addStretch(1)
-        self._show_combat_bar(None)
-        return panel
 
     def _build_charts_page(self) -> QWidget:
         """Moves & Speed > All charts: every action chart, bosses and NPCs included."""
@@ -193,13 +242,16 @@ class MotionCombatMixin:
     def _build_centre_view(self, viewport: QWidget) -> QWidget:
         """The 3D view and the Combo Graph side by side; the view toolbar's switch shows one or both."""
 
-        self._combo_graph = ComboGraph()
+        self._combo_graph_panel = ComboGraphPanel()
+        self._combo_graph = self._combo_graph_panel.graph
         self._combo_graph.node_selected.connect(self._on_combo_node)
+        self._combo_graph.wire_selected.connect(self._on_combo_wire_selected)
+        self._combo_graph.branch_retarget_requested.connect(self._on_branch_retarget_requested)
         self._centre_splitter = QSplitter(Qt.Horizontal)
         self._centre_splitter.addWidget(viewport)
-        self._centre_splitter.addWidget(self._combo_graph)
+        self._centre_splitter.addWidget(self._combo_graph_panel)
         self._centre_splitter.setChildrenCollapsible(False)
-        self._combo_graph.setVisible(False)
+        self._combo_graph_panel.setVisible(False)
         return self._centre_splitter
 
     def _build_centre_switch(self):
@@ -215,11 +267,11 @@ class MotionCombatMixin:
         return switch
 
     def set_centre_view(self, mode: str) -> None:
-        graph = getattr(self, "_combo_graph", None)
-        if graph is None:
+        panel = self.__dict__.get("_combo_graph_panel") or getattr(self, "_combo_graph", None)
+        if panel is None:
             return
         self._viewport.setVisible(mode in ("viewport", "split"))
-        graph.setVisible(mode in ("graph", "split"))
+        panel.setVisible(mode in ("graph", "split"))
         switch = getattr(self, "_centre_switch", None)
         if switch is not None and switch.value() != mode:
             switch.set_value(mode)
@@ -229,10 +281,8 @@ class MotionCombatMixin:
     def _combat_footer_wanted(self) -> bool:
         from .layout_util import is_current_page
 
-        stack = self._built_attr("_animation_stack")
         page = self._built_attr("_animation_page")
-        return (stack is not None and page is not None and stack.currentIndex() in (3, 4)
-                and is_current_page(page) and self._lower.currentWidget() is page)
+        return bool(page is not None and is_current_page(page) and self._lower.currentWidget() is page)
 
     # ── loading a chart ─────────────────────────────────────────────
 
@@ -328,6 +378,9 @@ class MotionCombatMixin:
             if animation is not None and animation >= 0:
                 graph.select_animation(animation)
         self._fill_chart_animations(chart, animation)
+        refresh_playable = getattr(self, "_refresh_playable_move_list", None)
+        if callable(refresh_playable):
+            refresh_playable(chart, animation)
         fill_blends = getattr(self, "_fill_blend_choices", None)
         if fill_blends is not None:
             fill_blends()
@@ -342,14 +395,183 @@ class MotionCombatMixin:
         chart, data = self._combat_chart, self._combat_data
         if chart is None or animation is None or not 0 <= animation < len(chart.animations):
             self._combat_timeline.set_tracks(None)
+            add_btn = self.__dict__.get("_combat_add_button")
+            if add_btn is not None:
+                add_btn.setEnabled(False)
+            self._check_duration_sync()
             return
         tracks = animation_tracks(chart, data, animation, names=self._combat_names)
         self._combat_timeline.set_tracks(tracks)
+        add_btn = self.__dict__.get("_combat_add_button")
+        if add_btn is not None:
+            add_btn.setEnabled(True)
         others = len(self._combat_animations) - 1
-        self._combat_say(f"{self._combat_label}: animation {animation} ({tracks.clip.rsplit('/', 1)[-1]})"
-                         + (f"; {others} other animation(s) of this chart play this move" if others > 0 else "")
-                         + "".join(". " + note for note in tracks.notes[:1]))
+        clip_name = tracks.clip.rsplit("/", 1)[-1]
+        summary = f"{self._combat_label}: {clip_name} (anim {animation})"
+        if others > 0:
+            summary += f" · +{others} linked"
+        self._combat_say(summary)
+        label_widget = self.__dict__.get("_combat_status")
+        if label_widget is not None:
+            detail_lines = [f"{self._combat_label}: animation {animation} ({tracks.clip})"]
+            if others > 0:
+                detail_lines.append(f"{others} other animation(s) of this chart play this move.")
+            detail_lines.extend(tracks.notes)
+            label_widget.setToolTip("\n".join(detail_lines))
+        self._sync_combat_speed_profile()
+        self._prefetch_combat_sounds(tracks)
         self._update_combat_overlay()
+        update_header = getattr(self, "_update_active_move_header", None)
+        if callable(update_header):
+            badge = f"anim {animation} · {tracks.length:.2f}s"
+            if getattr(self, "_foreign_rig", ""):
+                badge += " · Boss/NPC rig"
+            update_header(f"{self._combat_label} · {clip_name}", badge)
+        playable_list = self.__dict__.get("_playable_move_list")
+        if playable_list is not None:
+            from .window_moves_browser import _PLAYABLE_ANIM_ROLE
+
+            playable_list.blockSignals(True)
+            for row in range(playable_list.count()):
+                item = playable_list.item(row)
+                if item.data(_PLAYABLE_ANIM_ROLE) == int(animation):
+                    playable_list.setCurrentItem(item)
+                    break
+            playable_list.blockSignals(False)
+        self._check_duration_sync()
+
+    @staticmethod
+    def _parse_speed_label(label: str) -> float:
+        text = str(label or "").strip().lstrip("xX")
+        try:
+            value = float(text)
+            return value if value > 0 else 1.0
+        except ValueError:
+            return 1.0
+
+    def _sync_combat_speed_profile(self, *, matches_speed: Optional[bool] = None) -> bool:
+        """Sync chart ActionSpeedRate, timeline speed windows, and Speed sliders into Playback."""
+
+        playback = getattr(self, "_playback", None)
+        entry = getattr(self, "_playback_entry", None)
+        timeline = self.__dict__.get("_combat_timeline")
+        tracks = timeline.tracks() if timeline is not None else None
+        if playback is None or not playback.loaded or entry is None or tracks is None:
+            return False
+        track_clip = tracks.clip.replace("\\", "/").lower().lstrip("/")
+        entry_path = entry.path.replace("\\", "/").lower()
+        if not track_clip or not entry_path.endswith(track_clip):
+            return False
+        chart_rate = float(getattr(self._combat_chart, "action_speed_rate", 1.0) or 1.0)
+        workspace = getattr(self, "_speed_workspace", None)
+        whole_set = 1.0
+        window_scale = 1.0
+        if matches_speed is None:
+            wanted = str(getattr(self, "_speed_preview_clip", "") or "").replace("\\", "/").lower()
+            matches_speed = bool(wanted and entry_path.endswith(wanted.lstrip("/")))
+        if matches_speed and workspace is not None and hasattr(workspace, "set_factor_spin"):
+            listed = hasattr(workspace, "scope") and workspace.scope() == "listed"
+            whole_set = 1.0 if listed else max(0.05, float(workspace.set_factor_spin.value()))
+            preview = max(0.05, float(getattr(self, "_speed_preview_factor", 1.0) or 1.0))
+            window_scale = preview / whole_set
+        elif matches_speed:
+            window_scale = max(0.05, float(getattr(self, "_speed_preview_factor", 1.0) or 1.0))
+        windows = tuple(
+            (
+                float(bar.begin),
+                float(bar.end if bar.end is not None else bar.begin),
+                max(0.05, self._parse_speed_label(bar.label) * window_scale),
+            )
+            for bar in tracks.track("speed")
+        )
+        playback.speed = whole_set
+        playback.set_speed_profile(rate=chart_rate, windows=windows)
+        return True
+
+    def _prefetch_combat_sounds(self, tracks) -> None:
+        """Decode SoundEvent bars on a worker so playback audio starts without UI stutter."""
+
+        factory = getattr(self._services(), "audition", None)
+        if tracks is None or not callable(factory):
+            return
+        missing_keys = []
+        for bar in tracks.bars:
+            key = getattr(bar, "event_key", 0)
+            if bar.is_sound and key and key not in self._sound_wav_cache and key not in self._sound_decoding:
+                if key not in missing_keys:
+                    missing_keys.append(key)
+        if not missing_keys:
+            return
+        for key in missing_keys:
+            self._sound_decoding.add(key)
+        jobs = [(key, factory(key)) for key in missing_keys[:8]]
+
+        def work(cancelled, _progress):
+            decoded = []
+            for key, job in jobs:
+                if cancelled():
+                    break
+                try:
+                    res = job()
+                except Exception:  # noqa: BLE001 - optional preview audio never breaks combat view
+                    res = None
+                wav = getattr(res, "wav_path", None) if res is not None else None
+                decoded.append((key, wav))
+            return decoded
+
+        self._run_combat_job("_sound_prefetch_task", "combat_sound_prefetch", work, self._combat_sounds_prefetched)
+
+    def _combat_sounds_prefetched(self, result, _error) -> None:
+        if not result:
+            return
+        from pathlib import Path
+
+        for key, wav in result:
+            self._sound_decoding.discard(key)
+            if wav:
+                self._sound_wav_cache[int(key)] = Path(wav)
+
+    def _trigger_combat_sounds_in_window(self, prev_s: float, curr_s: float) -> None:
+        timeline = self.__dict__.get("_combat_timeline")
+        entry = getattr(self, "_playback_entry", None)
+        tracks = timeline.tracks() if timeline is not None else None
+        if tracks is None or entry is None:
+            return
+        if not entry.path.replace("\\", "/").lower().endswith(tracks.clip.replace("\\", "/").lower().lstrip("/")):
+            return
+        wrapped = curr_s < prev_s
+        for bar in tracks.bars:
+            if not bar.is_sound or not bar.event_key:
+                continue
+            begin = float(bar.begin)
+            hit = (begin > prev_s or begin <= curr_s) if wrapped else (prev_s < begin <= curr_s or (prev_s == 0.0 and begin == 0.0))
+            if not hit:
+                continue
+            wav = self._sound_wav_cache.get(int(bar.event_key))
+            if wav is not None:
+                self._play_cached_wav(wav)
+
+    def _play_cached_wav(self, wav_path) -> None:
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtMultimedia import QSoundEffect
+        except ImportError:
+            return
+        if not wav_path.is_file():
+            return
+        effect = QSoundEffect(self)
+        effect.setSource(QUrl.fromLocalFile(str(wav_path)))
+        effect.setVolume(0.75)
+        self._active_sound_effects.append(effect)
+
+        def _cleanup() -> None:
+            if not effect.isPlaying():
+                if effect in self._active_sound_effects:
+                    self._active_sound_effects.remove(effect)
+                effect.deleteLater()
+
+        effect.playingChanged.connect(_cleanup)
+        effect.play()
 
     # ── timeline ────────────────────────────────────────────────────
 
@@ -376,7 +598,72 @@ class MotionCombatMixin:
         timeline.set_playhead(playback.seconds)
         self._update_combat_overlay(sample=False)
 
-    def _queue_combat_edit(self, edit: dict) -> bool:
+    def _on_timeline_unit_changed(self, unit: str) -> None:
+        self._combat_timeline.set_time_unit(unit)
+
+    def _on_timeline_view_changed(self, zoom: float, scroll_s: float, unit: str) -> None:
+        label = self.__dict__.get("_timeline_zoom_label")
+        if label is not None:
+            label.setText(f"{zoom:.1f}×")
+        hscroll = self.__dict__.get("_timeline_hscroll")
+        tracks = self._combat_timeline.tracks()
+        if hscroll is not None:
+            length = tracks.length if tracks is not None else 1.0
+            max_scroll = max(0.0, length - self._combat_timeline.visible_span())
+            steps = int(round(max_scroll * 1000))
+            hscroll.blockSignals(True)
+            hscroll.setVisible(zoom > 1.01 and steps > 0)
+            hscroll.setRange(0, steps)
+            hscroll.setPageStep(max(1, int(round(self._combat_timeline.visible_span() * 1000))))
+            hscroll.setValue(int(round(scroll_s * 1000)))
+            hscroll.blockSignals(False)
+        key_timeline = self._built_attr("_key_timeline")
+        if key_timeline is not None:
+            key_timeline.set_view(zoom, scroll_s, unit)
+
+    def _on_timeline_hscroll(self, value: int) -> None:
+        self._combat_timeline.set_scroll_seconds(value / 1000.0)
+
+    def _populate_combat_add_menu(self) -> None:
+        menu = self.__dict__.get("_combat_add_menu")
+        if menu is None:
+            return
+        menu.clear()
+        chart = getattr(self, "_combat_chart", None)
+        data = getattr(self, "_combat_data", None)
+        tracks = self._combat_timeline.tracks() if "_combat_timeline" in self.__dict__ else None
+        if chart is None or data is None or tracks is None:
+            empty = menu.addAction("Load a chart move first")
+            empty.setEnabled(False)
+            return
+        templates = chart_insert_templates(chart, data, names=self._combat_names)
+        if not templates:
+            empty = menu.addAction("This chart has no template events or windows to copy")
+            empty.setEnabled(False)
+            return
+        by_group = {"combat": [], "audio_fx": [], "other": []}
+        for tpl in templates:
+            by_group.setdefault(tpl.group, []).append(tpl)
+        group_titles = (("combat", "Combat & Speed"), ("audio_fx", "Audio & FX"), ("other", "Other Events"))
+        playback = getattr(self, "_playback", None)
+        at_seconds = playback.seconds if (playback is not None and playback.loaded) else self._combat_timeline._playhead
+        for gkey, gtitle in group_titles:
+            items = by_group.get(gkey, [])
+            if not items:
+                continue
+            sub = menu.addMenu(gtitle)
+            for tpl in items:
+                action = sub.addAction(tpl.label)
+                action.triggered.connect(
+                    lambda _checked=False, t=tpl, s=at_seconds, a=tracks.animation: self._insert_at_playhead(t, a, s)
+                )
+
+    def _insert_at_playhead(self, template, animation: int, at_seconds: float) -> None:
+        self._queue_combat_edit(insert_edit(template, animation, at_seconds))
+
+    def _queue_combat_edits(self, edits: tuple[dict, ...] | list[dict]) -> bool:
+        if not edits:
+            return False
         draft = self._motion_draft()
         if draft is None or not self._combat_path:
             self._combat_say("Combat edits need CDMW's game archives to be saved.")
@@ -387,129 +674,187 @@ class MotionCombatMixin:
 
         key = self._combat_path.replace("\\", "/").strip("/").lower()
         held = draft.combat.get(key)
-        trial = CombatDraftEntry(self._combat_path, self._combat_label, (held.edits if held else ()) + (edit,))
+        trial = CombatDraftEntry(self._combat_path, self._combat_label, (held.edits if held else ()) + tuple(edits))
         try:
-            draft_chart_view(self._combat_shipped, self._combat_path, trial)  # refuse it now, not on save
+            draft_chart_view(self._combat_shipped, self._combat_path, trial)
         except (ActionChartError, ValueError) as exc:
             self._combat_say(f"Not added: {exc}")
             return False
-        draft.add_combat_edit(self._combat_path, self._combat_label, edit)
+        for edit in edits:
+            draft.add_combat_edit(self._combat_path, self._combat_label, edit)
+        self._combat_redo.pop(key, None)
+        self._record_undo_context("combat")
         self._rebuild_combat(self._combat_current_animation())
         self._combat_say("Added to Your mod. Save it there with your other changes.")
         return True
 
+    def _record_undo_context(self, area: str) -> None:
+        stack = getattr(self, "_undo_context_stack", None)
+        if stack is None:
+            stack = self._undo_context_stack = []
+        if area in stack:
+            stack.remove(area)
+        stack.append(area)
+        refresh = getattr(self, "_refresh_history_buttons", None)
+        if callable(refresh):
+            refresh()
+
+    def _queue_combat_edit(self, edit: dict) -> bool:
+        return self._queue_combat_edits((edit,))
+
+    def _can_undo_combat(self) -> bool:
+        draft = self._motion_draft()
+        key = str(getattr(self, "_combat_path", "") or "").replace("\\", "/").strip("/").lower()
+        entry = draft.combat.get(key) if (draft is not None and key) else None
+        return bool(entry is not None and entry.edits)
+
+    def _can_redo_combat(self) -> bool:
+        key = str(getattr(self, "_combat_path", "") or "").replace("\\", "/").strip("/").lower()
+        return bool(key and getattr(self, "_combat_redo", {}).get(key))
+
+    def _undo_combat_edit(self) -> bool:
+        draft = self._motion_draft()
+        path = str(getattr(self, "_combat_path", "") or "")
+        key = path.replace("\\", "/").strip("/").lower()
+        entry = draft.combat.get(key) if (draft is not None and key) else None
+        if draft is None or entry is None or not entry.edits:
+            return False
+        popped = dict(entry.edits[-1])
+        if not draft.undo_combat_edit(path):
+            return False
+        self._combat_redo.setdefault(key, []).append(popped)
+        self._rebuild_combat(self._combat_current_animation())
+        self._combat_say("Undid timeline edit.")
+        return True
+
+    def _redo_combat_edit(self) -> bool:
+        draft = self._motion_draft()
+        path = str(getattr(self, "_combat_path", "") or "")
+        key = path.replace("\\", "/").strip("/").lower()
+        redo_stack = self._combat_redo.get(key) if key else None
+        if draft is None or not path or not redo_stack:
+            return False
+        edit = redo_stack.pop()
+        draft.add_combat_edit(path, self._combat_label or path, edit)
+        self._rebuild_combat(self._combat_current_animation())
+        self._combat_say("Redid timeline edit.")
+        return True
+
+    def _duration_sync_context(self) -> Optional[tuple[object, float, float, tuple]]:
+        chart = getattr(self, "_combat_chart", None)
+        timeline = self.__dict__.get("_combat_timeline")
+        tracks = timeline.tracks() if timeline is not None else None
+        edit = getattr(self, "_clip_edit", None)
+        if chart is None or tracks is None or edit is None or not tracks.clip:
+            return None
+        clip_rel = tracks.clip.replace("\\", "/").lower().lstrip("/")
+        target = str(getattr(self, "_clip_edit_target", "") or "").replace("\\", "/").lower()
+        entry = getattr(self, "_clip_edit_entry", None)
+        entry_path = str(getattr(entry, "path", "") or "").replace("\\", "/").lower()
+        if not ((target and target.endswith(clip_rel)) or (entry_path and entry_path.endswith(clip_rel))):
+            return None
+        anim_len = float(tracks.length or 0.0)
+        clip_len = float(edit.duration or 0.0)
+        if anim_len <= 0.0 or abs(clip_len - anim_len) <= 0.05:
+            return None
+        key = (str(getattr(self, "_combat_path", "")).lower(), int(tracks.animation), round(clip_len, 3))
+        if key == getattr(self, "_duration_sync_dismissed", None):
+            return None
+        return tracks, anim_len, clip_len, key
+
+    def _check_duration_sync(self) -> None:
+        bar = self.__dict__.get("_duration_sync_bar")
+        if bar is None:
+            return
+        ctx = self._duration_sync_context()
+        if ctx is None:
+            bar.setVisible(False)
+            return
+        _tracks, anim_len, clip_len, _key = ctx
+        self._duration_sync_label.setText(
+            f"Clip length ({clip_len:.2f} s) differs from chart move ({anim_len:.2f} s)."
+        )
+        bar.setVisible(True)
+
+    def _dismiss_duration_sync(self) -> None:
+        ctx = self._duration_sync_context()
+        if ctx is not None:
+            self._duration_sync_dismissed = ctx[3]
+        bar = self.__dict__.get("_duration_sync_bar")
+        if bar is not None:
+            bar.setVisible(False)
+
+    def _apply_duration_sync_end(self) -> None:
+        timeline = self.__dict__.get("_combat_timeline")
+        tracks = timeline.tracks() if timeline is not None else None
+        edit = getattr(self, "_clip_edit", None)
+        chart = getattr(self, "_combat_chart", None)
+        if chart is None or tracks is None or edit is None:
+            return
+        anim_idx = int(tracks.animation)
+        new_end = round(float(edit.duration), 4)
+        self._queue_combat_edits([
+            {"type": "value", "field": "animation.end_time", "value": new_end,
+             "animation": anim_idx, "item": 0},
+        ])
+
+    def _apply_duration_sync_scale(self) -> None:
+        timeline = self.__dict__.get("_combat_timeline")
+        tracks = timeline.tracks() if timeline is not None else None
+        edit = getattr(self, "_clip_edit", None)
+        chart = getattr(self, "_combat_chart", None)
+        if chart is None or tracks is None or edit is None:
+            return
+        anim_idx = int(tracks.animation)
+        old_end = float(tracks.length or 0.0)
+        new_end = round(float(edit.duration), 4)
+        if old_end <= 1e-4:
+            self._apply_duration_sync_end()
+            return
+        ratio = new_end / old_end
+        edits: list[dict] = []
+        for bar in tracks.bars:
+            if not bar.begin_field or bar.source == "branches":
+                continue
+            b_val = round(max(0.0, float(bar.begin) * ratio), 4)
+            b_edit = {"type": "value", "field": bar.begin_field, "value": b_val,
+                      "animation": anim_idx, "item": bar.item}
+            if bar.instant or not bar.end_field or bar.end is None:
+                edits.append(b_edit)
+                continue
+            e_val = round(max(b_val, float(bar.end) * ratio), 4)
+            e_edit = {"type": "value", "field": bar.end_field, "value": e_val,
+                      "animation": anim_idx, "item": bar.item}
+            if b_val > bar.begin:
+                edits.extend((e_edit, b_edit))
+            else:
+                edits.extend((b_edit, e_edit))
+        edits.append({"type": "value", "field": "animation.end_time", "value": new_end,
+                      "animation": anim_idx, "item": 0})
+        self._queue_combat_edits(edits)
+
     def _on_combat_retimed(self, bar, edit) -> None:
         self._queue_combat_edit(edit)
 
-    # ── inspector ───────────────────────────────────────────────────
+    def _on_combat_slid(self, bar, edits) -> None:
+        self._queue_combat_edits(tuple(edits))
 
-    def _show_combat_bar(self, bar) -> None:
-        self._combat_field_box.blockSignals(True)
-        self._combat_field_box.clear()
-        if bar is None:
-            self._combat_title.setText("Select a bar to see its fields.")
-            self._combat_shared.setText("")
-        else:
-            end = "instant" if bar.end is None else f"{bar.end:.3f} s"
-            self._combat_title.setText(f"{bar.kind_name or bar.source}: {bar.label}\n{bar.begin:.3f} s → {end}")
-            users = len(bar.shared_by)
-            self._combat_shared.setText(f"Shared by {users} moves: Only this move copies it first." if users > 1
-                                        else "")
-            self._combat_apply_all.setText(f"Apply to all ({users})" if users > 1 else "Apply to all")
-            for name, value in bar.fields:
-                self._combat_field_box.addItem(name, value)
-        self._combat_field_box.blockSignals(False)
-        editable = bar is not None and bool(bar.fields)
-        for widget in (self._combat_field_box, self._combat_value_edit, self._combat_apply_button,
-                       self._combat_only_this, self._combat_apply_all):
-            widget.setEnabled(editable)
-        self._combat_play_button.setEnabled(bar is not None and bar.is_sound and bool(bar.event_key)
-                                            and callable(getattr(self._services(), "audition", None)))
-        structural = bar is not None and (bar.source == "event" or bar.source in _WINDOW_KEYS)
-        self._combat_duplicate_button.setEnabled(structural)
-        self._combat_delete_button.setEnabled(structural)
-        self._on_combat_field_chosen()
+    # ── inspector (delegated to CombatInspectorMixin) ───────────────
 
-    def _on_combat_field_chosen(self, _index: int = 0) -> None:
-        value = self._combat_field_box.currentData()
-        self._combat_value_edit.setText("" if value is None else (f"{value:.6g}" if isinstance(value, float)
-                                                                   else str(value)))
-
-    def _apply_combat_field(self) -> None:
-        bar = self._combat_timeline.selected()
-        name = self._combat_field_box.currentText()
-        old = self._combat_field_box.currentData()
-        if bar is None or not name:
-            return
-        text = self._combat_value_edit.text().strip()
-        try:
-            value = float(text) if isinstance(old, float) else int(text, 0)
-        except ValueError:
-            self._combat_say(f"{text!r} is not a number.")
-            return
-        try:
-            edit = field_edit(bar, name, value, apply_to_all=self._combat_apply_all.isChecked())
-        except ValueError as exc:
-            self._combat_say(str(exc))
-            return
-        self._queue_combat_edit(edit)
-
-    def _structure_selected(self, action: str) -> None:
-        """Queue a Tier B edit for the selected bar: duplicate or delete its event or window."""
-
-        bar = self._combat_timeline.selected()
+    def _on_combat_bar_clicked(self, bar) -> None:
+        self._show_combat_bar(bar)
         if bar is None:
             return
-        if bar.source == "event":
-            edit = {"type": "structure", "op": f"{action}_event", "animation": bar.animation, "item": bar.item}
-        elif bar.source in _WINDOW_KEYS:
-            edit = {"type": "structure", "op": f"{action}_window", "animation": bar.animation, "item": bar.item,
-                    "window": _WINDOW_KEYS[bar.source]}
-        else:
-            self._combat_say("Only frame events and speed, parry and defence windows can be added or removed.")
-            return
-        self._queue_combat_edit(edit)
+        anim_page = self._built_attr("_animation_page")
+        switch = self.__dict__.get("_animation_switch")
+        if anim_page is not None and self._lower.currentWidget() is anim_page and switch is not None:
+            if switch.value() != "event":
+                self._show_animation_page("event")
 
     def _combat_say(self, text: str) -> None:
         label = self.__dict__.get("_combat_status")
         if label is not None:
             label.setText(text)
-
-    # ── audition ────────────────────────────────────────────────────
-
-    def _audition_bar(self, bar) -> None:
-        factory = getattr(self._services(), "audition", None)
-        if bar is None or not bar.is_sound:
-            return
-        if not callable(factory):
-            self._combat_say("Playing sounds needs CDMW's game archives.")
-            return
-        if not bar.event_key:
-            self._combat_say("This sound event names no Wwise event (a voice switch plays per speaker).")
-            return
-        job = factory(bar.event_key)
-        self._combat_say(f"Decoding {bar.label}…")
-
-        def work(cancelled, _progress):
-            return None if cancelled() else job()
-
-        self._run_combat_job("_audition_task", "combat_audition", work, self._audition_ready)
-
-    def _audition_ready(self, result, error) -> None:
-        if error or result is None:
-            self._combat_say(f"Cannot play it: {error}" if error else "")
-            return
-        panel = self._audition_panel
-        if panel is None:
-            from cdmw.ui.audio_studio.audition import AuditionPanel
-
-            panel = self._audition_panel = AuditionPanel()
-            self._combat_inspector_layout().insertWidget(self._combat_inspector_layout().count() - 1, panel)
-        panel.show_result(result, autoplay=True)
-        self._combat_say(f"Playing {result.source_path}.")
-
-    def _combat_inspector_layout(self):
-        return self.findChild(QWidget, "combatInspector").layout()
 
     # ── overlays ────────────────────────────────────────────────────
 
@@ -529,18 +874,36 @@ class MotionCombatMixin:
         if sample:
             self._combat_sweep = self._sample_sweep(attacks) if same_clip else ()
         markers = {}
+        fx_events = []
         if session is not None and session.hierarchy is not None:
+            fallback_point = None
+            placed_hand = session.placed(SWEEP_SOCKET)
+            if placed_hand is not None:
+                fallback_point = placed_hand.world_position
+            elif session.hierarchy.bones:
+                fallback_point = session.hierarchy.bones[0].world_position
             for bar in tracks.bars:
-                if not bar.anchors or not (bar.begin <= now <= (bar.end if bar.end is not None else bar.begin + 0.2)):
+                end_t = bar.end if bar.end is not None else bar.begin + 0.25
+                if not (bar.begin <= now <= end_t):
                     continue
+                first_point = None
                 for name in bar.anchors:
                     placed = session.placed(name)
                     bone = session.hierarchy.by_name(name)
                     point = placed.world_position if placed is not None else (bone.world_position if bone else None)
                     if point is not None:
                         markers[name] = point
+                        if first_point is None:
+                            first_point = point
+                if bar.track == "fx" and not bar.is_sound:
+                    anchor_pt = first_point or fallback_point
+                    if anchor_pt is not None:
+                        progress = (now - bar.begin) / max(0.05, end_t - bar.begin)
+                        fx_name = bar.label.split(": ", 1)[-1] if ": " in bar.label else bar.label
+                        fx_events.append((anchor_pt, fx_name, progress))
         viewport.set_combat_overlay(getattr(self, "_combat_sweep", ()), active=active, markers=markers,
-                                    label="attack window (the hand's path; no hit shape is decoded)")
+                                    label="attack window (the hand's path; no hit shape is decoded)",
+                                    fx_events=tuple(fx_events))
 
     def _sample_sweep(self, attacks) -> tuple:
         """The hand socket's world positions across every attack window of the loaded clip."""
@@ -594,6 +957,9 @@ class MotionCombatMixin:
             self._charts_list.addItem(item)
         resolved = sum(1 for entry in self._catalog if entry.has_skeleton)
         self._charts_status.setText(f"{len(self._catalog)} charts; {resolved} with a skeleton.")
+        refresh_playable = getattr(self, "_refresh_playable_sets", None)
+        if callable(refresh_playable):
+            refresh_playable()
         pending = getattr(self, "_pending_chart", "")
         if pending:
             self.show_all_charts(pending)
@@ -638,6 +1004,8 @@ class MotionCombatMixin:
             graph = getattr(self, "_combo_graph", None)
             if graph is not None:
                 graph.select_animation(int(animation))
+            if not self._viewport.isHidden() and self._combat_path:
+                self._play_chart_path_in_3d(self._combat_path)
 
     def _on_combo_node(self, node) -> None:
         if node.animation_count:
@@ -648,8 +1016,106 @@ class MotionCombatMixin:
                 box.setCurrentIndex(max(0, box.findData(node.first_animation)))
                 box.blockSignals(False)
 
+    def _on_combo_wire_selected(self, edge) -> None:
+        if edge is None:
+            return
+        if edge.branches:
+            branches_txt = ", ".join(f"#{b}{' (alt)' if sec else ''}" for b, sec in edge.branches)
+            self._combat_say(
+                f"Wire selected ({branches_txt}): drag its tip or output ● to another move to retarget."
+            )
+        else:
+            self._combat_say("Selected wire uses an external or shared branch set.")
+
+    def _on_branch_retarget_requested(self, source_node: int, branch_index: int, target_node: int) -> None:
+        chart = getattr(self, "_combat_chart", None)
+        data = getattr(self, "_combat_data", None)
+        if chart is None or data is None:
+            self._combat_say("Load a chart with archive access before rewiring branches.")
+            return
+        from cdmw.core.action_chart_binary import ActionChartError, LEAD_SKIPPED_KIND, decode_branch_graph
+        from .combo_graph import friendly_node_label
+
+        try:
+            branch_graph = decode_branch_graph(chart, data)
+        except ActionChartError as exc:
+            self._combat_say(f"Cannot read chart branches: {exc}")
+            return
+        if not (0 <= source_node < len(chart.nodes) and 0 <= target_node < len(branch_graph.node_hashes)):
+            return
+        target_hash = int(branch_graph.node_hashes[target_node])
+        if not target_hash:
+            self._combat_say("Target move has no node hash in this chart.")
+            return
+
+        seen: set[tuple[int, bool]] = set()
+        candidates: list[tuple[int, bool, int]] = []
+        for lead in branch_graph.leads(source_node):
+            if lead.branch < 0 or lead.reason == LEAD_SKIPPED_KIND:
+                continue
+            key = (int(lead.branch), bool(lead.second))
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.append((int(lead.branch), bool(lead.second), int(lead.target_node)))
+
+        def _node_display(nidx: int) -> str:
+            if nidx < 0:
+                return "external/none"
+            model = self._combo_graph.model() if getattr(self, "_combo_graph", None) is not None else None
+            if model is not None:
+                found = next((n for n in model.nodes if n.index == nidx), None)
+                if found is not None:
+                    return friendly_node_label(found.label)
+            return f"Node {nidx}"
+
+        def _commit(chosen_branch: int, is_second: bool) -> None:
+            field = "branch.second_target_hash" if is_second else "branch.target_hash"
+            anim = int(chart.nodes[source_node].first_animation)
+            anim = max(0, min(anim, max(0, len(chart.animations) - 1)))
+            edit = {
+                "type": "value",
+                "field": field,
+                "value": int(target_hash),
+                "animation": anim,
+                "item": int(chosen_branch),
+            }
+            if self._queue_combat_edit(edit):
+                graph = getattr(self, "_combo_graph", None)
+                if graph is not None:
+                    graph.select_node_index(source_node)
+                self._combat_say(
+                    f"Retargeted branch #{chosen_branch} to {_node_display(target_node)}. Added to Your mod."
+                )
+
+        if branch_index >= 0:
+            matched = [c for c in candidates if c[0] == branch_index]
+            is_second = matched[0][1] if matched else False
+            _commit(branch_index, is_second)
+            return
+        if not candidates:
+            self._combat_say("No editable direct branch on this move (external or skipped branch).")
+            return
+        if len(candidates) == 1:
+            _commit(candidates[0][0], candidates[0][1])
+            return
+
+        from PySide6.QtGui import QCursor
+        from PySide6.QtWidgets import QMenu
+
+        menu = QMenu(self)
+        tgt_text = _node_display(target_node)
+        for cand_branch, cand_second, cand_old_target in candidates:
+            old_text = _node_display(cand_old_target)
+            label = f"Branch #{cand_branch}{' (alt)' if cand_second else ''}: {old_text} → {tgt_text}"
+            action = menu.addAction(label)
+            action.triggered.connect(
+                lambda _checked=False, b=cand_branch, sec=cand_second: _commit(b, sec)
+            )
+        menu.exec(QCursor.pos())
+
     def show_all_charts(self, path: str = "") -> None:
-        """Moves & Speed > All charts, on ``path`` once the catalogue is read (Browse Archives' entry point)."""
+        """Moves & Animation > Moves > All 558 charts, on ``path`` once the catalogue is read."""
 
         self._ensure_tab("animations")
         page = self._tab_page("animations")
@@ -672,15 +1138,47 @@ class MotionCombatMixin:
         """Play the chosen animation: on the character for a playable chart, else on its own skeleton."""
 
         item = self._charts_list.currentItem()
-        entry = self._catalog_entry(item.data(_PATH_ROLE)) if item is not None else None
+        if item is None:
+            return
+        if self._viewport.isHidden():
+            self.set_centre_view("viewport")
+        self._play_chart_path_in_3d(str(item.data(_PATH_ROLE) or ""))
+
+    def _play_chart_path_in_3d(self, path: str) -> None:
+        """Play the currently selected timeline move of ``path`` in the 3D viewport."""
+
+        entry = self._catalog_entry(path) if path else None
         tracks = self._combat_timeline.tracks()
         if entry is None or tracks is None or not entry.has_skeleton:
             return
         clip = tracks.clip
+        rate = float(getattr(self._combat_chart, "action_speed_rate", 1.0) or 1.0)
         if entry.playable:
-            self._leave_foreign_rig()
+            wanted_rig = entry.skeleton.replace("\\", "/").lower().rsplit("/", 1)[-1]
+            cur_model = (getattr(self._session, "model", "") or "").replace("\\", "/").lower().rsplit("/", 1)[-1]
+            was_foreign = bool(self._foreign_rig)
+            target_idx = -1
+            if wanted_rig and cur_model != wanted_rig:
+                for idx in range(self._model_box.count()):
+                    data = str(self._model_box.itemData(idx) or "").replace("\\", "/").lower().rsplit("/", 1)[-1]
+                    if data == wanted_rig:
+                        target_idx = idx
+                        break
+            if was_foreign or target_idx >= 0:
+                self._pending_chart_play = (clip, rate)
+                if was_foreign:
+                    self._leave_foreign_rig()
+                if target_idx >= 0 and target_idx != self._model_box.currentIndex():
+                    self._model_box.setCurrentIndex(target_idx)
+                if not getattr(self, "_model_loading", False) and getattr(self, "_pending_chart_play", None) is not None:
+                    self._pending_chart_play = None
+                    self._speed_preview_clip = clip
+                    self._skip_combat_follow_once = True
+                    self._on_speed_move_preview(clip, rate)
+                return
             self._speed_preview_clip = clip
-            self._on_speed_move_preview(clip, 1.0)
+            self._skip_combat_follow_once = True
+            self._on_speed_move_preview(clip, rate)
             return
         reader = getattr(self._services(), "read_file", None)
         if not callable(reader):
@@ -711,20 +1209,30 @@ class MotionCombatMixin:
         self._session = PlacementSession(entry.skeleton.rsplit("/", 1)[-1], hierarchy,
                                          resolver_from_baseline(self._baseline), skeleton_path=entry.skeleton)
         self._foreign_rig = entry.skeleton
+        if hasattr(self, "_show_bones") and not self._show_bones.isChecked():
+            self._show_bones.setChecked(True)
         self._set_carry_visible(False)
-        self._charts_back_button.setVisible(True)
+        self._set_foreign_back_visible(True)
         self._refresh_scene()
         self._charts_status.setText(f"Skeleton-only: {entry.skeleton}. Carry & Fit is hidden for this rig.")
+        rate = float(getattr(self._combat_chart, "action_speed_rate", 1.0) or 1.0)
         self._speed_preview_clip = clip
-        self._on_speed_move_preview(clip, 1.0)
+        self._skip_combat_follow_once = True
+        self._on_speed_move_preview(clip, rate)
 
     def _leave_foreign_rig(self) -> None:
         if not self._foreign_rig:
             return
         self._foreign_rig = ""
         self._set_carry_visible(True)
-        self._charts_back_button.setVisible(False)
+        self._set_foreign_back_visible(False)
         self._on_model_changed(self._model_box.currentIndex())
+
+    def _set_foreign_back_visible(self, visible: bool) -> None:
+        for attr in ("_charts_back_button", "_moves_foreign_back_button", "_header_foreign_back_button"):
+            btn = self.__dict__.get(attr)
+            if btn is not None:
+                btn.setVisible(visible)
 
     def _set_carry_visible(self, visible: bool) -> None:
         page = getattr(self, "_carry_tab_page", None)

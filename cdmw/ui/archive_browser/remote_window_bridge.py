@@ -956,6 +956,12 @@ class ArchiveRemoteWindowBridge(QObject):
             0,
             lambda generation=handle.generation: self._select_item_scope_preview_if_requested(generation),
         )
+        try:
+            from cdmw.ui.mesh_editor.blender_bridge_flow import refresh_hub_archive_source
+
+            refresh_hub_archive_source(window)
+        except Exception:  # noqa: BLE001 - optional hub refresh never affects archive browsing
+            pass
 
     def _handle_facets(self, facets: ArchiveFacetsResult) -> None:
         window = self._window

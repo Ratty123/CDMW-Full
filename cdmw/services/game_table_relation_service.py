@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import struct
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
@@ -117,6 +118,9 @@ def _reference_rules(relations: Iterable[Relation]) -> dict[tuple[str, str], Fie
             for r in relations if r.nested and not r.many}
 
 
+_MAX_CACHED_TABLES = 12
+
+
 class GameTableRelationService:
     """Table reads, display names and Used By for one game installation."""
 
@@ -130,6 +134,7 @@ class GameTableRelationService:
         self.language = str(language or "eng")
         self._lock = threading.RLock()
         self._identity: object = None
+        self._tables: OrderedDict[tuple, LoadedTable] = OrderedDict()
         self._names: dict[tuple, Mapping[str, str]] = {}
         self._used_by: dict[tuple, dict[int, tuple[UsedBy, ...]]] = {}
         self._graph = relation_graph()
@@ -162,6 +167,13 @@ class GameTableRelationService:
              stop_event: Optional[threading.Event] = None) -> LoadedTable:
         if table not in DECODED_TABLES:
             raise ValueError(f"{table} has no closed record schema.")
+        raise_if_cancelled(stop_event, "Reading the table was cancelled.")
+        cache_key = (self.identity(stop_event), table, bool(experimental))
+        with self._lock:
+            cached = self._tables.get(cache_key)
+            if cached is not None:
+                self._tables.move_to_end(cache_key)
+                return cached
         layers = tuple(self._layers(table, stop_event))
         raise_if_cancelled(stop_event, "Reading the table was cancelled.")
         relations = self.relations(table)
@@ -187,8 +199,14 @@ class GameTableRelationService:
 
         view = table_view(table, layers, experimental=experimental, stop_event=stop_event,
                           readable_members=_reference_rules(relations), on_record=capture)
-        return LoadedTable(table, view, layers, name_keys, lists, relations, experimental,
-                           {row.key: row for row in view.rows})
+        loaded = LoadedTable(table, view, layers, name_keys, lists, relations, experimental,
+                             {row.key: row for row in view.rows})
+        with self._lock:
+            self._tables[cache_key] = loaded
+            self._tables.move_to_end(cache_key)
+            while len(self._tables) > _MAX_CACHED_TABLES:
+                self._tables.popitem(last=False)
+        return loaded
 
     def references(self, loaded: LoadedTable, key: int) -> tuple[Reference, ...]:
         """The row's links to other tables' rows (unresolved values included; see `resolves`)."""
@@ -359,7 +377,11 @@ def for_game(game_root: Path | str, *, entries: Optional[Sequence[object]] = Non
         # Path("") is the working folder, which would pass the folder check below.
         raise ValueError("Set the game folder in Browse Archives before opening Game Tables.")
     root = Path(text)
-    state: dict[str, object] = {"entries": tuple(entries) if entries else None}
+    state: dict[str, object] = {
+        "entries": tuple(entries) if entries else None,
+        "static_entries": None,
+        "paloc_by_path": None,
+    }
     lock = threading.Lock()
 
     def scan(_root=None):
@@ -370,11 +392,36 @@ def for_game(game_root: Path | str, *, entries: Optional[Sequence[object]] = Non
                 state["entries"] = tuple(scan_archive_entries(root))
             return state["entries"]
 
+    def _static_entries(_root=None):
+        with lock:
+            cached = state["static_entries"]
+        if cached is not None:
+            return cached
+        filtered = tuple(
+            e for e in scan()
+            if str(e.path).replace("\\", "/").lower().startswith(STATIC_TABLE_ROOT)
+        )
+        with lock:
+            state["static_entries"] = filtered
+        return filtered
+
+    def _paloc_map():
+        with lock:
+            cached = state["paloc_by_path"]
+        if cached is not None:
+            return cached
+        prefix = f"{STRING_ROOT}/"
+        mapping = {}
+        for e in scan():
+            norm = str(e.path).replace("\\", "/").lower()
+            if norm.startswith(prefix):
+                mapping[norm] = e
+        with lock:
+            state["paloc_by_path"] = mapping
+        return mapping
+
     def layers(table, stop_event):
-        return archive_table_layers(root, table, scan=lambda _r: [e for e in scan()
-                                                                  if str(e.path).replace("\\", "/").lower()
-                                                                  .startswith(STATIC_TABLE_ROOT)],
-                                    stop_event=stop_event)
+        return archive_table_layers(root, table, scan=_static_entries, stop_event=stop_event)
 
     def texts(category, stop_event):
         from cdmw.core.archive_extraction import read_archive_entry_data
@@ -382,7 +429,7 @@ def for_game(game_root: Path | str, *, entries: Optional[Sequence[object]] = Non
 
         found: dict[str, str] = {}
         wanted = [f"{STRING_ROOT}/{language}/{category}.paloc", f"{STRING_ROOT}/{language}/{category}.dlc_01.paloc"]
-        by_path = {str(e.path).replace("\\", "/").lower(): e for e in scan()}
+        by_path = _paloc_map()
         for path in wanted:
             raise_if_cancelled(stop_event, "Reading names was cancelled.")
             entry = by_path.get(path)

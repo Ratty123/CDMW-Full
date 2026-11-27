@@ -759,6 +759,16 @@ def build_effect_placement_package(
                 missing_items.append(path)
             else:
                 effect_resources[path] = data
+        for path in getattr(effect_preview, "secondary_textures", ()) or ():
+            if path in effect_resources:
+                continue
+            try:
+                raw = texture_reader(path) if texture_reader is not None else None
+            except Exception:  # noqa: BLE001 - optional secondary textures must not fail preview
+                raw = None
+            data = bytes(raw or b"")
+            if data.startswith(b"DDS ") and (128 <= len(data) <= 64 * 1024 * 1024):
+                effect_resources[path] = data
         missing = tuple(missing_items)
 
     frame_low, frame_high = framing_bounds_for(

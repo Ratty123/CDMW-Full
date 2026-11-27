@@ -24,6 +24,22 @@ class NavigationControllerMixin:
         self.textures.paths_section.set_expanded(False)
         self.archive.archive_package_root_edit.setFocus()
 
+    def focus_blender_bridge_setup(self, _checked: bool = False) -> None:
+        """Open Settings > Setup directly on the Blender & Blender Bridge section."""
+        self.show_settings()
+        when_created = getattr(self.settings_tab, "when_created", None)
+
+        def _focus(widget) -> None:
+            if hasattr(widget, "show_settings_section"):
+                widget.show_settings_section("setup")
+            if hasattr(widget, "refresh_blender_bridge_setup"):
+                widget.refresh_blender_bridge_setup()
+
+        if callable(when_created):
+            when_created(_focus)
+        else:
+            _focus(self.settings_tab)
+
     def _find_tool_tab_widget(self, widget: QWidget) -> Optional[QStackedWidget]:
         return self.tool_stack if self.tool_stack.indexOf(widget) >= 0 else None
 

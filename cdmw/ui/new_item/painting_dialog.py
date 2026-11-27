@@ -19,6 +19,7 @@ from typing import Callable, Dict, List, Optional
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -359,6 +360,12 @@ class PaintingDialog(QDialog):
         folder_row.addWidget(self.folder, 1)
         folder_row.addWidget(self.choose_folder)
         output_form.addRow("Mod folder:", folder_row)
+        self.loose_files = QCheckBox("Export loose files")
+        self.loose_files.setToolTip(
+            "Write files directly to their game-relative folders instead of packing 0036/0.pamt and 0.paz, "
+            "so XML material files and DDS textures can be inspected or edited directly. Requires DMM 5 or newer; untested in game."
+        )
+        output_form.addRow("", self.loose_files)
         right.addWidget(output)
         right.addStretch(1)
         scroll = QScrollArea()
@@ -396,8 +403,11 @@ class PaintingDialog(QDialog):
         """Read the frames again (also when the dialog is opened again after a busy start)."""
         if self._frames:
             return
+        self._say("", False)
         self._set_building(True)
-        if not self._controller.start_painting_frames(self._frames_ready, self._frames_failed):
+        if not self._controller.start_painting_frames(
+            self._frames_ready, self._frames_failed, on_cancel=self._frames_cancelled
+        ):
             self._set_building(False)
             if not self.status.text():
                 self._say("Create New Item is busy with another step; open New painting again when it finishes.", True)
@@ -429,6 +439,13 @@ class PaintingDialog(QDialog):
         self.frame_info.setText("")
         self.preview.clear_frame("")
         self._say(message, True)
+
+    def _frames_cancelled(self) -> None:
+        self._set_building(False)
+        self.frame_info.setText("")
+        self.preview.clear_frame("")
+        if not self.status.text():
+            self._say("Cancelled.", False)
 
     def _icon_of(self, mesh: str) -> QImage:
         icon = self._icons.get(mesh)
@@ -716,10 +733,16 @@ class PaintingDialog(QDialog):
             self._say("Choose a folder for the mod.", True)
             return
         self.log.clear()
+        self._say("", False)
         self._set_building(True)
-        if not self._controller.start_painting_build(self.painting_requests(), Path(folder), self.mod_name.text(),
-                                                     self._built, self._build_failed):
+        if not self._controller.start_painting_build(
+            self.painting_requests(), Path(folder), self.mod_name.text(),
+            self._built, self._build_failed, on_cancel=self._build_cancelled,
+            loose_files=self.loose_files.isChecked(),
+        ):
             self._set_building(False)
+            if not self.status.text():
+                self._say("Create New Item is busy with another step; open New painting again when it finishes.", True)
 
     def _built(self, result) -> None:
         self._set_building(False)
@@ -736,11 +759,19 @@ class PaintingDialog(QDialog):
 
     def _build_failed(self, message: str) -> None:
         self._set_building(False)
+        if message:
+            self.log.appendPlainText(message)
+            self.log_toggle.setChecked(True)
         self._say(message, True)
+
+    def _build_cancelled(self) -> None:
+        self._set_building(False)
+        if not self.status.text():
+            self._say("Cancelled.", False)
 
     def _set_building(self, building: bool) -> None:
         self._building = building
-        for widget in (self.build_button, self.add_button, self.choose_picture, self.choose_folder, self.frame):
+        for widget in (self.build_button, self.add_button, self.choose_picture, self.choose_folder, self.frame, self.loose_files):
             widget.setEnabled(not building)
         self.cancel_button.setEnabled(building)
         self.remove_button.setEnabled(not building and len(self._paintings) > 1)
@@ -748,6 +779,9 @@ class PaintingDialog(QDialog):
     def _say(self, message: str, error: bool) -> None:
         self.status.setText(message)
         self.status.setProperty("severity", "error" if error else "")
+        font = self.status.font()
+        font.setBold(bool(error))
+        self.status.setFont(font)
 
     def _log_line(self, message: str) -> None:
         if self._building:

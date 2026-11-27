@@ -114,13 +114,21 @@ def encode(program, overrides, *, target=None, values=None, top=None):
 
 
 def _key_width(kind):
-    return next(op[3][1] for op in READERS[TABLE_READERS[kind]][1:] if op[0] == "field" and op[2] == "_key")
+    op = READERS[TABLE_READERS[kind]]
+    while op[0] == "seq" and len(op) == 2 and op[1][0] == "call":
+        op = READERS[op[1][1]]
+    return next((child[3][1] for child in op[1:] if isinstance(child, tuple) and child[0] == "field" and child[2] == "_key"), 4)
 
 
 def row(kind, key, generation, **kwargs):
     _label, program, overrides = next(g for g in cs.table_generations(kind) if g[0] == generation)
-    top = {"_stringKey": text(f"{kind}_{key}"), "_key": key.to_bytes(_key_width(kind), "little"), **kwargs.pop("top", {})}
-    return encode(program, overrides, top=top, **kwargs)
+    key_bytes = key.to_bytes(_key_width(kind), "little")
+    top = {"_stringKey": text(f"{kind}_{key}"), "_key": key_bytes, **kwargs.pop("top", {})}
+    values = dict(kwargs.pop("values", {}) or {})
+    root = READERS[TABLE_READERS[kind]]
+    if root[0] == "seq" and len(root) == 2 and root[1][0] == "call":
+        values.setdefault("_key", key_bytes)
+    return encode(program, overrides, values=values, top=top, **kwargs)
 
 
 def generations_reading(kind, raw):
@@ -147,10 +155,21 @@ def members(kind, raw):
 
 @pytest.mark.parametrize("kind", sorted(cs.TABLE_GENERATIONS))
 def test_every_table_generation_still_reads_its_own_minimal_row(kind):
+    from cdmw.core.static_table_records import DECODED_TABLES
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
+
+    key_width = _key_width(kind)
     for label, _program, _overrides in cs.table_generations(kind):
         raw = row(kind, 7, label)
         assert label in generations_reading(kind, raw), (kind, label)
-        assert decode_static_table(kind, *reversed(table([(7, raw)], width=_key_width(kind)))).refused == ()
+        if kind not in DECODED_TABLES:
+            continue
+        if label == "3840":
+            header = encode_staticinfo_3840_header(2, [((7).to_bytes(key_width, "little"), f"{kind}_7", 0, len(raw))])
+            body = raw
+        else:
+            body, header = table([(7, raw)], width=key_width)
+        assert decode_static_table(kind, header, body).refused == ()
 
 
 def test_detectinfo_reads_the_moved_detail_run_behind_a_presence_byte():

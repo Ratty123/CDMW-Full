@@ -95,9 +95,17 @@ class StudioLoadingMixin:
         self._populate_armour()
         self._start_archive_content_load()
         self._populate_weapons(select_first=True)
+        pending = getattr(self, "_pending_chart_play", None)
+        if pending is not None:
+            self._pending_chart_play = None
+            clip, rate = pending
+            self._skip_combat_follow_once = True
+            self._on_speed_move_preview(clip, rate)
 
     def _ensure_meshes_prepared(self):
         """Keep the last scene while a captured selection is being read and decoded."""
+        if getattr(self, "_foreign_rig", ""):
+            return True
         if self._model_loading:
             return False
         session = self._session

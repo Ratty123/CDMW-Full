@@ -297,3 +297,17 @@ def test_ui_index_prefers_the_dlc_copy_of_a_path():
     for order in ((base, dlc), (dlc, base)):
         index = index_from_entries(Path("C:/game"), [*order, other])
         assert index.entries == {"ui/xml/gamecommon.css": dlc}
+
+
+def test_read_hud_mod_accepts_legacy_and_new_generator(tmp_path):
+    mod = tmp_path / "LegacyHud"
+    mod.mkdir()
+    manifest = {
+        "generator": "CDMW UI & HUD Studio",
+        "title": "LegacyHud",
+        "ui_hud_edits": HudRecipe(css=(CssEdit(SAFE_ZONE_FILE, (".ui-view-max-size",), "max-width", "2520px"),)).to_data(),
+    }
+    (mod / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert export.is_hud_mod(mod)
+    reopened = export.read_hud_mod(mod)
+    assert reopened.title == "LegacyHud" and len(reopened.css) == 1

@@ -233,7 +233,7 @@ def normalize_appearance_payload(
     _ = owner
     data["requires_theme_apply"] = bool(
         data.get("requires_theme_apply", False)
-        and any(item in {"theme", "ui_density"} for item in changed)
+        and any(item in {"theme", "ui_density", "ui_font_size"} for item in changed)
     )
     return theme_key, changed
 

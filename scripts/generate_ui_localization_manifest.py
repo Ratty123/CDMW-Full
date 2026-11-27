@@ -2004,11 +2004,10 @@ def build_manifest() -> dict[str, object]:
                     "sink": "python-data:TextureEditorDdsPreset",
                 })
 
-    # Prefabs & World, UI & HUD Studio: labels the pages take from their domain catalogues.
+    # Prefabs & World: labels the pages take from their domain catalogues.
     # Only the curated, finite sets are declared; labels derived from reflection member names
     # (`member_label`) are not enumerable without the game and stay as the game names them.
     from cdmw.domain.atmosphere import catalog as atmosphere_catalog
-    from cdmw.domain.ui_hud import quick_tweaks as hud_quick_tweaks
 
     for text in (
         *(title for _key, title in atmosphere_catalog.SECTIONS),
@@ -2017,14 +2016,6 @@ def build_manifest() -> dict[str, object]:
     ):
         origins.setdefault(text, []).append({
             "path": "cdmw/domain/atmosphere/catalog.py", "line": 1, "sink": "python-data:AtmosphereCatalog",
-        })
-    for text in (
-        *(target.label for target in hud_quick_tweaks.TWEAK_TARGETS),
-        *(text for preset in hud_quick_tweaks.PRESETS for text in (preset.label, preset.description)),
-        *(label for _key, label, _width in hud_quick_tweaks.SAFE_ZONE_CHOICES),
-    ):
-        origins.setdefault(text, []).append({
-            "path": "cdmw/domain/ui_hud/quick_tweaks.py", "line": 1, "sink": "python-data:HudQuickTweaks",
         })
     # Create New Item studio and the Rig page: choosers and rows the widgets fill from domain tables
     # (a loop variable reaches addItem or addRow, which the syntax walk cannot follow).

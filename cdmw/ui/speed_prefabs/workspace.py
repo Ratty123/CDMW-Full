@@ -19,6 +19,7 @@ Tables. One workspace still owns all three (the AI tools and Live Link address i
 
 from __future__ import annotations
 
+import time
 from math import log10
 from typing import Callable, Mapping, Optional, Sequence
 
@@ -70,6 +71,7 @@ from cdmw.services.animation_speed_service import (
 )
 from cdmw.services.prefab_speed_service import MAX_SCALE, MIN_SCALE
 from cdmw.ui.table_coherence import fit_resizable_columns
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 TOOL_TITLE = "Speed & Prefabs"
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -136,7 +138,7 @@ def _factor_slider(spin: QDoubleSpinBox) -> QSlider:
     slider.setObjectName(spin.objectName() + "Slider")
     slider.setProperty("cleanSlider", True)
     slider.setRange(0, _SLIDER_STEPS)
-    slider.setMinimumWidth(90)
+    slider.setMinimumWidth(56)
     slider.setValue(_slider_position(spin.value()))
 
     def _from_slider(position: int) -> None:
@@ -248,6 +250,15 @@ class SpeedPrefabsWorkspace(QWidget):
         self._prefab_scalable: tuple[str, ...] = ()
         self._prefab_scaling = False
         self._prefab_note = ""
+        self._last_prefab_select_ts = 0.0
+        self._prefab_filter_timer = QTimer(self)
+        self._prefab_filter_timer.setSingleShot(True)
+        self._prefab_filter_timer.setInterval(150)
+        self._prefab_filter_timer.timeout.connect(self._apply_prefab_filter)
+        self._prefab_select_timer = QTimer(self)
+        self._prefab_select_timer.setSingleShot(True)
+        self._prefab_select_timer.setInterval(120)
+        self._prefab_select_timer.timeout.connect(self._dispatch_prefab_selection)
         self._open_game_table = open_game_table
         self._retry_load = retry_load
         self._on_show = on_show
@@ -414,6 +425,14 @@ class SpeedPrefabsWorkspace(QWidget):
         if self._on_show is not None:
             self._on_show()
 
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt override
+        if watched is getattr(self, "_anim_right_panel", None) and event.type() == QEvent.Type.Resize:
+            cols = 1 if watched.width() < 640 else 2
+            if cols != getattr(self, "_kinds_columns", 2):
+                self._kinds_columns = cols
+                self._apply_scope()
+        return super().eventFilter(watched, event)
+
     # --- loading ------------------------------------------------------------------------
 
     def _build_loading_page(self) -> QWidget:
@@ -578,11 +597,13 @@ class SpeedPrefabsWorkspace(QWidget):
         cmd_bar = QFrame()
         cmd_bar.setObjectName("speedCommandBar")
         cmd_bar.setProperty("commandBar", True)
-        cmd_layout = QHBoxLayout(cmd_bar)
+        cmd_layout = WrappingLayout(cmd_bar)
+        cmd_layout.setSpacing(6)
         cmd_layout.setContentsMargins(10, 6, 10, 6)
-        cmd_layout.setSpacing(8)
         self.start_combo = QComboBox()
         self.start_combo.setObjectName("speedStartCombo")
+        self.start_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.start_combo.setMinimumContentsLength(12)
         self.start_combo.setToolTip("Starting points put factors into the sliders and leave the others as they are; "
                                     "the numbers are not tested in game. A speed mod you made shows that mod's "
                                     "factors, so you can change them and export again.")
@@ -591,6 +612,8 @@ class SpeedPrefabsWorkspace(QWidget):
         self.scope_label = QLabel("Apply to:")
         self.scope_combo = QComboBox()
         self.scope_combo.setObjectName("speedScopeCombo")
+        self.scope_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.scope_combo.setMinimumContentsLength(10)
         self.scope_combo.setToolTip("All listed sets: every set shown in the list on the left gets these factors "
                                     "in one mod. Narrow the list with Search sets first.")
         self.scope_combo.addItem("This set", "set")
@@ -606,10 +629,8 @@ class SpeedPrefabsWorkspace(QWidget):
         self.reset_button.clicked.connect(self.reset_factors)
 
         cmd_layout.addWidget(self.start_combo)
-        cmd_layout.addSpacing(4)
         cmd_layout.addWidget(self.scope_label)
         cmd_layout.addWidget(self.scope_combo)
-        cmd_layout.addStretch(1)
         cmd_layout.addWidget(self.open_chart_button)
         cmd_layout.addWidget(self.reset_button)
         outer.addWidget(cmd_bar)
@@ -648,10 +669,13 @@ class SpeedPrefabsWorkspace(QWidget):
         self.mod_label.setObjectName("speedModLabel")
         self.mod_label.setVisible(False)
         left_layout.addWidget(self.mod_label)
-        left.setMinimumWidth(240)
+        left.setMinimumWidth(160)
         splitter.addWidget(left)
 
         right = QWidget()
+        right.setMinimumWidth(260)
+        self._anim_right_panel = right
+        self._kinds_columns = 2
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(6, 0, 0, 0)
         right_layout.setSpacing(8)
@@ -662,7 +686,9 @@ class SpeedPrefabsWorkspace(QWidget):
         heading.setSpacing(2)
         self.set_title_label = QLabel("Choose a set.")
         self.set_title_label.setObjectName("speedSetTitleLabel")
-        self.set_title_label.setStyleSheet("font-size: 13pt; font-weight: 600;")
+        from cdmw.ui.shell.theme_controller import apply_relative_font
+
+        apply_relative_font(self.set_title_label, delta=2, bold=True)
         self.set_title_label.setWordWrap(True)
         self.set_title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self.set_title_label)
@@ -693,10 +719,13 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_row_frame = QFrame()
         whole_row_frame.setObjectName("speedWholeSetRow")
         whole_row_frame.setProperty("highlightRow", True)
-        whole_row_frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        whole_row = QHBoxLayout(whole_row_frame)
-        whole_row.setContentsMargins(8, 6, 8, 6)
-        whole_row.setSpacing(10)
+        whole_row_frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        whole_col = QVBoxLayout(whole_row_frame)
+        whole_col.setContentsMargins(8, 6, 8, 6)
+        whole_col.setSpacing(4)
+        whole_row = QHBoxLayout()
+        whole_row.setContentsMargins(0, 0, 0, 0)
+        whole_row.setSpacing(8)
         whole = QLabel("Whole set:")
         whole.setToolTip("ActionSpeedRate: scales every move in this set.")
         whole.setStyleSheet("font-weight: 600;")
@@ -707,9 +736,10 @@ class SpeedPrefabsWorkspace(QWidget):
         self.set_factor_slider = _factor_slider(self.set_factor_spin)
         whole_row.addWidget(self.set_factor_slider, 1)
         whole_row.addWidget(self.set_factor_spin)
+        whole_col.addLayout(whole_row)
         self.whole_note_label = _hint("Applies on top of every kind and move below.")
-        self.whole_note_label.setWordWrap(False)
-        whole_row.addWidget(self.whole_note_label, 1)
+        self.whole_note_label.setWordWrap(True)
+        whole_col.addWidget(self.whole_note_label)
         factors_layout.addWidget(whole_row_frame)
 
         # Category subheader + Show unused toggle
@@ -777,17 +807,19 @@ class SpeedPrefabsWorkspace(QWidget):
         # aligns with Column 1.
         named_row_widget = QWidget(factors)
         named_row_widget.setObjectName("speedNamedRow")
-        named_row_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        named_row_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         named_grid = QGridLayout(named_row_widget)
+        self._named_grid = named_grid
         named_grid.setContentsMargins(0, 4, 0, 0)
         named_grid.setHorizontalSpacing(18)
-        named_grid.setVerticalSpacing(0)
+        named_grid.setVerticalSpacing(6)
         named_grid.setColumnStretch(0, 1)
         named_grid.setColumnStretch(1, 1)
         named_tip = ("Type parts of move names, separated by commas. Every move whose name contains one of them "
                      "gets this factor. A move's own factor wins, then this, then its kind. Moves without speed "
                      "windows do not change.")
         named_left = QWidget(named_row_widget)
+        self._named_left = named_left
         named_left_layout = QHBoxLayout(named_left)
         named_left_layout.setContentsMargins(0, 0, 0, 0)
         named_left_layout.setSpacing(8)
@@ -810,6 +842,7 @@ class SpeedPrefabsWorkspace(QWidget):
         # The factor gets a label of its own, so it does not read as a slider without a name;
         # it stays greyed until a name is typed, since only then does it change anything.
         named_right = QWidget(named_row_widget)
+        self._named_right = named_right
         named_right_layout = QHBoxLayout(named_right)
         named_right_layout.setContentsMargins(0, 0, 0, 0)
         named_right_layout.setSpacing(8)
@@ -836,8 +869,11 @@ class SpeedPrefabsWorkspace(QWidget):
         self._enable_named_factor(False)
         factor_labels = (*self.kind_labels.values(), self.named_label, self.named_factor_label)
         factor_label_width = max(148, *(label.sizeHint().width() for label in factor_labels))
+        self._wide_factor_label_width = factor_label_width
         for label in factor_labels:
             label.setMinimumWidth(factor_label_width)
+        for net in self.kind_net_labels.values():
+            net.setFixedWidth(68)
         factors_layout.addWidget(named_row_widget)
         right_layout.addWidget(factors)
 
@@ -885,21 +921,25 @@ class SpeedPrefabsWorkspace(QWidget):
         footer_layout.setContentsMargins(10, 8, 10, 8)
         footer_layout.setSpacing(6)
 
-        footer_row = QHBoxLayout()
-        footer_row.setSpacing(10)
+        footer_link_row = QHBoxLayout()
+        footer_link_row.setSpacing(8)
         self.linked_checkbox = QCheckBox("Also change linked charts")
         self.linked_checkbox.setObjectName("speedLinkedCheckbox")
         self.linked_checkbox.setToolTip("Also change these moves in the charts that include this set's clips.")
         self.linked_checkbox.toggled.connect(lambda _checked: self._changed())
-        footer_row.addWidget(self.linked_checkbox)
+        footer_link_row.addWidget(self.linked_checkbox)
         self.linked_label = _hint("")
         self.linked_label.setObjectName("speedLinkedLabel")
-        footer_row.addWidget(self.linked_label, 1)
+        self.linked_label.setWordWrap(True)
+        footer_link_row.addWidget(self.linked_label, 1)
+        footer_layout.addLayout(footer_link_row)
 
+        footer_row = QHBoxLayout()
+        footer_row.setSpacing(8)
         self.impact_summary_label = _hint("No speed values changed")
         self.impact_summary_label.setObjectName("speedImpactSummaryLabel")
-        self.impact_summary_label.setWordWrap(False)
-        footer_row.addWidget(self.impact_summary_label)
+        self.impact_summary_label.setWordWrap(True)
+        footer_row.addWidget(self.impact_summary_label, 1)
 
         self.review_toggle_button = QToolButton()
         self.review_toggle_button.setObjectName("speedReviewToggleButton")
@@ -928,7 +968,8 @@ class SpeedPrefabsWorkspace(QWidget):
         splitter.addWidget(right)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([280, 880])
+        splitter.setSizes([200, 680])
+        right.installEventFilter(self)
         return page
 
     def _build_prefab_page(self, categories: Sequence[tuple[str, str]]) -> QWidget:
@@ -1007,6 +1048,13 @@ class SpeedPrefabsWorkspace(QWidget):
         layout = QVBoxLayout(left)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
+        self.prefab_search_edit = QLineEdit()
+        self.prefab_search_edit.setObjectName("speedPrefabTextFilter")
+        self.prefab_search_edit.setClearButtonEnabled(True)
+        self.prefab_search_edit.setPlaceholderText("Filter listed prefabs by path or category...")
+        self.prefab_search_edit.textChanged.connect(lambda _text: self._prefab_filter_timer.start())
+        self.prefab_search_edit.returnPressed.connect(self._apply_prefab_filter)
+        layout.addWidget(self.prefab_search_edit)
         self.prefab_table = QTableWidget(0, 3)
         self.prefab_table.setObjectName("speedPrefabTable")
         self.prefab_table.setHorizontalHeaderLabels(["Prefab", "Category", "Speed values"])
@@ -1016,7 +1064,6 @@ class SpeedPrefabsWorkspace(QWidget):
         header.setStretchLastSection(False)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.prefab_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.prefab_table.viewport().installEventFilter(self)
         self.prefab_table.verticalHeader().setVisible(False)
         self.prefab_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.prefab_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -1207,8 +1254,14 @@ class SpeedPrefabsWorkspace(QWidget):
         self.whole_note_label.setText("Works on one set at a time." if listed
                                       else "Applies on top of every kind and move below.")
         kinds = {kind for kind, _label, _count in self._chart.kinds()} if self._chart is not None else set()
+        cols = 1 if getattr(self, "_kinds_columns", 2) == 1 else 2
+        label_w = 112 if cols == 1 else int(getattr(self, "_wide_factor_label_width", 148))
+        for label in (*self.kind_labels.values(), self.named_label, self.named_factor_label):
+            label.setMinimumWidth(label_w)
         while self._kinds_grid.count():
             self._kinds_grid.takeAt(0)
+        self._kinds_grid.setColumnStretch(0, 1)
+        self._kinds_grid.setColumnStretch(1, 1 if cols == 2 else 0)
         visible_slot = 0
         for kind, spin in self.kind_spins.items():
             usable = listed or kind in kinds
@@ -1218,8 +1271,18 @@ class SpeedPrefabsWorkspace(QWidget):
             row_widget = self.kind_rows[kind]
             row_widget.setVisible(visible)
             if visible:
-                self._kinds_grid.addWidget(row_widget, visible_slot // 2, visible_slot % 2)
+                self._kinds_grid.addWidget(row_widget, visible_slot // cols, visible_slot % cols)
                 visible_slot += 1
+        named_grid = getattr(self, "_named_grid", None)
+        named_left = getattr(self, "_named_left", None)
+        named_right = getattr(self, "_named_right", None)
+        if named_grid is not None and named_left is not None and named_right is not None:
+            while named_grid.count():
+                named_grid.takeAt(0)
+            named_grid.setColumnStretch(0, 1)
+            named_grid.setColumnStretch(1, 1 if cols == 2 else 0)
+            named_grid.addWidget(named_left, 0, 0)
+            named_grid.addWidget(named_right, 1 if cols == 1 else 0, 0 if cols == 1 else 1)
         self._kinds_container.setVisible(visible_slot > 0)
         self._kinds_grid.invalidate()
         self._kinds_container.updateGeometry()
@@ -1772,12 +1835,29 @@ class SpeedPrefabsWorkspace(QWidget):
         self.prefab_progress.setVisible(True)
 
     def _apply_prefab_filter(self) -> None:
+        self._prefab_filter_timer.stop()
         editable_only = self.prefab_editable_only_checkbox.isChecked()
-        for row in range(self.prefab_table.rowCount()):
-            item = self.prefab_table.item(row, 0)
-            scalable = item.data(_SCALABLE_ROLE)
-            hide = editable_only and scalable is False
-            self.prefab_table.setRowHidden(row, hide)
+        needle = self.prefab_search_edit.text().strip().casefold()
+        self.prefab_table.setUpdatesEnabled(False)
+        try:
+            for row in range(self.prefab_table.rowCount()):
+                item = self.prefab_table.item(row, 0)
+                scalable = item.data(_SCALABLE_ROLE)
+                hide = editable_only and scalable is False
+                if not hide and needle:
+                    full = str(item.data(_PATH_ROLE) or "").casefold()
+                    cat_item = self.prefab_table.item(row, 1)
+                    val_item = self.prefab_table.item(row, 2)
+                    hay = (
+                        item.text().casefold(),
+                        full,
+                        cat_item.text().casefold() if cat_item is not None else "",
+                        val_item.text().casefold() if val_item is not None else "",
+                    )
+                    hide = not any(needle in part for part in hay)
+                self.prefab_table.setRowHidden(row, hide)
+        finally:
+            self.prefab_table.setUpdatesEnabled(True)
 
     def show_prefab_results(self, rows: Sequence[Mapping[str, object]], *, note: str = "") -> None:
         """Rows with path, category label and what was reached; called by the caller's search worker."""
@@ -1878,17 +1958,6 @@ class SpeedPrefabsWorkspace(QWidget):
             self.prefab_status_label.setText(self._prefab_note)
         self._sync_buttons()
 
-    def eventFilter(self, watched, event):  # noqa: N802 - Qt override
-        if event.type() == QEvent.Type.Resize and watched is self.prefab_table.viewport():
-            timer = getattr(self, "_prefab_fit_timer", None)
-            if timer is None:
-                timer = self._prefab_fit_timer = QTimer(self)
-                timer.setSingleShot(True)
-                timer.setInterval(60)
-                timer.timeout.connect(self._fit_prefab_columns)
-            timer.start()
-        return super().eventFilter(watched, event)
-
     def _fit_prefab_columns(self) -> None:
         """Keep prefab columns user-resizable while showing full content."""
 
@@ -1917,6 +1986,10 @@ class SpeedPrefabsWorkspace(QWidget):
         return str(item.data(_PATH_ROLE)) if item is not None else ""
 
     def _prefab_selected(self) -> None:
+        self._dispatch_prefab_selection()
+
+    def _dispatch_prefab_selection(self) -> None:
+        self._prefab_select_timer.stop()
         path = self.selected_prefab()
         if path and path != self._prefab_path and self._open_prefab is not None:
             self.open_prefab(path)

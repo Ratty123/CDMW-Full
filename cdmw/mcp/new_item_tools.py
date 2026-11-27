@@ -237,7 +237,7 @@ def _ship_dialog(window):
 
     workflow = _new_item_workflow(window) if window is not None else None
     panel = getattr(workflow, "template_panel", None)
-    return workflow, panel, getattr(panel, "_ship_part_dialog", None)
+    return workflow, panel, getattr(panel, "_ship_part_dialog", None) or getattr(workflow, "ship_part_workspace", None)
 
 
 def _ship_state_of(dialog) -> dict[str, object]:

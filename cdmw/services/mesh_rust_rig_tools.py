@@ -315,26 +315,68 @@ def rig_diagnostics_state(authoring, session, capability) -> dict[str, object]:
 
 # -- live pose ------------------------------------------------------------------------
 
-def _slot_to_bone_index(session, capability) -> dict[int, int] | None:
-    """Palette slot -> skeleton bone index; None when rows already name bones."""
+def _slot_to_bone_index(session, capability) -> tuple[dict[int, int] | None, str]:
+    """Palette slot -> skeleton bone index, or (None, '') when rows already name bones.
+
+    Never returns raw PAC palette slot indices as skeleton bone indices when a PAC has a
+    palette that failed full resolution; instead resolves via ``resolve_pac_bone_palette``
+    or per-slot hashes from ``decoded_pac_bone_palette`` (mapping unmatched slots to -1).
+    """
     palette = tuple(getattr(capability, "palette", ()) or ())
-    if not palette:
-        return None
-    bones = tuple(getattr(getattr(session, "skeleton", None), "bones", ()) or ())
-    result: dict[int, int] = {}
-    for slot, ordinal in enumerate(palette):
-        if 0 <= ordinal < len(bones):
-            result[slot] = int(getattr(bones[ordinal], "index", ordinal))
-    return result
+    skeleton = getattr(session, "skeleton", None)
+    bones = tuple(getattr(skeleton, "bones", ()) or ())
+    if palette:
+        return {
+            slot: int(getattr(bones[ordinal], "index", ordinal))
+            for slot, ordinal in enumerate(palette)
+            if 0 <= ordinal < len(bones)
+        }, ""
+
+    mesh_format = str(getattr(session, "mesh_format", "") or "").strip().lower()
+    original_data = bytes(getattr(session, "original_data", b"") or b"")
+    if mesh_format != "pac" or not original_data or not bones:
+        return None, ""
+
+    from cdmw.modding.mesh_parser import decoded_pac_bone_palette, resolve_pac_bone_palette
+
+    full = tuple(resolve_pac_bone_palette(original_data, skeleton))
+    if full:
+        return {
+            slot: int(getattr(bones[ordinal], "index", ordinal))
+            for slot, ordinal in enumerate(full)
+            if 0 <= ordinal < len(bones)
+        }, ""
+
+    decoded = decoded_pac_bone_palette(original_data)
+    if decoded:
+        by_hash: dict[int, int] = {}
+        for ordinal, bone in enumerate(bones):
+            try:
+                name_hash = int(getattr(bone, "name_hash", 0))
+            except (TypeError, ValueError):
+                continue
+            by_hash.setdefault(name_hash, int(getattr(bone, "index", ordinal)))
+        partial = {slot: by_hash.get(int(name_hash), -1) for slot, name_hash in enumerate(decoded)}
+        if any(index >= 0 for index in partial.values()):
+            return partial, ""
+    return None, "This mesh's bone palette does not match the attached rig."
 
 
-def posed_positions(session, capability, rotations) -> dict[int, dict[int, tuple[float, float, float]]]:
+def posed_positions(
+    session,
+    capability,
+    rotations,
+    *,
+    neutral_appearance=None,
+) -> dict[int, dict[int, tuple[float, float, float]]]:
     """Changed vertex positions for a pose, after mapping PAC palette slots to bones."""
     from types import SimpleNamespace
 
     from cdmw.domain.mesh.skeleton import mesh_pose_deformed_vertices
 
-    remap = _slot_to_bone_index(session, capability)
+    remap, palette_error = _slot_to_bone_index(session, capability)
+    if palette_error:
+        return {}
     parts = []
     for part in getattr(session.working_mesh, "submeshes", ()) or ():
         indices = tuple(part.bone_indices or ())
@@ -342,7 +384,13 @@ def posed_positions(session, capability, rotations) -> dict[int, dict[int, tuple
             indices = tuple(tuple(remap.get(int(slot), -1) for slot in row) for row in indices)
         parts.append(SimpleNamespace(vertices=tuple(part.vertices or ()), bone_indices=indices,
                                      bone_weights=tuple(part.bone_weights or ())))
-    deformed = mesh_pose_deformed_vertices(SimpleNamespace(submeshes=parts), session.skeleton, rotations)
+    skin_matrices = getattr(neutral_appearance, "skin_matrices", None)
+    deformed = mesh_pose_deformed_vertices(
+        SimpleNamespace(submeshes=parts),
+        session.skeleton,
+        rotations,
+        neutral_skin_matrices=skin_matrices,
+    )
     changed: dict[int, dict[int, tuple[float, float, float]]] = {}
     for submesh_index, vertices in deformed.items():
         original = parts[submesh_index].vertices
@@ -391,6 +439,10 @@ def rig_pose_state(authoring, session, capability, skeleton_summary) -> dict[str
     if is_item_set(getattr(session, "archive_refit_context", None)):
         state["reason"] = "Pose preview shows one PAC at a time. Open one piece of the set to pose it."
         return state
+    remap, palette_error = _slot_to_bone_index(session, capability)
+    if palette_error:
+        state["reason"] = palette_error
+        return state
     state["available"] = True
     if not state["enabled"]:
         return state
@@ -402,15 +454,18 @@ def rig_pose_state(authoring, session, capability, skeleton_summary) -> dict[str
     if vertex_total > MAX_POSE_VERTICES:
         state["reason"] = f"Pose preview is limited to {MAX_POSE_VERTICES} vertices; this mesh has {vertex_total}."
         return state
+    neutral_appearance = getattr(authoring, "neutral_appearance", None)
+    neutral_key = str(getattr(neutral_appearance, "source", "") or "")
+    remap_key = tuple(sorted(remap.items())) if remap is not None else ()
     cache = _cache(authoring)
     key = (authoring.state_cache.weight_revision, authoring.state_cache.geometry_revision,
            skeleton_identity(session), tuple(sorted((int(k), tuple(v)) for k, v in rotations.items())),
-           tuple(capability.palette))
+           tuple(capability.palette), remap_key, neutral_key)
     cached = cache.get("pose_file")
     if cached is None or cached[0] != key:
         from cdmw.services.mesh_rust_authoring import _atomic_write_payload
 
-        changed = posed_positions(session, capability, rotations)
+        changed = posed_positions(session, capability, rotations, neutral_appearance=neutral_appearance)
         payload = {"version": 1, "parts": [
             {"submesh_index": index, "positions": [
                 [vertex, round(float(p[0]), 6), round(float(p[1]), 6), round(float(p[2]), 6)]
@@ -483,6 +538,7 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
             selected = int(session.selected_bone_index)
             with session.export_lock:
                 session.bone_pose_rotations.pop(selected, None)
+        cache.pop("pose_file", None)
     elif command == "rig_pose_apply_preset":
         pose = str(args.get("pose", "") or "")
         if pose not in POSE_NAMES:
@@ -491,6 +547,7 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
         if pose != "Rest" and not rotations:
             raise validation_error("This rig has no bones the test pose can turn.")
         service.reset_pose(key)
+        cache.pop("pose_file", None)
         with session.export_lock:
             session.bone_pose_rotations.update(rotations)
             session.pose_preview_enabled = True

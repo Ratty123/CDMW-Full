@@ -142,10 +142,8 @@ fn widest_tool_button_end(ui: &HeadlessUi, translate: &dyn Fn(&str) -> String) -
     margin + ((word + padding) * 2.0 + style.spacing.item_spacing.x).max(transform)
 }
 
-/// Checks that every collapsed header is whole and that each panel is no wider
-/// than its widest header (or, on the left, tool button) plus the padding to
-/// its right: the header's button padding, a group frame, the panel's margin
-/// and separator line and a solid scroll bar. Returns the panel widths.
+/// Checks that every collapsed header and left-rail button fits cleanly inside
+/// its side panel without clipping or shrinking past usable widths.
 fn assert_collapsed_fit(
     ui: &HeadlessUi,
     translate: &dyn Fn(&str) -> String,
@@ -153,16 +151,6 @@ fn assert_collapsed_fit(
 ) -> Result<(f32, f32), Error> {
     let (left, right) = panel_widths(ui)?;
     let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    let style = ui.application.egui_context.global_style();
-    let scroll = &style.spacing.scroll;
-    let padding = style.spacing.button_padding.x
-        + egui::Frame::group(&style).total_margin().right
-        + egui::Frame::side_top_panel(&style).total_margin().right
-        + style.visuals.widgets.noninteractive.bg_stroke.width.round()
-        + scroll.bar_inner_margin
-        + scroll.bar_width
-        + scroll.bar_outer_margin
-        + 2.0;
     for (headers, on_left, width) in [
         (&LEFT_HEADERS[..], true, left),
         (&RIGHT_HEADERS[..], false, right),
@@ -184,15 +172,14 @@ fn assert_collapsed_fit(
         }
         let side = if on_left { "left" } else { "right" };
         assert!(
-            width <= widest + padding,
-            "{case}: collapsed {side} panel is {width} px for a {widest} px header (+{padding}); {ends:?}"
+            widest <= width + 1.0,
+            "{case}: {side} panel ({width} px) is narrower than its widest header ({widest} px); {ends:?}"
         );
     }
     Ok((left, right))
 }
 
-/// The Parts list's minimum Inspector width, as the panel computed it before
-/// it fitted collapsed headers: its Physics, View and Include columns plus 140.
+/// The Parts list's minimum Inspector width: its Physics, View and Include columns plus 140.
 fn parts_list_minimum(ui: &HeadlessUi) -> f32 {
     let context = &ui.application.egui_context;
     let style = context.global_style();
@@ -215,8 +202,14 @@ fn parts_list_minimum(ui: &HeadlessUi) -> f32 {
 fn collapsed_side_panels_fit_their_headers_in_every_language_up_to_15_pt() -> TestResult {
     let mut ui = side_panel_ui(&json!({"font_point_size": 10.0}))?;
     let (left, right) = assert_collapsed_fit(&ui, &|text| text.to_owned(), "en 10 pt")?;
-    assert!(left < LEFT_OPEN_MINIMUM, "collapsed left panel {left}");
-    assert!(right < parts_list_minimum(&ui), "collapsed right panel {right}");
+    assert!(
+        left >= LEFT_OPEN_MINIMUM && (left - LEFT_OPEN_DEFAULT).abs() <= 1.0,
+        "left panel {left}"
+    );
+    assert!(
+        right >= parts_list_minimum(&ui) && right >= RIGHT_OPEN_DEFAULT - 1.0,
+        "right panel {right}"
+    );
     let resources =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../cdmw/resources/localization");
     for code in LANGUAGES {
@@ -250,12 +243,12 @@ fn tool_button_rects(ui: &HeadlessUi, tools: &[&str]) -> Result<Vec<Rect>, Error
 fn opening_tool_groups_keeps_the_left_panel_compact() -> TestResult {
     for font in [8.0_f32, 10.0] {
         let mut ui = side_panel_ui(&json!({"font_point_size": font}))?;
-        let (collapsed, _) = panel_widths(&ui)?;
+        let (initial, _) = panel_widths(&ui)?;
         assert!(
-            collapsed < LEFT_OPEN_MINIMUM,
-            "{font} pt: collapsed left panel {collapsed}"
+            initial >= LEFT_OPEN_MINIMUM && (initial - LEFT_OPEN_DEFAULT).abs() <= 1.0,
+            "{font} pt: initial left panel {initial}"
         );
-        // Tool groups, Viewport, and Output all fit the compact rail.
+        // Opening tool groups, Viewport, Output, or Overlay appearance never jumps the rail width.
         for section in [
             "Viewport",
             "Output",
@@ -267,18 +260,16 @@ fn opening_tool_groups_keeps_the_left_panel_compact() -> TestResult {
             ui.click_tool_button(section)?;
             let (open, _) = panel_widths(&ui)?;
             assert!(
-                (open - collapsed).abs() <= 1.0,
-                "{font} pt, {section} open: left panel {open}, collapsed {collapsed}"
+                (open - initial).abs() <= 1.0,
+                "{font} pt, {section} open: left panel {open}, initial {initial}"
             );
         }
-        // Expanding Overlay appearance inside Viewport also keeps the rail compact.
         ui.click_tool_button("Overlay appearance")?;
         let (open, _) = panel_widths(&ui)?;
         assert!(
-            (open - collapsed).abs() <= 1.0,
-            "{font} pt, Overlay appearance open: left panel {open}, collapsed {collapsed}"
+            (open - initial).abs() <= 1.0,
+            "{font} pt, Overlay appearance open: left panel {open}, initial {initial}"
         );
-        // Every group button is whole inside the compact rail.
         for tools in [&LEFT_TOOLS[0..3], &LEFT_TOOLS[3..8], &LEFT_TOOLS[8..15]] {
             ui.scroll_tool_rail(-2_000.0);
             ui.reveal(tools[0])?;
@@ -506,22 +497,21 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
 #[test]
 fn opening_a_tool_page_gives_the_left_panel_its_working_width() -> TestResult {
     let mut ui = side_panel_ui(&json!({"font_point_size": 10.0}))?;
-    let (collapsed, _) = panel_widths(&ui)?;
+    let (initial, _) = panel_widths(&ui)?;
     ui.click_tool_button("Sculpt")?;
-    // A brush's sliders get the rail's usual room.
     ui.click_tool_button("Grab")?;
     let (brush, _) = panel_widths(&ui)?;
     assert!(
-        (brush - LEFT_OPEN_DEFAULT).abs() <= 1.0,
-        "Grab open: left panel {brush}"
+        (brush - LEFT_OPEN_DEFAULT).abs() <= 1.0 && (brush - initial).abs() <= 1.0,
+        "Grab open: left panel {brush}, initial {initial}"
     );
     ui.reveal("Radius px")?;
-    // Collapsing the section gives the room back to the viewport.
+    // Collapsing the section keeps the user/default width instead of shrinking back.
     ui.click_tool_button("Sculpt")?;
     let (closed, _) = panel_widths(&ui)?;
     assert!(
-        (closed - collapsed).abs() <= 1.0,
-        "Sculpt closed: left panel {closed}, collapsed {collapsed}"
+        (closed - brush).abs() <= 1.0,
+        "Sculpt closed: left panel {closed}, brush {brush}"
     );
     Ok(())
 }
@@ -530,14 +520,17 @@ fn opening_a_tool_page_gives_the_left_panel_its_working_width() -> TestResult {
 fn opening_the_parts_list_gives_the_right_panel_its_list_width() -> TestResult {
     let mut ui = side_panel_ui(&json!({"font_point_size": 10.0}))?;
     let minimum = parts_list_minimum(&ui);
-    let (_, collapsed) = panel_widths(&ui)?;
-    assert!(collapsed < minimum, "collapsed right panel {collapsed} < {minimum}");
+    let (_, initial) = panel_widths(&ui)?;
+    assert!(
+        initial >= minimum && (initial - RIGHT_OPEN_DEFAULT).abs() <= 1.0,
+        "initial right panel {initial}, list minimum {minimum}"
+    );
     ui.click("Parts")?;
     ui.settle_layout();
     let (_, open) = panel_widths(&ui)?;
     assert!(
-        open >= minimum && (open - RIGHT_OPEN_DEFAULT).abs() <= 1.0,
-        "Parts open: right panel {open}, list minimum {minimum}"
+        (open - initial).abs() <= 1.0,
+        "Parts open: right panel {open}, initial {initial}"
     );
     for column in ["View", "Include"] {
         header_rect(&ui, column, false)?;
@@ -546,8 +539,8 @@ fn opening_the_parts_list_gives_the_right_panel_its_list_width() -> TestResult {
     ui.settle_layout();
     let (_, closed) = panel_widths(&ui)?;
     assert!(
-        (closed - collapsed).abs() <= 1.0,
-        "Parts closed: right panel {closed}, collapsed {collapsed}"
+        (closed - open).abs() <= 1.0,
+        "Parts closed: right panel {closed}, open {open}"
     );
     Ok(())
 }
@@ -561,14 +554,11 @@ fn collapsed_side_panels_give_remembered_widths_to_the_viewport() -> TestResult 
     );
     ui.settle_layout();
     let (left, right) = assert_collapsed_fit(&ui, &|text| text.to_owned(), "remembered widths")?;
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
     assert!(
-        (viewport.width() - (ui.size.x - left - right)).abs() <= 1.0
-            && viewport.width() >= ui.size.x - 319.0 - 507.0 + 300.0,
-        "viewport {} beside {left} and {right} px panels",
-        viewport.width()
+        (left - 319.0).abs() <= 1.0 && (right - 507.0).abs() <= 1.0,
+        "remembered collapsed widths: {left} and {right}"
     );
-    // The remembered widths come back as soon as a page needs the room.
+    // Opening and closing sections keeps user-resized panel widths intact.
     ui.click_tool_button("Sculpt")?;
     ui.click_tool_button("Grab")?;
     ui.click("Parts")?;
@@ -577,6 +567,14 @@ fn collapsed_side_panels_give_remembered_widths_to_the_viewport() -> TestResult 
     assert!(
         (left - 319.0).abs() <= 1.0 && (right - 507.0).abs() <= 1.0,
         "opened: {left} and {right}"
+    );
+    ui.click_tool_button("Sculpt")?;
+    ui.click("Back to Inspector")?;
+    ui.settle_layout();
+    let (left, right) = panel_widths(&ui)?;
+    assert!(
+        (left - 319.0).abs() <= 1.0 && (right - 507.0).abs() <= 1.0,
+        "re-collapsed: {left} and {right}"
     );
     for (key, expected) in [("cdmw_tool_rail", 319.0), ("cdmw_right_panels", 507.0)] {
         let panel =

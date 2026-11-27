@@ -65,9 +65,13 @@ class EffectStageRulesTest(unittest.TestCase):
         self.assertEqual(patch["effect_backdrop"], "dark_arena")
         self.assertEqual(patch["effect_emitter_light"], {"enabled": True, "intensity": 16.0})
         self.assertEqual(patch["effect_muted_emitters"], [[0, 2], [3, 4]])
+        self.assertEqual(patch["effect_bloom_strength"], 0.75)
+        self.assertEqual(stage_display_patch(EffectStage(bloom_strength=4.5))["effect_bloom_strength"], 2.0)
         self.assertEqual(normalize_backdrop("moon"), "studio")
         with self.assertRaises(ValueError):
             stage_display_patch(EffectStage(light_intensity=float("nan")))
+        with self.assertRaises(ValueError):
+            stage_display_patch(EffectStage(bloom_strength=float("nan")))
 
     def test_mute_toggles_and_notice_names_the_approximations(self):
         stage = toggle_muted(EffectStage(), 0, 5, True)
@@ -212,6 +216,8 @@ class EffectStageWidgetTest(unittest.TestCase):
         self.assertTrue(self.stage.light_intensity.isEnabled())
         self.stage.light_intensity.setValue(3.5)
         self.assertEqual((self.host.stages[-1].emitter_light, self.host.stages[-1].light_intensity), (True, 3.5))
+        self.stage.bloom_strength.setValue(1.35)
+        self.assertAlmostEqual(self.host.stages[-1].bloom_strength, 1.35, places=2)
 
     def test_mute_and_solo_address_the_active_layer(self):
         self.stage.set_preview(self._preview())
@@ -285,6 +291,44 @@ class ShippedFixtureSecondaryLayerTest(unittest.TestCase):
             payload = json.loads(target.read_text(encoding="utf-8"))
             self.assertIn(noise, payload["texture_files"])
             self.assertTrue(any(item.get("secondary", {}).get("texture") == noise for item in payload["emitters"]))
+
+    def test_placement_package_reads_optional_secondary_textures(self):
+        import json
+        import tempfile
+
+        from cdmw.services.effect_placement_preview import (
+            build_effect_placement_package,
+            character_reference_mesh,
+        )
+
+        preview = self._preview()
+        noise = "effect/texture/cdfx_noise_001a_kdk_n.dds"
+        texture = b"DDS " + (b"\0" * 124)
+        mesh = character_reference_mesh()
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            placed = build_effect_placement_package(
+                mesh,
+                (-0.5, -0.5, -0.5),
+                (0.5, 0.5, 0.5),
+                output_root=root / "out1",
+                effect_preview=preview,
+                texture_reader=lambda path: texture if path in preview.textures else None,
+            )
+            self.assertNotIn(noise, placed.missing_textures)
+            placed_full = build_effect_placement_package(
+                mesh,
+                (-0.5, -0.5, -0.5),
+                (0.5, 0.5, 0.5),
+                output_root=root / "out2",
+                effect_preview=preview,
+                texture_reader=lambda path: texture,
+            )
+            self.assertEqual(placed_full.missing_textures, ())
+            manifest = json.loads(placed_full.preview_file.read_text(encoding="utf-8"))
+            effect_res = manifest["state"]["preview_scene"]["effects_overlay"]["texture_files"]
+            self.assertIn(noise, effect_res)
 
 
 class LiveEditEffectSpecTest(unittest.TestCase):

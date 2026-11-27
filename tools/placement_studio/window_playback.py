@@ -21,11 +21,38 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QWidget,
 )
 
 from .playback import Playback, PlaybackError, PREVIEW_TICK_MS
+
+
+class _ElidedLabel(QLabel):
+    """Single-line status label that elides overflow with an ellipsis and keeps full text in a tooltip."""
+
+    def __init__(self, text: str = "", parent=None) -> None:
+        super().__init__(parent)
+        self._full_text = str(text)
+        self.setText(self._full_text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt override
+        self._full_text = str(text or "")
+        self._apply_elide()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._apply_elide()
+
+    def _apply_elide(self) -> None:
+        avail = self.contentsRect().width()
+        if avail > 4 and self._full_text:
+            elided = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, avail)
+        else:
+            elided = self._full_text
+        super().setText(elided)
+        self.setToolTip(self._full_text if elided != self._full_text else "")
 
 
 class PlaybackMixin:
@@ -76,15 +103,22 @@ class PlaybackMixin:
         self._playback_loop_box.toggled.connect(self._on_playback_loop)
         layout.addWidget(self._playback_loop_box)
 
+        self._play_sounds_box = QCheckBox("Sounds")
+        self._play_sounds_box.setObjectName("playbackSoundsBox")
+        self._play_sounds_box.setChecked(True)
+        self._play_sounds_box.setToolTip("Play decoded timeline SoundEvent audio in sync with viewport playback.")
+        layout.addWidget(self._play_sounds_box)
+
         self._playback_rest_button = QPushButton("Bind pose")
         self._playback_rest_button.setToolTip("Drop the clip and return the rig to its rest pose")
         self._playback_rest_button.setEnabled(False)
         self._playback_rest_button.clicked.connect(self._on_playback_clear)
         layout.addWidget(self._playback_rest_button)
 
-        self._playback_label = QLabel("No clip loaded")
-        self._playback_label.setMinimumWidth(320)
-        layout.addWidget(self._playback_label)
+        self._playback_label = _ElidedLabel("No clip loaded")
+        self._playback_label.setMinimumWidth(0)
+        self._playback_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        layout.addWidget(self._playback_label, 1)
         return row
 
     def _fit_ground_to_clip(self, clip) -> None:
@@ -130,6 +164,10 @@ class PlaybackMixin:
     def _on_playback_toggle(self) -> None:
         if not self._playback.loaded:
             return
+        if not self._playback.playing and getattr(self, "_live_mocap_active", False):
+            stop_live = getattr(self, "_stop_live_mocap", None)
+            if callable(stop_live):
+                stop_live(hide_panel=False, restore_pose=False)
         self._scrub_timer.stop()
         self._playback_paint_pending = False
         self._playback.playing = not self._playback.playing
@@ -198,10 +236,15 @@ class PlaybackMixin:
         now = time.monotonic()
         elapsed = now - (self._playback_last_tick or now)
         self._playback_last_tick = now
-        if not self._playback.advance(elapsed):
+        continuing, prev_s, curr_s = self._playback.advance_step(elapsed)
+        if not continuing:
             self._stop_playback()
         self._playback_paint_pending = self._playback.playing
         self._apply_playback_frame()
+        if self._play_sounds_box.isChecked():
+            trigger = getattr(self, "_trigger_combat_sounds_in_window", None)
+            if callable(trigger):
+                trigger(prev_s, curr_s)
 
     def _on_playback_painted(self, paint_seconds: float) -> None:
         if not self._playback.playing or not self._playback_paint_pending:

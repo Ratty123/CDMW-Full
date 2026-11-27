@@ -88,6 +88,7 @@ class StockEntry:
     #: Their semantics are not established; edits must retain them verbatim.
     condition_data: bytes = b""
     compact_raw: bytes = b""
+    key_layout: Optional[str] = None
 
     @property
     def is_sellable(self) -> bool:
@@ -137,10 +138,10 @@ class StockEntry:
         )
 
 
-def encode_stock_entry(entry: StockEntry) -> bytes:
+def encode_stock_entry(entry: StockEntry, *, key_layout: Optional[str] = None) -> bytes:
     if entry.compact_raw:
         from cdmw.core.storeinfo_compact import encode_compact_stock
-        return encode_compact_stock(entry)
+        return encode_compact_stock(entry, key_layout=key_layout or entry.key_layout)
     if len(entry.flags) != 5:
         raise StoreInfoError("a stock entry carries five flag bytes")
     if len(entry.drop_bytes) != _ITEM_B - (_ITEM_A + 4):
@@ -189,6 +190,7 @@ class StoreRow:
     tail: bytes
     head_offset: int
     layout: str = "legacy"
+    key_layout: Optional[str] = None
 
     @property
     def buyable_entries(self) -> Tuple[StockEntry, ...]:
@@ -311,12 +313,12 @@ def _find_empty_head(raw: bytes, name_end: int) -> Optional[int]:
     return None
 
 
-def parse_store_row(raw: bytes, *, key: Optional[int] = None, layout: str = "legacy") -> StoreRow:
+def parse_store_row(raw: bytes, *, key: Optional[int] = None, layout: str = "legacy", name: str = "", key_layout: Optional[str] = None) -> StoreRow:
     """Decode one store row. `key` cross-checks the row's own u16 key when given."""
 
     if layout == 'compact':
         from cdmw.core.storeinfo_compact import parse_compact_store
-        return parse_compact_store(raw, key)
+        return parse_compact_store(raw, key, name=name, key_layout=key_layout)
     if layout not in ("legacy", "current"):
         raise StoreInfoError(f"unsupported StoreInfo layout {layout!r}")
     extra_size = 8 if layout == "current" else 0
@@ -512,12 +514,13 @@ def parse_store_table(
     """
 
     table = parse_pabgh_table(header, payload=payload)
-    if table.key_layout == 'named':
+    if table.key_layout in ('named', 'indexed'):
         layout = 'compact'
     rows = []
     for row, start, end in table.row_spans(len(payload)):
         raise_if_cancelled(stop_event)
-        rows.append(parse_store_row(payload[start:end], key=row.row_id, layout=layout))
+        rows.append(parse_store_row(payload[start:end], key=row.row_id, layout=layout,
+                                    name=row.string_key, key_layout=table.key_layout))
     for row in rows:
         raise_if_cancelled(stop_event)
         if encode_store_row(row) != row.raw:
@@ -534,7 +537,7 @@ def store_index(rows: Iterable[StoreRow]) -> Mapping[str, StoreRow]:
 def apply_store_row(payload: bytes, header: bytes, row: StoreRow) -> Tuple[bytes, bytes]:
     """Write `row` back into the table pair, shifting later rows if its size changed."""
 
-    return replace_table_row(payload, header, row.key, encode_store_row(row))
+    return replace_table_row(payload, header, row.key, encode_store_row(row), string_key=row.name)
 
 
 __all__ = [

@@ -2109,6 +2109,12 @@ impl PreviewApplication {
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
             });
+            let bloom_strength = display
+                .get("effect_bloom_strength")
+                .and_then(Value::as_f64)
+                .map(|value| value as f32)
+                .unwrap_or(0.75);
+            renderer.set_effect_bloom_strength(bloom_strength);
             // By id, so a preset the renderer gains is one the app can ask for.
             renderer.set_lighting_preset(
                 display

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QProgressBar, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -19,6 +19,7 @@ from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.ui.table_coherence import fit_resizable_columns
 
 ROW_LIMIT = 500
+PENDING_DISPLAY_LIMIT = 500
 _KEY_ROLE = Qt.UserRole
 
 
@@ -181,11 +182,16 @@ class GameTablesEditor(QWidget):
         super().__init__(parent)
         self._include_speed = include_speed
         self._index = None
+        self._row_by_key: dict[int, object] = {}
         self._shown_key = None
         self._edits: dict[tuple, TableFieldEdit] = {}
         self._labels: dict[tuple, str] = {}
         #: The class that owns a nested value, kept so a change keeps its label after another table loads.
         self._owners: dict[tuple, str] = {}
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(80)
+        self._search_timer.timeout.connect(self._fill_rows)
         self.rows_layout = None
         self.pending_box = None
         layout = QVBoxLayout(self)
@@ -222,7 +228,8 @@ class GameTablesEditor(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Filter rows by name or key")
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self._fill_rows)
+        self.search.textChanged.connect(self._on_search_changed)
+        self.search.returnPressed.connect(self._fill_rows)
         top.addWidget(self.search, 1)
         layout.addWidget(self.top_bar)
         self.busy = QProgressBar()
@@ -368,6 +375,7 @@ class GameTablesEditor(QWidget):
         """Show a loaded `TableEditIndex`."""
 
         self._index = index
+        self._row_by_key = {row.key: row for row in index.rows}
         position = self.table.findData(index.table)
         if position >= 0 and position != self.table.currentIndex():
             self.table.blockSignals(True)
@@ -433,7 +441,9 @@ class GameTablesEditor(QWidget):
                      if not needle or needle in row.name.casefold() or needle == str(row.key))
 
     def clear_index(self) -> None:
+        self._search_timer.stop()
         self._index = None
+        self._row_by_key = {}
         self.rows.setRowCount(0)
         self.values.setRowCount(0)
         self._update_controls()
@@ -441,31 +451,45 @@ class GameTablesEditor(QWidget):
 
     # --- internals ------------------------------------------------------------------
 
+    def _on_search_changed(self, _text: str) -> None:
+        if self._index is None or len(self._index.rows) <= 200:
+            self._search_timer.stop()
+            self._fill_rows()
+        else:
+            self._search_timer.start()
+
     def _request_load(self) -> None:
         if self.current_table():
             self.set_loading(True)
             self.load_requested.emit(self.current_table())
 
     def _fill_rows(self) -> None:
-        self.rows.setRowCount(0)
+        self._search_timer.stop()
         if self._index is None:
+            self.rows.setRowCount(0)
             return
         matches = self.matching_rows()
         shown = matches[:ROW_LIMIT]
-        self.rows.setRowCount(len(shown))
-        for position, row in enumerate(shown):
-            key = QTableWidgetItem(str(row.key))
-            key.setData(_KEY_ROLE, row.key)
-            self.rows.setItem(position, 0, key)
-            self.rows.setItem(position, 1, QTableWidgetItem(row.name))
-            copy = QTableWidgetItem("DLC" if "." in row.layer else "Base")
-            if not row.editable:
-                copy.setToolTip("This row exists only in the DLC copy; a DMM mod cannot change it.")
-            self.rows.setItem(position, 2, copy)
+        self.rows.setUpdatesEnabled(False)
+        self.rows.blockSignals(True)
+        try:
+            self.rows.setRowCount(len(shown))
+            for position, row in enumerate(shown):
+                key = QTableWidgetItem(str(row.key))
+                key.setData(_KEY_ROLE, row.key)
+                self.rows.setItem(position, 0, key)
+                self.rows.setItem(position, 1, QTableWidgetItem(row.name))
+                copy = QTableWidgetItem("DLC" if "." in row.layer else "Base")
+                if not row.editable:
+                    copy.setToolTip("This row exists only in the DLC copy; a DMM mod cannot change it.")
+                self.rows.setItem(position, 2, copy)
+            fit_resizable_columns(self.rows)
+        finally:
+            self.rows.blockSignals(False)
+            self.rows.setUpdatesEnabled(True)
         if len(matches) > len(shown):
             self.message.setText(f"Showing the first {len(shown):,} of {len(matches):,} matching rows; "
                                  "type more of a name to narrow them.")
-        fit_resizable_columns(self.rows)
         self._fill_values()
         self.rows_changed.emit(len(matches))
 
@@ -486,7 +510,7 @@ class GameTablesEditor(QWidget):
         if not items:
             return None
         key = self.rows.item(items[0].row(), 0).data(_KEY_ROLE)
-        return next((row for row in self._index.rows if row.key == key), None)
+        return self._row_by_key.get(key)
 
     def _fill_values(self) -> None:
         row = self._selected_row()
@@ -495,27 +519,29 @@ class GameTablesEditor(QWidget):
             items = self.values.selectedItems()
             kept = self.values.item(items[0].row(), 0).data(_KEY_ROLE) if items else None
         self._shown_key = None if row is None else row.key
+        self.values.setUpdatesEnabled(False)
         self.values.blockSignals(True)
-        self.values.setRowCount(0)
-        if row is None:
+        try:
+            self.values.setRowCount(0)
+            if row is None:
+                return
+            self.values.setRowCount(len(row.values))
+            for position, value in enumerate(row.values):
+                owner = getattr(value, "owner", "") or ""
+                label = value_label(value.target, owner) if owner or isinstance(value.target, str) else value.label
+                name = QTableWidgetItem(label)
+                name.setData(_KEY_ROLE, position)
+                self.values.setItem(position, 0, name)
+                self.values.setItem(position, 1, QTableWidgetItem(str(value.value)))
+                pending = self._edits.get((self._index.table, row.key, value.target))
+                self.values.setItem(position, 2, QTableWidgetItem("" if pending is None else str(pending.value)))
+                self.values.setItem(position, 3, QTableWidgetItem(value.rule.note))
+            if kept is not None:
+                self.values.selectRow(kept)
+            fit_resizable_columns(self.values)
+        finally:
             self.values.blockSignals(False)
-            self._update_controls()
-            return
-        self.values.setRowCount(len(row.values))
-        for position, value in enumerate(row.values):
-            owner = getattr(value, "owner", "") or ""
-            label = value_label(value.target, owner) if owner or isinstance(value.target, str) else value.label
-            name = QTableWidgetItem(label)
-            name.setData(_KEY_ROLE, position)
-            self.values.setItem(position, 0, name)
-            self.values.setItem(position, 1, QTableWidgetItem(str(value.value)))
-            pending = self._edits.get((self._index.table, row.key, value.target))
-            self.values.setItem(position, 2, QTableWidgetItem("" if pending is None else str(pending.value)))
-            self.values.setItem(position, 3, QTableWidgetItem(value.rule.note))
-        if kept is not None:
-            self.values.selectRow(kept)
-        self.values.blockSignals(False)
-        fit_resizable_columns(self.values)
+            self.values.setUpdatesEnabled(True)
         self._update_controls()
 
     def _selected_value(self):
@@ -576,20 +602,30 @@ class GameTablesEditor(QWidget):
     def _fill_pending(self) -> None:
         names = table_names()
         edits = self.edits()
-        self.pending.setRowCount(len(edits))
-        for position, edit in enumerate(edits):
-            key = (edit.table, edit.key, edit.target)
-            table = QTableWidgetItem(names.get(edit.table, edit.table))
-            table.setData(_KEY_ROLE, key)
-            self.pending.setItem(position, 0, table)
-            self.pending.setItem(position, 1, QTableWidgetItem(self._labels.get(key, str(edit.key))))
-            self.pending.setItem(position, 2, QTableWidgetItem(value_label(edit.target, self._owner(edit))))
-            self.pending.setItem(position, 3, QTableWidgetItem(str(edit.value)))
+        shown = edits[:PENDING_DISPLAY_LIMIT]
+        self.pending.setUpdatesEnabled(False)
+        self.pending.blockSignals(True)
+        try:
+            self.pending.setRowCount(len(shown))
+            for position, edit in enumerate(shown):
+                key = (edit.table, edit.key, edit.target)
+                table = QTableWidgetItem(names.get(edit.table, edit.table))
+                table.setData(_KEY_ROLE, key)
+                self.pending.setItem(position, 0, table)
+                self.pending.setItem(position, 1, QTableWidgetItem(self._labels.get(key, str(edit.key))))
+                self.pending.setItem(position, 2, QTableWidgetItem(value_label(edit.target, self._owner(edit))))
+                self.pending.setItem(position, 3, QTableWidgetItem(str(edit.value)))
+            fit_resizable_columns(self.pending)
+        finally:
+            self.pending.blockSignals(False)
+            self.pending.setUpdatesEnabled(True)
         if self.pending_box is not None:
             self.pending_box.setTitle(f"Changes in this mod ({len(edits):,})" if edits else "Changes in this mod")
-        self.pending_count_label.setText(f"{len(edits):,} change(s)" if edits else "")
+        if len(edits) > len(shown):
+            self.pending_count_label.setText(f"{len(edits):,} change(s) (showing first {len(shown):,})")
+        else:
+            self.pending_count_label.setText(f"{len(edits):,} change(s)" if edits else "")
         self.pending_count_label.setVisible(bool(edits))
-        fit_resizable_columns(self.pending)
         self._update_controls()
 
     def _owner(self, edit) -> str:
@@ -600,7 +636,7 @@ class GameTablesEditor(QWidget):
             return known
         if self._index is None or self._index.table != edit.table:
             return ""
-        row = next((row for row in self._index.rows if row.key == edit.key), None)
+        row = self._row_by_key.get(edit.key)
         value = next((value for value in (row.values if row else ()) if value.target == edit.target), None)
         return getattr(value, "owner", "") if value is not None else ""
 

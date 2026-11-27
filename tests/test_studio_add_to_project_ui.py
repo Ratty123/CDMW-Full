@@ -74,54 +74,6 @@ def _wire(action, drafts):
     return statuses
 
 
-def test_ui_hud_export_page_adds_the_recipe_and_an_open_workspace_reloads(app, tmp_path, drafts, project, named):
-    from cdmw.domain.ui_hud.css_delta import CssEdit
-    from cdmw.domain.ui_hud.quick_tweaks import SAFE_ZONE_FILE
-    from cdmw.domain.ui_hud.recipe import HudRecipe
-    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
-    from cdmw.ui.ui_hud_studio.workspace import UiHudStudioWorkspace
-    from tests.ui_hud_fixtures import FakeUiIndex, fake_game_files
-
-    index = FakeUiIndex(fake_game_files())
-    widget = UiHudStudioWorkspace(index_loader=lambda _root, _stop: index, draft_file=tmp_path / "draft.json")
-    panel = ProjectWorkspacePanel(draft_root=lambda: drafts)
-    try:
-        panel.open_project(project)
-        assert pump(app, lambda: panel.project is not None and not panel.jobs.busy)
-        assert panel.table.rowCount() == 0
-        page = widget.export_page
-        action = page.project_action
-        assert action.button.text() == "Add to Active Project (.cdmwproj)"
-        statuses = _wire(action, drafts)
-        action.button.click()
-        assert "no edits" in page.output.toPlainText() and not named, "an empty recipe asks nothing"
-
-        widget.update_recipe(HudRecipe(css=(CssEdit(SAFE_ZONE_FILE, (".ui-view-max-size",), "max-width",
-                                                     "2000px"),)))
-        page.title.setText("Wide HUD")
-        action.button.click()
-        assert named == ["Wide HUD"]
-        assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added"))
-        assert statuses[-1] == ("Added Wide HUD (mine) to Outfit.", False)
-        assert page.output.toPlainText() == "Added Wide HUD (mine) to Outfit."
-        (component,) = _components(project)
-        assert component.kind == "ui_hud_edit" and component.title == "Wide HUD (mine)"
-        assert pump(app, lambda: panel.table.rowCount() == 1 and not panel.jobs.busy), "the workspace reloaded"
-
-        action.button.click()
-        assert pump(app, lambda: statuses[-1][0].startswith("Replaced"))
-        assert len(_components(project)) == 1
-    finally:
-        widget.shutdown()
-        widget.export_page.project_action.wait(5.0)
-        widget.runner.wait(5000)
-        panel.request_shutdown()
-        panel.jobs.wait(5.0)
-        widget.deleteLater()
-        panel.deleteLater()
-        app.processEvents()
-
-
 def test_a_workspace_copy_from_before_a_studio_add_is_read_again_not_saved(app, tmp_path, drafts, project):
     from cdmw.domain.projects.project_schema import set_preset
     from cdmw.services import studio_project_components as studio
@@ -149,41 +101,6 @@ def test_a_workspace_copy_from_before_a_studio_add_is_read_again_not_saved(app, 
         panel.request_shutdown()
         panel.jobs.wait(5.0)
         panel.deleteLater()
-        app.processEvents()
-
-
-def test_atmosphere_page_adds_its_edits_and_refuses_dds_files(app, tmp_path, drafts, project, named):
-    from cdmw.services import atmosphere_service as service
-    from cdmw.ui.prefabs_world.atmosphere_page import AtmosphereActions, AtmospherePage
-    from tests.test_atmosphere_page import _located
-    from tests.test_atmosphere_service import WEATHER
-
-    located, payloads = _located(tmp_path)
-    page = AtmospherePage(AtmosphereActions(draft_path=tmp_path / "draft.json"))
-    try:
-        page.set_library(service.load_atmosphere_library(located, lambda entry: payloads[entry.path]))
-        app.processEvents()
-        action = page.project_action
-        assert action.button.isEnabled()
-        statuses = _wire(action, drafts)
-        action.button.click()
-        assert "Nothing is edited" in page.status.text() and not named
-
-        page.edits.set_value(WEATHER, "WeatherConstant._cloudiness", 0.75)
-        action.button.click()
-        assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added"))
-        (component,) = _components(project)
-        assert component.kind == "atmosphere_edit"
-        assert component.document["atmosphere_edits"] == page.edits.to_data()
-
-        page.edits.set_texture_file("texture/moon.dds", str(tmp_path / "moon.dds"))
-        action.button.click()
-        assert pump(app, lambda: statuses[-1][1] and "DDS" in statuses[-1][0])
-        assert len(_components(project)) == 1
-    finally:
-        page.shutdown()
-        page.project_action.wait(5.0)
-        page.deleteLater()
         app.processEvents()
 
 
@@ -251,9 +168,10 @@ def test_with_no_active_project_the_studio_asks_for_a_project_folder(app, tmp_pa
 
 def test_the_main_window_names_the_drafts_root_the_active_project_is_read_from(app, tmp_path, drafts, project,
                                                                                named):
-    from PySide6.QtWidgets import QMainWindow
+    from PySide6.QtWidgets import QMainWindow, QWidget
 
-    from cdmw.ui.prefabs_world.atmosphere_page import AtmosphereActions, AtmospherePage
+    from cdmw.services import studio_project_components as studio
+    from cdmw.ui.saved_work import add_to_project
     from tests.test_studio_project_components import _edits
 
     class Window(QMainWindow):
@@ -261,19 +179,20 @@ def test_the_main_window_names_the_drafts_root_the_active_project_is_read_from(a
             return drafts
 
     window = Window()
-    page = AtmospherePage(AtmosphereActions())
-    window.setCentralWidget(page)
+    owner = QWidget()
+    window.setCentralWidget(owner)
+    action = add_to_project.AddToProjectAction(
+        owner, kind="atmosphere_edit", studio="atmosphere",
+        collect=lambda: ("Sky", lambda _stop, _title: studio.atmosphere_component(_edits())))
     try:
-        page._set_ready(True)
-        page.edits = _edits()
         statuses = []
-        page.project_action.status.connect(lambda text, error: statuses.append((text, error)))
-        page.project_action.button.click()
+        action.status.connect(lambda text, error: statuses.append((text, error)))
+        action.button.click()
         assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added")), statuses
         assert [item.kind for item in _components(project)] == ["atmosphere_edit"]
     finally:
-        page.shutdown()
-        page.project_action.wait(5.0)
+        action.request_shutdown()
+        action.wait(5.0)
         window.deleteLater()
         app.processEvents()
 
@@ -315,12 +234,16 @@ def test_batch_replace_adds_the_checked_batch_as_finished_media(app, tmp_path, d
 
 
 def test_the_studios_stop_their_add_jobs_on_shutdown(app, tmp_path):
-    from cdmw.ui.prefabs_world.atmosphere_page import AtmosphereActions, AtmospherePage
+    from PySide6.QtWidgets import QWidget
 
-    page = AtmospherePage(AtmosphereActions())
-    page.shutdown()
-    assert page.project_action.jobs.stopping or not page.project_action.jobs.busy
-    page.project_action.jobs.start("late", lambda _stop, _log: ("added", None))
-    assert not page.project_action.jobs.busy, "no job starts after shutdown"
-    page.deleteLater()
+    from cdmw.ui.saved_work import add_to_project
+
+    owner = QWidget()
+    action = add_to_project.AddToProjectAction(
+        owner, kind="atmosphere_edit", studio="atmosphere", collect=lambda: ("", None))
+    action.request_shutdown()
+    assert action.jobs.stopping or not action.jobs.busy
+    action.jobs.start("late", lambda _stop, _log: ("added", None))
+    assert not action.jobs.busy, "no job starts after shutdown"
+    owner.deleteLater()
     app.processEvents()

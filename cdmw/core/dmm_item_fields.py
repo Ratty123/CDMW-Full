@@ -71,14 +71,14 @@ _SCALARS = {
 _LISTS = {'_multiChangeInfoList': 'multi_change_info_list', '_itemUseInfoList': 'item_use_info_list'}
 
 
-def item_patches(source, final):
+def item_patches(source, final, *, key_layout=None):
     """Every changed byte belongs to a typed field, or the export refuses."""
-    before, after = read_item_layout(source), read_item_layout(final)
+    before, after = read_item_layout(source, key_layout=key_layout), read_item_layout(final, key_layout=key_layout)
     if before.generation != after.generation or set(before.fields) != set(after.fields):
         raise RecordError('DMM V3: incompatible ItemInfo layouts.')
     patches = []
     for field in after.fields:
-        if field == '_key' or before.data(field) == after.data(field):
+        if field in ('_key', '_staticInfoIndex') or before.data(field) == after.data(field):
             continue
         reader = Cursor(after.data(field))
         if field in _SCALARS:
@@ -119,32 +119,69 @@ def item_patches(source, final):
     return patches
 
 
-def stock_value(raw):
+def _inline_condition_value(raw: bytes):
+    """DMM V3 2.06+ wire encoding for Optional<GameCondition>: None when 0x00, else 'hex:<bytes>'."""
+    if raw == b'\x00':
+        return None
+    if len(raw) > 1 and raw[0] == 1:
+        return f'hex:{raw.hex()}'
+    raise RecordError('DMM V3: unsupported inline condition payload.')
+
+
+def _inline_condition_bytes(value) -> bytes:
+    if value is None:
+        return b'\x00'
+    if isinstance(value, str) and value.startswith('hex:'):
+        try:
+            raw = bytes.fromhex(value[4:])
+        except ValueError as exc:
+            raise RecordError(f'DMM V3: invalid inline condition hex ({exc}).') from exc
+        if len(raw) > 1 and raw[0] == 1:
+            return raw
+    raise RecordError('DMM V3: unsupported inline condition value.')
+
+
+def stock_value(raw, *, key_layout=None):
     """Decode all bytes of one current StockData entry; only item variants."""
     from cdmw.core.compact_static import read_compact_layout
-    layout = read_compact_layout(raw, 'stockdata')
+    layout = read_compact_layout(raw, 'stockdata', key_layout=key_layout)
+    members = {(m.owner, m.name): m.span for m in layout.members}
+    cond_spans = tuple(members[('DropInfoData', name)] for name in (
+        '_ownerConditionInfo', '_playerConditionInfo', '_gimmickCachedTargetConditionInfo'))
+    indexed = key_layout == 'indexed' or any(span.size != 4 for span in cond_spans)
     reader = Cursor(raw)
-    result = record(reader, (('lookup_a', 'H'), ('raw_a', 'Q'), ('raw_b', 'Q'), ('raw_c', 'I'),
-        ('low_price_threshold_count_116', 'I'), ('raw_d', 'I'), ('raw_e', 'I'), ('order_index_113', 'I'),
-        ('flag_a', 'B'), ('flag_b', 'B'), ('flag_c', 'B'), ('is_restore_item', 'B')))
+    result = record(reader, _STOCK_HEAD)
     if reader.unpack('B') != 1:
         raise RecordError('DMM V3: shop stock requires a present item value.')
-    value = record(reader, (('raw_q', 'Q'), ('disc', 'B'), ('lookup_a', 'I'), ('lookup_b', 'I'),
-        ('lookup_c', 'I'), ('raw_a', 'I'), ('raw_b', 'Q'), ('raw_d', 'Q'), ('raw_e', 'Q'),
-        ('raw_f', 'Q'), ('raw_g', 'H')))
+    value = record(reader, _STOCK_ITEM_HEAD)
+    if indexed:
+        for alias, field_name in (('lookup_a', '_ownerConditionInfo'),
+                                  ('lookup_b', '_playerConditionInfo'),
+                                  ('lookup_c', '_gimmickCachedTargetConditionInfo')):
+            span = members[('DropInfoData', field_name)]
+            value[alias] = _inline_condition_value(reader.take(span.size))
+    else:
+        value.update(record(reader, _STOCK_ITEM_CONDS))
+    value.update(record(reader, _STOCK_ITEM_TAIL))
     if value['disc'] != 0:
         raise RecordError('DMM V3: only item shop stock is supported.')
-    enchant = next(member for member in layout.members
-                   if member.owner == 'DropInfoData' and member.name == '_enchantLevel')
-    if enchant.span.size == 3:
+    enchant = members[('DropInfoData', '_enchantLevel')]
+    if enchant.size == 3:
         value['raw_h'] = reader.unpack('B')
     value['payload'] = dict(type='Disc0', body=reader.unpack('I'))
     result.update(value=value, lookup_b=reader.unpack('I'), lookup_c=reader.unpack('I'))
     present = reader.unpack('B')
     if present not in (0, 1):
         raise RecordError('DMM V3: unknown shop stock condition.')
-    result['sub_data'] = record(reader, (('lookup_a', 'I'), ('flag', 'B'),
-        ('lookup_b', 'I'), ('lookup_c', 'I'))) if present else None
+    if not present:
+        result['sub_data'] = None
+    elif indexed:
+        cond_span = members[('ConditionOptionData', '_condition')]
+        sub_data = dict(lookup_a=_inline_condition_value(reader.take(cond_span.size)))
+        sub_data.update(record(reader, _STOCK_SUB[1:]))
+        result['sub_data'] = sub_data
+    else:
+        result['sub_data'] = record(reader, _STOCK_SUB)
     result['max_refill_condition_201'] = reader.unpack('Q')
     result['effect_list'] = array(reader, lambda r: record(r, (('lookup', 'I'), ('raw', 'Q'))))
     reader.finish()
@@ -154,9 +191,11 @@ def stock_value(raw):
 _STOCK_HEAD = (('lookup_a', 'H'), ('raw_a', 'Q'), ('raw_b', 'Q'), ('raw_c', 'I'),
     ('low_price_threshold_count_116', 'I'), ('raw_d', 'I'), ('raw_e', 'I'), ('order_index_113', 'I'),
     ('flag_a', 'B'), ('flag_b', 'B'), ('flag_c', 'B'), ('is_restore_item', 'B'))
-_STOCK_VALUE = (('raw_q', 'Q'), ('disc', 'B'), ('lookup_a', 'I'), ('lookup_b', 'I'),
-    ('lookup_c', 'I'), ('raw_a', 'I'), ('raw_b', 'Q'), ('raw_d', 'Q'), ('raw_e', 'Q'),
+_STOCK_ITEM_HEAD = (('raw_q', 'Q'), ('disc', 'B'))
+_STOCK_ITEM_CONDS = (('lookup_a', 'I'), ('lookup_b', 'I'), ('lookup_c', 'I'))
+_STOCK_ITEM_TAIL = (('raw_a', 'I'), ('raw_b', 'Q'), ('raw_d', 'Q'), ('raw_e', 'Q'),
     ('raw_f', 'Q'), ('raw_g', 'H'))
+_STOCK_VALUE = _STOCK_ITEM_HEAD + _STOCK_ITEM_CONDS + _STOCK_ITEM_TAIL
 _STOCK_SUB = (('lookup_a', 'I'), ('flag', 'B'), ('lookup_b', 'I'), ('lookup_c', 'I'))
 
 
@@ -172,17 +211,26 @@ def stock_bytes(value):
         return b''.join(struct.pack('<' + fmt, source[name]) for name, fmt in fields)
     try:
         item = value['value']
-        out = pack(value, _STOCK_HEAD) + b'\1' + pack(item, _STOCK_VALUE)
+        cond_keys = ('lookup_a', 'lookup_b', 'lookup_c')
+        indexed = any(isinstance(item[k], (type(None), str)) for k in cond_keys)
+        if indexed:
+            item_conds = b''.join(_inline_condition_bytes(item[k]) for k in cond_keys)
+            sub_bytes = (b'\0' if value['sub_data'] is None
+                         else b'\1' + _inline_condition_bytes(value['sub_data']['lookup_a']) + pack(value['sub_data'], _STOCK_SUB[1:]))
+        else:
+            item_conds = pack(item, _STOCK_ITEM_CONDS)
+            sub_bytes = b'\0' if value['sub_data'] is None else b'\1' + pack(value['sub_data'], _STOCK_SUB)
+        out = pack(value, _STOCK_HEAD) + b'\1' + pack(item, _STOCK_ITEM_HEAD) + item_conds + pack(item, _STOCK_ITEM_TAIL)
         if 'raw_h' in item:
             out += struct.pack('<B', item['raw_h'])
         if item['payload'] != dict(type='Disc0', body=item['payload']['body']):
             raise RecordError('DMM V3: only item shop stock is supported.')
         out += struct.pack('<III', item['payload']['body'], value['lookup_b'], value['lookup_c'])
-        out += b'\0' if value['sub_data'] is None else b'\1' + pack(value['sub_data'], _STOCK_SUB)
+        out += sub_bytes
         out += struct.pack('<QI', value['max_refill_condition_201'], len(value['effect_list']))
         out += b''.join(struct.pack('<IQ', effect['lookup'], effect['raw']) for effect in value['effect_list'])
     except (KeyError, TypeError, struct.error) as exc:
         raise RecordError(f'DMM V3: unsupported shop stock value ({exc}).') from exc
-    if stock_value(out) != value:
+    if stock_value(out, key_layout='indexed' if indexed else None) != value:
         raise RecordError('DMM V3: the shop stock value does not round-trip.')
     return out

@@ -243,3 +243,47 @@ def test_send_to_dmm_updates_the_mod_chosen_with_add_to_existing_mod(studio, mon
     with patch("cdmw.ui.new_item.panels_output.QMessageBox.information"):
         _send(bridge, panel.send_dmm_button, "activate")
     assert sent == [folder]
+
+
+def test_loose_files_choice_persists_in_cfg_and_forwards_to_export_and_send(studio, monkeypatch):
+    import cdmw.services.dmm_send as dmm_send
+    from PySide6.QtCore import QSettings
+    from cdmw.ui.new_item.panels_output import OutputPanel, _LOOSE_FILES_SETTING
+
+    fixture, tab, bridge = studio
+    tab.show_step(1)
+    _send(bridge, tab.identity_panel.display_name, "text", "LooseSword")
+    tab.show_step(6)
+    panel = tab.output_panel
+    assert not panel.loose_files.isChecked()
+    assert _send(bridge, panel.loose_files, "toggle", True)["type"] == "ack"
+    panel._settings.sync()
+    settings = QSettings(str(fixture.root / "CDMW.cfg"), QSettings.Format.IniFormat)
+    assert settings.value(_LOOSE_FILES_SETTING, type=bool) is True
+    reopened = OutputPanel(tab.controller, tab, settings=settings)
+    try:
+        assert reopened.loose_files.isChecked() is True
+    finally:
+        reopened.close()
+        reopened.deleteLater()
+
+    sent = []
+
+    def send_plan(plan, mods, title, **options):
+        sent.append(bool(options.get("loose_files")))
+        return dmm_send.DmmSendResult(fixture.root / "dmm-mods" / title, False, title)
+
+    monkeypatch.setattr(dmm_send, "send_plan", send_plan)
+    monkeypatch.setattr(panel, "_dmm_mods_folder", lambda: fixture.root / "dmm-mods")
+    _send(bridge, panel.open_folder_after_creation, "toggle", False)
+    _send(bridge, panel.export_root, "text", str(fixture.root / "exports"))
+    _send(bridge, panel.build_button, "activate")
+    with patch("cdmw.ui.new_item.panels_output.QMessageBox.information"):
+        _send(bridge, panel.send_dmm_button, "activate")
+        assert sent == [True]
+        _send(bridge, panel.export_button, "activate")
+    exported_dir = fixture.root / "exports" / panel._package_root().name
+    assert (exported_dir / "manifest.json").is_file()
+    manifest = json.loads((exported_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["structure"] == "game_relative" and manifest["kind"] == "archive_loose_mod"
+    assert not (exported_dir / "0036").exists()

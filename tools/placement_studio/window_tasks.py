@@ -92,22 +92,53 @@ class TaskPanelMixin:
     def _build_header(self) -> QWidget:
         """What is being worked on, the undo pair, and the way to Your mod."""
 
+        from .layout_util import let_header_shrink
+
         header = QFrame()
         header.setObjectName("PlacementHeaderBar")
         header.setProperty("commandBar", True)
         row = QHBoxLayout(header)
         row.setContentsMargins(10, 6, 10, 6)
         row.setSpacing(8)
+        row.addWidget(kit.caption("Character"))
+        self._model_box.setMinimumWidth(140)
+        self._model_box.setMaximumWidth(210)
+        row.addWidget(self._model_box, 1)
+        row.addSpacing(4)
+
+        self._header_carry_controls = QWidget()
+        carry_row = QHBoxLayout(self._header_carry_controls)
+        carry_row.setContentsMargins(0, 0, 0, 0)
+        carry_row.setSpacing(8)
         for label, box, min_width, max_width in (
-            ("Character", self._model_box, 140, 210),
             ("Weapon", self._weapon_box, 180, 340),
             ("Slot", self._part_box, 170, 280),
         ):
-            row.addWidget(kit.caption(label))
+            carry_row.addWidget(kit.caption(label))
             box.setMinimumWidth(min_width)
             box.setMaximumWidth(max_width)
-            row.addWidget(box, 1)
-            row.addSpacing(4)
+            carry_row.addWidget(box, 1)
+            carry_row.addSpacing(4)
+        row.addWidget(self._header_carry_controls, 2)
+
+        self._header_move_controls = QWidget()
+        move_row = QHBoxLayout(self._header_move_controls)
+        move_row.setContentsMargins(0, 0, 0, 0)
+        move_row.setSpacing(8)
+        move_row.addWidget(kit.caption("Active"))
+        self._header_move_label = QLabel("No move or clip selected")
+        self._header_move_label.setObjectName("HeaderActiveMoveLabel")
+        self._header_move_label.setToolTip("Currently loaded combat move, action chart, or .paa animation clip.")
+        let_header_shrink(combos=(), labels=(self._header_move_label,))
+        move_row.addWidget(self._header_move_label, 1)
+        self._header_foreign_back_button = QPushButton("Back to playable character")
+        self._header_foreign_back_button.setToolTip("Return from the boss or NPC skeleton to the selected character.")
+        self._header_foreign_back_button.clicked.connect(lambda: getattr(self, "_leave_foreign_rig", lambda: None)())
+        self._header_foreign_back_button.setVisible(False)
+        move_row.addWidget(self._header_foreign_back_button)
+        self._header_move_controls.setVisible(False)
+        row.addWidget(self._header_move_controls, 2)
+
         row.addStretch(1)
         row.addWidget(self._undo_button)
         row.addWidget(self._redo_button)
@@ -118,6 +149,39 @@ class TaskPanelMixin:
         row.addWidget(self._mod_summary_button)
         return header
 
+    def _sync_header_context(self) -> None:
+        """Show Weapon & Slot on Carry & Fit / Rig & Charts; show Active Move on Moves & Animation."""
+
+        carry = getattr(self, "_header_carry_controls", None)
+        move = getattr(self, "_header_move_controls", None)
+        carry_view = getattr(self, "_carry_view_tools", None)
+        tabs = getattr(self, "_lower", None)
+        if carry is None or move is None or tabs is None:
+            return
+        current = tabs.currentWidget()
+        on_moves = current is self._built_attr("_animation_page")
+        on_mod = current is self._built_attr("_mod_page")
+        carry.setVisible(not on_moves and not on_mod)
+        if carry_view is not None:
+            carry_view.setVisible(not on_moves and not on_mod)
+        move.setVisible(on_moves)
+
+    def _update_active_move_header(self, title: str = "", badge: str = "") -> None:
+        """Keep the top bar and Moves & Animation 'Now Editing' strip synced."""
+
+        text = str(title or "").strip() or "No move or clip selected"
+        summary = f"{text}  [{badge}]" if badge else text
+        header_label = getattr(self, "_header_move_label", None)
+        if header_label is not None:
+            header_label.setText(summary)
+        active_label = self._built_attr("_moves_active_label")
+        if active_label is not None:
+            active_label.setText(text)
+        active_badge = self._built_attr("_moves_active_badge")
+        if active_badge is not None:
+            active_badge.setText(badge)
+            active_badge.setVisible(bool(badge))
+
     # ── the view's tools ────────────────────────────────────────────
 
     def _build_view_tools(self) -> QWidget:
@@ -127,16 +191,20 @@ class TaskPanelMixin:
         row = QHBoxLayout(bar)
         row.setContentsMargins(8, 6, 8, 4)
         row.setSpacing(4)
+        self._carry_view_tools = QWidget()
+        carry_layout = QHBoxLayout(self._carry_view_tools)
+        carry_layout.setContentsMargins(0, 0, 0, 0)
+        carry_layout.setSpacing(4)
         self._mode_buttons = {}
-        self._mode_group = QButtonGroup(bar)
+        self._mode_group = QButtonGroup(self._carry_view_tools)
         self._mode_group.setExclusive(False)  # the Advanced modes switch these all off
         for value, label, tip_text in _SIMPLE_MODES:
             button = kit.tool(label, tip_text, checkable=True)
             button.clicked.connect(lambda _checked=False, v=value: self._set_mode(v))
             self._mode_group.addButton(button)
             self._mode_buttons[value] = button
-            row.addWidget(button)
-        row.addSpacing(16)
+            carry_layout.addWidget(button)
+        carry_layout.addSpacing(16)
         self._role_switch = kit.Segmented((
             ("held", "In hand", "Show the item where it is held."),
             ("stowed", "Put away", "Show the item where it is carried when put away."),
@@ -144,7 +212,8 @@ class TaskPanelMixin:
         self._role_switch.changed.connect(self._on_role_switch)
         self._mesh_role_box.currentIndexChanged.connect(self._sync_role_switch)
         self._mesh_role_box.setVisible(False)
-        row.addWidget(self._role_switch)
+        carry_layout.addWidget(self._role_switch)
+        row.addWidget(self._carry_view_tools)
         row.addStretch(1)
         builder = getattr(self, "_build_centre_switch", None)
         if builder is not None:

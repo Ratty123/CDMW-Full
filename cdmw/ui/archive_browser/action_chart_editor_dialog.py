@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -247,7 +248,9 @@ class ActionChartEditorDialog(QDialog):
         heading.setSpacing(2)
         self.title_label = QLabel(_file_name(self._path))
         self.title_label.setObjectName("actionChartTitleLabel")
-        self.title_label.setStyleSheet("font-size: 12pt; font-weight: 600;")
+        from cdmw.ui.shell.theme_controller import apply_relative_font
+
+        apply_relative_font(self.title_label, delta=2, bold=True)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self.title_label)
         self.header_label = QLabel()
@@ -341,12 +344,15 @@ class ActionChartEditorDialog(QDialog):
         self.animation_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.animation_table.setWordWrap(False)
         self.animation_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.animation_table.setProperty("_cdmwKeepElide", True)
+        self.animation_table.setProperty("_cdmwPrimaryColumn", 1)
+        self.animation_table.setMinimumWidth(260)
         header = self.animation_table.horizontalHeader()
         header.setStretchLastSection(False)
         for column in (0, 2, 3, 4, 5):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((0, 52), (2, 150), (3, 64), (4, 64), (5, 54)):
+        for column, width in ((0, 46), (2, 130), (3, 62), (4, 62), (5, 52)):
             self.animation_table.setColumnWidth(column, width)
         self.animation_table.setToolTip("Hover a clip or blend space to see its whole path.")
         self.animation_table.verticalHeader().setVisible(False)
@@ -359,6 +365,7 @@ class ActionChartEditorDialog(QDialog):
         self.detail_splitter.setChildrenCollapsible(False)
 
         resources = QGroupBox("Clip and blend space")
+        resources.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         grid = QGridLayout(resources)
         grid.addWidget(QLabel("Clip:"), 0, 0)
         self.clip_edit = QLineEdit()
@@ -370,7 +377,10 @@ class ActionChartEditorDialog(QDialog):
         self.blend_edit.setPlaceholderText("Empty: no blend space")
         self.blend_edit.setCompleter(self._completer(BLEND_TABLE, self.blend_edit))
         grid.addWidget(self.blend_edit, 1, 1)
-        resource_buttons = QHBoxLayout()
+        from cdmw.ui.wrapping_layout import WrappingLayout
+
+        resource_buttons = WrappingLayout()
+        resource_buttons.setSpacing(6)
         self.clip_length_button = QPushButton("Use Clip Length")
         self.clip_length_button.setToolTip("Read the clip in the Clip field and set this animation's Clip end to its length.")
         self.clip_length_button.clicked.connect(self._use_clip_length)
@@ -388,9 +398,9 @@ class ActionChartEditorDialog(QDialog):
         self.undo_resources_button.clicked.connect(self._undo_resources)
         resource_buttons.addWidget(self.set_resources_button)
         resource_buttons.addWidget(self.undo_resources_button)
-        resource_buttons.addStretch(1)
         grid.addLayout(resource_buttons, 2, 1)
-        clip_buttons = QHBoxLayout()
+        clip_buttons = WrappingLayout()
+        clip_buttons.setSpacing(6)
         clip_buttons.addWidget(self.clip_length_button)
         clip_buttons.addWidget(self.show_clip_button)
         self.other_charts_button = QPushButton("Other Charts Playing This Clip...")
@@ -400,10 +410,10 @@ class ActionChartEditorDialog(QDialog):
         self.other_charts_button.clicked.connect(self._open_other_charts)
         self.other_charts_button.setVisible(self._clip_uses is not None)
         clip_buttons.addWidget(self.other_charts_button)
-        clip_buttons.addStretch(1)
         grid.addLayout(clip_buttons, 3, 1)
         self.clip_info_label = QLabel()
         self.clip_info_label.setObjectName("HintLabel")
+        self.clip_info_label.setWordWrap(True)
         grid.addWidget(self.clip_info_label, 4, 1)
         resource_hint = (
             "Clip paths are relative to character/motion/. If the new clip is longer or shorter, "
@@ -419,6 +429,11 @@ class ActionChartEditorDialog(QDialog):
         self.value_table = QTableWidget(0, 3)
         self.value_table.setHorizontalHeaderLabels(["Value", "Current", "New"])
         self.value_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.value_table.setColumnWidth(1, 88)
+        self.value_table.setColumnWidth(2, 88)
+        self.value_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.value_table.setProperty("_cdmwKeepElide", True)
+        self.value_table.setProperty("_cdmwPrimaryColumn", 0)
         self.value_table.verticalHeader().setVisible(False)
         self.value_table.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
@@ -427,7 +442,7 @@ class ActionChartEditorDialog(QDialog):
         )
         self.value_table.setToolTip("Type a new value in the New column. Clear the cell to drop the edit.")
         self.value_table.itemChanged.connect(self._value_edited)
-        self.value_table.setMinimumHeight(140)
+        self.value_table.setMinimumHeight(110)
         timing_layout.addWidget(self.value_table)
         timing.setToolTip(
             "Some moves, such as dodges and rolls, may play from the character's lower-body chart "
@@ -443,9 +458,14 @@ class ActionChartEditorDialog(QDialog):
         self.event_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.event_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.event_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        for column, width in ((0, 38), (1, 135), (2, 74), (3, 68)):
+            self.event_table.setColumnWidth(column, width)
+        self.event_table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.event_table.setProperty("_cdmwKeepElide", True)
+        self.event_table.setProperty("_cdmwPrimaryColumn", 4)
         self.event_table.verticalHeader().setVisible(False)
         self.event_table.itemSelectionChanged.connect(self._event_selected)
-        self.event_table.setMinimumHeight(120)
+        self.event_table.setMinimumHeight(110)
         events_layout.addWidget(self.event_table, 1)
         self.detail_splitter.addWidget(events)
 
@@ -459,7 +479,8 @@ class ActionChartEditorDialog(QDialog):
         self.event_note = QLabel()
         self.event_note.setWordWrap(True)
         events_layout.addWidget(self.event_note)
-        scope_row = QHBoxLayout()
+        scope_row = WrappingLayout()
+        scope_row.setSpacing(6)
         self.only_this_radio = QRadioButton("Only this animation")
         self.only_this_radio.setToolTip("A shared event is copied, so the other animations keep the old one.")
         self.every_user_radio = QRadioButton("Every animation using this event")
@@ -469,28 +490,31 @@ class ActionChartEditorDialog(QDialog):
         self._scope_group.addButton(self.every_user_radio)
         scope_row.addWidget(self.only_this_radio)
         scope_row.addWidget(self.every_user_radio)
-        scope_row.addStretch(1)
         events_layout.addLayout(scope_row)
-        event_buttons = QHBoxLayout()
+        event_buttons = WrappingLayout()
+        event_buttons.setSpacing(6)
         self.set_event_button = QPushButton("Set Event Fields")
         self.set_event_button.clicked.connect(self._set_event_fields)
         self.undo_event_button = QPushButton("Undo Event Edits")
         self.undo_event_button.clicked.connect(self._undo_event_fields)
         event_buttons.addWidget(self.set_event_button)
         event_buttons.addWidget(self.undo_event_button)
-        event_buttons.addStretch(1)
         events_layout.addLayout(event_buttons)
+        events_layout.addStretch(1)
         self.detail_splitter.addWidget(selected)
+        self.detail_splitter.setStretchFactor(0, 0)
         self.detail_splitter.setStretchFactor(1, 2)
         self.detail_splitter.setStretchFactor(2, 2)
+        self.detail_splitter.setStretchFactor(3, 1)
+        self.detail_splitter.setSizes([135, 210, 210, 175])
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidget(self.detail_splitter)
         splitter.addWidget(scroll)
-        splitter.setSizes([600, 680])
+        splitter.setSizes([520, 760])
         layout.addWidget(splitter, 1)
         return page
 
@@ -663,13 +687,13 @@ class ActionChartEditorDialog(QDialog):
             return
         animation = self._chart.animations[index]
         pending = self._pending_resources.get(index, {})
-        bold = QFont()
-        bold.setBold("clip" in pending)
-        self.clip_edit.setFont(bold)
+        bold_clip = QFont(self.clip_edit.font())
+        bold_clip.setBold("clip" in pending)
+        self.clip_edit.setFont(bold_clip)
         self.clip_edit.setText(pending.get("clip", self._chart.clip_name(animation)))
-        bold = QFont()
-        bold.setBold("blend" in pending)
-        self.blend_edit.setFont(bold)
+        bold_blend = QFont(self.blend_edit.font())
+        bold_blend.setBold("blend" in pending)
+        self.blend_edit.setFont(bold_blend)
         self.blend_edit.setText(pending.get("blend", self._chart.blend_name(animation)))
         self._show_other_charts(self._chart.clip_name(animation))
 
@@ -727,7 +751,7 @@ class ActionChartEditorDialog(QDialog):
                 return
             rows = animation_value_rows(self._chart, self._data, index)
             self._rows.update({row.key: row for row in rows})
-            bold = QFont()
+            bold = QFont(self.value_table.font())
             bold.setBold(True)
             self.value_table.setRowCount(len(rows))
             for position, row in enumerate(rows):
@@ -762,7 +786,7 @@ class ActionChartEditorDialog(QDialog):
                 QTableWidgetItem(names),
             )
             if pending:
-                bold = QFont()
+                bold = QFont(self.event_table.font())
                 bold.setBold(True)
                 for item in cells:
                     item.setFont(bold)
@@ -830,7 +854,7 @@ class ActionChartEditorDialog(QDialog):
                 widget.setCurrentText(str(current))
                 widget.lineEdit().setPlaceholderText("Empty: none")
             if pending is not None:
-                bold = QFont()
+                bold = QFont(widget.font())
                 bold.setBold(True)
                 widget.setFont(bold)
             widget.setMinimumHeight(widget.sizeHint().height())
@@ -841,7 +865,7 @@ class ActionChartEditorDialog(QDialog):
         table = self.table_combo.currentIndex()
         rows = string_rows(self._chart, self._data, table)
         selected = self._selected_string()
-        bold = QFont()
+        bold = QFont(self.string_table.font())
         bold.setBold(True)
         self.string_table.setRowCount(len(rows))
         for position, row in enumerate(rows):

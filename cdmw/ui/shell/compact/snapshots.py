@@ -21,8 +21,6 @@ _TOOL_CONTAINER_ATTRIBUTES = {
     "saved_work": "saved_work_tab",
     "placement_studio": "placement_studio_tab",
     "game_tables": "game_tables_tab",
-    "prefabs_world": "prefabs_world_tab",
-    "ui_hud_studio": "ui_hud_studio_tab",
     "audio_studio": "audio_studio_tab",
     "mod_management": "mod_management_tab",
     "format_explorer": "format_explorer_tab",
@@ -388,21 +386,6 @@ def _game_tables_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
                      f"{len(rules):,} rules" if isinstance(rules, Sized) and rules else "")
 
 
-def _prefabs_world_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
-    workspace = created_tool_widget(_attribute(owner, "prefabs_world_tab"))
-    page = _attribute(workspace, "atmosphere")
-    edits = _attribute(page, "edits")
-    count = edits.count() if edits is not None and hasattr(edits, "count") else 0
-    return _snapshot(key, f"{count:,} edited") if count else _snapshot(key)
-
-
-def _ui_hud_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
-    workspace = created_tool_widget(_attribute(owner, "ui_hud_studio_tab"))
-    recipe = _attribute(workspace, "recipe")
-    css = _attribute(recipe, "css")
-    return _snapshot(key, f"{len(css)} edits") if css else _snapshot(key)
-
-
 def _audio_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     workspace = created_tool_widget(_attribute(owner, "audio_studio_tab"))
     choices = _attribute(workspace, "bank_choices")
@@ -418,8 +401,6 @@ _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] =
     "saved_work": lambda owner, key: _table_snapshot(owner, key, "items"),
     "placement_studio": _placement_snapshot,
     "game_tables": _game_tables_snapshot,
-    "prefabs_world": _prefabs_world_snapshot,
-    "ui_hud_studio": _ui_hud_studio_snapshot,
     "audio_studio": _audio_studio_snapshot,
     "textures": _textures_snapshot,
     "mod_management": lambda owner, key: _snapshot(key),

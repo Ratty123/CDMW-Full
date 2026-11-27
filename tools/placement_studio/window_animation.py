@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .editing import EditError
 from .glossary import MATCH_LABEL
 from .clip_names import trimmed
 from .layout_util import let_header_shrink as _let_header_shrink
@@ -38,16 +37,12 @@ def _fill(box, widget) -> None:
 
 
 class AnimationTabMixin:
-    """Chart indexing and retargeting. Mixed into `PlacementStudioWindow`."""
+    """Moves & Animation tab and Sequencer timeline switching. Mixed into `PlacementStudioWindow`."""
 
     def _build_animation_tab(self) -> QWidget:
-        """Browse and play animations, replace a weapon's draws, and fix their timing.
+        """Moves & Animation: unified Moves browser, Event inspector, Animate, and Set Speed."""
 
-        One page at a time, each with the tab's full height: stacked in one column, the
-        animation list ended up a few rows tall.
-        """
-
-        from PySide6.QtWidgets import QStackedWidget
+        from PySide6.QtWidgets import QFrame, QStackedWidget
 
         from . import ui_kit as kit
 
@@ -55,34 +50,57 @@ class AnimationTabMixin:
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+
+        active_bar = QFrame()
+        active_bar.setObjectName("movesActiveBar")
+        active_row = QHBoxLayout(active_bar)
+        active_row.setContentsMargins(8, 6, 8, 4)
+        active_row.setSpacing(6)
+        active_row.addWidget(kit.caption("Now editing"))
+        self._moves_active_label = QLabel("No move or clip selected")
+        self._moves_active_label.setObjectName("MovesActiveLabel")
+        self._moves_active_label.setWordWrap(False)
+        _let_header_shrink(combos=(), labels=(self._moves_active_label,))
+        active_row.addWidget(self._moves_active_label, 1)
+        self._moves_active_badge = QLabel("")
+        self._moves_active_badge.setObjectName("HintLabel")
+        self._moves_active_badge.setVisible(False)
+        active_row.addWidget(self._moves_active_badge)
+        self._moves_foreign_back_button = QPushButton("Back to character")
+        self._moves_foreign_back_button.setToolTip("Return from the boss or NPC skeleton to the playable character.")
+        self._moves_foreign_back_button.clicked.connect(lambda: getattr(self, "_leave_foreign_rig", lambda: None)())
+        self._moves_foreign_back_button.setVisible(bool(getattr(self, "_foreign_rig", "")))
+        active_row.addWidget(self._moves_foreign_back_button)
+        self._moves_active_bar = active_bar
+        layout.addWidget(active_bar)
+
         self._animation_switch = kit.Segmented((
-            ("browse", "Browse", "Find and play any animation in the game."),
-            ("replace", "Replace draws",
-             "Give the weapon another weapon's draws and put-aways, to match where it hangs."),
-            ("timing", "Timing",
-             "When each draw and put-away swaps the weapon between the body and the hand."),
-            ("speed", "Speed",
-             "How fast each move of a set plays: factors for the whole set, per kind and per move. "
-             "The chosen move plays in the view at its factor."),
-            ("charts", "All charts",
-             "Every action chart in the game, bosses and NPCs included, on its own skeleton."),
+            ("moves", "Moves", "Pick any playable moveset, boss/NPC action chart, or raw .paa clip."),
+            ("event", "Event", "Inspect and edit the selected timeline bar, window, sound, or VFX."),
+            ("animate", "Animate",
+             "Edit the animation clip or make a new one: pose bones, IK reach, retime, mirror, "
+             "borrow body parts, join clips, or work in Blender."),
+            ("speed", "Set Speed",
+             "Scale playback speed across a whole moveset, per move kind, or in batch."),
         ))
         switch_row = kit.row(self._animation_switch, stretch=False)
-        switch_row.layout().setContentsMargins(8, 8, 8, 2)
+        switch_row.layout().setContentsMargins(8, 2, 8, 2)
         layout.addWidget(switch_row)
         self._animation_stack = QStackedWidget()
-        self._animation_stack.addWidget(self._build_clip_browser())
-        self._animation_stack.addWidget(self._build_replace_draws_page())
-        self._animation_stack.addWidget(self._build_handoff_timing_page())
+        self._animation_stack.addWidget(self._build_moves_browser_page())
+        self._animation_stack.addWidget(self._build_combat_inspector_page())
+        self._animation_stack.addWidget(self._tab_page("edit"))
         self._animation_stack.addWidget(self._build_speed_page())
-        self._animation_stack.addWidget(self._build_charts_page())
         layout.addWidget(self._animation_stack, 1)
         self._animation_switch.changed.connect(self._on_animation_page_changed)
-        self._view_footer.addWidget(self._timing_plot)
-        self._view_footer.addWidget(self._build_combat_footer())
+        seq = getattr(self, "_sequencer_layout", None)
+        if seq is not None:
+            seq.addWidget(self._build_combat_footer(), 1)
+        else:
+            self._view_footer.addWidget(self._build_combat_footer())
 
         # Kept so `_on_tab_changed_for_clips` can recognise this tab by identity, and start
-        # the clip index the first time it is opened.
+        # the clip index only when needed.
         self._animation_page = page
         return page
 
@@ -97,6 +115,15 @@ class AnimationTabMixin:
             if note:
                 self._clip_status.setText(note)
                 self._clip_note_pending = note
+        if getattr(self, "_moves_source_switch", None) is not None:
+            source = self._moves_source_switch.value()
+            if source in ("playable", "charts"):
+                self._charts_page_shown()
+            elif source == "clips":
+                self._ensure_clip_index()
+        sync_header = getattr(self, "_sync_header_context", None)
+        if callable(sync_header):
+            sync_header()
 
     def _build_replace_draws_page(self) -> QWidget:
         from . import ui_kit as kit
@@ -117,38 +144,92 @@ class AnimationTabMixin:
         return page
 
     def _on_animation_page_changed(self, value: str) -> None:
-        index = {"browse": 0, "replace": 1, "timing": 2, "speed": 3, "charts": 4}.get(value, 0)
+        if value == "animate":
+            self._ensure_tab("edit")
+        index = {"moves": 0, "event": 1, "animate": 2, "speed": 3}.get(value, 0)
         self._animation_stack.setCurrentIndex(index)
         self._sync_view_footer()
+        update_guide = getattr(self, "_update_workflow_guide", None)
+        if callable(update_guide):
+            update_guide()
+        editor_changed = getattr(self, "_on_animation_editor_tab_changed", None)
+        if callable(editor_changed):
+            editor_changed()
         if value == "speed":
             self._speed_page_shown()
-        elif value == "charts":
-            self._charts_page_shown()
+        elif value == "moves":
+            switch = self.__dict__.get("_moves_source_switch")
+            source = switch.value() if switch is not None else "playable"
+            if source in ("playable", "charts"):
+                self._charts_page_shown()
+            elif source == "clips":
+                self._ensure_clip_index()
 
     def _show_animation_page(self, value: str) -> None:
+        if value in ("replace", "timing"):
+            show_carry = getattr(self, "show_carry_page", None)
+            if callable(show_carry):
+                show_carry(value)
+            return
+        if value == "browse":
+            self._animation_switch.set_value("moves")
+            self._on_animation_page_changed("moves")
+            show_source = getattr(self, "_show_moves_source", None)
+            if callable(show_source):
+                show_source("clips")
+            return
+        if value == "charts":
+            self._animation_switch.set_value("moves")
+            self._on_animation_page_changed("moves")
+            show_source = getattr(self, "_show_moves_source", None)
+            if callable(show_source):
+                show_source("charts")
+            return
+        if value == "edit":
+            value = "animate"
         self._animation_switch.set_value(value)
         self._on_animation_page_changed(value)
 
+    def show_animate_page(self) -> None:
+        """Open Moves & Animation > Animate."""
+
+        self._ensure_tab("animations")
+        page = self._tab_page("animations")
+        if page is not None:
+            self._lower.setCurrentWidget(page)
+        self._show_animation_page("animate")
+
     def _sync_view_footer(self) -> None:
-        """The gap plot under the view belongs to Animations > Timing alone."""
+        """Sync the bottom Sequencer Dock (Moves & Animation) and GapPlot (Carry & Fit > Timing)."""
 
-        from .layout_util import is_current_page
+        anim_page = self._built_attr("_animation_page")
+        on_moves_anim = anim_page is not None and self._lower.currentWidget() is anim_page
+        dock = getattr(self, "_sequencer_dock", None)
+        if dock is not None:
+            dock.setVisible(on_moves_anim)
 
-        timeline = self._built_attr("_key_timeline")
-        if timeline is not None:
-            timeline.setVisible(self._lower.currentWidget()
-                                is self._built_attr("_animation_editor_page"))
-        # One strip at a time: the key timeline (Clip Editor), the gap plot (Timing), or the
-        # combat timeline (Speed and All charts).
         footer = self._built_attr("_combat_footer")
         if footer is not None:
             footer.setVisible(self._combat_footer_wanted())
-        plot = self._built_attr("_timing_plot")
+
         stack = self._built_attr("_animation_stack")
-        if plot is None or stack is None:
-            return
-        plot.setVisible(stack.currentIndex() == 2 and is_current_page(self._animation_page)
-                        and self._lower.currentWidget() is self._animation_page)
+        timeline = self._built_attr("_key_timeline")
+        if timeline is not None:
+            on_animate = stack is not None and stack.currentIndex() == 2
+            editing_clip = getattr(self, "_clip_edit", None) is not None
+            timeline.setVisible(bool(on_moves_anim and (on_animate or editing_clip)))
+
+        plot = self._built_attr("_timing_plot")
+        if plot is not None:
+            carry_page = getattr(self, "_carry_tab_page", None)
+            carry_switch = getattr(self, "_carry_fit_switch", None)
+            on_timing = (
+                carry_page is not None
+                and self._lower.currentWidget() is carry_page
+                and carry_switch is not None
+                and carry_switch.value() == "timing"
+            )
+            plot.setVisible(on_timing)
 
     def _build_chart_tab(self, mono: QFont) -> QWidget:
         """Advanced: which charts drive an attach point, and pointing them at another one."""

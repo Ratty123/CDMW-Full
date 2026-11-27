@@ -103,7 +103,7 @@ def test_plan_writes_nothing_and_export_writes_a_dmm_mod(run, game, tmp_path):
 
 def test_queue_puts_overrides_in_the_page_for_review(run, game, tmp_path, monkeypatch):
     import cdmw.mcp.rail_actions as rail
-    from cdmw.ui.prefabs_world.ship_parts_page import ShipPartsActions, ShipPartsPage
+    from cdmw.ui.new_item.ship_parts_page import ShipPartsActions, ShipPartsPage
 
     QApplication.instance() or QApplication([])
     clones = []

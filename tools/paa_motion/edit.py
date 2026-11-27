@@ -37,9 +37,9 @@ import math
 import re
 from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
-from .format import FLAG_PACKED, FPS, BoneTrack, Key, MotionClip
+from .format import FLAG_PACKED, FLAG_SKELETON_PATH, FLAG_UNIT_SCALE, FPS, PAA_VERSION, BoneTrack, Key, MotionClip
 from .pose import (
     IDENTITY_QUAT,
     UNIT_SCALE,
@@ -157,6 +157,8 @@ class ClipEdit:
     hold_end: float = 0.0
     #: Scales how far the root bones travel horizontally; 0 is in place.
     root_distance: float = 1.0
+    #: Rotates root travel and facing around the vertical (Y) axis, in degrees.
+    root_yaw: float = 0.0
     mirror: bool = False
     splices: Tuple[Splice, ...] = ()
     pose: Tuple[PoseTrack, ...] = ()
@@ -188,7 +190,8 @@ class ClipEdit:
     @property
     def is_identity(self) -> bool:
         return not (self.retimed or self.mirror or self.splices or self.pose or self.reach
-                    or self.joins or abs(self.root_distance - 1.0) > 1e-9)
+                    or self.joins or abs(self.root_distance - 1.0) > 1e-9
+                    or abs(self.root_yaw) > 1e-9)
 
     @property
     def motion_seconds(self) -> float:
@@ -979,23 +982,34 @@ def _canonical(q: Quat, previous: Optional[Quat]) -> Quat:
 
 
 def _root_offset(edit: ClipEdit, track: BoneTrack, bone, deltas: List[Transform]) -> None:
-    """Scale or remove horizontal travel on a root-motion bone, in its parent's space.
+    """Scale or turn horizontal travel on a root-motion bone, in its parent's space.
 
     Vertical stays: in-place keeps the bob of a run and the drop of a landing. "Up" is the
     parent-space Y axis, which is world Y for the root bones of every shipped rig.
     """
 
     factor = max(0.0, edit.root_distance)
-    if abs(factor - 1.0) <= 1e-9 or not deltas:
+    yaw_rad = math.radians(edit.root_yaw)
+    has_yaw = abs(yaw_rad) > 1e-9
+    if (abs(factor - 1.0) <= 1e-9 and not has_yaw) or not deltas:
         return
+    yaw_q: Quat = (0.0, math.sin(yaw_rad * 0.5), 0.0, math.cos(yaw_rad * 0.5)) if has_yaw else IDENTITY_QUAT
     bind = bind_transform(bone) if bone is not None else Transform()
     locals_ = [compose(bind, delta) for delta in deltas]
     start = locals_[0].translation
     for index, local in enumerate(locals_):
-        moved = (start[0] + (local.translation[0] - start[0]) * factor,
-                 local.translation[1],
-                 start[2] + (local.translation[2] - start[2]) * factor)
-        deltas[index] = decompose(bind, replace(local, translation=moved))
+        disp: Vec3 = (
+            (local.translation[0] - start[0]) * factor,
+            0.0,
+            (local.translation[2] - start[2]) * factor,
+        )
+        if has_yaw:
+            disp = quat_rotate(yaw_q, disp)
+            rot = quat_normalize(quat_multiply(yaw_q, local.rotation))
+        else:
+            rot = local.rotation
+        moved = (start[0] + disp[0], local.translation[1], start[2] + disp[2])
+        deltas[index] = decompose(bind, replace(local, translation=moved, rotation=rot))
 
 
 class RenderCancelled(EditError):
@@ -1044,7 +1058,7 @@ def render(edit: ClipEdit, skeleton, *, should_stop=None) -> MotionClip:
     base_roots = {t.name_hash for t in base.tracks if t.root_motion and t.translation}
     for join in edit.joins:
         root_hashes |= {t.name_hash for t in join.source.tracks if t.root_motion}
-    root_edit = abs(edit.root_distance - 1.0) > 1e-9
+    root_edit = abs(edit.root_distance - 1.0) > 1e-9 or abs(edit.root_yaw) > 1e-9
     timeline = edit.retimed or bool(edit.joins)
     whole = timeline or edit.mirror
     if edit.mirror and not bones:
@@ -1407,9 +1421,309 @@ def body_regions(skeleton) -> Dict[str, FrozenSet[int]]:
     return {label: frozenset(by_index[i] for i in indices) for label, indices in regions.items()}
 
 
+_DEFAULT_MOTION_ARC_JOINTS = (
+    "Bip01 R Hand",
+    "Bip01 L Hand",
+    "Bip01 R Foot",
+    "Bip01 L Foot",
+    "Bip_Weapon_R",
+)
+
+
+def _pick_root_bone_index(bones) -> int:
+    by_lower = {bone.name.lower(): index for index, bone in enumerate(bones)}
+    for name in ("b_movecontrol_01", "bip01", "bip01 pelvis"):
+        if name in by_lower:
+            return by_lower[name]
+    return 0
+
+
+def sample_motion_paths(clip: MotionClip, skeleton, *, joints: Sequence[str] = (),
+                        steps: int = 24) -> dict:
+    """Sample world-space floor root trajectory and extremity arcs across `clip`."""
+
+    from .pose import world_matrices
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if clip is None or not bones:
+        return {"root": (), "root_start": (0.0, 0.0, 0.0), "root_end": (0.0, 0.0, 0.0), "joints": {}}
+    last = max(0, int(clip.last_frame))
+    count = max(2, int(steps))
+    frames = [last * i / (count - 1) for i in range(count)] if last > 0 else [0.0, 0.0]
+    root_idx = _pick_root_bone_index(bones)
+    by_lower = {bone.name.lower(): (index, bone.name) for index, bone in enumerate(bones)}
+    wanted_names = tuple(joints) if joints else _DEFAULT_MOTION_ARC_JOINTS
+    tracked: List[Tuple[str, int]] = []
+    for name in wanted_names:
+        hit = by_lower.get(name.lower())
+        if hit is not None:
+            tracked.append((hit[1], hit[0]))
+
+    root_points: List[Vec3] = []
+    joint_points: Dict[str, List[Vec3]] = {name: [] for name, _idx in tracked}
+    for frame in frames:
+        matrices = world_matrices(skeleton, clip, frame)
+        rm = matrices[root_idx]
+        root_points.append((float(rm[12]), 0.02, float(rm[14])))
+        for name, jidx in tracked:
+            if jidx < len(matrices):
+                jm = matrices[jidx]
+                joint_points[name].append((float(jm[12]), float(jm[13]), float(jm[14])))
+
+    return {
+        "root": tuple(root_points),
+        "root_start": root_points[0],
+        "root_end": root_points[-1],
+        "joints": {name: tuple(pts) for name, pts in joint_points.items() if pts},
+    }
+
+
+def sample_pose_ghosts(clip: MotionClip, skeleton, *, count: int = 4) -> Tuple[Tuple[Tuple[Vec3, Vec3], ...], ...]:
+    """Sample `count` evenly spaced onion-skin bone-segment silhouettes across `clip`."""
+
+    from .pose import world_matrices
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if clip is None or not bones or clip.last_frame <= 0 or count <= 0:
+        return ()
+    edges = [(bone.parent_index, bone.index) for bone in bones
+             if 0 <= bone.parent_index < len(bones) and "twist" not in bone.name.lower()]
+    ghosts: List[Tuple[Tuple[Vec3, Vec3], ...]] = []
+    for slot in range(1, int(count) + 1):
+        frac = slot / (int(count) + 1)
+        frame = clip.last_frame * frac
+        matrices = world_matrices(skeleton, clip, frame)
+        segs: List[Tuple[Vec3, Vec3]] = []
+        for parent_idx, child_idx in edges:
+            pm, cm = matrices[parent_idx], matrices[child_idx]
+            a = (float(pm[12]), float(pm[13]), float(pm[14]))
+            b = (float(cm[12]), float(cm[13]), float(cm[14]))
+            if (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2 > 0.0004:
+                segs.append((a, b))
+        if segs:
+            ghosts.append(tuple(segs))
+    return tuple(ghosts)
+
+
+_ROOT_NAMES = frozenset({"bip01", "b_movecontrol_01"})
+
+
+def _is_root_bone_name(name: str) -> bool:
+    low = (name or "").lower()
+    return low in _ROOT_NAMES or low.startswith("b_tl_position_")
+
+
+def _quat_conjugate(q: Quat) -> Quat:
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def _frame_deltas(edit: ClipEdit, skeleton, frame: int, *, include_pose: bool = True) -> Dict[int, Transform]:
+    """Local bind-delta `Transform` per bone hash at `frame`."""
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if not bones:
+        raise EditError("This operation needs the character's skeleton")
+    if edit.joins:
+        baked = render(replace(edit, pose=edit.pose if include_pose else (), reach=()), skeleton)
+        return {
+            bone.name_hash: _delta(baked, bone.name_hash, frame / FPS)
+            for bone in bones
+        }
+
+    base = edit.base
+    timeline = edit.retimed
+    at = edit.base_seconds(frame) if timeline else frame / FPS
+    own_last = max(1, int(round(edit.own_seconds * FPS)))
+    source_lengths = [duration_seconds(splice.source) or 1e-6 for splice in edit.splices]
+    bone_by_hash = {bone.name_hash: bone for bone in bones}
+    base_roots = {t.name_hash for t in base.tracks if t.root_motion and t.translation}
+
+    def own_at(name_hash: int) -> Transform:
+        delta = _delta(base, name_hash, at)
+        if timeline and name_hash in base_roots and abs(edit.base_seconds(0.0)) > 1e-9:
+            bone = bone_by_hash.get(name_hash)
+            bind = bind_transform(bone) if bone is not None else Transform()
+            origin = compose(bind, _delta(base, name_hash, 0.0)).translation
+            begins = compose(bind, _delta(base, name_hash, edit.base_seconds(0.0))).translation
+            shift = (origin[0] - begins[0], origin[2] - begins[2])
+            if shift != (0.0, 0.0):
+                local = compose(bind, delta)
+                moved = (local.translation[0] + shift[0], local.translation[1],
+                         local.translation[2] + shift[1])
+                delta = decompose(bind, replace(local, translation=moved))
+        for splice, source_length in zip(edit.splices, source_lengths):
+            if name_hash not in splice.bones or splice.weight <= 0:
+                continue
+            source_at = (min(1.0, frame / own_last) * source_length) if splice.fit_length else min(at, source_length)
+            delta = _blend(delta, _delta(splice.source, name_hash, source_at), splice.weight)
+        return delta
+
+    deltas = {bone.name_hash: own_at(bone.name_hash) for bone in bones}
+    if edit.mirror:
+        mirrored = _Mirror(skeleton).frame([deltas[bone.name_hash] for bone in bones])
+        deltas = {bone.name_hash: d for bone, d in zip(bones, mirrored)}
+    if include_pose:
+        for track in edit.pose:
+            if not track.keys:
+                continue
+            rotation, translation = pose_offset(track, frame)
+            d = deltas.get(track.name_hash, Transform())
+            deltas[track.name_hash] = Transform(
+                translation=tuple(a + b for a, b in zip(d.translation, translation)),  # type: ignore[arg-type]
+                rotation=quat_normalize(quat_multiply(d.rotation, rotation)),
+                scale=d.scale,
+            )
+    return deltas
+
+
+def blank_clip(skeleton, *, length: float = 1.0, template: Optional[MotionClip] = None) -> MotionClip:
+    """Create an editable canonical `.paa` holding bind pose for `length` seconds."""
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if not bones and template is None:
+        raise EditError("Creating a blank animation needs the character's skeleton")
+    last = max(1, int(round(max(1.0 / FPS, float(length)) * FPS)))
+    skeletal: List[BoneTrack] = []
+    root: List[BoneTrack] = []
+    if bones:
+        template_roots = {t.name_hash for t in template.tracks if t.root_motion} if template is not None else set()
+        for bone in bones:
+            is_root = bone.name_hash in template_roots or _is_root_bone_name(bone.name)
+            if is_root:
+                root.append(BoneTrack(
+                    bone.name_hash,
+                    rotation=((0, IDENTITY_QUAT),),
+                    translation=((0, (0.0, 0.0, 0.0)),),
+                    root_motion=True,
+                    wide_translation=True,
+                ))
+            else:
+                skeletal.append(BoneTrack(bone.name_hash, rotation=((0, IDENTITY_QUAT),)))
+    else:
+        assert template is not None
+        for track in template.tracks:
+            if track.root_motion:
+                root.append(BoneTrack(
+                    track.name_hash,
+                    rotation=((0, IDENTITY_QUAT),),
+                    translation=((0, (0.0, 0.0, 0.0)),),
+                    root_motion=True,
+                    wide_translation=True,
+                ))
+            else:
+                skeletal.append(BoneTrack(track.name_hash, rotation=((0, IDENTITY_QUAT),)))
+    unit_scale = float(getattr(template, "unit_scale", 0.0) or 0.0)
+    skeleton_path = str(getattr(template, "skeleton_path", "") or getattr(skeleton, "path", "") or "")
+    flags = (FLAG_UNIT_SCALE if unit_scale else 0) | (FLAG_SKELETON_PATH if skeleton_path else 0)
+    return MotionClip(
+        version=PAA_VERSION,
+        flags=flags,
+        tag="",
+        unit_scale=unit_scale,
+        skeleton_path=skeleton_path,
+        duration=last / FPS,
+        key_bytes=0,
+        skeletal_bone_count=len(skeletal),
+        root_bone_count=len(root),
+        tracks=tuple(skeletal + root),
+    )
+
+
+def capture_pose_at(
+    edit: ClipEdit,
+    skeleton,
+    frame: int,
+    *,
+    bones: Optional[FrozenSet[int]] = None,
+) -> Dict[int, Transform]:
+    """Capture the current animated bone deltas at `frame` for copying or mirroring."""
+
+    at = max(0, min(int(frame), edit.last_frame))
+    deltas = _frame_deltas(edit, skeleton, at, include_pose=True)
+    if bones is None:
+        return deltas
+    return {h: d for h, d in deltas.items() if h in bones}
+
+
+def paste_pose_at(
+    edit: ClipEdit,
+    skeleton,
+    frame: int,
+    pose: Mapping[int, Transform],
+    *,
+    mirror: bool = False,
+    target_bones: Optional[FrozenSet[int]] = None,
+) -> ClipEdit:
+    """Apply captured bone deltas onto `edit` as `PoseKey` entries at `frame`."""
+
+    skeleton_bones = list(getattr(skeleton, "bones", ()) or ())
+    if not skeleton_bones:
+        raise EditError("Pasting a pose needs the character's skeleton")
+    at = max(0, min(int(frame), edit.last_frame))
+    current = _frame_deltas(edit, skeleton, at, include_pose=True)
+    desired: Dict[int, Transform] = dict(current)
+    for h, delta in pose.items():
+        desired[h] = delta
+    if mirror:
+        mirrored = _Mirror(skeleton).frame([desired[b.name_hash] for b in skeleton_bones])
+        desired = {b.name_hash: d for b, d in zip(skeleton_bones, mirrored)}
+        if target_bones is None and len(pose) < len(skeleton_bones):
+            partners = mirror_partners(skeleton)
+            hashes = [b.name_hash for b in skeleton_bones]
+            involved = set(pose)
+            for idx, b in enumerate(skeleton_bones):
+                if b.name_hash in pose:
+                    involved.add(hashes[partners[idx]])
+            target_bones = frozenset(involved)
+    keys_to_write = target_bones if target_bones is not None else (
+        frozenset(desired) if mirror else frozenset(pose)
+    )
+    base_deltas = _frame_deltas(edit, skeleton, at, include_pose=False)
+    updated = edit
+    for name_hash in keys_to_write:
+        if name_hash not in desired:
+            continue
+        want = desired[name_hash]
+        base_d = base_deltas.get(name_hash, Transform())
+        rel_rot = quat_normalize(quat_multiply(_quat_conjugate(base_d.rotation), want.rotation))
+        if rel_rot[3] < 0.0:
+            rel_rot = (-rel_rot[0], -rel_rot[1], -rel_rot[2], -rel_rot[3])
+        rel_trans: Vec3 = tuple(float(w - b) for w, b in zip(want.translation, base_d.translation))  # type: ignore[assignment]
+        angle = 2.0 * math.acos(max(-1.0, min(1.0, abs(rel_rot[3]))))
+        dist_sq = sum(v * v for v in rel_trans)
+        if angle < 1e-4 and dist_sq < 1e-8 and updated.pose_track(name_hash) is None:
+            continue
+        updated = updated.with_pose_key(name_hash, PoseKey(at, rel_rot, rel_trans))
+    return updated
+
+
+def mirror_pose_at(
+    edit: ClipEdit,
+    skeleton,
+    frame: int,
+    *,
+    bones: Optional[FrozenSet[int]] = None,
+) -> ClipEdit:
+    """Flip the pose at `frame` left-to-right across the skeleton's symmetry plane."""
+
+    captured = capture_pose_at(edit, skeleton, frame)
+    target = bones
+    if bones is not None:
+        skeleton_bones = list(getattr(skeleton, "bones", ()) or ())
+        partners = mirror_partners(skeleton)
+        hashes = [b.name_hash for b in skeleton_bones]
+        involved = set(bones)
+        for idx, b in enumerate(skeleton_bones):
+            if b.name_hash in bones:
+                involved.add(hashes[partners[idx]])
+        target = frozenset(involved)
+    return paste_pose_at(edit, skeleton, frame, captured, mirror=True, target_bones=target)
+
+
 __all__ = [
     "ClipEdit", "EditError", "Join", "LIMB_ENDS", "PoseKey", "PoseTrack", "ReachKey", "ReachTrack",
-    "RenderCancelled", "Splice", "body_regions", "character_axes", "decompose", "hold_pose",
-    "limb_chain", "limb_ends", "mirror_partner_name", "mirror_partners", "pose_offset",
-    "reach_offset", "reach_target", "reduce_keys", "remap_keys", "render", "transform_of",
+    "RenderCancelled", "Splice", "blank_clip", "body_regions", "capture_pose_at", "character_axes",
+    "decompose", "hold_pose", "limb_chain", "limb_ends", "mirror_partner_name", "mirror_partners",
+    "mirror_pose_at", "paste_pose_at", "pose_offset", "reach_offset", "reach_target", "reduce_keys",
+    "remap_keys", "render", "sample_motion_paths", "sample_pose_ghosts", "transform_of",
 ]

@@ -109,7 +109,16 @@ def test_the_dialog_lists_filters_and_assembles_the_chosen_part(dialog):
     view, _controller, _tmp = dialog
     view.open_for(fx.PROW)
     assert view.parts.count() == 4 and view.current_key() == fx.PROW
-    assert "2 gimmick variant(s)" in view.notes.text() and "DMM 5.2.2" in view.notes.text()
+    assert "2 gimmick variant(s)" in view.notes.text()
+    assert "DMM 5.2.2" not in view.notes.text()
+    assert view.log.isHidden() and not view.log_toggle.isChecked()
+    assert view.editor.minimumSizeHint().width() < 600
+    view._log_line("Read 20 ship parts...")
+    assert "Read 20 ship parts..." not in view.log.toPlainText()
+    view.editor.parameter.setText("bad param")
+    view.editor.value.setText("1 2 3")
+    view.editor.add_material.click()
+    assert view.editor.material_state.text()
     assert [view.subparts.item(i).text() for i in range(view.subparts.count())] == [
         "cd_gimmick_ship_bowdeco_0001", "cd_gimmick_ship_lamp_0001"]
     token, meshes = view._viewport.shown[-1]
@@ -249,3 +258,26 @@ def test_the_real_controller_routes_a_ship_template_to_new_ship_part(studio, cre
     # A non-ship template keeps the item steps.
     _open(tab, snapshot, TEMPLATES["humanoid chest"][0])
     assert controller.ship_template_key() is None and not controller.refuse_ship_package()
+
+
+def test_ship_parts_mode_embeds_cleanly_and_projects_without_unsupported_widgets(studio, creature_game):  # noqa: F811
+    from cdmw.ui.new_item.rust_ui_document import PresentationDocument
+    from cdmw.ui.new_item.ship_part_dialog import ShipPartWorkspace
+    from tests.test_new_item_p8_screens import TEMPLATES, _open
+
+    _fixture, tab, _bridge = studio
+    _service, snapshot = creature_game
+    sail = TEMPLATES["ship sail"][0]
+    _open(tab, snapshot, sail)
+
+    tab.open_new_ship_part(sail)
+    assert isinstance(tab.ship_part_workspace, ShipPartWorkspace)
+    assert tab.ship_parts_mode_button.isChecked()
+    assert tab._mode_stack.currentWidget() is tab.ship_part_workspace
+    doc = PresentationDocument().snapshot(tab)
+    assert not doc["unsupported"]
+
+    tab.equipment_mode_button.click()
+    assert tab.equipment_mode_button.isChecked()
+    assert tab._mode_stack.currentIndex() == 0
+    tab.ship_part_workspace.request_shutdown()

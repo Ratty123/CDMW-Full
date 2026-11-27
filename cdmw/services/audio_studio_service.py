@@ -34,6 +34,7 @@ from cdmw.domain.audio.hirc_tree import BankTree, MediaReference, build_bank_tre
 from cdmw.domain.cancellation import raise_if_cancelled
 
 SOUND_CONFIG_PATHS = ("sound/soundconfig.xml", "sound/charactersoundconfig.xml")
+AUDIO_ARCHIVE_PREFIXES = ("sound/", "soundcommon/", "gamedata/stringtable/binary__/")
 LOCALIZED_BANK_FOLDERS = ("english(us)", "korean", "chinese(prc)")
 """The language folders the game ships localized banks in (2026-11-24)."""
 
@@ -43,6 +44,38 @@ _MAXIMUM_WAV_FRAMES_FOR_ENVELOPE = 48_000 * 60 * 20
 
 class AudioStudioError(ValueError):
     pass
+
+
+def scan_audio_archive_entries(
+    game_root: Path | str,
+    *,
+    stop_event: threading.Event | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> tuple[dict[str, tuple[object, ...]], tuple[object, ...]]:
+    """Scan PAMT tables under ``game_root`` for audio, soundbank, and dialogue string entries."""
+    from cdmw.core.archive_format import discover_pamt_files, parse_archive_pamt
+
+    root = Path(str(game_root or "").strip())
+    if not str(root) or not root.is_dir():
+        raise AudioStudioError("Set your Crimson Desert game folder in Browse Archives or Settings first.")
+    tables = list(discover_pamt_files(root))
+    grouped: dict[str, list[object]] = {}
+    flat: list[object] = []
+    for index, table in enumerate(tables, 1):
+        raise_if_cancelled(stop_event, "Scanning audio archives was cancelled.")
+        try:
+            parsed = parse_archive_pamt(table)
+        except Exception:  # noqa: BLE001 - one unreadable package must not hide the rest
+            parsed = ()
+        for entry in parsed:
+            norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").casefold()
+            if norm.startswith(AUDIO_ARCHIVE_PREFIXES):
+                grouped.setdefault(norm, []).append(entry)
+                flat.append(entry)
+        if on_progress is not None:
+            on_progress(index, len(tables))
+    mapping = {key: tuple(value) for key, value in grouped.items()}
+    return mapping, tuple(flat)
 
 
 EntriesLookup = Callable[[str], Sequence[object]]

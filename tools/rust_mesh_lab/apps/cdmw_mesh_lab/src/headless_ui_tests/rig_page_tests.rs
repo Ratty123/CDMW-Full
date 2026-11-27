@@ -271,6 +271,34 @@ fn rig_pose_overlay_replaces_draw_positions_only_while_shown() -> TestResult {
         .map(|(_, v)| v.position)
         .collect::<Vec<_>>();
     assert_eq!(after, bind_positions);
+    // Display-only pose updates recompute smooth normals and suppress the persistent-edit red heatmap.
+    assert_ne!(posed.normals, bind.normals);
+    ui.application.ensure_deformation_reference();
+    ui.application.deformation_heatmap_enabled = true;
+    ui.application.cdmw_rig.pose_displayed = true;
+    assert!(
+        cdmw_ui::cdmw_pose_display_deformation_reference(
+            ui.application.cdmw_rig.pose_displayed,
+            ui.application.deformation_heatmap_enabled,
+            ui.application.deformation_reference.as_mut(),
+            None,
+            None,
+            Some(&posed),
+        )
+        .is_none()
+    );
+    ui.application.cdmw_rig.pose_displayed = false;
+    assert!(
+        cdmw_ui::cdmw_pose_display_deformation_reference(
+            ui.application.cdmw_rig.pose_displayed,
+            ui.application.deformation_heatmap_enabled,
+            ui.application.deformation_reference.as_mut(),
+            None,
+            None,
+            Some(&bind),
+        )
+        .is_some()
+    );
     Ok(())
 }
 

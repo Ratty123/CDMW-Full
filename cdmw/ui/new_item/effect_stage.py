@@ -83,6 +83,15 @@ class EffectStageControls(QWidget):
         self.light_intensity.valueChanged.connect(self._light_changed)
         light_row.addWidget(self.light_intensity)
         form.addRow("Emitter light:", light_row)
+        self.bloom_strength = QDoubleSpinBox()
+        self.bloom_strength.setObjectName("effect_stage_bloom_strength")
+        self.bloom_strength.setRange(0.0, 2.0)
+        self.bloom_strength.setSingleStep(0.05)
+        self.bloom_strength.setDecimals(2)
+        self.bloom_strength.setValue(self._stage.bloom_strength)
+        self.bloom_strength.setToolTip("Adjust soft-knee HDR bloom glow in the preview (0.00 to 2.00). Viewport only.")
+        self.bloom_strength.valueChanged.connect(lambda value: self._replace(bloom_strength=float(value)))
+        form.addRow("Bloom glow:", self.bloom_strength)
         layout.addLayout(form)
         layout.addWidget(QLabel("Emitters (untick to mute in the preview):"))
         self.emitters = QListWidget()
@@ -161,10 +170,16 @@ class EffectStageControls(QWidget):
 
     def _replace(self, **changes) -> None:
         values = dict(backdrop=self._stage.backdrop, emitter_light=self._stage.emitter_light,
-                      light_intensity=self._stage.light_intensity, muted=self._stage.muted)
+                      light_intensity=self._stage.light_intensity, muted=self._stage.muted,
+                      bloom_strength=self._stage.bloom_strength)
         values.update(changes)
         self._stage = EffectStage(**values)
         self._publish()
+
+    def reset_backdrop_to_studio(self) -> None:
+        studio_idx = self.backdrop.findData("studio")
+        if studio_idx >= 0 and self.backdrop.currentIndex() != studio_idx:
+            self.backdrop.setCurrentIndex(studio_idx)
 
     def _backdrop_changed(self, _index: int) -> None:
         self._replace(backdrop=str(self.backdrop.currentData() or "studio"))

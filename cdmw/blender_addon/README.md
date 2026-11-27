@@ -1,23 +1,35 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge. Blender loads it as an extension
-(`cdmw_blender_bridge/blender_manifest.toml`: id `cdmw_blender_bridge`, name
-"CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
+The Blender side of CDMW's Blender Bridge (v3.0.0 — Crimson Desert Blender Studio).
+Blender loads it as an extension (`cdmw_blender_bridge/blender_manifest.toml`: id
+`cdmw_blender_bridge`, name "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
+
+When CDMW is open, the add-on auto-connects to its always-on Hub; when CDMW is closed
+and `auto_start_engine` is enabled in Add-on Preferences, it starts `cdmw --bridge-daemon`
+silently in the background (or use Settings popover / **Launch CDMW**). Use the `CDMW`
+3D Viewport sidebar (**Import**, **Rig & Weights**, **Export & Mod** drawers plus
+Preferences/Settings popover) or `File -> Import` (`Crimson Desert Game Archives...` /
+`Crimson Desert Local File...`) and `File -> Export` (`Crimson Desert DMM Mod...` /
+`Crimson Desert Game File...`) to browse categories (`All`, `Outfits`, `Weapons`,
+`Hair`, `Characters`, `Animations`, `Props`, `NPCs`), hide `_lod` clutter, bookmark
+Favorites/Recents, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files, auto-bind/transfer/limit/mirror
+weights (`rig_tools.py`), and build DMM mods or game files directly via CDMW's exporter.
 
 ## Layout
 
 ```
 cdmw_blender_bridge/
-  __init__.py             register / unregister (bpy imported lazily)
-  blender_manifest.toml   extension manifest
+  __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
+  blender_manifest.toml   extension manifest (version 3.0.0)
   tested_versions.json    Blender versions with a passing proof on disk
-  launch.py               entry point CDMW passes to Blender (--python)
-  ui.py                   N-panel "CDMW Bridge" (tab "CDMW") and operators
-  session.py              one linked session: hello, pump, send, dirty tracking
-  blender_io.py           glTF import/export with pinned options; tags; collections
-  autofix.py              ten undoable Auto-Fixers
-  poses.py                Test Pose preview; Send always exports at Rest
+  launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
+  ui.py                   Preferences, 1-line header + 3 drawers, File Import/Export menus
+  session.py              linked session, daemon auto-start, bookmarks, auto-export context
+  blender_io.py           glTF import/export with pinned options; tags; rig attach
+  rig_tools.py            Auto-Bind, Transfer Weights, Clean & Limit (6/4), Mirror L/R
+  autofix.py              undoable Auto-Fixers
+  poses.py                Test Pose preview; Send/Export always restores Rest
   textures.py             role PNG send and in-place texture update
   i18n.py                 tr(): interface strings
   strings/<catalog>.json  translated interface strings, one file per catalog
@@ -65,11 +77,7 @@ part before `_`:
 catalog (all source strings, placeholders, no English fallback) without Blender. The mapping has not
 been tried in a running Blender, and `bpy.app.translations.locale` for Automatic is unconfirmed.
 
-Not yet wrapped in `tr()`: operator labels and descriptions, the "Include modified
-textures" property, the Send-check messages in `core/checks.py` (translate by check
-code, not by the finished sentence), and the raw state, sync, route and outcome words
-inside translated templates. These stay English until they are wrapped; the catalogs hold the
-`tr()` strings only (38 at present, found by walking the add-on's syntax tree).
+Not yet wrapped in `tr()`: some check messages in `core/checks.py` (plain-English explanations exist for common codes) and raw internal enum keys. All 74 UI/panel strings wrapped in `tr()` are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`).
 
 `strings/` is copied with the rest of the add-on by `launcher.stage_addon` and
 included by `blender extension build` (the manifest excludes only `__pycache__/`,

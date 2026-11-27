@@ -151,10 +151,13 @@ class FakeUiIndex:
 LAYOUT_FILE = "ui/bin__/testhud_game.uibinary"
 
 
-def ui_node(**fields) -> dict:
+def ui_node(*, dialect: str = "N", **fields) -> dict:
+    is_3840 = dialect.endswith("3840")
     node = {"classes": [], "children": None, "attributes": None, "properties": None, "events": None,
             "texts": None, "override": None, "reserved": 0, "id": "", "localstring": "", "component": "",
-            "name": "", "script": "", "property_condition": "", "kind": 1, "tail1": 0, "tail2": 6}
+            "name": "", "script": "", "property_condition": [] if is_3840 else "", "kind": 1, "tail1": 0, "tail2": 6}
+    if is_3840:
+        node["reserved2"] = 0
     node.update(fields)
     return node
 
@@ -176,26 +179,37 @@ def _variable_expression() -> dict:
 
 
 def layout_tree(dialect: str = "N") -> dict:
+    is_3840 = dialect.endswith("3840")
     show = {"kind": 1, "panel": "", "target": "#TestHudWrap", "condition": _variable_expression(), "children": [],
             "payload": {"remove": _template(("!cpp-none", 0)), "add": _template()}}
     sound = {"kind": 5, "panel": "TestHud", "target": "", "condition": None, "children": [],
              "payload": {"sound": "ui_click", "fade_time": 2000, "play": 1}}
     event = {"type": "OnShowBegin", "keyguide_types": [], "animation_ruleset": "", "condition": None,
-             "execute": None, "actions": [show, sound], "property_condition": ""}
+             "execute": None, "actions": [show, sound], "property_condition": [] if is_3840 else ""}
     override = {"selector": "", "type": 0}
-    if dialect == "N":
+    if dialect.startswith("N"):
         override["dialect_byte"] = 1
-    label = ui_node(id="TestHudLabel", classes=["font-text-main", "test-label"], texts=["Hello", "$#x.f()$"],
+    label = ui_node(dialect=dialect, id="TestHudLabel", classes=["font-text-main", "test-label"],
+                    texts=["Hello", "$#x.f()$"],
                     attributes=[("tabindex", "1"), ("script-text", "$#scriptObject.name()$")])
-    override_node = ui_node(classes=["test-left"], override=override, property_condition="Left", kind=9)
-    wrap = ui_node(id="TestHudWrap", classes=["!cpp-none", "test-hud-wrap"], children=[label, override_node, None],
-                   events=[event], kind=4, script="UIGamePlayControlTest")
-    root = ui_node(classes=[], children=[wrap], kind=2)
-    component = {"children": [ui_node(id="ComponentIcon", classes=["icon"], attributes=[("size", "32")])],
+    override_prop = [{"name": "Left", "flag": 0}] if is_3840 else "Left"
+    override_node = ui_node(dialect=dialect, classes=["test-left"], override=override,
+                            property_condition=override_prop, kind=9)
+    wrap = ui_node(dialect=dialect, id="TestHudWrap", classes=["!cpp-none", "test-hud-wrap"],
+                   children=[label, override_node, None], events=[event], kind=4, script="UIGamePlayControlTest")
+    root = ui_node(dialect=dialect, classes=[], children=[wrap], kind=2)
+    component = {"children": [ui_node(dialect=dialect, id="ComponentIcon", classes=["icon"],
+                                      attributes=[("size", "32")])],
                  "events": [], "name": "TestIcon", "classes": ["icon-wrap"], "script": "", "flag": 0x65,
                  "attributes": [("selector-icon", "#ComponentIcon")]}
-    return {"root": root, "stylesheets": ["UI/GameMain/Play/TestHud.css"], "includes": [],
+    if is_3840:
+        component["scripts"] = [{"name": "UIGamePlayControlTest", "attributes": [("mode", "1")],
+                                 "property_condition": [{"name": "Enabled", "flag": 1}]}]
+    tree = {"root": root, "stylesheets": ["UI/GameMain/Play/TestHud.css"], "includes": [],
             "components": [component], "source_path": "UI/GameMain/Play/TestHud.html", "reserved": 0, "end": 0}
+    if is_3840:
+        tree["inline_style"] = ".test-hud-wrap { opacity: 1.0; }"
+    return tree
 
 
 def make_layout(dialect: str = "N") -> bytes:

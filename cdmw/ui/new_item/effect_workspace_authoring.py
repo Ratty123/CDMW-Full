@@ -255,6 +255,9 @@ class EffectWorkspaceAuthoringMixin:
         )
         placement._add_inspector_tab(self.stage_controls, "Stage")
         placement.effect_preview_ready.connect(self.stage_controls.set_preview)
+        backdrop_combo = getattr(placement, "backdrop_choice", None)
+        if backdrop_combo is not None:
+            backdrop_combo.currentIndexChanged.connect(lambda _idx: self.stage_controls.reset_backdrop_to_studio())
         placement.preview_presented.connect(self._thumbnail_presented)
         host = placement.host
         signal = getattr(getattr(host, 'controller', None), 'capture_completed', None)

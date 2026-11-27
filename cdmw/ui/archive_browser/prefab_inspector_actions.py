@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import threading
 from pathlib import Path, PurePosixPath
 from typing import Callable
@@ -22,6 +23,7 @@ from cdmw.services.prefab_structure_service import (
     collect_asset_paths,
     decode_prefab_binary,
     prefab_references,
+    walk_is_determined,
 )
 from cdmw.ui.archive_browser.prefab_inspector_dialog import PrefabInspectorDialog
 
@@ -41,43 +43,61 @@ class ArchivePrefabInspectorActionsMixin:
         # Read on the UI thread; the worker must not touch widgets.
         package_root = str(self.archive_package_root_edit.text() or "").strip()
 
-        def _prepare(log: Callable[[str], None]) -> tuple[bytes, dict[str, tuple[str, ...]]]:
-            """Read the prefab and index the archives for the asset kinds it references.
+        def _prepare(log: Callable[[str], None]) -> tuple[bytes, dict[str, tuple[str, ...]], object | None, bool]:
+            """Read and decode the prefab and index the archives for the asset kinds it references.
 
-            Built here rather than inside the dialog because the underlying
-            catalogue scan takes seconds, and a modal is the wrong place to
-            spend them.
+            Built here rather than inside the dialog because decoding large prefabs
+            and scanning the catalogue take seconds, and the UI thread must stay
+            responsive.
             """
             log(f"Reading prefab payload: {entry.path}")
             try:
                 data, _decompressed, _note = read_archive_entry_data(entry)
             except Exception as exc:  # noqa: BLE001 - surfaced through the worker error path
                 raise RuntimeError(f"Could not read {entry.path}: {exc}") from exc
-            if not package_root:
-                return data, {}
             try:
                 document = decode_prefab_binary(data)
-            except Exception:  # noqa: BLE001 - inspector still opens without an index
-                return data, {}
+                determined = walk_is_determined(data, document=document)
+            except Exception:  # noqa: BLE001 - inspector still opens and shows the decode banner
+                return data, {}, None, True
+            if not package_root:
+                return data, {}, document, determined
             wanted = {
                 asset_extension_for(item.text)
                 for item in document.all_strings()
                 if asset_extension_for(item.text)
             }
             if not wanted:
-                return data, {}
+                return data, {}, document, determined
             # Companion kinds are never referenced by the prefab, so they have
             # to be added explicitly or their existence can never be checked.
             wanted |= companion_extensions()
             log(f"Indexing archive paths for: {', '.join(sorted(wanted))}")
-            return data, collect_asset_paths(package_root, wanted)
+            return data, collect_asset_paths(package_root, wanted), document, determined
 
         def _open(result: object) -> None:
-            if not isinstance(result, tuple) or len(result) != 2:
+            if not isinstance(result, tuple) or len(result) != 4:
                 self.shell.set_status_message(f"Could not read {entry.path}: {result!r}", error=True)
                 return
-            data, known = result
-            self._show_prefab_inspector(entry, data, known if isinstance(known, dict) else {})
+            data, known, document, determined = result
+            known_dict = known if isinstance(known, dict) else {}
+            try:
+                params = inspect.signature(self._show_prefab_inspector).parameters
+                accepts_predecoded = "document" in params or any(
+                    p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+                )
+            except (TypeError, ValueError):
+                accepts_predecoded = False
+            if accepts_predecoded:
+                self._show_prefab_inspector(
+                    entry,
+                    data,
+                    known_dict,
+                    document=document,
+                    determined=bool(determined),
+                )
+            else:
+                self._show_prefab_inspector(entry, data, known_dict)
 
         self.shell._run_utility_task_when_idle(
             status_message=status_message,
@@ -129,9 +149,10 @@ class ArchivePrefabInspectorActionsMixin:
         known_paths: dict[str, tuple[str, ...]],
         *,
         speed_filter: bool = False,
+        document: object | None = None,
+        determined: bool | None = None,
     ) -> None:
-        # The decode and tree build happen in the constructor, before the window
-        # can paint; the wait cursor covers that gap on large prefabs.
+        # Build the dialog from pre-decoded worker output so opening large prefabs never stalls Qt.
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             dialog = PrefabInspectorDialog(
@@ -141,6 +162,8 @@ class ArchivePrefabInspectorActionsMixin:
                 known_paths=known_paths,
                 find_users=self._prefab_users_finder(entry),
                 speed_filter=speed_filter,
+                document=document,
+                determined=determined,
             )
         finally:
             QApplication.restoreOverrideCursor()

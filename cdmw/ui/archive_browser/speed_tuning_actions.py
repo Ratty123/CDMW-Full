@@ -316,30 +316,25 @@ class ArchiveSpeedTuningActionsMixin:
 
         def sound_cues(chart_path: str, clip: str):
             # Captured here, on the UI thread: a rescan may replace the browser's mapping.
-            from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
-
-            lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
+            mapping = dict(getattr(self, "archive_entries_by_normalized_path", None) or {})
             root = self._action_chart_root()
 
             def job() -> tuple:
-                from cdmw.services.combat_sound_service import clip_sound_cues, sound_names_for_lookup
+                from cdmw.services.combat_sound_service import clip_sound_cues, sound_names_with_fallback
 
                 if not root:
                     return ()
                 data = shipped_chart_reader(root)(chart_path)
                 if data is None:
                     return ()
-                return clip_sound_cues(data, chart_path, clip, sound_names_for_lookup(lookup))
+                return clip_sound_cues(data, chart_path, clip, sound_names_with_fallback(root, mapping))
 
             return job
 
         def _captured():
             # On the UI thread: the game folder and the browser's entry mapping as they are now.
-            from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
-            from cdmw.services.audio_studio_service import lookup_from_browser_mapping
-
-            mapping = getattr(self, "archive_entries_by_normalized_path", None) or {}
-            return self._action_chart_root(), entry_lookup_from_mapping(mapping), lookup_from_browser_mapping(mapping)
+            mapping = dict(getattr(self, "archive_entries_by_normalized_path", None) or {})
+            return self._action_chart_root(), mapping
 
         def read_file(path: str):
             root = self._action_chart_root()
@@ -352,12 +347,12 @@ class ArchiveSpeedTuningActionsMixin:
             return job
 
         def sound_names():
-            _root, names_lookup, _lookup = _captured()
+            root, mapping = _captured()
 
             def job():
-                from cdmw.services.combat_sound_service import sound_names_for_lookup
+                from cdmw.services.combat_sound_service import sound_names_with_fallback
 
-                return sound_names_for_lookup(names_lookup)
+                return sound_names_with_fallback(root, mapping)
 
             return job
 
@@ -375,13 +370,24 @@ class ArchiveSpeedTuningActionsMixin:
             return job
 
         def audition(event_key: int):
-            _root, names_lookup, lookup = _captured()
+            root, mapping = _captured()
             cache = Path(self.shell.settings_file_path).parent / "audio_audition_cache"
 
             def job():
-                from cdmw.services.combat_sound_service import audition_sound_event, sound_names_for_lookup
+                from cdmw.services.audio_studio_service import lookup_from_browser_mapping
+                from cdmw.services.combat_sound_service import (
+                    audio_mapping_with_fallback,
+                    audition_sound_event,
+                    sound_names_with_fallback,
+                )
 
-                return audition_sound_event(lookup, sound_names_for_lookup(names_lookup), event_key, cache)
+                resolved = audio_mapping_with_fallback(root, mapping)
+                return audition_sound_event(
+                    lookup_from_browser_mapping(resolved),
+                    sound_names_with_fallback(root, resolved),
+                    event_key,
+                    cache,
+                )
 
             return job
 

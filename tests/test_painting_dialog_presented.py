@@ -57,7 +57,7 @@ def _image(snapshot, identifier):
 class FramedController(Controller):
     """Frames whose canvas is smaller than the frame, so the frame shows round the picture."""
 
-    def start_painting_frames(self, on_done, on_error):
+    def start_painting_frames(self, on_done, on_error, on_cancel=None):
         frames = []
         for mesh, size, canvas in ((SMALL, (0.5, 0.4), (0.4, 0.3)), (LARGE, (1.5, 2.0), (1.1, 1.6))):
             shown = frame(mesh, size)

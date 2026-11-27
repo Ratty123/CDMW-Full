@@ -2642,6 +2642,7 @@ struct LabApplication {
     embedded_parent_hwnd: Option<u64>,
     renderer: Option<WindowRenderer>,
     gpu_recovery: cdmw_render_wgpu::GpuRecovery,
+    surface_failures: u32,
     material_redraw_deadline: Option<Instant>,
     egui_context: egui::Context,
     pending_egui_textures: egui::TexturesDelta,
@@ -2942,6 +2943,7 @@ impl LabApplication {
             embedded_parent_hwnd: None,
             renderer: None,
             gpu_recovery: cdmw_render_wgpu::GpuRecovery::default(),
+            surface_failures: 0,
             material_redraw_deadline: None,
             egui_context: egui::Context::default(),
             pending_egui_textures: egui::TexturesDelta::default(),
@@ -3682,18 +3684,27 @@ impl LabApplication {
             self.camera.keep_orbit_of(&camera);
         }
         self.apply_kept_view_parts();
+        if let Some(Err(error)) = self
+            .cdmw_bridge
+            .as_ref()
+            .map(|bridge| bridge.announce_hello(child_hwnd, parent_hwnd))
+        {
+            self.fail_pending_open(event_loop, format!("CDMW handshake failed: {error}"), None);
+            return;
+        }
+        let mut renderer_ok = true;
         if let Some(mut renderer) = self.renderer.take() {
             match self.configure_renderer(&mut renderer) {
                 Ok(()) => self.renderer = Some(renderer),
-                Err(error) => self.renderer_failed(error),
+                Err(error) => {
+                    renderer_ok = false;
+                    self.renderer_failed(error);
+                }
             }
         }
-        let announced = self.cdmw_bridge.as_ref().map(|bridge| {
-            bridge
-                .announce_hello(child_hwnd, parent_hwnd)
-                .and_then(|()| bridge.announce_ready())
-        });
-        if let Some(Err(error)) = announced {
+        if renderer_ok
+            && let Some(Err(error)) = self.cdmw_bridge.as_ref().map(CdmwBridge::announce_ready)
+        {
             self.fail_pending_open(event_loop, format!("CDMW handshake failed: {error}"), None);
             return;
         }
@@ -9112,14 +9123,40 @@ impl LabApplication {
         self.publish_shared_preview_settings_if_changed();
         if let Some(error) = render_error {
             self.material_redraw_deadline = None;
-            error!("frame failed: {error}");
-            if matches!(error, cdmw_render_wgpu::RenderError::GpuFault(_)) {
-                self.renderer = None;
-                self.cdmw_configured_materials_sig = None;
-                if !self.gpu_recovery.schedule(Instant::now()) {
-                    self.renderer_failed(error.to_string());
+            match &error {
+                cdmw_render_wgpu::RenderError::SurfaceFrame(reason)
+                    if reason == "occluded" || reason == "minimized" =>
+                {
+                    self.surface_failures = 0;
+                    return;
+                }
+                cdmw_render_wgpu::RenderError::SurfaceFrame(_)
+                    if self.surface_failures < 5 =>
+                {
+                    self.surface_failures += 1;
+                    self.material_redraw_deadline =
+                        Some(Instant::now() + std::time::Duration::from_millis(50));
+                    return;
+                }
+                _ => {
+                    error!("frame failed: {error}");
+                    if matches!(
+                        error,
+                        cdmw_render_wgpu::RenderError::GpuFault(_)
+                            | cdmw_render_wgpu::RenderError::SurfaceFrame(_)
+                            | cdmw_render_wgpu::RenderError::Surface(_)
+                    ) {
+                        self.renderer = None;
+                        self.surface_failures = 0;
+                        self.cdmw_configured_materials_sig = None;
+                        if !self.gpu_recovery.schedule(Instant::now()) {
+                            self.renderer_failed(error.to_string());
+                        }
+                    }
                 }
             }
+        } else if self.renderer.is_some() {
+            self.surface_failures = 0;
         }
         let repaint_delay = full_output
             .viewport_output
@@ -9642,8 +9679,15 @@ impl ApplicationHandler for LabApplication {
                 self.raw_orbit_captured = false;
                 self.raw_pan_captured = false;
             }
-            WindowEvent::RedrawRequested if window.is_visible() != Some(false) => {
+            WindowEvent::RedrawRequested
+                if window.is_visible() != Some(false) && window.is_minimized() != Some(true) =>
+            {
                 self.redraw(event_loop);
+            }
+            WindowEvent::DroppedFile(path) => {
+                if let Some(bridge) = &self.cdmw_bridge {
+                    let _ = bridge.publish_dropped_file(&path);
+                }
             }
             _ => {}
         }
@@ -9655,6 +9699,9 @@ impl ApplicationHandler for LabApplication {
             | self.poll_cdmw()
             | self.send_waiting_cdmw_finish()
             | self.poll_pbr_paint();
+        if self.cdmw_pending.is_some() {
+            self.poll_pending_session(event_loop);
+        }
         if self.gpu_recovery.take_due(Instant::now())
             && let Some(window) = self.window.clone()
         {
@@ -9669,6 +9716,7 @@ impl ApplicationHandler for LabApplication {
             match restored {
                 Ok(renderer) => {
                     self.renderer = Some(renderer);
+                    self.surface_failures = 0;
                     self.invalidate_cdmw_refit_overlay();
                     self.invalidate_cdmw_part_hover_overlay();
                     self.hair.invalidate_scene();

@@ -1988,6 +1988,8 @@ def mesh_pose_deformed_vertices(
     mesh: object,
     skeleton: object | None,
     pose_rotations: Mapping[int, tuple[float, float, float]] | None,
+    *,
+    neutral_skin_matrices: tuple[tuple[float, ...], ...] | None = None,
 ) -> dict[int, tuple[tuple[float, float, float], ...]]:
     """Return preview-only skinned vertex positions for a posed skeleton."""
     rotations = {
@@ -1998,7 +2000,11 @@ def mesh_pose_deformed_vertices(
     }
     if skeleton is None or not rotations:
         return {}
-    skinning_matrices = _bone_skinning_matrices(tuple(getattr(skeleton, "bones", ()) or ()), rotations)
+    skinning_matrices = _bone_skinning_matrices(
+        tuple(getattr(skeleton, "bones", ()) or ()),
+        rotations,
+        neutral_skin_matrices=neutral_skin_matrices,
+    )
     if not skinning_matrices:
         return {}
 
@@ -2038,18 +2044,44 @@ _IDENTITY_MATRIX: _Matrix4 = (
 )
 
 
+def _skeleton_prefers_row_major(raw_bones: tuple[object, ...]) -> bool:
+    """Detect skeleton-wide row-major layout so origin bones match translated siblings."""
+    total_col = 0.0
+    total_row = 0.0
+    checked = 0
+    for bone in raw_bones:
+        value = getattr(bone, "bind_matrix", ())
+        try:
+            raw = tuple(float(component) for component in value)  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if len(raw) != 16 or any(not math.isfinite(component) for component in raw):
+            continue
+        total_col += abs(raw[3]) + abs(raw[7]) + abs(raw[11])
+        total_row += abs(raw[12]) + abs(raw[13]) + abs(raw[14])
+        checked += 1
+    if checked == 0:
+        return False
+    return total_row > total_col and total_col <= 1e-5 * checked
+
+
 def _bone_skinning_matrices(
     raw_bones: tuple[object, ...],
     rotations: Mapping[int, tuple[float, float, float]],
+    *,
+    neutral_skin_matrices: tuple[tuple[float, ...], ...] | None = None,
 ) -> dict[int, _Matrix4]:
     bones: dict[int, object] = {}
+    bone_ordinals: dict[int, int] = {}
     for ordinal, bone in enumerate(raw_bones):
         index = _coerce_index(getattr(bone, "index", ordinal))
         if index is None or index < 0:
             index = ordinal
         bones[index] = bone
+        bone_ordinals[index] = ordinal
     if not bones:
         return {}
+    force_row_major = _skeleton_prefers_row_major(raw_bones)
     bind_globals: dict[int, _Matrix4] = {}
     pose_globals: dict[int, _Matrix4] = {}
     skinning: dict[int, _Matrix4] = {}
@@ -2072,10 +2104,18 @@ def _bone_skinning_matrices(
         if parent_index >= 0:
             build(parent_index, seen)
 
-        bind_global = _bone_bind_matrix(bone)
+        bind_global = _bone_bind_matrix(bone, force_row_major=force_row_major)
+        neutral_skin: _Matrix4 | None = None
+        ordinal = bone_ordinals[index]
+        if neutral_skin_matrices is not None and 0 <= ordinal < len(neutral_skin_matrices):
+            candidate = _matrix4(neutral_skin_matrices[ordinal], force_transpose=True)
+            if candidate is not None:
+                neutral_skin = candidate
+                # Row-vector neutral_global = bind_orig * skin becomes skin^T * bind_orig^T in column form.
+                bind_global = _matrix_multiply(neutral_skin, bind_global)
         bind_globals[index] = bind_global
         if parent_index >= 0:
-            parent_bind_inverse = _invert_rigid_affine(bind_globals.get(parent_index, _IDENTITY_MATRIX))
+            parent_bind_inverse = _invert_affine(bind_globals.get(parent_index, _IDENTITY_MATRIX))
             local_bind = _matrix_multiply(parent_bind_inverse, bind_global)
             parent_pose = pose_globals.get(parent_index, _IDENTITY_MATRIX)
         else:
@@ -2084,7 +2124,10 @@ def _bone_skinning_matrices(
         pose_local = _matrix_multiply(local_bind, _euler_rotation_matrix(rotations.get(index, (0.0, 0.0, 0.0))))
         pose_global = _matrix_multiply(parent_pose, pose_local)
         pose_globals[index] = pose_global
-        inv_bind = _bone_inverse_bind_matrix(bone) or _invert_rigid_affine(bind_global)
+        if neutral_skin is not None:
+            inv_bind = _invert_affine(bind_global)
+        else:
+            inv_bind = _bone_inverse_bind_matrix(bone, force_row_major=force_row_major) or _invert_affine(bind_global)
         skinning[index] = _matrix_multiply(pose_global, inv_bind)
 
     for bone_index in sorted(bones):
@@ -2092,18 +2135,18 @@ def _bone_skinning_matrices(
     return skinning
 
 
-def _bone_bind_matrix(bone: object) -> _Matrix4:
-    matrix = _matrix4(getattr(bone, "bind_matrix", ()))
+def _bone_bind_matrix(bone: object, *, force_row_major: bool = False) -> _Matrix4:
+    matrix = _matrix4(getattr(bone, "bind_matrix", ()), force_transpose=force_row_major)
     if matrix is not None:
         return matrix
     return _translation_matrix(_vec3(getattr(bone, "position", ())) or (0.0, 0.0, 0.0))
 
 
-def _bone_inverse_bind_matrix(bone: object) -> _Matrix4 | None:
-    return _matrix4(getattr(bone, "inv_bind_matrix", ()))
+def _bone_inverse_bind_matrix(bone: object, *, force_row_major: bool = False) -> _Matrix4 | None:
+    return _matrix4(getattr(bone, "inv_bind_matrix", ()), force_transpose=force_row_major)
 
 
-def _matrix4(value: object) -> _Matrix4 | None:
+def _matrix4(value: object, *, force_transpose: bool = False) -> _Matrix4 | None:
     try:
         raw = tuple(float(component) for component in value)  # type: ignore[arg-type]
     except (TypeError, ValueError, OverflowError):
@@ -2113,6 +2156,8 @@ def _matrix4(value: object) -> _Matrix4 | None:
     if not any(abs(component) > 1e-12 for component in raw):
         return None
     matrix = raw  # type: ignore[assignment]
+    if force_transpose:
+        return _transpose_matrix(matrix)
     column_translation = abs(matrix[3]) + abs(matrix[7]) + abs(matrix[11])
     row_translation = abs(matrix[12]) + abs(matrix[13]) + abs(matrix[14])
     if row_translation > column_translation and column_translation <= 1e-6:
@@ -2166,6 +2211,35 @@ def _matrix_multiply(left: _Matrix4, right: _Matrix4) -> _Matrix4:
 
 def _transpose_matrix(matrix: _Matrix4) -> _Matrix4:
     return tuple(matrix[column * 4 + row] for row in range(4) for column in range(4))  # type: ignore[return-value]
+
+
+def _invert_affine(matrix: _Matrix4) -> _Matrix4:
+    """Invert a column-vector 4x4 affine transform accurately, including non-unit scale/shear."""
+    r00, r01, r02, tx = matrix[0], matrix[1], matrix[2], matrix[3]
+    r10, r11, r12, ty = matrix[4], matrix[5], matrix[6], matrix[7]
+    r20, r21, r22, tz = matrix[8], matrix[9], matrix[10], matrix[11]
+    c00 = r11 * r22 - r12 * r21
+    c01 = -(r10 * r22 - r12 * r20)
+    c02 = r10 * r21 - r11 * r20
+    c10 = -(r01 * r22 - r02 * r21)
+    c11 = r00 * r22 - r02 * r20
+    c12 = -(r00 * r21 - r01 * r20)
+    c20 = r01 * r12 - r02 * r11
+    c21 = -(r00 * r12 - r02 * r10)
+    c22 = r00 * r11 - r01 * r10
+    det = r00 * c00 + r01 * c01 + r02 * c02
+    if not math.isfinite(det) or abs(det) <= 1e-12:
+        return _invert_rigid_affine(matrix)
+    inv_det = 1.0 / det
+    m00, m01, m02 = c00 * inv_det, c10 * inv_det, c20 * inv_det
+    m10, m11, m12 = c01 * inv_det, c11 * inv_det, c21 * inv_det
+    m20, m21, m22 = c02 * inv_det, c12 * inv_det, c22 * inv_det
+    return (
+        m00, m01, m02, -(m00 * tx + m01 * ty + m02 * tz),
+        m10, m11, m12, -(m10 * tx + m11 * ty + m12 * tz),
+        m20, m21, m22, -(m20 * tx + m21 * ty + m22 * tz),
+        0.0, 0.0, 0.0, 1.0,
+    )
 
 
 def _invert_rigid_affine(matrix: _Matrix4) -> _Matrix4:

@@ -1,38 +1,29 @@
-"""The Multi-Track Combat Timeline's model: one animation's combat data as tracks of bars.
+"""The Unified Combat Timeline's model: one animation's combat data as grouped tracks of bars.
 
 Pure data, no Qt, so it is tested headless. Every bar carries the edits a drag of its edges
-makes (`retime_edit`), as plain dicts the Motion & Combat draft keeps (`motion_mod_draft`):
-an edge of a frame event is its instance's begin/end (`event.begin` / `event.end`), which
-lives in the animation's own instance record, so retiming never needs copy-on-edit; an edge
-of an array window is that record's start/end. Payload fields (the Inspector) are event edits
-and do copy on edit unless "Apply to all" is chosen.
+(`retime_edit`) or body (`slide_edits`) makes, as plain dicts the Motion & Combat draft keeps
+(`motion_mod_draft`).
 
-Tracks: speed windows (animationSpeedInfoArray), active attacks (Attack events), guard and
-perfect parry (defenceInfoArray, justTimeFrameTagInfo), hitstop and camera shake (TimeScale,
-CameraShake), effects and sounds (Effect, Projectile, SoundEvent, VoiceSound, KillSound) and
-socket hand-offs (ModelAttachmentSocket), and branch windows: the [start, end) windows of the
-branch records owned by the node that plays the move (`decode_branch_graph`), which the game
-tests against the move's time (exe 0x142592bb0). Most branch records are open for the whole
-move (0 to FLT_MAX); those are counted in a note, not drawn. Of the 1,051 shipped windows that
-open later than 0 in a node with moves, 1,026 open within the move's end time, as seconds of
-the move would; a window that opens after the move ends is counted, not drawn, and an end past
-the move is drawn to the move's end, so branch windows never stretch the timeline. Branch
-windows belong to the node, so every move of the node shows the same ones, and they are
-read-only here.
-An event whose end is -1 is an instant: a tick with no end to drag.
+Tracks are grouped into:
+- Combat: Active attacks, Guard & perfect parry, Speed windows, Branch windows
+- Audio & FX: Sounds (SoundEvent/VoiceSound/KillSound), VFX & projectiles, Hitstop & camera shake
+- Other Events: Socket hand-offs, Rotate & illusion, Frame tags/move speed/on-hit, Other frame events
 """
 
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass, field, replace
+from typing import Mapping, Optional, Sequence
 
 from cdmw.core.action_chart_binary import (
-    FLT_MAX,
+    EDITABLE_CHART_FIELDS,
     FRAME_EVENT_KINDS,
+    FRAME_EVENT_REFERENCES,
+    FRAME_EVENT_SIZES,
     LEAD_EXTERNAL_SET,
     LEAD_SKIPPED_KIND,
+    MODEL_ATTACHMENT_SOCKET_KIND,
     ActionChart,
     ActionChartError,
     decode_branch_graph,
@@ -41,34 +32,83 @@ from cdmw.core.action_chart_binary import (
     event_users,
     event_values,
     frame_event_at,
+    socket_event_payload,
+)
+
+TRACK_GROUPS = (
+    ("combat", "Combat", ("attack", "guard", "speed", "branches")),
+    ("audio_fx", "Audio & FX", ("sounds", "fx", "hitstop")),
+    ("other", "Other Events", ("sockets", "motion_fx", "arrays", "misc")),
 )
 
 TRACKS = (
-    ("speed", "Speed windows"),
     ("attack", "Active attacks"),
     ("guard", "Guard & perfect parry"),
-    ("hitstop", "Hitstop & camera shake"),
-    ("fx", "Effects & sounds"),
-    ("sockets", "Socket hand-offs"),
+    ("speed", "Speed windows"),
     ("branches", "Branch windows"),
+    ("sounds", "Sounds"),
+    ("fx", "VFX & projectiles"),
+    ("hitstop", "Hitstop & camera shake"),
+    ("sockets", "Socket hand-offs"),
+    ("motion_fx", "Rotate & illusion"),
+    ("arrays", "Tags, move speed & on-hit"),
+    ("misc", "Other frame events"),
 )
 TRACK_KEYS = tuple(key for key, _label in TRACKS)
+
 #: The note on branch windows (shown with the move).
-BRANCH_TRACK_NOTE = ("Branch windows: {drawn} of node {node}'s {total} branches open only part of the move and are "
-                     "drawn; {open} are open for the whole move and {late} open after it ends.")
+BRANCH_TRACK_NOTE = (
+    "Branch windows: {drawn} of node {node}'s {total} branches open only part of the move and are "
+    "drawn; {open} are open for the whole move and {late} open after it ends."
+)
 NO_BRANCH_TRACK = "Branch windows are not shown: {reason}"
 BRANCH_SOURCE = "branch_window"
 
 _EVENT_TRACK = {
-    "Attack": "attack", "TimeScale": "hitstop", "CameraShake": "hitstop", "Effect": "fx", "Projectile": "fx",
-    "SoundEvent": "fx", "VoiceSound": "fx", "KillSound": "fx", "ModelAttachmentSocket": "sockets",
+    "Attack": "attack",
+    "AttackThrow": "attack",
+    "AttackCatch": "attack",
+    "ReleaseCatch": "attack",
+    "RemoteCatch": "attack",
+    "UpdateCatch": "attack",
+    "ReleaseRemoteCatch": "attack",
+    "ReflectProjectile": "attack",
+    "SoundEvent": "sounds",
+    "VoiceSound": "sounds",
+    "KillSound": "sounds",
+    "Effect": "fx",
+    "Projectile": "fx",
+    "TimeScale": "hitstop",
+    "CameraShake": "hitstop",
+    "ModelAttachmentSocket": "sockets",
+    "Rotate": "motion_fx",
+    "IllusionEffect": "motion_fx",
 }
+
 _ARRAY_TRACKS = (
     ("animationSpeedInfoArray", "speed", "speed.start_time", "speed.end_time"),
     ("defenceInfoArray", "guard", "defence.start_time", "defence.end_time"),
     ("justTimeFrameTagInfo", "guard", "just_time.start_time", "just_time.end_time"),
+    ("frameTag", "arrays", "frame_tag.start_time", "frame_tag.end_time"),
+    ("onHitEventInfoArray", "arrays", "on_hit.start_time", "on_hit.end_time"),
+    ("moveSpeedInfoArray", "arrays", "move_speed.start_time", "move_speed.end_time"),
 )
 SOUND_KINDS = frozenset(FRAME_EVENT_KINDS.index(name) for name in ("SoundEvent", "VoiceSound", "KillSound"))
+
+_WINDOW_LABEL = {
+    "animationSpeedInfoArray": "speed",
+    "defenceInfoArray": "guard",
+    "justTimeFrameTagInfo": "perfect parry",
+    "frameTag": "frame tag",
+    "onHitEventInfoArray": "on-hit",
+    "moveSpeedInfoArray": "move speed",
+}
+
+_WINDOW_INSERT_SPECS = (
+    ("speed", "animationSpeedInfoArray", "Speed window", "combat"),
+    ("parry", "justTimeFrameTagInfo", "Perfect parry window", "combat"),
+    ("defence", "defenceInfoArray", "Guard / defence window", "combat"),
+)
 
 
 @dataclass(frozen=True)
@@ -92,6 +132,8 @@ class Bar:
     fields: tuple[tuple[str, object], ...] = ()
     #: Bone or socket names the event places something at (Effect, Projectile, sockets).
     anchors: tuple[str, ...] = ()
+    #: (role, string_table_index, value) for reference-carrying frame events.
+    references: tuple[tuple[str, int, str], ...] = ()
 
     @property
     def instant(self) -> bool:
@@ -118,35 +160,94 @@ class CombatTracks:
         return tuple(bar for bar in self.bars if bar.track == key)
 
 
+@dataclass(frozen=True)
+class InsertTemplate:
+    """A safe same-chart template for `+ Add at playhead` (`insert_frame_event` / `insert_window`)."""
+
+    group: str
+    label: str
+    op: str  # "insert_event" or "insert_window"
+    target_kind: str
+    source_animation: int
+    source_item: int
+    default_duration: float = 0.25
+    instant: bool = False
+
+
+def _array_fields(record: str, data: bytes, at: int, begin_field: str, end_field: str) -> tuple[tuple[str, object], ...]:
+    fields: list[tuple[str, object]] = []
+    for field_name, (rec_name, offset, kind) in EDITABLE_CHART_FIELDS.items():
+        if rec_name != record or field_name in (begin_field, end_field):
+            continue
+        code = "<I" if kind == "int" else "<f"
+        value, = struct.unpack_from(code, data, at + offset)
+        fields.append((field_name, int(value) if kind == "int" else float(value)))
+    return tuple(fields)
+
+
 def _event_bar(chart: ActionChart, data: bytes, animation: int, item: int, names) -> Optional[Bar]:
     ref = chart.animations[animation].events[item]
     try:
         event = frame_event_at(chart, data, ref)
     except (ActionChartError, IndexError):
         return None
-    track = _EVENT_TRACK.get(event.kind_name)
-    if track is None:
-        return None
+    track = _EVENT_TRACK.get(event.kind_name, "misc")
     lookup = getattr(names, "name_for_key", None)
-    sounds = tuple((key.role, key.key, lookup(key.key) if callable(lookup) else "")
-                   for key in event_sound_keys(data, event))
-    refs = event_references(chart, data, event) if event.kind_name in ("Effect", "ModelAttachmentSocket", "Prefab") \
-        else ()
-    anchors = tuple(ref_.value for ref_ in refs if ref_.role in ("bone", "parent socket", "child socket") and ref_.value)
+    sounds = tuple(
+        (key.role, key.key, lookup(key.key) if callable(lookup) else "")
+        for key in event_sound_keys(data, event)
+    )
+    refs = event_references(chart, data, event) if event.kind in FRAME_EVENT_REFERENCES else ()
+    references = tuple((r.role, int(r.table), str(r.value)) for r in refs)
+    anchors = tuple(
+        r.value for r in refs if r.role in ("bone", "parent socket", "child socket") and r.value
+    )
     label = event.kind_name
     if sounds:
-        role, key, name = next(((r, k, n) for r, k, n in sounds if r in ("event", "switch")), sounds[0])
+        _role, key, name = next(((r, k, n) for r, k, n in sounds if r in ("event", "switch")), sounds[0])
         label = name or f"0x{key:08X}"
     elif refs:
         first = next((r.value for r in refs if r.value), "")
         label = f"{event.kind_name}: {first}" if first else event.kind_name
+
+    combined_fields: list[tuple[str, object]] = [(r.role, str(r.value)) for r in refs]
+    seen_names = {name for name, _value in combined_fields}
+    if event.kind == MODEL_ATTACHMENT_SOCKET_KIND:
+        try:
+            payload = socket_event_payload(data, event)
+            for fname, fval in (("mode", int(payload.mode)), ("blend time", float(payload.blend_time))):
+                if fname not in seen_names:
+                    combined_fields.append((fname, fval))
+                    seen_names.add(fname)
+        except Exception:  # noqa: BLE001 - malformed socket payload leaves numeric fields out
+            pass
     try:
-        values = event_values(data, event)
+        for fname, fval in event_values(data, event):
+            if fname not in seen_names:
+                combined_fields.append((fname, fval))
+                seen_names.add(fname)
     except Exception:  # noqa: BLE001 - a short event shows no fields
-        values = ()
+        pass
+
     end = None if ref.end == -1 else float(ref.end)
-    return Bar(track, label, float(ref.begin), end, "event", animation, item, event.kind, event.kind_name,
-               "event.begin", "" if end is None else "event.end", event_users(chart, ref), sounds, values, anchors)
+    return Bar(
+        track,
+        label,
+        float(ref.begin),
+        end,
+        "event",
+        animation,
+        item,
+        event.kind,
+        event.kind_name,
+        "event.begin",
+        "" if end is None else "event.end",
+        event_users(chart, ref),
+        sounds,
+        tuple(combined_fields),
+        anchors,
+        references,
+    )
 
 
 def _branch_bars(chart: ActionChart, data: bytes, animation: int, length: float) -> tuple[list[Bar], str]:
@@ -204,13 +305,27 @@ def animation_tracks(chart: ActionChart, data: bytes, animation: int, *, names=N
         for item in range(array.count):
             at = array.offset + item * array.width
             start, end = struct.unpack_from("<ff", data, at)
-            label = {"animationSpeedInfoArray": "speed", "defenceInfoArray": "guard",
-                     "justTimeFrameTagInfo": "perfect parry"}[record]
+            label = _WINDOW_LABEL.get(record, record)
             if record == "animationSpeedInfoArray":
                 rate, = struct.unpack_from("<f", data, at + 8)
                 label = f"x{rate:g}"
-            bars.append(Bar(track, label, float(start), float(end), record, animation, item,
-                            begin_field=begin_field, end_field=end_field))
+            elif record == "defenceInfoArray":
+                dtype, = struct.unpack_from("<I", data, at + 8)
+                label = f"guard ({dtype})"
+            fields = _array_fields(record, data, at, begin_field, end_field)
+            bars.append(Bar(
+                track,
+                label,
+                float(start),
+                float(end),
+                record,
+                animation,
+                item,
+                kind_name=_WINDOW_LABEL.get(record, record),
+                begin_field=begin_field,
+                end_field=end_field,
+                fields=fields,
+            ))
     for item in range(len(info.events)):
         bar = _event_bar(chart, data, animation, item, names)
         if bar is not None:
@@ -240,31 +355,136 @@ def retime_edit(bar: Bar, edge: str, seconds: float) -> dict:
     return {"type": "value", "field": field_name, "value": seconds, "animation": bar.animation, "item": bar.item}
 
 
+def slide_edits(bar: Bar, new_begin: float) -> tuple[dict, ...]:
+    """Draft edit(s) sliding ``bar`` horizontally to ``new_begin`` while keeping its duration."""
+
+    if not bar.begin_field:
+        raise ValueError(f"{bar.label} cannot be moved here")
+    new_begin = round(max(0.0, float(new_begin)), 4)
+    if bar.instant or not bar.end_field or bar.end is None:
+        return ({"type": "value", "field": bar.begin_field, "value": new_begin,
+                 "animation": bar.animation, "item": bar.item},)
+    duration = max(0.0, float(bar.end) - float(bar.begin))
+    new_end = round(new_begin + duration, 4)
+    begin_edit = {"type": "value", "field": bar.begin_field, "value": new_begin,
+                  "animation": bar.animation, "item": bar.item}
+    end_edit = {"type": "value", "field": bar.end_field, "value": new_end,
+                "animation": bar.animation, "item": bar.item}
+    # Moving right must push end forward before begin so begin <= end holds on every intermediate step.
+    if new_begin > bar.begin:
+        return (end_edit, begin_edit)
+    return (begin_edit, end_edit)
+
+
 def field_edit(bar: Bar, name: str, value, *, apply_to_all: bool = False) -> dict:
-    """The draft edit for a payload field of an event bar (copy-on-edit unless ``apply_to_all``)."""
+    """The draft edit for a payload field of an event bar or editable array window."""
 
-    if bar.source != "event":
-        raise ValueError("only frame events have payload fields")
     if name not in dict(bar.fields):
-        raise ValueError(f"{bar.kind_name} events have no field {name!r}")
-    return {"type": "event", "field": name, "value": value, "animation": bar.animation, "event": bar.item,
-            "only_this": not apply_to_all}
+        raise ValueError(f"{bar.kind_name or bar.source} has no field {name!r}")
+    if bar.source == "event":
+        return {"type": "event", "field": name, "value": value, "animation": bar.animation,
+                "event": bar.item, "only_this": not apply_to_all}
+    return {"type": "value", "field": name, "value": value, "animation": bar.animation, "item": bar.item}
 
 
-def with_edit(bar: Bar, edit: dict) -> Bar:
-    """The bar as the edit leaves it (for showing a drag before the chart is rebuilt)."""
+def with_edit(bar: Bar, edit: Mapping[str, object] | Sequence[Mapping[str, object]]) -> Bar:
+    """The bar as ``edit`` (or a sequence of edits) leaves it (for drag preview before rebuild)."""
 
-    from dataclasses import replace
-
+    if isinstance(edit, (list, tuple)):
+        out = bar
+        for item in edit:
+            out = with_edit(out, item)
+        return out
     if edit.get("type") == "value":
         if edit["field"] == bar.begin_field:
             return replace(bar, begin=float(edit["value"]))
         if edit["field"] == bar.end_field:
             return replace(bar, end=float(edit["value"]))
+        return replace(bar, fields=tuple((name, edit["value"] if name == edit["field"] else value)
+                                         for name, value in bar.fields))
     if edit.get("type") == "event":
         return replace(bar, fields=tuple((name, edit["value"] if name == edit["field"] else value)
                                          for name, value in bar.fields))
     return bar
+
+
+def _template_group(track: str) -> str:
+    for group_key, _label, tracks in TRACK_GROUPS:
+        if track in tracks:
+            return group_key
+    return "other"
+
+
+def chart_insert_templates(chart: ActionChart, data: bytes, *, names=None) -> tuple[InsertTemplate, ...]:
+    """Safe same-chart event and window templates offered by `+ Add at playhead`."""
+
+    templates: list[InsertTemplate] = []
+    seen_windows: set[str] = set()
+    seen_events: set[str] = set()
+    lookup = getattr(names, "name_for_key", None)
+
+    for info in chart.animations:
+        for window_key, array_name, label, group in _WINDOW_INSERT_SPECS:
+            if window_key in seen_windows:
+                continue
+            arr = info.array(array_name)
+            if arr.count > 0:
+                start, end = struct.unpack_from("<ff", data, arr.offset)
+                dur = max(0.05, float(end) - float(start)) if end > start else 0.25
+                templates.append(InsertTemplate(group, label, "insert_window", window_key,
+                                                info.index, 0, dur, instant=False))
+                seen_windows.add(window_key)
+        for item, ref in enumerate(info.events):
+            try:
+                event = frame_event_at(chart, data, ref)
+            except (ActionChartError, IndexError):
+                continue
+            if event.kind not in FRAME_EVENT_SIZES:
+                continue
+            if event.kind_name in seen_events:
+                continue
+            seen_events.add(event.kind_name)
+            track = _EVENT_TRACK.get(event.kind_name, "misc")
+            instant = ref.end == -1
+            dur = 0.0 if instant else max(0.05, float(ref.end) - float(ref.begin))
+            sample_label = event.kind_name
+            if event.kind in SOUND_KINDS and callable(lookup):
+                keys = event_sound_keys(data, event)
+                if keys:
+                    sname = lookup(keys[0].key)
+                    if sname:
+                        sample_label = f"{event.kind_name} ({sname})"
+            templates.append(InsertTemplate(_template_group(track), sample_label, "insert_event",
+                                            event.kind_name, info.index, item, dur, instant=instant))
+    return tuple(templates)
+
+
+def insert_edit(template: InsertTemplate, animation: int, at_seconds: float) -> dict:
+    """Build a Tier B `insert_event` or `insert_window` draft edit at ``at_seconds``."""
+
+    start = round(max(0.0, float(at_seconds)), 4)
+    if template.op == "insert_window":
+        end = round(start + max(0.05, float(template.default_duration)), 4)
+        return {
+            "type": "structure",
+            "op": "insert_window",
+            "animation": int(animation),
+            "window": template.target_kind,
+            "source_animation": int(template.source_animation),
+            "source_item": int(template.source_item),
+            "start": start,
+            "end": end,
+        }
+    end = -1.0 if template.instant else round(start + max(0.05, float(template.default_duration)), 4)
+    return {
+        "type": "structure",
+        "op": "insert_event",
+        "animation": int(animation),
+        "source_animation": int(template.source_animation),
+        "source_item": int(template.source_item),
+        "begin": start,
+        "end": end,
+    }
 
 
 __all__ = [
@@ -272,11 +492,17 @@ __all__ = [
     "BRANCH_TRACK_NOTE",
     "Bar",
     "CombatTracks",
+    "InsertTemplate",
     "NO_BRANCH_TRACK",
+    "SOUND_KINDS",
     "TRACKS",
+    "TRACK_GROUPS",
     "TRACK_KEYS",
     "animation_tracks",
+    "chart_insert_templates",
     "field_edit",
+    "insert_edit",
     "retime_edit",
+    "slide_edits",
     "with_edit",
 ]

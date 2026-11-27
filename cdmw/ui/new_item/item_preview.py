@@ -138,7 +138,7 @@ class _PreviewPackageTask:
             and self.progressive
             and isinstance(token, tuple)
             and bool(token)
-            and token[0] == "template"
+            and token[0] in {"template", "ship"}
             and self.cache_mode in {"balanced", "aggressive"}
         ):
             return None
@@ -502,7 +502,7 @@ def build_item_preview_package(
         bool(include_material_resources)
         and isinstance(token, tuple)
         and bool(token)
-        and token[0] == "template"
+        and token[0] in {"template", "ship"}
     )
     if cacheable_template and normalized_cache_mode in {"balanced", "aggressive"}:
         from cdmw.services.mesh_rust_preview_cache import (
@@ -681,9 +681,12 @@ class ItemPreviewFrame(QWidget):
         self.placeholder = QLabel("The viewport starts when there is a mesh to show.")
         self.placeholder.setAlignment(Qt.AlignCenter)
         self.placeholder.setWordWrap(True)
-        self.placeholder.setMinimumHeight(240)
+        self.placeholder.setMinimumHeight(180)
         layout.addWidget(self.placeholder, 1)
         # the host draws its own orbit / pan / zoom line; the frame adds none
+
+    def set_gizmo_toggle_visible(self, visible: bool) -> None:
+        self.gizmo_visible.setVisible(bool(visible))
 
     # ------------------------------------------------------------------ host
 
@@ -698,7 +701,7 @@ class ItemPreviewFrame(QWidget):
             self.placeholder.setText("The resident viewport is not available here." + (f" ({self._host_error})" if self._host_error else ""))
             self.failed.emit(self.placeholder.text())
             return False
-        self.host.setMinimumSize(420, 300)
+        self.host.setMinimumSize(220, 180)
         self.host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.layout().insertWidget(1, self.host, 1)
         self.placeholder.setVisible(False)

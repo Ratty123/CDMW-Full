@@ -383,3 +383,33 @@ def test_a_row_with_very_many_values_lists_only_the_first_ones(studio, monkeypat
 
     assert studio.values.rowCount() == 5 and len(studio._links) == 5
     assert "Showing the first 5 of" in studio.message.text()
+
+
+def test_editable_filter_bridge_to_formula_and_recipe_badge(studio):
+    # Default filters table dropdown to editable tables only; unchecking reveals browse-only tables too.
+    assert studio.editable_only_checkbox.isChecked()
+    editable_count = studio.table_combo.count()
+    studio.editable_only_checkbox.setChecked(False)
+    all_count = studio.table_combo.count()
+    assert all_count > editable_count
+    studio.editable_only_checkbox.setChecked(True)
+
+    studio.open_row("inventory", 1)
+    assert "Editable table" in studio.table_mode_label.text()
+    row_index = next(
+        r for r in range(studio.values.rowCount())
+        if studio.values.item(r, 0).text().endswith("(_maxSlotCount)")
+    )
+    studio.values.selectRow(row_index)
+    assert studio.edit_in_formula_button.isEnabled()
+    studio.edit_in_formula_button.click()
+    assert studio.pages.currentWidget() is studio.builder
+    assert studio.builder.target.currentData() == "_maxSlotCount"
+    assert studio.builder.mode.currentData() == "row"
+
+    studio.builder.operation.setCurrentIndex(studio.builder.operation.findData("set"))
+    studio.builder.amount.setText("300")
+    assert studio.add_rule()
+    assert studio.pages.tabText(studio._recipe_tab_index) == "Recipe (1)"
+    studio.clear_rules_button.click()
+    assert studio.rules == [] and studio.pages.tabText(studio._recipe_tab_index) == "Recipe"

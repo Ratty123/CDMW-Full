@@ -40,7 +40,7 @@ def _encode(tree, dialect="N") -> bytes:
 # ----------------------------------------------------------------------- codec
 
 
-@pytest.mark.parametrize("dialect", ["N", "O"])
+@pytest.mark.parametrize("dialect", ["N", "O", "N3840", "O3840"])
 def test_layouts_round_trip_and_keep_their_override_dialect(dialect):
     data = make_layout(dialect)
     document = decode_uibinary(data)
@@ -232,3 +232,35 @@ def test_export_writes_the_patched_layout_and_reopen_restores_the_edits(tmp_path
     index.files[LAYOUT_FILE] = _encode(moved)
     with pytest.raises(HudExportError, match="Layout edit refused"):
         build_hud_files(recipe, index)
+
+
+def test_inline_style_plus_dom_companion_and_html_sync(tmp_path):
+    from cdmw.domain.ui_hud.css_delta import CssEdit
+    from cdmw.services.ui_hud_layout import companion_component_path
+
+    game_path = "ui/bin__/settingsview_game.uibinary"
+    comp_path = companion_component_path(game_path)
+    html_path = "ui/xml/gamemain/play/settingsview.html"
+    assert comp_path == "ui/bin__/settingsview_component_game.uibinary"
+
+    tree = layout_tree("N3840")
+    tree["inline_style"] = ".wrap { left: 10px; }\r\n"
+    tree["source_path"] = "UI/GameMain/Play/SettingsView.html"
+    raw_game = _encode(tree, "N3840")
+    raw_comp = _encode(copy.deepcopy(tree), "N3840")
+    raw_html = b"\xef\xbb\xbf<html>\r\n<style>\r\n.wrap { left: 10px; }\r\n</style>\r\n</html>\r\n"
+
+    files = {**fake_game_files(), game_path: raw_game, comp_path: raw_comp, html_path: raw_html}
+    index = FakeUiIndex(files)
+    label_node = node_at(load_layout(raw_game).data, LABEL)
+    recipe = HudRecipe(
+        css=(CssEdit(f"{game_path}#style", (".wrap",), "left", "48px"),),
+        dom=(record_edit(game_path, LABEL, label_node, "text", "Updated", "0"),),
+    )
+    build = build_hud_files(recipe, index, sync_html_style=True)
+    assert {game_path, comp_path, html_path} <= set(build.files)
+    for out_path in (game_path, comp_path):
+        decoded = decode_uibinary(build.files[out_path])
+        assert "left: 48px;" in decoded.data["inline_style"]
+        assert node_at(decoded.data, LABEL)["texts"][0] == "Updated"
+    assert b"left: 48px;" in build.files[html_path]

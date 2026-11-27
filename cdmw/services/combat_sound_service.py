@@ -12,7 +12,9 @@ thread use `current_wwise_name_index()` only, which never reads anything.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional, Sequence
+from pathlib import Path
+import threading
+from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from cdmw.core.action_chart_binary import (
     FRAME_EVENT_SOUND_KEYS,
@@ -29,6 +31,56 @@ from cdmw.core.archive_wwise_pasound import (
 )
 
 SOUND_EVENT_KINDS = frozenset(FRAME_EVENT_SOUND_KEYS)
+_AUDIO_SCAN_LOCK = threading.Lock()
+_AUDIO_SCAN_CACHE: dict[str, dict[str, tuple[object, ...]]] = {}
+
+
+def _mapping_has_pasound(mapping: Mapping[str, Sequence[object]] | None) -> bool:
+    if not mapping:
+        return False
+    return any(key.endswith(".pasound") or key.startswith("sound/") for key in mapping)
+
+
+def audio_mapping_with_fallback(
+    root: Path | str | None,
+    entries_mapping: Mapping[str, Sequence[object]] | None = None,
+) -> dict[str, Sequence[object]]:
+    """Return ``entries_mapping`` if it already holds sound entries, else scan audio archives once per game root."""
+
+    if _mapping_has_pasound(entries_mapping):
+        return dict(entries_mapping)  # type: ignore[arg-type]
+    if not root:
+        return dict(entries_mapping or {})
+    root_path = Path(str(root).strip())
+    if not str(root_path) or not root_path.is_dir():
+        return dict(entries_mapping or {})
+    cache_key = str(root_path.resolve()).casefold()
+    with _AUDIO_SCAN_LOCK:
+        cached = _AUDIO_SCAN_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        from cdmw.services.audio_studio_service import scan_audio_archive_entries
+
+        scanned, _flat = scan_audio_archive_entries(root_path)
+    except Exception:  # noqa: BLE001 - missing or unreadable archives leave names empty
+        return dict(entries_mapping or {})
+    with _AUDIO_SCAN_LOCK:
+        _AUDIO_SCAN_CACHE[cache_key] = scanned
+    return scanned
+
+
+def sound_names_with_fallback(
+    root: Path | str | None,
+    entries_mapping: Mapping[str, Sequence[object]] | None = None,
+) -> Optional[WwiseNameIndex]:
+    """Resolve `.pasound` names via mapping, scanned game root, or active shared index (worker thread)."""
+
+    from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
+
+    mapping = audio_mapping_with_fallback(root, entries_mapping)
+    names = sound_names_for_lookup(entry_lookup_from_mapping(mapping))
+    return names if names is not None else current_wwise_name_index()
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,11 +233,13 @@ def audition_sound_event(lookup, names: Optional[WwiseNameIndex], event_key: int
 __all__ = [
     "AuditionUnavailable",
     "SOUND_EVENT_KINDS",
-    "audition_sound_event",
-    "clip_sound_cues",
     "SoundCue",
+    "audio_mapping_with_fallback",
+    "audition_sound_event",
     "chart_sound_cues",
+    "clip_sound_cues",
     "current_sound_names",
     "sound_names_for_entries",
     "sound_names_for_lookup",
+    "sound_names_with_fallback",
 ]

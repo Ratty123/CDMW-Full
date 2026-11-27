@@ -184,6 +184,9 @@ class MeshRiggingServiceMixin:
         session = self._session(session_id)
         _require_clean_python_skeleton_state(session)
         session.bone_pose_rotations.clear()
+        session.animation_clip = None
+        session.animation_playback_enabled = False
+        session.animation_time_seconds = 0.0
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock

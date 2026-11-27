@@ -165,3 +165,28 @@ def test_pose_commands_refuse_bad_arguments(tmp_path: Path) -> None:
         _rig_command(session, 3, "rig_clip_playback", {"playing": True})
     with pytest.raises(RustMeshValidationError, match=".paa"):
         _rig_command(session, 4, "rig_clip_load", {"path": str(tmp_path / "missing.paa")})
+
+
+def test_pose_reset_all_clears_attached_clip_and_refuses_unresolved_pac_palette(tmp_path: Path) -> None:
+    _source, _authoritative, session = _open_exact_session(tmp_path / "s1", resolved_rig=True)
+    shadow = session.shadow_service._session(session.shadow_session_id)
+    from cdmw.domain.mesh.skeleton import MeshAnimationClip, MeshAnimationKeyframe, MeshAnimationTrack
+
+    clip = MeshAnimationClip(source="owned.paa", duration_seconds=1.0, frame_rate=30.0, tracks=(
+        MeshAnimationTrack(bone_index=3, bone_name="Bone 3", rotation_keyframes=(
+            MeshAnimationKeyframe(0.0, (0.0, 0.0, 0.0)), MeshAnimationKeyframe(1.0, (0.0, 90.0, 0.0)))),))
+    session.shadow_service.attach_animation_clip(session.shadow_session_id, clip)
+    _rig_command(session, 1, "rig_clip_scrub", {"fraction": 0.5})
+    assert _state(session)["rig_pose"].get("file") is not None
+    reset = _rig_command(session, 2, "rig_pose_reset", {"scope": "all"})["state"]["rig_pose"]
+    assert reset["clip"]["loaded"] is False
+    assert "file" not in reset
+
+    _s2, _a2, unresolved = _open_exact_session(tmp_path / "s2", resolved_rig=True)
+    shadow2 = unresolved.shadow_service._session(unresolved.shadow_session_id)
+    for bone in shadow2.skeleton.bones:
+        bone.name_hash = 0xBEEF0000 + int(bone.index)
+    unresolved.state_cache.source_palette = None
+    pose_state = _state(unresolved)["rig_pose"]
+    assert pose_state["available"] is False
+    assert "does not match" in pose_state["reason"]

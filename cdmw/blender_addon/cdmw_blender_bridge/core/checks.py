@@ -409,9 +409,43 @@ def summarize(findings: Iterable[Finding], route: str) -> dict[str, Any]:
             "blocking_codes": sorted({f.code for f in blocked})}
 
 
+FRIENDLY_EXPLANATIONS: dict[str, str] = {
+    "ID_MISSING": "Vertex IDs were removed; export as Replacement / New Item instead of Exact Edit.",
+    "ID_INVALID": "Vertex IDs do not match the original mesh; use Replacement / New Item mode.",
+    "PART_MISSING": "A piece from the original asset was deleted or lost its CDMW tag.",
+    "PART_DUPLICATED": "Duplicate piece tag detected; remove the duplicate or export as New Item.",
+    "TOPOLOGY_CHANGED": "Vertices or faces changed; switch automatically to Replacement mode.",
+    "MODIFIER_TOPOLOGY": "Unapplied geometry modifiers change the mesh shape; click Fix to remove or apply them.",
+    "HARD_EDGE": "Hard edge splits on UV seams cannot fold back for Exact Edit; click Fix to smooth them.",
+    "UV_SEAM_ADDED": "UV seam count changed; export as Replacement or undo the UV split.",
+    "INFLUENCE_LIMIT": "Some vertices exceed the 6-bone (or 4-bone cloth) limit; click Clean & Limit Weights.",
+    "ZERO_WEIGHT": "Some vertices have no bone weights and would freeze in game; click Fix or Transfer Weights.",
+    "UNKNOWN_BONE": "Some vertex groups do not match the game bone palette; click Fix to remap them.",
+    "NON_FINITE": "Invalid NaN/Infinite coordinates detected; click Fix to repair.",
+    "LOOSE_VERTICES": "Loose unattached vertices found; click Fix to delete them.",
+    "MODIFIER_NOT_SENT": "Deforming modifiers must be applied before export; click Fix to apply them.",
+    "TRANSFORM_CHANGED": "Object scale/rotation/location is unapplied; click Fix to Apply Transforms.",
+    "SHAPE_KEY_ACTIVE": "Active shape keys must be baked before export; click Fix to flatten them.",
+}
+
+
+def plain_explanation(item: Mapping[str, Any] | Finding) -> str:
+    """Short plain-English artist explanation without internal diagnostic jargon."""
+
+    code = item.code if isinstance(item, Finding) else str(item.get("code", "") or "")
+    part = item.part if isinstance(item, Finding) else str(item.get("part", "") or "")
+    msg = item.message if isinstance(item, Finding) else str(item.get("message", "") or "")
+    friendly = FRIENDLY_EXPLANATIONS.get(code)
+    if friendly:
+        return f"{part}: {friendly}" if part else friendly
+    return msg
+
+
 __all__ = [
-    "BLOCK", "CLOTH_RETAINED_MAX_INFLUENCES", "DEFORM_MODIFIERS", "Finding", "INFO", "ORDINARY_MAX_INFLUENCES",
-    "COPY_NORMAL_TOLERANCE", "RULES", "SOURCE_NORMAL_TOLERANCE", "SPLIT_MERGE_MAX_DEGREES", "TOPOLOGY_MODIFIERS", "WARN", "angle_degrees", "blocking", "canonical_face",
-    "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for", "remap_to_palette",
-    "split_normal_folds", "summarize", "topology_signature", "triangulate",
+    "BLOCK", "CLOTH_RETAINED_MAX_INFLUENCES", "DEFORM_MODIFIERS", "FRIENDLY_EXPLANATIONS", "Finding",
+    "INFO", "ORDINARY_MAX_INFLUENCES", "COPY_NORMAL_TOLERANCE", "RULES", "SOURCE_NORMAL_TOLERANCE",
+    "SPLIT_MERGE_MAX_DEGREES", "TOPOLOGY_MODIFIERS", "WARN", "angle_degrees", "blocking", "canonical_face",
+    "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for",
+    "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
+    "triangulate",
 ]

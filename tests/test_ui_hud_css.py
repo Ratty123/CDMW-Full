@@ -168,3 +168,18 @@ def test_edit_data_round_trip_and_validation():
         CssEdit("ui/xml/x.html", (".a",), "opacity", "1")
     with pytest.raises(ValueError):
         CssEdit.from_data({"file": "ui/xml/x.css", "selector": 3, "property": "a", "value": "1"})
+
+
+def test_inline_style_path_and_text_patching():
+    from cdmw.core.ui_css_patch import apply_css_text_edits
+    from cdmw.domain.ui_hud.css_delta import inline_style_layout_path, is_inline_style_path
+
+    path = "ui/bin__/settingsview_game.uibinary#style"
+    assert is_inline_style_path(path)
+    assert inline_style_layout_path(path) == "ui/bin__/settingsview_game.uibinary"
+    edit = CssEdit(path, (".settings-body",), "opacity", "0.75")
+    patched, report = apply_css_text_edits(".settings-body { position: absolute; }\r\n", [edit])
+    assert report.outcomes[0].status == "added"
+    assert "opacity: 0.75;" in patched
+    with pytest.raises(ValueError):
+        CssEdit("ui/xml/settingsview.uibinary#style", (".a",), "opacity", "1")

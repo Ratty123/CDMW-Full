@@ -498,12 +498,34 @@ def test_a_painted_draft_brings_its_pbr_layers_in_and_shares_only_the_portable_f
     assert not any(name.startswith(f"components/{mesh.id}/") for name in names), "the draft itself stays local"
 
 
+def _atmosphere_located(tmp_path: Path):
+    import struct
+
+    from cdmw.domain.atmosphere import catalog
+    from cdmw.services import atmosphere_service as service
+    from tests.atmosphere_builder import LIGHT_PRESET_XML, POSTPROCESS_XML, build_environment_prefab
+    from tests.test_atmosphere_service import FLASHBACK, OUTDOOR, TORNADO, WEATHER, _entry
+
+    payloads = {
+        WEATHER: build_environment_prefab(),
+        OUTDOOR: build_environment_prefab(weather={"_cloudiness": struct.pack("<f", 0.25)},
+                                          post={"_filmGrainRatio": struct.pack("<f", 0.1)}),
+        FLASHBACK: build_environment_prefab(with_weather=False),
+        TORNADO: build_environment_prefab(with_post=False),
+        catalog.POSTPROCESS_XML: POSTPROCESS_XML,
+        catalog.LIGHT_PRESET_XML: LIGHT_PRESET_XML,
+    }
+    entries = [_entry(tmp_path / "game", path, "dlc/dlc_01/0000" if path == TORNADO else "0000") for path in payloads]
+    entries.append(_entry(tmp_path / "game", "texture/moon.dds", "0002"))
+    entries.append(_entry(tmp_path / "game", "effect/binary__/releasebin/fx_weather_a__rain.pae", "0007"))
+    return service.locate_atmosphere_entries(entries), payloads
+
+
 def test_atmosphere_components_join_and_a_disagreement_blocks(tmp_path):
     from cdmw.services.atmosphere_service import load_atmosphere_library
-    from tests.test_atmosphere_page import _located
     from tests.test_atmosphere_service import WEATHER
 
-    located, payloads = _located(tmp_path)
+    located, payloads = _atmosphere_located(tmp_path)
     library = load_atmosphere_library(located, lambda entry: payloads[entry.path])
     folder, project = new(tmp_path)
 

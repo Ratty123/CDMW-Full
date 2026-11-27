@@ -22,14 +22,12 @@ COMPACT_TOOL_SPECS = (
     CompactToolSpec("item_icons", "Item Icons", "Assets", "image"),
     CompactToolSpec("mesh_editor", "Mesh Editor", "Authoring", "mesh"),
     CompactToolSpec("saved_work", "Drafts & Mods", "Authoring", "layers"),
-    # Speed & Prefabs was dissolved into Motion & Combat (Moves & Speed), Prefabs & World and
-    # Game Tables; `speed_prefabs` still resolves for the AI tools (`speed_prefabs/hosting.py`).
+    # Speed & Prefabs was dissolved into Motion & Combat (Moves & Speed) and Game Tables;
+    # `speed_prefabs` still resolves for the AI tools (`speed_prefabs/hosting.py`).
     CompactToolSpec("placement_studio", "Motion & Combat", "Authoring", "person"),
     CompactToolSpec("game_tables", "Game Tables", "Authoring", "table"),
-    CompactToolSpec("prefabs_world", "Prefabs & World", "Authoring", "droplet"),
     CompactToolSpec("audio_studio", "Audio & Voiceover", "Authoring", "audio"),
     CompactToolSpec("textures", "Textures", "Authoring", "brush"),
-    CompactToolSpec("ui_hud_studio", "UI & HUD Studio", "Authoring", "image"),
     CompactToolSpec("mod_management", "Mod Management", "Utilities", "package"),
     CompactToolSpec("format_explorer", "Inspect File Formats", "Utilities", "document"),
     CompactToolSpec("translation_studio", "Edit Translations", "Utilities", "globe"),

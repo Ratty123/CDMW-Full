@@ -24,9 +24,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
     QMainWindow,
-    QPlainTextEdit,
     QPushButton,
-    QSizePolicy,
     QSplitter,
     QStatusBar,
     QTabWidget,
@@ -57,6 +55,7 @@ from .window_armour import ArmourPickerMixin
 from .window_carry import CarryPickerMixin
 from .window_clips import ClipBrowserMixin
 from .window_constraints import SecondaryMotionMixin
+from .window_live_mocap import LiveMocapMixin
 from .window_playback import PlaybackMixin
 from .window_rig_behaviour import RigBehaviourMixin
 from .window_rig_tabs import RigTabsMixin
@@ -66,7 +65,9 @@ from .window_timing import TimingPanelMixin
 from .window_carry_guide import CarryGuideMixin
 from .window_speed import MovesSpeedMixin
 from .window_combat import MotionCombatMixin
+from .window_combat_inspector import CombatInspectorMixin
 from .window_blend import BlendSpaceMixin
+from .window_moves_browser import MovesBrowserMixin
 
 class PosedMesh:
     """Deformed geometry the viewport can draw without a per-frame Vec3 rebuild.
@@ -149,30 +150,59 @@ _CHILD = QColor(190, 170, 235, 72)
 #: instead. `tests/test_placement_studio_lazy_tabs.py` checks this list against the builders.
 _LAZY_TAB_NAMES = {
     "animations": (
-        "_animation_page _animation_stack _animation_switch _clip_category_box _clip_facets "
-        "_clip_list _clip_load_button _clip_lod_box _clip_rig_box _clip_search "
+        "_animation_page _animation_stack _animation_switch "
+        "_moves_active_bar _moves_active_label _moves_active_badge _moves_foreign_back_button "
+        "_moves_source_switch _moves_source_stack "
+        "_playable_chart_box _playable_move_filter _playable_move_list _playable_status "
+        "_clip_category_box _clip_facets _clip_list _clip_load_button _clip_lod_box _clip_rig_box _clip_search "
         "_speed_host_layout _speed_note _speed_page "
         "_audition_panel _charts_animation_box _charts_back_button _charts_filter _charts_list "
-        "_charts_play_button _charts_status _combat_apply_all _combat_apply_button _combat_delete_button _combat_duplicate_button _combat_field_box "
-        "_combat_footer _combat_form _combat_mirror _combat_only_this _combat_play_button "
-        "_combat_shared _combat_status _combat_timeline _combat_title _combat_value_edit "
-        "_timing_filter _timing_measure _timing_move _timing_move_all _timing_plot "
-        "_timing_status _timing_table"
+        "_charts_play_button _charts_status _combat_add_button _combat_add_menu _combat_apply_all "
+        "_combat_apply_button _combat_apply_timing_button _combat_delete_button _combat_duplicate_button "
+        "_combat_end_spin _combat_field_box _combat_field_hint _combat_footer _combat_form "
+        "_combat_friendly_apply_button _combat_friendly_apply_fn _combat_friendly_box "
+        "_combat_friendly_layout _combat_friendly_widgets _combat_inspector_page _combat_mirror "
+        "_combat_only_this _combat_play_button _combat_raw_section _combat_shared "
+        "_combat_sound_apply_button _combat_sound_combo _combat_sound_picker _combat_sound_search "
+        "_combat_start_spin _combat_status _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
+        "_duration_sync_bar _duration_sync_dismiss_button _duration_sync_end_button "
+        "_duration_sync_label _duration_sync_scale_button "
+        "_timeline_hscroll _timeline_show_empty_box _timeline_unit_switch _timeline_zoom_in "
+        "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out"
     ),
     "edit": (
-        "_animation_editor_page _clip_edit_add_button _clip_edit_body "
-        "_clip_edit_export_button _clip_edit_reset_button _clip_edit_status "
-        "_clip_edit_target_button _clip_edit_target_label _clip_edit_title "
+        "_advanced_edit_layers _advanced_edit_section _animation_editor_page _bridge_apply_blender_button _bridge_blender_status "
+        "_bridge_edit_blender_button _clip_edit_add_button _clip_edit_body "
+        "_clip_edit_export_button _clip_edit_picker_combo _clip_edit_picker_load_button "
+        "_clip_edit_picker_search _clip_edit_picker_status _clip_edit_reset_button _clip_edit_scope_combo "
+        "_clip_edit_status _clip_edit_target_button _clip_edit_target_label _clip_edit_title "
         "_clip_edit_undo_button _edit_distance _edit_hold _edit_mirror _edit_playing_button "
-        "_edit_reverse _edit_speed _edit_trim_end _edit_trim_start _export_blender_button "
-        "_import_blender_button _join_add _join_blend _join_list _join_remove _key_timeline "
-        "_new_from_pose_button _new_length _pose_bone_box _pose_clear_bone _pose_keys "
-        "_pose_move _pose_remove_key _pose_smooth _pose_turn _reach_clear _reach_end_box "
-        "_reach_keep_angle _reach_keys _reach_move _reach_plant _reach_release "
-        "_reach_remove_key _reach_weight _splice_add _splice_list _splice_region "
-        "_splice_remove _splice_weight"
+        "_edit_reverse _edit_show_ghosts _edit_show_paths _edit_speed _edit_trim_end "
+        "_edit_trim_start _edit_yaw _export_blender_button "
+        "_import_blender_button _join_add _join_blend _join_chain_strip _join_clip_combo "
+        "_join_clip_search _join_list _join_move_down _join_move_up _join_remove _key_timeline "
+        "_live_mocap_apply_button _live_mocap_calibrate_button _live_mocap_camera_combo "
+        "_live_mocap_countdown_combo _live_mocap_detach_button _live_mocap_download_button "
+        "_live_mocap_foot_lock_box _live_mocap_grip_box _live_mocap_in_spin _live_mocap_mirror_box "
+        "_live_mocap_model_bar _live_mocap_model_status _live_mocap_out_spin _live_mocap_panel "
+        "_live_mocap_preview _live_mocap_progress _live_mocap_record_button _live_mocap_retake_button "
+        "_live_mocap_scrub_slider _live_mocap_set_in_button _live_mocap_set_out_button "
+        "_live_mocap_smooth_label _live_mocap_smooth_slider _live_mocap_socket_hint _live_mocap_status "
+        "_live_mocap_toggle_button _live_mocap_trim_summary _live_mocap_trim_widget "
+        "_live_mocap_upper_box _live_mocap_weapon_combo "
+        "_mocap_capture_button _mocap_cleanup_widget _mocap_foot_lock_box _mocap_import_button "
+        "_mocap_in_place_box _mocap_loop_spin _mocap_preserve_grip_box _mocap_smooth_label "
+        "_mocap_smooth_slider _mocap_upper_body_box "
+        "_new_anim_button _new_anim_menu _new_from_pose_button _new_length _pose_bone_box "
+        "_pose_clear_bone _pose_copy_button _pose_gizmo_switch _pose_keys _pose_mirror_button "
+        "_pose_move _pose_paste_button _pose_remove_key _pose_smooth _pose_turn "
+        "_reach_clear _reach_end_box _reach_keep_angle _reach_keys _reach_move _reach_plant "
+        "_reach_release _reach_remove_key _reach_weight _splice_add _splice_clip_combo "
+        "_splice_clip_search _splice_list _splice_region _splice_remove _splice_weight"
     ),
     "armour": "",
+    "replace": "",
+    "timing": "_timing_filter _timing_measure _timing_move _timing_move_all _timing_plot _timing_status _timing_table",
     "mod": (
         "_discard_change_button _mod_author_edit _mod_empty _mod_list _mod_name_edit _mod_page "
         "_mod_version_edit _save_mod_button _save_result _save_to_dmm _save_to_folder "
@@ -200,8 +230,8 @@ fit_popup = _fit_popup
 class PlacementStudioWindow(
     StudioLoadingMixin, EditPanelMixin, AnimationTabMixin, PlaybackMixin, ClipBrowserMixin,
     CarryPickerMixin, ArmourPickerMixin, SecondaryMotionMixin, RigBehaviourMixin,
-    RigTabsMixin, TaskPanelMixin, SaveModMixin, AnimationEditorMixin, TimingPanelMixin,
-    CarryGuideMixin, MovesSpeedMixin, MotionCombatMixin, BlendSpaceMixin, QMainWindow
+    RigTabsMixin, TaskPanelMixin, SaveModMixin, LiveMocapMixin, AnimationEditorMixin, TimingPanelMixin,
+    CarryGuideMixin, MovesSpeedMixin, MotionCombatMixin, CombatInspectorMixin, BlendSpaceMixin, MovesBrowserMixin, QMainWindow
 ):
     """Read-only inspector for one character's socket placement."""
 
@@ -370,29 +400,51 @@ class PlacementStudioWindow(
         self._viewport.socket_clicked.connect(self._on_socket_clicked)
         self._viewport.surface_picked.connect(self._on_surface_picked)
 
+        from PySide6.QtCore import QSettings
+        from PySide6.QtWidgets import QApplication
+        from cdmw.constants import DEFAULT_UI_LOG_FONT_SIZE
+        from cdmw.ui.layout_metrics import clamp_font_points
+
+        app = QApplication.instance()
+        app_pt = app.font().pointSize() if app is not None and app.font().pointSize() > 0 else DEFAULT_UI_LOG_FONT_SIZE
+        log_pt = clamp_font_points(QSettings().value("appearance/log_font_size", app_pt), default=app_pt)
         mono = QFont("Consolas")
         mono.setStyleHint(QFont.Monospace)
-        mono.setPointSize(9)
+        mono.setPointSize(log_pt)
+        self._mono_font = mono
 
         # Rich text, not plain: these two panels are read by scanning, and colour carrying
         # meaning is what makes a socket name or a warning findable in them.
         self._inspector = QTextBrowser()
         self._inspector.setFont(mono)
+        self._inspector.setProperty("_cdmw_global_font_managed", False)
 
         self._diff_view = QTextBrowser()
         self._diff_view.setFont(mono)
+        self._diff_view.setProperty("_cdmw_global_font_managed", False)
 
         self._build_edit_controls()
         header = self._build_header()
 
-        # Under the view: tab-specific strips such as the timing plot (Animations > Timing).
+        # Under the view: GapPlot (Carry & Fit > Timing).
         self._view_footer = QVBoxLayout()
         self._view_footer.setContentsMargins(8, 4, 8, 0)
+
+        # Full-window-width bottom Sequencer Dock for Moves & Animation (CombatTimeline + KeyTimeline).
+        self._sequencer_dock = QWidget()
+        self._sequencer_dock.setObjectName("sequencerDock")
+        self._sequencer_layout = QVBoxLayout(self._sequencer_dock)
+        self._sequencer_layout.setContentsMargins(6, 2, 6, 2)
+        self._sequencer_layout.setSpacing(2)
+        self._sequencer_dock.setMinimumHeight(130)
+        self._sequencer_dock.setVisible(False)
+
         self._lower = QTabWidget()
         self._lower.setDocumentMode(True)
         # First, so every later listener on a tab change finds the page it is about built.
         self._lower.currentChanged.connect(self._realise_current_tab)
-        # The strips under the view (Animations > Timing, Edit) follow the open tab.
+        self._lower.currentChanged.connect(lambda _index: self._sync_header_context())
+        # The Sequencer Dock and GapPlot follow the open tab.
         self._lower.currentChanged.connect(lambda _index: self._sync_view_footer())
         # What loaders and other tabs write to while a tab is still closed exists from the
         # start; the rest of each tab is built when it is first opened (`_ensure_tab`).
@@ -403,20 +455,20 @@ class PlacementStudioWindow(
         self._init_mod_state()
         self._init_speed_state()
         self._init_combat_state()
+        self._init_moves_browser_state()
         self._init_advanced_state()
+        # Register "edit" before "animations" so callers can realise either independently.
+        self._lazy_tab("edit", self._build_animation_editor_tab)
         tabs = (
-            (self._build_carry_and_fit_tab(), "Carry & Fit",
-             "Where the weapon hangs, fine-tuning its attach point, checking the fit, and dressing "
-             "the character in real gear."),
-            (self._lazy_tab("animations", self._build_animation_tab), "Moves & Speed",
-             "Browse and play animations, replace a weapon's draws, fix their timing, change how "
-             "fast moves play, and see every chart's combat events."),
-            (self._lazy_tab("edit", self._build_animation_editor_tab), "Clip Editor",
-             "Edit an animation or make a new one: pose bones, reach and plant hands and feet, "
-             "retime, mirror, borrow body parts, join animations, or work in Blender."),
+            (self._build_carry_and_fit_tab(), "Carry && Fit",
+             "Where the weapon hangs, fine-tuning its attach point, dressing in gear, replacing "
+             "draws, and fixing hand-off timing."),
+            (self._lazy_tab("animations", self._build_animation_tab), "Moves && Animation",
+             "Browse playable movesets, all 558 charts or raw clips, edit timeline events and "
+             "speed, and pose or create animations."),
             (self._lazy_tab("mod", self._build_mod_tab), "Your mod",
              "Every change, and saving them as a mod for DMM."),
-            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Rig & Charts",
+            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Rig && Charts",
              "Attach points, Driven bones, Rig behaviour, action charts, blend spaces and file changes."),
         )
         for index, (widget, label, tooltip) in enumerate(tabs):
@@ -454,24 +506,40 @@ class PlacementStudioWindow(
 
         # Minimum widths, not just initial sizes: without them the panes collapsed into
         # unreadable slivers whenever the window was resized.
-        centre.setMinimumWidth(460)
-        self._lower.setMinimumWidth(500)
+        centre.setMinimumWidth(400)
+        self._lower.setMinimumWidth(520)
 
         body = QSplitter(Qt.Horizontal)
         body.addWidget(centre)
         body.addWidget(self._lower)
         body.setChildrenCollapsible(False)
-        body.setSizes([680, 520])
+        body.setSizes([660, 540])
         body.setStretchFactor(0, 1)
         body.setStretchFactor(1, 0)
+
+        self._main_splitter = QSplitter(Qt.Vertical)
+        self._main_splitter.setObjectName("motionCombatMainSplitter")
+        self._main_splitter.addWidget(body)
+        self._main_splitter.addWidget(self._sequencer_dock)
+        self._main_splitter.setChildrenCollapsible(False)
+        self._main_splitter.setSizes([520, 280])
+        self._main_splitter.setStretchFactor(0, 3)
+        self._main_splitter.setStretchFactor(1, 1)
 
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(10, 10, 10, 6)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         layout.addWidget(header)
-        layout.addWidget(body, 1)
+        self._workflow_guide = QLabel("")
+        self._workflow_guide.setObjectName("HintLabel")
+        self._workflow_guide.setWordWrap(True)
+        layout.addWidget(self._workflow_guide)
+        layout.addWidget(self._main_splitter, 1)
         self.setCentralWidget(central)
+        self._lower.currentChanged.connect(lambda _index: self._update_workflow_guide())
+        self._update_workflow_guide()
+        self._sync_header_context()
 
         self.setStatusBar(QStatusBar())
 
@@ -532,7 +600,7 @@ class PlacementStudioWindow(
                 return
 
     def _build_carry_and_fit_tab(self) -> QWidget:
-        """Carry & Fit: where the item hangs (Carry) and the gear it is checked against (Armour)."""
+        """Carry & Fit: Carry, Armour, Replace draws, and Hand-off Timing."""
 
         from PySide6.QtWidgets import QStackedWidget
 
@@ -545,6 +613,10 @@ class PlacementStudioWindow(
         self._carry_fit_switch = kit.Segmented((
             ("carry", "Carry", "Where the weapon hangs, fine-tuning its attach point, and checking the fit."),
             ("armour", "Armour", "Dress the character, to check an item against real gear."),
+            ("replace", "Replace draws",
+             "Give the weapon another weapon's draws and put-aways, to match where it hangs."),
+            ("timing", "Timing",
+             "When each draw and put-away swaps the weapon between the body and the hand."),
         ))
         switch_row = kit.row(self._carry_fit_switch, stretch=False)
         switch_row.layout().setContentsMargins(8, 8, 8, 2)
@@ -552,20 +624,79 @@ class PlacementStudioWindow(
         self._carry_fit_stack = QStackedWidget()
         self._carry_fit_stack.addWidget(self._build_position_tab())
         self._carry_fit_stack.addWidget(self._lazy_tab("armour", self._build_armour_tab))
+        self._carry_fit_stack.addWidget(self._lazy_tab("replace", self._build_replace_draws_page))
+        self._carry_fit_stack.addWidget(self._lazy_tab("timing", self._build_handoff_timing_page))
         layout.addWidget(self._carry_fit_stack, 1)
         self._carry_fit_switch.changed.connect(self._on_carry_fit_page)
         self._carry_tab_page = page
         return page
 
+    def _update_workflow_guide(self) -> None:
+        guide = self.__dict__.get("_workflow_guide")
+        if guide is None:
+            return
+        index = self._lower.currentIndex()
+        if index == 0:
+            sub = self._carry_fit_switch.value() if hasattr(self, "_carry_fit_switch") else "carry"
+            if sub == "armour":
+                guide.setText(
+                    "Carry & Fit › Armour — Dress the character in real armour to inspect weapon clipping."
+                )
+            elif sub == "replace":
+                guide.setText(
+                    "Carry & Fit › Replace draws — Swap draw & sheathe clips to match where the weapon hangs."
+                )
+            elif sub == "timing":
+                guide.setText(
+                    "Carry & Fit › Timing — Measure and adjust when draws swap the weapon between body and hand."
+                )
+            else:
+                guide.setText(
+                    "Carry & Fit — Uses Character, Weapon, and Slot above. Pick a new carry spot or drag Move / Rotate / Tilt in the 3D view."
+                )
+        elif index == 1:
+            switch = self.__dict__.get("_animation_switch")
+            sub = switch.value() if switch is not None else "moves"
+            if sub == "event":
+                guide.setText(
+                    "Moves & Animation › Event — Click any bar on the timeline below to inspect or retime it, or audition sounds."
+                )
+            elif sub == "animate":
+                guide.setText(
+                    "Moves & Animation › Animate — Pose bones, plant limbs, retime, mirror, join clips, or open in Blender alongside the timeline."
+                )
+            elif sub == "speed":
+                guide.setText(
+                    "Moves & Animation › Set Speed — Scale playback speed for an entire moveset, by move kind, or across listed sets."
+                )
+            else:
+                guide.setText(
+                    "Moves & Animation › Moves — Pick any playable moveset, boss/NPC chart, or raw .paa clip to preview and edit on the timeline below."
+                )
+        elif index == 2:
+            guide.setText(
+                "Your mod — Review every staged Carry, Moves & Animation, and Rig edit and save as one DMM mod folder."
+            )
+        else:
+            guide.setText(
+                "Rig & Charts — Advanced inspection and tools: attach points, driven bones, rig scaling, raw action charts, and blend spaces."
+            )
+
     def _on_carry_fit_page(self, value: str) -> None:
-        if value == "armour":
-            self._ensure_tab("armour")
-        self._carry_fit_stack.setCurrentIndex(1 if value == "armour" else 0)
+        if value in ("armour", "replace", "timing"):
+            self._ensure_tab(value)
+        idx = {"carry": 0, "armour": 1, "replace": 2, "timing": 3}.get(value, 0)
+        self._carry_fit_stack.setCurrentIndex(idx)
+        self._sync_view_footer()
+        self._update_workflow_guide()
+
+    def show_carry_page(self, value: str = "carry") -> None:
+        self._lower.setCurrentWidget(self._carry_tab_page)
+        self._carry_fit_switch.set_value(value)
+        self._on_carry_fit_page(value)
 
     def show_armour_page(self) -> None:
-        self._lower.setCurrentWidget(self._carry_tab_page)
-        self._carry_fit_switch.set_value("armour")
-        self._on_carry_fit_page("armour")
+        self.show_carry_page("armour")
 
     def _ensure_tab(self, key: str) -> None:
         """Build a tab's page now, in its placeholder's place, unless it is built already."""
@@ -585,19 +716,21 @@ class PlacementStudioWindow(
         tabs = self._lower
         index = tabs.indexOf(placeholder)
         if index < 0:
-            # A page inside another tab (Armour inside Carry & Fit): swap it in its stack.
+            # Nested sub-page (Armour/Replace/Timing inside Carry & Fit, or Animate inside Moves & Animation).
             stack = placeholder.parentWidget()
-            position = stack.indexOf(placeholder)
-            showing = stack.currentWidget() is placeholder
-            stack.insertWidget(position, page)
-            stack.removeWidget(placeholder)
-            if showing:
-                stack.setCurrentWidget(page)
+            if stack is not None:
+                position = stack.indexOf(placeholder)
+                showing = stack.currentWidget() is placeholder
+                stack.insertWidget(position, page)
+                stack.removeWidget(placeholder)
+                if showing:
+                    stack.setCurrentWidget(page)
             entry[1] = page
             placeholder.deleteLater()
             hook = getattr(self, f"_{key}_tab_built", None)
             if hook is not None:
                 hook()
+            self.sync_ui_font()
             return
         current = tabs.currentIndex()
         # The label and tooltip as they are now: translated, and carrying any count written
@@ -616,6 +749,22 @@ class PlacementStudioWindow(
         hook = getattr(self, f"_{key}_tab_built", None)
         if hook is not None:
             hook()
+        self.sync_ui_font()
+
+    def sync_ui_font(self, ui_font=None, data_font=None) -> None:
+        """Apply current app UI, data, and log fonts across loaded and lazy Placement Studio panes."""
+
+        from PySide6.QtWidgets import QApplication
+        from cdmw.ui.shell.theme_controller import (
+            _apply_data_fonts_to_widget_tree,
+            _apply_ui_fonts_to_widget_tree,
+        )
+
+        app = QApplication.instance()
+        resolved_ui = ui_font or (QApplication.font("QWidget") if app is not None else self.font())
+        resolved_data = data_font or (QApplication.font("QListView") if app is not None else self.font())
+        _apply_ui_fonts_to_widget_tree(self, resolved_ui)
+        _apply_data_fonts_to_widget_tree(self, resolved_data)
 
     def __getattr__(self, name: str):
         # Reached only when normal lookup fails, so a built tab's widgets cost nothing here.
@@ -633,6 +782,8 @@ class PlacementStudioWindow(
 
         self._refresh_meshes()
         self._auto_select_attach_point(force=True)
+        if self._tab_built("edit"):
+            self._sync_live_weapon_hint()
 
     def _load_models(self) -> None:
         if self._background_loading:
@@ -651,6 +802,8 @@ class PlacementStudioWindow(
     # ── model / weapon selection ────────────────────────────────────
 
     def _on_model_changed(self, _index: int) -> None:
+        if getattr(self, "_live_mocap_active", False):
+            self._stop_live_mocap(hide_panel=True, restore_pose=False)
         model = self._model_box.currentData()
         if not model:
             return
@@ -689,6 +842,8 @@ class PlacementStudioWindow(
         # A new weapon starts from the default choice of point again.
         self._adjust_explicit = False
         self._auto_select_attach_point(force=True)
+        if self._tab_built("edit"):
+            self._sync_live_weapon_hint()
         self._report_status()
 
     # ── part selection ──────────────────────────────────────────────
@@ -758,6 +913,8 @@ class PlacementStudioWindow(
         if hasattr(self, "_carry_box"):
             self._populate_carry_box()
         self._auto_select_attach_point(force=True)
+        if self._tab_built("edit"):
+            self._sync_live_weapon_hint()
 
     def _sync_part_box(self, part_name: str) -> None:
         """Reflect a tree selection in the dropdown without re-entering its handler."""
@@ -1054,7 +1211,6 @@ class PlacementStudioWindow(
     def _posed_body(self):
         """The skinned body at the current pose, as viewport geometry."""
 
-        from .meshes import Mesh
         from .skinning import deform, skin_matrices
 
         session = self._session
@@ -1397,7 +1553,7 @@ class PlacementStudioWindow(
         if self._session is None:
             return
         message = (
-            "Pick a spot under Carry, give it draws under Animations, then save under Your mod."
+            "Start under Carry & Fit to place gear, edit combat moves/timelines/clips under Moves & Animation, then save under Your mod."
         )
         note = getattr(self._baseline, "note", "")
         if note:
@@ -1433,8 +1589,15 @@ class PlacementStudioWindow(
 
             for socket_name in sorted(by_bone[bone_name]):
                 usage = self._session.usage(socket_name)
-                socket_item = QTreeWidgetItem([socket_name, usage.roles()])
+                friendly_socket = socket_label(socket_name)
+                display_socket = (
+                    f"{friendly_socket} ({socket_name})"
+                    if friendly_socket and friendly_socket != socket_name
+                    else socket_name
+                )
+                socket_item = QTreeWidgetItem([display_socket, usage.roles()])
                 socket_item.setData(0, _ROLE_SOCKET, socket_name)
+                socket_item.setToolTip(0, socket_name)
                 socket_item.setBackground(0, _USED if not usage.empty else _UNUSED)
                 bone_item.addChild(socket_item)
 
@@ -1446,8 +1609,15 @@ class PlacementStudioWindow(
                         roles.append("held")
                     if part_name in usage.child_offset:
                         roles.append("child")
-                    part_item = QTreeWidgetItem([part_name, "+".join(roles)])
+                    friendly_part = part_label(part_name)
+                    display_part = (
+                        f"{friendly_part} ({part_name})"
+                        if friendly_part and friendly_part != part_name
+                        else part_name
+                    )
+                    part_item = QTreeWidgetItem([display_part, "+".join(roles)])
                     part_item.setData(0, _ROLE_PART, part_name)
+                    part_item.setToolTip(0, part_name)
                     socket_item.addChild(part_item)
 
         # The selected weapon's own child sockets. They have no world position — they are

@@ -173,3 +173,107 @@ def test_append_stock_renumbers_stock_index_on_dlc_override(tmp_path):
     out_head = folded[(ROOT + "storeinfo.dlc_01.staticinfoheader").lower()]
     rows = parse_store_table(out_body, out_head, layout="current")
     assert [entry.stock_index for entry in rows[0].entries] == [0, 1, 2]
+
+
+def test_stock_value_and_stock_bytes_handle_3840_inline_conditions():
+    import struct
+
+    from cdmw.core.dmm_item_fields import stock_bytes, stock_value
+
+    head = struct.pack("<HQQIiIiI4B", 2003, 1000000, 1000000, 1, -1, 0, -1, 0xFFFFFFFF, 1, 1, 1, 0)
+    tail = struct.pack("<IQQQQHI", 0, 1000000, 0, 1, 1, 0, 15901)
+
+    absent_conds = b"\x00\x00\x00"
+    absent_raw = head + b"\x01" + struct.pack("<QB", 15901, 0) + absent_conds + tail + struct.pack("<II", 0, 0) + b"\x00" + bytes(12)
+    absent_val = stock_value(absent_raw, key_layout="indexed")
+    assert absent_val["value"]["lookup_a"] is None
+    assert absent_val["value"]["lookup_b"] is None
+    assert absent_val["value"]["lookup_c"] is None
+    assert absent_val["sub_data"] is None
+    assert "raw_h" not in absent_val["value"]
+    assert stock_bytes(absent_val) == absent_raw
+
+    present_blob = b"\x01\x01\x06" + struct.pack("<I", 42) + b"\x00\x00\x00"
+    present_raw = (
+        head + b"\x01" + struct.pack("<QB", 15901, 0) + (present_blob + b"\x00" + present_blob) + tail
+        + struct.pack("<II", 11, 22)
+        + b"\x01" + present_blob + struct.pack("<BII", 2, 33, 44)
+        + bytes(12)
+    )
+    present_val = stock_value(present_raw, key_layout="indexed")
+    assert present_val["value"]["lookup_a"] == f"hex:{present_blob.hex()}"
+    assert present_val["value"]["lookup_b"] is None
+    assert present_val["value"]["lookup_c"] == f"hex:{present_blob.hex()}"
+    assert present_val["sub_data"] == {
+        "lookup_a": f"hex:{present_blob.hex()}", "flag": 2, "lookup_b": 33, "lookup_c": 44,
+    }
+    assert stock_bytes(present_val) == present_raw
+
+
+def test_item_patches_skips_static_info_index():
+    import struct
+
+    from cdmw.core.dmm_item_fields import item_patches
+    from cdmw.core.item_layout import read_item_layout, replace_layout_fields
+    from tests.compact_item_fixtures import item
+    from tests.test_new_item_compact_dlc import _item_3840
+
+    source = _item_3840(item(), static_index=5)
+    final = replace_layout_fields(
+        read_item_layout(source, key_layout="indexed"),
+        {
+            "_key": struct.pack("<I", 1990001),
+            "_staticInfoIndex": struct.pack("<I", 77),
+            "_maxEndurance": struct.pack("<H", 555),
+        },
+    ).raw
+    assert item_patches(source, final, key_layout="indexed") == [{"path": "max_endurance", "new": 555}]
+
+
+def test_loose_files_dmm_export_and_bidirectional_carry_forward(tmp_path):
+    from cdmw.core.mod_export_history import mod_metadata_path
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    service, snapshot, read, first = _own_model_setup(tmp_path)
+    new_prefabs = [p for p in first.new_paths if p.endswith(".prefab")]
+    assert new_prefabs
+    folder = tmp_path / "loose-mod"
+
+    # 1. Loose DMM export writes exposed game-relative files without 0036/ or meta/0.pathc.
+    res1 = service.export_loose(first, folder, manager="DMM", loose_files=True)
+    assert res1.manager == "DMM"
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["kind"] == "archive_loose_mod"
+    assert manifest["structure"] == "game_relative"
+    assert manifest["files_dir"] == "."
+    assert not (folder / "0036").exists()
+    assert not (folder / "meta" / "0.pathc").exists()
+    for rel in new_prefabs:
+        assert (folder / rel).is_file()
+    assert (folder / "CDMW items - shops and groups.json").is_file()
+    assert mod_metadata_path(folder, "new-item.json").is_file()
+
+    def _plan_next(name: str, template_key: int):
+        base = build_mod_base_snapshot(service, snapshot, folder, read_entry=read)
+        return service.plan(NewItemSpec(template_key=template_key, internal_name=name, display_names={"eng": name}), base)
+
+    # 2. Extending a loose DMM mod keeps both items' exposed files and history.
+    second = _plan_next("Second", first.spec.item_key)
+    service.export_loose(second, folder, manager="DMM", replace_existing=True, loose_files=True)
+    payloads = mod_folder_payloads(folder)
+    assert all(p.lower() in payloads for p in new_prefabs)
+    assert all(p.lower() in payloads for p in second.new_paths if p.endswith(".prefab"))
+    assert not (folder / "0036").exists()
+
+    # 3. Switching an existing loose mod to packed (loose_files=False) prunes loose files into 0036/.
+    third = _plan_next("Third", first.spec.item_key)
+    service.export_loose(third, folder, manager="DMM", replace_existing=True, loose_files=False)
+    assert (folder / "0036" / "0.pamt").is_file() and (folder / "0036" / "0.paz").is_file()
+    assert not any((folder / p).exists() for p in new_prefabs)
+
+    # 4. Switching back from packed 0036/ to loose (loose_files=True) removes 0036/ and exposes files again.
+    fourth = _plan_next("Fourth", first.spec.item_key)
+    service.export_loose(fourth, folder, manager="DMM", replace_existing=True, loose_files=True)
+    assert not (folder / "0036").exists()
+    assert all((folder / p).is_file() for p in new_prefabs)
+    assert all((folder / p).is_file() for p in fourth.new_paths if p.endswith(".prefab"))

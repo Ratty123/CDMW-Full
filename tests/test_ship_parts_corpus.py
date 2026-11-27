@@ -111,12 +111,22 @@ def test_every_part_clones_with_real_prefab_rewriting(installed, record_property
     source, catalog, _before = installed
     outcome = collections.Counter()
     for part in catalog.parts:
-        # Edit the deepest material file, so child prefabs must be owned too.
-        deepest = part.graph.nodes()[-1]
-        sidecar = deepest.sidecars[0] if deepest.sidecars else part.graph.sidecars()[0]
-        document = read_material_sidecar(source.read(sidecar), sidecar)
-        colour = next((p for p in document.parameters if p.kind == "color"), None)
-        texture = next(p for p in document.parameters if p.kind == "texture")
+        # Edit the deepest editable material file, so child prefabs must be owned too.
+        candidates = [cand for node in reversed(part.graph.nodes()) for cand in node.sidecars]
+        candidates.extend(part.graph.sidecars())
+        sidecar = colour = texture = None
+        seen_sidecars: set[str] = set()
+        for cand in candidates:
+            if cand in seen_sidecars:
+                continue
+            seen_sidecars.add(cand)
+            document = read_material_sidecar(source.read(cand), cand)
+            col = next((p for p in document.parameters if p.kind == "color"), None)
+            tex = next((p for p in document.parameters if p.kind == "texture"), None)
+            if col is not None or tex is not None:
+                sidecar, colour, texture = cand, col, tex
+                break
+        assert sidecar is not None, part.label
         edit = (MaterialEdit(colour.name, "0.5 0.25 0.125", kind=KIND_COLOR, file=sidecar, material=colour.material)
                 if colour else MaterialEdit(texture.name, texture.value, file=sidecar, material=texture.material))
         recipe = ShipRecipe(clones=(ShipPartClone(donor=part.item_key, names={"eng": f"Copy {part.item_key}"},
@@ -196,7 +206,8 @@ def test_every_donor_has_its_texts(installed):
     base = source.item_paloc["eng"]
     index = dict(parse_paloc(source.read(base), name=base).index())
     dlc = base.replace("item.paloc", "item.dlc_01.paloc")
-    index.update(parse_paloc(source.read(dlc), name=dlc).index())
+    if source.has(dlc):
+        index.update(parse_paloc(source.read(dlc), name=dlc).index())
     missing = [part.item_key for part in catalog.parts if str(localization_keys(part.item_key)[0]) not in index]
     assert not missing, missing
 

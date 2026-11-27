@@ -11,15 +11,18 @@
 //! The pass reuses the scene's depth attachment read-only, so its colour target
 //! matches the scene's sample count and is resolved before the post passes.
 use super::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use wgpu::util::DeviceExt;
 
 pub(super) const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Number of bloom mips below the half-resolution prefilter target.
 const BLOOM_LEVELS: usize = 5;
-/// Effect light above this luminance feeds the bloom chain.
-pub(super) const BLOOM_THRESHOLD: f32 = 1.0;
-/// Fraction of the accumulated halo laid over the scene.
-const BLOOM_STRENGTH: f32 = 0.6;
+/// Effect light above this luminance feeds the soft-knee bloom chain.
+pub(super) const BLOOM_THRESHOLD: f32 = 0.85;
+/// Soft-knee transition half-width around the bloom threshold.
+const BLOOM_KNEE: f32 = 0.30;
+/// Default fraction of the accumulated halo laid over the scene.
+pub(super) const DEFAULT_BLOOM_STRENGTH: f32 = 0.75;
 
 const POST_SHADER: &str = r#"
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -49,7 +52,7 @@ fn luminance(rgb: vec3<f32>) -> f32 { return dot(rgb, vec3<f32>(0.2126, 0.7152, 
     return vec4<f32>(encode(aces(hdr.rgb)), clamp(hdr.a, 0.0, 1.0));
 }
 
-// Keep only light above the threshold; hue is preserved by scaling RGB.
+// Soft-knee bloom prefilter: catches mid-bright emissive rims smoothly without triggering on dim sprites.
 @fragment fn prefilter(input: Quad) -> @location(0) vec4<f32> {
     let texel = 1.0 / vec2<f32>(textureDimensions(source));
     var light = vec3<f32>(0.0);
@@ -60,7 +63,9 @@ fn luminance(rgb: vec3<f32>) -> f32 { return dot(rgb, vec3<f32>(0.2126, 0.7152, 
     }
     light *= 0.25;
     let level = luminance(light);
-    let bright = max(level - BLOOM_THRESHOLD, 0.0);
+    let rq = clamp(level - BLOOM_THRESHOLD + BLOOM_KNEE, 0.0, 2.0 * BLOOM_KNEE);
+    let soft = (rq * rq) / max(4.0 * BLOOM_KNEE, 0.0001);
+    let bright = max(max(level - BLOOM_THRESHOLD, 0.0), soft);
     return vec4<f32>(light * (bright / max(level, 0.0001)), 0.0);
 }
 
@@ -90,11 +95,27 @@ fn luminance(rgb: vec3<f32>) -> f32 { return dot(rgb, vec3<f32>(0.2126, 0.7152, 
     light += textureSampleLevel(source, linear_sampler, input.uv + vec2<f32>(-texel.x, texel.y), 0.0).rgb;
     return vec4<f32>(light / 16.0, 0.0);
 }
+"#;
 
-// Halo over the tone-mapped scene: compressed by peak to keep its hue, then
-// screen-blended so it never clips the surface underneath.
+const HALO_SHADER: &str = r#"
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var linear_sampler: sampler;
+@group(1) @binding(0) var<uniform> bloom_params: vec4<f32>;
+struct Quad { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs(@builtin(vertex_index) index: u32) -> Quad {
+    let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    var out: Quad;
+    out.position = vec4<f32>(uv * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+    out.uv = uv;
+    return out;
+}
+fn encode(linear: vec3<f32>) -> vec3<f32> {
+    if OUTPUT_IS_SRGB { return linear; }
+    return select(1.055 * pow(linear, vec3<f32>(1.0 / 2.4)) - 0.055,
+        linear * 12.92, linear <= vec3<f32>(0.0031308));
+}
 @fragment fn halo(input: Quad) -> @location(0) vec4<f32> {
-    let light = textureSampleLevel(source, linear_sampler, input.uv, 0.0).rgb * BLOOM_STRENGTH;
+    let light = textureSampleLevel(source, linear_sampler, input.uv, 0.0).rgb * clamp(bloom_params.x, 0.0, 2.0);
     let compressed = light / (1.0 + max(light.r, max(light.g, light.b)));
     return vec4<f32>(encode(compressed), 0.0);
 }
@@ -123,6 +144,9 @@ pub(super) struct EffectHdr {
     halo: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    bloom_buffer: wgpu::Buffer,
+    bloom_bind_group: wgpu::BindGroup,
+    bloom_strength: Cell<f32>,
     targets: RefCell<Option<Targets>>,
 }
 
@@ -168,7 +192,7 @@ impl EffectHdr {
                 if output.is_srgb() { "true" } else { "false" },
             )
             .replace("BLOOM_THRESHOLD", &format!("{BLOOM_THRESHOLD:.4}"))
-            .replace("BLOOM_STRENGTH", &format!("{BLOOM_STRENGTH:.4}"));
+            .replace("BLOOM_KNEE", &format!("{BLOOM_KNEE:.4}"));
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("effect HDR post"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -178,12 +202,57 @@ impl EffectHdr {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = |entry: &str, format, blend: Option<wgpu::BlendState>| {
+        let bloom_params_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("effect bloom params layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+        let initial_bloom = [DEFAULT_BLOOM_STRENGTH, 0.0_f32, 0.0, 0.0];
+        let bloom_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("effect bloom params"),
+            contents: bytemuck::cast_slice(&initial_bloom),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let bloom_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("effect bloom params bind group"),
+            layout: &bloom_params_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: bloom_buffer.as_entire_binding(),
+            }],
+        });
+        let halo_source = HALO_SHADER.replace(
+            "OUTPUT_IS_SRGB",
+            if output.is_srgb() { "true" } else { "false" },
+        );
+        let halo_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("effect HDR halo"),
+            source: wgpu::ShaderSource::Wgsl(halo_source.into()),
+        });
+        let halo_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("effect HDR halo layout"),
+            bind_group_layouts: &[Some(&layout), Some(&bloom_params_layout)],
+            immediate_size: 0,
+        });
+        let make_pipeline = |entry: &str,
+                             pipe_layout: &wgpu::PipelineLayout,
+                             shader_mod: &wgpu::ShaderModule,
+                             format,
+                             blend: Option<wgpu::BlendState>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
-                layout: Some(&pipeline_layout),
+                layout: Some(pipe_layout),
                 vertex: wgpu::VertexState {
-                    module: &module,
+                    module: shader_mod,
                     entry_point: Some("vs"),
                     compilation_options: Default::default(),
                     buffers: &[],
@@ -192,7 +261,7 @@ impl EffectHdr {
                 depth_stencil: None,
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
-                    module: &module,
+                    module: shader_mod,
                     entry_point: Some(entry),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
@@ -204,6 +273,9 @@ impl EffectHdr {
                 multiview_mask: None,
                 cache: None,
             })
+        };
+        let pipeline = |entry: &str, format, blend: Option<wgpu::BlendState>| {
+            make_pipeline(entry, &pipeline_layout, &module, format, blend)
         };
         let additive = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -235,10 +307,29 @@ impl EffectHdr {
             prefilter: pipeline("prefilter", HDR_FORMAT, None),
             downsample: pipeline("downsample", HDR_FORMAT, None),
             upsample: pipeline("upsample", HDR_FORMAT, Some(additive)),
-            halo: pipeline("halo", output, Some(screen)),
+            halo: make_pipeline("halo", &halo_pipeline_layout, &halo_module, output, Some(screen)),
             layout,
             sampler,
+            bloom_buffer,
+            bloom_bind_group,
+            bloom_strength: Cell::new(DEFAULT_BLOOM_STRENGTH),
             targets: RefCell::new(None),
+        }
+    }
+
+    pub(super) fn set_bloom_strength(&self, queue: &wgpu::Queue, strength: f32) {
+        let clamped = if strength.is_finite() {
+            strength.clamp(0.0, 2.0)
+        } else {
+            DEFAULT_BLOOM_STRENGTH
+        };
+        if (clamped - self.bloom_strength.get()).abs() > 1.0e-4 {
+            self.bloom_strength.set(clamped);
+            queue.write_buffer(
+                &self.bloom_buffer,
+                0,
+                bytemuck::cast_slice(&[clamped, 0.0_f32, 0.0, 0.0]),
+            );
         }
     }
 
@@ -460,13 +551,26 @@ impl EffectHdr {
                 None,
             );
         }
-        post(
-            encoder,
-            &self.halo,
-            &mips[0].binding,
-            output,
-            false,
-            Some(scissor),
-        );
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("CDMW HDR effect halo"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: output,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_scissor_rect(scissor[0], scissor[1], scissor[2], scissor[3]);
+        pass.set_pipeline(&self.halo);
+        pass.set_bind_group(0, &mips[0].binding, &[]);
+        pass.set_bind_group(1, &self.bloom_bind_group, &[]);
+        pass.draw(0..3, 0..1);
     }
 }

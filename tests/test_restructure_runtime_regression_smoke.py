@@ -92,7 +92,7 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.assertEqual(["Assets", "Authoring", "Utilities"], list(rail.category_headers))
         expected_tools = {
             "archive_browser", "model_library", "item_icons", "new_item_studio",
-            "mesh_editor", "saved_work", "placement_studio", "game_tables", "prefabs_world", "ui_hud_studio",
+            "mesh_editor", "saved_work", "placement_studio", "game_tables",
             "audio_studio", "textures", "mod_management",
             "format_explorer", "translation_studio", "research", "text_search", "settings",
         }
@@ -137,15 +137,9 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.assertEqual("speed_tables", tables.current_page_key())
         self.assertIs(tables.page_tabs.currentWidget().page, workspace.page_widget("tables"))
 
-        workspace.show_page("prefabs")
-        world = self._wait_for_created_tool(registry["prefabs_world"])
-        _app().processEvents()
-        self.assertIs(self.window._current_navigation_widget(), registry["prefabs_world"])
-        self.assertIs(world.stack.currentWidget().page, workspace.page_widget("prefabs"))
-
         self.window._activate_tool_key("archive_browser")
         self.window._activate_tool_key("speed_prefabs")  # the page shown last
-        self.assertIs(self.window._current_navigation_widget(), registry["prefabs_world"])
+        self.assertIs(self.window._current_navigation_widget(), registry["game_tables"])
 
     def test_motion_services_resolve_on_a_cold_archive_browser(self) -> None:
         """The Archive Browser loads its mixins by name: Motion & Combat's services must be listed."""

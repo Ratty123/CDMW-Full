@@ -1,7 +1,7 @@
 """UI & HUD Studio over the installed game's UI files (read-only, `real_game`).
 
-Pinned to the dlc_01 build read on 2026-11-24: 178 stylesheets, 356 compiled layouts
-(`.uibinary`), 242 sprite atlas definitions holding 25,384 live sprites (26,390 tags,
+Pinned to the 1.0.0.3840 build read on 2026-11-26: 94 stylesheets, 356 compiled layouts
+(`.uibinary`), 244 sprite atlas definitions holding 25,565 live sprites (26,571 tags,
 1,006 of them commented out), 19 interface fonts and 3 animated cursors. A
 game patch that changes those counts fails here first; raise them only after
 reading what changed. Nothing is written and the game is not launched.
@@ -52,7 +52,7 @@ def test_every_shipped_stylesheet_round_trips_losslessly(index):
     from cdmw.core.ui_css_patch import parse_css_bytes, round_trip_identical
 
     paths = index.css_paths
-    assert len(paths) == 178
+    assert len(paths) == 94
     totals = {"material": 0, "keyframes": 0, "none": 0}
     for path in paths:
         data = index.read(path)
@@ -70,7 +70,7 @@ def test_every_shipped_stylesheet_round_trips_losslessly(index):
         totals["keyframes"] += keyframes
         totals["none"] += sum(key == "!none" for key in keys)
     print(totals)
-    assert totals["material"] >= 500 and totals["keyframes"] >= 300 and totals["none"] >= 1
+    assert totals["material"] >= 350 and totals["keyframes"] >= 240 and totals["none"] >= 1
 
 
 def test_one_property_edit_changes_only_that_declaration(index):
@@ -95,7 +95,7 @@ def test_one_property_edit_changes_only_that_declaration(index):
         assert b"\n" not in changed and len(changed) < 200, (path, changed)
         assert parse_css_bytes(patched).find(rule, occurrences).get(name) == "12345px"
         checked += 1
-    assert checked >= 170
+    assert checked >= 90
 
 
 def test_quick_tweak_and_preset_selectors_exist_in_the_game(index):
@@ -146,14 +146,14 @@ def test_three_way_merge_on_shipped_files(index):
 def test_every_sprite_atlas_parses(index):
     from cdmw.services.ui_hud_resources import load_atlases
 
-    assert len(index.atlas_paths) == 242
+    assert len(index.atlas_paths) == 244
     load = load_atlases(index)
     assert not load.failed
     problems = [problem for document in load.documents for problem in document.problems]
     assert not problems, problems[:5]
     commented = sum(document.commented for document in load.documents)
-    # 26,390 <Texture> tags: 25,384 live sprites and 1,006 commented out.
-    assert (load.sprite_count, commented) == (25_384, 1_006)
+    # 26,571 <Texture> tags: 25,565 live sprites and 1,006 commented out.
+    assert (load.sprite_count, commented) == (25_565, 1_006)
     referenced = {sprite.dds_path for document in load.documents for sprite in document.sprites}
     ui = {path for path in referenced if path.startswith("ui/")}
     # Nine sprites point outside ui/ (effect/ and texture/ files, outside this index).
@@ -180,11 +180,11 @@ def test_fonts_read_and_coverage_warnings_fire(index):
 
 
 def test_every_shipped_layout_decodes_and_re_encodes_byte_for_byte(index):
-    from cdmw.core.uibinary_codec import decode_uibinary, encode_uibinary, iter_nodes
+    from cdmw.core.uibinary_codec import _DIALECTS, decode_uibinary, encode_uibinary, iter_nodes
 
     paths = index.uibinary_paths
     assert len(paths) == 356
-    dialects = {"N": 0, "O": 0}
+    dialects = {dialect: 0 for dialect in _DIALECTS}
     nodes = 0
     for path in paths:
         data = index.read(path)
@@ -196,7 +196,7 @@ def test_every_shipped_layout_decodes_and_re_encodes_byte_for_byte(index):
             # Every shipped class list is in plain code-point order; layout edits write the same.
             assert node["classes"] == sorted(node["classes"]), path
     print(dialects, nodes)
-    assert dialects == {"N": 342, "O": 14} and nodes > 100_000
+    assert dialects == {"N": 17, "O": 14, "N3840": 325, "O3840": 0} and nodes > 100_000
 
 
 def test_one_layout_edit_changes_only_that_element(index):
@@ -249,9 +249,11 @@ def test_canvas_boxes_and_sprites_come_from_the_shipped_files(index):
         return np.zeros((2048, 2048, 4), np.uint8)       # no native helper needed: only the choice is checked
 
     assets = load_canvas_assets(index, TWEAK_TARGETS, documents, threading.Event(), decode=decode)
-    assert assets.names == {"minimap": "cd_icon_map_compass_north", "quest": "cd_icon_map_lock",
-                            "gauges": "cd_ink_bg_keyguide_front_03",
-                            "quickslots": "cd_hud_itemquickslot_tabber_check", "crosshair": "cd_crosshair_img_01"}
+    assert assets.names == {"minimap": "cd_common_bg_04", "quest": "cd_status_sp_gauge_bg",
+                            "gauges": "cd_status_gauge_tip_vehicle_blue",
+                            "quickslots": "cd_icon_quickslot_atribute_natural",
+                            "crosshair": "cd_hud_crosshair_lockon",
+                            "guide": "cd_hud_play_guide_bg_mid"}
     assert len(decoded) == len(set(decoded)) and assets.font
 
 

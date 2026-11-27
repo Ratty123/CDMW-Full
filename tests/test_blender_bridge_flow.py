@@ -152,3 +152,223 @@ def test_a_finished_replacement_apply_tells_blender(tmp_path, app):
     thread = flow._state(tab).thread
     flow.shutdown(tab)
     assert thread is None or _pump(app, thread.isFinished)
+
+
+def test_settings_setup_and_window_menu_expose_blender_bridge(tmp_path, app, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from cdmw.ui.settings_tab import SettingsTab
+    from cdmw.ui.shell.menus import ShellMenusMixin
+    from cdmw.ui.live_link.chip import LiveLinkStatusChip
+    from PySide6.QtWidgets import QMainWindow
+
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr("cdmw.ui.new_item.blender_setting.blender_for_fbx", lambda: "")
+    tab = SettingsTab(settings=settings, theme_key="default")
+    try:
+        assert tab.choose_blender_button.text() == "Choose Blender..."
+        assert tab.install_blender_bridge_button.text() == "Install / Update Bridge in Blender"
+        assert "Not set" in tab.blender_executable_path_label.text()
+        assert "Bundled add-on ready" in tab.blender_bridge_status_label.text()
+    finally:
+        tab.close()
+
+    class _DummyShell(ShellMenusMixin, QMainWindow):
+        def __init__(self):
+            super().__init__()
+            self.archive = SimpleNamespace()
+            self._build_support_heart_icon = lambda: self.windowIcon()
+
+    shell = _DummyShell()
+    shell._build_shell_menus()
+    assert isinstance(shell.live_link_chip, LiveLinkStatusChip)
+    assert shell.blender_bridge_action.text() == "Blender Bridge..."
+    shell.close()
+
+
+def test_always_on_hub_auto_opens_new_item_and_delivers_mesh_handoff(tmp_path, app, monkeypatch):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import registry
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from tests.blender_bridge_helpers import FakeBlender
+
+    class LazyNewItemTab:
+        def __init__(self):
+            self.widget = None
+            self.callbacks = []
+            self.started = []
+
+        def widget_if_created(self):
+            return self.widget
+
+        def when_created(self, cb):
+            if self.widget is not None:
+                cb(self.widget)
+            else:
+                self.callbacks.append(cb)
+
+        def materialize(self):
+            skin = SimpleNamespace(findData=lambda val: 0, setCurrentIndex=lambda idx: None, currentData=lambda: "preserve")
+            checked = []
+            model_panel = SimpleNamespace(
+                import_skin_policy=skin,
+                import_model=SimpleNamespace(setChecked=lambda v: checked.append(v)),
+                _start_import=lambda p, pol: self.started.append((str(p), pol)),
+            )
+            self.widget = SimpleNamespace(
+                _panels_built=True,
+                controller=SimpleNamespace(busy=False),
+                model_panel=model_panel,
+            )
+            for cb in list(self.callbacks):
+                cb(self.widget)
+            self.callbacks.clear()
+
+    lazy = LazyNewItemTab()
+    activated = []
+    window = SimpleNamespace(
+        blender_bridge_workspace=tmp_path / "ws",
+        new_item_studio_tab=lazy,
+        _activate_tool_key=lambda key: (activated.append(key), lazy.materialize() if key == "new_item_studio" else None),
+        set_status_message=lambda *a, **kw: None,
+    )
+    flow.stop_hub()
+    hub = flow.ensure_hub_for_window(window)
+    try:
+        assert hub is not None
+        assert any(r["kind"] == "hub" for r in registry.read_registry(hub.link.bridge_root))
+        model = tmp_path / "custom.glb"
+        model.write_bytes(b"glb")
+        done = []
+        err = flow.send_to_create_new_item(window, model, on_complete=lambda ok, msg: done.append((ok, msg)))
+        assert err == ""
+        assert activated == ["new_item_studio"]
+        assert lazy.started == [(str(model), "preserve")]
+        assert done == [(True, "")]
+
+        # Verify Hub pending mesh handoff delivers onto a newly opened ready Mesh Editor tab.
+        staged = SimpleNamespace(seq=4, route="edit", generation=1, token="t", assets=(), textures={})
+        launched = []
+        window._launch_archive_mesh_editor_for_entry = lambda entry: launched.append(entry.path)
+        flow._HUB.bodies = ArchiveBodies(index=SimpleNamespace(
+            by_path={"character/a.pac": [SimpleNamespace(path="character/a.pac")]},
+            active_entry=lambda p: SimpleNamespace(path="character/a.pac") if p == "character/a.pac" else None,
+        ))
+        flow._HUB.catalog = ArchiveMeshCatalog(flow._HUB.bodies)
+        flow._hand_to_mesh_editor({"seq": 4, "route": "edit", "source_path": "character/a.pac",
+                                    "staged": staged, "package": {"parts": []}})
+        assert launched == ["character/a.pac"]
+        assert "character/a.pac" in flow._HUB.pending_mesh_handoff
+
+        delivered = []
+        monkeypatch.setattr(flow, "_deliver_hub_return_to_tab", lambda tab, ev: delivered.append(ev["seq"]))
+        tab = SimpleNamespace(current_archive_selection=SimpleNamespace(path="character/a.pac"))
+        assert flow.deliver_pending_hub_return_on_ready(tab) is True
+        assert delivered == [4]
+        assert flow._HUB.pending_mesh_handoff == {}
+    finally:
+        thread = flow._HUB.thread
+        flow.stop_hub()
+        if thread is not None:
+            _pump(app, thread.isFinished)
+        from PySide6.QtCore import QEvent
+        from cdmw.workers import thread_lifetime
+
+        _pump(app, lambda: thread_lifetime._reaper is None or thread_lifetime._reaper.held_count() == 0)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+
+
+def test_hub_animation_return_opens_clip_editor_and_completes_result(tmp_path, app):
+    class LazyPlacementTab:
+        def __init__(self):
+            self.widget = None
+            self.callbacks = []
+            self.received = []
+
+        def widget_if_created(self):
+            return self.widget
+
+        def when_created(self, cb):
+            if self.widget is not None:
+                cb(self.widget)
+            else:
+                self.callbacks.append(cb)
+
+        def materialize(self):
+            def _open_return(payload):
+                self.received.append(payload)
+                cb = payload.get("on_complete")
+                if callable(cb):
+                    cb(True, "Imported 1 animated bone(s), 1.00 s.")
+
+            self.widget = SimpleNamespace(open_blender_animation_return=_open_return)
+            for cb in list(self.callbacks):
+                cb(self.widget)
+            self.callbacks.clear()
+
+    lazy = LazyPlacementTab()
+    activated = []
+    window = SimpleNamespace(
+        blender_bridge_workspace=tmp_path / "ws",
+        placement_studio_tab=lazy,
+        _activate_tool_key=lambda key: (activated.append(key), lazy.materialize() if key == "placement_studio" else None),
+        set_status_message=lambda *a, **kw: None,
+    )
+    flow.stop_hub()
+    hub = flow.ensure_hub_for_window(window)
+    results = []
+    orig_send_result = hub.link.send_result
+    hub.link.send_result = lambda outcome, **kw: (results.append((outcome, kw)), orig_send_result(outcome, **kw))
+    try:
+        anim_glb = tmp_path / "edited_anim.glb"
+        anim_glb.write_bytes(b"glTF")
+        flow._hand_to_clip_editor({
+            "seq": 9,
+            "glb_path": str(anim_glb),
+            "clip_name": "cd_phm_idle",
+            "source_path": "character/motion/1_pc/1_phm/cd_phm_idle.paa",
+            "skeleton_path": "character/model/1_pc/1_phm/phm_01.pab",
+        })
+        assert activated == ["placement_studio"]
+        assert len(lazy.received) == 1
+        assert lazy.received[0]["clip_name"] == "cd_phm_idle"
+        assert results == [("applied", {"seq": 9, "reasons": ["Imported 1 animated bone(s), 1.00 s."] })]
+    finally:
+        thread = flow._HUB.thread
+        flow.stop_hub()
+        if thread is not None:
+            _pump(app, thread.isFinished)
+        from PySide6.QtCore import QEvent
+        from cdmw.workers import thread_lifetime
+
+        _pump(app, lambda: thread_lifetime._reaper is None or thread_lifetime._reaper.held_count() == 0)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+
+
+def test_settings_blender_bridge_shows_version_update_hint(tmp_path, app, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QLabel
+    from cdmw.services.blender_bridge import launcher
+    from cdmw.ui.settings_helper_discovery import SettingsHelperDiscoveryMixin
+
+    class DummySettings(SettingsHelperDiscoveryMixin):
+        def __init__(self):
+            self.blender_executable_path_label = QLabel()
+            self.blender_bridge_status_label = QLabel()
+
+    monkeypatch.setattr("cdmw.services.blender_bridge.link.default_workspace", lambda: tmp_path)
+    meta = tmp_path / "blender_bridge_install" / "installed_meta.json"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text(json.dumps({"addon_version": "1.0.0"}), encoding="utf-8")
+
+    widget = DummySettings()
+    widget.refresh_blender_bridge_setup()
+    text = widget.blender_bridge_status_label.text()
+    assert "Update available" in text
+    assert f"v{launcher.addon_version()}" in text
+
+    meta.write_text(json.dumps({"addon_version": launcher.addon_version()}), encoding="utf-8")
+    widget.refresh_blender_bridge_setup()
+    assert f"v{launcher.addon_version()} installed" in widget.blender_bridge_status_label.text()

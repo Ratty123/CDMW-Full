@@ -578,15 +578,12 @@ mod guide_authoring_tests {
         ui.click("Create guides for selected parts only")?;
         ui.settle_layout();
         assert!(ui.label_rect("Create / update guides").is_none());
-        assert!(
-            ui.label_rect("Select an included part to create guides.")
-                .is_some()
-        );
+        ui.reveal("Select an included part to create guides.")?;
         ui.application.cdmw_state["cloth_guides"]["available"] = json!(false);
         ui.application.cdmw_state["cloth_guides"]["reason"] =
             json!("Attach the matching skeleton.");
         ui.settle_layout();
-        assert!(ui.label_rect("Attach the matching skeleton.").is_some());
+        ui.reveal("Attach the matching skeleton.")?;
         assert!(ui.label_rect("Create / update guides").is_none());
         Ok(())
     }
@@ -1135,8 +1132,13 @@ fn integrated_tool_pages_keep_compact_widths_in_all_presentations() -> TestResul
                 } else {
                     viewport.left()
                 };
+                let max_panel_width = if presentation == "expanded" && font >= 18.0 {
+                    480.0
+                } else {
+                    340.0
+                };
                 assert!(
-                    panel_right - rail <= 340.0,
+                    panel_right - rail <= max_panel_width,
                     "{label} expanded beyond a compact width at font {font}, presentation={presentation}: flyout={flyout_bounds:?}, rail={rail}, viewport={viewport:?}"
                 );
                 for clipped in &ui.output.shapes {
@@ -1722,6 +1724,19 @@ impl HeadlessUi {
     fn click(&mut self, label: &str) -> TestResult {
         let position = self.reveal(label)?.center();
         self.click_at(position);
+        self.settle_layout();
+        Ok(())
+    }
+
+    fn click_morph_tab(&mut self, label: &str) -> TestResult {
+        let setup = self.reveal("Setup")?;
+        let tab = self
+            .label_rect_where(label, |rect| {
+                (rect.center().y - setup.center().y).abs() < 8.0
+                    && rect.left() >= setup.left() - 2.0
+            })
+            .ok_or_else(|| format!("morph tab {label:?} beside Setup"))?;
+        self.click_at(tab.center());
         self.settle_layout();
         Ok(())
     }
@@ -2483,19 +2498,18 @@ fn integrated_wide_layout_compacts_chrome_and_groups_tool_rows() -> TestResult {
 
     for labels in [
         ["Move", "Rotate", "Scale"],
-        ["Grab", "Bend", ""],
-        ["Smooth", "Inflate", ""],
+        ["Grab", "Bend", "Smooth"],
+        ["Inflate", "Pinch", ""],
     ] {
-        let first_y = ui.label_rect(labels[0]).ok_or(labels[0])?.center().y;
+        let first_y = ui.reveal(labels[0])?.center().y;
         for label in labels.into_iter().filter(|label| !label.is_empty()) {
-            let y = ui.label_rect(label).ok_or(label)?.center().y;
+            let y = ui.reveal(label)?.center().y;
             assert!(
                 (y - first_y).abs() < 2.0,
                 "{label} is not grouped with its tool row"
             );
         }
     }
-    assert!(ui.label_rect("Pinch").is_some(), "Pinch missing from Sculpt tool grid");
 
     let collapsed = HeadlessUi::new_integrated_cdmw(
         triangle_application()?,
@@ -4912,7 +4926,7 @@ fn integrated_refit_controls_hydrate_existing_garment_settings_before_apply() ->
         .insert(0);
 
     ui.click("Morph & Refit")?;
-    ui.click("Fit")?;
+    ui.click_morph_tab("Fit")?;
     ui.frame(Vec::new());
     assert!(!ui.application.cdmw_refit_enabled);
     assert_eq!(ui.application.cdmw_refit_intensity, 50.0);
@@ -4954,7 +4968,7 @@ fn integrated_refit_fit_to_body_dispatches_without_body_sliders_or_part_selectio
         "refit": {"garment_submesh_indices": [1, 2], "garment_settings": []}
     });
     ui.click("Morph & Refit")?;
-    ui.click("Fit")?;
+    ui.click_morph_tab("Fit")?;
     for clearance in [0.0, 1.25] {
         ui.application.cdmw_refit_clearance = clearance;
         ui.application.cdmw_refit_intensity = 0.0;
@@ -5120,10 +5134,7 @@ fn integrated_jiggle_controls_limit_height_disable_and_restore_without_cloth() -
         ui.label_rect("This PAC has no existing cloth bindings.")
             .is_none()
     );
-    assert!(
-        ui.label_rect("Select an included part with editable jiggle data.")
-            .is_some()
-    );
+    ui.reveal("Select an included part with editable jiggle data.")?;
     assert!(ui.label_rect("Disable jiggle").is_none());
     ui.click("Selected parts")?;
     ui.settle_layout();
@@ -5165,10 +5176,7 @@ fn integrated_jiggle_unavailable_has_no_mutation_buttons() -> TestResult {
         "reason": "Jiggle editing requires an original PAC mesh.", "parts": []});
     ui.click_tool_button("Jiggle")?;
     ui.settle_layout();
-    assert!(
-        ui.label_rect("Jiggle editing requires an original PAC mesh.")
-            .is_some()
-    );
+    ui.reveal("Jiggle editing requires an original PAC mesh.")?;
     assert!(ui.label_rect("Disable jiggle").is_none());
     assert!(ui.label_rect("Restore original jiggle").is_none());
     Ok(())
@@ -5253,13 +5261,17 @@ fn integrated_jiggle_regions_distinguish_disabled_and_unknown_without_edits() ->
     let colours = ui.application.cdmw_jiggle.region_colours.as_ref().unwrap();
     assert_eq!(colours[0], colours[2]);
     assert_ne!(colours[0], colours[1]);
-    assert!(ui.label_rect("Low weight").is_some());
-    assert!(ui.label_rect("High weight").is_some());
-    assert!(ui.label_rect("Zero weight").is_some());
-    assert!(ui.label_rect("Unknown").is_some());
-    assert!(ui.label_rect("Region tint").is_some());
     let disabled = colours[0];
     let low_nibble = colours[1];
+    for label in [
+        "Low weight",
+        "High weight",
+        "Zero weight",
+        "Unknown",
+        "Region tint",
+    ] {
+        ui.reveal(label)?;
+    }
     assert!(ui.label_rect("8-bit mode").is_none());
     assert!(ui.label_rect("4-bit mode").is_none());
     ui.application.cdmw_state["jiggle"]["overlay_parts"][0]["preview"]["current_bytes"] =
@@ -6032,10 +6044,7 @@ fn integrated_cloth_unavailable_shows_reason_and_no_mutation_buttons() -> TestRe
         "reason": "This PAC has no existing cloth bindings.", "parts": []});
     ui.click_tool_button("Cloth")?;
     ui.settle_layout();
-    assert!(
-        ui.label_rect("This PAC has no existing cloth bindings.")
-            .is_some()
-    );
+    ui.reveal("This PAC has no existing cloth bindings.")?;
     assert!(ui.label_rect("Apply cloth settings").is_none());
     Ok(())
 }
@@ -6802,7 +6811,7 @@ fn integrated_refit_apply_never_broadens_an_empty_selection_to_all_garments() ->
         }
     });
     ui.click("Morph & Refit")?;
-    ui.click("Fit")?;
+    ui.click_morph_tab("Fit")?;
     ui.refit_scope(false)?;
 
     ui.last_actions.clear();

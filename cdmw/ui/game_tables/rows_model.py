@@ -26,10 +26,18 @@ class RowsModel(QAbstractTableModel):
 
     # ----------------------------------------------------------------- content
 
-    def set_rows(self, rows: Sequence[RowView], names: Mapping[int, str] | None = None) -> None:
+    def set_rows(
+        self,
+        rows: Sequence[RowView],
+        names: Mapping[int, str] | None = None,
+        *,
+        filter_text: str | None = None,
+    ) -> None:
         self.beginResetModel()
         self._rows = tuple(rows)
         self._names = dict(names or {})
+        if filter_text is not None:
+            self._query = str(filter_text or "").strip().casefold()
         self._visible = self._matching(self._query)
         self.endResetModel()
 

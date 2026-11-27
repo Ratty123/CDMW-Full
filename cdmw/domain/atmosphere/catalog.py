@@ -115,6 +115,139 @@ def preset_label(path: str) -> str:
     return name[: -len(".prefab")] if name.endswith(".prefab") else name
 
 
+# --- plain-English preset groups & descriptions -----------------------------------------
+
+PRESET_GROUPS: tuple[tuple[str, str], ...] = (
+    ("gameplay", "General Gameplay"),
+    ("outdoor", "Outdoor Lighting & Mood"),
+    ("indoor", "Indoor Lighting & Mood"),
+    ("cutscenes", "Cutscenes, Filters & Flashbacks"),
+    ("bosses", "Boss Arenas & Special Events"),
+    ("global_xml", "Global Post-Processing & Lights"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PresetMeta:
+    group: str
+    title: str
+    description: str
+
+
+_PRESET_META: dict[str, PresetMeta] = {
+    _PRESET + "weather.prefab": PresetMeta(
+        "gameplay", "Main Weather", "Core world weather, clouds, wind, ocean waves, and sky defaults."
+    ),
+    _PRESET + "weathercloudiness.prefab": PresetMeta(
+        "gameplay", "Overcast / Cloudiness", "Cloud cover override preset for overcast skies."
+    ),
+    _PRESET + "weathernoscript.prefab": PresetMeta(
+        "gameplay", "Unscripted Weather", "Fallback weather preset when no scripted region weather applies."
+    ),
+    _PRESET + "housingweather.prefab": PresetMeta(
+        "gameplay", "Housing Weather", "Weather and lighting used around player housing interiors/exteriors."
+    ),
+    _PRESET + "stagechart_cutscene_postprocess.prefab": PresetMeta(
+        "cutscenes", "Cutscene Post-Processing", "Default post-processing applied during stage-chart cutscenes."
+    ),
+    _POST + "preset_light_normal_01.prefab": PresetMeta(
+        "outdoor", "Default Scene Lighting", "Baseline outdoor/scene lighting and post-processing preset."
+    ),
+    _POST + "preset_outdoor_normal_01.prefab": PresetMeta(
+        "outdoor", "Outdoor — Normal", "Standard outdoor lighting, exposure, and color grading."
+    ),
+    _POST + "preset_outdoor_blue_01.prefab": PresetMeta(
+        "outdoor", "Outdoor — Cool / Blue", "Cool blue-tinted outdoor lighting and color grade."
+    ),
+    _POST + "preset_outdoor_green_01.prefab": PresetMeta(
+        "outdoor", "Outdoor — Green Tint", "Green-tinted outdoor lighting and color grade."
+    ),
+    _POST + "preset_outdoor_purple_01.prefab": PresetMeta(
+        "outdoor", "Outdoor — Purple Tint", "Purple-tinted outdoor lighting and color grade."
+    ),
+    _POST + "preset_outdoor_red_01.prefab": PresetMeta(
+        "outdoor", "Outdoor — Warm / Red", "Warm red-tinted outdoor lighting and color grade."
+    ),
+    _POST + "preset_indoor_normal_01.prefab": PresetMeta(
+        "indoor", "Indoor — Normal", "Standard indoor lighting, exposure, and lens defaults."
+    ),
+    _POST + "preset_indoor_blue_01.prefab": PresetMeta(
+        "indoor", "Indoor — Cool / Blue", "Cool blue-tinted indoor lighting preset."
+    ),
+    _POST + "preset_indoor_green_01.prefab": PresetMeta(
+        "indoor", "Indoor — Green Tint", "Green-tinted indoor lighting preset."
+    ),
+    _POST + "preset_indoor_purple_01.prefab": PresetMeta(
+        "indoor", "Indoor — Purple Tint", "Purple-tinted indoor lighting preset."
+    ),
+    _POST + "preset_indoor_red_01.prefab": PresetMeta(
+        "indoor", "Indoor — Warm / Red", "Warm red-tinted indoor lighting preset."
+    ),
+    _POST + "postprocess_blue.prefab": PresetMeta(
+        "cutscenes", "Color Filter — Blue", "Blue screen-space post-processing filter."
+    ),
+    _POST + "postprocess_green.prefab": PresetMeta(
+        "cutscenes", "Color Filter — Green", "Green screen-space post-processing filter."
+    ),
+    _POST + "postprocess_purple.prefab": PresetMeta(
+        "cutscenes", "Color Filter — Purple", "Purple screen-space post-processing filter."
+    ),
+    _POST + "postprocess_red.prefab": PresetMeta(
+        "cutscenes", "Color Filter — Red", "Red screen-space post-processing filter."
+    ),
+    _POST + "postprocess_yellow.prefab": PresetMeta(
+        "cutscenes", "Color Filter — Yellow", "Yellow screen-space post-processing filter."
+    ),
+    _POST + "preset_flashback_cool.prefab": PresetMeta(
+        "cutscenes", "Flashback — Cool", "Cool-toned flashback grading preset."
+    ),
+    _POST + "preset_flashback_cool_fast.prefab": PresetMeta(
+        "cutscenes", "Flashback — Cool (Fast)", "Fast-blending cool flashback grading preset."
+    ),
+    _POST + "preset_flashback_sepia.prefab": PresetMeta(
+        "cutscenes", "Flashback — Sepia", "Warm sepia flashback grading preset."
+    ),
+    _POST + "preset_flashback_sepia_fast.prefab": PresetMeta(
+        "cutscenes", "Flashback — Sepia (Fast)", "Fast-blending sepia flashback grading preset."
+    ),
+    _POST + "preset_flashback_warm.prefab": PresetMeta(
+        "cutscenes", "Flashback — Warm", "Warm-toned flashback grading preset."
+    ),
+    _POST + "preset_flashback_warm_fast.prefab": PresetMeta(
+        "cutscenes", "Flashback — Warm (Fast)", "Fast-blending warm flashback grading preset."
+    ),
+    _POST + "preset_ludvig.prefab": PresetMeta(
+        "cutscenes", "Character / Scene — Ludvig", "Special scene grading preset for Ludvig sequences."
+    ),
+    _POST + "preset_boss_rematch_01.prefab": PresetMeta(
+        "bosses", "Boss Rematch Arena", "Atmosphere and post-processing used during boss rematch encounters."
+    ),
+    _POST + "preset_weather_boss_seraphim.prefab": PresetMeta(
+        "bosses", "Boss Weather — Seraphim", "Weather and lighting preset for the Seraphim encounter."
+    ),
+    _POST + "preset_weather_boss_umbramyurdin.prefab": PresetMeta(
+        "bosses", "Boss Weather — Umbramyurdin", "Weather and lighting preset for the Umbramyurdin encounter."
+    ),
+    "object/bin__/cd_gimmick/effect_gimmick/ocean_tornado.prefab": PresetMeta(
+        "bosses", "Ocean Tornado (DLC)", "DLC-only ocean storm/tornado weather and wave preset."
+    ),
+    POSTPROCESS_XML: PresetMeta(
+        "global_xml", "Global Post-Processing (default.xml)", "Game-wide post-processing fallback defaults."
+    ),
+    LIGHT_PRESET_XML: PresetMeta(
+        "global_xml", "Global Light Sources (lightpreset.xml)", "Global Lux/Lumen definitions for Sun, Moon, Torch, and Candles."
+    ),
+}
+
+
+def preset_meta(path: str) -> PresetMeta:
+    norm = normalize(path)
+    found = _PRESET_META.get(norm)
+    if found is not None:
+        return found
+    return PresetMeta("gameplay", preset_label(norm), norm)
+
+
 # --- sections ---------------------------------------------------------------------------
 
 WEATHER = "weather"
@@ -245,11 +378,83 @@ LABELS: dict[str, str] = {
     "_rayleighScatteringColor": "Rayleigh scattering colour",
     "_volumeFogScatterColor": "Volume fog scattering colour",
     "_scatteringAlbedo": "Underwater scattering albedo",
+    "_filmGrainRatio": "Film grain",
+    "_chromaticAberrationRatio": "Chromatic aberration",
+    "_vignettingRatio": "Vignette",
+    "_exposureCompensation": "Exposure compensation",
+    "_saturation": "Saturation",
+    "_contrast": "Contrast",
+    "_brightness": "Brightness",
 }
 
 
 def field_label(member: str) -> str:
     return LABELS.get(member) or member_label(member)
+
+
+# --- Guided controls (plain-English sliders, toggles, colors) ---------------------------
+
+@dataclass(frozen=True, slots=True)
+class GuidedControl:
+    key: str
+    label: str
+    help_text: str
+    widget_kind: str  # "slider", "toggle", "color", "kelvin"
+    min_val: float = 0.0
+    max_val: float = 1.0
+    step: float = 0.05
+    decimals: int = 2
+    xml_key: str = ""
+
+
+GUIDED_SECTIONS: tuple[tuple[str, str, tuple[GuidedControl, ...]], ...] = (
+    (
+        "weather_sky",
+        "Weather, Clouds & Sky",
+        (
+            GuidedControl("WeatherConstant._cloudiness", "Cloud cover", "0 = clear blue sky, 1 = heavy overcast.", "slider", 0.0, 1.0, 0.05),
+            GuidedControl("WeatherConstant._precipitation", "Rain / snow intensity", "0 = dry, 1 = heavy storm.", "slider", 0.0, 1.0, 0.05),
+            GuidedControl("WeatherConstant._windSpeed", "Wind speed", "Strength of wind affecting foliage, cloth, and weather.", "slider", 0.0, 30.0, 0.5, 1),
+            GuidedControl("WeatherConstant._windDegree", "Wind direction (°)", "Compass angle in degrees (0–360).", "slider", 0.0, 360.0, 5.0, 0),
+            GuidedControl("AtmosphereConstant._mieScatterColor", "Haze / Mie scattering color", "Tint of sunlit atmospheric haze.", "color"),
+            GuidedControl("AtmosphereConstant._rayleighScatteringColor", "Sky / Rayleigh scattering color", "Base sky scattering tint.", "color"),
+            GuidedControl("AtmosphereConstant._volumeFogScatterColor", "Volumetric fog color", "Tint of distance and volumetric fog.", "color"),
+        ),
+    ),
+    (
+        "ocean",
+        "Ocean & Waves",
+        (
+            GuidedControl("SeaConstant._choppyScale", "Wave choppiness", "0.5 = calm water, 2+ = rough stormy waves.", "slider", 0.0, 4.0, 0.1),
+            GuidedControl("SeaConstant._seaBaseline", "Sea level", "Base ocean water height offset.", "slider", -50.0, 50.0, 0.5, 1),
+            GuidedControl("SeaConstant._seaBaselineLowTide", "Low-tide sea level", "Ocean height offset at low tide.", "slider", -50.0, 50.0, 0.5, 1),
+            GuidedControl("SeaConstant._scatteringAlbedo", "Underwater scatter tint", "Color of light scattering underwater.", "color"),
+        ),
+    ),
+    (
+        "camera_lens",
+        "Camera & Lens Effects",
+        (
+            GuidedControl("ScenePostProcessing._filmGrainRatio", "Film grain", "0 disables film grain noise.", "slider", 0.0, 2.0, 0.05, xml_key="ScenePostProcessing._filmGrainRatio"),
+            GuidedControl("ScenePostProcessing._chromaticAberrationRatio", "Chromatic aberration", "0 removes color fringing at screen edges.", "slider", 0.0, 2.0, 0.05, xml_key="ScenePostProcessing._chromaticAberrationRatio"),
+            GuidedControl("ScenePostProcessing._vignettingRatio", "Vignette", "0 removes dark edge shading.", "slider", 0.0, 2.0, 0.05, xml_key="ScenePostProcessing._vignettingRatio"),
+            GuidedControl("ScenePostProcessing._bDepthOfField", "Depth of field", "Enable or disable camera background blur.", "toggle", xml_key="ScenePostProcessing._bDepthOfField"),
+            GuidedControl("ScenePostProcessing._bEyeAdapt", "Auto eye adaptation", "Automatic brightness adjustment between dark/bright areas.", "toggle", xml_key="ScenePostProcessing._bEyeAdapt"),
+            GuidedControl("ScenePostProcessing._fGlareThreshold", "Bloom / glare threshold", "Higher values restrict bloom to brighter highlights.", "slider", 0.0, 10.0, 0.1, 2, xml_key="ScenePostProcessing._fGlareThreshold"),
+        ),
+    ),
+    (
+        "grading",
+        "Brightness, Color & Tone",
+        (
+            GuidedControl("ScenePostProcessing._exposureCompensation", "Exposure", "Overall scene brightness offset (-4 to +4).", "slider", -4.0, 4.0, 0.1, 2, xml_key="ScenePostProcessing._exposureCompensation"),
+            GuidedControl("ScenePostProcessing._whiteBalance", "White balance (Kelvin)", "Lower = cooler, 6500 = neutral daylight, higher = warmer.", "kelvin", 2000.0, 12000.0, 100.0, 0, xml_key="ScenePostProcessing._whiteBalance"),
+            GuidedControl("ScenePostProcessing._saturation", "Color saturation", "0 = grayscale, 1 = normal, >1 = vivid.", "slider", 0.0, 2.0, 0.05, 2, xml_key="ScenePostProcessing._saturation"),
+            GuidedControl("ScenePostProcessing._contrast", "Contrast", "1 = normal contrast.", "slider", 0.2, 2.0, 0.05, 2, xml_key="ScenePostProcessing._contrast"),
+            GuidedControl("ScenePostProcessing._brightness", "Brightness", "1 = normal brightness.", "slider", 0.2, 2.0, 0.05, 2, xml_key="ScenePostProcessing._brightness"),
+        ),
+    ),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,11 +491,32 @@ STARTERS: tuple[StarterPreset, ...] = (
         "Sets wave choppiness to 0.5 wherever a preset sets it.",
         (("SeaConstant", "_choppyScale", 0.5),),
     ),
+    StarterPreset(
+        "stormy_weather",
+        "Heavy storm & wind",
+        "Sets high cloud cover, precipitation, strong wind, and rough waves where presets define them.",
+        (("WeatherConstant", "_cloudiness", 0.95),
+         ("WeatherConstant", "_precipitation", 0.85),
+         ("WeatherConstant", "_windSpeed", 14.0),
+         ("SeaConstant", "_choppyScale", 2.0)),
+    ),
+    StarterPreset(
+        "crisp_visuals",
+        "Crisp & clean visuals",
+        "Removes film grain, chromatic aberration, and vignette while giving a subtle contrast and clarity boost.",
+        (("ScenePostProcessing", "_filmGrainRatio", 0.0),
+         ("ScenePostProcessing", "_chromaticAberrationRatio", 0.0),
+         ("ScenePostProcessing", "_vignettingRatio", 0.0),
+         ("ScenePostProcessing", "_contrast", 1.08),
+         ("ScenePostProcessing", "_saturation", 1.05)),
+    ),
 )
 
 
 __all__ = [
     "DLC_ONLY_PATHS",
+    "GUIDED_SECTIONS",
+    "GuidedControl",
     "LABELS",
     "LIGHTS",
     "LIGHT_PRESET_XML",
@@ -299,7 +525,9 @@ __all__ = [
     "POST",
     "POSTPROCESS_XML",
     "PRESENCE_TYPES",
+    "PRESET_GROUPS",
     "PRESET_PATHS",
+    "PresetMeta",
     "SECTIONS",
     "SKY",
     "STARTERS",
@@ -314,5 +542,6 @@ __all__ = [
     "member_label",
     "normalize",
     "preset_label",
+    "preset_meta",
     "section_for",
 ]

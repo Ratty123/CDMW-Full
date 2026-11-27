@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -65,11 +66,15 @@ class VoiceoverPage(QWidget):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        filters = QHBoxLayout()
+        from cdmw.ui.wrapping_layout import WrappingLayout
+
+        filters = WrappingLayout()
+        filters.setSpacing(6)
         self.speaker_combo = QComboBox()
         self.speaker_combo.setObjectName("audioStudioSpeaker")
         self.speaker_combo.setEditable(True)
-        self.speaker_combo.setMinimumContentsLength(16)
+        self.speaker_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.speaker_combo.setMinimumContentsLength(12)
         self.language_combo = QComboBox()
         self.language_combo.setObjectName("audioStudioVoiceLanguage")
         self.language_combo.addItem("All voice languages", "")
@@ -89,6 +94,7 @@ class VoiceoverPage(QWidget):
             self.subtitle_combo.addItem(language, language)
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("audioStudioVoiceSearch")
+        self.search_edit.setMinimumWidth(180)
         self.search_edit.setPlaceholderText("Search subtitles, string keys or file names")
         for label, widget in (("Speaker", self.speaker_combo), ("Voice", self.language_combo),
                               ("", self.source_combo), ("Subtitles", self.subtitle_combo)):
@@ -96,7 +102,7 @@ class VoiceoverPage(QWidget):
                 filters.addWidget(QLabel(label))
             filters.addWidget(widget)
         filters.addWidget(self.named_only)
-        filters.addWidget(self.search_edit, 1)
+        filters.addWidget(self.search_edit)
         layout.addLayout(filters)
 
         self.table = QTableWidget(0, 7)
@@ -106,8 +112,16 @@ class VoiceoverPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setProperty("_cdmwPrimaryColumn", 6)
+        self.table.setProperty("_cdmwKeepElide", True)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.table.setWordWrap(False)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setStretchLastSection(True)
+        for col, width in ((0, 185), (1, 115), (2, 92), (3, 82), (4, 110), (5, 145)):
+            self.table.setColumnWidth(col, width)
+        self.table.setMinimumHeight(140)
         layout.addWidget(self.table, 1)
 
         self.advisory_label = QLabel("")
@@ -115,7 +129,25 @@ class VoiceoverPage(QWidget):
         self.advisory_label.setWordWrap(True)
         layout.addWidget(self.advisory_label)
 
-        actions = QHBoxLayout()
+        self.subtitle_preview_card = QFrame()
+        self.subtitle_preview_card.setObjectName("audioStudioSubtitleCard")
+        self.subtitle_preview_card.setProperty("surfaceCard", True)
+        sub_layout = QVBoxLayout(self.subtitle_preview_card)
+        sub_layout.setContentsMargins(8, 6, 8, 6)
+        sub_layout.setSpacing(2)
+        self.subtitle_meta_label = QLabel("Select a voice line to read its matched subtitle here.")
+        self.subtitle_meta_label.setObjectName("HintLabel")
+        self.subtitle_meta_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.subtitle_preview_label = QLabel("")
+        self.subtitle_preview_label.setObjectName("audioStudioSubtitlePreview")
+        self.subtitle_preview_label.setWordWrap(True)
+        self.subtitle_preview_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        sub_layout.addWidget(self.subtitle_meta_label)
+        sub_layout.addWidget(self.subtitle_preview_label)
+        layout.addWidget(self.subtitle_preview_card)
+
+        actions = WrappingLayout()
+        actions.setSpacing(6)
         self.play_button = QPushButton("Play")
         self.play_button.setObjectName("audioStudioVoicePlay")
         self.edit_subtitle_button = QPushButton("Edit Subtitle in Edit Translations")
@@ -130,7 +162,6 @@ class VoiceoverPage(QWidget):
         self.batch_button.setObjectName("audioStudioAddToBatch")
         for widget in (self.play_button, self.edit_subtitle_button):
             actions.addWidget(widget)
-        actions.addStretch(1)
         self.cancel_export_button = QPushButton("Cancel Export")
         self.cancel_export_button.setObjectName("audioStudioCancelExport")
         self.cancel_export_button.setEnabled(False)
@@ -150,6 +181,7 @@ class VoiceoverPage(QWidget):
         self.speaker_combo.currentTextChanged.connect(lambda _text: self._filter_timer.start())
         self.search_edit.textChanged.connect(lambda _text: self._filter_timer.start())
         self.subtitle_combo.currentIndexChanged.connect(self._subtitle_language_changed)
+        self.table.itemSelectionChanged.connect(self._update_subtitle_preview)
         self.table.itemDoubleClicked.connect(lambda _item: self.play_selected())
         self.play_button.clicked.connect(self.play_selected)
         self.audition.play_requested.connect(self.play_selected)
@@ -169,14 +201,18 @@ class VoiceoverPage(QWidget):
         if self.isVisible() and not self._requested:
             self.load_catalog()
 
+    def reset_catalog(self) -> None:
+        self._requested = False
+
     def load_catalog(self) -> None:
         from cdmw.services.audio_studio_service import lookup_from_browser_mapping
         from cdmw.services.voiceover_service import build_voice_catalog
 
-        host = self.studio.host
-        entries = tuple(host.archive_entries()) if host.archive_entries is not None else ()
+        entries = self.studio._archive_entries()
         if not entries:
-            self.status_label.setText("Scan the game's archives in Browse Archives to list voice lines.")
+            self.status_label.setText(
+                "Set your Crimson Desert game folder in Browse Archives or Settings to list voice lines."
+            )
             return
         self._requested = True
         lookup = lookup_from_browser_mapping(self.studio._mapping())
@@ -281,6 +317,28 @@ class VoiceoverPage(QWidget):
         more = f" (showing the first {SHOWN_ROWS:,})" if len(self.matching) > SHOWN_ROWS else ""
         self.status_label.setText(f"{len(self.matching):,} voice line(s) match{more}.")
         self._refresh_advisory()
+        self._update_subtitle_preview()
+
+    def _update_subtitle_preview(self) -> None:
+        lines = self.selected_lines()
+        if not lines:
+            self.subtitle_meta_label.setText("Select a voice line to read its matched subtitle here.")
+            self.subtitle_preview_label.setText("")
+            return
+        line = lines[0]
+        subtitle = self.subtitles.get(line.string_key) if self.subtitles is not None and line.string_key else None
+        speaker = line.speaker or "Unknown speaker"
+        key_part = f" · Key: {line.string_key}" if line.string_key else " · No subtitle string key"
+        table_part = f" ({subtitle.table})" if subtitle and subtitle.table else ""
+        self.subtitle_meta_label.setText(f"{speaker} · {line.language}{key_part}{table_part}")
+        if subtitle and subtitle.text:
+            self.subtitle_preview_label.setText(subtitle.text)
+        elif line.string_key:
+            self.subtitle_preview_label.setText(
+                f"No subtitle text found in '{self.subtitle_combo.currentText()}' for {line.string_key}."
+            )
+        else:
+            self.subtitle_preview_label.setText("Numeric or unlinked voice file (no string key in filename).")
 
     def selected_lines(self) -> list:
         rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()}) if self.table.selectionModel() else []

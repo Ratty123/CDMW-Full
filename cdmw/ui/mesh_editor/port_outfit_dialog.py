@@ -86,8 +86,8 @@ class PortOutfitDialog(QDialog):
         stages.setWordWrap(True)
         layout.addWidget(stages)
         note = QLabel(self.tr(
-            "Palettes are never extended: an influence on a bone the body lacks moves to its nearest matched "
-            "ancestor. Rows keep at most 6 influences, 4 on cloth-simulated vertices, whose cloth data is kept."), self)
+            "Bones missing from the target character automatically fall back to their nearest matching parent bone. "
+            "Weight limits (up to 6 bones per vertex, or 4 on cloth-simulated surfaces) and cloth data are preserved."), self)
         note.setWordWrap(True)
         layout.addWidget(note)
         buttons = QDialogButtonBox(self)

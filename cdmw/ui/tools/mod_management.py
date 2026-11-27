@@ -319,11 +319,7 @@ class ModManagementTab(QWidget):
                 self.mounted_page.search_edit.setText(handoff.targets[0])
             self._append_activity(self.tr('Select the file in Mounted in DMM and choose Open in Mesh Editor.'))
         elif kind == rules.HANDOFF_CSS_MERGE:
-            from cdmw.ui.commands.registry import command_registry
-
-            reason = command_registry().run_or_reason('browse.ui_hud_studio')
-            if reason:
-                self._append_activity(reason)
+            pass
         elif kind == rules.HANDOFF_CDPATCH_MERGE:
             self.conflicts_page.merge_recipes(handoff)
         elif kind == rules.HANDOFF_PROJECT_PRIORITY:

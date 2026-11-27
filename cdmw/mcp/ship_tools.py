@@ -28,7 +28,7 @@ from cdmw.mcp.names import EDIT, OUTPUT, READ
 from cdmw.mcp.tools import ON_WORKER, Tool, object_schema
 
 EXPERIMENTAL = "Experimental: "
-TAB = "prefabs_world"
+TAB = "new_item_studio"
 PAGE = "ship_parts"
 _TEXT = {"type": "string", "maxLength": 1024}
 _PATH = {**_TEXT, "minLength": 1}
@@ -188,12 +188,19 @@ def _mod(call):
 def _ship_page(call, *, show=True):
     from cdmw.mcp.rail_actions import page
 
-    workspace = page(call, TAB)
+    studio = page(call, TAB)
     if show:
         call.context.window.shell._activate_tool_key(TAB)
-    workspace.show_page(PAGE)
-    slot = workspace.stack.widget(workspace.page_keys.index(PAGE))
-    found = slot.fill() if hasattr(slot, "fill") else slot
+    workflow = getattr(studio, "workflow", studio)
+    if hasattr(workflow, "open_ship_parts"):
+        workflow.open_ship_parts(mode="override")
+    ws = getattr(workflow, "ship_part_workspace", None)
+    found = ws.ensure_override_page() if ws is not None and hasattr(ws, "ensure_override_page") else None
+    if found is None and hasattr(studio, "stack") and hasattr(studio, "page_keys") and PAGE in studio.page_keys:
+        # Fallback for legacy test harnesses hosting ShipPartsPage on a stacked workspace.
+        studio.show_page(PAGE)
+        slot = studio.stack.widget(studio.page_keys.index(PAGE))
+        found = slot.fill() if hasattr(slot, "fill") else slot
     if found is None:
         raise ToolError(UNAVAILABLE, "The Ship Parts page could not be built.")
     return found
@@ -270,11 +277,11 @@ def ship_tools() -> list[Tool]:
     slots = ["", *(item.name for item in SHIP_SLOTS)]
     hulls = ["", *(item.key for item in HULLS)]
     return [
-        tool("ship.workspace", READ, EXPERIMENTAL + "The Prefabs & World tab on Ship Parts: show it, optionally on a "
+        tool("ship.workspace", READ, EXPERIMENTAL + "Create New Item > Ship Parts (Override): show it, optionally on a "
              "part (item_key), and return what it shows: whether the parts are read, the chosen part, its sub-parts, "
              "the overrides held (a recipe) and the status. ship_queue puts overrides there for the user to review.",
              "ui:ShipPartsPage", _workspace, {"open": {"type": "boolean", "default": True}, "item_key": _KEY},
-             keywords=("ship", "sail", "experimental", "prefabs & world")),
+             keywords=("ship", "sail", "experimental", "create new item")),
         tool("ship.queue", EDIT, EXPERIMENTAL + "Put a recipe's overrides into the Ship Parts page (joined with what "
              "it holds; a value set differently is refused) and, for a recipe with clones, open Create New Item's "
              "New ship part on the first clone's donor. Nothing is written: the user reviews and exports.",

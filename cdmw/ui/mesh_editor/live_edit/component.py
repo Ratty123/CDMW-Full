@@ -29,7 +29,7 @@ HOST_NAMES = (
     "_sync_textures_panel_availability", "_texture_tools_panel", "_textures_panel", "archive_material_context_package_path",
     "archive_material_context_verified_for_rust", "archive_physics_profile_context",
     "archive_session_dependencies", "archive_session_retry_request", "close_standalone_session", "current_archive_selection",
-    "edit_item_set", "font", "hair_entry_status", "item_set_contexts",
+    "dropped_paths_requested", "edit_item_set", "font", "hair_entry_status", "item_set_contexts",
     "mesh_editor_backend_reason_label", "mesh_editor_draft_manifest_path", "open_archive_session", "open_mesh_file_session_async",
     "open_selected_mesh_button", "settings", "standalone_archive_material_preview_model",
     "standalone_controller", "standalone_file_retry_request", "standalone_native_host_frame",
@@ -87,6 +87,7 @@ STATE_NAMES = (
     "standalone_rust_host_edit_commands_supported", "standalone_rust_capabilities",
     "standalone_rust_host_panel_commands_supported",
     "standalone_rust_highlight_part_supported", "standalone_rust_highlighted_part",
+    "_rust_dropped_files_pending", "_rust_dropped_files_timer",
 )
 
 

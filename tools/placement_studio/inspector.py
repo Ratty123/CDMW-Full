@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Dict, Optional
 
+from .clip_names import part_label, socket_label
 from .model import PlacementBinding, Vec3
 
 
@@ -22,6 +23,20 @@ def _body_socket_using(session, child_socket: str) -> str:
     return ""
 
 
+def _friendly_socket(name: str) -> str:
+    if not name:
+        return "-"
+    label = socket_label(name)
+    return f"{label} ({name})" if label and label != name else name
+
+
+def _friendly_part(name: str) -> str:
+    if not name:
+        return "-"
+    label = part_label(name)
+    return f"{label} ({name})" if label and label != name else name
+
+
 def describe_socket(session, socket_name: str) -> str:
     """Everything known about one socket, including what moves if it changes."""
 
@@ -29,91 +44,91 @@ def describe_socket(session, socket_name: str) -> str:
         return ""
     placed = session.placed(socket_name)
     usage = session.usage(socket_name)
-    lines = [f"SOCKET  {socket_name}", ""]
+    lines = [f"Attach Point: {_friendly_socket(socket_name)}", ""]
 
     if placed is None:
         weapon = session.weapon
         child = weapon.sockets.get(socket_name) if weapon is not None else None
         if child is None:
-            lines.append("Not a body socket for this model, and not defined by the selected item.")
+            lines.append("Not a body attach point on this model, and not defined by the selected item.")
             return "\n".join(lines)
 
-        # A child socket is editable, so its values must be visible. Showing only "no world
-        # position" left the one panel that explains an angle saying nothing about the angle.
         roll, pitch, yaw = child.rotation.to_euler_degrees()
-        normalized = "" if child.rotation.is_normalized() else "   [NOT NORMALIZED]"
+        normalized = "" if child.rotation.is_normalized() else " [NOT NORMALIZED]"
         lines += [
-            f"  kind          item-local child socket",
-            f"  defined in    {weapon.weapon_id}",
-            f"  rotation      {child.rotation.format()}{normalized}",
-            f"  translation   {child.translation.format()}",
-            f"  euler (deg)   roll {roll:.2f}  pitch {pitch:.2f}  yaw {yaw:.2f}"
-            + ("   [degenerate: pitch is at 90, euler cannot round-trip here]"
-               if child.rotation.near_gimbal_lock else ""),
-            f"  source        {child.source_file}",
+            f"  Type          Item grip / offset socket",
+            f"  Item file     {weapon.weapon_id}",
+            f"  Offset (m)    {child.translation.format()}",
+            f"  Angle (deg)   roll {roll:.2f}  pitch {pitch:.2f}  yaw {yaw:.2f}"
+            + (" [gimbal lock near 90 deg]" if child.rotation.near_gimbal_lock else ""),
             "",
-            "A child socket has no standalone world position: it is an offset applied after",
-            "the item attaches to a body socket. Its rotation is what orients the item.",
+            "This point offsets the item after it attaches to a body point; rotating it changes how it is held.",
             "",
         ]
         composed = session.attachment_point(_body_socket_using(session, socket_name), socket_name)
         if composed is not None:
             lines += [
-                "COMPOSED WITH ITS BODY SOCKET",
-                f"  world         {composed.x:.6f} {composed.y:.6f} {composed.z:.6f}",
+                "Composed world position",
+                f"  world (m)     {composed.x:.4f}, {composed.y:.4f}, {composed.z:.4f}",
                 "",
             ]
         usage = session.usage(socket_name)
-        lines.append(f"WHAT MOVES IF THIS CHANGES  ({usage.total} part(s))")
+        lines.append(f"What moves if this changes ({usage.total} part(s))")
         if usage.empty:
-            lines.append("  nothing routes through this socket")
+            lines.append("  Nothing currently routes through this point.")
         for name in sorted(set(usage.stowed) | set(usage.held) | set(usage.child_offset)):
-            lines.append(f"    {name}")
+            lines.append(f"  - {_friendly_part(name)}")
+        lines += [
+            "",
+            "Technical details",
+            f"  quaternion    {child.rotation.format()}{normalized}",
+            f"  source xml    {child.source_file}",
+        ]
         return "\n".join(lines)
 
     socket = placed.socket
     world = placed.world_position
-    normalized = "" if socket.rotation.is_normalized() else "   [NOT NORMALIZED]"
+    normalized = "" if socket.rotation.is_normalized() else " [NOT NORMALIZED]"
+    roll, pitch, yaw = socket.rotation.to_euler_degrees()
+    euler_line = f"  Angle (deg)   roll {roll:.2f}  pitch {pitch:.2f}  yaw {yaw:.2f}"
+    if socket.rotation.near_gimbal_lock:
+        euler_line += " [gimbal lock near 90 deg]"
     lines += [
-        f"  parent bone   {socket.parent_bone or '(world space)'}",
-        f"  rotation      {socket.rotation.format()}{normalized}",
-        f"  translation   {socket.translation.format()}",
-        f"  world         {world.x:.6f} {world.y:.6f} {world.z:.6f}",
-        f"  offset        {placed.offset_from_bone:.6f} from bone origin",
-        f"  source        {socket.source_file}",
+        f"  Parent bone   {socket.parent_bone or '(world space)'}",
+        f"  Offset (m)    {socket.translation.format()} ({placed.offset_from_bone:.4f} m from bone)",
+        f"  World (m)     {world.x:.4f}, {world.y:.4f}, {world.z:.4f}",
+        euler_line,
         "",
     ]
 
-    roll, pitch, yaw = socket.rotation.to_euler_degrees()
-    euler_line = f"  euler (deg)   roll {roll:.2f}  pitch {pitch:.2f}  yaw {yaw:.2f}"
-    if socket.rotation.near_gimbal_lock:
-        # Not a corner case: several weapon sockets sit exactly at pitch 90.
-        euler_line += "   [degenerate: pitch is at 90, euler cannot round-trip here]"
-    lines += [euler_line, ""]
-
     chain = session.bone_chain(socket_name)
     if chain:
-        lines.append(f"BONE CHAIN ({len(chain)})")
+        lines.append(f"Bone chain ({len(chain)})")
         lines.append("  " + " -> ".join(chain[:8]) + (" -> ..." if len(chain) > 8 else ""))
         lines.append("")
 
-    # The question the manual workflow keeps asking, answered before any edit is made.
-    lines.append(f"WHAT MOVES IF THIS CHANGES  ({usage.total} part(s))")
+    lines.append(f"What moves if this changes ({usage.total} part(s))")
     if usage.empty:
-        lines.append("  nothing routes through this socket")
+        lines.append("  Nothing currently routes through this point.")
     for label, names in (
-        ("stowed", usage.stowed),
-        ("held", usage.held),
-        ("child offset", usage.child_offset),
+        ("Put away", usage.stowed),
+        ("In hand", usage.held),
+        ("Item grip", usage.child_offset),
     ):
         if names:
             lines.append(f"  {label}:")
-            lines.extend(f"    {name}" for name in sorted(names))
+            lines.extend(f"    {_friendly_part(name)}" for name in sorted(names))
 
     siblings = session.sockets_on_bone(socket.parent_bone) if socket.parent_bone else []
     if len(siblings) > 1:
-        lines += ["", f"OTHER SOCKETS ON {socket.parent_bone}"]
-        lines.append("  " + ", ".join(n for n in siblings if n != socket_name))
+        lines += ["", f"Other points on {socket.parent_bone}"]
+        lines.append("  " + ", ".join(_friendly_socket(n) for n in siblings if n != socket_name))
+    lines += [
+        "",
+        "Technical details",
+        f"  quaternion    {socket.rotation.format()}{normalized}",
+        f"  source xml    {socket.source_file}",
+    ]
     return "\n".join(lines)
 
 
@@ -126,45 +141,49 @@ def describe_part(
 
     part = binding.part
     lines = [
-        f"PART  {part.part_name}",
+        f"Equipment Slot: {_friendly_part(part.part_name)}",
         "",
-        f"  category      {part.category}",
-        f"  weapon type   {part.weapon_type or '(n/a)'}",
-        f"  side          {part.side or '(n/a)'}",
-        f"  case part     {part.weapon_case_part or '(none - unsheathed type)'}",
-        f"  source        {part.source_file}",
+        f"  Category      {part.category}",
+        f"  Weapon type   {part.weapon_type or '(n/a)'}",
+        f"  Side          {part.side or '(n/a)'}",
+        f"  Sheath part   {part.weapon_case_part or '(none - unsheathed)'}",
         "",
-        "ROUTING",
-        f"  stowed  body={part.in_socket or '-'}  child={part.in_child_socket or '-'}",
-        f"  held    body={part.out_socket or '-'}  child={part.out_child_socket or '-'}",
+        "Routing",
+        f"  Put away      body={_friendly_socket(part.in_socket)} | grip={part.in_child_socket or '-'}",
+        f"  In hand       body={_friendly_socket(part.out_socket)} | grip={part.out_child_socket or '-'}",
     ]
     if part.bag_socket or part.vehicle_bag_socket:
         lines.append(
-            f"  bag     {part.bag_socket or '-'}   vehicle={part.vehicle_bag_socket or '-'}"
+            f"  Bag / Mount   bag={part.bag_socket or '-'} | vehicle={part.vehicle_bag_socket or '-'}"
         )
     lines.append("")
 
-    lines.append("ATTACHMENT POINTS (body socket composed with child offset)")
-    for role in ("stowed", "held"):
+    lines.append("Composed Attachment Points")
+    for label, role in (("Put away", "stowed"), ("In hand", "held")):
         point = points.get(role)
         lines.append(
-            f"  {role:<7} {point.x:.6f} {point.y:.6f} {point.z:.6f}"
+            f"  {label:<10} {point.x:.4f}, {point.y:.4f}, {point.z:.4f}"
             if point
-            else f"  {role:<7} unresolved"
+            else f"  {label:<10} unresolved"
         )
 
     gaps = binding.unresolved()
     if gaps:
-        lines += ["", f"UNRESOLVED  {', '.join(gaps)}"]
+        lines += ["", f"Unresolved sockets: {', '.join(gaps)}"]
         if session is not None and session.weapon is None:
-            lines.append("  Select a weapon: child sockets come from the item's own file.")
+            lines.append("  Select a weapon above: item grip points come from the weapon's own file.")
 
     if binding.case_binding is not None:
         case = binding.case_binding
         lines += [
             "",
-            f"CASE ROW  {case.part_name}",
-            f"  stowed  body={case.part.in_socket or '-'}  child={case.part.in_child_socket or '-'}",
-            "  A sheath normally shares the weapon's body socket so the two move together.",
+            f"Companion Sheath ({_friendly_part(case.part_name)})",
+            f"  Put away      body={_friendly_socket(case.part.in_socket)} | grip={case.part.in_child_socket or '-'}",
+            "  A sheath normally shares the weapon's body socket so both move together.",
         ]
+    lines += [
+        "",
+        "Technical details",
+        f"  source xml    {part.source_file}",
+    ]
     return "\n".join(lines)

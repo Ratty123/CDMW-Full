@@ -22,6 +22,7 @@ BACKDROP_IDS = frozenset(identifier for identifier, _label in BACKDROPS)
 MAX_EMITTER_INDEX = 127
 MAX_LAYER_INDEX = 15
 LIGHT_INTENSITY_RANGE = (0.0, 16.0)
+BLOOM_STRENGTH_RANGE = (0.0, 2.0)
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class EffectStage:
     emitter_light: bool = False
     light_intensity: float = 1.5
     muted: Tuple[Tuple[int, int], ...] = field(default_factory=tuple)
+    bloom_strength: float = 0.75
 
 
 def normalize_backdrop(value: object) -> str:
@@ -61,7 +63,11 @@ def stage_display_patch(stage: EffectStage) -> dict:
     intensity = float(stage.light_intensity)
     if not math.isfinite(intensity):
         raise ValueError("Emitter light intensity must be a finite number.")
+    bloom = float(stage.bloom_strength)
+    if not math.isfinite(bloom):
+        raise ValueError("Bloom glow strength must be a finite number.")
     low, high = LIGHT_INTENSITY_RANGE
+    b_low, b_high = BLOOM_STRENGTH_RANGE
     return {
         "effect_backdrop": normalize_backdrop(stage.backdrop),
         "effect_emitter_light": {
@@ -69,6 +75,7 @@ def stage_display_patch(stage: EffectStage) -> dict:
             "intensity": min(high, max(low, intensity)),
         },
         "effect_muted_emitters": [list(pair) for pair in normalize_muted(stage.muted)],
+        "effect_bloom_strength": min(b_high, max(b_low, bloom)),
     }
 
 
@@ -76,7 +83,13 @@ def toggle_muted(stage: EffectStage, layer: int, emitter: int, muted: bool) -> E
     pairs = [pair for pair in normalize_muted(stage.muted) if pair != (int(layer), int(emitter))]
     if muted:
         pairs.append((int(layer), int(emitter)))
-    return EffectStage(stage.backdrop, stage.emitter_light, stage.light_intensity, normalize_muted(pairs))
+    return EffectStage(
+        stage.backdrop,
+        stage.emitter_light,
+        stage.light_intensity,
+        normalize_muted(pairs),
+        stage.bloom_strength,
+    )
 
 
 def stage_notice(stage: EffectStage, *, approximated: int = 0) -> str:
@@ -105,6 +118,7 @@ def live_edit_layer_args(stem: str) -> Optional[dict]:
 
 __all__ = [
     "BACKDROPS",
+    "BLOOM_STRENGTH_RANGE",
     "EffectStage",
     "live_edit_layer_args",
     "normalize_backdrop",

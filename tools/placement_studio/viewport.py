@@ -19,7 +19,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as _np
 
 from PySide6.QtCore import QByteArray, QDataStream, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from cdmw.services.active_ui_translation import active_ui_localizer, translate_active_ui_text
@@ -606,7 +606,7 @@ class Camera:
 
     def clamp(self) -> None:
         self.pitch = max(-89.0, min(89.0, self.pitch))
-        self.distance = max(0.35, min(14.0, self.distance))
+        self.distance = max(0.35, min(24.0, self.distance))
 
     def basis(self) -> Tuple[Vec3, Vec3, Vec3]:
         """Camera right / up / forward unit vectors."""
@@ -653,6 +653,14 @@ class SkeletonViewport(GizmoMixin, QWidget):
     frame_painted = Signal(float)
     #: A bone was clicked while the animation editor picks bones.
     bone_clicked = Signal(str)
+    #: World-space rotation axis plus snapped degrees when dragging the selected bone.
+    bone_rotated = Signal(str, float, float, float, float)
+    #: World-space delta when dragging the selected bone in Move mode.
+    bone_moved = Signal(str, float, float, float)
+    #: User dragged the floor root trajectory endpoint handle (world x, world z).
+    root_handle_dragged = Signal(float, float)
+    #: User dragged the IK limb target handle in world space (dx, dy, dz).
+    reach_handle_dragged = Signal(float, float, float)
     #: A Move, Rotate or Tilt drag on the selected point ended (the button was released).
     drag_finished = Signal()
 
@@ -673,6 +681,14 @@ class SkeletonViewport(GizmoMixin, QWidget):
         self._bone_picking = False
         self._picked_bone = ""
         self._pending_bone = None
+        self._motion_paths: Optional[dict] = None
+        self._pose_ghosts: tuple = ()
+        self._show_motion_paths: bool = True
+        self._show_pose_ghosts: bool = False
+        self._motion_handles: Dict[str, Vec3] = {}
+        self._motion_handle_screen: Dict[str, QPointF] = {}
+        self._dragging_motion_handle: str = ""
+        self._hovered_motion_handle: str = ""
         self._hovered = ""
         self._attachments: Dict[str, Vec3] = {}
         self._carrying_bones: set[str] = set()
@@ -711,6 +727,9 @@ class SkeletonViewport(GizmoMixin, QWidget):
 
         self._drag_residual = Vec3()
         self._dragging_socket = ""
+        self._dragging_bone = ""
+        self._bone_dragged = False
+        self._bone_gizmo_mode = "off"
         self._body = None
         self._weapon = None
         self._clipping: set[int] = set()
@@ -847,6 +866,29 @@ class SkeletonViewport(GizmoMixin, QWidget):
         self._attachments = {k: v for k, v in (points or {}).items() if v is not None}
         self.update()
 
+    def set_motion_paths(self, paths: Optional[dict], ghosts: Sequence = (), *,
+                         show_paths: bool = True, show_ghosts: bool = False,
+                         handles: Optional[Dict[str, Vec3]] = None) -> None:
+        """Supply 3D root trajectory, extremity motion arcs, onion-skin ghosts, and drag handles."""
+
+        self._motion_paths = paths
+        self._pose_ghosts = tuple(ghosts or ())
+        self._show_motion_paths = bool(show_paths)
+        self._show_pose_ghosts = bool(show_ghosts)
+        self._motion_handles = {k: v for k, v in (handles or {}).items() if v is not None}
+        self.update()
+
+    def clear_motion_paths(self) -> None:
+        if (self._motion_paths is None and not self._pose_ghosts and not self._motion_handles):
+            return
+        self._motion_paths = None
+        self._pose_ghosts = ()
+        self._motion_handles = {}
+        self._motion_handle_screen = {}
+        self._dragging_motion_handle = ""
+        self._hovered_motion_handle = ""
+        self.update()
+
     def set_show_bones(self, value: bool) -> None:
         self._show_bones = bool(value)
         self.update()
@@ -915,7 +957,11 @@ class SkeletonViewport(GizmoMixin, QWidget):
         self._edit_mode = (
             mode if mode in ("off", "move", "rotate", "tilt", "route", "pick") else "off"
         )
-        if self._edit_mode != "rotate":
+        if self._edit_mode != "rotate" and not (
+            getattr(self, "_bone_picking", False)
+            and getattr(self, "_picked_bone", "")
+            and getattr(self, "_bone_gizmo_mode", "off") == "rotate"
+        ):
             # Only rotate mode paints (and hit-tests) rings. Leaving them cached would let a
             # stale grab survive a mode change.
             self._rings = {}
@@ -961,6 +1007,25 @@ class SkeletonViewport(GizmoMixin, QWidget):
         self._bone_picking = bool(enabled)
         if not enabled:
             self._picked_bone = ""
+            self._dragging_bone = ""
+            self._bone_dragged = False
+        self.update()
+
+    def set_bone_gizmo_mode(self, mode: str) -> None:
+        """Select direct bone manipulation mode while posing (`off`, `rotate`, `move`)."""
+
+        self._bone_gizmo_mode = mode if mode in ("off", "rotate", "move") else "off"
+        if self._bone_gizmo_mode != "rotate" and self._edit_mode != "rotate":
+            self._rings = {}
+            self._ring_centre = None
+            self._grabbed_axis = ""
+            self._hovered_axis = ""
+        if self._edit_mode == "off" and self._bone_picking:
+            self.setCursor(
+                Qt.SizeAllCursor if self._bone_gizmo_mode == "move"
+                else Qt.CrossCursor if self._bone_gizmo_mode == "rotate"
+                else Qt.ArrowCursor
+            )
         self.update()
 
     def set_picked_bone(self, name: str) -> None:
@@ -1101,11 +1166,22 @@ class SkeletonViewport(GizmoMixin, QWidget):
             self._draw_bones(painter)
         self._draw_picked_bone(painter)
         self._draw_sockets(painter)
-        if self._edit_mode == "rotate" and self._selected:
+        show_rotate_rings = (
+            (self._edit_mode == "rotate" and self._selected)
+            or (
+                self._bone_picking
+                and self._picked_bone
+                and getattr(self, "_bone_gizmo_mode", "off") == "rotate"
+                and self._gizmo_anchor is not None
+            )
+        )
+        if show_rotate_rings:
             self._draw_rotation_rings(painter)
         elif self._edit_mode == "tilt" and self._selected:
             self._draw_blade_axis(painter)
         self._draw_attachments(painter)
+        self._draw_pose_ghosts(painter)
+        self._draw_motion_paths(painter)
         self._draw_combat_overlay(painter)
         self._draw_legend(painter)
 
@@ -1573,11 +1649,12 @@ class SkeletonViewport(GizmoMixin, QWidget):
     # current events place effects and attachments at. No volume is drawn: no shipped event
     # decodes to an authoritative hit shape.
 
-    def set_combat_overlay(self, path=(), *, active: bool = False, markers=None, label: str = "") -> None:
+    def set_combat_overlay(self, path=(), *, active: bool = False, markers=None, label: str = "", fx_events=()) -> None:
         self.__dict__["_combat_path"] = tuple(path or ())
         self.__dict__["_combat_active"] = bool(active)
         self.__dict__["_combat_markers"] = dict(markers or {})
         self.__dict__["_combat_label"] = str(label or "")
+        self.__dict__["_combat_fx_events"] = tuple(fx_events or ())
         self.update()
 
     def combat_overlay(self) -> tuple:
@@ -1587,8 +1664,9 @@ class SkeletonViewport(GizmoMixin, QWidget):
     def _draw_combat_overlay(self, painter: QPainter) -> None:
         path = self.__dict__.get("_combat_path", ())
         markers = self.__dict__.get("_combat_markers", {})
+        fx_events = self.__dict__.get("_combat_fx_events", ())
         active = self.__dict__.get("_combat_active", False)
-        if not path and not markers and not active:
+        if not path and not markers and not fx_events and not active:
             return
         sweep = QColor(255, 120, 60, 220 if active else 120)
         points = [p for p in (self._project(point) for point in path) if p is not None]
@@ -1603,12 +1681,46 @@ class SkeletonViewport(GizmoMixin, QWidget):
             if position is None:
                 continue
             painter.setPen(QPen(marker, 1.5))
+            painter.setBrush(Qt.NoBrush)
             painter.drawEllipse(position, 4.0, 4.0)
             painter.drawText(position + QPointF(6, 4), name)
+        fx_color = QColor(175, 130, 255, 225)
+        for point, fx_name, progress in fx_events:
+            position = self._project(point)
+            if position is None:
+                continue
+            p = max(0.0, min(1.0, float(progress)))
+            radius = 7.0 + 11.0 * p
+            alpha = max(60, int(225 * (1.0 - 0.5 * p)))
+            ring = QColor(fx_color)
+            ring.setAlpha(alpha)
+            painter.setPen(QPen(ring, 2.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawEllipse(position, radius, radius)
+            if fx_name:
+                fm = painter.fontMetrics()
+                pill_text = f"FX: {fx_name}"
+                tw = fm.horizontalAdvance(pill_text) + 12
+                th = fm.height() + 4
+                pill = QRectF(position.x() + radius + 4, position.y() - th * 0.5, tw, th)
+                painter.fillRect(pill, QColor(20, 20, 28, 200))
+                painter.setPen(QPen(ring, 1.0))
+                painter.drawRoundedRect(pill, 3, 3)
+                painter.setPen(QPen(QColor(225, 205, 255)))
+                painter.drawText(pill.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft, pill_text)
         if active:
-            painter.setPen(QPen(sweep, 1))
-            painter.drawText(QPointF(12, self.height() - 12),
-                             self.__dict__.get("_combat_label", "") or translate_active_ui_text("attack window"))
+            text = self.__dict__.get("_combat_label", "") or translate_active_ui_text("attack window")
+            fm = painter.fontMetrics()
+            max_w = max(120, self.width() - 28)
+            shown = fm.elidedText(text, Qt.TextElideMode.ElideRight, max_w - 16)
+            bw = min(max_w, fm.horizontalAdvance(shown) + 16)
+            bh = fm.height() + 8
+            badge = QRectF(max(12.0, self.width() - bw - 12.0), 12.0, bw, bh)
+            painter.fillRect(badge, QColor(22, 24, 30, 220))
+            painter.setPen(QPen(sweep, 1.2))
+            painter.drawRoundedRect(badge, 4, 4)
+            painter.setPen(QPen(QColor(255, 175, 115)))
+            painter.drawText(badge.adjusted(8, 0, -8, 0), Qt.AlignVCenter | Qt.AlignLeft, shown)
 
     def _draw_attachments(self, painter: QPainter) -> None:
         for role, point in self._attachments.items():
@@ -1622,6 +1734,83 @@ class SkeletonViewport(GizmoMixin, QWidget):
             painter.drawLine(position + QPointF(-size, -size), position + QPointF(size, size))
             painter.drawLine(position + QPointF(-size, size), position + QPointF(size, -size))
             painter.drawText(position + QPointF(size + 2, -size), role)
+
+    def _draw_pose_ghosts(self, painter: QPainter) -> None:
+        if not self._show_pose_ghosts or not self._pose_ghosts:
+            return
+        total = max(1, len(self._pose_ghosts))
+        for idx, segments in enumerate(self._pose_ghosts):
+            alpha = 40 + int(45 * ((idx + 1) / total))
+            painter.setPen(QPen(QColor(135, 195, 240, alpha), 1.3))
+            painter.setBrush(Qt.NoBrush)
+            for start_xyz, end_xyz in segments:
+                a = self._project(Vec3(*start_xyz))
+                b = self._project(Vec3(*end_xyz))
+                if a is not None and b is not None:
+                    painter.drawLine(a, b)
+
+    def _draw_motion_paths(self, painter: QPainter) -> None:
+        self._motion_handle_screen = {}
+        if not self._show_motion_paths or not self._motion_paths:
+            return
+        joint_colors = {
+            "Bip01 R Hand": QColor(245, 130, 105, 195),
+            "Bip01 L Hand": QColor(105, 200, 245, 195),
+            "Bip01 R Foot": QColor(150, 225, 120, 175),
+            "Bip01 L Foot": QColor(120, 210, 185, 175),
+            "Bip_Weapon_R": QColor(245, 205, 95, 215),
+        }
+        painter.setBrush(Qt.NoBrush)
+        for name, points in (self._motion_paths.get("joints") or {}).items():
+            projected = [p for xyz in points if (p := self._project(Vec3(*xyz))) is not None]
+            if len(projected) >= 2:
+                painter.setPen(QPen(joint_colors.get(name, QColor(180, 190, 210, 160)), 1.5))
+                painter.drawPolyline(QPolygonF(projected))
+
+        root_pts = self._motion_paths.get("root") or ()
+        projected_root = [p for xyz in root_pts if (p := self._project(Vec3(*xyz))) is not None]
+        root_color = QColor(245, 195, 75, 225)
+        if len(projected_root) >= 2:
+            painter.setPen(QPen(QColor(245, 195, 75, 90), 1.2, Qt.DashLine))
+            painter.drawLine(projected_root[0], projected_root[-1])
+            painter.setPen(QPen(root_color, 2.5))
+            painter.drawPolyline(QPolygonF(projected_root))
+            tip = projected_root[-1]
+            prev = projected_root[-2]
+            dx, dy = tip.x() - prev.x(), tip.y() - prev.y()
+            length = math.hypot(dx, dy)
+            if length > 2.0:
+                ux, uy = dx / length, dy / length
+                px, py = -uy, ux
+                wing = 7.0
+                painter.drawLine(tip, QPointF(tip.x() - ux * wing + px * wing * 0.55,
+                                             tip.y() - uy * wing + py * wing * 0.55))
+                painter.drawLine(tip, QPointF(tip.x() - ux * wing - px * wing * 0.55,
+                                             tip.y() - uy * wing - py * wing * 0.55))
+
+        handle_styles = {
+            "root_end": (root_color, "Root path"),
+            "reach_target": (QColor(95, 225, 245, 235), "IK target"),
+        }
+        for key, point in self._motion_handles.items():
+            pos = self._project(point)
+            if pos is None:
+                continue
+            self._motion_handle_screen[key] = pos
+            color, caption = handle_styles.get(key, (QColor(235, 235, 235), key))
+            hovered = key in (self._hovered_motion_handle, self._dragging_motion_handle)
+            r = 8.0 if hovered else 6.0
+            diamond = QPolygonF([
+                pos + QPointF(0.0, -r),
+                pos + QPointF(r, 0.0),
+                pos + QPointF(0.0, r),
+                pos + QPointF(-r, 0.0),
+            ])
+            painter.setPen(QPen(QColor(20, 22, 26), 1.4))
+            painter.setBrush(color.lighter(125) if hovered else color)
+            painter.drawPolygon(diamond)
+            painter.setPen(QPen(color.lighter(135)))
+            painter.drawText(pos + QPointF(r + 4, 4), caption)
 
     def _legend_strings(self) -> dict:
         localizer = active_ui_localizer()
@@ -1669,6 +1858,8 @@ class SkeletonViewport(GizmoMixin, QWidget):
             painter.setPen(QPen(_TEXT))
             painter.drawText(QPointF(26, y), label)
             y += 15
+        metrics = painter.fontMetrics()
+        bottom_y = self.height() - max(14, metrics.descent() + 8)
         if self._edit_mode != "off":
             snap = (
                 f"{strings['snap']} {self._snap:.3f}"
@@ -1679,7 +1870,7 @@ class SkeletonViewport(GizmoMixin, QWidget):
                 snap += f"   [{strings['no_item_axis']}]"
             painter.setPen(QPen(_SOCKET_SELECTED))
             painter.drawText(
-                QPointF(14, self.height() - 26),
+                QPointF(14, bottom_y - (metrics.lineSpacing() + 4)),
                 f"{self._edit_mode.upper()} {strings['mode']} — "
                 f"{strings['drag_edits']} "
                 f"{self._selected or strings['select_socket']}   {snap}"
@@ -1689,7 +1880,7 @@ class SkeletonViewport(GizmoMixin, QWidget):
             )
         painter.setPen(QPen(_TEXT))
         painter.drawText(
-            QPointF(14, self.height() - 10),
+            QPointF(14, bottom_y),
             (strings["hint_edit"] if self._edit_mode != "off" else strings["hint_orbit"])
             + f"yaw {self._camera.yaw:.0f}  pitch {self._camera.pitch:.0f}",
         )
@@ -1760,12 +1951,48 @@ class SkeletonViewport(GizmoMixin, QWidget):
                 return
         return self._mouse_press_default(event)
 
+    def _motion_handle_at(self, position: QPoint) -> str:
+        if not self._bone_picking or not self._motion_handle_screen:
+            return ""
+        best, best_d = "", 14.0
+        for key, pt in self._motion_handle_screen.items():
+            d = math.dist((position.x(), position.y()), (pt.x(), pt.y()))
+            if d < best_d:
+                best, best_d = key, d
+        return best
+
+    def _drag_root_handle(self, position: QPoint) -> None:
+        origin, direction = self._ray_through(position)
+        if abs(direction.y) < 1e-4:
+            return
+        t = (0.02 - origin.y) / direction.y
+        if t <= 0.05 or t > 120.0:
+            return
+        x = max(-25.0, min(25.0, origin.x + direction.x * t))
+        z = max(-25.0, min(25.0, origin.z + direction.z * t))
+        self._motion_handles["root_end"] = Vec3(x, 0.02, z)
+        self.root_handle_dragged.emit(x, z)
+
+    def _drag_reach_handle(self, dx: float, dy: float) -> None:
+        right, up, _forward = self._camera.basis()
+        scale = self._camera.distance * 0.0016
+        mx = (right.x * dx - up.x * dy) * scale
+        my = (right.y * dx - up.y * dy) * scale
+        mz = (right.z * dx - up.z * dy) * scale
+        cur = self._motion_handles.get("reach_target")
+        if cur is not None:
+            self._motion_handles["reach_target"] = Vec3(cur.x + mx, cur.y + my, cur.z + mz)
+        self.reach_handle_dragged.emit(mx, my, mz)
+
     def _mouse_press_default(self, event) -> None:
         self._dragging_view = False
         self._last_mouse = event.position().toPoint()
         self._drag_button = event.button()
         self._drag_residual = Vec3()
         self._dragging_socket = ""
+        self._dragging_bone = ""
+        self._bone_dragged = False
+        self._dragging_motion_handle = ""
         self._pending_bone = None
         if event.button() != Qt.LeftButton or self._turns_view(event):
             return
@@ -1786,12 +2013,37 @@ class SkeletonViewport(GizmoMixin, QWidget):
         picked = ""
         self._pending_bone = None
         if self._edit_mode == "off" and self._bone_picking:
+            gizmo_mode = getattr(self, "_bone_gizmo_mode", "off")
+            if self._picked_bone and gizmo_mode == "rotate":
+                ring = self._ring_at(self._last_mouse)
+                if ring:
+                    self._grabbed_axis = ring
+                    self._dragging_bone = self._picked_bone
+                    self._angle_residual = 0.0
+                    self._trackball_residual = [0.0, 0.0]
+                    self._grab_angle = None
+                    return
+            handle = self._motion_handle_at(self._last_mouse)
+            if handle:
+                self._dragging_motion_handle = handle
+                return
             # The animation editor poses bones, not sockets: a click near a joint picks it, on
             # release and only if the pointer stayed put, so dragging from the body still just
             # turns the view instead of re-picking whatever joint the drag started on.
             bone = self._bone_at(self._last_mouse)
             if bone:
                 self._pending_bone = (bone, QPoint(self._last_mouse))
+                if self._picked_bone and gizmo_mode in ("rotate", "move"):
+                    self._dragging_bone = self._picked_bone
+                    self._angle_residual = 0.0
+                    self._trackball_residual = [0.0, 0.0]
+                    self._grab_angle = None
+                return
+            if self._picked_bone and gizmo_mode in ("rotate", "move"):
+                self._dragging_bone = self._picked_bone
+                self._angle_residual = 0.0
+                self._trackball_residual = [0.0, 0.0]
+                self._grab_angle = None
                 return
         if self._edit_mode in ("off", "route"):
             picked = self._socket_at(self._last_mouse)
@@ -1819,12 +2071,25 @@ class SkeletonViewport(GizmoMixin, QWidget):
         current = event.position().toPoint()
         if self._last_mouse is None or self._drag_button == Qt.NoButton:
             hovered = self._socket_at(current)
-            ring = self._ring_at(current) if self._edit_mode == "rotate" else ""
-            if hovered != self._hovered or ring != self._hovered_axis:
+            bone_rot_active = (
+                self._edit_mode == "off"
+                and self._bone_picking
+                and bool(self._picked_bone)
+                and getattr(self, "_bone_gizmo_mode", "off") == "rotate"
+            )
+            ring = self._ring_at(current) if (self._edit_mode == "rotate" or bone_rot_active) else ""
+            motion_hover = self._motion_handle_at(current)
+            if (hovered != self._hovered or ring != self._hovered_axis
+                    or motion_hover != self._hovered_motion_handle):
                 self._hovered = hovered
                 self._hovered_axis = ring
-                self.setCursor(Qt.OpenHandCursor if ring else Qt.CrossCursor
-                               if self._edit_mode == "rotate" else Qt.ArrowCursor)
+                self._hovered_motion_handle = motion_hover
+                default_cursor = (
+                    Qt.SizeAllCursor if (self._bone_picking and getattr(self, "_bone_gizmo_mode", "off") == "move")
+                    else Qt.CrossCursor if (self._edit_mode == "rotate" or bone_rot_active)
+                    else Qt.ArrowCursor
+                )
+                self.setCursor(Qt.OpenHandCursor if (ring or motion_hover) else default_cursor)
                 self.update()
             self._last_mouse = current
             return
@@ -1833,22 +2098,43 @@ class SkeletonViewport(GizmoMixin, QWidget):
         dy = current.y() - self._last_mouse.y()
         turning = self._drag_button == Qt.RightButton or (
             self._drag_button == Qt.LeftButton and self._turns_view(event))
-        if turning and self._dragging_socket:
+        if self._drag_button == Qt.LeftButton and self._dragging_motion_handle and not turning:
+            if self._dragging_motion_handle == "root_end":
+                self._drag_root_handle(current)
+            elif self._dragging_motion_handle == "reach_target":
+                self._drag_reach_handle(dx, dy)
+            self._last_mouse = current
+            self.update()
+            return
+        if turning and (self._dragging_socket or self._dragging_bone):
             # Alt pressed during an edit drag: turn the view, and re-anchor what the edit
             # measures from so letting go of Alt carries on from here rather than jumping.
             self._grab_angle = None
             self._drag_residual = Vec3()
             self._angle_residual = 0.0
             self._trackball_residual = [0.0, 0.0]
-        if self._drag_button == Qt.LeftButton and self._dragging_socket and not turning:
+        if self._drag_button == Qt.LeftButton and self._dragging_bone and not turning:
+            if self._pending_bone is not None:
+                if (current - self._pending_bone[1]).manhattanLength() <= 4:
+                    self._last_mouse = current
+                    return
+                self._pending_bone = None
+            self._bone_dragged = True
+            if getattr(self, "_bone_gizmo_mode", "off") == "rotate" and self._grabbed_axis:
+                self._rotate_about_axis(self._last_mouse, current)
+            elif getattr(self, "_bone_gizmo_mode", "off") == "rotate":
+                self._emit_trackball_twist(self._dragging_bone, dx, dy, self.bone_rotated)
+            else:
+                self._emit_plane_drag(self._dragging_bone, dx, dy, self.bone_moved)
+        elif self._drag_button == Qt.LeftButton and self._dragging_socket and not turning:
             if self._edit_mode == "tilt":
                 self._tilt_socket(dx, dy)
             elif self._edit_mode == "rotate" and self._grabbed_axis:
                 self._rotate_about_axis(self._last_mouse, current)
             elif self._edit_mode == "rotate":
-                self._rotate_socket(dx, dy)
+                self._emit_trackball_twist(self._dragging_socket, dx, dy, self.socket_rotated)
             else:
-                self._drag_socket(dx, dy)
+                self._emit_plane_drag(self._dragging_socket, dx, dy, self.socket_dragged)
         elif self._drag_button == Qt.LeftButton or turning:
             if dx or dy:
                 self._dragging_view = True
@@ -1872,7 +2158,7 @@ class SkeletonViewport(GizmoMixin, QWidget):
         self._last_mouse = current
         self.update()
 
-    def _drag_socket(self, dx: float, dy: float) -> None:
+    def _emit_plane_drag(self, target: str, dx: float, dy: float, signal) -> None:
         """Turn screen movement into a snapped world-space delta along the camera plane.
 
         Sub-step movement accumulates in a residual rather than being discarded, so a slow
@@ -1888,26 +2174,18 @@ class SkeletonViewport(GizmoMixin, QWidget):
         )
         if self._snap <= 0.0:
             self._drag_residual = Vec3()
-            self.socket_dragged.emit(self._dragging_socket, move.x, move.y, move.z)
+            signal.emit(target, move.x, move.y, move.z)
             return
 
         steps = [round(value / self._snap) * self._snap for value in (move.x, move.y, move.z)]
         self._drag_residual = Vec3(move.x - steps[0], move.y - steps[1], move.z - steps[2])
         if any(abs(value) > 1e-9 for value in steps):
-            self.socket_dragged.emit(self._dragging_socket, steps[0], steps[1], steps[2])
+            signal.emit(target, steps[0], steps[1], steps[2])
 
-    def _rotate_socket(self, dx: float, dy: float) -> None:
-        """Trackball twist: horizontal drag spins about camera up, vertical about camera right.
-
-        The axis is emitted in *world* space; converting it into the socket's own space is the
-        caller's job, because only the session knows which bone a socket hangs off.
-        """
+    def _emit_trackball_twist(self, target: str, dx: float, dy: float, signal) -> None:
+        """Trackball twist: horizontal drag spins about camera up, vertical about camera right."""
 
         right, up, _forward = self._camera.basis()
-        # Screen-space drag distance maps to degrees; sign chosen so the surface follows the
-        # cursor rather than moving against it. What a snap step leaves over is carried to the
-        # next event: snapping each event alone dropped every move under half a step, so a
-        # slow drag (a few pixels per event, at the default 5 degrees) never turned anything.
         turns = ((up, -dx * 0.5), (right, -dy * 0.5))
         step = self._angle_snap
         for index, (axis, degrees) in enumerate(turns):
@@ -1920,7 +2198,13 @@ class SkeletonViewport(GizmoMixin, QWidget):
                 self._trackball_residual[index] = 0.0
             if abs(degrees) < 1e-9:
                 continue
-            self.socket_rotated.emit(self._dragging_socket, axis.x, axis.y, axis.z, degrees)
+            signal.emit(target, axis.x, axis.y, axis.z, degrees)
+
+    def _drag_socket(self, dx: float, dy: float) -> None:
+        self._emit_plane_drag(self._dragging_socket, dx, dy, self.socket_dragged)
+
+    def _rotate_socket(self, dx: float, dy: float) -> None:
+        self._emit_trackball_twist(self._dragging_socket, dx, dy, self.socket_rotated)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt virtual
         pending, self._pending_bone = self._pending_bone, None
@@ -1933,9 +2217,12 @@ class SkeletonViewport(GizmoMixin, QWidget):
         if was_dragging_view:
             self._settle_in_background = True
         self.update()
-        edited = bool(self._dragging_socket)
+        edited = bool(self._dragging_socket or self._dragging_motion_handle or self._bone_dragged)
         self._drag_button = Qt.NoButton
         self._dragging_socket = ""
+        self._dragging_bone = ""
+        self._bone_dragged = False
+        self._dragging_motion_handle = ""
         self._drag_residual = Vec3()
         self._grabbed_axis = ""
         self._angle_residual = 0.0

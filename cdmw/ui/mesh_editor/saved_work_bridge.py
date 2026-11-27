@@ -152,8 +152,21 @@ class MeshEditorSavedWorkBridgeMixin:
             return None
 
     def _reveal_mesh_saved_work_source(self, row: SavedWorkRow, sources: object) -> None:
+        from cdmw.services.mesh_saved_work_service import local_built_mod_mesh_path
+
         name = Path(row.source_archive_path).name
         if sources is None:
+            local_mesh = local_built_mod_mesh_path(row)
+            if local_mesh is not None:
+                from cdmw.ui.mesh_editor.local_mesh_open import open_local_mesh_file
+
+                open_local_mesh_file(
+                    self,
+                    local_mesh,
+                    mod_root=row.mod_root,
+                    display_name=row.display_name,
+                )
+                return
             self.set_status_message(
                 "Open Archive Browser and load the game files, then choose Continue Editing again.", error=True,
             )
@@ -161,6 +174,17 @@ class MeshEditorSavedWorkBridgeMixin:
         wanted = normalized_archive_path(row.source_archive_path)
         entry = dict(sources).get(wanted)
         if not isinstance(entry, ArchiveEntry):
+            local_mesh = local_built_mod_mesh_path(row)
+            if local_mesh is not None:
+                from cdmw.ui.mesh_editor.local_mesh_open import open_local_mesh_file
+
+                open_local_mesh_file(
+                    self,
+                    local_mesh,
+                    mod_root=row.mod_root,
+                    display_name=row.display_name,
+                )
+                return
             self.set_status_message(
                 f"The game file this was made from is not in the current game files: {row.source_archive_path}",
                 error=True,

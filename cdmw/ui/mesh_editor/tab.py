@@ -176,6 +176,8 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
     status_message_requested = Signal(str, bool)
     runtime_event_requested = Signal(str, dict)
     open_archive_session_requested = Signal(object)
+    open_local_mesh_requested = Signal()
+    dropped_paths_requested = Signal(object)
     switch_item_piece_requested = Signal(int)
     open_archive_target_requested = Signal(object)
     archive_result_ready = Signal(object)
@@ -335,6 +337,13 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         )
         self.saved_work_button.clicked.connect(lambda _checked=False: self.saved_work_requested.emit(""))
         entry_layout.insertWidget(entry_layout.indexOf(self.hair_entry_button), self.saved_work_button)
+        self.open_local_mesh_button = QPushButton("Open Local Mesh...", entry_bar)
+        self.open_local_mesh_button.setObjectName("MeshEditorOpenLocalMeshButton")
+        self.open_local_mesh_button.setToolTip(
+            "Open a loose .pac, .pam, or .pamlod mesh file directly from disk."
+        )
+        self.open_local_mesh_button.clicked.connect(lambda _checked=False: self.open_local_mesh_requested.emit())
+        entry_layout.insertWidget(entry_layout.indexOf(self.saved_work_button), self.open_local_mesh_button)
         if textures_dock is not None:
             # The clear option to show the Textures panel: off until it is clicked,
             # and the choice is remembered.
@@ -406,7 +415,58 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
             )
 
         self._sync_state()
+        self.setAcceptDrops(True)
+        for drop_surface in (
+            self.empty_state,
+            self.standalone_workspace,
+            getattr(self, "standalone_native_host_frame", None),
+        ):
+            if drop_surface is not None:
+                drop_surface.setAcceptDrops(True)
+                drop_surface.installEventFilter(self)
         install_mesh_editor_destroyed_worker_guard(self)
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
+        from PySide6.QtCore import QEvent
+
+        event_type = event.type()
+        if event_type in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+            from cdmw.ui.mesh_editor.local_mesh_drop import can_accept_drop_urls
+
+            mime = event.mimeData() if hasattr(event, "mimeData") else None
+            if mime is not None and mime.hasUrls() and can_accept_drop_urls(mime.urls()):
+                event.acceptProposedAction()
+                return True
+        elif event_type == QEvent.Type.Drop:
+            from cdmw.ui.mesh_editor.local_mesh_drop import drop_urls_to_paths
+
+            mime = event.mimeData() if hasattr(event, "mimeData") else None
+            paths = drop_urls_to_paths(mime.urls() if mime is not None else ())
+            if paths:
+                event.acceptProposedAction()
+                self.dropped_paths_requested.emit(paths)
+                return True
+        return super().eventFilter(watched, event)
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt API
+        from cdmw.ui.mesh_editor.local_mesh_drop import can_accept_drop_urls
+
+        mime = event.mimeData() if hasattr(event, "mimeData") else None
+        if mime is not None and mime.hasUrls() and can_accept_drop_urls(mime.urls()):
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt API
+        from cdmw.ui.mesh_editor.local_mesh_drop import drop_urls_to_paths
+
+        mime = event.mimeData() if hasattr(event, "mimeData") else None
+        paths = drop_urls_to_paths(mime.urls() if mime is not None else ())
+        if paths:
+            event.acceptProposedAction()
+            self.dropped_paths_requested.emit(paths)
+            return
+        super().dropEvent(event)
 
 
 __all__ = sorted(name for name in (*globals(), *_LAZY_EXPORTS) if not name.startswith("_"))

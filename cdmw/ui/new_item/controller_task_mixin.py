@@ -333,7 +333,7 @@ class NewItemTaskControllerMixin:
                 or f"New item {self.draft.internal_name}")
 
     def start_export(self, package_root: Path, manager: str, *, create_zip: bool = False,
-                     replace_existing: bool = True) -> bool:
+                     replace_existing: bool = True, loose_files: bool = False) -> bool:
         if manager not in MANAGERS:
             self.status_message.emit("New item mod folders are written for DMM.", True)
             return False
@@ -346,11 +346,12 @@ class NewItemTaskControllerMixin:
             description=f"Adds {spec.internal_name} (item {spec.item_key}) cloned from item {spec.template_key}.",
         )
         task = export_task(self.plan, Path(package_root), service=self.service, manager=manager,
-                           package_info=package_info, create_zip=create_zip, replace_existing=replace_existing)
+                           package_info=package_info, create_zip=create_zip, replace_existing=replace_existing,
+                           loose_files=loose_files)
         return self._run("export", task, self.export_finished.emit,
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
-    def start_send_to_dmm(self, mods_folder) -> bool:
+    def start_send_to_dmm(self, mods_folder, *, loose_files: bool = False) -> bool:
         """Write the planned item as a DMM mod straight into DMM's mods folder."""
         if not self.has_current_plan:
             self.status_message.emit("Build the plan first.", True)
@@ -366,7 +367,7 @@ class NewItemTaskControllerMixin:
         def task(_log, stop):
             from cdmw.services.dmm_send import send_plan
             return send_plan(plan, Path(mods_folder), title, service=service, package_info=package_info,
-                             mod_base=mod_base, stop_event=stop)
+                             mod_base=mod_base, loose_files=loose_files, stop_event=stop)
         return self._run("export", task, self.export_finished.emit,
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
@@ -433,7 +434,12 @@ class NewItemTaskControllerMixin:
         return self._run("export",task,self.export_finished.emit,
                          lambda message:self.status_message.emit(message,True),publishes_result=True)
 
-    def start_painting_frames(self, on_done: Callable[[object], None], on_error: Callable[[str], None]) -> bool:
+    def start_painting_frames(
+        self,
+        on_done: Callable[[object], None],
+        on_error: Callable[[str], None],
+        on_cancel: Optional[Callable[[], None]] = None,
+    ) -> bool:
         """Read the frames the shipped paintings use, and their thumbnails, for the painting template."""
         snapshot = self.snapshot
         if snapshot is None:
@@ -444,7 +450,7 @@ class NewItemTaskControllerMixin:
             source = PaintingSource.from_snapshot(snapshot)
             catalogue = discover_painting_frames(source, stop_event=stop)
             return catalogue, frame_thumbnails(source, catalogue, stop_event=stop)
-        return self._run("paintings", task, on_done, on_error)
+        return self._run("paintings", task, on_done, on_error, on_cancel=on_cancel)
 
     def painting_preview_source(self, frame, picture: str, fit: str):
         """New painting's 3D view: `(stop_event) -> ModelPreviewData` of the frame with the
@@ -457,8 +463,17 @@ class NewItemTaskControllerMixin:
         from cdmw.services.new_item_painting_preview import painting_preview_source
         return painting_preview_source(snapshot, frame, picture, fit)
 
-    def start_painting_build(self, requests, folder, title: str, on_done: Callable[[object], None],
-                             on_error: Callable[[str], None]) -> bool:
+    def start_painting_build(
+        self,
+        requests,
+        folder,
+        title: str,
+        on_done: Callable[[object], None],
+        on_error: Callable[[str], None],
+        on_cancel: Optional[Callable[[], None]] = None,
+        *,
+        loose_files: bool = False,
+    ) -> bool:
         """Build the requested paintings into a DMM mod folder (an earlier painting mod is extended)."""
         snapshot = self.snapshot
         if snapshot is None:
@@ -470,13 +485,13 @@ class NewItemTaskControllerMixin:
         def task(log, stop):
             from cdmw.services.new_item_painting import build_painting_mod
             return build_painting_mod(snapshot, requests, Path(folder), title, reserved_keys=reserved,
-                                      on_log=log, stop_event=stop)
+                                      loose_files=loose_files, on_log=log, stop_event=stop)
         def done(result):
             for painting in result.paintings:
                 for name in ("item_key", "gimmick_key", "housing_key"):
                     self.remember_issued_identity(int(painting.get(name) or 0))
             on_done(result)
-        return self._run("paintings", task, done, on_error, publishes_result=True)
+        return self._run("paintings", task, done, on_error, publishes_result=True, on_cancel=on_cancel)
 
     def _run(
         self,

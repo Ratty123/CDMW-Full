@@ -329,6 +329,20 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         if path.suffix.lower() != ".pac":
             _tab.QMessageBox.warning(self, "Export PAC As…", "Export PAC As requires a PAC mesh and a .pac destination.")
             return
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+        current_target = self._current_target_entry()
+        if is_local_mesh_entry(current_target) and getattr(current_target, "prepared_path", None) is not None:
+            try:
+                if path.resolve() == Path(current_target.prepared_path).resolve():
+                    _tab.QMessageBox.warning(
+                        self,
+                        "Export PAC As…",
+                        "Choose a new filename or folder so the original loose PAC file is not overwritten.",
+                    )
+                    return
+            except OSError:
+                pass
         self._start_standalone_rebuild_report_requested(
             output_path=path, action_text="PAC export", pac_only=True,
         )

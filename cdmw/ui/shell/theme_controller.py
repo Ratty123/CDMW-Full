@@ -123,23 +123,68 @@ def _install_app_fonts(app: QApplication, app_font: QFont, data_font: QFont) -> 
     for class_name in _DATA_FONT_CLASS_NAMES:
         _install_class_font(app, data_font, class_name)
 
+def apply_relative_font(widget: QWidget, *, delta: int = 0, bold: bool = False) -> None:
+    """Bind ``widget`` to global UI font updates with an optional point delta and bold weight."""
+
+    if not isinstance(widget, QWidget):
+        return
+    widget.setProperty("_cdmw_font_delta", int(delta))
+    widget.setProperty("_cdmw_font_bold", bool(bold))
+    widget.setProperty("_cdmw_global_font_managed", True)
+    app = QApplication.instance()
+    base = app.font() if app is not None else widget.font()
+    font = QFont(base)
+    if font.pointSize() > 0 and delta:
+        font.setPointSize(max(UI_FONT_SIZE_MIN, min(UI_FONT_SIZE_MAX + 4, font.pointSize() + int(delta))))
+    if bold:
+        font.setBold(True)
+    widget.setFont(font)
+
+
+def _target_relative_font(widget: QWidget, ui_font: QFont) -> QFont:
+    target = QFont(ui_font)
+    raw_delta = widget.property("_cdmw_font_delta")
+    try:
+        delta = int(raw_delta) if raw_delta is not None else 0
+    except (TypeError, ValueError):
+        delta = 0
+    if delta and target.pointSize() > 0:
+        target.setPointSize(max(UI_FONT_SIZE_MIN, min(UI_FONT_SIZE_MAX + 4, target.pointSize() + delta)))
+    if bool(widget.property("_cdmw_font_bold")):
+        target.setBold(True)
+    return target
+
+
+def _is_data_view_widget(widget: QWidget) -> bool:
+    if isinstance(widget, (QAbstractItemView, QHeaderView)):
+        return True
+    parent = widget.parentWidget()
+    return isinstance(parent, QAbstractItemView) and parent.viewport() is widget
+
+
 def _apply_ui_fonts_to_widget_tree(root: QWidget, ui_font: QFont) -> None:
     for widget in (root, *root.findChildren(QWidget)):
         try:
+            if _is_data_view_widget(widget):
+                continue
             managed = bool(widget.property("_cdmw_global_font_managed"))
             inherited = int(widget.font().resolveMask()) == 0
         except RuntimeError:
             continue
         if not (managed or inherited):
             continue
-        if not _same_font(widget.font(), ui_font):
-            widget.setFont(ui_font)
+        target = _target_relative_font(widget, ui_font)
+        if not _same_font(widget.font(), target):
+            widget.setFont(target)
         widget.setProperty("_cdmw_global_font_managed", True)
 
 def _apply_data_fonts_to_widget_tree(root: QWidget, data_font: QFont) -> None:
     for widget in root.findChildren(QAbstractItemView):
         if not _same_font(widget.font(), data_font):
             widget.setFont(data_font)
+        viewport = widget.viewport()
+        if viewport is not None and not _same_font(viewport.font(), data_font):
+            viewport.setFont(data_font)
     for header in root.findChildren(QHeaderView):
         if not _same_font(header.font(), data_font):
             header.setFont(data_font)
@@ -646,6 +691,20 @@ class ThemeControllerMixin:
         if isinstance(self, QWidget):
             _apply_ui_fonts_to_widget_tree(self, ui_font)
         self._apply_data_widget_fonts(data_font)
+        for top in app.topLevelWidgets():
+            if not isinstance(top, QWidget) or top is self:
+                continue
+            try:
+                _apply_ui_fonts_to_widget_tree(top, ui_font)
+                _apply_data_fonts_to_widget_tree(top, data_font)
+                sync_top = getattr(top, "sync_ui_font", None)
+                if callable(sync_top):
+                    try:
+                        sync_top(ui_font, data_font)
+                    except TypeError:
+                        sync_top(ui_font)
+            except RuntimeError:
+                continue
         self._sync_archive_controls_font(ui_font)
 
     def _sync_archive_controls_font(self, ui_font: QFont) -> None:
@@ -861,6 +920,7 @@ __all__ = [
     "ThemeControllerMixin",
     "apply_app_theme",
     "apply_app_fonts",
+    "apply_relative_font",
     "apply_window_data_fonts",
     "apply_window_ui_fonts",
     "apply_window_text_highlight_style",

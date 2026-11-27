@@ -148,16 +148,20 @@ class MovesSpeedMixin:
         playback = getattr(self, "_playback", None)
         if not clip:
             return
+        follow_chart = not getattr(self, "_skip_combat_follow_once", False)
+        self._skip_combat_follow_once = False
         self._request_move_sounds(clip)
         follow = getattr(self, "_combat_follow_move", None)
-        if follow is not None:
+        if follow_chart and follow is not None:
             follow(clip)
         current = getattr(self, "_playback_entry", None)
         wanted = clip.replace("\\", "/").lower()
         self._speed_preview_clip = clip
         if current is not None and _same_clip(current.path, wanted) and playback is not None and playback.loaded:
-            playback.speed = self._speed_preview_factor
-            self._show_speed_rate()
+            self._apply_speed_preview_rate()
+            if not follow_chart and not playback.playing and playback.last_frame > 0:
+                self._playback_loop_box.setChecked(True)
+                self._on_playback_toggle()
             return
 
         def play() -> None:
@@ -215,23 +219,35 @@ class MovesSpeedMixin:
         playback = getattr(self, "_playback", None)
         if playback is None or not playback.loaded:
             return
-        self.statusBar().showMessage(
-            f"Playing {playback.label} at {playback.speed:g}x (the game applies a move's factor inside its "
-            "speed windows only).")
+        if playback.speed_windows:
+            eff = playback.effective_speed_at(playback.seconds)
+            self.statusBar().showMessage(
+                f"Playing {playback.label} at {eff:g}x (chart rate + speed windows).")
+        else:
+            self.statusBar().showMessage(
+                f"Playing {playback.label} at {playback.speed:g}x (the game applies a move's factor inside its "
+                "speed windows only).")
 
     def _apply_speed_preview_rate(self) -> None:
-        """Called after a clip loads: a clip chosen from Speed plays at its factor, others at 1x."""
+        """Called after a clip loads or Speed factors change: sync playback speed and chart speed windows."""
 
         playback = getattr(self, "_playback", None)
         entry = getattr(self, "_playback_entry", None)
         if playback is None:
             return
         wanted = self._speed_preview_clip.replace("\\", "/").lower()
-        if wanted and entry is not None and _same_clip(entry.path, wanted):
+        matches_speed = bool(wanted and entry is not None and _same_clip(entry.path, wanted))
+        sync_profile = getattr(self, "_sync_combat_speed_profile", None)
+        if callable(sync_profile) and sync_profile(matches_speed=matches_speed):
+            self._show_speed_rate()
+            return
+        if matches_speed:
             playback.speed = self._speed_preview_factor
+            playback.set_speed_profile(rate=1.0, windows=())
             self._show_speed_rate()
         else:
             playback.speed = 1.0
+            playback.set_speed_profile(rate=1.0, windows=())
 
     # ── Your mod ────────────────────────────────────────────────────
 

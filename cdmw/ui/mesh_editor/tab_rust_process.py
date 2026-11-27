@@ -43,7 +43,7 @@ from cdmw.ui.mesh_editor.rust_theme_transport import protocol_line, rust_theme_d
 RUST_SAVE_STATUS_POLL_MS = 2000
 
 _RUST_PROTOCOL_QUEUE_LIMIT = 128
-_RUST_READY_TIMEOUT_MS = 10_000
+_RUST_READY_TIMEOUT_MS = 30_000
 _RUST_RENDERER_READY_TIMEOUT_MS = 60_000
 _RUST_FINISH_EXIT_TIMEOUT_MS = 3_000
 _RUST_DIAGNOSTIC_BUFFER_LIMIT = 16 * 1024
@@ -106,6 +106,34 @@ def _rust_stderr_backtrace_note(line: str) -> bool:
 PARKED_STATUS = "This document is parked to save memory. Its 3D view opens again when you show it."
 
 class MeshEditorRustProcessMixin:
+    def _queue_rust_dropped_file(self, raw_path: object) -> None:
+        text = str(raw_path or "").strip()
+        if not text:
+            return
+        pending = getattr(self, "_rust_dropped_files_pending", None)
+        if not isinstance(pending, list):
+            pending = []
+            self._rust_dropped_files_pending = pending
+        pending.append(text)
+        timer = getattr(self, "_rust_dropped_files_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(50)
+            timer.timeout.connect(self._flush_rust_dropped_files)
+            self._rust_dropped_files_timer = timer
+        timer.start()
+
+    def _flush_rust_dropped_files(self) -> None:
+        pending = getattr(self, "_rust_dropped_files_pending", None)
+        if not isinstance(pending, list) or not pending:
+            return
+        paths = tuple(pending)
+        pending.clear()
+        signal = getattr(self, "dropped_paths_requested", None)
+        if signal is not None and hasattr(signal, "emit"):
+            signal.emit(paths)
+
     def _hair_start_options(self):
         pending = getattr(self, "_pending_hair_start", None)
         self._pending_hair_start = None
@@ -551,6 +579,9 @@ class MeshEditorRustProcessMixin:
 
             if save_mesh_layout(self.settings, payload.get("layout")):
                 request_settings_sync(self.settings)
+            return
+        if event == "dropped_file":
+            self._queue_rust_dropped_file(payload.get("path"))
             return
         if event == "texture_updated":
             self._live_textures().acknowledge(payload)
@@ -1450,6 +1481,9 @@ class MeshEditorRustProcessMixin:
         from cdmw.ui.mesh_editor.refit_extensions_flow import push_on_ready
 
         push_on_ready(self)  # a batch that kept running while the editor reopened
+        from cdmw.ui.mesh_editor.blender_bridge_flow import deliver_pending_hub_return_on_ready
+
+        deliver_pending_hub_return_on_ready(self)
         became_ready = getattr(self, "became_ready", None)  # the live-edit component's signal
         if became_ready is not None and hasattr(became_ready, "emit"):
             became_ready.emit()
@@ -2072,15 +2106,49 @@ class MeshEditorRustProcessMixin:
     def _handle_rust_ready_timeout(self) -> None:
         if self.standalone_rust_ready:
             return
+        was_hello = self.standalone_rust_hello_received
+        process = self.standalone_rust_process
+        if process is not None:
+            self._drain_rust_process_output(process)
+        if self.standalone_rust_ready or self.standalone_rust_failure_reported:
+            return
+        if not was_hello and self.standalone_rust_hello_received:
+            # hello was already buffered in stdout and restarted the 60 s renderer timer.
+            return
+        suffix = self._rust_process_diagnostic_suffix()
         if self.standalone_rust_hello_received:
             self._fail_rust_editor(
                 "Mesh Editor did not finish preparing its renderer and textures."
             )
+            if suffix:
+                self._append_rust_timeout_diagnostic(suffix)
+            return
+        session = self.standalone_rust_authoring_session
+        if process is not None and hasattr(process, "refusal") and session is not None and not session.closed:
+            # A borrowed Browse engine channel timed out before hello: detach it and
+            # fall back once to a fresh standalone helper instead of failing incompatibly.
+            self.standalone_rust_process = None
+            self.standalone_rust_stdout_buffer = b""
+            self.standalone_rust_ready_timer.stop()
+            reason = "Mesh Editor did not complete the cdmw_rust_mesh_editor_protocol_v1 handshake."
+            self._record_engine_edit_refusal(process, reason)
+            try:
+                process.terminate()
+            except (RuntimeError, AttributeError):
+                pass
+            # Refuse both bound-viewport and own-window borrowing on this session so
+            # fallback goes straight to a fresh standalone helper process.
+            self._engine_window_refused_session = session
+            if not getattr(process, "own_window", False):
+                self._leave_bound_viewport(reason)
+            self._launch_rust_editor_process(session)
             return
         self._fail_rust_editor(
             "Mesh Editor did not complete the cdmw_rust_mesh_editor_protocol_v1 handshake.",
             incompatible=True,
         )
+        if suffix:
+            self._append_rust_timeout_diagnostic(suffix)
 
     def _handle_rust_finish_exit_timeout(self) -> None:
         if self.standalone_rust_finish_accepted and self._rust_editor_process_running():
@@ -2372,6 +2440,19 @@ class MeshEditorRustProcessMixin:
         if closed is not None and hasattr(closed, "emit"):
             closed.emit()
 
+    def _append_rust_timeout_diagnostic(self, suffix: str) -> None:
+        if not suffix:
+            return
+        if self.standalone_rust_incompatible_reason and suffix not in self.standalone_rust_incompatible_reason:
+            self.standalone_rust_incompatible_reason = f"{self.standalone_rust_incompatible_reason}{suffix}"
+        label = getattr(self, "standalone_status_label", None)
+        if label is not None and suffix not in str(label.text() or ""):
+            label.setText(f"{label.text()}{suffix}")
+        host = getattr(self, "standalone_native_host_frame", None)
+        host_label = getattr(host, "_status_label", None)
+        if host_label is not None and suffix not in str(host_label.text() or ""):
+            host_label.setText(f"{host_label.text()}{suffix}")
+
     def _fail_rust_editor(self, message: str, *, incompatible: bool = False) -> None:
         release = getattr(self, "_release_background_warmups", None)
         if callable(release):
@@ -2456,6 +2537,12 @@ class MeshEditorRustProcessMixin:
             hair_picker.request_shutdown()
         self.standalone_rust_ready_timer.stop()
         self.standalone_rust_finish_timer.stop()
+        dropped_timer = getattr(self, "_rust_dropped_files_timer", None)
+        if dropped_timer is not None:
+            dropped_timer.stop()
+        dropped_pending = getattr(self, "_rust_dropped_files_pending", None)
+        if isinstance(dropped_pending, list):
+            dropped_pending.clear()
         self.standalone_rust_protocol_queue.clear()
         host = getattr(self, "standalone_native_host_frame", None)
         detach = getattr(host, "detach_child_window", None)

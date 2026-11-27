@@ -11,6 +11,11 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--automation", action="store_true", help=argparse.SUPPRESS)
     # Started by an AI client (Claude, Codex CLI ...): MCP on stdin and stdout, relayed to the open app.
     parser.add_argument("--mcp-bridge", action="store_true", help=argparse.SUPPRESS)
+    # Silent headless CDMW engine launched automatically by the Blender add-on when CDMW GUI is closed.
+    parser.add_argument("--bridge-daemon", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--bridge-workspace", default="", help=argparse.SUPPRESS)
+    parser.add_argument("--bridge-game-root", default="", help=argparse.SUPPRESS)
+    parser.add_argument("--bridge-idle-seconds", type=float, default=300.0, help=argparse.SUPPRESS)
     parser.add_argument("--isolated-renderer-host", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--backend", default="d3d11", choices=("d3d11", "vulkan"), help=argparse.SUPPRESS)
     parser.add_argument("--preview-package", default="", help=argparse.SUPPRESS)

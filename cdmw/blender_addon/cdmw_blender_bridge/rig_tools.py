@@ -1,0 +1,336 @@
+"""Blender-native rigging, weight transfer, 6/4-bone limiting, and mirroring helpers.
+
+Called by `ui.py` operators registered with `UNDO`. Pure Blender + `core.checks`;
+never imports `cdmw`.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterable, Mapping
+
+import bpy
+from mathutils import Vector, kdtree
+
+from .core import checks
+
+
+def selected_meshes(context) -> list:
+    view_objs = getattr(getattr(context, "view_layer", None), "objects", None)
+    selected = [
+        obj for obj in getattr(context, "selected_objects", ()) or ()
+        if getattr(obj, "type", "") == "MESH" and not obj.get("cdmw_reference")
+    ]
+    if selected:
+        return selected
+    active = getattr(view_objs, "active", None)
+    if active is not None and getattr(active, "type", "") == "MESH" and not active.get("cdmw_reference"):
+        return [active]
+    return []
+
+
+def find_target_armature(context, meshes: Iterable = ()):
+    active = getattr(getattr(context, "view_layer", None), "objects", None)
+    active_obj = getattr(active, "active", None)
+    if active_obj is not None and getattr(active_obj, "type", "") == "ARMATURE" and not active_obj.get("cdmw_reference"):
+        return active_obj
+    for obj in getattr(context, "selected_objects", ()) or ():
+        if getattr(obj, "type", "") == "ARMATURE" and not obj.get("cdmw_reference"):
+            return obj
+    for mesh in meshes:
+        arm = mesh.find_armature() if hasattr(mesh, "find_armature") else None
+        if arm is not None and not arm.get("cdmw_reference"):
+            return arm
+        if getattr(mesh, "parent", None) is not None and getattr(mesh.parent, "type", "") == "ARMATURE":
+            return mesh.parent
+    rigs = [o for o in bpy.data.objects if getattr(o, "type", "") == "ARMATURE" and not o.get("cdmw_reference")]
+    return rigs[0] if len(rigs) == 1 else (next((r for r in rigs if r.get("cdmw_rig")), None) or (rigs[0] if rigs else None))
+
+
+def find_donor_mesh(context, targets: Iterable):
+    target_set = set(targets)
+    for obj in getattr(context, "selected_objects", ()) or ():
+        if getattr(obj, "type", "") == "MESH" and obj not in target_set and len(obj.vertex_groups) > 0:
+            return obj
+    ref_meshes = [
+        o for o in bpy.data.objects
+        if getattr(o, "type", "") == "MESH" and o.get("cdmw_reference") and len(o.vertex_groups) > 0
+    ]
+    if ref_meshes:
+        return ref_meshes[0]
+    tagged_meshes = [
+        o for o in bpy.data.objects
+        if getattr(o, "type", "") == "MESH" and "cdmw_part_index" in o.keys() and o not in target_set and len(o.vertex_groups) > 0
+    ]
+    return tagged_meshes[0] if tagged_meshes else None
+
+
+def palette_for_object(obj, package: Mapping[str, Any] | None) -> list[str] | None:
+    if not isinstance(package, Mapping) or "cdmw_part_index" not in obj.keys():
+        return None
+    aid = str(obj.get("cdmw_asset_id", "") or "")
+    pidx = int(obj.get("cdmw_part_index", -1))
+    for row in package.get("parts", ()) or ():
+        if str(row.get("asset_id", "")) == aid and int(row.get("part_index", -1)) == pidx:
+            pal = list(row.get("palette") or ())
+            return pal if pal else None
+    return None
+
+
+def max_influences_for_object(obj, package: Mapping[str, Any] | None) -> int:
+    if isinstance(package, Mapping) and "cdmw_part_index" in obj.keys():
+        aid = str(obj.get("cdmw_asset_id", "") or "")
+        pidx = int(obj.get("cdmw_part_index", -1))
+        for row in package.get("parts", ()) or ():
+            if str(row.get("asset_id", "")) == aid and int(row.get("part_index", -1)) == pidx:
+                return checks.max_influences_for(row)
+    return checks.ORDINARY_MAX_INFLUENCES
+
+
+def _bone_parents(armature) -> dict[str, str | None]:
+    if armature is None or getattr(armature, "type", "") != "ARMATURE" or armature.data is None:
+        return {}
+    return {b.name: (b.parent.name if b.parent is not None else None) for b in armature.data.bones}
+
+
+def _ensure_object_mode() -> None:
+    obj = getattr(bpy.context, "object", None)
+    if obj is not None and getattr(obj, "mode", "OBJECT") != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def clean_and_limit_weights(
+    meshes: Iterable,
+    *,
+    max_influences: int = 6,
+    palette: list[str] | None = None,
+    armature=None,
+    threshold: float = 1e-4,
+) -> dict[str, int]:
+    """Clamp per-vertex weights to `max_influences`, normalize, and optionally remap onto `palette`."""
+
+    cleaned_verts = 0
+    removed_groups = 0
+    parent_map = _bone_parents(armature)
+    pal_list = list(palette) if palette else None
+
+    for obj in meshes:
+        if getattr(obj, "type", "") != "MESH" or obj.data is None:
+            continue
+        arm = armature or (obj.find_armature() if hasattr(obj, "find_armature") else None)
+        obj_parents = _bone_parents(arm) if arm is not None else parent_map
+
+        idx_to_name = {vg.index: vg.name for vg in obj.vertex_groups}
+        remap: dict[str, str | None] = {}
+        if pal_list is not None:
+            pal_set = set(pal_list)
+            for vg in list(obj.vertex_groups):
+                if vg.name not in pal_set:
+                    mapped = checks.remap_to_palette(vg.name, obj_parents, pal_list) if obj_parents else None
+                    remap[vg.name] = mapped
+                    if mapped and vg.name != mapped and obj.vertex_groups.get(mapped) is None:
+                        obj.vertex_groups.new(name=mapped)
+
+        for vert in obj.data.vertices:
+            merged: dict[str, float] = {}
+            had_entries = False
+            for elem in vert.groups:
+                had_entries = True
+                gname = idx_to_name.get(elem.group, "")
+                if not gname:
+                    continue
+                if pal_list is not None and gname in remap:
+                    target_name = remap[gname]
+                    if not target_name:
+                        continue
+                    gname = target_name
+                if elem.weight >= threshold:
+                    merged[gname] = merged.get(gname, 0.0) + float(elem.weight)
+            if not had_entries and not merged:
+                continue
+            limited = checks.limit_and_normalize(sorted(merged.items()), int(max_influences))
+            for vg in obj.vertex_groups:
+                vg.remove([vert.index])
+            for gname, weight in limited:
+                vg = obj.vertex_groups.get(gname) or obj.vertex_groups.new(name=gname)
+                vg.add([vert.index], float(weight), "REPLACE")
+            cleaned_verts += 1
+
+        if pal_list is not None:
+            pal_set = set(pal_list)
+            for vg in list(obj.vertex_groups):
+                if vg.name not in pal_set:
+                    obj.vertex_groups.remove(vg)
+                    removed_groups += 1
+    return {"vertices_cleaned": cleaned_verts, "groups_removed": removed_groups}
+
+
+def transfer_weights(
+    targets: Iterable,
+    donor,
+    *,
+    max_influences: int = 6,
+    palette: list[str] | None = None,
+    armature=None,
+) -> dict[str, int]:
+    """Transfer bone weights from `donor` onto each target mesh via DATA_TRANSFER, then limit & normalize."""
+
+    if donor is None:
+        raise ValueError("No donor mesh or reference body found in the scene.")
+    _ensure_object_mode()
+    target_list = [o for o in targets if getattr(o, "type", "") == "MESH" and o is not donor]
+    if not target_list:
+        raise ValueError("Select a mesh to transfer weights onto.")
+
+    for obj in target_list:
+        mod = obj.modifiers.new(name="CDMW_WeightTransfer", type="DATA_TRANSFER")
+        mod.object = donor
+        mod.use_vert_data = True
+        mod.data_types_verts = {"VGROUP_WEIGHTS"}
+        mod.vert_mapping = "POLYINTERP_NEAREST"
+        for other in bpy.context.view_layer.objects:
+            other.select_set(other is obj)
+        bpy.context.view_layer.objects.active = obj
+        try:
+            bpy.ops.object.datalayout_transfer(modifier=mod.name)
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        except Exception:
+            if mod.name in obj.modifiers:
+                obj.modifiers.remove(mod)
+            raise
+
+    return clean_and_limit_weights(
+        target_list,
+        max_influences=max_influences,
+        palette=palette,
+        armature=armature,
+    )
+
+
+def auto_bind_to_rig(
+    targets: Iterable,
+    armature,
+    *,
+    donor=None,
+    max_influences: int = 6,
+    palette: list[str] | None = None,
+) -> dict[str, int]:
+    """Parent target meshes cleanly to `armature`, attach Armature modifier, and transfer/clean weights."""
+
+    if armature is None:
+        raise ValueError("No Crimson Desert Armature found in the scene. Pull or import a Reference Rig first.")
+    _ensure_object_mode()
+    target_list = [o for o in targets if getattr(o, "type", "") == "MESH"]
+    if not target_list:
+        raise ValueError("Select at least one mesh object first.")
+
+    for obj in target_list:
+        world = obj.matrix_world.copy()
+        obj.parent = armature
+        obj.matrix_world = world
+        arm_mod = next((m for m in obj.modifiers if m.type == "ARMATURE"), None)
+        if arm_mod is None:
+            arm_mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+        arm_mod.object = armature
+        arm_mod.use_vertex_groups = True
+
+    if donor is not None and donor not in target_list:
+        return transfer_weights(
+            target_list,
+            donor,
+            max_influences=max_influences,
+            palette=palette,
+            armature=armature,
+        )
+
+    need_auto = [o for o in target_list if len(o.vertex_groups) == 0]
+    if need_auto:
+        for other in bpy.context.view_layer.objects:
+            other.select_set(other in need_auto or other is armature)
+        bpy.context.view_layer.objects.active = armature
+        try:
+            bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+        except Exception:  # noqa: BLE001 - manual clean pass still runs below
+            pass
+    return clean_and_limit_weights(
+        target_list,
+        max_influences=max_influences,
+        palette=palette,
+        armature=armature,
+    )
+
+
+def _pair_bone_name(name: str) -> str | None:
+    replacements = (
+        (" L ", " R "),
+        (" R ", " L "),
+        ("_L_", "_R_"),
+        ("_R_", "_L_"),
+        (".L", ".R"),
+        (".R", ".L"),
+        ("_L", "_R"),
+        ("_R", "_L"),
+    )
+    for src, dst in replacements:
+        if name.endswith(src) or src in name:
+            return name.replace(src, dst, 1)
+    return None
+
+
+def mirror_weights(meshes: Iterable, *, direction: str = "L_TO_R") -> dict[str, int]:
+    """Mirror L <-> R vertex weights across local X=0."""
+
+    mirrored = 0
+    src_is_left = direction == "L_TO_R"
+    for obj in meshes:
+        if getattr(obj, "type", "") != "MESH" or obj.data is None:
+            continue
+        verts = obj.data.vertices
+        if not verts:
+            continue
+        tree = kdtree.KDTree(len(verts))
+        for idx, vert in enumerate(verts):
+            tree.insert(vert.co, idx)
+        tree.balance()
+
+        idx_to_name = {vg.index: vg.name for vg in obj.vertex_groups}
+        pair_map: dict[str, str] = {}
+        for name in idx_to_name.values():
+            mate = _pair_bone_name(name)
+            if mate is None:
+                continue
+            is_left_bone = (" L " in name or "_L" in name or ".L" in name)
+            if is_left_bone == src_is_left:
+                if obj.vertex_groups.get(mate) is None:
+                    obj.vertex_groups.new(name=mate)
+                pair_map[name] = mate
+
+        for vert in verts:
+            if (vert.co.x < 0.0) if src_is_left else (vert.co.x > 0.0):
+                # Read from source side at mirrored X coordinate.
+                _co, src_idx, _dist = tree.find(Vector((-vert.co.x, vert.co.y, vert.co.z)))
+                if src_idx is None:
+                    continue
+                src_vert = verts[src_idx]
+                for elem in src_vert.groups:
+                    gname = idx_to_name.get(elem.group, "")
+                    if not gname:
+                        continue
+                    dst_name = pair_map.get(gname, gname if _pair_bone_name(gname) is None else "")
+                    if dst_name:
+                        vg = obj.vertex_groups.get(dst_name) or obj.vertex_groups.new(name=dst_name)
+                        vg.add([vert.index], float(elem.weight), "REPLACE")
+                mirrored += 1
+    return {"vertices_mirrored": mirrored}
+
+
+__all__ = [
+    "auto_bind_to_rig",
+    "clean_and_limit_weights",
+    "find_donor_mesh",
+    "find_target_armature",
+    "max_influences_for_object",
+    "mirror_weights",
+    "palette_for_object",
+    "selected_meshes",
+    "transfer_weights",
+]

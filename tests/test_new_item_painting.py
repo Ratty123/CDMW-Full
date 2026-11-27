@@ -334,3 +334,145 @@ def test_a_mod_folder_is_extended_only_when_it_is_a_painting_mod_with_all_its_fi
     (mod / "new-item.json").write_text(json.dumps({"item_key": 1990000}), encoding="utf-8")
     with pytest.raises(PaintingPlanError, match="holds another mod"):
         read_painting_mod(mod)
+
+
+def test_cross_layer_static_info_index_avoids_dlc_collisions(picture):
+    from cdmw.services.new_item_painting import _Plan
+    from tests.test_new_item_compact_dlc import _indexed_3840_table, _item_3840, _to_indexed_3840_row
+
+    def stringinfo_3840_row(label: str, static_index: int) -> bytes:
+        raw = label.encode("utf-8")
+        return struct.pack("<IIBI", stringinfo_key(label), static_index, 0, len(raw)) + raw
+
+    def gimmick_3840_row(raw: bytes, static_index: int) -> bytes:
+        lay = read_compact_layout(raw, "gimmickinfo")
+        trig = lay.fields["_isShowInteractionByTrigger"].end
+        return (lay.data("_key") + struct.pack("<I", static_index)
+                + raw[lay.fields["_key"].end:trig] + b"\x00\x00" + raw[trig:])
+
+    def housing_3840_row(raw: bytes, static_index: int) -> bytes:
+        lay = read_compact_layout(raw, "housingobjectinfo")
+        wall = lay.fields["_isOpenBoundaryWall"].end
+        return (lay.data("_key") + struct.pack("<I", static_index)
+                + raw[lay.fields["_key"].end:wall] + b"\x00" + raw[wall:])
+
+    base = game_files()
+    files = dict(base)
+    pabgh = parse_pabgh_table(base[BIN + "iteminfo.staticinfoheader"], payload=base[BIN + "iteminfo.staticinfobody"])
+    item_raw = next(base[BIN + "iteminfo.staticinfobody"][s:e] for r, s, e in pabgh.row_spans(len(base[BIN + "iteminfo.staticinfobody"])) if r.row_id == ITEM)
+    gimmick_raw = base[BIN + "gimmickinfo.staticinfobody"]
+    housing_raw = base[BIN + "housingobjectinfo.staticinfobody"]
+    group_body = base[BIN + "housingobjectgroupinfo.staticinfobody"]
+    group_head = base[BIN + "housingobjectgroupinfo.staticinfoheader"]
+    group_tbl = parse_pabgh_table(group_head, payload=group_body)
+    group_rows = [(
+        r.row_id,
+        r.string_key or ("HousingGroup_Collection_Picture" if r.row_id == GROUP else f"HousingGroup_{r.row_id}"),
+        _to_indexed_3840_row(group_body[s:e], "housingobjectgroupinfo", idx),
+    ) for idx, (r, s, e) in enumerate(group_tbl.row_spans(len(group_body)))]
+
+    def put_3840(stem: str, entries, width: int = 4):
+        files[BIN + stem + ".staticinfobody"], files[BIN + stem + ".staticinfoheader"] = _indexed_3840_table(entries, width=width)
+
+    put_3840("iteminfo", [(ITEM, NAME, _item_3840(item_raw, static_index=0))])
+    put_3840("iteminfo.dlc_01", [(1990000, "Dlc_Item", _item_3840(item(fields={"_key": struct.pack("<I", 1990000), "_stringKey": text("Dlc_Item")}), static_index=500))])
+    put_3840("gimmickinfo", [(GIMMICK, NAME, gimmick_3840_row(gimmick_raw, 0))])
+    put_3840("gimmickinfo.dlc_01", [(1990001, "Dlc_Gimmick", gimmick_3840_row(gimmick(1990001, "Dlc_Gimmick"), 600))])
+    put_3840("housingobjectinfo", [(HOUSING, NAME, housing_3840_row(housing_raw, 0))], width=2)
+    dlc_housing = record("housingobjectinfo", {"_stringKey": text("Dlc_Housing"), "_key": struct.pack("<H", 20001), "_gimmickInfo": struct.pack("<I", GIMMICK)})
+    put_3840("housingobjectinfo.dlc_01", [(20001, "Dlc_Housing", housing_3840_row(dlc_housing, 700))], width=2)
+    put_3840("housingobjectgroupinfo", group_rows, width=2)
+    put_3840("stringinfo", [(stringinfo_key(ICON_STRING), ICON_STRING, stringinfo_3840_row(ICON_STRING, 0))])
+    put_3840("stringinfo.dlc_01", [(stringinfo_key("Dlc_Str"), "Dlc_Str", stringinfo_3840_row("Dlc_Str", 800))])
+
+    tables = {stem: (BIN + stem + ".staticinfobody", BIN + stem + ".staticinfoheader")
+              for stem in ("iteminfo", "iteminfo.dlc_01", "gimmickinfo", "gimmickinfo.dlc_01",
+                           "housingobjectinfo", "housingobjectinfo.dlc_01", "housingobjectgroupinfo",
+                           "stringinfo", "stringinfo.dlc_01")}
+    src = PaintingSource(
+        entry_of=lambda path: entry(path) if path.lower() in files else None,
+        read_game=lambda path: files[path.lower()],
+        tables=tables,
+        item_paloc={language: f"gamedata/stringtable/binary__/{language}/item.paloc" for language in ("eng", "kor")},
+    )
+    plan = plan_paintings(src, discover_painting_frames(src), [PaintingRequest(frame=MESH, picture=picture, names={"eng": "DLC Safe"})],
+                          encode_texture=encode, build_icon=icon)
+
+    def appended_index(stem: str, row_id: int) -> int:
+        body = plan.loose_files[BIN + stem + ".staticinfobody"]
+        head = plan.loose_files[BIN + stem + ".staticinfoheader"]
+        tbl = parse_pabgh_table(head, payload=body)
+        start, end = next((s, e) for r, s, e in tbl.row_spans(len(body)) if r.row_id == row_id)
+        return struct.unpack_from("<I", body, start + tbl.key_width)[0]
+
+    painting = plan.manifest["paintings"][0]
+    icon_name = f"ItemIcon_Prefab_cdmw_painting_{painting['item_key']}"
+    assert appended_index("iteminfo", painting["item_key"]) == 501
+    assert appended_index("gimmickinfo", painting["gimmick_key"]) == 601
+    assert appended_index("housingobjectinfo", painting["housing_key"]) == 701
+    assert appended_index("stringinfo", stringinfo_key(icon_name)) == 801
+
+
+def test_export_painting_mod_skips_stock_snapshot_when_no_operation_tables(tmp_path, monkeypatch, picture):
+    from dataclasses import replace as dc_replace
+
+    from cdmw.core.mod_compatibility import ModCompatibility
+    from cdmw.services.new_item_painting import export_painting_mod
+
+    game_root = tmp_path / "game"
+    (game_root / "0008").mkdir(parents=True)
+    files = game_files()
+    src = PaintingSource(
+        entry_of=lambda path: ArchiveEntry(
+            path=path, pamt_path=game_root / "0008" / "0.pamt", paz_file=game_root / "0008" / "0.paz",
+            offset=0, comp_size=0, orig_size=0, flags=0, paz_index=0,
+        ) if path.lower() in files else None,
+        read_game=lambda path: files[path.lower()],
+        tables={stem: (BIN + stem + ".staticinfobody", BIN + stem + ".staticinfoheader")
+                for stem in ("iteminfo", "iteminfo.dlc_01", "gimmickinfo", "gimmickinfo.dlc_01",
+                             "housingobjectinfo", "housingobjectgroupinfo", "stringinfo")},
+        item_paloc={language: f"gamedata/stringtable/binary__/{language}/item.paloc" for language in ("eng", "kor")},
+    )
+    plan = plan_paintings(src, discover_painting_frames(src), [PaintingRequest(frame=MESH, picture=picture, names={"eng": "Fast"})],
+                          encode_texture=encode, build_icon=icon)
+    plan = dc_replace(plan, export_compatibility=ModCompatibility())
+
+    monkeypatch.setattr(
+        "cdmw.services.independent_item_package.stock_snapshot",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("stock_snapshot should not run")),
+    )
+    out = export_painting_mod(plan, tmp_path / "out", title="Fast painting")
+    assert out.package_root == (tmp_path / "out").resolve()
+    assert not (tmp_path / "out" / "CDMW items - shops and groups.json").exists()
+
+
+def test_export_painting_mod_loose_files_exposes_assets_and_extends(tmp_path, monkeypatch, picture):
+    from dataclasses import replace as dc_replace
+
+    from cdmw.core.mod_compatibility import ModCompatibility
+    from cdmw.services.new_item_painting import export_painting_mod
+
+    monkeypatch.setenv("CDMW_PROFILE_DIR", str(tmp_path / "profile"))
+    src = source()
+    first = plan_paintings(src, discover_painting_frames(src), [PaintingRequest(frame=MESH, picture=picture, names={"eng": "Loose One"})],
+                           encode_texture=encode, build_icon=icon)
+    first = dc_replace(first, export_compatibility=ModCompatibility())
+    out_dir = tmp_path / "painting-loose"
+    export_painting_mod(first, out_dir, title="Loose paintings", loose_files=True)
+
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["structure"] == "game_relative" and manifest["kind"] == "archive_loose_mod"
+    assert not (out_dir / "0036").exists()
+    first_files = first.manifest["paintings"][0]["files"]
+    for rel in first_files.values():
+        assert (out_dir / rel).is_file()
+
+    overlay, earlier = read_painting_mod(out_dir)
+    assert len(earlier) == 1
+    again = source(overlay={path: reader() for path, reader in overlay.items()})
+    second = plan_paintings(again, discover_painting_frames(again), [PaintingRequest(frame=MESH, picture=picture, names={"eng": "Loose Two"})],
+                            encode_texture=encode, build_icon=icon, earlier=earlier)
+    second = dc_replace(second, export_compatibility=ModCompatibility())
+    export_painting_mod(second, out_dir, title="Loose paintings", loose_files=True)
+    for rel in (*first_files.values(), *second.manifest["paintings"][1]["files"].values()):
+        assert (out_dir / rel).is_file()

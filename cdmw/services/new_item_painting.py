@@ -173,6 +173,17 @@ class PaintingSource:
         parsed = parse_pabgh_table(header, payload=body)
         return {int(row.row_id): body[start:end] for row, start, end in parsed.row_spans(len(body))}
 
+    def row_meta(self, stem: str) -> Dict[int, Tuple[bytes, str, str]]:
+        table = self.table(stem)
+        if table is None:
+            return {}
+        from cdmw.core.structured_binary_editor import parse_pabgh_table
+
+        body, header = table[0], table[1]
+        parsed = parse_pabgh_table(header, payload=body)
+        return {int(row.row_id): (body[start:end], row.string_key, parsed.key_layout)
+                for row, start, end in parsed.row_spans(len(body))}
+
 
 def _normal(path: str) -> str:
     return str(path or "").replace("\\", "/").strip().strip("/").lower()
@@ -251,9 +262,9 @@ def _prefab_value(layout) -> str:
 
 
 def _picture_group(source: PaintingSource) -> Tuple[int, bytes]:
-    for key, raw in source.rows("housingobjectgroupinfo").items():
+    for key, (raw, sk, kl) in source.row_meta("housingobjectgroupinfo").items():
         try:
-            if named_prefix(raw, 2, key=key)[1] == PICTURE_GROUP_NAME:
+            if named_prefix(raw, 2, key=key, name=sk, key_layout=kl)[1] == PICTURE_GROUP_NAME:
                 return key, raw
         except (RecordError, ValueError):
             continue
@@ -261,7 +272,8 @@ def _picture_group(source: PaintingSource) -> Tuple[int, bytes]:
 
 
 def _source_row(source: PaintingSource, housing_key: int, housing: Mapping[int, bytes],
-                gimmicks: Mapping[int, bytes], items: Mapping[int, bytes]) -> Tuple[Optional[PaintingSourceRow], str]:
+                gimmicks: Mapping[int, bytes], items: Mapping[int, bytes],
+                *, item_meta: Optional[Mapping[int, Tuple[bytes, str, str]]] = None) -> Tuple[Optional[PaintingSourceRow], str]:
     """A shipped painting's chain, checked link by link, and its frame mesh."""
 
     from cdmw.core.iteminfo_row import parse_iteminfo_row
@@ -273,9 +285,11 @@ def _source_row(source: PaintingSource, housing_key: int, housing: Mapping[int, 
     item_key = _u(gimmick, "_convertItemInfo", 4)
     if _u(gimmick, "_housingObjectInfo", 2) != housing_key:
         raise PaintingPlanError("its gimmick names another housing object")
-    row = parse_iteminfo_row(items[item_key])
+    item_sk = item_meta[item_key][1] if item_meta and item_key in item_meta else ""
+    item_kl = item_meta[item_key][2] if item_meta and item_key in item_meta else None
+    row = parse_iteminfo_row(items[item_key], string_key=item_sk, key_layout=item_kl)
     from cdmw.core.item_layout import read_item_layout
-    item_layout = read_item_layout(row.raw)
+    item_layout = read_item_layout(row.raw, key_layout=item_kl)
     if _u(item_layout, "_gimmickInfo", 4) != gimmick_key:
         raise PaintingPlanError("its item names another gimmick")
     name = row.string_key
@@ -311,6 +325,7 @@ def discover_painting_frames(source: PaintingSource, *, stop_event: Optional[thr
 
     _group_key, group_raw = _picture_group(source)
     members = housing_group_members(group_raw)
+    item_meta = source.row_meta("iteminfo")
     housing = source.rows("housingobjectinfo")
     gimmicks = source.rows("gimmickinfo")
     items = source.rows("iteminfo")
@@ -321,7 +336,7 @@ def discover_painting_frames(source: PaintingSource, *, stop_event: Optional[thr
         if housing_key not in housing:
             continue  # a painting added by this very mod, or one the base table lacks
         try:
-            row, mesh = _source_row(source, housing_key, housing, gimmicks, items)
+            row, mesh = _source_row(source, housing_key, housing, gimmicks, items, item_meta=item_meta)
         except (PaintingPlanError, PaintingRecordError, RecordError, KeyError, ValueError) as exc:
             left_out.append((f"housing object {housing_key}", str(exc)))
             continue
@@ -470,13 +485,31 @@ class _Plan:
         self.additions.append(ArchiveAddRequest.from_template(self.source.entry(template_path), path, data))
         self.summary.append(what)
 
-    def append_rows(self, stem: str, rows: Sequence[bytes], what: str) -> None:
-        from cdmw.core.structured_binary_editor import append_table_rows
+    def append_rows(self, stem: str, rows: Sequence[bytes], what: str, *, string_keys: Optional[Sequence[str]] = None) -> None:
+        from cdmw.core.structured_binary_editor import (
+            append_table_rows,
+            next_static_info_index,
+            parse_pabgh_table,
+            set_row_static_info_index,
+        )
 
         paths = self.source.tables.get(stem)
         if paths is None:
             raise PaintingPlanError(f"The game has no {stem} table.")
-        body, header = append_table_rows(self.current(paths[0]), self.current(paths[1]), list(rows))
+        body, header = self.current(paths[0]), self.current(paths[1])
+        table = parse_pabgh_table(header, payload=body)
+        row_list = list(rows)
+        if table.header_format == "indexed_3840":
+            pairs = [(body, header)]
+            for sibling in sorted(key for key in self.source.tables if key.startswith(f"{stem}.")):
+                sib_paths = self.source.tables[sibling]
+                pairs.append((self.current(sib_paths[0]), self.current(sib_paths[1])))
+            next_idx = next_static_info_index(*pairs)
+            row_list = [set_row_static_info_index(row, table.key_width, next_idx + i)
+                        for i, row in enumerate(row_list)]
+            body, header = append_table_rows(body, header, row_list, string_keys=string_keys)
+        else:
+            body, header = append_table_rows(body, header, row_list)
         self.patch(paths[0], body, what)
         self.patch(paths[1], header, f"{stem} directory")
 
@@ -519,9 +552,9 @@ def plan_paintings(
         reserved=reserved_keys,
     )
     plan = _Plan(source)
-    housing = source.rows("housingobjectinfo")
-    gimmicks = source.rows("gimmickinfo")
-    items = source.rows("iteminfo")
+    housing = source.row_meta("housingobjectinfo")
+    gimmicks = source.row_meta("gimmickinfo")
+    items = source.row_meta("iteminfo")
     group_key, _group_raw = _picture_group(source)
     records = [dict(value) for value in earlier]
     item_rows, gimmick_rows, housing_rows, icon_strings = [], [], [], []
@@ -533,16 +566,22 @@ def plan_paintings(
         paths = painting_paths(own, prefab_value=src.prefab_value, pami=src.pami)
         name_key, desc_key = localization_keys(own.item)
         log(f"Planning {own.name} on {frame.stem}...")
+        item_raw, _item_sk, item_kl = items[src.item_key]
+        gimmick_raw, _gimmick_sk, gimmick_kl = gimmicks[src.gimmick_key]
+        housing_raw, _housing_sk, housing_kl = housing[src.housing_key]
         try:
             item_rows.append(clone_painting_item(
-                items[src.item_key], source_key=src.item_key, source_gimmick=src.gimmick_key, keys=own,
+                item_raw, source_key=src.item_key, source_gimmick=src.gimmick_key, keys=own,
                 name_key=str(name_key), desc_key=str(desc_key) if src.desc_key else None,
-                icon_hashes={src.icon_hash: stringinfo_key(paths.icon_string)}))
+                icon_hashes={src.icon_hash: stringinfo_key(paths.icon_string)},
+                key_layout=item_kl))
             gimmick_rows.append(clone_painting_gimmick(
-                gimmicks[src.gimmick_key], source_key=src.gimmick_key, source_item=src.item_key,
-                source_housing=src.housing_key, keys=own, prefab_value=paths.prefab_value))
+                gimmick_raw, source_key=src.gimmick_key, source_item=src.item_key,
+                source_housing=src.housing_key, keys=own, prefab_value=paths.prefab_value,
+                key_layout=gimmick_kl))
             housing_rows.append(clone_painting_housing(
-                housing[src.housing_key], source_key=src.housing_key, source_gimmick=src.gimmick_key, keys=own))
+                housing_raw, source_key=src.housing_key, source_gimmick=src.gimmick_key,
+                keys=own, key_layout=housing_kl))
         except PaintingRecordError as exc:
             raise PaintingPlanError(f"{own.name}: {exc}") from exc
         icon_strings.append(paths.icon_string)
@@ -582,23 +621,30 @@ def plan_paintings(
         planned.append((own, src, record))
 
     raise_if_cancelled(stop_event, "Painting plan cancelled.")
-    plan.append_rows("iteminfo", item_rows, f"ItemInfo: {len(item_rows)} painting item(s) appended")
-    plan.append_rows("gimmickinfo", gimmick_rows, f"GimmickInfo: {len(gimmick_rows)} painting gimmick(s) appended")
-    plan.append_rows("housingobjectinfo", housing_rows, f"HousingObjectInfo: {len(housing_rows)} housing object(s) appended")
+    row_names = [own.name for own in keys]
+    plan.append_rows("iteminfo", item_rows, f"ItemInfo: {len(item_rows)} painting item(s) appended", string_keys=row_names)
+    plan.append_rows("gimmickinfo", gimmick_rows, f"GimmickInfo: {len(gimmick_rows)} painting gimmick(s) appended", string_keys=row_names)
+    plan.append_rows("housingobjectinfo", housing_rows, f"HousingObjectInfo: {len(housing_rows)} housing object(s) appended", string_keys=row_names)
     group_paths = source.tables["housingobjectgroupinfo"]
     group_body, group_header = plan.current(group_paths[0]), plan.current(group_paths[1])
     from cdmw.core.structured_binary_editor import parse_pabgh_table
     parsed = parse_pabgh_table(group_header, payload=group_body)
     group_row = next(group_body[start:end] for row, start, end in parsed.row_spans(len(group_body)) if row.row_id == group_key)
     for own in keys:
-        group_row = add_housing_group_member(group_row, own.housing)
-    group_body, group_header = replace_table_row(group_body, group_header, group_key, group_row)
+        group_row = add_housing_group_member(group_row, own.housing, key_layout=parsed.key_layout)
+    group_body, group_header = replace_table_row(group_body, group_header, group_key, group_row, string_key=PICTURE_GROUP_NAME)
     plan.patch(group_paths[0], group_body, f"{PICTURE_GROUP_NAME}: {len(keys)} housing object(s) added")
     plan.patch(group_paths[1], group_header, "HousingObjectGroupInfo directory")
     strings = source.tables.get("stringinfo")
     if strings is None:
         raise PaintingPlanError("The game has no StringInfo table for the icon names.")
-    body, header, _added = append_stringinfo_strings(plan.current(strings[0]), plan.current(strings[1]), icon_strings, name="stringinfo")
+    string_extra = [
+        (plan.current(source.tables[sibling][0]), plan.current(source.tables[sibling][1]))
+        for sibling in sorted(key for key in source.tables if key.startswith("stringinfo."))
+    ]
+    body, header, _added = append_stringinfo_strings(
+        plan.current(strings[0]), plan.current(strings[1]), icon_strings, name="stringinfo", extra_pairs=string_extra
+    )
     plan.patch(strings[0], body, f"StringInfo: {len(icon_strings)} icon name(s)")
     plan.patch(strings[1], header, "StringInfo directory")
     if not source.has(ICON_REGISTRY_PATH):
@@ -740,7 +786,14 @@ def build_icon_with_helper(picture: Path, reference_entry, reference_payload: by
     return icon.target_path, bytes(icon.payload_data)
 
 
-def export_painting_mod(plan, folder: Path, *, title: str, stop_event: Optional[threading.Event] = None):
+def export_painting_mod(
+    plan,
+    folder: Path,
+    *,
+    title: str,
+    loose_files: bool = False,
+    stop_event: Optional[threading.Event] = None,
+):
     """Write the plan as a DMM mod folder through Create New Item's export."""
 
     from cdmw.models import ModPackageInfo
@@ -752,7 +805,7 @@ def export_painting_mod(plan, folder: Path, *, title: str, stop_event: Optional[
         description="Adds " + ", ".join(names) + " as new paintings. Built by CDMW's painting template; untested in game.",
     )
     return NewItemService().export_loose(plan, Path(folder), manager="DMM", package_info=info,
-                                        replace_existing=True, stop_event=stop_event)
+                                        replace_existing=True, loose_files=loose_files, stop_event=stop_event)
 
 
 @dataclass(frozen=True, slots=True)
@@ -766,6 +819,7 @@ class PaintingBuild:
 
 def build_painting_mod(snapshot, requests: Sequence[PaintingRequest], folder: Path, title: str, *,
                        reserved_keys: Sequence[int] = (),
+                       loose_files: bool = False,
                        on_log: Optional[Callable[[str], None]] = None,
                        stop_event: Optional[threading.Event] = None) -> PaintingBuild:
     """Read the folder (an earlier painting mod is extended), plan, encode and write the mod."""
@@ -785,7 +839,7 @@ def build_painting_mod(snapshot, requests: Sequence[PaintingRequest], folder: Pa
         earlier=earlier, reserved_keys=reserved_keys, on_log=log, stop_event=stop_event)
     raise_if_cancelled(stop_event, "Painting plan cancelled.")
     log("Writing the mod folder...")
-    export = export_painting_mod(plan, Path(folder), title=title, stop_event=stop_event)
+    export = export_painting_mod(plan, Path(folder), title=title, loose_files=loose_files, stop_event=stop_event)
     return PaintingBuild(plan=plan, export=export, paintings=tuple(plan.manifest["paintings"]))
 
 

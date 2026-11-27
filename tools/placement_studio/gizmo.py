@@ -40,6 +40,14 @@ class GizmoMixin:
     Mixed into `SkeletonViewport`, whose camera, projection and cached scene it reads.
     """
 
+    def _bone_gizmo_active(self) -> bool:
+        return bool(
+            getattr(self, "_bone_picking", False)
+            and getattr(self, "_picked_bone", "")
+            and getattr(self, "_bone_gizmo_mode", "off") in ("rotate", "move")
+            and self._gizmo_anchor is not None
+        )
+
     def _draw_rotation_rings(self, painter: QPainter) -> None:
         """Three great circles around the gizmo, each a clickable handle for one axis.
 
@@ -47,8 +55,7 @@ class GizmoMixin:
         in — that is what the user is choosing when they grab it.
         """
 
-        placed = next((p for p in self._sockets if p.name == self._selected), None)
-        centre = placed.world_position if placed is not None else self._gizmo_anchor
+        centre = self._gizmo_centre()
         self._rings = {}
         self._ring_centre = None
         if centre is None:
@@ -101,6 +108,8 @@ class GizmoMixin:
                 )
 
     def _gizmo_centre(self) -> Optional[Vec3]:
+        if self._bone_gizmo_active():
+            return self._gizmo_anchor
         placed = next((p for p in self._sockets if p.name == self._selected), None)
         return placed.world_position if placed is not None else self._gizmo_anchor
 
@@ -325,4 +334,8 @@ class GizmoMixin:
 
         if self._grab_angle is not None and hit is not None:
             self._grab_angle = _unwrap(self._grab_angle + degrees)
-        self.socket_rotated.emit(self._dragging_socket, axis.x, axis.y, axis.z, degrees)
+        dragging_bone = getattr(self, "_dragging_bone", "")
+        if dragging_bone:
+            self.bone_rotated.emit(dragging_bone, axis.x, axis.y, axis.z, degrees)
+        else:
+            self.socket_rotated.emit(self._dragging_socket, axis.x, axis.y, axis.z, degrees)

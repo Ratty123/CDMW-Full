@@ -53,7 +53,7 @@ class ArchiveShipPartsActionsMixin:
         return slot
 
     def _build_ship_parts_page(self):
-        from cdmw.ui.prefabs_world.ship_parts_page import ShipPartsActions, ShipPartsPage
+        from cdmw.ui.new_item.ship_parts_page import ShipPartsActions, ShipPartsPage
 
         self._ship_parts_state = {}
         actions = ShipPartsActions(draft_path=self._ship_parts_draft_path())
@@ -150,29 +150,36 @@ class ArchiveShipPartsActionsMixin:
         except ShipTemplateError:
             return None
 
-    def _open_ship_parts_studio(self, item_key: Optional[int] = None) -> None:
-        """Show Prefabs & World on Ship Parts, on `item_key` when given."""
+    def _open_ship_parts_studio(self, item_key: Optional[int] = None, *, mode: str = "override") -> None:
+        """Show Create New Item > Ship Parts, on `item_key` when given."""
 
-        from cdmw.ui.prefabs_world.workspace import SHIP_PARTS_PAGE, TOOL_KEY
+        from cdmw.ui.shell.lazy_tool_tab import LazyToolTab
 
         shell = self.shell
-        container = getattr(shell, "prefabs_world_tab", None)
-        activate = getattr(shell, "_activate_tool_key", None)
+        container = getattr(shell, "new_item_studio_tab", None)
+        activate = getattr(shell, "_activate_tool_widget", None)
         if container is None or not callable(activate):
+            activate_key = getattr(shell, "_activate_tool_key", None)
+            if callable(activate_key):
+                activate_key("new_item_studio")
+            container = (getattr(shell, "_tool_widgets_by_key", None) or {}).get("new_item_studio")
+        if container is None:
             return
 
-        def _show(workspace) -> None:
-            workspace.show_page(SHIP_PARTS_PAGE)
-            page = getattr(self, "_ship_parts_page", None)
-            if item_key is not None and (page is None or not page.select_part(int(item_key))):
-                state = getattr(self, "_ship_parts_state", None)
-                if state is not None:
-                    state["pending"] = int(item_key)
+        def _show(widget) -> None:
+            opener = getattr(widget, "open_ship_parts", None)
+            if callable(opener):
+                opener(int(item_key) if item_key is not None else None, mode=mode)
+                return
+            fallback = getattr(widget, "open_new_ship_part", None)
+            if callable(fallback):
+                fallback(int(item_key) if item_key is not None else None)
 
-        activate(TOOL_KEY)
-        when_created = getattr(container, "when_created", None)
-        if callable(when_created):
-            when_created(_show)
+        if callable(activate):
+            activate(container)
+        if isinstance(container, LazyToolTab):
+            container.when_created(_show)
+            container.request_widget()
         else:
             _show(container)
 
@@ -342,7 +349,7 @@ def install_ship_parts_command(browser):
 
     registry.register(Command(COMMAND_ID, COMMAND_LABEL, "browse", lambda: browser._open_ship_parts_studio(), reason,
                               keywords=("ship", "sail", "figurehead", "cannon", "stern", "boat", "dlc",
-                                        "prefabs & world"), effect=READ), replace=True)
+                                        "create new item"), effect=READ), replace=True)
     return registry
 
 

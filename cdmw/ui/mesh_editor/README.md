@@ -197,6 +197,18 @@ in stock archives, prepared edited results and mounted overlays. `ArchiveEntry.i
 identifies the source location; `prepared_sha256` identifies prepared bytes when
 present. Neither a filename nor a session revision alone identifies a portable result.
 
+For a loose non-vanilla `.pac`, `.pam`, or `.pamlod` on disk, use **Open Local Mesh...**
+(or drag and drop the file or mod folder onto Mesh Editor). `cdmw/services/local_mesh_source.py`
+infers a game-relative path when the file lives under a known game root or mod folder,
+or assigns a synthetic `local/<name>` path when bare. Sibling material sidecars,
+`.dds` textures and `.pab` skeletons are loaded locally first and enriched from loaded
+game archives when available; local files never overwrite themselves in **Export PAC As…**,
+and bare files without an inferred game path require **Export PAC As…** instead of
+**Build Mod**. Dragging `.glb`/`.gltf`/`.fbx`/`.obj`/`.dae`, `.paa` clips, textures, or
+editable round-trip package folders onto an active Mesh Editor routes to round-trip
+package import, **Import Replacement…**, rig clip preview, or **Textures > Edit**
+(`WindowEvent::DroppedFile` is forwarded from the embedded Rust viewport).
+
 **Finish Edit Mesh** accepts one validated revision into CDMW. Its successful
 validation remains usable by **Build Mod** until a later edit invalidates it.
 Finish does not write the mod folder or install an overlay. In a session opened
@@ -1253,8 +1265,12 @@ shaders read roughness (G) and metalness (B) only from the layer material textur
 never from `_materialTexture`, and an unbound texture samples as zero. **Roughness**
 and **Metallic** under **Imported Materials & Textures** restore a surface: Apply
 binds a generated 4x4 B8G8R8A8 texture as `_detailMaterialMaskR` (layer R has no
-mask), sets `_colorBlendingFlag` bit 2 and `_dyeingGlobalOpacity` byte 0 to 255
-(`cdmw/core/pac_xml_surface_layer.py`). The value is uniform because layer UVs are
+mask), binds `texture/nonetexture0xff888888.dds` (`ItemID="1028073018359806"`) as
+`_detailDiffuseMaskR` when missing so the Ver2 `_overlayColorTexture` overlay pass
+keeps full imported colour instead of blending against the unbound black
+`NoneTexture0x00000000.dds` default (confirmed in game on `cd_phm_00_hel_00_0415`),
+sets `_colorBlendingFlag` bit 2 and `_dyeingGlobalOpacity` byte 0 to 255
+(`cdmw/core/pac_xml_surface_layer.py`). The values are uniform because layer UVs are
 always rotated by at least 0.7 degrees.
 
 The older SkinnedMeshStandard-technique shaders that most creatures use

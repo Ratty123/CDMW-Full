@@ -5,7 +5,12 @@ from types import MappingProxyType
 
 from cdmw.core.item_dye_material import material_dye_bindings, has_dye_wiring, copy_dye_materials
 from cdmw.core.partprefab_dye_table import parse_prefab_dye_row, encode_prefab_dye_row
-from cdmw.core.structured_binary_editor import append_table_rows, parse_pabgh_table, replace_table_row
+from cdmw.core.structured_binary_editor import (
+    append_table_rows,
+    next_static_info_index,
+    parse_pabgh_table,
+    replace_table_row,
+)
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.new_item_acquisition_index import optional_pair
 from cdmw.services.new_item_provenance import _stamp, StaleNewItemSource
@@ -61,10 +66,12 @@ def load_dye_palette(snapshot, *, stop_event=None):
     the base row with its key. () when the game generation has no such table; a palette
     is a preview aid, so a table this decoder cannot read never fails the dye index."""
 
-    from cdmw.core.static_table_records import StaticTableError, decode_static_table
+    from cdmw.core.static_table_records import FieldRule, StaticTableError, decode_static_table
+    from cdmw.domain.archives.prefab_values import color_from_bgra
     from cdmw.services.new_item_tables import table_pairs
 
     groups = {}
+    member_rules = {("DyeColorData", "_color"): FieldRule("uint", 4, 0, 0xFFFFFFFF, "Dye swatch BGRA color.")}
     try:
         pairs = table_pairs(snapshot, "dyecolorgroupinfo")
     except (AttributeError, KeyError, OSError, ValueError):
@@ -72,17 +79,26 @@ def load_dye_palette(snapshot, *, stop_event=None):
     for pair in pairs:
         raise_if_cancelled(stop_event, "Dye palette cancelled.")
         try:
-            table = decode_static_table("dyecolorgroupinfo", pair.header, pair.payload)
+            table = decode_static_table("dyecolorgroupinfo", pair.header, pair.payload, member_rules=member_rules)
         except (StaticTableError, ValueError, KeyError):
             continue
         for record in table.records:
             try:
                 field = record.field("_dyeColorDataList")
-                key = str(record.field("_stringKey").value or "")
                 blocked = bool(record.field("_isBlocked").value)
             except KeyError:
                 continue
+            key = str(record.name or "")
             colours = palette_colours(pair.payload[field.start:field.end])
+            if not colours:
+                seen = []
+                for member in record.members:
+                    if member.owner == "DyeColorData" and member.target[-1] == "_color" and member.end - member.start == 4:
+                        red, green, blue, _alpha = color_from_bgra(pair.payload[member.start:member.end])
+                        colour = (red / 255.0, green / 255.0, blue / 255.0)
+                        if colour not in seen:
+                            seen.append(colour)
+                colours = tuple(seen)
             if colours:
                 name = key.replace("_", " ").strip() or f"Dye group {record.key}"
                 groups[record.key] = DyePaletteGroup(record.key, name, colours, blocked)
@@ -117,8 +133,9 @@ def load_dye_index(snapshot, *, stop_event=None):
         return cached
     pair = optional_pair(snapshot,"partprefabdyeslotinfo")
     raise_if_cancelled(stop_event,"Dye index cancelled.")
-    from cdmw.services.new_item_tables import table_rows
-    rows = [parse_prefab_dye_row(raw) for raw in table_rows(snapshot,'partprefabdyeslotinfo',stop_event=stop_event).values()]
+    from cdmw.services.new_item_tables import row_metadata
+    rows = [parse_prefab_dye_row(raw, name=sk, key_layout=kl)
+            for raw, sk, kl in row_metadata(snapshot, 'partprefabdyeslotinfo', stop_event=stop_event).values()]
     raise_if_cancelled(stop_event,"Dye index cancelled.")
     result = DyeIndex(pair,MappingProxyType({row.model_path.casefold():row for row in rows}),
                       MappingProxyType(dict(snapshot.row_sources['partprefabdyeslotinfo'])),
@@ -131,7 +148,8 @@ def prepare_dye_preview_table(index, row, parts):
     """Replace only the selected dye row in the disposable preview table."""
     pair = index.sources[row.key] if index.sources is not None else index.pair
     return replace_table_row(pair.payload, pair.header, row.key,
-                             encode_prefab_dye_row(replace(row, submeshes=parts)))
+                             encode_prefab_dye_row(replace(row, submeshes=parts)),
+                             string_key=row.string_key)
 
 
 def _wired(bindings, name):
@@ -209,10 +227,15 @@ def plan_variant_dye(planner,old_model,new_model,material,choice,imported):
     row = source.for_model(new_model,submeshes=submeshes)
     pair = index.pair
     body,header = planner.table_data(pair)
-    keys = {directory.row_id for directory in parse_pabgh_table(header,payload=body).rows} | {value.key for value in index.rows.values()}
+    table = parse_pabgh_table(header, payload=body)
+    keys = {directory.row_id for directory in table.rows} | {value.key for value in index.rows.values()}
     if row.key in keys:
         raise ValueError("The new model's dye identity collides with an existing record.")
-    body,header = append_table_rows(body,header,[encode_prefab_dye_row(row)])
+    if table.header_format == "indexed_3840":
+        row = replace(row, static_info_index=next_static_info_index(body, header))
+        body, header = append_table_rows(body, header, [encode_prefab_dye_row(row)], string_keys=[row.string_key])
+    else:
+        body, header = append_table_rows(body, header, [encode_prefab_dye_row(row)])
     planner.patch(pair.payload_entry,body,"DyeInfo: owned model/channel assignments")
     planner.patch(pair.header_entry,header,"DyeInfo directory")
     planner.manifest.setdefault("dyes",[]).append({"source_model":old_model,"model":new_model,"key":row.key,

@@ -31,11 +31,36 @@ class ArchiveAudioStudioActionsMixin:
             write_loose_files=self._write_audio_studio_files,
             archive_entries=lambda: tuple(getattr(self, "archive_entries", ()) or ()),
             save_wwise_console_path=self._save_audio_studio_wwise_console_path,
+            game_root=self._audio_studio_game_root,
         )
         workspace = AudioStudioWorkspace(host)
         workspace.setObjectName(TOOL_KEY)
         self._audio_studio_workspace = workspace
         return workspace
+
+    def _audio_studio_game_root(self) -> str:
+        edit = getattr(self, "archive_package_root_edit", None)
+        if edit is not None and hasattr(edit, "text"):
+            return str(edit.text() or "").strip()
+        return ""
+
+    def _audio_studio_mapping(self):
+        mapping = getattr(self, "archive_entries_by_normalized_path", None) or {}
+        if mapping:
+            return mapping
+        workspace = getattr(self, "_audio_studio_workspace", None)
+        if workspace is not None and hasattr(workspace, "current_entries_mapping"):
+            return workspace.current_entries_mapping() or {}
+        return {}
+
+    def _audio_studio_entries(self) -> tuple:
+        entries = tuple(getattr(self, "archive_entries", ()) or ())
+        if entries:
+            return entries
+        workspace = getattr(self, "_audio_studio_workspace", None)
+        if workspace is not None and hasattr(workspace, "current_archive_entries"):
+            return tuple(workspace.current_archive_entries() or ())
+        return ()
 
     def _open_audio_studio(self, path: str = "") -> None:
         """Shows Audio & Voiceover, on `path` (a `.bnk`, `.wem` or `.pasound`) when one is given."""
@@ -64,8 +89,7 @@ class ArchiveAudioStudioActionsMixin:
             lookup_from_browser_mapping,
         )
 
-        return active_entry(lookup_from_browser_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {}),
-                            path)
+        return active_entry(lookup_from_browser_mapping(self._audio_studio_mapping()), path)
 
     def _write_audio_studio_bank_plan(self, path: str, plan, description: Sequence[str]) -> None:
         """Writes a bank edit plan from the studio as a DMM loose mod, like Edit Sound Bank does."""
@@ -77,7 +101,7 @@ class ArchiveAudioStudioActionsMixin:
         if entry is None:
             self.shell.set_status_message(f"The archives hold no {path}.", error=True)
             return
-        archive_entries = tuple(getattr(self, "archive_entries", ()) or ())
+        archive_entries = self._audio_studio_entries()
 
         def _requests(log, stop_event, notes):
             for line in description:
@@ -125,6 +149,11 @@ class ArchiveAudioStudioActionsMixin:
         container = getattr(shell, "translation_studio_tab", None)
 
         def _focus(tab) -> None:
+            focus_fn = getattr(tab, "focus_entry", None)
+            if callable(focus_fn):
+                focus_fn(language, key)
+                shell.set_status_message(f"Opening {key} ({language or 'eng'}) in Edit Translations...")
+                return
             languages = getattr(tab, "language_box", None)
             search = getattr(tab, "search_box", None)
             if languages is not None and language and languages.findText(language) >= 0:

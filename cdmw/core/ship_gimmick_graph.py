@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 import struct
 from dataclasses import dataclass, field, replace
-from typing import Callable, Iterable, Mapping, Optional, Sequence
+from typing import Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from cdmw.core.compact_static import field_bytes, field_payload, read_compact_layout
 from cdmw.core.item_layout import read_item_layout, replace_layout_fields
@@ -101,17 +101,17 @@ def _text(data: bytes) -> str:
     return data[4:4 + size].decode("utf-8", "replace")
 
 
-def _layout(raw: bytes):
+def _layout(raw: bytes, *, key_layout: Optional[str] = None):
     try:
-        return read_item_layout(bytes(raw))
+        return read_item_layout(bytes(raw), key_layout=key_layout)
     except RecordError as exc:
         raise ShipGraphError(f"The item row cannot be read: {exc}") from exc
 
 
-def docking_bindings(raw: bytes) -> tuple[DockingBinding, ...]:
+def docking_bindings(raw: bytes, *, key_layout: Optional[str] = None) -> tuple[DockingBinding, ...]:
     """Every docking record of an item row, single record first, with its byte spans."""
 
-    layout = _layout(raw)
+    layout = _layout(raw, key_layout=key_layout)
     records: dict[tuple[str, int], dict[str, tuple[int, int]]] = {}
     for member in layout.members:
         if member.owner != _DOCK_OWNER:
@@ -153,16 +153,16 @@ def _u32(layout, name: str) -> int:
     return int.from_bytes(payload, "little")
 
 
-def item_gimmick_family(raw: bytes) -> tuple[int, ...]:
+def item_gimmick_family(raw: bytes, *, key_layout: Optional[str] = None) -> tuple[int, ...]:
     """The part's gimmick keys: `_gimmickInfo` first, then each docking gimmick once."""
 
-    layout = _layout(raw)
+    layout = _layout(raw, key_layout=key_layout)
     keys = [_u32(layout, "_gimmickInfo")]
-    keys += [binding.gimmick for binding in docking_bindings(raw)]
+    keys += [binding.gimmick for binding in docking_bindings(raw, key_layout=key_layout)]
     return tuple(dict.fromkeys(key for key in keys if key))
 
 
-def rebind_item_gimmicks(raw: bytes, mapping: Mapping[int, int]) -> bytes:
+def rebind_item_gimmicks(raw: bytes, mapping: Mapping[int, int], *, key_layout: Optional[str] = None) -> bytes:
     """The item row with every gimmick key in `mapping` replaced, nothing else changed.
 
     Covers `_gimmickInfo` and the gimmick key of every docking record. Every key of
@@ -173,7 +173,7 @@ def rebind_item_gimmicks(raw: bytes, mapping: Mapping[int, int]) -> bytes:
     mapping = {int(old): int(new) for old, new in mapping.items()}
     if any(not 0 < value <= 0xFFFFFFFF for value in mapping.values()):
         raise ShipGraphError("A new gimmick key is out of range.")
-    layout = _layout(raw)
+    layout = _layout(raw, key_layout=key_layout)
     out = bytearray(raw)
     found = set()
     span = layout.fields.get("_gimmickInfo")
@@ -184,7 +184,7 @@ def rebind_item_gimmicks(raw: bytes, mapping: Mapping[int, int]) -> bytes:
         struct.pack_into("<I", out, offset, mapping[primary])
         found.add(primary)
     sites = []
-    for binding in docking_bindings(raw):
+    for binding in docking_bindings(raw, key_layout=key_layout):
         if binding.gimmick in mapping:
             struct.pack_into("<I", out, binding.gimmick_start, mapping[binding.gimmick])
             found.add(binding.gimmick)
@@ -193,7 +193,7 @@ def rebind_item_gimmicks(raw: bytes, mapping: Mapping[int, int]) -> bytes:
         missing = ", ".join(str(key) for key in sorted(set(mapping) - found))
         raise ShipGraphError(f"The item does not bind gimmick {missing}.")
     result = bytes(out)
-    check = _layout(result)
+    check = _layout(result, key_layout=key_layout)
     for name in layout.fields:
         if name in ("_gimmickInfo", DOCK_FIELD, DOCK_LIST_FIELD):
             continue
@@ -206,12 +206,12 @@ def docking_element(raw: bytes, binding: DockingBinding) -> bytes:
     return bytes(raw[binding.start:binding.end])
 
 
-def append_docking_elements(raw: bytes, elements: Sequence[bytes]) -> bytes:
+def append_docking_elements(raw: bytes, elements: Sequence[bytes], *, key_layout: Optional[str] = None) -> bytes:
     """The item row with records appended to its docking list (which must exist)."""
 
     if not elements:
         return bytes(raw)
-    layout = _layout(raw)
+    layout = _layout(raw, key_layout=key_layout)
     payload = field_payload(layout, DOCK_LIST_FIELD)
     if payload is None or len(payload) < 4:
         raise ShipGraphError("The part has no docking list to extend.")
@@ -221,18 +221,18 @@ def append_docking_elements(raw: bytes, elements: Sequence[bytes]) -> bytes:
         result = replace_layout_fields(layout, {DOCK_LIST_FIELD: field_bytes(layout, DOCK_LIST_FIELD, new)}).raw
     except RecordError as exc:
         raise ShipGraphError(f"The docking list could not be extended: {exc}") from exc
-    if len([b for b in docking_bindings(result) if b.field == DOCK_LIST_FIELD]) != count + len(elements):
+    if len([b for b in docking_bindings(result, key_layout=key_layout) if b.field == DOCK_LIST_FIELD]) != count + len(elements):
         raise ShipGraphError("The extended docking list does not read back.")
     return result
 
 
-def hull_selectors(raw: bytes) -> tuple[int, ...]:
+def hull_selectors(raw: bytes, *, key_layout: Optional[str] = None) -> tuple[int, ...]:
     """The worn prefab entry's hull selectors (`tribe_genders`), in row order."""
 
     from cdmw.core.iteminfo_behavior import read_behavior_fields
 
     try:
-        prefabs = read_behavior_fields(bytes(raw))["prefabs"]
+        prefabs = read_behavior_fields(bytes(raw), key_layout=key_layout)["prefabs"]
     except (RecordError, KeyError) as exc:
         raise ShipGraphError(f"The item's prefab list cannot be read: {exc}") from exc
     worn = [entry for entry in prefabs if entry["data_type"] == 0]
@@ -241,20 +241,20 @@ def hull_selectors(raw: bytes) -> tuple[int, ...]:
     return tuple(int(value) for value in worn[0]["tribe_genders"])
 
 
-def set_hull_selectors(raw: bytes, selectors: Sequence[int]) -> bytes:
+def set_hull_selectors(raw: bytes, selectors: Sequence[int], *, key_layout: Optional[str] = None) -> bytes:
     """The item row with its worn entry's hull selectors replaced."""
 
     from copy import deepcopy
 
     from cdmw.core.iteminfo_behavior import read_behavior_fields, set_behavior_fields
 
-    prefabs = deepcopy(read_behavior_fields(bytes(raw))["prefabs"])
+    prefabs = deepcopy(read_behavior_fields(bytes(raw), key_layout=key_layout)["prefabs"])
     worn = [entry for entry in prefabs if entry["data_type"] == 0]
     if len(worn) != 1:
         raise ShipGraphError(f"The item has {len(worn)} worn prefab entries, not one.")
     worn[0]["tribe_genders"] = [int(value) for value in dict.fromkeys(selectors)]
     try:
-        return set_behavior_fields(bytes(raw), {"prefabs": prefabs})
+        return set_behavior_fields(bytes(raw), {"prefabs": prefabs}, key_layout=key_layout)
     except RecordError as exc:
         raise ShipGraphError(f"The hull list could not be written: {exc}") from exc
 
@@ -459,11 +459,11 @@ def pac_companions(pac: str) -> tuple[str, str, str]:
             f"character/bin__/havokphysics/{rel}.hkx")
 
 
-def gimmick_prefab_value(raw: bytes) -> tuple[str, int]:
+def gimmick_prefab_value(raw: bytes, *, key_layout: Optional[str] = None) -> tuple[str, int]:
     """(`_prefabPath`, `_convertItemInfo`) of a GimmickInfo row."""
 
     try:
-        layout = read_compact_layout(bytes(raw), "gimmickinfo")
+        layout = read_compact_layout(bytes(raw), "gimmickinfo", key_layout=key_layout)
     except RecordError as exc:
         raise ShipGraphError(f"The gimmick row cannot be read: {exc}") from exc
     payload = field_payload(layout, "_prefabPath") or b""
@@ -612,6 +612,9 @@ def resolve_ship_part(
     read: Reader,
     has: Optional[Callable[[str], bool]] = None,
     walker: Optional[_Walker] = None,
+    key_layout: Optional[str] = None,
+    gimmick_key_layout: Optional[Union[str, Callable[[int], Optional[str]]]] = None,
+    string_key: str = "",
 ) -> ShipPartGraph:
     """The whole graph of one ship part. `walker` shares decoded prefabs across parts."""
 
@@ -620,12 +623,12 @@ def resolve_ship_part(
     has = has or (lambda path: read(path) is not None)
     walk = walker or _Walker(read, has)
     try:
-        row = parse_iteminfo_row(bytes(raw))
+        row = parse_iteminfo_row(bytes(raw), string_key=string_key, key_layout=key_layout)
     except Exception as exc:  # noqa: BLE001  (the row parser raises several kinds)
         raise ShipGraphError(f"The item row cannot be read: {exc}") from exc
-    bindings = docking_bindings(raw)
-    family = item_gimmick_family(raw)
-    layout = _layout(raw)
+    bindings = docking_bindings(raw, key_layout=key_layout)
+    family = item_gimmick_family(raw, key_layout=key_layout)
+    layout = _layout(raw, key_layout=key_layout)
     primary = _u32(layout, "_gimmickInfo")
     nodes, notes = [], []
     notes_before = len(walk.notes)
@@ -638,7 +641,8 @@ def resolve_ship_part(
             nodes.append(GimmickNode(key, role, "", "", 0, False, sockets))
             continue
         try:
-            value, convert = gimmick_prefab_value(gimmick)
+            g_layout = gimmick_key_layout(key) if callable(gimmick_key_layout) else gimmick_key_layout
+            value, convert = gimmick_prefab_value(gimmick, key_layout=g_layout)
             prefab = prefab_file_for(value)
         except ShipGraphError as exc:
             notes.append(f"Gimmick {key}: {exc}")
@@ -646,7 +650,7 @@ def resolve_ship_part(
             continue
         nodes.append(GimmickNode(key, role, value, prefab, convert, True, sockets, walk.node(prefab)))
     try:
-        selectors = hull_selectors(raw)
+        selectors = hull_selectors(raw, key_layout=key_layout)
     except ShipGraphError as exc:
         selectors = ()
         notes.append(str(exc))

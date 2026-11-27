@@ -2112,6 +2112,10 @@ impl CdmwBridge {
         }))
     }
 
+    pub fn publish_dropped_file(&self, path: &Path) -> Result<(), SessionError> {
+        self.send_message(dropped_file_message(&self.manifest, path))
+    }
+
     /// The 3D view's camera, after a `set_camera` (`HOST_CAMERA_CAPABILITY`).
     pub fn publish_camera(&self, camera: Value) -> Result<(), SessionError> {
         self.send_message(json!({
@@ -8351,4 +8355,30 @@ mod live_texture_edit_directory_tests {
         fs::create_dir(edits.join("nested")).expect("nested");
         assert!(validate_live_texture_edits_directory(&edits).is_err());
     }
+
+    #[test]
+    fn publish_dropped_file_emits_expected_event_json() {
+        let root = tempfile::tempdir().expect("root");
+        let bridge = CdmwBridge::for_test(root.path().to_path_buf(), "session", 3, 4);
+        let sample = root.path().join("custom.pac");
+        let parsed = dropped_file_message(&bridge.manifest, &sample);
+        assert_eq!(parsed["event"], "dropped_file");
+        assert_eq!(parsed["protocol"], PROTOCOL);
+        assert_eq!(parsed["session_id"], "session");
+        assert_eq!(parsed["process_generation"], 3);
+        assert_eq!(parsed["path"], sample.to_string_lossy().as_ref());
+        bridge
+            .publish_dropped_file(&sample)
+            .expect("publish dropped file");
+    }
+}
+
+fn dropped_file_message(manifest: &SessionManifest, path: &Path) -> Value {
+    json!({
+        "event": "dropped_file",
+        "protocol": PROTOCOL,
+        "session_id": manifest.session_id,
+        "process_generation": manifest.process_generation,
+        "path": path.to_string_lossy()
+    })
 }

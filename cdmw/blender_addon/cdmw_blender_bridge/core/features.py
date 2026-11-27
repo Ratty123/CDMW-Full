@@ -63,6 +63,14 @@ PINNED_EXPORT: dict[str, Any] = {
     "export_animations": False,
 }
 
+#: Pinned export options for animation clips returned to CDMW's Clip Editor.
+PINNED_ANIMATION_EXPORT: dict[str, Any] = {
+    **PINNED_EXPORT,
+    "export_animations": True,
+    "export_rest_position_armature": False,
+    "export_apply": False,
+}
+
 
 class FeatureError(RuntimeError):
     """This Blender lacks a pinned option; the bridge refuses to run."""
@@ -116,5 +124,5 @@ def version_note(version: tuple[int, int, int], tested: list[str]) -> str:
     return f"Blender {label} is an untested version; its glTF options passed the feature check."
 
 
-__all__ = ["FeatureError", "MINIMUM_BLENDER", "PINNED_EXPORT", "PINNED_IMPORT", "missing_options",
-           "require_options", "version_note"]
+__all__ = ["FeatureError", "MINIMUM_BLENDER", "PINNED_ANIMATION_EXPORT", "PINNED_EXPORT", "PINNED_IMPORT",
+           "missing_options", "require_options", "version_note"]

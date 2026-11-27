@@ -43,7 +43,8 @@ class ClassicNavigation(QWidget):
         for spec in COMPACT_TOOL_SPECS:
             if spec.category != category or spec.key not in self.shell.tab_registry.widgets:
                 continue
-            index = self.tools.addTab(self.shell.ui_localizer.translate(spec.label))
+            label = self.shell.ui_localizer.translate(spec.label).replace("&&", "&").replace("&", "&&")
+            index = self.tools.addTab(label)
             self.tools.setTabData(index, spec.key)
             widget = self.shell.tab_registry.widgets[spec.key]
             self.tools.setTabEnabled(index, widget.isEnabled())

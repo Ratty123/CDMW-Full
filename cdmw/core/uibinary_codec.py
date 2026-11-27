@@ -74,7 +74,15 @@ _TOKEN_SHAPES = {0, 1, 2}
 #: (shape, operator code) pairs seen in the corpus: 0 operators and literals, 1 calls, 2 variables.
 _TOKEN_CODES = {(0, 0), (0, 1), (0, 2), (0, 3), (0, 6), (0, 7), (0, 14), (0, 16), (1, 17), (2, 16)}
 _BOOL = {0, 1}
-_DIALECTS = ("N", "O")
+_DIALECTS = ("N", "O", "N3840", "O3840")
+
+
+def _is_3840(dialect: str) -> bool:
+    return dialect.endswith("3840")
+
+
+def _has_override_byte(dialect: str) -> bool:
+    return dialect.startswith("N")
 
 
 class UiBinaryError(ValueError):
@@ -407,6 +415,11 @@ _ACTION = _Struct("action", [
     ("payload", lambda v, d: _PAYLOADS[v["kind"]]),
 ])
 
+_PROP_COND_3840 = _List(_Struct("property_condition", [
+    ("name", _STR),
+    ("flag", _Enum(_U8C, _BOOL, "property condition flag")),
+]))
+
 _EVENT = _Struct("event", [
     ("type", _STR),
     ("keyguide_types", _List(_U8C)),
@@ -414,13 +427,13 @@ _EVENT = _Struct("event", [
     ("condition", _Opt(_EXPR)),
     ("execute", _Opt(_EXPR)),
     ("actions", _List(_Opt(_ACTION))),
-    ("property_condition", _STR),
+    ("property_condition", lambda v, d: _PROP_COND_3840 if _is_3840(d) else _STR),
 ])
 
 _OVERRIDE = _Struct("override", [
     ("selector", _STR),
     ("type", _Enum(_U8C, _OVERRIDE_TYPES, "override type")),
-    ("dialect_byte", lambda v, d: _U8C if d == "N" else None),
+    ("dialect_byte", lambda v, d: _U8C if _has_override_byte(d) else None),
 ])
 
 _NODE: _Struct
@@ -433,15 +446,22 @@ _NODE = _Struct("node", [
     ("texts", _Opt(_List(_STR))),
     ("override", _Opt(_OVERRIDE)),
     ("reserved", _Enum(_U8C, {0}, "reserved node byte")),  # an opt<> slot never set in the corpus
+    ("reserved2", lambda v, d: _Enum(_U8C, {0}, "reserved2 node byte") if _is_3840(d) else None),
     ("id", _STR),
     ("localstring", _STR),
     ("component", _STR),
     ("name", _STR),
     ("script", _STR),
-    ("property_condition", _STR),
+    ("property_condition", lambda v, d: _PROP_COND_3840 if _is_3840(d) else _STR),
     ("kind", _Enum(_U8C, NODE_KINDS, "node kind")),
     ("tail1", _Enum(_U8C, _NODE_TAIL_B1, "node tail byte")),
     ("tail2", _Enum(_U8C, _NODE_TAIL_B2, "node tail byte")),
+])
+
+_COMP_SCRIPT_3840 = _Struct("component_script", [
+    ("name", _STR),
+    ("attributes", _Opt(_List(_Pair()))),
+    ("property_condition", _PROP_COND_3840),
 ])
 
 _COMPONENT = _Struct("component", [
@@ -451,13 +471,15 @@ _COMPONENT = _Struct("component", [
     ("classes", _List(_STR)),
     ("script", _STR),
     ("flag", _U8C),
-    ("attributes", _List(_Pair())),
+    ("attributes", lambda v, d: _Opt(_List(_Pair())) if _is_3840(d) else _List(_Pair())),
+    ("scripts", lambda v, d: _Opt(_List(_COMP_SCRIPT_3840)) if _is_3840(d) else None),
 ])
 
 _FILE = _Struct("file", [
     ("root", _Opt(_NODE)),
     ("stylesheets", _List(_STR)),
     ("includes", _List(_STR)),
+    ("inline_style", lambda v, d: _STR if _is_3840(d) else None),
     ("components", _List(_COMPONENT)),
     ("source_path", _STR),
     ("reserved", _Enum(_U32C, {0}, "reserved trailer count")),

@@ -190,3 +190,58 @@ def test_a_group_in_the_base_table_gets_no_dmm_warning(tmp_path):
     service, snapshot = setup(tmp_path, dlc=True)
     plan = service.plan(spec("DmmOrdinary"), snapshot, capture_independent=True)
     assert not [w for w in plan.warnings if w.startswith("For DMM:")]
+
+
+def test_plan_for_dmm_and_build_field_json_handle_3840_store_stock():
+    import struct
+    from dataclasses import dataclass
+
+    from cdmw.core.dmm_item_fields import stock_bytes, stock_value
+    from cdmw.core.storeinfo_table import apply_store_row, insert_stock_entry, parse_store_table
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
+    from cdmw.services.dmm_dlc_tables import plan_for_dmm
+    from tests.test_new_item_compact_dlc import ROOT
+
+    @dataclass(frozen=True)
+    class _Plan:
+        loose_files: dict
+        patches: tuple
+        additions: tuple
+        manifest: dict
+
+    head = struct.pack("<HQQIiIiI4B", 2003, 1000000, 1000000, 1, -1, 0, -1, 0xFFFFFFFF, 1, 1, 1, 0)
+    tail = struct.pack("<IQQQQHI", 0, 1000000, 0, 1, 1, 0, 1001)
+    entry_raw = head + b"\x01" + struct.pack("<QB", 1001, 0) + b"\x00\x00\x00" + tail + struct.pack("<II", 0, 0) + b"\x00" + bytes(12)
+    store_row = (
+        struct.pack("<HI", 2003, 0)
+        + bytes(10) + bytes(24) + bytes(4) + struct.pack("<Q", 1000000) + bytes(4)
+        + struct.pack("<I", 1) + entry_raw + bytes(8)
+    )
+    game_body = store_row
+    game_head = encode_staticinfo_3840_header(2, [(struct.pack("<H", 2003), "Store_Test", 0, len(store_row))])
+    store = parse_store_table(game_body, game_head, layout="current")[0]
+    edited_row = insert_stock_entry(store, 1990001)
+    mod_body, mod_head = apply_store_row(game_body, game_head, edited_row)
+
+    game_files = {
+        ROOT + "storeinfo.staticinfobody": game_body,
+        ROOT + "storeinfo.staticinfoheader": game_head,
+    }
+    plan = _Plan(
+        loose_files={
+            ROOT + "storeinfo.staticinfobody": mod_body,
+            ROOT + "storeinfo.staticinfoheader": mod_head,
+        },
+        patches=(),
+        additions=(),
+        manifest={"iteminfo": {"item_key": 1990001}},
+    )
+    _filtered, targets = plan_for_dmm(plan, lambda path: game_files.get(path))
+    assert len(targets) == 1 and targets[0]["file"] == "storeinfo.pabgb"
+    intent = targets[0]["intents"][0]
+    assert intent["op"] == "array_append" and intent["key"] == 2003
+    assert intent["new"]["value"]["lookup_a"] is None
+    assert intent["new"]["value"]["raw_q"] == 1990001
+    assert intent["new"]["value"]["payload"] == {"type": "Disc0", "body": 1990001}
+    assert intent["new"]["raw_d"] == 1
+    assert stock_value(stock_bytes(intent["new"]), key_layout="indexed") == intent["new"]

@@ -33,6 +33,15 @@ class ArchiveBodies:
         self._dmm = None
 
     # -- archive access ---------------------------------------------------------
+    def set_source(self, source, *, read_entry: Callable[[Any], bytes] | None = None) -> None:
+        """Replace the resident archive source and drop any cached index."""
+
+        with self._lock:
+            self.source = source
+            if read_entry is not None:
+                self._read_entry = read_entry
+            self._index = None
+
     def index(self):
         with self._lock:
             if self._index is None:

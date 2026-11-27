@@ -145,12 +145,26 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
 def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
     """Apply the edits in order: value edits in place, event edits with their own copy-on-edit choice."""
 
-    from cdmw.core.action_chart_binary import ChartValueEdit, EventEdit, apply_chart_value_edits, apply_event_edits
+    from cdmw.core.action_chart_binary import (
+        ChartValueEdit,
+        EventEdit,
+        apply_chart_value_edits,
+        apply_event_edits,
+        set_animation_resources,
+    )
 
     def step(data: bytes) -> bytes:
         for edit in edits:
             if edit["type"] == "structure":
                 data = apply_structure_edit(data, path, edit)
+            elif edit["type"] == "resource":
+                data = set_animation_resources(
+                    data,
+                    int(edit["animation"]),
+                    clip=edit.get("clip"),
+                    blend=edit.get("blend"),
+                    virtual_path=path,
+                )
             elif edit["type"] == "value":
                 data = apply_chart_value_edits(data, [ChartValueEdit(edit["field"], edit["value"], edit["animation"],
                                                                      edit["item"])], virtual_path=path)
