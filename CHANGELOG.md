@@ -52,6 +52,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Create New Item studio:** sprite distortion is drawn only for effects that name their distortion texture (190 of the 560 shipped effect emitters), instead of being faked with generic noise; the Dyes mask highlight keeps the Layer Mask view when a lighting or other shared setting changes, and **Off** restores the newest view; the game's dye palettes load as soon as the test dyes show; the perk lists in step 4 grow with the window instead of staying at a fixed height; Step 4's tab titles no longer lose the ampersand ("Combat Stats  Prices"); and the dye target box no longer accepts typed text as if it were an exported part name.
 - **Edit Action Chart... after the dlc_01 update:** a frame event kind grew by four bytes, so 149 of the 558 action charts showed no frame events and refused event edits; they read and edit again.
 - **Mesh Editor Live Edit component:** applying a 3D PBR Paint result there no longer fails on missing host state, so Build Mod after an apply starts again.
+- **Imported model textures (Mesh Editor & Create New Item)**: normal maps and non-sRGB textures exported from Blender with PNG sRGB metadata are no longer gamma-darkened when encoded to DDS (which tilted BC5 normals off-axis), and opaque colour PNGs targeting sRGB DDS slots are no longer double-brightened.
 
 ### Docs
 

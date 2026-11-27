@@ -4,7 +4,9 @@ from copy import deepcopy
 from io import BytesIO
 import json
 from pathlib import Path
+import struct
 from types import SimpleNamespace
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -768,6 +770,86 @@ def test_bc7_normal_conversion_keeps_bc5_and_numeric_channels(tmp_path):
     with Image.open(BytesIO(data)) as image:
         np.testing.assert_allclose(np.asarray(image.convert("RGBA"))[0, 0, :2], [128, 159], atol=2)
     assert source.read_bytes() == original
+
+
+def _png_chunk(tag: bytes, payload: bytes) -> bytes:
+    return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
+
+
+def _write_png_with_srgb_chunks(path: Path, size: tuple[int, int], pixel: tuple[int, ...], mode: str = "RGBA") -> None:
+    buffer = BytesIO()
+    Image.new(mode, size, pixel).save(buffer, format="PNG")
+    raw = buffer.getvalue()
+    assert raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR"
+    ihdr_len = struct.unpack_from(">I", raw, 8)[0]
+    split_at = 20 + ihdr_len
+    chunks = _png_chunk(b"sRGB", b"\x03") + _png_chunk(b"gAMA", struct.pack(">I", 45455))
+    path.write_bytes(raw[:split_at] + chunks + raw[split_at:])
+
+
+def test_normal_png_with_srgb_metadata_keeps_neutral_bc5_channels(tmp_path):
+    from cdmw.modding.material_replacer import ReplacementTextureSlot
+    from cdmw.modding.material_texture_payloads import _build_texture_payload
+
+    source, template = tmp_path / "normal_srgb.png", tmp_path / "template_n.dds"
+    _write_png_with_srgb_chunks(source, (16, 16), (128, 128, 255, 255))
+    original = source.read_bytes()
+    template.write_bytes(dds(b"BC5U"))
+    data = _build_texture_payload(
+        ReplacementTextureSlot("Normal", "normal", source),
+        target_entry=SimpleNamespace(path="character/texture/normal_n.dds"),
+        read_original_texture_bytes=lambda _entry: template.read_bytes(),
+        original_texture_source_path=lambda _entry: template,
+        report=TextureReplacementReport(), on_log=None,
+    )
+    assert inspect_dds_native(data).format_name == "BC5_UNORM"
+    with Image.open(BytesIO(data)) as image:
+        np.testing.assert_allclose(np.asarray(image.convert("RGBA"))[0, 0, :2], [128, 128], atol=2)
+    assert source.read_bytes() == original
+
+
+def test_blend_colour_png_with_srgb_metadata_keeps_pixels_for_non_srgb_dds(tmp_path):
+    from cdmw.modding.material_replacer import ReplacementTextureSlot
+    from cdmw.modding.material_texture_payloads import _build_texture_payload
+
+    source, template = tmp_path / "cloth_srgb.png", tmp_path / "template.dds"
+    _write_png_with_srgb_chunks(source, (16, 16), (128, 96, 64, 200))
+    template_bytes = dds(b"DXT5")
+    template.write_bytes(template_bytes)
+    data = _build_texture_payload(
+        ReplacementTextureSlot("Cloth", "base", source, alpha_mode="BLEND"),
+        target_entry=SimpleNamespace(path="character/texture/cloth.dds"),
+        read_original_texture_bytes=lambda _entry: template_bytes,
+        original_texture_source_path=lambda _entry: template,
+        report=TextureReplacementReport(), on_log=None,
+    )
+    assert inspect_dds_native(data).format_name == "BC3_UNORM"
+    with Image.open(BytesIO(data)) as image:
+        np.testing.assert_allclose(np.asarray(image.convert("RGBA"))[0, 0], [128, 96, 64, 200], atol=5)
+
+
+def test_opaque_colour_png_without_srgb_chunk_keeps_pixels_for_srgb_dds_template(tmp_path):
+    from cdmw.core.texture_native import encode_dds_with_directxtex
+    from cdmw.modding.material_replacer import ReplacementTextureSlot
+    from cdmw.modding.material_texture_payloads import _build_texture_payload
+
+    source, template = tmp_path / "armour.png", tmp_path / "template_srgb.dds"
+    Image.new("RGBA", (16, 16), (96, 88, 80, 255)).save(source)
+    assert encode_dds_with_directxtex(
+        source, template, dds_format="BC7_UNORM_SRGB", width=16, height=16, mip_count=5,
+        source_color_policy="assume_srgb",
+    )
+    template_bytes = template.read_bytes()
+    data = _build_texture_payload(
+        ReplacementTextureSlot("Armour", "base", source, alpha_mode="OPAQUE"),
+        target_entry=SimpleNamespace(path="character/texture/armour.dds"),
+        read_original_texture_bytes=lambda _entry: template_bytes,
+        original_texture_source_path=lambda _entry: template,
+        report=TextureReplacementReport(), on_log=None,
+    )
+    assert inspect_dds_native(data).format_name == "BC7_UNORM_SRGB"
+    with Image.open(BytesIO(data)) as image:
+        np.testing.assert_allclose(np.asarray(image.convert("RGBA"))[0, 0], [96, 88, 80, 255], atol=3)
 
 
 @pytest.mark.parametrize("role", ["base", "emissive"])

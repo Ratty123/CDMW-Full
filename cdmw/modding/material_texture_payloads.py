@@ -1141,11 +1141,14 @@ def _build_texture_payload(
             width=output_width,
             height=output_height,
             mip_count=mip_count,
-            # Pillow retains the encoded sRGB channel values when decoding DDS;
-            # its temporary PNG must not be treated as linear and gamma-encoded again.
-            source_color_policy=("assume_srgb" if source_info is not None
-                                 and source_info.dds_format.upper() == "BC7_UNORM_SRGB"
-                                 and output_format.upper() == "BC7_UNORM_SRGB" else "auto"),
+            # Preserve authored PNG channel values without WIC gamma conversion:
+            # *_SRGB outputs treat the PNG bytes as already sRGB (preventing
+            # double-gamma lifts on chunkless/Pillow PNGs), and non-SRGB outputs
+            # ignore embedded PNG sRGB/gAMA chunks (preventing darkening of
+            # Blender-exported normal maps, masks, and non-SRGB colour maps).
+            source_color_policy=(
+                "assume_srgb" if output_format.upper().endswith("_SRGB") else "ignore_srgb_metadata"
+            ),
             on_log=on_log,
         )
         native_encode_ok = False
