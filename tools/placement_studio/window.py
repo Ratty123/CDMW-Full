@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -122,7 +122,7 @@ class PosedMesh:
 
     @property
     def empty(self) -> bool:
-        return len(self.points) == 0 or not self.triangles
+        return len(self.points) == 0 or len(self.triangles) == 0
 
     def bounds(self):
         if not len(self.points):
@@ -234,6 +234,8 @@ class PlacementStudioWindow(
     CarryGuideMixin, MovesSpeedMixin, MotionCombatMixin, CombatInspectorMixin, BlendSpaceMixin, MovesBrowserMixin, QMainWindow
 ):
     """Read-only inspector for one character's socket placement."""
+
+    loading_changed = Signal(bool)
 
     def __init__(self, baseline: Baseline, parent: Optional[QWidget] = None, *,
                  background_loading: bool = False, resident_source=None, services=None) -> None:
@@ -799,6 +801,10 @@ class PlacementStudioWindow(
         if models:
             self._on_model_changed(0)
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt virtual
+        super().showEvent(event)
+        self._schedule_pending_ui_flush()
+
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt virtual
         if (
             getattr(self, "_live_mocap_active", False)
@@ -1278,24 +1284,12 @@ class PlacementStudioWindow(
     def _build_skinned_faces(self, meshes) -> None:
         """Triangle indices across the merged set, rebuilt only when the set changes."""
 
-        if self._skinned_faces:
+        if len(self._skinned_faces):
             return
-        import numpy as np
+        from tools.placement_studio.loading import build_skinned_faces
 
         body_count = int(getattr(self, "_skinned_body_count", len(meshes)))
-        faces = []
-        groups = []
-        base = 0
-        for index, mesh in enumerate(meshes):
-            before = len(faces)
-            faces.extend(map(tuple, (mesh.faces.astype(np.int64, copy=False) + base).tolist()))
-            # Every body mesh shares group 0 — the head and the torso are one character, and
-            # tinting them apart would read as a seam rather than as a worn piece.
-            piece = 0 if index < body_count else index - body_count + 1
-            groups.extend([piece] * (len(faces) - before))
-            base += mesh.vertex_count
-        self._skinned_faces = tuple(faces)
-        self._skinned_groups = np.asarray(groups, dtype=np.int32) if groups else None
+        self._skinned_faces, self._skinned_groups = build_skinned_faces(meshes, body_count)
 
     def _refresh_meshes(self) -> None:
         """Place the weapon mesh at its attachment point and measure clipping.

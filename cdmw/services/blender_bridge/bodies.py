@@ -44,11 +44,32 @@ class ArchiveBodies:
 
     def index(self):
         with self._lock:
-            if self._index is None:
-                if self.source is None:
-                    return None
-                self._index = self.source.open()
-            return self._index
+            if self._index is not None:
+                return self._index
+            source = self.source
+        if source is None:
+            return None
+        opened = source.open()
+        with self._lock:
+            if self._index is None and self.source == source:
+                self._index = opened
+            return self._index if self._index is not None else opened
+
+    def status_summary(self) -> tuple[bool, int]:
+        """Return ``(archives_loaded, entry_count)`` without opening the mmap index."""
+
+        with self._lock:
+            index = self._index
+            source = self.source
+        if index is not None:
+            try:
+                count = len(index)
+            except TypeError:
+                count = len(getattr(index, "by_path", ()) or ())
+            return True, int(count)
+        if source is not None:
+            return True, int(getattr(source, "entry_count", 0) or 0)
+        return False, 0
 
     def read(self, entry) -> bytes:
         if self._read_entry is not None:

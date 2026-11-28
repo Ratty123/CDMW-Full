@@ -101,6 +101,10 @@ class ArchiveMeshCatalog:
         return source if isinstance(source, Mapping) else {}
 
     def status(self) -> dict[str, Any]:
+        summary = getattr(self.bodies, "status_summary", None)
+        if callable(summary):
+            loaded, count = summary()
+            return {"archives_loaded": bool(loaded), "archive_entries": int(count)}
         index = self.bodies.index()
         count = 0
         if index is not None:

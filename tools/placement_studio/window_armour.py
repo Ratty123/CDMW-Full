@@ -110,10 +110,23 @@ class ArmourPickerMixin:
         source = getattr(self, "_resident_source", None)
         self._armour_task.submit(lambda cancelled, _progress: index_wearables(
             root, should_stop=cancelled, **({"resident_source": source} if source is not None else {})))
+        sync = getattr(self, "_sync_loading_state", None)
+        if callable(sync):
+            sync()
 
     def _armour_result(self, result, error):
-        index, sockets, meshes = result if result is not None else (None,None,None)
-        self._on_armour_index_ready(index,sockets,meshes,error)
+        should_defer = getattr(self, "_should_defer_ui_work", None)
+        if callable(should_defer) and should_defer():
+            self._pending_armour_result = (result, error)
+            sync = getattr(self, "_sync_loading_state", None)
+            if callable(sync):
+                sync()
+            return
+        index, sockets, meshes = result if result is not None else (None, None, None)
+        self._on_armour_index_ready(index, sockets, meshes, error)
+        sync = getattr(self, "_sync_loading_state", None)
+        if callable(sync):
+            sync()
 
     def _on_armour_index_ready(self, index, sockets, meshes, error: str) -> None:
         if index is None:
@@ -430,9 +443,13 @@ class ArmourPickerMixin:
 
     def _stop_armour_index(self) -> None:
         self._stop_archive_content_load()
+        self._pending_armour_result = None
         task = getattr(self, '_armour_task', None)
         if task is not None:
             task.shutdown()
+        sync = getattr(self, "_sync_loading_state", None)
+        if callable(sync):
+            sync()
         if self._armour_worker is not None:
             self._armour_worker.stop()
         if self._armour_thread is not None:

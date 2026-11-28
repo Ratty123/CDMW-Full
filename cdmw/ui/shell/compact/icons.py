@@ -240,6 +240,14 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
         painter.drawPath(path)
         _line(painter, (9.0, 6.8), (9.0, 10.6))
         painter.drawEllipse(QPointF(9.0, 12.6), 0.65, 0.65)
+    elif key.startswith("spinner_"):
+        try:
+            frame = int(key.split("_", 1)[1]) % 8
+        except ValueError:
+            frame = 0
+        pen.setColor(accent)
+        painter.setPen(pen)
+        painter.drawArc(QRectF(3.0, 3.0, 12.0, 12.0), (-frame * 45) * 16, 270 * 16)
     else:
         painter.drawEllipse(QRectF(3.0, 3.0, 12.0, 12.0))
 

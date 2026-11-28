@@ -82,6 +82,9 @@ class CompactWorkspace(QWidget):
         self.drawer.set_tool_log(tool_log_adapter_for(self.owner, key))
         self._refresh_status_snapshot(key)
 
+    def set_tool_loading(self, tool_key: str, loading: bool) -> None:
+        self.rail.set_tool_loading(tool_key, loading)
+
     def notify_tool_widget_ready(self, tool_key: str) -> None:
         key = str(tool_key or "")
         if self.rail.tool_buttons.get(key, None) is not None:

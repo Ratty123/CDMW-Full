@@ -65,6 +65,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Texture Editor, PBR Studio & Material Combiner**: fixed channel packing for roughness/metalness/specular maps, alpha compositing, normal-map orientation (`+Y`/`-Y`) handling, Ver2 layered blending, `.pac_xml`/`.pami` material parameter ranges and neutralization, and saved project roundtrips across preview and export.
 - **3D PBR Paint & Viewport Shaders (experimental)**: aligned GPU shader linear/sRGB sampling, height-to-normal generation, packed material response output, and undo history channel cleanup across paint layers and live viewport previews.
 - **Blender Bridge & 3D Interchange (`GLB`/`glTF`/`FBX`/`OBJ`/`DAE`)**: fixed double-flipped normal green channels during Blender Bridge roundtrips, tracked modified Blender textures and Non-Color image spaces accurately, preserved unity PBR multipliers, opacity/cutout modes, UV V-orientation, vertex color clamping, and COLLADA/MTL scalar & texture imports (verified via offline suites and Blender interchange only; in-game rendering remains untested).
+- **Non-blocking startup & Motion & Combat loading**: starting CDMW or loading **Motion & Combat** (and background archive, Blender Bridge, or AI Connections startup work) no longer freezes the interface; **Motion & Combat** coordinates with active archive loading, keeps background updates off the UI thread while you work in another tool, and displays an animated loading spinner on the tool's sidebar icon while background loading is in progress.
 
 ### Docs
 

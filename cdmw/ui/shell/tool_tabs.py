@@ -45,7 +45,29 @@ _LAZY_TOOL_PRELOAD_MODULES: dict[str, tuple[str, ...]] = {
         "PIL.Image",
         "numpy",
     ),
-    "mod_management": ("cdmw.ui.new_item.controller",),
+    "mod_management": (
+        "cdmw.ui.new_item.controller",
+        "cdmw.services.dmm_conflict_service",
+        "cdmw.services.patch_health_service",
+        "cdmw.services.dmm_inventory_service",
+    ),
+    "placement_studio": (
+        "numpy",
+        "tools.placement_studio.corpus",
+        "tools.placement_studio.model",
+        "tools.placement_studio.skeleton",
+        "tools.placement_studio.resolver",
+        "tools.placement_studio.session",
+        "tools.placement_studio.editing",
+        "tools.placement_studio.armour",
+        "tools.placement_studio.loading",
+        "tools.placement_studio.archive_loading",
+        "tools.placement_studio.meshes",
+        "tools.placement_studio.skinning",
+        "tools.placement_studio.carry",
+        "tools.placement_studio.clips",
+        "tools.placement_studio.preflight",
+    ),
     "replace_assistant": (
         "cdmw.models",
         "cdmw.ui.localization_catalogs_v2",
@@ -90,7 +112,7 @@ _LAZY_TOOL_UI_MODULES: dict[str, tuple[str, ...]] = {
     "recolor_variants": ("cdmw.ui.recolor_variants_tab",),
     "texture_editor": ("cdmw.ui.texture_editor_tab",),
     "mod_management": ("cdmw.ui.tools.mod_management",),
-    "placement_studio": ("tools.placement_studio.tab", "tools.placement_studio.window"),
+    "placement_studio": ("tools.placement_studio.tab",),
     "format_explorer": ("tools.format_explorer.tab",),
     "translation_studio": ("tools.translation_studio.tab",),
     "game_tables": ("cdmw.ui.game_tables.studio",),
@@ -158,7 +180,29 @@ class ShellToolTabsMixin:
         )
         container.setObjectName(key)
         container.when_created(self._finish_lazy_shell_tool)
+        container.loading_changed.connect(
+            lambda busy, tool_key=key: self._handle_tool_loading_changed(tool_key, busy)
+        )
         return container
+
+    def _any_tool_loading(self) -> bool:
+        return bool(getattr(self, "_active_loading_tool_keys", ()))
+
+    def _handle_tool_loading_changed(self, tool_key: str, busy: bool) -> None:
+        active = getattr(self, "_active_loading_tool_keys", None)
+        if active is None:
+            active = set()
+            self._active_loading_tool_keys = active
+        if busy:
+            active.add(tool_key)
+        else:
+            active.discard(tool_key)
+        self._any_tool_loading_flag = bool(active)
+        if getattr(self, "is_compact_shell", False):
+            workspace = getattr(self, "compact_workspace", None)
+            setter = getattr(workspace, "set_tool_loading", None) if workspace is not None else None
+            if callable(setter):
+                setter(tool_key, bool(busy))
 
     def _finish_lazy_shell_tool(self, widget: QWidget) -> None:
         if self.ui_localizer.language_code != "en":
@@ -718,7 +762,9 @@ class ShellToolTabsMixin:
                 return
             if (not self.isVisible() or getattr(self, "_startup_splash_window", None) is not None
                     or QApplication.activeModalWidget() is not None
-                    or self.archive._archive_ui_interactive_active()):
+                    or self.archive._archive_ui_interactive_active()
+                    or bool(getattr(self.archive, "archive_remote_query_pending", False))
+                    or self._any_tool_loading()):
                 return
             if getattr(self, "_new_item_controller", None) is None and not imports_ready:
                 # Importing the controller also imports its parsers and services.
@@ -757,12 +803,25 @@ class ShellToolTabsMixin:
             if (not self.isVisible() or getattr(self, "_startup_splash_window", None) is not None
                     or QApplication.activeModalWidget() is not None
                     or self.archive._archive_ui_interactive_active()
+                    or bool(getattr(self.archive, "archive_remote_query_pending", False))
+                    or self._any_tool_loading()
                     or not getattr(self.archive, "archive_entries", None)):
                 return
             timer.stop()
-            prewarm = getattr(container.ensure_widget(), "prewarm", None)
-            if callable(prewarm):
-                prewarm()
+            if isinstance(container, LazyToolTab):
+                def _run_prewarm(widget: QWidget) -> None:
+                    if getattr(self, "_shutting_down", False):
+                        return
+                    prewarm = getattr(widget, "prewarm", None)
+                    if callable(prewarm):
+                        prewarm()
+
+                container.when_created(_run_prewarm)
+                container.request_widget(require_visible=False)
+            else:
+                prewarm = getattr(container, "prewarm", None)
+                if callable(prewarm):
+                    prewarm()
 
         timer.timeout.connect(prewarm_when_idle)
         timer.start()

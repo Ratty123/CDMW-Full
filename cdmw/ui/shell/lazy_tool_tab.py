@@ -49,6 +49,8 @@ def _has_construction_steps(widget: QWidget) -> bool:
 class LazyToolTab(QWidget):
     """Construct one optional tool widget when its tab first becomes visible or used."""
 
+    loading_changed = Signal(bool)
+
     def __init__(
         self,
         factory: Callable[[], QWidget],
@@ -68,6 +70,8 @@ class LazyToolTab(QWidget):
         self._creating = False
         self._load_requested = False
         self._load_requires_visible = False
+        self._loading_emitted = False
+        self._child_loading = False
         self._next_load_step: Callable[[], None] | None = None
         self._load_timer = QTimer(self)
         self._load_timer.setSingleShot(True)
@@ -99,6 +103,26 @@ class LazyToolTab(QWidget):
         self._loading_widget.hide()
         self._layout.addWidget(self._loading_widget)
 
+    def is_loading(self) -> bool:
+        if self._shutdown_requested:
+            return False
+        if self._child_loading or self._prepare_thread is not None or self._creating:
+            return True
+        if self._load_requested and self._widget is None:
+            return not self._load_requires_visible or self.isVisible()
+        return False
+
+    def _sync_loading_state(self) -> None:
+        busy = self.is_loading()
+        if busy != self._loading_emitted:
+            self._loading_emitted = busy
+            self.loading_changed.emit(busy)
+
+    @Slot(bool)
+    def _handle_child_loading_changed(self, busy: bool) -> None:
+        self._child_loading = bool(busy)
+        self._sync_loading_state()
+
     def widget_if_created(self) -> QWidget | None:
         return self._widget
 
@@ -118,6 +142,7 @@ class LazyToolTab(QWidget):
             raise RuntimeError("Lazy tool widget construction re-entered.")
         self._load_requested = True
         self._creating = True
+        self._sync_loading_state()
         try:
             widget = self._factory()
             if not isinstance(widget, QWidget):
@@ -129,6 +154,7 @@ class LazyToolTab(QWidget):
             return self._publish_pending_widget()
         finally:
             self._creating = False
+            self._sync_loading_state()
 
     def request_widget(self, *, require_visible: bool = False) -> None:
         """Begin first-use loading and return before imports or construction run."""
@@ -142,11 +168,13 @@ class LazyToolTab(QWidget):
                 self._load_requires_visible = False
             if self._next_load_step is not None:
                 self._schedule_load_step(self._next_load_step, delay=75 if require_visible else 0)
+            self._sync_loading_state()
             return
         self._load_requested = True
         self._load_requires_visible = require_visible
         self._loading_widget.show()
         self._schedule_load_step(self._start_prepare, delay=75 if require_visible else 0)
+        self._sync_loading_state()
 
     def _schedule_load_step(self, step: Callable[[], None], *, delay: int = 0) -> None:
         self._next_load_step = step
@@ -185,10 +213,12 @@ class LazyToolTab(QWidget):
         self._prepare_thread = thread
         self._prepare_worker = worker
         thread.start(QThread.Priority.LowPriority)
+        self._sync_loading_state()
 
     @Slot()
     def _prepare_completed(self) -> None:
         if self._shutdown_requested or self._widget is not None or self._pending_widget is not None:
+            self._sync_loading_state()
             return
         self._schedule_ui_preparation()
 
@@ -230,6 +260,7 @@ class LazyToolTab(QWidget):
         if worker is not None:
             worker.deleteLater()
         thread.deleteLater()
+        self._sync_loading_state()
 
     @Slot()
     def _construct_requested_widget(self) -> None:
@@ -238,6 +269,7 @@ class LazyToolTab(QWidget):
         if self._creating or self._factory is None:
             return
         self._creating = True
+        self._sync_loading_state()
         try:
             widget = self._factory()
             if not isinstance(widget, QWidget):
@@ -247,6 +279,7 @@ class LazyToolTab(QWidget):
             widget.hide()
         finally:
             self._creating = False
+            self._sync_loading_state()
         if _has_construction_steps(widget):
             # Into this container now, while little of it exists: moving it in
             # restyles every widget it holds, so after its last step the move
@@ -305,6 +338,13 @@ class LazyToolTab(QWidget):
         self._load_timer.stop()
         self._next_load_step = None
         self._published_for_use = not self._shutdown_requested
+        if not self._shutdown_requested:
+            signal = getattr(widget, "loading_changed", None)
+            if signal is not None and callable(getattr(signal, "connect", None)):
+                signal.connect(self._handle_child_loading_changed)
+            child_is_loading = getattr(widget, "is_loading", None)
+            if callable(child_is_loading):
+                self._child_loading = bool(child_is_loading())
         callbacks = () if self._shutdown_requested else tuple(self._created_callbacks)
         self._created_callbacks.clear()
         for callback in callbacks:
@@ -313,16 +353,19 @@ class LazyToolTab(QWidget):
         self._loading_widget.hide()
         if not self._shutdown_requested:
             widget.show()
+        self._sync_loading_state()
         return widget
 
     def showEvent(self, event: QShowEvent) -> None:  # type: ignore[override]
         self.request_widget(require_visible=True)
         super().showEvent(event)
+        self._sync_loading_state()
 
     def hideEvent(self, event: QHideEvent) -> None:  # type: ignore[override]
         if self._load_requires_visible:
             self._load_timer.stop()
         super().hideEvent(event)
+        self._sync_loading_state()
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("__") or "_factory" not in self.__dict__:
@@ -353,6 +396,7 @@ class LazyToolTab(QWidget):
         request = getattr(widget, "request_shutdown", None) if widget is not None else None
         if callable(request):
             request()
+        self._sync_loading_state()
 
     def shutdown(self) -> None:
         if self._shutdown_called:

@@ -101,8 +101,12 @@ def _same_geometry(old, new) -> bool:
         return True
     if old is None or new is None or type(old) is not type(new):
         return False
-    if old.triangles is not new.triangles and old.triangles != new.triangles:
-        return False
+    if old.triangles is not new.triangles:
+        if isinstance(old.triangles, _np.ndarray) or isinstance(new.triangles, _np.ndarray):
+            if old.triangles is None or new.triangles is None or not _np.array_equal(old.triangles, new.triangles):
+                return False
+        elif old.triangles != new.triangles:
+            return False
     old_groups, new_groups = getattr(old, "groups", None), getattr(new, "groups", None)
     if old_groups is not new_groups and (
         old_groups is None or new_groups is None or not _np.array_equal(old_groups, new_groups)
@@ -912,17 +916,23 @@ class SkeletonViewport(GizmoMixin, QWidget):
         body_tris_src = getattr(body, "triangles", None)
         if body_tris_src is not self._body_tris_src:
             self._body_tris_src = body_tris_src
-            self._body_tris = (
-                _np.asarray(body.triangles, dtype=_np.int32)
-                if body is not None and len(getattr(body, "triangles", ())) else None
-            )
+            if body is not None and body_tris_src is not None and len(body_tris_src):
+                if isinstance(body_tris_src, _np.ndarray) and body_tris_src.dtype == _np.int32:
+                    self._body_tris = body_tris_src
+                else:
+                    self._body_tris = _np.asarray(body_tris_src, dtype=_np.int32)
+            else:
+                self._body_tris = None
         weapon_tris_src = getattr(weapon, "triangles", None)
         if weapon_tris_src is not getattr(self, '_weapon_tris_src', None):
             self._weapon_tris_src = weapon_tris_src
-            self._weapon_tris = (
-                _np.asarray(weapon.triangles, dtype=_np.int32)
-                if weapon is not None and len(getattr(weapon, "triangles", ())) else None
-            )
+            if weapon is not None and weapon_tris_src is not None and len(weapon_tris_src):
+                if isinstance(weapon_tris_src, _np.ndarray) and weapon_tris_src.dtype == _np.int32:
+                    self._weapon_tris = weapon_tris_src
+                else:
+                    self._weapon_tris = _np.asarray(weapon_tris_src, dtype=_np.int32)
+            else:
+                self._weapon_tris = None
         clipping_set = set(int(i) for i in clipping)
         changed = (
             not _same_geometry(self._body, body)
@@ -1415,7 +1425,8 @@ class SkeletonViewport(GizmoMixin, QWidget):
             (self._body, _BODY_SOLID if self._solid else _BODY_FILL, self._body_tris, False),
             (self._weapon, _WEAPON_FILL, self._weapon_tris, True),
         ):
-            if mesh is None or not getattr(mesh, "triangles", ()):
+            tris_src = getattr(mesh, "triangles", None) if mesh is not None else None
+            if mesh is None or tris_src is None or len(tris_src) == 0:
                 continue
             # Rigid meshes need the same coordinate array for lighting. Reuse it for
             # projection too, instead of walking every Vec3 in Python first. Posed

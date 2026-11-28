@@ -567,7 +567,10 @@ def refresh_hub_archive_source(window=None) -> None:
     if _HUB.bodies.source != source:
         _HUB.bodies.set_source(source)
         _HUB.hub.game_root = str(getattr(source, "package_root", "") or _HUB.hub.game_root or "")
-        _HUB.hub.notify_archives_changed()
+        if _HUB.thread is not None and _HUB.thread.isRunning() and callable(getattr(_HUB.hub, "mark_archives_changed", None)):
+            _HUB.hub.mark_archives_changed()
+        else:
+            _HUB.hub.notify_archives_changed()
 
 
 def ensure_hub(tab):

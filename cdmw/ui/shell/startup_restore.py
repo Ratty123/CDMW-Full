@@ -116,7 +116,7 @@ class ShellStartupRestoreMixin:
         QTimer.singleShot(140, self._schedule_column_autofit)
         if os.environ.get("CDMW_GUI_STARTUP_SMOKE") != "1":
             QTimer.singleShot(120, self._show_first_run_guide_if_needed)
-            QTimer.singleShot(900, self._maybe_autoload_archive_on_startup)
+            QTimer.singleShot(0, self._maybe_autoload_archive_on_startup)
             self._idle_preimport_stop_event = threading.Event()
             self._idle_preimport_thread = None
             self._idle_preimport_attempts = 0
@@ -135,10 +135,12 @@ class ShellStartupRestoreMixin:
             return
         if getattr(self, "_idle_preimport_thread", None) is not None:
             return
-        if not self.isVisible():
+        archive_pending = bool(getattr(getattr(self, "archive", None), "archive_remote_query_pending", False))
+        tool_loading = bool(getattr(self, "_any_tool_loading_flag", False))
+        if not self.isVisible() or archive_pending or tool_loading:
             attempts = int(getattr(self, "_idle_preimport_attempts", 0) or 0) + 1
             self._idle_preimport_attempts = attempts
-            if attempts <= 10:
+            if attempts <= 20:
                 QTimer.singleShot(1000, self._maybe_start_idle_module_preimport)
             return
         self._start_idle_module_preimport()
@@ -164,7 +166,10 @@ class ShellStartupRestoreMixin:
                     return
                 if module_name in sys.modules:
                     continue
-                while callable(is_interactive) and is_interactive():
+                while (
+                    (callable(is_interactive) and is_interactive())
+                    or bool(getattr(self, "_any_tool_loading_flag", False))
+                ):
                     if stop_event.wait(0.25):
                         return
                 try:

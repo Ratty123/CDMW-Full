@@ -299,30 +299,63 @@ def package_signature(root: Optional[Path] = None) -> List[list]:
     """
 
     from cdmw.core.archive_format import discover_pamt_files
-
-    base = Path(root) if root is not None else game_root()
-    paths = set(discover_pamt_files(base))
-    # Each DLC carries its own mount list beside the base game's; either one changing is an
-    # update the caches have to see.
-    for mount_list in (base / "meta/0.papgt", *base.glob("dlc/*/meta/0.papgt")):
-        if mount_list.exists():
-            paths.add(mount_list)
-    # The archives the tables point into, skipping the folders the archive scan skips: a mod
-    # manager's own mount output (DMM's dmmsa and dmmgen) changes on every Mount, and
-    # signing it read every Mount as a game update that made saving refuse.
     from cdmw.domain.archives.discovery import BUILTIN_IGNORED_ARCHIVE_FOLDERS
 
+    base = Path(root) if root is not None else game_root()
     ignored = {name.replace("\\", "/").casefold() for name in BUILTIN_IGNORED_ARCHIVE_FOLDERS}
-    try:
-        for directory, subdirectories, filenames in os.walk(base):
-            here = Path(directory)
-            subdirectories[:] = [
-                name for name in subdirectories
-                if (here / name).relative_to(base).as_posix().casefold() not in ignored
-            ]
-            paths.update(here / name for name in filenames if name.lower().endswith(".paz"))
-    except OSError:
-        pass  # an unreadable tree signs as whatever was reachable; the scan will fail anyway
+    mount_lists = [p for p in (base / "meta/0.papgt", *base.glob("dlc/*/meta/0.papgt")) if p.is_file()]
+    paths: set[Path] = set()
+    used_mount_lists = False
+    if mount_lists:
+        try:
+            from cdmw.core.papgt_format import read_papgt_directories
+
+            resolved_base = base.resolve()
+            mount_paths: set[Path] = set()
+            for mount_list in mount_lists:
+                mount_paths.add(mount_list)
+                mount_root = mount_list.parent.parent
+                for mount in read_papgt_directories(mount_list.read_bytes()):
+                    folder = mount_root / mount.name
+                    try:
+                        rel = folder.resolve().relative_to(resolved_base).as_posix().casefold()
+                    except (OSError, ValueError):
+                        continue
+                    if rel in ignored:
+                        continue
+                    if folder.is_dir():
+                        try:
+                            with os.scandir(folder) as entries:
+                                for entry in entries:
+                                    if entry.is_file() and entry.name.lower().endswith((".pamt", ".paz")):
+                                        mount_paths.add(Path(entry.path))
+                        except OSError:
+                            pass
+            paths = mount_paths
+            used_mount_lists = True
+        except (OSError, ValueError):
+            paths = set()
+            used_mount_lists = False
+
+    if not used_mount_lists:
+        paths = set(discover_pamt_files(base))
+        # Each DLC carries its own mount list beside the base game's; either one changing is an
+        # update the caches have to see.
+        for mount_list in mount_lists:
+            paths.add(mount_list)
+        # The archives the tables point into, skipping the folders the archive scan skips: a mod
+        # manager's own mount output (DMM's dmmsa and dmmgen) changes on every Mount, and
+        # signing it read every Mount as a game update that made saving refuse.
+        try:
+            for directory, subdirectories, filenames in os.walk(base):
+                here = Path(directory)
+                subdirectories[:] = [
+                    name for name in subdirectories
+                    if (here / name).relative_to(base).as_posix().casefold() not in ignored
+                ]
+                paths.update(here / name for name in filenames if name.lower().endswith(".paz"))
+        except OSError:
+            pass  # an unreadable tree signs as whatever was reachable; the scan will fail anyway
 
     signature: List[list] = []
     for package in sorted(paths):

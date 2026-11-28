@@ -69,6 +69,7 @@ class BlenderBridgeHub:
         # The fixed targets now; installed DMM bodies on the first poll, off the UI thread.
         self._extra_targets: list[str] | None = None
         self._last_archives_loaded: bool | None = None
+        self._archives_dirty = False
         self._advertise()
 
     def _catalog_status(self) -> dict[str, Any]:
@@ -97,10 +98,16 @@ class BlenderBridgeHub:
             **self.link.registry_extra,
         )
 
+    def mark_archives_changed(self) -> None:
+        """Flag archive availability as dirty without acquiring the hub lock on the UI thread."""
+
+        self._archives_dirty = True
+
     def notify_archives_changed(self) -> None:
         """Refresh registry and tell a connected Blender that archive availability changed."""
 
         with self._lock:
+            self._archives_dirty = False
             self._advertise()
             if self.link.status.state == "connected":
                 self._send_hub_status()
@@ -139,6 +146,11 @@ class BlenderBridgeHub:
     def poll(self) -> list[dict[str, Any]]:
         with self._lock:
             self._refresh_targets()
+            if self._archives_dirty:
+                self._archives_dirty = False
+                self._advertise()
+                if self.link.status.state == "connected":
+                    self._send_hub_status()
             events = self.link.poll()
             out = []
             for event in events:

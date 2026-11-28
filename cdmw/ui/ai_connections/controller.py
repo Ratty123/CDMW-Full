@@ -29,26 +29,21 @@ class AiConnectionsController(QObject):
     def __init__(self, settings, *, window=None, table=None, services=None, prompt_factory=None,
                  parent: QObject | None = None) -> None:
         super().__init__(parent)
-        from cdmw.mcp.catalogue import typed_tools
-        from cdmw.mcp.server import McpServer
-        from cdmw.mcp.tools import ToolTable
+        from cdmw.ui.ai_connections.activity_model import ai_activity_model
         from cdmw.ui.ai_connections.context import AppToolContext
         from cdmw.ui.ai_connections.executor import UiExecutor
-        from cdmw.ui.commands.registry import command_registry
 
         self.settings = settings
         self.window = window
         self.executor = UiExecutor(self)
         self.context = AppToolContext(settings, self.executor, window=window, services=services)
-        self.table = table or ToolTable(typed_tools(), registry=command_registry)
+        self._table = table
+        self._server = None
         self.policy = approvals.ApprovalPolicy(settings, ask=self._ask.emit)
-        self.server = McpServer(self.table, self.context, policy=self.policy)
-        self.link = AiConnectionLink(self.server.serve_connection, on_refused=self.server.activity.refused)
-        from cdmw.ui.ai_connections.activity_model import ai_activity_model
-
+        self.link = AiConnectionLink(self._serve_connection, on_refused=self._handle_refused)
         self.activity = ai_activity_model()
-        if self.activity is not None:
-            self.activity.attach(self.server.activity, log_path=self.server.audit.path)
+        if table is not None or approvals.connections_enabled(settings):
+            self._ensure_server()
         self.error = ""
         self.prompts: list = []
         self._prompt_factory = prompt_factory
@@ -57,6 +52,43 @@ class AiConnectionsController(QObject):
         self._poll = QTimer(self)
         self._poll.setInterval(_POLL_MS)
         self._poll.timeout.connect(self._check_connected)
+
+    def _ensure_server(self):
+        if self._server is None:
+            from cdmw.mcp.catalogue import typed_tools
+            from cdmw.mcp.server import McpServer
+            from cdmw.mcp.tools import ToolTable
+            from cdmw.ui.commands.registry import command_registry
+
+            if self._table is None:
+                self._table = ToolTable(typed_tools(), registry=command_registry)
+            self._server = McpServer(self._table, self.context, policy=self.policy)
+            if self.activity is not None:
+                self.activity.attach(self._server.activity, log_path=self._server.audit.path)
+        return self._server
+
+    @property
+    def table(self):
+        self._ensure_server()
+        return self._table
+
+    @table.setter
+    def table(self, value) -> None:
+        self._table = value
+
+    @property
+    def server(self):
+        return self._ensure_server()
+
+    @server.setter
+    def server(self, value) -> None:
+        self._server = value
+
+    def _serve_connection(self, connection) -> None:
+        self._ensure_server().serve_connection(connection)
+
+    def _handle_refused(self, reason: str) -> None:
+        self._ensure_server().activity.refused(reason)
 
     # ----- the setting ---------------------------------------------------------
     @property
@@ -69,6 +101,7 @@ class AiConnectionsController(QObject):
         self.error = ""
         if self.enabled:
             try:
+                self._ensure_server()
                 self.link.start()
             except Exception as exc:  # another CDMW window, a locked workspace ...
                 self.link.stop()
@@ -184,7 +217,7 @@ def remove_ai_connections() -> None:
     controller = getattr(app, _ATTRIBUTE, None)
     if controller is not None:
         controller.stop()
-        if controller.activity is not None:
-            controller.activity.detach(controller.server.activity)
+        if controller.activity is not None and controller._server is not None:
+            controller.activity.detach(controller._server.activity)
         setattr(app, _ATTRIBUTE, None)
         controller.deleteLater()

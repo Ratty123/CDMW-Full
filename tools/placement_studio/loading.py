@@ -48,6 +48,32 @@ class MeshResult:
     coverage: float
     problems: tuple
     cached_parts: tuple = ()
+    skinned_faces: object = ()
+    skinned_groups: object = None
+
+
+def build_skinned_faces(meshes, body_count: int) -> tuple[object, object]:
+    """Merge skinned triangle indices and piece-tint groups as compact NumPy arrays."""
+
+    import numpy as np
+
+    if not meshes:
+        return (), None
+    face_blocks = []
+    group_blocks = []
+    base = 0
+    for index, mesh in enumerate(meshes):
+        faces = np.asarray(mesh.faces, dtype=np.int32)
+        if len(faces):
+            face_blocks.append(faces + base if base else faces)
+            piece = 0 if index < body_count else index - body_count + 1
+            group_blocks.append(np.full(len(faces), piece, dtype=np.int32))
+        base += int(mesh.vertex_count)
+    if not face_blocks:
+        return (), None
+    merged_faces = np.concatenate(face_blocks) if len(face_blocks) > 1 else np.ascontiguousarray(face_blocks[0])
+    merged_groups = np.concatenate(group_blocks) if len(group_blocks) > 1 else group_blocks[0]
+    return merged_faces, merged_groups
 
 
 def _source_stamp(baseline, path, entry):
@@ -171,8 +197,9 @@ def prepare_meshes(request: MeshRequest, cancelled, progress) -> MeshResult | No
     coverage = body_coverage(proxy, request.hierarchy) if proxy is not None else 0.0
     if proxy is not None and coverage < MIN_BODY_COVERAGE:
         problems.append(f"proxy spans only {coverage:.0%} of the rig")
+    skinned_faces, skinned_groups = build_skinned_faces(skinned, body_count)
     return MeshResult(tuple(skinned), body_count, path, weapon, proxy, coverage,
-                      tuple(problems), tuple(prepared))
+                      tuple(problems), tuple(prepared), skinned_faces, skinned_groups)
 
 
 def prepare_charts(sources, cancelled, progress):

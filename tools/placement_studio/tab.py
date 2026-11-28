@@ -15,6 +15,8 @@ treated elsewhere in the app.
 from __future__ import annotations
 
 import os
+import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -176,6 +178,8 @@ def _prepare_startup(root, cancelled, progress, *, resident_source=None):
 class PlacementStudioTab(QWidget):
     """Hosts the studio, extracting its baseline on first open if needed."""
 
+    loading_changed = Signal(bool)
+
     def __init__(
         self, parent: Optional[QWidget] = None, *, settings=None, window=None, services=None
     ) -> None:
@@ -191,6 +195,13 @@ class PlacementStudioTab(QWidget):
         self._worker: Optional[BaselineWorker] = None
         self._studio: Optional[QWidget] = None
         self._closing = False
+        self._waiting_for_archive = False
+        self._archive_wait_connections: list[tuple[object, object]] = []
+        self._archive_wait_timer: Optional[QTimer] = None
+        self._archive_wait_deadline = 0.0
+        self._pending_baseline = None
+        self._loading_emitted = False
+        self._studio_loading = False
         self._startup_task = LatestTask(self)
         self._startup_task.setObjectName('baseline_preparation')
         self._startup_task.ready.connect(self._finished)
@@ -284,26 +295,168 @@ class PlacementStudioTab(QWidget):
                 return text
         return ""
 
+    def is_loading(self) -> bool:
+        """Return True while archive lookup, baseline prep, or studio background work is active."""
+
+        if getattr(self, "_closing", False):
+            return False
+        task = getattr(self, "_startup_task", None)
+        studio = getattr(self, "_studio", None)
+        studio_loading = bool(getattr(self, "_studio_loading", False))
+        if not studio_loading and studio is not None and callable(getattr(studio, "is_loading", None)):
+            studio_loading = bool(studio.is_loading())
+        return bool(
+            getattr(self, "_waiting_for_archive", False)
+            or (task is not None and getattr(task, "busy", False))
+            or studio_loading
+        )
+
+    def _sync_loading_state(self) -> None:
+        signal = getattr(self, "loading_changed", None)
+        if signal is None or not hasattr(signal, "emit"):
+            return
+        busy = self.is_loading()
+        if busy != getattr(self, "_loading_emitted", False):
+            self._loading_emitted = busy
+            signal.emit(busy)
+
+    def _on_studio_loading_changed(self, busy: bool) -> None:
+        self._studio_loading = bool(busy)
+        self._sync_loading_state()
+
+    def _should_defer_ui_work(self) -> bool:
+        if self.parentWidget() is None:
+            return False
+        win = self.window()
+        if win is not None and win is not self and not win.isVisible():
+            return False
+        return not self.isVisible()
+
+    def _archive_service(self):
+        return getattr(getattr(self._window, "archive", None), "archive_catalogue_service", None)
+
+    def _archive_controller(self):
+        bridge = getattr(getattr(self._window, "archive", None), "archive_remote_bridge", None)
+        return getattr(bridge, "controller", None)
+
+    def _archive_backend_loading(self, root: Path) -> bool:
+        if getattr(self, "_closing", False) or self._window is None:
+            return False
+        from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+        if ResidentArchiveSource.capture(self._archive_service(), root) is not None:
+            return False
+        archive = getattr(self._window, "archive", None)
+        if bool(getattr(archive, "archive_remote_query_pending", False)):
+            return True
+        shell = getattr(self._window, "shell", None)
+        if (
+            getattr(self._window, "worker_thread", None) is not None
+            or getattr(shell, "worker_thread", None) is not None
+        ):
+            return True
+        if (
+            os.environ.get("CDMW_GUI_STARTUP_SMOKE") != "1"
+            and not getattr(self._window, "_startup_archive_autoload_dispatched", False)
+            and not getattr(archive, "archive_entries", None)
+        ):
+            expected = getattr(self._window, "_startup_archive_autoload_expected", None) or getattr(
+                shell, "_startup_archive_autoload_expected", None
+            )
+            if callable(expected) and expected():
+                return True
+        return False
+
+    def _disconnect_archive_wait(self) -> None:
+        self._waiting_for_archive = False
+        timer = getattr(self, "_archive_wait_timer", None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+            self._archive_wait_timer = None
+        connections = getattr(self, "_archive_wait_connections", None)
+        if connections:
+            for signal, slot in list(connections):
+                try:
+                    signal.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
+            connections.clear()
+
+    def _connect_archive_wait_controller(self, controller) -> None:
+        if controller is None or self._archive_wait_connections:
+            return
+        for signal_name in ("queryPublished", "requestFailed"):
+            signal = getattr(controller, signal_name, None)
+            if signal is not None and hasattr(signal, "connect"):
+                signal.connect(self._on_archive_wait_resolved)
+                self._archive_wait_connections.append((signal, self._on_archive_wait_resolved))
+
+    def _begin_archive_wait(self, controller) -> None:
+        self._disconnect_archive_wait()
+        self._waiting_for_archive = True
+        self._archive_wait_deadline = time.monotonic() + 12.0
+        self._action.setEnabled(False)
+        self._progress.setVisible(True)
+        self._status.setText("Loading Archive Browser...")
+        self._connect_archive_wait_controller(controller)
+        timer = QTimer(self)
+        timer.setInterval(150)
+        timer.timeout.connect(self._poll_archive_wait)
+        timer.start()
+        self._archive_wait_timer = timer
+        self._sync_loading_state()
+
+    def _poll_archive_wait(self) -> None:
+        if getattr(self, "_closing", False) or not getattr(self, "_waiting_for_archive", False):
+            self._disconnect_archive_wait()
+            self._sync_loading_state()
+            return
+        if not self._archive_wait_connections:
+            self._connect_archive_wait_controller(self._archive_controller())
+        root = self._game_root()
+        if (
+            not self._archive_backend_loading(root)
+            or time.monotonic() >= getattr(self, "_archive_wait_deadline", 0.0)
+        ):
+            self._on_archive_wait_resolved()
+
+    def _on_archive_wait_resolved(self, *_args) -> None:
+        if not getattr(self, "_waiting_for_archive", False):
+            return
+        self._disconnect_archive_wait()
+        if getattr(self, "_closing", False):
+            self._sync_loading_state()
+            return
+        self._start(allow_fallback=True)
+
     def _bootstrap(self) -> None:
         """Let the shell paint before starting cached or first-use preparation."""
         self._start()
 
-    def _start(self) -> None:
+    def _start(self, _checked: bool = False, *, allow_fallback: bool = False) -> None:
         if self._closing or self._startup_task.busy:
             return
+        root = self._game_root()  # Read settings/widgets only on the UI thread.
+        from cdmw.core.archive_resident_index import ResidentArchiveSource
+        service = self._archive_service()
+        self._resident_source = ResidentArchiveSource.capture(service, root)
+        if self._resident_source is None and not allow_fallback and self._archive_backend_loading(root):
+            self._begin_archive_wait(self._archive_controller())
+            return
+        self._disconnect_archive_wait()
+        self._pending_baseline = None
         self._action.setEnabled(False)
         self._progress.setVisible(True)
         self._status.setText("Loading...")
-        root = self._game_root()  # Read settings/widgets only on the UI thread.
-        from cdmw.core.archive_resident_index import ResidentArchiveSource
-        service = getattr(getattr(self._window, "archive", None), "archive_catalogue_service", None)
-        self._resident_source = ResidentArchiveSource.capture(service, root)
         source = self._resident_source
         self._startup_task.submit(lambda cancelled, progress: _prepare_startup(
             root, cancelled, progress, **({"resident_source": source} if source is not None else {})))
+        self._sync_loading_state()
 
     def _finished(self, baseline, error: str) -> None:
         if self._closing:
+            self._sync_loading_state()
             return
         self._progress.setVisible(False)
         self._worker = None
@@ -315,8 +468,27 @@ class PlacementStudioTab(QWidget):
             )
             self._action.setText("Try again")
             self._action.setEnabled(True)
+            self._sync_loading_state()
             return
+        if self._should_defer_ui_work():
+            self._pending_baseline = baseline
+            self._status.setText("Placement Studio")
+            self._sync_loading_state()
+            return
+        self._pending_baseline = None
         self._install(baseline)
+        self._sync_loading_state()
+
+    def _ensure_installed_for_handoff(self) -> None:
+        pending = getattr(self, "_pending_baseline", None)
+        if pending is not None and self._studio is None and not self._closing:
+            self._pending_baseline = None
+            self._install(pending)
+            self._sync_loading_state()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt virtual
+        super().showEvent(event)
+        self._ensure_installed_for_handoff()
 
     def _install(self, baseline) -> None:
         """Swap the bootstrap panel for the studio itself."""
@@ -332,6 +504,10 @@ class PlacementStudioTab(QWidget):
         self._studio = PlacementStudioWindow(baseline, parent=self, background_loading=True,
                                              resident_source=getattr(self, "_resident_source", None),
                                              services=self._services)
+        if hasattr(self._studio, "loading_changed"):
+            self._studio.loading_changed.connect(self._on_studio_loading_changed)
+        if callable(getattr(self._studio, "is_loading", None)):
+            self._studio_loading = bool(self._studio.is_loading())
         self._studio.setWindowFlags(Qt.Widget)
         self._layout.addWidget(self._studio, 1)
         self._studio.show()
@@ -344,10 +520,12 @@ class PlacementStudioTab(QWidget):
         if self._blender_anim_requested is not None:
             payload, self._blender_anim_requested = self._blender_anim_requested, None
             self._studio.apply_blender_hub_animation(**payload)
+        self._sync_loading_state()
 
     def show_all_charts(self, path: str = "") -> None:
         """Open Moves & Speed > All charts (on ``path``), now or once the studio is ready."""
 
+        self._ensure_installed_for_handoff()
         if self._studio is not None:
             self._studio.show_all_charts(path)
         else:
@@ -356,6 +534,7 @@ class PlacementStudioTab(QWidget):
     def show_speed_page(self) -> None:
         """Open Moves & Speed > Speed, now or once the studio has prepared its baseline."""
 
+        self._ensure_installed_for_handoff()
         if self._studio is not None:
             self._studio.show_speed_page()
         else:
@@ -371,6 +550,7 @@ class PlacementStudioTab(QWidget):
             "skeleton_path": str(payload.get("skeleton_path") or ""),
             "on_complete": payload.get("on_complete"),
         }
+        self._ensure_installed_for_handoff()
         if self._studio is not None:
             self._studio.apply_blender_hub_animation(**data)
         else:
@@ -378,6 +558,18 @@ class PlacementStudioTab(QWidget):
             self._start()
 
     # ── lifecycle ───────────────────────────────────────────────────
+
+    @staticmethod
+    def _loaded_mocap_child_types() -> tuple[type, ...]:
+        mocap_worker_mod = sys.modules.get("cdmw.workers.mocap_worker")
+        mocap_dialog_mod = sys.modules.get("tools.placement_studio.mocap_import_dialog")
+        return tuple(
+            cls for cls in (
+                getattr(mocap_worker_mod, "MocapWorkerOwner", None),
+                getattr(mocap_dialog_mod, "MocapImportDialog", None),
+            )
+            if cls is not None
+        )
 
     def iter_shutdown_workers(self):
         """Every thread the shell's close sweep has to know about.
@@ -402,16 +594,15 @@ class PlacementStudioTab(QWidget):
             for number, task in enumerate(owner.findChildren(LatestTask)):
                 if task._thread is not None and all(task._thread is not row[1] for row in tracked):
                     tracked.append((task.objectName() or f'preparation_{number}', task._thread, task))
-        for owner in (self, studio):
-            if owner is not None and hasattr(owner, 'findChildren'):
-                from cdmw.workers.mocap_worker import MocapWorkerOwner
-                from tools.placement_studio.mocap_import_dialog import MocapImportDialog
-
-                for child_type in (MocapWorkerOwner, MocapImportDialog):
-                    for child in owner.findChildren(child_type):
-                        for row in child.iter_shutdown_workers():
-                            if all(row[1] is not existing[1] for existing in tracked):
-                                tracked.append(row)
+        child_types = PlacementStudioTab._loaded_mocap_child_types()
+        if child_types:
+            for owner in (self, studio):
+                if owner is not None and hasattr(owner, 'findChildren'):
+                    for child_type in child_types:
+                        for child in owner.findChildren(child_type):
+                            for row in child.iter_shutdown_workers():
+                                if all(row[1] is not existing[1] for existing in tracked):
+                                    tracked.append(row)
         return tuple((name, thread, worker) for name, thread, worker in tracked if thread is not None)
 
     def request_shutdown(self) -> None:
@@ -421,14 +612,14 @@ class PlacementStudioTab(QWidget):
         """
 
         self._closing = True
+        self._pending_baseline = None
+        PlacementStudioTab._disconnect_archive_wait(self)
+        child_types = PlacementStudioTab._loaded_mocap_child_types()
         for owner in (self, self._studio):
             if owner is not None and hasattr(owner, 'findChildren'):
                 for task in owner.findChildren(LatestTask):
                     task.shutdown()
-                from cdmw.workers.mocap_worker import MocapWorkerOwner
-                from tools.placement_studio.mocap_import_dialog import MocapImportDialog
-
-                for child_type in (MocapWorkerOwner, MocapImportDialog):
+                for child_type in child_types:
                     for child in owner.findChildren(child_type):
                         child.request_shutdown()
         studio = self._studio
@@ -440,6 +631,7 @@ class PlacementStudioTab(QWidget):
                 thread.quit()
             except RuntimeError:
                 continue
+        PlacementStudioTab._sync_loading_state(self)
 
     def shutdown(self) -> None:
         """Stop the worker so closing the app never waits on an archive sweep."""

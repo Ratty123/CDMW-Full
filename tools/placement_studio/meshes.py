@@ -231,7 +231,7 @@ def _vertices_array(mesh) -> np.ndarray:
 
 def _triangle_ray_data(mesh) -> Optional[tuple]:
     triangles = getattr(mesh, "triangles", ())
-    if not triangles:
+    if triangles is None or len(triangles) == 0:
         return None
     use_cache = isinstance(mesh, Mesh) and isinstance(triangles, tuple)
     verts_ref = mesh.vertices if use_cache else None
@@ -287,7 +287,7 @@ def points_inside(points: Sequence[Vec3], mesh: Mesh) -> List[int]:
     exact — the count is reported, not thresholded into a pass/fail by itself.
     """
 
-    if mesh.empty or not mesh.triangles or len(points) == 0:
+    if mesh.empty or len(mesh.triangles) == 0 or len(points) == 0:
         return []
     low, high = mesh.bounds()
     if isinstance(points, np.ndarray):
