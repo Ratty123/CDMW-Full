@@ -269,7 +269,6 @@ class ModelPreviewSettingsDialog(QDialog):
         general_form.addRow("", self.disable_height_map_checkbox)
         general_form.addRow("", self.flip_texture_v_checkbox)
         general_form.addRow("", self.d3d11_cull_back_faces_checkbox)
-        general_form.addRow("Preview view", self.d3d11_view_mode_combo)
         general_form.addRow("Preview normal Y", self.d3d11_normal_y_mode_combo)
         general_form.addRow("Preview texture address", self.d3d11_texture_address_mode_combo)
         self.enable_tool_pbd_cloth_preview_checkbox = QCheckBox("Enable tool-side PBD physics preview")
@@ -324,6 +323,7 @@ class ModelPreviewSettingsDialog(QDialog):
         quality_form.setContentsMargins(0, 0, 0, 0)
         quality_form.setHorizontalSpacing(12)
         quality_form.setVerticalSpacing(10)
+        quality_form.addRow("Display", self.d3d11_view_mode_combo)
         self.preview_lighting_preset_combo = QComboBox()
         self.preview_lighting_preset_combo.addItem("Neutral studio", userData="neutral_studio")
         self.preview_lighting_preset_combo.addItem("Showcase", userData="showcase")
@@ -1233,7 +1233,7 @@ class ModelPreviewSettingsDialog(QDialog):
                     control.setToolTip(
                         f"{base_tooltip} Currently inactive because its required texture or support-map input is disabled."
                     )
-            self.d3d11_view_mode_combo.setEnabled(textures_enabled)
+            self.d3d11_view_mode_combo.setEnabled(True)
             self.flip_texture_v_checkbox.setEnabled(textures_enabled)
             self.d3d11_texture_address_mode_combo.setEnabled(textures_enabled)
             self.force_nearest_no_mipmaps_checkbox.setEnabled(textures_enabled)

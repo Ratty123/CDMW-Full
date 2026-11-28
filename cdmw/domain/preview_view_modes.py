@@ -82,14 +82,18 @@ VIEW_MODE_REPAIR_VERSION_KEY = "preview/view_mode_repair_version"
 # Version 1: in 0.12.0-alpha.6 a Mesh Editor session whose textures did not load fell
 # back to Faces (No Textures), and the editor saved that fallback as the shared view
 # mode. Browse Archives and every later editor then drew untextured, across restarts,
-# until Solid (Textured) was picked again. The editor no longer shares its fallback.
-# A stored "faces" cannot be told from a deliberate choice, so it is moved to the
-# default once; picked again afterwards, it is kept.
-VIEW_MODE_REPAIR_VERSION = 1
+# until Solid (Textured) was picked again.
+# Version 2: before alpha.8+, Mesh Editor published its in-session Viewport Display
+# changes (Vertices, Wire, Faces, X-Ray, etc.) into preview/view_mode, causing every
+# viewport (Browse Archives, Body & Face Finder, Create New Item, Mesh Editor) to stick
+# on that mode across restarts. Mesh Editor viewport changes are now session-local, so
+# any previously stuck non-default preview/view_mode is reset back to Solid (Textured)
+# once per profile; explicit choices made later in Settings or Preview Settings stay.
+VIEW_MODE_REPAIR_VERSION = 2
 
 
 def repair_leaked_view_mode(settings: object) -> bool:
-    """Move a stored Faces (No Textures) back to the default, once per profile.
+    """Move a leaked non-default preview/view_mode back to Solid (Textured), once per profile.
 
     Returns True when this call changed the stored view mode.
     """
@@ -100,7 +104,8 @@ def repair_leaked_view_mode(settings: object) -> bool:
         version = 0
     if version >= VIEW_MODE_REPAIR_VERSION:
         return False
-    changed = read_view_mode(settings) == TEXTURELESS_FALLBACK_VIEW_MODE
+    raw = settings.value(VIEW_MODE_KEY, None)  # type: ignore[attr-defined]
+    changed = raw not in (None, "") and shared_view_mode(raw) != DEFAULT_VIEW_MODE
     if changed:
         write_view_mode(settings, DEFAULT_VIEW_MODE)
     settings.setValue(VIEW_MODE_REPAIR_VERSION_KEY, VIEW_MODE_REPAIR_VERSION)  # type: ignore[attr-defined]

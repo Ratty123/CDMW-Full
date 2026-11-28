@@ -662,6 +662,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         self,
         *,
         max_translation_bytes: int = RUST_UI_TRANSLATION_MAX_BYTES,
+        include_preview_settings: bool = True,
     ) -> dict[str, object]:
         from cdmw.services.mesh_editor_layout import load_mesh_layout
         from cdmw.services.mesh_editor_shortcuts import load_mesh_shortcuts
@@ -713,7 +714,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         # monitor it was created on. Use the screen the editor is on, not the primary.
         host_frame = getattr(self, "standalone_native_host_frame", None)
         scale = float((host_frame if host_frame is not None else self).devicePixelRatioF())
-        return {
+        payload = {
             "schema": "cdmw_ui_theme_v1",
             "language": language,
             "translations": translations,
@@ -723,9 +724,6 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
             # The palette's chords from the keymap: the editor passes them to CDMW
             # and its own shortcut editor refuses them (P12 E5).
             "app_commands": {"command_palette": _palette_chords(self.settings)},
-            # The shared Preview settings; the editor reports changes with
-            # preview_settings_changed and follows other viewports' changes.
-            "preview_settings": _shared_preview_settings(),
             "theme": theme_key,
             "variant": "dark" if window_colour.lightnessF() < 0.5 else "light",
             "palette": palette,
@@ -739,23 +737,34 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
             "layout_metrics": layout_metrics(density, font_point_size, screen_scale).payload(),
             "scale": scale if scale > 0.0 else 1.0,
         }
+        if include_preview_settings:
+            # Global preview defaults applied on launch or when explicitly changed in
+            # Settings / Preview Settings; routine theme updates omit this so
+            # in-session Mesh Editor viewport choices stay intact.
+            payload["preview_settings"] = _shared_preview_settings()
+        return payload
 
     def _rust_host_scale_changed(self, _scale: float = 0.0) -> None:
         """The editor moved to another screen or its DPI changed: send the new scale."""
 
         self._send_rust_theme_update()
 
-    def _send_rust_theme_update(self) -> bool:
+    def _send_rust_theme_update(self, *, include_preview_settings: bool = False) -> bool:
         """Apply an app appearance change to the already embedded child."""
 
         if not self.standalone_rust_ready:
             return False
         request_id = self.standalone_rust_host_request_id + 1
         try:
-            theme = self._rust_theme_payload()
-            digest = rust_theme_digest(theme)
+            full_theme = self._rust_theme_payload(include_preview_settings=True)
+            digest = rust_theme_digest(full_theme)
             if digest == self.standalone_rust_theme_digest:
                 return True
+            if include_preview_settings:
+                theme = full_theme
+            else:
+                theme = dict(full_theme)
+                theme.pop("preview_settings", None)
             message = self._rust_host_message(
                 "theme_update", request_id=request_id, extra={"payload": theme},
             )
@@ -771,6 +780,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
                     max_translation_bytes=inline_translation_budget(
                         message, line_limit=DOTNET_PROTOCOL_LINE_LIMIT,
                     ),
+                    include_preview_settings=include_preview_settings,
                 )
                 return False
         except ValueError as exc:

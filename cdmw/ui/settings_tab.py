@@ -589,13 +589,56 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_host_layout.addWidget(performance_content, stretch=50)
         performance_host_layout.addStretch(1)
         self.archive_performance_page_layout.addWidget(performance_host)
+        self.viewport_defaults_group = QGroupBox("3D Viewport Defaults")
+        viewport_defaults_layout = QFormLayout(self.viewport_defaults_group)
+        viewport_defaults_layout.setContentsMargins(12, 14, 12, 12)
+        viewport_defaults_layout.setHorizontalSpacing(12)
+        viewport_defaults_layout.setVerticalSpacing(10)
+        self.d3d11_view_mode_combo = QComboBox()
+        for mode in D3D11_PREVIEW_VIEW_MODES:
+            self.d3d11_view_mode_combo.addItem(D3D11_PREVIEW_VIEW_MODE_LABELS.get(mode, mode), mode)
+        viewport_defaults_layout.addRow("Display", self.d3d11_view_mode_combo)
+        self.preview_lighting_preset_combo = QComboBox()
+        self.preview_lighting_preset_combo.addItem("Neutral studio", userData="neutral_studio")
+        self.preview_lighting_preset_combo.addItem("Showcase", userData="showcase")
+        self.preview_lighting_preset_combo.addItem("Dark", userData="dark")
+        self.preview_lighting_preset_combo.addItem("Studio (fixed lights)", userData="studio_fixed")
+        viewport_defaults_layout.addRow("Lighting preset", self.preview_lighting_preset_combo)
+        self.preview_shadows_checkbox = QCheckBox("Shadows")
+        self.preview_ambient_occlusion_checkbox = QCheckBox("Ambient occlusion")
+        self.preview_ground_visible_checkbox = QCheckBox("Ground")
+        self.preview_ground_grid_visible_checkbox = QCheckBox("Ground grid")
+        viewport_defaults_layout.addRow("", self.preview_shadows_checkbox)
+        viewport_defaults_layout.addRow("", self.preview_ambient_occlusion_checkbox)
+        viewport_defaults_layout.addRow("", self.preview_ground_visible_checkbox)
+        viewport_defaults_layout.addRow("", self.preview_ground_grid_visible_checkbox)
+        self.open_preview_settings_button = QPushButton("Preview Settings...")
+        self.reset_model_preview_settings_button = QPushButton("Reset Preview Settings")
+        self.reset_model_preview_settings_button.setToolTip(
+            "Restore all 3D preview graphics and control settings to their default values."
+        )
+        viewport_buttons_row = QHBoxLayout()
+        viewport_buttons_row.setContentsMargins(0, 0, 0, 0)
+        viewport_buttons_row.setSpacing(8)
+        viewport_buttons_row.addWidget(self.open_preview_settings_button)
+        viewport_buttons_row.addWidget(self.reset_model_preview_settings_button)
+        viewport_buttons_row.addStretch(1)
+        viewport_buttons_widget = QWidget()
+        viewport_buttons_widget.setLayout(viewport_buttons_row)
+        viewport_defaults_layout.addRow("", viewport_buttons_widget)
+        viewport_defaults_hint = QLabel(
+            "Global defaults applied when any 3D viewport opens. Changes in the Mesh Editor Viewport panel stay local to that session and do not overwrite these defaults."
+        )
+        viewport_defaults_hint.setWordWrap(True)
+        viewport_defaults_hint.setObjectName("HintLabel")
+        viewport_defaults_layout.addRow("", viewport_defaults_hint)
+        self.appearance_page_layout.addWidget(self.viewport_defaults_group)
+
         preview_group = QGroupBox("3D Preview / Graphics")
         preview_layout = QFormLayout(preview_group)
         preview_layout.setContentsMargins(12, 14, 12, 12)
         preview_layout.setHorizontalSpacing(12)
         preview_layout.setVerticalSpacing(10)
-        self.open_preview_settings_button = QPushButton("Preview Settings...")
-        preview_layout.addRow("", self.open_preview_settings_button)
         self.model_preview_use_textures_checkbox = QCheckBox("Load textures automatically after geometry")
         self.model_preview_high_quality_checkbox = QCheckBox("Use support-map preview shading by default")
         preview_layout.addRow("", self.model_preview_use_textures_checkbox)
@@ -609,10 +652,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.render_diagnostic_mode_combo = QComboBox()
         for mode in MODEL_PREVIEW_RENDER_DIAGNOSTIC_MODES:
             self.render_diagnostic_mode_combo.addItem(MODEL_PREVIEW_RENDER_DIAGNOSTIC_MODE_LABELS.get(mode, mode), mode)
-        self.d3d11_view_mode_combo = QComboBox()
-        for mode in D3D11_PREVIEW_VIEW_MODES:
-            self.d3d11_view_mode_combo.addItem(D3D11_PREVIEW_VIEW_MODE_LABELS.get(mode, mode), mode)
-        preview_layout.addRow("Preview view", self.d3d11_view_mode_combo)
         self.d3d11_normal_y_mode_combo = QComboBox()
         for mode in D3D11_NORMAL_Y_MODES:
             self.d3d11_normal_y_mode_combo.addItem(D3D11_NORMAL_Y_MODE_LABELS.get(mode, mode), mode)
@@ -928,18 +967,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             decimals=2,
         )
         shading_layout.addRow("Preview tone gamma", self.d3d11_tone_gamma_spin)
-        reset_row = QHBoxLayout()
-        reset_row.setContentsMargins(0, 0, 0, 0)
-        reset_row.setSpacing(8)
-        self.reset_model_preview_settings_button = QPushButton("Reset Preview Settings")
-        self.reset_model_preview_settings_button.setToolTip(
-            "Restore all 3D preview graphics and control settings to their default values."
-        )
-        reset_row.addWidget(self.reset_model_preview_settings_button)
-        reset_row.addStretch(1)
-        reset_row_widget = QWidget()
-        reset_row_widget.setLayout(reset_row)
-        shading_layout.addRow("", reset_row_widget)
         shading_hint = QLabel(
             "Changes apply to 3D archive previews. The ranges are intentionally capped to keep the preview usable and avoid values that are likely to look broken or exceed practical GPU limits."
         )
@@ -1355,6 +1382,11 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
     def _model_preview_setting_widgets(self) -> tuple[QWidget, ...]:
         return (
+            self.preview_lighting_preset_combo,
+            self.preview_shadows_checkbox,
+            self.preview_ambient_occlusion_checkbox,
+            self.preview_ground_visible_checkbox,
+            self.preview_ground_grid_visible_checkbox,
             self.model_preview_use_textures_checkbox,
             self.model_preview_high_quality_checkbox,
             self.visible_texture_mode_combo,
@@ -1758,6 +1790,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self._apply_model_preview_controls(defaults)
         if not self._settings_ready:
             return
+        self.settings.setValue("preview/d3d11_background_color", defaults.d3d11_background_color)
         self.schedule_settings_save()
         self.model_preview_settings_changed.emit(self.current_model_preview_render_settings())
 
@@ -2138,6 +2171,12 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         for widget in self._model_preview_setting_widgets():
             widget.blockSignals(True)
         try:
+            lighting_index = self.preview_lighting_preset_combo.findData(clamped.preview_lighting_preset)
+            self.preview_lighting_preset_combo.setCurrentIndex(max(0, lighting_index))
+            self.preview_shadows_checkbox.setChecked(clamped.preview_shadows)
+            self.preview_ambient_occlusion_checkbox.setChecked(clamped.preview_ambient_occlusion)
+            self.preview_ground_visible_checkbox.setChecked(clamped.preview_ground_visible)
+            self.preview_ground_grid_visible_checkbox.setChecked(clamped.preview_ground_grid_visible)
             self.model_preview_use_textures_checkbox.setChecked(clamped.use_textures_by_default)
             self.model_preview_high_quality_checkbox.setChecked(clamped.high_quality_by_default)
             visible_texture_mode_index = self.visible_texture_mode_combo.findData(clamped.visible_texture_mode)
@@ -2233,11 +2272,20 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             ModelPreviewRenderSettings(
                 use_textures_by_default=self.model_preview_use_textures_checkbox.isChecked(),
                 high_quality_by_default=self.model_preview_high_quality_checkbox.isChecked(),
-                preview_shadows=stored.preview_shadows,
-                preview_lighting_preset=stored.preview_lighting_preset,
-                preview_ambient_occlusion=stored.preview_ambient_occlusion,
-                preview_ground_visible=stored.preview_ground_visible,
-                preview_ground_grid_visible=stored.preview_ground_grid_visible,
+                preview_shadows=self.preview_shadows_checkbox.isChecked(),
+                preview_lighting_preset=str(
+                    self.preview_lighting_preset_combo.currentData()
+                    or ModelPreviewRenderSettings().preview_lighting_preset
+                ),
+                preview_ambient_occlusion=self.preview_ambient_occlusion_checkbox.isChecked(),
+                preview_ground_visible=self.preview_ground_visible_checkbox.isChecked(),
+                preview_ground_grid_visible=self.preview_ground_grid_visible_checkbox.isChecked(),
+                d3d11_background_color=stored.d3d11_background_color,
+                d3d11_grid_color=stored.d3d11_grid_color,
+                d3d11_wire_color=stored.d3d11_wire_color,
+                d3d11_vertex_color=stored.d3d11_vertex_color,
+                d3d11_grid_spacing_scale=stored.d3d11_grid_spacing_scale,
+                d3d11_grid_line_count=stored.d3d11_grid_line_count,
                 visible_texture_mode=str(
                     self.visible_texture_mode_combo.currentData() or ModelPreviewRenderSettings().visible_texture_mode
                 ),

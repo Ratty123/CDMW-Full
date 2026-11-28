@@ -51,7 +51,7 @@ DOTNET_GIZMO_APPEARANCE_SETTING_FIELDS = GIZMO_APPEARANCE_SETTING_FIELDS
 # camera input and lighting depth; texture actions stay on their owning surfaces.
 ARCHIVE_DOTNET_SUPPORTED_PREVIEW_SETTINGS_BY_TAB = {
     "General": (),
-    "Quality / Lighting": ("preview_lighting_preset", "preview_shadows", "preview_ambient_occlusion",
+    "Quality / Lighting": ("d3d11_view_mode", "preview_lighting_preset", "preview_shadows", "preview_ambient_occlusion",
                            "preview_ground_visible", "preview_ground_grid_visible"),
     "Controls": DOTNET_CAMERA_INPUT_SETTING_FIELDS,
     "Gizmo": (),
@@ -62,7 +62,7 @@ ARCHIVE_DOTNET_SUPPORTED_PREVIEW_SETTINGS_BY_TAB = {
 # .NET/Builder surfaces.
 DOTNET_SUPPORTED_PREVIEW_SETTINGS_BY_TAB = {
     "General": (),
-    "Quality / Lighting": ("preview_lighting_preset", "preview_shadows", "preview_ambient_occlusion",
+    "Quality / Lighting": ("d3d11_view_mode", "preview_lighting_preset", "preview_shadows", "preview_ambient_occlusion",
                            "preview_ground_visible", "preview_ground_grid_visible"),
     "Controls": DOTNET_CAMERA_INPUT_SETTING_FIELDS,
     "Gizmo": DOTNET_GIZMO_APPEARANCE_SETTING_FIELDS,
@@ -126,7 +126,6 @@ def preview_setting_widgets_by_tab(dialog: object) -> dict[str, dict[str, object
             "disable_uv_scale": dialog.disable_uv_scale_checkbox,
             "disable_depth_test": dialog.disable_depth_test_checkbox,
             "visible_texture_mode": dialog.visible_texture_mode_combo,
-            "d3d11_view_mode": dialog.d3d11_view_mode_combo,
             "render_diagnostic_mode": dialog.render_diagnostic_mode_combo,
             "d3d11_normal_y_mode": dialog.d3d11_normal_y_mode_combo,
             "d3d11_texture_address_mode": dialog.d3d11_texture_address_mode_combo,
@@ -141,6 +140,7 @@ def preview_setting_widgets_by_tab(dialog: object) -> dict[str, dict[str, object
             "reset_tool_pbd_cloth_preview": dialog.reset_tool_pbd_cloth_button,
         },
         "Quality / Lighting": {
+            "d3d11_view_mode": dialog.d3d11_view_mode_combo,
             "preview_lighting_preset": dialog.preview_lighting_preset_combo,
             "preview_shadows": dialog.preview_shadows_checkbox,
             "preview_ambient_occlusion": dialog.preview_ambient_occlusion_checkbox,
@@ -280,7 +280,9 @@ def sync_renderer_specific_controls(dialog: object) -> None:
                 dialog._set_form_field_visible(widget, supported)
                 widget.setProperty("previewSettingKey", field)
                 if supported:
-                    if field == "preview_lighting_preset":
+                    if field == "d3d11_view_mode":
+                        tooltip = "Default display mode for every 3D viewport (Solid (Textured) by default)."
+                    elif field == "preview_lighting_preset":
                         tooltip = "Lighting for Textured and Game Outdoor views."
                     elif field in {"preview_shadows", "preview_ambient_occlusion"}:
                         tooltip = "Adds depth in Textured and Game Outdoor views."
@@ -368,7 +370,6 @@ def sync_renderer_specific_controls(dialog: object) -> None:
         )
         dialog.reset_button.setText("Reset to Defaults")
     for widget, archive_label, embedded_label in (
-        (dialog.d3d11_view_mode_combo, "Preview view", "Preview view"),
         (dialog.d3d11_normal_y_mode_combo, "Preview normal Y", "Preview normal Y"),
         (
             dialog.d3d11_texture_address_mode_combo,

@@ -117,3 +117,27 @@ def test_game_icon_studio_is_retired_and_every_gate_reads_it_as_studio():
     assert ModelPreviewRenderSettings().preview_lighting_preset == "studio_fixed"
     assert clamp_model_preview_render_settings().preview_lighting_preset == "studio_fixed"
     assert normalize_preview_settings({"lighting_preset": "icon"})["lighting_preset"] == "studio_fixed"
+
+
+def test_quality_tab_exposes_display_mode_even_when_auto_textures_is_off() -> None:
+    app = QApplication.instance() or QApplication([])
+    settings = replace(ModelPreviewRenderSettings(), use_textures_by_default=False)
+    dialog = ModelPreviewSettingsDialog(
+        settings=settings,
+        preview_target=ModelPreviewSettingsDialog.PREVIEW_TARGET_ARCHIVE_DOTNET_VORTICE,
+    )
+    try:
+        dialog.tabs.setCurrentWidget(dialog._quality_tab)
+        assert dialog._quality_tab.isAncestorOf(dialog.d3d11_view_mode_combo)
+        assert dialog.d3d11_view_mode_combo.isVisibleTo(dialog._quality_tab)
+        assert dialog.d3d11_view_mode_combo.isEnabled()
+        assert dialog.d3d11_view_mode_combo.currentData() == "textured"
+
+        events = []
+        dialog.settings_changed.connect(events.append)
+        dialog.d3d11_view_mode_combo.setCurrentIndex(dialog.d3d11_view_mode_combo.findData("vertices"))
+        assert events and events[-1].d3d11_view_mode == "vertices"
+        assert dialog.tabs.currentWidget() is dialog._quality_tab
+    finally:
+        shiboken6.delete(dialog)
+        app.processEvents()

@@ -1491,12 +1491,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 775,
+          "line": 814,
           "sink": "_create_float_spin"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 783,
+          "line": 822,
           "sink": "_create_float_spin"
         }
       ]
@@ -1596,12 +1596,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 666,
+          "line": 705,
           "sink": "_create_int_spin"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 676,
+          "line": 715,
           "sink": "_create_int_spin"
         }
       ]
@@ -4791,7 +4791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 592,
+          "line": 637,
           "sink": "QGroupBox"
         }
       ]
@@ -4803,6 +4803,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs",
           "line": 4586,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "3D Viewport Defaults",
+      "origins": [
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 592,
+          "sink": "QGroupBox"
         }
       ]
     },
@@ -7716,7 +7726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1225,
+          "line": 1252,
           "sink": "_add_settings_page"
         },
         {
@@ -10931,7 +10941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 297,
+          "line": 299,
           "sink": "setToolTip"
         }
       ]
@@ -11201,7 +11211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 742,
+          "line": 781,
           "sink": "QGroupBox"
         }
       ]
@@ -11266,7 +11276,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 348,
+          "line": 350,
           "sink": "setText"
         }
       ]
@@ -13430,6 +13440,11 @@
           "sink": "QCheckBox"
         },
         {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 608,
+          "sink": "QCheckBox"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 447,
           "sink": "python-return:_build_archive_mesh_sections"
@@ -13451,7 +13466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 753,
+          "line": 792,
           "sink": "addRow"
         }
       ]
@@ -14756,7 +14771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 695,
+          "line": 734,
           "sink": "addRow"
         }
       ]
@@ -15151,7 +15166,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1215,
+          "line": 1242,
           "sink": "_add_settings_page"
         },
         {
@@ -16766,7 +16781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -16816,7 +16831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -16826,7 +16841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -16866,7 +16881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17246,7 +17261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 323,
+          "line": 325,
           "sink": "setText"
         }
       ]
@@ -19826,7 +19841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1001,
+          "line": 1028,
           "sink": "QGroupBox"
         }
       ]
@@ -24591,7 +24606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1028,
+          "line": 1055,
           "sink": "QGroupBox"
         }
       ]
@@ -29321,7 +29336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1005,
+          "line": 1032,
           "sink": "QLabel"
         }
       ]
@@ -31236,7 +31251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 315,
+          "line": 317,
           "sink": "setText"
         }
       ]
@@ -31246,7 +31261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 315,
+          "line": 317,
           "sink": "setText"
         }
       ]
@@ -33261,7 +33276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 825,
+          "line": 864,
           "sink": "addRow"
         }
       ]
@@ -33271,7 +33286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 818,
+          "line": 857,
           "sink": "addRow"
         }
       ]
@@ -33996,7 +34011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 943,
+          "line": 970,
           "sink": "QLabel"
         }
       ]
@@ -36436,7 +36451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1043,
+          "line": 1070,
           "sink": "QPushButton"
         }
       ]
@@ -40661,7 +40676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1032,
+          "line": 1059,
           "sink": "QLabel"
         }
       ]
@@ -46156,7 +46171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 956,
+          "line": 983,
           "sink": "QCheckBox"
         }
       ]
@@ -46166,7 +46181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 957,
+          "line": 984,
           "sink": "QCheckBox"
         }
       ]
@@ -47171,7 +47186,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 732,
+          "line": 771,
           "sink": "addRow"
         }
       ]
@@ -47236,7 +47251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1210,
+          "line": 1237,
           "sink": "_add_settings_page"
         }
       ]
@@ -47266,7 +47281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 606,
+          "line": 649,
           "sink": "setToolTip"
         }
       ]
@@ -53758,6 +53773,11 @@
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
           "line": 312,
           "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 604,
+          "sink": "addItem"
         }
       ]
     },
@@ -54373,6 +54393,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_shader_controls.rs",
           "line": 14,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Default display mode for every 3D viewport (Solid (Textured) by default).",
+      "origins": [
+        {
+          "path": "cdmw/ui/model_preview_settings_visibility.py",
+          "line": 299,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -56501,7 +56531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 767,
+          "line": 806,
           "sink": "addRow"
         }
       ]
@@ -56786,12 +56816,12 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 344,
+          "line": 346,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 638,
+          "line": 677,
           "sink": "QCheckBox"
         }
       ]
@@ -56811,12 +56841,12 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 342,
+          "line": 344,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 636,
+          "line": 675,
           "sink": "QCheckBox"
         }
       ]
@@ -56831,12 +56861,12 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 343,
+          "line": 345,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 637,
+          "line": 676,
           "sink": "QCheckBox"
         }
       ]
@@ -56871,7 +56901,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 645,
+          "line": 684,
           "sink": "QCheckBox"
         }
       ]
@@ -56906,7 +56936,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 644,
+          "line": 683,
           "sink": "QCheckBox"
         }
       ]
@@ -57384,6 +57414,16 @@
     {
       "key": "Display",
       "origins": [
+        {
+          "path": "cdmw/ui/model_preview_settings_dialog.py",
+          "line": 326,
+          "sink": "addRow"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 600,
+          "sink": "addRow"
+        },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 3514,
@@ -59266,7 +59306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 297,
+          "line": 299,
           "sink": "setToolTip"
         },
         {
@@ -63821,7 +63861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 275,
+          "line": 274,
           "sink": "QCheckBox"
         }
       ]
@@ -68166,7 +68206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 994,
+          "line": 1021,
           "sink": "QPushButton"
         },
         {
@@ -71921,7 +71961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 961,
+          "line": 988,
           "sink": "setToolTip"
         }
       ]
@@ -77146,7 +77186,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 639,
+          "line": 678,
           "sink": "QCheckBox"
         }
       ]
@@ -78111,7 +78151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 281,
+          "line": 280,
           "sink": "setToolTip"
         }
       ]
@@ -79681,7 +79721,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1197,
+          "line": 1224,
           "sink": "_add_settings_page"
         },
         {
@@ -80475,6 +80515,16 @@
       "key": "Global chart events are not simulated",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Global defaults applied when any 3D viewport opens. Changes in the Mesh Editor Viewport panel stay local to that session and do not overwrite these defaults.",
+      "origins": [
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 629,
+          "sink": "QLabel"
+        }
+      ]
     },
     {
       "key": "Global font family",
@@ -81280,6 +81330,11 @@
           "sink": "QCheckBox"
         },
         {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 609,
+          "sink": "QCheckBox"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 447,
           "sink": "python-return:_build_archive_mesh_sections"
@@ -81307,6 +81362,11 @@
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 338,
+          "sink": "QCheckBox"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 610,
           "sink": "QCheckBox"
         },
         {
@@ -84246,7 +84306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 811,
+          "line": 850,
           "sink": "addRow"
         }
       ]
@@ -84266,7 +84326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 874,
+          "line": 913,
           "sink": "addRow"
         }
       ]
@@ -84556,7 +84616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1010,
+          "line": 1037,
           "sink": "QLabel"
         }
       ]
@@ -85016,7 +85076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 692,
+          "line": 731,
           "sink": "setToolTip"
         }
       ]
@@ -87136,7 +87196,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 642,
+          "line": 681,
           "sink": "QCheckBox"
         }
       ]
@@ -87151,7 +87211,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 641,
+          "line": 680,
           "sink": "QCheckBox"
         }
       ]
@@ -87161,7 +87221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 312,
+          "line": 314,
           "sink": "setText"
         }
       ]
@@ -87176,7 +87236,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 640,
+          "line": 679,
           "sink": "QCheckBox"
         }
       ]
@@ -87186,7 +87246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 314,
+          "line": 316,
           "sink": "setText"
         }
       ]
@@ -87201,7 +87261,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 643,
+          "line": 682,
           "sink": "QCheckBox"
         }
       ]
@@ -87211,7 +87271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 313,
+          "line": 315,
           "sink": "setText"
         }
       ]
@@ -87916,7 +87976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 995,
+          "line": 1022,
           "sink": "QPushButton"
         },
         {
@@ -90251,7 +90311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 958,
+          "line": 985,
           "sink": "QCheckBox"
         }
       ]
@@ -92191,7 +92251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1044,
+          "line": 1071,
           "sink": "QPushButton"
         },
         {
@@ -93971,7 +94031,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 717,
+          "line": 756,
           "sink": "QCheckBox"
         }
       ]
@@ -93986,7 +94046,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 363,
+          "line": 365,
           "sink": "setText"
         }
       ]
@@ -94006,7 +94066,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 718,
+          "line": 757,
           "sink": "QCheckBox"
         }
       ]
@@ -94021,7 +94081,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 726,
+          "line": 765,
           "sink": "QCheckBox"
         }
       ]
@@ -94036,7 +94096,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 727,
+          "line": 766,
           "sink": "QCheckBox"
         }
       ]
@@ -97531,7 +97591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1220,
+          "line": 1247,
           "sink": "_add_settings_page"
         }
       ]
@@ -98461,7 +98521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1197,
+          "line": 1224,
           "sink": "_add_settings_page"
         }
       ]
@@ -99371,7 +99431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1225,
+          "line": 1252,
           "sink": "_add_settings_page"
         }
       ]
@@ -99776,7 +99836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 297,
+          "line": 299,
           "sink": "setToolTip"
         }
       ]
@@ -99787,6 +99847,11 @@
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 332,
+          "sink": "addRow"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 606,
           "sink": "addRow"
         },
         {
@@ -101891,7 +101956,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 599,
+          "line": 642,
           "sink": "QCheckBox"
         },
         {
@@ -104356,7 +104421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 685,
+          "line": 724,
           "sink": "addRow"
         }
       ]
@@ -106781,7 +106846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 326,
+          "line": 328,
           "sink": "setText"
         }
       ]
@@ -107001,7 +107066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 672,
+          "line": 711,
           "sink": "setToolTip"
         }
       ]
@@ -108741,7 +108806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 973,
+          "line": 1000,
           "sink": "QLabel"
         }
       ]
@@ -118438,6 +118503,11 @@
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 328,
           "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 602,
+          "sink": "addItem"
         }
       ]
     },
@@ -125071,7 +125141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 804,
+          "line": 843,
           "sink": "addRow"
         }
       ]
@@ -125081,7 +125151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 797,
+          "line": 836,
           "sink": "addRow"
         }
       ]
@@ -132596,7 +132666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 334,
+          "line": 336,
           "sink": "setText"
         }
       ]
@@ -132631,7 +132701,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 702,
+          "line": 741,
           "sink": "addRow"
         }
       ]
@@ -134891,7 +134961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 290,
+          "line": 289,
           "sink": "_add_slider_row"
         }
       ]
@@ -136456,7 +136526,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 709,
+          "line": 748,
           "sink": "addRow"
         }
       ]
@@ -138246,7 +138316,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1205,
+          "line": 1232,
           "sink": "_add_settings_page"
         },
         {
@@ -138391,7 +138461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 280,
+          "line": 279,
           "sink": "QCheckBox"
         }
       ]
@@ -138691,7 +138761,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1210,
+          "line": 1237,
           "sink": "_add_settings_page"
         },
         {
@@ -144736,7 +144806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 881,
+          "line": 920,
           "sink": "addRow"
         }
       ]
@@ -145346,7 +145416,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 597,
+          "line": 615,
           "sink": "QPushButton"
         },
         {
@@ -145516,7 +145586,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 357,
+          "line": 359,
           "sink": "setText"
         }
       ]
@@ -145556,7 +145626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 329,
+          "line": 331,
           "sink": "setText"
         }
       ]
@@ -145566,7 +145636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 329,
+          "line": 331,
           "sink": "setText"
         }
       ]
@@ -145706,7 +145776,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 360,
+          "line": 362,
           "sink": "setText"
         }
       ]
@@ -145726,7 +145796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 647,
+          "line": 686,
           "sink": "QCheckBox"
         }
       ]
@@ -145841,7 +145911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 909,
+          "line": 948,
           "sink": "addRow"
         }
       ]
@@ -145851,7 +145921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 902,
+          "line": 941,
           "sink": "addRow"
         }
       ]
@@ -146276,7 +146346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 782,
+          "line": 821,
           "sink": "addRow"
         }
       ]
@@ -146286,7 +146356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 790,
+          "line": 829,
           "sink": "addRow"
         }
       ]
@@ -146531,7 +146601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 895,
+          "line": 934,
           "sink": "addRow"
         }
       ]
@@ -146541,7 +146611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 774,
+          "line": 813,
           "sink": "addRow"
         }
       ]
@@ -146621,22 +146691,22 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 273,
+          "line": 272,
           "sink": "addRow"
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 381,
+          "line": 382,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 381,
+          "line": 382,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 619,
+          "line": 658,
           "sink": "addRow"
         }
       ]
@@ -146881,7 +146951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 383,
+          "line": 384,
           "sink": "setToolTip"
         }
       ]
@@ -147336,7 +147406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 888,
+          "line": 927,
           "sink": "addRow"
         }
       ]
@@ -147531,12 +147601,12 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 315,
+          "line": 314,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 354,
+          "line": 356,
           "sink": "setText"
         }
       ]
@@ -147606,22 +147676,22 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 274,
+          "line": 273,
           "sink": "addRow"
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 381,
+          "line": 382,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 381,
+          "line": 382,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 623,
+          "line": 662,
           "sink": "addRow"
         }
       ]
@@ -147631,7 +147701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 675,
+          "line": 714,
           "sink": "addRow"
         }
       ]
@@ -147661,7 +147731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 923,
+          "line": 962,
           "sink": "addRow"
         }
       ]
@@ -147671,7 +147741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 916,
+          "line": 955,
           "sink": "addRow"
         }
       ]
@@ -147681,7 +147751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 930,
+          "line": 969,
           "sink": "addRow"
         }
       ]
@@ -147753,31 +147823,6 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_workflow.rs",
           "line": 649,
           "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
-      "key": "Preview view",
-      "origins": [
-        {
-          "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 272,
-          "sink": "addRow"
-        },
-        {
-          "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 381,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 381,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/settings_tab.py",
-          "line": 615,
-          "sink": "addRow"
         }
       ]
     },
@@ -148036,7 +148081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 297,
+          "line": 299,
           "sink": "setToolTip"
         }
       ]
@@ -148491,7 +148536,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 990,
+          "line": 1017,
           "sink": "QGroupBox"
         },
         {
@@ -153276,7 +153321,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 345,
+          "line": 347,
           "sink": "setText"
         }
       ]
@@ -156241,7 +156286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1013,
+          "line": 1040,
           "sink": "QPushButton"
         }
       ]
@@ -158451,7 +158496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 320,
+          "line": 322,
           "sink": "setText"
         }
       ]
@@ -160591,7 +160636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 285,
+          "line": 284,
           "sink": "setToolTip"
         }
       ]
@@ -160601,7 +160646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 283,
+          "line": 282,
           "sink": "setToolTip"
         }
       ]
@@ -161091,7 +161136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 340,
+          "line": 342,
           "sink": "setText"
         }
       ]
@@ -161101,7 +161146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 337,
+          "line": 339,
           "sink": "setText"
         }
       ]
@@ -161176,7 +161221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 286,
+          "line": 285,
           "sink": "QPushButton"
         }
       ]
@@ -161241,7 +161286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 934,
+          "line": 616,
           "sink": "QPushButton"
         }
       ]
@@ -161496,7 +161541,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 366,
+          "line": 368,
           "sink": "setText"
         }
       ]
@@ -161731,7 +161776,7 @@
         },
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 369,
+          "line": 371,
           "sink": "setText"
         }
       ]
@@ -163436,7 +163481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 935,
+          "line": 617,
           "sink": "setToolTip"
         }
       ]
@@ -164991,7 +165036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 287,
+          "line": 286,
           "sink": "setToolTip"
         }
       ]
@@ -167731,7 +167776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 276,
+          "line": 275,
           "sink": "setToolTip"
         }
       ]
@@ -167741,7 +167786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1014,
+          "line": 1041,
           "sink": "setToolTip"
         }
       ]
@@ -167971,7 +168016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 952,
+          "line": 979,
           "sink": "QGroupBox"
         },
         {
@@ -180306,7 +180351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1192,
+          "line": 1219,
           "sink": "_add_settings_page"
         },
         {
@@ -180670,6 +180715,11 @@
           "sink": "QCheckBox"
         },
         {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 607,
+          "sink": "QCheckBox"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 447,
           "sink": "python-return:_build_archive_mesh_sections"
@@ -180996,7 +181046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 853,
+          "line": 892,
           "sink": "addRow"
         }
       ]
@@ -181006,7 +181056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 867,
+          "line": 906,
           "sink": "addRow"
         }
       ]
@@ -181016,7 +181066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 860,
+          "line": 899,
           "sink": "addRow"
         }
       ]
@@ -181426,7 +181476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1220,
+          "line": 1247,
           "sink": "_add_settings_page"
         },
         {
@@ -181876,7 +181926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 284,
+          "line": 283,
           "sink": "QCheckBox"
         }
       ]
@@ -181886,7 +181936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 282,
+          "line": 281,
           "sink": "QCheckBox"
         }
       ]
@@ -182936,7 +182986,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 646,
+          "line": 685,
           "sink": "QCheckBox"
         }
       ]
@@ -183211,7 +183261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 964,
+          "line": 991,
           "sink": "QCheckBox"
         }
       ]
@@ -183242,6 +183292,11 @@
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 329,
+          "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 603,
           "sink": "addItem"
         }
       ]
@@ -183601,7 +183656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 297,
+          "line": 299,
           "sink": "setToolTip"
         }
       ]
@@ -183746,7 +183801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 965,
+          "line": 992,
           "sink": "setToolTip"
         }
       ]
@@ -186786,7 +186841,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 665,
+          "line": 704,
           "sink": "addRow"
         }
       ]
@@ -188331,7 +188386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 832,
+          "line": 871,
           "sink": "addRow"
         }
       ]
@@ -188361,7 +188416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 846,
+          "line": 885,
           "sink": "addRow"
         }
       ]
@@ -188371,7 +188426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 839,
+          "line": 878,
           "sink": "addRow"
         }
       ]
@@ -191882,6 +191937,11 @@
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 331,
+          "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 605,
           "sink": "addItem"
         },
         {
@@ -196171,7 +196231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 682,
+          "line": 721,
           "sink": "setToolTip"
         }
       ]
@@ -197296,7 +197356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 981,
+          "line": 1008,
           "sink": "QLabel"
         }
       ]
@@ -205421,7 +205481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1215,
+          "line": 1242,
           "sink": "_add_settings_page"
         }
       ]
@@ -205801,7 +205861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1060,
+          "line": 1087,
           "sink": "QLabel"
         }
       ]
@@ -205901,7 +205961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 733,
+          "line": 772,
           "sink": "QLabel"
         }
       ]
@@ -215416,7 +215476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -215431,7 +215491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -215491,12 +215551,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1522,
+          "line": 1554,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -217616,7 +217676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 600,
+          "line": 643,
           "sink": "QCheckBox"
         }
       ]
@@ -217636,7 +217696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_visibility.py",
-          "line": 351,
+          "line": 353,
           "sink": "setText"
         }
       ]
@@ -223411,7 +223471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 309,
+          "line": 308,
           "sink": "QLabel"
         }
       ]
@@ -224246,7 +224306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
-          "line": 297,
+          "line": 296,
           "sink": "_add_slider_row"
         }
       ]
@@ -224806,7 +224866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1205,
+          "line": 1232,
           "sink": "_add_settings_page"
         }
       ]
@@ -225041,7 +225101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1192,
+          "line": 1219,
           "sink": "_add_settings_page"
         }
       ]
@@ -225236,7 +225296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 760,
+          "line": 799,
           "sink": "addRow"
         }
       ]
@@ -229626,7 +229686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1215,
+          "line": 1242,
           "sink": "_add_settings_page"
         }
       ]
@@ -233723,6 +233783,11 @@
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 330,
           "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 604,
+          "sink": "addItem"
         }
       ]
     },
@@ -235121,7 +235186,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 2334,
+          "line": 2382,
           "sink": "python-return:current_language_code"
         }
       ]
@@ -237301,7 +237366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1197,
+          "line": 1224,
           "sink": "_add_settings_page"
         }
       ]
@@ -245286,7 +245351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1205,
+          "line": 1232,
           "sink": "_add_settings_page"
         }
       ]
@@ -245386,7 +245451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1210,
+          "line": 1237,
           "sink": "_add_settings_page"
         }
       ]
@@ -249891,7 +249956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1192,
+          "line": 1219,
           "sink": "_add_settings_page"
         }
       ]
@@ -250221,12 +250286,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1220,
+          "line": 1247,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1243,
+          "line": 1270,
           "sink": "add"
         }
       ]
@@ -250237,6 +250302,11 @@
         {
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 329,
+          "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 603,
           "sink": "addItem"
         }
       ]
@@ -255166,7 +255236,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 686,
+          "line": 725,
           "sink": "_create_int_spin"
         },
         {

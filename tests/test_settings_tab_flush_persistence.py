@@ -205,6 +205,69 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
         self.assertGreater(nav.width(), english_width)
         self.assertLessEqual(nav.width(), 220)
 
+    def test_appearance_exposes_global_3d_viewport_defaults_and_reset(self) -> None:
+        nav = self.tab.section_nav_list
+        keys = [str(nav.item(row).data(Qt.UserRole)) for row in range(nav.count())]
+        appearance_page = self.tab.section_stack.widget(keys.index("appearance"))
+
+        self.assertTrue(appearance_page.isAncestorOf(self.tab.viewport_defaults_group))
+        self.assertFalse(self.tab.viewport_defaults_group.isHidden())
+        for widget in (
+            self.tab.d3d11_view_mode_combo,
+            self.tab.preview_lighting_preset_combo,
+            self.tab.preview_shadows_checkbox,
+            self.tab.preview_ambient_occlusion_checkbox,
+            self.tab.preview_ground_visible_checkbox,
+            self.tab.preview_ground_grid_visible_checkbox,
+            self.tab.open_preview_settings_button,
+            self.tab.reset_model_preview_settings_button,
+        ):
+            self.assertTrue(self.tab.viewport_defaults_group.isAncestorOf(widget))
+
+        self.tab.d3d11_view_mode_combo.setCurrentIndex(
+            self.tab.d3d11_view_mode_combo.findData("wire")
+        )
+        self.tab.preview_lighting_preset_combo.setCurrentIndex(
+            self.tab.preview_lighting_preset_combo.findData("dark")
+        )
+        self.tab.preview_shadows_checkbox.setChecked(False)
+        self.tab.preview_ambient_occlusion_checkbox.setChecked(False)
+        self.tab.preview_ground_visible_checkbox.setChecked(False)
+        self.tab.preview_ground_grid_visible_checkbox.setChecked(False)
+        self.tab.flush_settings_save()
+
+        current = self.tab.current_model_preview_render_settings()
+        self.assertEqual("wire", current.d3d11_view_mode)
+        self.assertEqual("dark", current.preview_lighting_preset)
+        self.assertFalse(current.preview_shadows)
+        self.assertFalse(current.preview_ambient_occlusion)
+        self.assertFalse(current.preview_ground_visible)
+        self.assertFalse(current.preview_ground_grid_visible)
+        self.assertEqual("wire", self.settings.value("preview/view_mode"))
+        self.assertEqual("dark", self.settings.value("preview/preview_lighting_preset"))
+        self.assertFalse(self._read_bool("preview/preview_shadows"))
+        self.assertFalse(self._read_bool("preview/preview_ambient_occlusion"))
+        self.assertFalse(self._read_bool("preview/preview_ground_visible"))
+        self.assertFalse(self._read_bool("preview/preview_ground_grid_visible"))
+
+        self.settings.setValue("preview/d3d11_background_color", "#123456")
+        emitted: list[object] = []
+        self.tab.model_preview_settings_changed.connect(emitted.append)
+        self.tab.reset_model_preview_settings_button.click()
+        self.tab.flush_settings_save()
+
+        reset_settings = self.tab.current_model_preview_render_settings()
+        self.assertEqual("textured", reset_settings.d3d11_view_mode)
+        self.assertEqual("studio_fixed", reset_settings.preview_lighting_preset)
+        self.assertTrue(reset_settings.preview_shadows)
+        self.assertTrue(reset_settings.preview_ambient_occlusion)
+        self.assertTrue(reset_settings.preview_ground_visible)
+        self.assertTrue(reset_settings.preview_ground_grid_visible)
+        self.assertEqual("#3B3B3B", reset_settings.d3d11_background_color)
+        self.assertEqual("textured", self.settings.value("preview/view_mode"))
+        self.assertEqual("#3B3B3B", self.settings.value("preview/d3d11_background_color"))
+        self.assertTrue(emitted)
+
 
 if __name__ == "__main__":
     unittest.main()
