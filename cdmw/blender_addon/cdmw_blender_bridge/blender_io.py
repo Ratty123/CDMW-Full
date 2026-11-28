@@ -130,8 +130,80 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
     return tagged
 
 
+def configure_imported_armatures(objects: Iterable, rig_display: str = "stick") -> int:
+    """Apply clean viewport display settings on imported armatures (default `stick`)."""
+
+    mode = str(rig_display or "stick").strip().lower()
+    if mode not in {"stick", "hidden", "octahedral"}:
+        mode = "stick"
+    count = 0
+    for obj in objects:
+        if getattr(obj, "type", "") != "ARMATURE":
+            continue
+        data = getattr(obj, "data", None)
+        if data is not None and hasattr(data, "display_type"):
+            data.display_type = "OCTAHEDRAL" if mode == "octahedral" else "STICK"
+        if mode == "hidden":
+            try:
+                obj.hide_set(True)
+            except Exception:  # noqa: BLE001
+                pass
+        count += 1
+    return count
+
+
+def set_viewport_shading(mode: str = "MATERIAL") -> bool:
+    """Switch Solid 3D viewports to `mode` (e.g. `MATERIAL`) so textures appear right away."""
+
+    if getattr(bpy.app, "background", False):
+        return False
+    changed = False
+    try:
+        wm = getattr(bpy.context, "window_manager", None)
+        for window in getattr(wm, "windows", ()) or ():
+            screen = getattr(window, "screen", None)
+            for area in getattr(screen, "areas", ()) or ():
+                if getattr(area, "type", "") != "VIEW_3D":
+                    continue
+                for space in getattr(area, "spaces", ()) or ():
+                    if getattr(space, "type", "") != "VIEW_3D":
+                        continue
+                    shading = getattr(space, "shading", None)
+                    if shading is not None and getattr(shading, "type", "") == "SOLID":
+                        shading.type = str(mode)
+                        changed = True
+    except Exception:  # noqa: BLE001
+        return changed
+    return changed
+
+
+def toggle_rig_visibility(armature) -> bool:
+    """Toggle viewport visibility on `armature`; returns True if now hidden."""
+
+    if armature is None or getattr(armature, "type", "") != "ARMATURE":
+        return False
+    hidden = bool(armature.hide_get())
+    armature.hide_set(not hidden)
+    return not hidden
+
+
+def set_rig_display_type(armature, display_type: str) -> str:
+    """Set `armature.data.display_type` (`STICK` or `OCTAHEDRAL`) and unhide it."""
+
+    if armature is None or getattr(armature, "type", "") != "ARMATURE":
+        return ""
+    value = "OCTAHEDRAL" if str(display_type).upper() == "OCTAHEDRAL" else "STICK"
+    if getattr(armature, "data", None) is not None:
+        armature.data.display_type = value
+    try:
+        armature.hide_set(False)
+    except Exception:  # noqa: BLE001
+        pass
+    return value
+
+
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
-               generation: int, root_subcollection: str = "") -> list:
+               generation: int, root_subcollection: str = "", rig_display: str = "stick") -> list:
     """Import one package GLB; each piece gets its own collection under `CDMW/`."""
 
     created = import_glb(glb_path)
@@ -140,6 +212,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     col_prefix = f"{ROOT_COLLECTION}/{root_subcollection}" if root_subcollection else ROOT_COLLECTION
     target = _collection(f"{col_prefix}/{asset.get('stem') or asset['asset_id']}", parent_col)
     _move_to(created, target)
+    configure_imported_armatures(created, rig_display=rig_display)
     tagged = tag_objects(created, package, asset, link_id=link_id, generation=generation)
     rows = {int(r["part_index"]): r for r in _part_rows(package, str(asset["asset_id"]))}
     pieces = {str(r.get("piece_stem") or "") for r in rows.values()}
@@ -155,7 +228,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     return created
 
 
-def fuse_character_armatures(objects: Iterable, character_name: str):
+def fuse_character_armatures(objects: Iterable, character_name: str, *, rig_display: str = "stick"):
     """Merge per-piece imported GLB armatures onto one shared character rig."""
 
     all_objs = list(objects)
@@ -167,6 +240,7 @@ def fuse_character_armatures(objects: Iterable, character_name: str):
     char_col = _collection(f"{ROOT_COLLECTION}/{character_name}", root)
     primary.name = f"{character_name}_Rig"
     _move_to([primary], char_col)
+    configure_imported_armatures([primary], rig_display=rig_display)
     secondary = set(armatures[1:])
     for obj in all_objs:
         if getattr(obj, "type", "") != "MESH":
@@ -220,13 +294,14 @@ def attach_meshes_to_armature(imported_objects: Iterable, target_armature) -> in
     return attached
 
 
-def load_rig(glb_path: Path | str) -> list:
+def load_rig(glb_path: Path | str, *, rig_display: str = "stick") -> list:
     """A pulled rig: its armature is selectable (`CDMW Rig`), its body a non-selectable reference."""
 
     created = import_glb(glb_path)
     armatures = [obj for obj in created if obj.type == "ARMATURE"]
     rig = _collection(RIG_COLLECTION)
     _move_to(armatures, rig)
+    configure_imported_armatures(armatures, rig_display=rig_display)
     reference = _collection(REFERENCE_COLLECTION)
     others = [obj for obj in created if obj.type != "ARMATURE"]
     _move_to(others, reference)
@@ -333,7 +408,8 @@ def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, l
     return loaded
 
 
-def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int) -> list:
+def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int,
+                   rig_display: str = "stick") -> list:
     """Import an animation GLB from Clip Editor into ``CDMW/<clip>`` and tag its hierarchy."""
 
     created = import_glb(glb_path)
@@ -341,6 +417,7 @@ def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id:
     root = _collection(ROOT_COLLECTION)
     target = _collection(f"{ROOT_COLLECTION}/{stem}", root)
     _move_to(created, target)
+    configure_imported_armatures(created, rig_display=rig_display)
     for obj in created:
         obj["cdmw_link_id"] = link_id
         obj["cdmw_generation"] = int(generation)
@@ -872,8 +949,9 @@ def finite(value: float) -> bool:
 
 
 __all__ = [
-    "FLIP_NODE_LABEL", "REFERENCE_COLLECTION", "ROOT_COLLECTION", "TAG_KEYS", "blender_version", "export_parts",
-    "extra_objects", "import_glb", "load_asset", "load_reference", "option_report", "require_features",
-    "run_checks", "snapshot", "swap_mesh_data", "tag_objects", "tagged_parts", "update_in_place",
-    "wire_pbr_material",
+    "FLIP_NODE_LABEL", "REFERENCE_COLLECTION", "ROOT_COLLECTION", "TAG_KEYS", "blender_version",
+    "configure_imported_armatures", "export_parts", "extra_objects", "import_glb", "load_asset",
+    "load_reference", "option_report", "require_features", "run_checks", "set_rig_display_type",
+    "set_viewport_shading", "snapshot", "swap_mesh_data", "tag_objects", "tagged_parts",
+    "toggle_rig_visibility", "update_in_place", "wire_pbr_material",
 ]

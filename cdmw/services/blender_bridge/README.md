@@ -18,6 +18,7 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 | Blender-first hub (Pull Rig/Body, search, local import, direct export, Send to Create New Item) | `hub.py` |
 | Headless background engine (`cdmw --bridge-daemon`) when CDMW GUI is closed | `daemon.py` |
 | Direct safe `.pac`/`.pam`/`.pamlod`/`.paa` & DMM overlay/loose mod writer | `exporter.py` |
+| Live offscreen preview rendering & disk LRU cache (`preview_request`) | `preview.py` |
 | Rig and body targets, DMM bodies, pose clips from the archives | `bodies.py` |
 | Built-in Test Poses | `poses.py` |
 | Optional chain into Live Link | `live_link.py` |
@@ -46,12 +47,13 @@ lock in the controller serializes both. Nothing here runs link I/O on the UI thr
   Blender can join one. Only CDMW writes it. The hub row has `kind: "hub"`.
 - Messages: Blender to CDMW `hello`, `loaded`, `status`, `rig_pull_request`,
   `search_request` (with `category` & `hide_lods`), `asset_pull_request` (with
-  import `options`), `local_import_request`, `export_request`, `config_update`,
-  `return_ready`, `goodbye`; CDMW to Blender `package_ready`, `hub_status`,
-  `search_results`, `export_result`, `texture_update`, `return_result`,
+  import `options`: `load_textures`, `load_skeleton`, `load_poses`, `rig_display`, `material_preview`, `attach_selected_rig`), `local_import_request`, `preview_request` (`kind`, `path`, `size`, `yaw_degrees`, `pitch_degrees`), `export_request`, `config_update`,
+  `return_ready`, `goodbye`; CDMW to Blender `package_ready` (including `send_options` and per-part `weights_omitted` / `source_part_index`), `hub_status`,
+  `search_results`, `preview_ready` (PNG thumbnail + `.paa` summary or cache metadata), `export_result`, `texture_update`, `return_result`,
   `cdmw_changed`, `link_closing`. Routes: `auto`, `edit`, `replacement`,
   `new_item`, `animation`. Export modes: `game_file`, `dmm_mod`, `live_preview`.
   Outcomes: `applied`, `refused`, `discarded`, `superseded`.
+- Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). Omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
 - Hub services: `catalog.py` (`ArchiveMeshCatalog`) provides read-only archive search
   (category chips + `hide_lods`) and local file loading (`.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw`)
   for meshes, characters, and animations; `daemon.py` runs the headless read-only Hub via

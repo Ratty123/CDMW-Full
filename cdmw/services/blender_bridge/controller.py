@@ -90,6 +90,40 @@ class BlenderBridgeController:
         #: skeleton -> PoseSet; None sends Rest only (no clips known).
         self.pose_source = None
         self.asset_id = "asset"
+        self.last_send_options: dict[str, Any] = {
+            "include_textures": True,
+            "include_rig": True,
+            "include_poses": True,
+            "rig_display": "stick",
+            "material_preview": True,
+            "pieces": [],
+        }
+
+    @staticmethod
+    def _normalize_send_options(args: Mapping[str, Any]) -> dict[str, Any]:
+        from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import RIG_DISPLAY_MODES
+
+        include_textures = bool(args.get("include_textures", True))
+        include_rig = bool(args.get("include_rig", True))
+        include_poses = bool(args.get("include_poses", True)) and include_rig
+        rig_display = str(args.get("rig_display", "stick") or "stick").strip().lower()
+        if rig_display not in RIG_DISPLAY_MODES:
+            rig_display = "stick"
+        material_preview = bool(args.get("material_preview", True)) and include_textures
+        raw_pieces = args.get("pieces")
+        pieces = (
+            [str(p).strip() for p in raw_pieces if str(p).strip()]
+            if isinstance(raw_pieces, (list, tuple, set))
+            else []
+        )
+        return {
+            "include_textures": include_textures,
+            "include_rig": include_rig,
+            "include_poses": include_poses,
+            "rig_display": rig_display,
+            "material_preview": material_preview,
+            "pieces": pieces,
+        }
 
     # -- facts the Mesh Editor gives us ------------------------------------------
     @staticmethod
@@ -144,10 +178,8 @@ class BlenderBridgeController:
             link.begin_export()
             generation = link.next_generation()
         try:
+            send_opts = self._normalize_send_options(args)
             export_dir = link.private_root / "export" / f"{generation:04d}"
-            result = export_editable_mesh(service, session_id, export_dir, name=self.asset_id, formats=("glb",),
-                                          stop_event=stop_event)
-            authoring._raise_if_cancelled(stop_event)
             working_for_facts = working
             if getattr(session, "output_policy", "") == "free_edit" and getattr(session, "geometry_layers", None):
                 from cdmw.services import mesh_service
@@ -158,13 +190,55 @@ class BlenderBridgeController:
                     working_for_facts.submeshes = [
                         sub for idx, sub in enumerate(working.submeshes) if idx in visible
                     ]
+            all_facts = self._part_facts(authoring, working_for_facts, session)
+            for idx, fact in enumerate(all_facts):
+                fact.setdefault("source_part_index", idx)
+            selected_indices: list[int] | None = None
+            wanted_pieces = set(send_opts["pieces"])
+            if wanted_pieces:
+                selected_indices = [
+                    idx for idx, fact in enumerate(all_facts)
+                    if str(fact.get("piece", "")) in wanted_pieces or str(fact.get("piece_stem", "")) in wanted_pieces
+                ]
+                if not selected_indices:
+                    raise BlenderBridgeError("Select at least one piece to send to Blender.")
+            part_facts = [dict(all_facts[i]) for i in selected_indices] if selected_indices is not None else [dict(f) for f in all_facts]
+            if not send_opts["include_rig"]:
+                for fact in part_facts:
+                    fact["skinned"] = False
+                    fact["palette"] = []
+                    fact["weights_omitted"] = True
+            result = export_editable_mesh(
+                service,
+                session_id,
+                export_dir,
+                name=self.asset_id,
+                formats=("glb",),
+                stop_event=stop_event,
+                include_textures=send_opts["include_textures"],
+                include_rig=send_opts["include_rig"],
+                submesh_indices=selected_indices,
+            )
+            authoring._raise_if_cancelled(stop_event)
             glb = Path(result["mesh_path"])
             prepared = prepare_asset_glb(glb.read_bytes(), asset_id=self.asset_id, stem=stem,
-                                         part_facts=self._part_facts(authoring, working_for_facts, session))
+                                         part_facts=part_facts)
             revision = int(service.session_view(session_id).revision)
-            extras: dict[str, Any] = {"mesh_revision": revision, "source": stem,
-                                      "pieces": self._pieces(session, prepared.parts)}
-            poses = self._poses(working, session)
+            partial_pieces = selected_indices is not None and len(selected_indices) < len(all_facts)
+            extras: dict[str, Any] = {
+                "mesh_revision": revision,
+                "source": stem,
+                "pieces": self._pieces(session, prepared.parts),
+                "send_options": {
+                    "include_textures": send_opts["include_textures"],
+                    "include_rig": send_opts["include_rig"],
+                    "include_poses": send_opts["include_poses"],
+                    "rig_display": send_opts["rig_display"],
+                    "material_preview": send_opts["material_preview"],
+                    "partial_pieces": partial_pieces,
+                },
+            }
+            poses = self._poses(working, session) if send_opts["include_poses"] else None
             if poses is not None:
                 extras["test_poses"] = poses
             start = weight_paint_start(args, session)
@@ -174,6 +248,7 @@ class BlenderBridgeController:
                 extras["start"] = start
             body = write_package(link.root, link.private_root, generation, [prepared],
                                  sidecars={self.asset_id: Path(result["metadata_path"])}, extras=extras)
+            self.last_send_options = dict(send_opts)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
                 if reuse:
@@ -396,8 +471,16 @@ class BlenderBridgeController:
                 raise BlenderBridgeError("Topology changed: continue in Import Replacement.")
             package_rows = list(link.package.get("parts", ()))
             dirty = (link.return_waiting or {}).get("body", {}).get("dirty_pieces")
+            send_options = dict(link.package.get("send_options") or {})
         try:
-            result = apply_staged_edit(authoring, staged, stop_event, package_rows=package_rows, dirty_pieces=dirty)
+            result = apply_staged_edit(
+                authoring,
+                staged,
+                stop_event,
+                package_rows=package_rows,
+                dirty_pieces=dirty,
+                send_options=send_options,
+            )
         except (ReturnRefused, ValueError, RuntimeError) as exc:
             with self._lock:
                 link.send_result("refused", seq=staged.seq, reasons=[str(exc)])
@@ -479,7 +562,8 @@ class BlenderBridgeController:
                 link.send_result("superseded", seq=int(link.return_waiting["seq"]),
                                  reasons=["CDMW sent its newer mesh to Blender instead."])
             self.staged = self.review = None
-        return self.edit_in_blender(authoring, {**dict(args), "attach_only": True}, stop_event)
+            merged_args = {**dict(self.last_send_options), **dict(args), "attach_only": True}
+        return self.edit_in_blender(authoring, merged_args, stop_event)
 
     def replacement_handoff(self, token: str) -> StagedReturn:
         with self._lock:
@@ -582,6 +666,7 @@ class BlenderBridgeController:
                     "live_link": bool(review.get("live_link"))},
                 "pending_cloth_drop": self.pending_cloth_drop,
                 "link_id": link.link_id if link is not None else "",
+                "send_options": dict(self.last_send_options),
             }
 
 

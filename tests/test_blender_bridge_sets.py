@@ -452,3 +452,152 @@ def test_hub_return_adapter_rig_preserve_exporter_manifest_and_controller_export
     events = ctrl.poll()
     assert any(ev["kind"] == "export_failed" for ev in events)
     ctrl.close()
+
+
+def test_partial_item_set_send_updates_only_selected_piece_and_preserves_rest(tmp_path):
+    from cdmw.services.mesh_item_set_editing import compose_item_set
+    from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
+    from tests.test_mesh_pac_topology_serializer import _pac_fixture
+    from tests.test_mesh_rust_authoring import _prepared_dds_entry
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    source, authority, initial = _open_exact_session(tmp_path / "initial")
+    initial.cancel()
+    first = authority.capture_export_snapshot(initial.authoritative_session_id)
+    second_data = _pac_fixture(skinned=True)
+    mesh = authority.load_mesh_bytes(second_data, "lower.pac", run_roundtrip=True)
+    second_id = authority.open_edit_session(mesh, mode="edit", load_layer_project=False).session_id
+    second = authority.capture_export_snapshot(second_id)
+    authority.close_edit_session(second_id, force_without_saving=True)
+    entries = [
+        _prepared_dds_entry(tmp_path, name, data)
+        for name, data in ((first.mesh.path, source), ("lower.pac", second_data))
+    ]
+    combined, context = compose_item_set([(entries[0], first, None, None), (entries[1], second, None, None)])
+    key = authority.open_edit_session(combined, mode="edit", load_layer_project=False).session_id
+    authority._session(key).archive_refit_context = context
+    editor = RustMeshAuthoringSession.create(
+        SimpleNamespace(mesh_service=authority, active_session_id=key),
+        tmp_path / "set",
+        process_generation=2,
+    )
+    controller = BlenderBridgeController(tmp_path / "ws", launch=lambda command: 4242, alive=lambda pid: True)
+    editor.blender_bridge = controller
+    try:
+        before = _working(editor)
+        run(editor, "blender_bridge_edit", {"_blender": fake_blender_exe(tmp_path), "pieces": ["piece1"]})
+        peer = FakeBlender(controller.link.root, controller.link.link_id)
+        peer.hello()
+        controller.poll()
+        peer.receive()
+
+        assert [row["piece"] for row in peer.package["pieces"]] == ["piece1"]
+        assert len(peer.package["parts"]) == 1
+        assert peer.package["parts"][0]["piece"] == "piece1"
+        assert peer.package["parts"][0]["source_part_index"] == 1
+
+        edited = move_glb_vertex(peer.original_glb(), peer.package["parts"][0]["mesh"], 1, (0.0, 0.0, 0.06))
+        peer.send_glb(edited, dirty_pieces=["piece1"])
+        controller.poll()
+        review = run(editor, "blender_bridge_review")["result"]
+        run(editor, "blender_bridge_apply", {"token": review["blender_bridge"]["review"]["token"]})
+        after = _working(editor)
+        assert after.submeshes[0].vertices == before.submeshes[0].vertices
+        assert after.submeshes[1].vertices[1] != before.submeshes[1].vertices[1]
+    finally:
+        controller.close()
+        if not editor.closed:
+            editor.cancel()
+        authority.close_edit_session(key, force_without_saving=True)
+
+
+def test_preview_renderer_cache_fallback_and_hub_preview_queue(tmp_path, monkeypatch):
+    import threading
+    import time
+    from pathlib import Path
+    from PIL import Image
+    from cdmw.models import RunCancelled
+    from cdmw.services import engine_capture
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
+
+    entry = SimpleNamespace(path="character/outfit.pac", size=128, data_offset=16, prepared_sha256="abc", pamt_path="")
+    bodies = SimpleNamespace(
+        entry=lambda p: entry if p == "character/outfit.pac" else None,
+        index=lambda: SimpleNamespace(),
+        read=lambda _e: b"PAC",
+    )
+    capture_calls = []
+
+    def fake_capture(manifest_path, bmp_path, report_path, **_kw):
+        capture_calls.append(Path(manifest_path).name)
+        Image.new("RGBA", (32, 32), (200, 120, 40, 255)).save(bmp_path, format="BMP")
+        report_path.write_text(
+            '{"material_ranges_rendered": 2, "texture_bound_materials": 1, "drawn_triangles": 400}',
+            encoding="utf-8",
+        )
+
+    def fake_pkg_builder(_kind, _entries, **_kw):
+        manifest = tmp_path / "pkg.json"
+        manifest.write_text("{}", encoding="utf-8")
+        return SimpleNamespace(manifest_path=manifest), ""
+
+    renderer = BlenderBridgePreviewRenderer(
+        bodies,
+        catalog=None,
+        cache_root=tmp_path / "cache",
+        capture_fn=fake_capture,
+        package_builder=fake_pkg_builder,
+    )
+    first = renderer.render_preview("mesh", "character/outfit.pac", size=128, yaw_degrees=90.0, pitch_degrees=10.0)
+    assert first["ok"] is True and first["cached"] is False
+    assert first["png_path"].is_file()
+    assert "2 part(s)" in first["summary"] and "400 tris" in first["summary"] and "textured" in first["summary"]
+    second = renderer.render_preview("mesh", "character/outfit.pac", size=128, yaw_degrees=90.0, pitch_degrees=10.0)
+    assert second["cached"] is True and len(capture_calls) == 1
+
+    cancelled = threading.Event()
+    cancelled.set()
+    with pytest.raises(RunCancelled):
+        renderer.render_preview("mesh", "character/outfit.pac", size=256, stop_event=cancelled)
+
+    # Check Hub preview worker latest-wins superseding & clean shutdown.
+    slow_gate = threading.Event()
+    rendered_paths = []
+
+    class StubPreviewer:
+        def lookup_cached(self, *_a, **_kw):
+            return None
+
+        def render_preview(self, kind, path, *, stop_event=None, **_kw):
+            if path == "first.pac":
+                slow_gate.wait(timeout=1.0)
+                if stop_event is not None and stop_event.is_set():
+                    raise RunCancelled("superseded")
+            rendered_paths.append(path)
+            out_png = tmp_path / "stub_out.png"
+            Image.new("RGBA", (16, 16), (10, 200, 10, 255)).save(out_png, format="PNG")
+            return {"ok": True, "png_path": out_png, "summary": f"{path} summary", "backend": "stub", "cached": False}
+
+    hub = BlenderBridgeHub(tmp_path / "hub_ws", preview_renderer=StubPreviewer(), alive=lambda _pid: True)
+    try:
+        peer = FakeBlender(hub.link.root, hub.link.link_id)
+        peer.hello()
+        hub.poll()
+        peer.receive()
+        peer.mailbox.send("preview_request", {"request_id": 1, "kind": "mesh", "path": "first.pac", "size": 128})
+        peer.mailbox.send("preview_request", {"request_id": 2, "kind": "mesh", "path": "second.pac", "size": 128})
+        hub.poll()
+        slow_gate.set()
+        deadline = time.monotonic() + 5.0
+        got = []
+        while time.monotonic() < deadline and not any(m["type"] == "preview_ready" for m in got):
+            got.extend(peer.receive())
+            time.sleep(0.02)
+        ready = [m for m in got if m["type"] == "preview_ready"]
+        assert any(m["body"]["request_id"] == 2 and m["body"]["ok"] is True for m in ready)
+    finally:
+        hub.close()
+    assert not (hub._preview_thread and hub._preview_thread.is_alive())
+    # Keep engine_capture symbol exercised cleanly.
+    assert hasattr(engine_capture, "CaptureUnavailable")

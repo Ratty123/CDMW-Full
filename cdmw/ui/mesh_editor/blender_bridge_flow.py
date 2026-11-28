@@ -463,6 +463,8 @@ def _on_hub_config_update(body: Mapping[str, Any]) -> None:
     if new_game and Path(new_game).is_dir():
         protected_roots.add_game_root(Path(new_game))
         hub.game_root = new_game
+        if getattr(hub, "preview_renderer", None) is not None:
+            hub.preview_renderer.game_root = new_game
         changed = True
         game_root_changed = os.path.normcase(new_game) != os.path.normcase(prev_game)
     bodies = _HUB.bodies
@@ -502,7 +504,8 @@ def ensure_hub_for_window(window, *, workspace=None):
     from cdmw.services.blender_bridge.daemon import read_saved_paths
     from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
-    from cdmw.services.blender_bridge.link import default_workspace
+    from cdmw.services.blender_bridge.link import bridge_roots, default_workspace
+    from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
     from cdmw.ui.shell.close_controller import register_transient_worker_controller
     from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
     from cdmw.workers.thread_lifetime import release_worker_after_thread
@@ -514,13 +517,22 @@ def ensure_hub_for_window(window, *, workspace=None):
     _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, display_names=lambda: _display_names_from_window(_HUB.window))
     cfg_game, cfg_dmm = read_saved_paths()
     src_root = str(getattr(_HUB.bodies.source, "package_root", "") or "")
+    resolved_game = src_root or (str(cfg_game) if cfg_game else "")
+    _bridge_pub, bridge_priv = bridge_roots(ws)
+    preview_renderer = BlenderBridgePreviewRenderer(
+        _HUB.bodies,
+        _HUB.catalog,
+        bridge_priv / "preview_cache",
+        game_root=resolved_game,
+    )
     _HUB.hub = BlenderBridgeHub(
         ws,
         resolve_body=open_asset_resolver(None, _HUB.bodies),
         list_targets=_HUB.bodies.targets,
         catalog=_HUB.catalog,
         exporter=BlenderDirectExporter(),
-        game_root=src_root or (str(cfg_game) if cfg_game else ""),
+        preview_renderer=preview_renderer,
+        game_root=resolved_game,
         dmm_mods_root=str(cfg_dmm) if cfg_dmm else "",
         on_config_update=_on_hub_config_update,
         defer_live_preview=True,
@@ -566,7 +578,10 @@ def refresh_hub_archive_source(window=None) -> None:
     source = _archive_source_from_window(main)
     if _HUB.bodies.source != source:
         _HUB.bodies.set_source(source)
-        _HUB.hub.game_root = str(getattr(source, "package_root", "") or _HUB.hub.game_root or "")
+        resolved_game = str(getattr(source, "package_root", "") or _HUB.hub.game_root or "")
+        _HUB.hub.game_root = resolved_game
+        if getattr(_HUB.hub, "preview_renderer", None) is not None:
+            _HUB.hub.preview_renderer.game_root = resolved_game
         if _HUB.thread is not None and _HUB.thread.isRunning() and callable(getattr(_HUB.hub, "mark_archives_changed", None)):
             _HUB.hub.mark_archives_changed()
         else:
@@ -591,6 +606,8 @@ def ensure_hub(tab):
     from cdmw.services.blender_bridge.daemon import read_saved_paths
     from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.link import bridge_roots
+    from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
     from cdmw.ui.shell.close_controller import register_transient_worker_controller
     from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
     from cdmw.workers.thread_lifetime import release_worker_after_thread
@@ -603,13 +620,23 @@ def ensure_hub(tab):
     _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, display_names=lambda: _display_names_from_window(_HUB.window))
     cfg_game, cfg_dmm = read_saved_paths()
     src_root = str(getattr(_HUB.bodies.source, "package_root", "") or "")
+    ws = workspace_for(tab)
+    resolved_game = src_root or (str(cfg_game) if cfg_game else "")
+    _bridge_pub, bridge_priv = bridge_roots(ws)
+    preview_renderer = BlenderBridgePreviewRenderer(
+        _HUB.bodies,
+        _HUB.catalog,
+        bridge_priv / "preview_cache",
+        game_root=resolved_game,
+    )
     _HUB.hub = BlenderBridgeHub(
-        workspace_for(tab),
+        ws,
         resolve_body=open_asset_resolver(tab, _HUB.bodies),
         list_targets=_HUB.bodies.targets,
         catalog=_HUB.catalog,
         exporter=BlenderDirectExporter(),
-        game_root=src_root or (str(cfg_game) if cfg_game else ""),
+        preview_renderer=preview_renderer,
+        game_root=resolved_game,
         dmm_mods_root=str(cfg_dmm) if cfg_dmm else "",
         on_config_update=_on_hub_config_update,
         defer_live_preview=True,

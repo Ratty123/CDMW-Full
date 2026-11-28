@@ -202,33 +202,73 @@ def _bbox_diagonal(points) -> float:
     return math.dist([min(c) for c in columns], [max(c) for c in columns])
 
 
+def _source_part_map(
+    package_rows: Sequence[Mapping[str, Any]],
+    edited_count: int,
+    working_count: int,
+) -> list[tuple[int, int, Mapping[str, Any]]]:
+    if package_rows and len(package_rows) == edited_count:
+        mapped: list[tuple[int, int, Mapping[str, Any]]] = []
+        for edited_idx, row in enumerate(package_rows):
+            target_idx = int(row.get("source_part_index", row.get("part_index", edited_idx)))
+            if 0 <= target_idx < working_count:
+                mapped.append((edited_idx, target_idx, row))
+        return mapped
+    rows_by_index = {int(r.get("part_index", idx)): r for idx, r in enumerate(package_rows)}
+    return [
+        (idx, idx, rows_by_index.get(idx, {}))
+        for idx in range(min(edited_count, working_count))
+    ]
+
+
+def _recover_for_target_subset(edited, working, target_indices: Sequence[int]):
+    import copy
+    from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+
+    if len(edited.submeshes) == len(working.submeshes) and list(target_indices) == list(range(len(working.submeshes))):
+        return recover_returned_vertex_splits(edited, working)
+    subset = copy.copy(working)
+    subset.submeshes = [working.submeshes[i] for i in target_indices]
+    return recover_returned_vertex_splits(edited, subset)
+
+
 def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[str, Any]], *, route: str,
                    conflict: bool = False, fit_active: bool = False, archive_refit: bool = False,
                    textures: Mapping[str, Path] | None = None, live_link: bool = False) -> dict[str, Any]:
     """Per-Part counts the Review panel shows, plus the reasons Fast Apply must pause."""
 
-    from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
-
-    rows_by_index = {int(r["part_index"]): r for r in package_rows}
     parts = []
     cloth_heavy, cloth_dropped = [], []
     if route == "edit":
-        recovered = recover_returned_vertex_splits(edited_mesh, original_mesh)
-        for index, (before, after) in enumerate(zip(original_mesh.submeshes, recovered.submeshes)):
-            row = rows_by_index.get(index, {})
+        mapping = _source_part_map(
+            package_rows,
+            len(edited_mesh.submeshes),
+            len(original_mesh.submeshes),
+        )
+        recovered = _recover_for_target_subset(
+            edited_mesh,
+            original_mesh,
+            [target_idx for _edited_idx, target_idx, _row in mapping],
+        )
+        for edited_idx, target_idx, row in mapping:
+            before = original_mesh.submeshes[target_idx]
+            after = recovered.submeshes[edited_idx]
             moved = [i for i, (a, b) in enumerate(zip(before.vertices, after.vertices)) if _distance(a, b) > MOVE_EPSILON]
             largest = max((_distance(before.vertices[i], after.vertices[i]) for i in moved), default=0.0)
             normals = sum(1 for a, b in zip(before.normals or (), after.normals or ()) if _distance(a, b) > 1e-3)
             uvs = sum(1 for a, b in zip(before.uvs or (), after.uvs or ()) if _distance(a, b) > 1e-5)
-            weights = sum(1 for a, b, c, d in zip(before.bone_indices or (), before.bone_weights or (),
-                                                   after.bone_indices or (), after.bone_weights or ())
-                          if {i: round(float(w), 4) for i, w in zip(a, b) if w} != {i: round(float(w), 4) for i, w in zip(c, d) if w})
+            if row.get("weights_omitted"):
+                weights = 0
+            else:
+                weights = sum(1 for a, b, c, d in zip(before.bone_indices or (), before.bone_weights or (),
+                                                       after.bone_indices or (), after.bone_weights or ())
+                              if {i: round(float(w), 4) for i, w in zip(a, b) if w} != {i: round(float(w), 4) for i, w in zip(c, d) if w})
             size = _bbox_diagonal(before.vertices)
             ratio = largest / size if size > 0 else 0.0
             heavy = bool(row.get("has_cloth_binding")) and ratio > CLOTH_DISPLACEMENT_RATIO
             if heavy:
                 cloth_heavy.append(str(before.name))
-            parts.append({"index": index, "name": str(before.name), "vertices": len(before.vertices),
+            parts.append({"index": target_idx, "name": str(before.name), "vertices": len(before.vertices),
                           "moved": len(moved), "largest_move": round(largest, 6), "normals": normals, "uv0": uvs,
                           "weights": weights, "cloth": bool(row.get("has_cloth_binding")),
                           "jiggle": bool(row.get("has_jiggle")), "heavy_cloth_displacement": heavy})
@@ -284,28 +324,35 @@ def dirty_part_indices(package_rows: Sequence[Mapping[str, Any]], dirty_pieces: 
     return {int(row["part_index"]) for row in package_rows if str(row.get("piece")) in wanted}
 
 
-def copy_edited_channels(working, edited, parts: set[int]):
+def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequence[Mapping[str, Any]] = ()):
     """The working mesh with Blender's channels on `parts`; every other Part and attribute unchanged.
 
-    Worn-set Parts carry their source file's identity in private attributes a
-    GLB cannot hold, so the edit is copied onto a copy of the working mesh
-    rather than replacing it.
+    Worn-set and selectively exported Parts carry their source file's identity in
+    private attributes a GLB cannot hold, so the edit is copied onto a copy of
+    the working mesh rather than replacing it.
     """
 
     import copy
 
-    from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
-
-    edited = recover_returned_vertex_splits(edited, working)
-    if len(edited.submeshes) != len(working.submeshes):
+    mapping = _source_part_map(package_rows, len(edited.submeshes), len(working.submeshes))
+    if not package_rows and len(edited.submeshes) != len(working.submeshes):
         raise ReturnRefused("PART_MISSING", "The edit does not hold every Part of the set.")
+    if package_rows and len(mapping) != len(edited.submeshes):
+        raise ReturnRefused("PART_MISSING", "The edit does not match the Parts CDMW sent.")
+    edited = _recover_for_target_subset(edited, working, [target_idx for _ed, target_idx, _row in mapping])
     out = copy.deepcopy(working)
-    for index in sorted(parts):
-        before, after = out.submeshes[index], edited.submeshes[index]
+    for edited_idx, target_idx, row in mapping:
+        part_key = int(row.get("part_index", edited_idx)) if package_rows else edited_idx
+        if part_key not in parts:
+            continue
+        before, after = out.submeshes[target_idx], edited.submeshes[edited_idx]
         name = str(before.name)
         if len(after.vertices) != len(before.vertices) or [tuple(f) for f in after.faces] != [tuple(f) for f in before.faces]:
             raise ReturnRefused("TOPOLOGY_CHANGED", f"{name}: vertices or faces changed. Send it as a Replacement.")
+        weights_omitted = bool(row.get("weights_omitted"))
         for channel in EDITED_CHANNELS:
+            if weights_omitted and channel in {"bone_indices", "bone_weights"}:
+                continue
             values = list(getattr(after, channel, ()) or ())
             if values and len(values) == len(before.vertices):
                 setattr(before, channel, [tuple(v) if isinstance(v, (list, tuple)) else v for v in values])
@@ -313,7 +360,7 @@ def copy_edited_channels(working, edited, parts: set[int]):
 
 
 def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, package_rows=(),
-                      dirty_pieces=None) -> dict[str, Any]:
+                      dirty_pieces=None, send_options: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Commit a verified same-topology edit as one Mesh Editor Undo step."""
 
     from cdmw.services.mesh_asset_context import is_item_set
@@ -326,9 +373,26 @@ def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, packa
     if context is not None and not is_item_set(context):
         raise ReturnRefused("ARCHIVE_REFIT", "Finish this refit first, then edit the result in Blender.")
     mesh = import_staged_edit(staged.assets[0])
-    if context is not None:
+    selective = any(
+        bool(row.get("weights_omitted"))
+        or int(row.get("source_part_index", row.get("part_index", idx))) != idx
+        for idx, row in enumerate(package_rows)
+    ) or bool(
+        send_options
+        and (
+            not send_options.get("include_textures", True)
+            or not send_options.get("include_rig", True)
+            or send_options.get("partial_pieces", False)
+        )
+    )
+    if context is not None or selective:
         working = service.working_mesh(authoring.shadow_session_id, clone=True)
-        mesh = copy_edited_channels(working, mesh, dirty_part_indices(package_rows, dirty_pieces))
+        mesh = copy_edited_channels(
+            working,
+            mesh,
+            dirty_part_indices(package_rows, dirty_pieces),
+            package_rows=package_rows,
+        )
     authoring._raise_if_cancelled(stop_event)
     prepared = service.prepare_working_mesh_replacement(authoring.shadow_session_id, mesh)
     admitted = authoring._preflight_mesh_document_capacity(prepared.working_mesh)

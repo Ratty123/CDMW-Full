@@ -34,6 +34,8 @@ class _Job:
     output: str
     report: str
     size: int
+    yaw_degrees: float | None = None
+    pitch_degrees: float | None = None
     done: threading.Event = field(default_factory=threading.Event)
     status: str = ""
     message: str = ""
@@ -104,7 +106,8 @@ class EngineCaptureRouter(QObject):
         return live
 
     def capture(self, manifest: Path | str, output: Path | str, report: Path | str = "", *,
-                size: int = 256, stop=None, timeout: float = CAPTURE_TIMEOUT_SECONDS) -> None:
+                size: int = 256, yaw_degrees: float | None = None, pitch_degrees: float | None = None,
+                stop=None, timeout: float = CAPTURE_TIMEOUT_SECONDS) -> None:
         """Render ``manifest`` into ``output`` in a preview process (any thread).
 
         Raises ``CaptureUnavailable`` when no process takes it, ``TimeoutError``
@@ -112,7 +115,14 @@ class EngineCaptureRouter(QObject):
         ``stop()`` returning true abandons the wait; the result is then dropped.
         """
 
-        job = _Job(str(manifest), str(output), str(report or ""), int(size))
+        job = _Job(
+            str(manifest),
+            str(output),
+            str(report or ""),
+            int(size),
+            yaw_degrees=float(yaw_degrees) if yaw_degrees is not None else None,
+            pitch_degrees=float(pitch_degrees) if pitch_degrees is not None else None,
+        )
         self._submit.emit(job)
         deadline = time.monotonic() + float(timeout)
         while not job.done.wait(0.05):
@@ -131,9 +141,14 @@ class EngineCaptureRouter(QObject):
         if job.cancelled:
             return
         for controller in self._capable():
-            request_id = int(controller.send_correlated("package_capture_request", {
+            payload = {
                 "manifest": job.manifest, "output": job.output, "report": job.report, "size": job.size,
-            }) or 0)
+            }
+            if job.yaw_degrees is not None:
+                payload["yaw_degrees"] = job.yaw_degrees
+            if job.pitch_degrees is not None:
+                payload["pitch_degrees"] = job.pitch_degrees
+            request_id = int(controller.send_correlated("package_capture_request", payload) or 0)
             if request_id > 0:
                 self._pending[(id(controller), request_id)] = (weakref.ref(controller), job)
                 return
@@ -199,13 +214,22 @@ def engine_capture_router() -> EngineCaptureRouter:
     return _router
 
 
-def capture_in_engine(manifest, output, report="", *, size=256, stop=None,
-                      timeout=CAPTURE_TIMEOUT_SECONDS) -> None:
+def capture_in_engine(manifest, output, report="", *, size=256, yaw_degrees=None, pitch_degrees=None,
+                      stop=None, timeout=CAPTURE_TIMEOUT_SECONDS) -> None:
     """``EngineCaptureRouter.capture`` on the router, if any host made one."""
 
     if _router is None:
         raise CaptureUnavailable("No preview host is running.")
-    _router.capture(manifest, output, report, size=size, stop=stop, timeout=timeout)
+    _router.capture(
+        manifest,
+        output,
+        report,
+        size=size,
+        yaw_degrees=yaw_degrees,
+        pitch_degrees=pitch_degrees,
+        stop=stop,
+        timeout=timeout,
+    )
 
 
 __all__ = [

@@ -32,6 +32,7 @@ CAPABILITIES = (
     "autofix_v1",
     "animation_v1",
     "browse_v1",
+    "browse_preview_v1",
     "hub_characters",
     "hub_animations",
     "send_target_selector",
@@ -129,6 +130,9 @@ def _tag_redraw() -> None:
         for area in getattr(screen, "areas", ()) or ():
             if getattr(area, "type", "") == "VIEW_3D":
                 area.tag_redraw()
+            for region in getattr(area, "regions", ()) or ():
+                if hasattr(region, "tag_redraw"):
+                    region.tag_redraw()
 
 
 def active_sessions() -> list["BridgeSession"]:
@@ -197,6 +201,7 @@ class BridgeSession:
         self.export_seq = 0
         self.export_pending = False
         self.last_export_result: dict[str, Any] = {}
+        self.preview_seq = 0
         _sessions[link_id] = self
 
     # -- lifecycle ---------------------------------------------------------
@@ -282,7 +287,13 @@ class BridgeSession:
                     cb(self)
                 except Exception:  # noqa: BLE001
                     pass
+        elif kind == "preview_ready":
+            from . import previews
+
+            previews.on_preview_ready(self, body)
         elif kind == "return_result":
+            from . import textures
+
             self.last_result = dict(body)
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
@@ -369,6 +380,8 @@ class BridgeSession:
         source_path = str(package.get("source_path", "") or "")
         asset_sources = dict(package.get("asset_sources") or {})
         char_stem = str(package.get("character_stem") or "")
+        send_opts = dict(package.get("send_options") or {})
+        rig_display = str(send_opts.get("rig_display", "stick") or "stick")
         for asset in package["assets"]:
             aid = str(asset["asset_id"])
             glb = protocol.resolve_payload(self.root, asset_refs[aid])
@@ -399,6 +412,7 @@ class BridgeSession:
                     link_id=self.link_id,
                     generation=generation,
                     root_subcollection=char_stem,
+                    rig_display=rig_display,
                 )
                 all_imported.extend(new_objs)
                 for obj in new_objs:
@@ -420,7 +434,9 @@ class BridgeSession:
         if attach_armature is not None and all_imported:
             blender_io.attach_meshes_to_armature(all_imported, attach_armature)
         elif package.get("fuse_armature") and char_stem and all_imported:
-            blender_io.fuse_character_armatures(all_imported, char_stem)
+            blender_io.fuse_character_armatures(all_imported, char_stem, rig_display=rig_display)
+        if send_opts.get("material_preview"):
+            blender_io.set_viewport_shading("MATERIAL")
         from . import ui as _ui
 
         record_recent(_ui.bridge_root(), source_path, str(package.get("source") or ""), str(package.get("kind") or "mesh"))
@@ -544,6 +560,30 @@ class BridgeSession:
             "hide_lods": bool(hide_lods),
             "limit": int(limit),
         })
+
+    def request_preview(
+        self,
+        kind: str,
+        path: str,
+        *,
+        size: int = 256,
+        yaw_degrees: float | None = None,
+        pitch_degrees: float | None = None,
+    ) -> int:
+        self.preview_seq += 1
+        req_id = self.preview_seq
+        body: dict[str, Any] = {
+            "request_id": req_id,
+            "kind": str(kind or "mesh"),
+            "path": str(path or ""),
+            "size": int(size),
+        }
+        if yaw_degrees is not None:
+            body["yaw_degrees"] = float(yaw_degrees)
+        if pitch_degrees is not None:
+            body["pitch_degrees"] = float(pitch_degrees)
+        self.mailbox.send("preview_request", body)
+        return req_id
 
     def pull_asset(self, kind: str, path: str, *, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
         self.pull_pending = True

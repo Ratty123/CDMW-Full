@@ -15,7 +15,7 @@ import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import autofix, blender_io, poses, rig_tools, session
+from . import autofix, blender_io, poses, previews, rig_tools, session
 from .core import checks, protocol, registry
 from .i18n import tr
 
@@ -167,12 +167,44 @@ def _row_to_kind(item) -> str:
 
 def _pull_options(state) -> dict:
     if state is None:
-        return {"load_textures": True, "load_skeleton": True, "attach_selected_rig": False}
+        return {
+            "load_textures": True,
+            "load_skeleton": True,
+            "load_poses": True,
+            "rig_display": "stick",
+            "material_preview": True,
+            "attach_selected_rig": False,
+        }
+    load_tex = bool(state.load_textures)
+    load_skel = bool(state.load_skeleton)
     return {
-        "load_textures": bool(state.load_textures),
-        "load_skeleton": bool(state.load_skeleton),
+        "load_textures": load_tex,
+        "load_skeleton": load_skel,
+        "load_poses": bool(getattr(state, "load_poses", True)) and load_skel,
+        "rig_display": str(getattr(state, "rig_display", "stick") or "stick"),
+        "material_preview": bool(getattr(state, "auto_material_preview", True)) and load_tex,
         "attach_selected_rig": bool(state.attach_selected_rig),
     }
+
+
+def _request_selected_preview(state, *, force: bool = False) -> None:
+    if state is None or not getattr(state, "show_preview", True):
+        return
+    hub = _hub()
+    if hub is None or hub.state != "connected":
+        return
+    if not (0 <= state.search_index < len(state.search_results)):
+        previews.request_for(hub, "mesh", "", angle=str(getattr(state, "preview_angle", "front") or "front"))
+        return
+    item = state.search_results[state.search_index]
+    if item.path:
+        previews.request_for(
+            hub,
+            _row_to_kind(item),
+            item.path,
+            angle=str(getattr(state, "preview_angle", "front") or "front"),
+            force=force,
+        )
 
 
 def _populate_list_from_bookmarks(state, source: str) -> None:
@@ -189,6 +221,7 @@ def _populate_list_from_bookmarks(state, source: str) -> None:
         item.ext = ".app_xml" if kind == "character" else (".paa" if kind == "animation" else Path(path).suffix.lower())
         item.category = kind.title()
     state.search_index = 0
+    _request_selected_preview(state)
 
 
 def _sync_search_results(current: session.BridgeSession) -> None:
@@ -208,6 +241,7 @@ def _sync_search_results(current: session.BridgeSession) -> None:
         item.category = str(row.get("category", "") or "")
     if state.search_index >= len(state.search_results):
         state.search_index = max(0, len(state.search_results) - 1)
+    _request_selected_preview(state)
 
 
 def _send_target_items(_self, _context) -> list[tuple[str, str, str]]:
@@ -243,6 +277,14 @@ def _on_search_filter_changed(self, _context) -> None:
 
 def _on_browse_source_changed(self, _context) -> None:
     _request_current_search(self)
+
+
+def _on_search_index_changed(self, _context) -> None:
+    _request_selected_preview(self)
+
+
+def _on_preview_angle_changed(self, _context) -> None:
+    _request_selected_preview(self, force=True)
 
 
 # -- preferences & scene state --------------------------------------------------
@@ -338,7 +380,39 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         update=_on_search_filter_changed,
     )
     load_textures: BoolProperty(name="Textures", default=True)
-    load_skeleton: BoolProperty(name="Skeleton", default=True)
+    load_skeleton: BoolProperty(name="Skeleton & Weights", default=True)
+    load_poses: BoolProperty(name="Test Poses", default=True)
+    rig_display: EnumProperty(
+        name="Rig Display",
+        items=[
+            ("stick", "Stick", "Thin stick bones (recommended)"),
+            ("hidden", "Hidden", "Hide armature in viewport while keeping weights"),
+            ("octahedral", "Octahedral", "Blender default octahedral bones"),
+        ],
+        default="stick",
+    )
+    auto_material_preview: BoolProperty(
+        name="Material Preview",
+        description="Switch Solid viewport to Material Preview when textures are loaded",
+        default=True,
+    )
+    show_preview: BoolProperty(
+        name="Live Preview",
+        description="Render textured preview via CDMW",
+        default=True,
+        update=_on_search_index_changed,
+    )
+    preview_angle: EnumProperty(
+        name="View",
+        items=[
+            ("front", "Front", "Front view"),
+            ("back", "Back", "Back view"),
+            ("left", "Left", "Left side view"),
+            ("right", "Right", "Right side view"),
+        ],
+        default="front",
+        update=_on_preview_angle_changed,
+    )
     attach_selected_rig: BoolProperty(
         name="Attach to Selected Rig",
         description="Bind imported mesh onto the active Armature instead of creating a new rig",
@@ -346,7 +420,7 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     )
     show_quick_search: BoolProperty(name="Quick Archive Search", default=False)
     search_results: CollectionProperty(type=CDMWBridgeSearchItem)
-    search_index: IntProperty(default=0)
+    search_index: IntProperty(default=0, update=_on_search_index_changed)
     send_target: EnumProperty(
         name="Send Target",
         description="Which pulled scene asset to inspect or export",
@@ -584,6 +658,41 @@ class CDMW_OT_import_local(bpy.types.Operator, ImportHelper):
         return {"FINISHED"}
 
 
+class CDMW_OT_refresh_preview(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_refresh_preview"
+    bl_label = "Refresh Preview"
+    bl_description = "Re-render the selected asset preview in CDMW"
+
+    def execute(self, context):
+        state = getattr(context.scene, "cdmw_bridge", None)
+        _request_selected_preview(state, force=True)
+        return {"FINISHED"}
+
+
+def _draw_preview_box(layout, state, *, icon_scale: float = 8.0) -> None:
+    box = layout.box()
+    header = box.row(align=True)
+    header.label(text=tr("CDMW Preview"), icon="SHADING_RENDERED")
+    header.operator("cdmw.bridge_refresh_preview", text="", icon="FILE_REFRESH")
+    angles = box.row(align=True)
+    angles.prop(state, "preview_angle", expand=True)
+    snap = previews.state()
+    status = str(snap.get("status", "idle") or "idle")
+    icon_id = int(snap.get("icon_id", 0) or 0)
+    if icon_id > 0:
+        box.template_icon(icon_value=icon_id, scale=icon_scale)
+    elif status == "loading":
+        box.label(text=tr("Rendering preview in CDMW..."), icon="TIME")
+    elif status == "error":
+        err = str(snap.get("error", "") or "")
+        box.label(text=tr("Preview unavailable: {error}", error=err) if err else tr("Preview unavailable."), icon="ERROR")
+    else:
+        box.label(text=tr("Select an asset to preview."), icon="IMAGE_DATA")
+    summary = str(snap.get("summary", "") or "").strip()
+    if summary:
+        box.label(text=summary, icon="INFO")
+
+
 class CDMW_OT_import_popup(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_popup"
     bl_label = "Crimson Desert Game Archives..."
@@ -603,7 +712,10 @@ class CDMW_OT_import_popup(bpy.types.Operator):
                 )
             elif state.browse_source in {"FAVORITES", "RECENTS"}:
                 _populate_list_from_bookmarks(state, state.browse_source)
-        return context.window_manager.invoke_props_dialog(self, width=640)
+            else:
+                _request_selected_preview(state)
+        width = 780 if (state is not None and getattr(state, "show_preview", True)) else 640
+        return context.window_manager.invoke_props_dialog(self, width=width)
 
     def draw(self, context):
         layout = self.layout
@@ -621,6 +733,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
 
         src_row = layout.row(align=True)
         src_row.prop(state, "browse_source", expand=True)
+        src_row.prop(state, "show_preview", toggle=True, icon="SHADING_RENDERED")
         src_row.operator("cdmw.bridge_import_local", text=tr("Local File..."), icon="FILE_FOLDER")
 
         if state.browse_source == "ARCHIVE":
@@ -639,18 +752,36 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             if hub.search_error:
                 layout.label(text=hub.search_error, icon="ERROR")
 
-        list_row = layout.row()
-        list_row.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=10)
+        if getattr(state, "show_preview", True):
+            split = layout.split(factor=0.60)
+            left = split.column(align=True)
+            right = split.column(align=True)
+            left.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=11)
+            _draw_preview_box(right, state, icon_scale=8.5)
+        else:
+            list_row = layout.row()
+            list_row.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=10)
+
         if 0 <= state.search_index < len(state.search_results):
             item = state.search_results[state.search_index]
             info_row = layout.row(align=True)
             info_row.label(text=item.path, icon="FILE")
             info_row.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
 
-        opts = layout.row(align=True)
+        opts_box = layout.box()
+        opts = opts_box.row(align=True)
         opts.prop(state, "load_textures")
         opts.prop(state, "load_skeleton")
-        opts.prop(state, "attach_selected_rig")
+        pose_col = opts.row(align=True)
+        pose_col.enabled = bool(state.load_skeleton)
+        pose_col.prop(state, "load_poses")
+
+        opts2 = opts_box.row(align=True)
+        rig_col = opts2.row(align=True)
+        rig_col.enabled = bool(state.load_skeleton)
+        rig_col.prop(state, "rig_display", text=tr("Rig"))
+        opts2.prop(state, "auto_material_preview")
+        opts2.prop(state, "attach_selected_rig")
 
     def execute(self, context):
         hub = _hub()
@@ -775,6 +906,42 @@ class CDMW_OT_mirror_weights(bpy.types.Operator):
             return {"CANCELLED"}
         res = rig_tools.mirror_weights(targets, direction=self.direction)
         self.report({"INFO"}, tr("Mirrored {count} vertices.", count=res["vertices_mirrored"]))
+        return {"FINISHED"}
+
+
+class CDMW_OT_rig_display(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_rig_display"
+    bl_label = "Rig Display"
+    bl_description = "Toggle armature visibility or switch between Stick and Octahedral bones"
+    mode: EnumProperty(
+        items=[
+            ("toggle_hide", "Toggle Visibility", ""),
+            ("stick", "Stick", ""),
+            ("octahedral", "Octahedral", ""),
+        ],
+        default="stick",
+    )
+
+    def execute(self, context):
+        targets = rig_tools.selected_meshes(context)
+        armature = rig_tools.find_target_armature(context, targets)
+        if armature is None:
+            for obj in bpy.context.scene.objects:
+                if obj.type == "ARMATURE":
+                    armature = obj
+                    break
+        if armature is None:
+            self.report({"WARNING"}, tr("No CDMW armature in scene."))
+            return {"CANCELLED"}
+        if self.mode == "toggle_hide":
+            hidden = blender_io.toggle_rig_visibility(armature)
+            self.report({"INFO"}, tr("Rig hidden.") if hidden else tr("Rig shown."))
+        elif self.mode == "octahedral":
+            blender_io.set_rig_display_type(armature, "OCTAHEDRAL")
+            self.report({"INFO"}, tr("Rig display set to Octahedral."))
+        else:
+            blender_io.set_rig_display_type(armature, "STICK")
+            self.report({"INFO"}, tr("Rig display set to Stick."))
         return {"FINISHED"}
 
 
@@ -1128,9 +1295,17 @@ class CDMW_PT_import(bpy.types.Panel):
             arow.enabled = not hub.pull_pending and len(state.search_results) > 0
             arow.operator("cdmw.bridge_import_asset", text=tr("Import Selected"), icon="IMPORT")
             arow.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
+            arow.prop(state, "show_preview", text="", icon="SHADING_RENDERED", toggle=True)
+            if getattr(state, "show_preview", True):
+                _draw_preview_box(layout, state, icon_scale=6.0)
             orow = layout.row(align=True)
             orow.prop(state, "load_textures")
             orow.prop(state, "load_skeleton")
+            pcol = layout.row(align=True)
+            pcol.enabled = bool(state.load_skeleton)
+            pcol.prop(state, "load_poses")
+            pcol.prop(state, "rig_display", text=tr("Rig"))
+            layout.prop(state, "auto_material_preview")
             layout.prop(state, "attach_selected_rig")
 
 
@@ -1153,6 +1328,19 @@ class CDMW_PT_rig(bpy.types.Panel):
         info = layout.box()
         rig_label = arm.name if arm is not None else tr("None in scene")
         info.label(text=tr("Rig: {name} | Limit: {cap} bones", name=rig_label, cap=cap), icon="BONE_DATA")
+        if arm is not None:
+            rdisp = info.row(align=True)
+            is_hidden = bool(arm.hide_viewport or arm.hide_get())
+            rdisp.operator(
+                "cdmw.bridge_rig_display",
+                text=tr("Show Rig") if is_hidden else tr("Hide Rig"),
+                icon="HIDE_ON" if is_hidden else "HIDE_OFF",
+            ).mode = "toggle_hide"
+            dt = str(getattr(arm.data, "display_type", "STICK") or "STICK")
+            stick_op = rdisp.operator("cdmw.bridge_rig_display", text=tr("Stick"), depress=(dt == "STICK" and not is_hidden))
+            stick_op.mode = "stick"
+            oct_op = rdisp.operator("cdmw.bridge_rig_display", text=tr("Octahedral"), depress=(dt == "OCTAHEDRAL" and not is_hidden))
+            oct_op.mode = "octahedral"
 
         col = layout.column(align=True)
         col.operator("cdmw.bridge_auto_bind", text=tr("Auto-Bind to Rig"), icon="CON_ARMATURE")
@@ -1284,11 +1472,13 @@ CLASSES = (
     CDMW_OT_import_asset,
     CDMW_OT_import_local,
     CDMW_OT_import_popup,
+    CDMW_OT_refresh_preview,
     CDMW_OT_pull_rig,
     CDMW_OT_auto_bind,
     CDMW_OT_transfer_weights,
     CDMW_OT_clean_weights,
     CDMW_OT_mirror_weights,
+    CDMW_OT_rig_display,
     CDMW_OT_check,
     CDMW_OT_send,
     CDMW_OT_export_dmm_mod,
@@ -1320,6 +1510,7 @@ def register() -> None:
 
 def unregister() -> None:
     session.unregister_search_callback(_sync_search_results)
+    previews.clear()
     if hasattr(bpy.types, "TOPBAR_MT_file_import"):
         bpy.types.TOPBAR_MT_file_import.remove(_menu_func_import)
     if hasattr(bpy.types, "TOPBAR_MT_file_export"):

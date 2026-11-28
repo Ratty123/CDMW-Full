@@ -267,3 +267,78 @@ def test_paint_weights_in_blender_opens_weight_paint_on_the_bone_in_real_blender
     finally:
         session.cancel()
         service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
+
+
+def test_real_blender_stick_rig_display_and_geometry_only_preserves_cloth_and_previews(tmp_path):
+    from PIL import Image
+    from cdmw.services.blender_bridge.returns import stage_return
+
+    blender = blender_executable()
+    raw, mesh = _cloth_mesh()
+    offsets = _lod0_offsets(raw)
+
+    # 1. Default rig_display='stick' sets STICK and keeps armature visible.
+    link_stick, _ = publish_link(tmp_path / "ws_stick", mesh, original_data=raw, extras={"send_options": {"rig_display": "stick"}})
+    facts_stick = run_driver(
+        tmp_path / "blender_stick",
+        blender,
+        [{"do": "armature_state"}],
+        link_root=link_stick.root,
+        link_id=link_stick.link_id,
+    )
+    assert facts_stick["armatures"]
+    assert facts_stick["armatures"][0]["display_type"] == "STICK"
+    assert facts_stick["armatures"][0]["hide_viewport"] is False
+
+    # 2. Geometry-only round-trip omits weights on send and preserves cloth + weights on rebuild.
+    from cdmw.modding.mesh_parser import parse_pac
+    mesh_no_rig = parse_pac(raw, "cloth.pac")
+    mesh_no_rig.interchange_skeleton = None
+    for sub in mesh_no_rig.submeshes:
+        sub.interchange_skin = None
+        sub.bone_indices = []
+        sub.bone_weights = []
+    no_rig_facts = [{"has_cloth_binding": False, "max_influences": None, "skinned": False, "palette": [], "weights_omitted": True}]
+    link_geo, _ = publish_link(
+        tmp_path / "ws_geo",
+        mesh_no_rig,
+        original_data=raw,
+        part_facts=no_rig_facts,
+        extras={"send_options": {"include_rig": False, "include_textures": False, "rig_display": "hidden"}},
+    )
+    pkg_data = dict(link_geo.package)
+
+    facts_geo = run_driver(
+        tmp_path / "blender_geo",
+        blender,
+        [
+            {"do": "move", "vertices": [1], "dx": -0.04},
+            {"do": "check"},
+            {"do": "send", "route": "edit"},
+        ],
+        link_root=link_geo.root,
+        link_id=link_geo.link_id,
+    )
+    assert not facts_geo["checks"][0]["blocked"], facts_geo["checks"][0]
+    waiting = _receive_return(link_geo)
+    staged = stage_return(link_geo.root, link_geo.private_root, waiting, pkg_data)
+    rebuilt = _rebuild(tmp_path / "rebuild_geo", raw, staged)
+    _assert_cloth_intact(raw, rebuilt, offsets)
+
+    # 3. previews.on_preview_ready loads a real PNG into bpy.utils.previews in headless Blender.
+    preview_png = tmp_path / "thumb.png"
+    Image.new("RGBA", (32, 32), (80, 160, 220, 255)).save(preview_png, format="PNG")
+    facts_prev = run_driver(
+        tmp_path / "blender_prev",
+        blender,
+        [{"do": "preview_test", "png": str(preview_png)}],
+        link_root=link_stick.root,
+        link_id=link_stick.link_id,
+    )
+    ps = facts_prev["preview_state"]
+    assert ps["stale"] is False and ps["changed"] is True
+    assert ps["loaded"]["status"] == "ready"
+    assert ps["collection_len"] == 1 and ps["image_size"] == [32, 32]
+    if not ps["background"]:
+        assert ps["loaded"]["icon_id"] > 0
+    assert ps["after_clear"]["icon_id"] == 0 and ps["after_clear"]["status"] == "idle"

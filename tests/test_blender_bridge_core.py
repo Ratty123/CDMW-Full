@@ -726,3 +726,58 @@ def test_rig_tools_pair_bone_boundaries_and_session_no_draw_mode_switch(monkeypa
     sess.check = lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("Panel.draw must not run check()/mode_set"))
     ctx = sess.detect_export_context(inspect_mesh=False)
     assert ctx["kind"] == "mesh_edit" and ctx["ready"] is True
+
+
+def test_preview_protocol_validation_and_weights_omitted_check(tmp_path) -> None:
+    png = tmp_path / "preview.png"
+    png.write_bytes(b"PNG")
+    assert protocol.RIG_DISPLAY_MODES == ("stick", "hidden", "octahedral")
+
+    valid_req = protocol.make_message(
+        protocol.TO_CDMW,
+        LINK,
+        1,
+        "preview_request",
+        {
+            "request_id": 11,
+            "kind": "mesh",
+            "path": "character/outfit.pac",
+            "size": 256,
+            "yaw_degrees": 90.0,
+            "pitch_degrees": 10.0,
+        },
+    )
+    protocol.decode_message(protocol.encode_message(valid_req), direction=protocol.TO_CDMW, link_id=LINK, expected_seq=1)
+
+    valid_res = protocol.make_message(
+        protocol.TO_BLENDER,
+        LINK,
+        1,
+        "preview_ready",
+        {
+            "request_id": 11,
+            "ok": True,
+            "kind": "mesh",
+            "path": "character/outfit.pac",
+            "summary": "2 part(s) · textured",
+            "backend": "resident_wgpu",
+            "cached": False,
+            "files": [protocol.file_ref(tmp_path, png, role="preview", asset_id="preview")],
+        },
+    )
+    protocol.decode_message(protocol.encode_message(valid_res), direction=protocol.TO_BLENDER, link_id=LINK, expected_seq=1)
+
+    for direction, mtype, bad_body, code in (
+        (protocol.TO_CDMW, "preview_request", {"kind": "bogus", "path": "a.pac"}, "BROWSE_KIND"),
+        (protocol.TO_CDMW, "preview_request", {"kind": "mesh", "path": "   "}, "BROWSE_PATH"),
+        (protocol.TO_CDMW, "preview_request", {"kind": "mesh", "path": "a.pac", "size": 9999}, "PREVIEW_SIZE"),
+        (protocol.TO_CDMW, "preview_request", {"kind": "mesh", "path": "a.pac", "yaw_degrees": "nan"}, "PREVIEW_CAMERA"),
+        (protocol.TO_BLENDER, "preview_ready", {"ok": "yes"}, "PREVIEW_RESULT"),
+    ):
+        with pytest.raises(protocol.ProtocolError) as caught:
+            protocol.make_message(direction, LINK, 1, mtype, bad_body)
+        assert caught.value.code == code
+
+    unskinned_snap = _quad_snapshot(weights=[[] for _ in range(4)])
+    omitted_expected = _quad_expected(weights_omitted=True, skinned=True)
+    assert checks.check_part(unskinned_snap, omitted_expected) == []

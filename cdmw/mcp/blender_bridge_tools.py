@@ -60,7 +60,16 @@ def blender_bridge_tools() -> list[Tool]:
         tool("edit", "Edit in Blender",
              "Edit in Blender: send the open mesh to the linked Blender, or start the user's saved Blender with "
              "the CDMW Bridge. Nothing in the mesh changes until a return is reviewed and applied.",
-             EDIT, _send("blender_bridge_edit")),
+             EDIT, _send("blender_bridge_edit", lambda a: {
+                 k: a[k] for k in ("include_textures", "include_rig", "include_poses", "rig_display",
+                                   "material_preview", "pieces") if k in a
+             }),
+             {"include_textures": {"type": "boolean"},
+              "include_rig": {"type": "boolean"},
+              "include_poses": {"type": "boolean"},
+              "rig_display": {"type": "string", "enum": ["stick", "hidden", "octahedral"]},
+              "material_preview": {"type": "boolean"},
+              "pieces": {"type": "array", "items": {"type": "string"}}}),
         tool("review", "Review Blender's return",
              "Verify the return Blender sent and open its Review. With Fast Apply on, a clean same-topology edit "
              "applies at once; any conflict, topology change, Fit bake, heavy cloth move or texture opens Review.",

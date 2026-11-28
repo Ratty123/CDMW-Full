@@ -26,11 +26,11 @@ DIRECTIONS = (TO_BLENDER, TO_CDMW)
 #: Message types each direction may carry.
 BLENDER_TO_CDMW_TYPES = frozenset({
     "hello", "loaded", "status", "rig_pull_request", "search_request", "asset_pull_request",
-    "local_import_request", "export_request", "config_update", "return_ready", "goodbye",
+    "local_import_request", "preview_request", "export_request", "config_update", "return_ready", "goodbye",
 })
 CDMW_TO_BLENDER_TYPES = frozenset({
     "package_ready", "texture_update", "return_result", "cdmw_changed", "search_results",
-    "hub_status", "export_result", "link_closing",
+    "preview_ready", "hub_status", "export_result", "link_closing",
 })
 MESSAGE_TYPES = {TO_CDMW: BLENDER_TO_CDMW_TYPES, TO_BLENDER: CDMW_TO_BLENDER_TYPES}
 
@@ -38,6 +38,7 @@ MESSAGE_TYPES = {TO_CDMW: BLENDER_TO_CDMW_TYPES, TO_BLENDER: CDMW_TO_BLENDER_TYP
 BROWSE_KINDS = frozenset({"mesh", "character", "animation"})
 BROWSE_CATEGORIES = ("all", "outfits", "weapons", "hair", "characters", "animations", "props", "npcs")
 EXPORT_MODES = frozenset({"dmm_mod", "game_file", "live_preview"})
+RIG_DISPLAY_MODES = ("stick", "hidden", "octahedral")
 
 #: Return routes a `return_ready` message may name.
 RETURN_ROUTES = ("edit", "replacement", "new_item", "animation")
@@ -184,6 +185,26 @@ def _validate_body(message_type: str, body: Mapping[str, Any]) -> None:
         path = body.get("path", "")
         if not isinstance(path, str) or not path.strip() or len(path) > 1024:
             raise ProtocolError("LOCAL_PATH", "A local import request requires a file path.")
+    elif message_type == "preview_request":
+        kind = body.get("kind", "mesh")
+        if kind not in BROWSE_KINDS:
+            raise ProtocolError("BROWSE_KIND", f"Unknown preview kind {kind!r}.")
+        path = body.get("path", "")
+        if not isinstance(path, str) or not path.strip() or len(path) > 512:
+            raise ProtocolError("BROWSE_PATH", "A preview request requires an archive path.")
+        size = body.get("size", 256)
+        if type(size) is not int or not 64 <= size <= 512:
+            raise ProtocolError("PREVIEW_SIZE", "Preview size must be between 64 and 512.")
+        for key, lo, hi in (("yaw_degrees", -360.0, 360.0), ("pitch_degrees", -89.0, 89.0)):
+            if key in body and body[key] is not None:
+                val = body[key]
+                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+                    raise ProtocolError("PREVIEW_CAMERA", f"Invalid {key}.")
+                if not lo <= float(val) <= hi:
+                    raise ProtocolError("PREVIEW_CAMERA", f"{key} must be between {lo} and {hi}.")
+    elif message_type == "preview_ready":
+        if not isinstance(body.get("ok"), bool):
+            raise ProtocolError("PREVIEW_RESULT", "Preview result must indicate ok status.")
     elif message_type == "export_request":
         mode = body.get("mode", "")
         if mode not in EXPORT_MODES:
@@ -293,8 +314,8 @@ __all__ = [
     "ADDON_VERSION", "BLENDER_TO_CDMW_TYPES", "BROWSE_CATEGORIES", "BROWSE_KINDS", "CDMW_TO_BLENDER_TYPES",
     "DIRECTIONS", "EXPORT_MODES", "HEARTBEAT_STALE_SECONDS", "HELLO_TIMEOUT_SECONDS", "LINK_STATES",
     "MAX_MESSAGE_BYTES", "MAX_PAYLOAD_BYTES", "MESSAGE_TYPES", "PROTOCOL_VERSION", "ProtocolError",
-    "RETURN_OUTCOMES", "RETURN_ROUTES", "SYNC_STATES", "TEXTURE_ROLES", "TO_BLENDER", "TO_CDMW",
-    "decode_message", "encode_message", "file_ref", "finite_numbers", "is_valid_link_id", "make_link_id",
-    "make_message", "resolve_payload", "sha256_file", "validate_file_ref", "validate_message",
-    "validate_relative_path",
+    "RETURN_OUTCOMES", "RETURN_ROUTES", "RIG_DISPLAY_MODES", "SYNC_STATES", "TEXTURE_ROLES", "TO_BLENDER",
+    "TO_CDMW", "decode_message", "encode_message", "file_ref", "finite_numbers", "is_valid_link_id",
+    "make_link_id", "make_message", "resolve_payload", "sha256_file", "validate_file_ref",
+    "validate_message", "validate_relative_path",
 ]

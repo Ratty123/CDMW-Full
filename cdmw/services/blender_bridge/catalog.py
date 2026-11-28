@@ -486,6 +486,8 @@ class ArchiveMeshCatalog:
         opts = dict(options or {})
         load_textures = bool(opts.get("load_textures", True))
         load_skeleton = bool(opts.get("load_skeleton", True))
+        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
+        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         index = self.bodies.index()
         if index is None:
             return "Load the game archives in CDMW first."
@@ -505,6 +507,7 @@ class ArchiveMeshCatalog:
             work_dir=work_dir,
             load_textures=load_textures,
             load_skeleton=load_skeleton,
+            load_poses=load_poses,
         )
 
     def _build_mesh_bridge_payload(
@@ -517,11 +520,13 @@ class ArchiveMeshCatalog:
         work_dir: Path,
         load_textures: bool = True,
         load_skeleton: bool = True,
+        load_poses: bool = True,
         local_dir: Path | None = None,
     ) -> dict[str, Any]:
         from cdmw.modding.mesh_glb_interchange import export_glb
         from cdmw.modding.mesh_parser import resolve_pac_bone_palette
         from cdmw.modding.skeleton_parser import parse_pab
+        from cdmw.services.mesh_interchange_export import _strip_submesh_textures
         from cdmw.services.mesh_service import MeshService
 
         norm = str(source_path or "").replace("\\", "/").strip().lower()
@@ -548,12 +553,27 @@ class ArchiveMeshCatalog:
                 mesh.interchange_skeleton = skeleton
                 if palette:
                     mesh.interchange_bone_palette = palette
-                try:
-                    poses = self.bodies.pose_source()(skeleton).payload()
-                except Exception:  # noqa: BLE001 - poses are preview-only
-                    poses = None
-        if load_textures and entry is not None and index is not None and norm.endswith(".pac"):
+                if load_poses:
+                    try:
+                        poses = self.bodies.pose_source()(skeleton).payload()
+                    except Exception:  # noqa: BLE001 - poses are preview-only
+                        poses = None
+        elif not load_skeleton:
+            mesh.interchange_skeleton = None
+            if hasattr(mesh, "interchange_bone_palette"):
+                mesh.interchange_bone_palette = ()
+            for submesh in getattr(mesh, "submeshes", ()) or ():
+                if hasattr(submesh, "interchange_skin"):
+                    submesh.interchange_skin = None
+                if hasattr(submesh, "bone_indices"):
+                    submesh.bone_indices = []
+                if hasattr(submesh, "bone_weights"):
+                    submesh.bone_weights = []
+        if load_textures and entry is not None and index is not None and norm.endswith(MESH_EXTENSIONS):
             self._attach_pac_xml_textures(entry, mesh, index, Path(work_dir) / "tex_cache")
+        elif not load_textures:
+            for submesh in getattr(mesh, "submeshes", ()) or ():
+                _strip_submesh_textures(submesh)
 
         asset_id = make_asset_id(source_path)
         stem = PurePosixPath(norm).stem or "mesh"
@@ -571,6 +591,10 @@ class ArchiveMeshCatalog:
         for fact in part_facts:
             fact["piece"] = asset_id
             fact["piece_stem"] = stem
+            if not load_skeleton and norm.endswith(".pac"):
+                fact["weights_omitted"] = True
+                fact["skinned"] = False
+                fact["palette"] = []
         prepared = prepare_asset_glb(
             glb_path.read_bytes(),
             asset_id=asset_id,
@@ -600,6 +624,7 @@ class ArchiveMeshCatalog:
         opts = dict(options or {})
         load_textures = bool(opts.get("load_textures", True))
         load_skeleton = bool(opts.get("load_skeleton", True))
+        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         target = Path(str(file_path or "").strip())
         if not target.is_file():
             return f"File does not exist: {target}"
@@ -704,6 +729,7 @@ class ArchiveMeshCatalog:
                 work_dir=work_dir,
                 load_textures=load_textures,
                 load_skeleton=load_skeleton,
+                load_poses=load_poses,
                 local_dir=target.parent,
             )
             payload["kind"] = "pulled_mesh"
@@ -821,6 +847,7 @@ class ArchiveMeshCatalog:
         opts = dict(options or {})
         load_textures = bool(opts.get("load_textures", True))
         load_skeleton = bool(opts.get("load_skeleton", True))
+        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         index = self.bodies.index()
         if index is None:
             return "Load the game archives in CDMW first."
@@ -838,6 +865,7 @@ class ArchiveMeshCatalog:
 
         from cdmw.modding.mesh_glb_interchange import export_glb
         from cdmw.modding.mesh_parser import resolve_pac_bone_palette
+        from cdmw.services.mesh_interchange_export import _strip_submesh_textures
         from cdmw.services.mesh_service import MeshService
 
         service = MeshService()
@@ -878,14 +906,28 @@ class ArchiveMeshCatalog:
                 palette = tuple(resolve_pac_bone_palette(comp_bytes, shared_skeleton))
                 if palette:
                     mesh.interchange_bone_palette = palette
+            else:
+                mesh.interchange_skeleton = None
+                if hasattr(mesh, "interchange_bone_palette"):
+                    mesh.interchange_bone_palette = ()
+                for submesh in getattr(mesh, "submeshes", ()) or ():
+                    if hasattr(submesh, "interchange_skin"):
+                        submesh.interchange_skin = None
+                    if hasattr(submesh, "bone_indices"):
+                        submesh.bone_indices = []
+                    if hasattr(submesh, "bone_weights"):
+                        submesh.bone_weights = []
             if load_textures:
                 self._attach_pac_xml_textures(comp_entry, mesh, index, tex_dir)
+            else:
+                for submesh in getattr(mesh, "submeshes", ()) or ():
+                    _strip_submesh_textures(submesh)
             export_dir = Path(work_dir) / "pulled" / char_id / asset_id
             exported = export_glb(
                 mesh,
                 export_dir,
                 name=asset_id,
-                skeleton=shared_skeleton,
+                skeleton=shared_skeleton if load_skeleton else None,
                 bone_palette=palette or None,
             )
             glb_path = Path(exported[0])
@@ -895,6 +937,10 @@ class ArchiveMeshCatalog:
                 fact["piece"] = asset_id
                 fact["piece_stem"] = comp_stem
                 fact["character_stem"] = char_stem
+                if not load_skeleton:
+                    fact["weights_omitted"] = True
+                    fact["skinned"] = False
+                    fact["palette"] = []
             prepared = prepare_asset_glb(
                 glb_path.read_bytes(),
                 asset_id=asset_id,
@@ -907,7 +953,7 @@ class ArchiveMeshCatalog:
             asset_stems[asset_id] = comp_stem
 
         poses: dict[str, Any] | None = None
-        if shared_skeleton is not None:
+        if load_skeleton and load_poses and shared_skeleton is not None:
             try:
                 poses = self.bodies.pose_source()(shared_skeleton).payload()
             except Exception:  # noqa: BLE001 - poses are preview-only

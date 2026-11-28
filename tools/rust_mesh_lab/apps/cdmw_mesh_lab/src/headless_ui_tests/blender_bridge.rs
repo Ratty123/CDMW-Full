@@ -231,3 +231,62 @@ fn also_preview_in_live_edit_appears_only_with_live_link() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn send_options_presets_and_rig_display_shape_edit_in_blender_arguments() -> TestResult {
+    let mut ui = bridge_ui(connected())?;
+    ui.reveal("What to open in Blender")?;
+    ui.actions_from_click("Geo only")?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_edit"),
+        Some(json!({
+            "include_textures": false,
+            "include_rig": false,
+            "include_poses": false,
+            "rig_display": "stick",
+            "material_preview": false,
+        }))
+    );
+
+    ui.actions_from_click("Full")?;
+    ui.settle_layout();
+    ui.actions_from_click("Hidden")?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_edit"),
+        Some(json!({
+            "include_textures": true,
+            "include_rig": true,
+            "include_poses": true,
+            "rig_display": "hidden",
+            "material_preview": true,
+        }))
+    );
+    Ok(())
+}
+
+#[test]
+fn item_set_piece_checkboxes_filter_or_disable_edit_in_blender() -> TestResult {
+    let mut ui = bridge_ui(connected())?;
+    ui.application.cdmw_state["replacement"] = json!({"item_set": true, "available": false});
+    ui.application.cdmw_state["archive_refit_assets"] = json!([
+        {"path": "character/model/upper_armor.pac", "role": "primary", "part_indices": [0]},
+        {"path": "character/model/lower_armor.pac", "role": "piece", "part_indices": [1]},
+    ]);
+    ui.settle_layout();
+    ui.reveal("lower_armor")?;
+    ui.actions_from_click("First only")?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    let args = command_arguments(&actions, "blender_bridge_edit").expect("edit args");
+    assert_eq!(args["pieces"], json!(["piece0"]));
+
+    ui.actions_from_click("upper_armor")?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert!(!has_host_command(&actions, "blender_bridge_edit"));
+    Ok(())
+}

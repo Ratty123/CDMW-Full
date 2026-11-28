@@ -20,6 +20,7 @@ from .catalog import ArchiveMeshCatalog
 from .exporter import BlenderDirectExporter
 from .hub import BlenderBridgeHub
 from .link import bridge_roots, default_workspace, pid_alive
+from .preview import BlenderBridgePreviewRenderer
 
 
 def _app_root_dir() -> Path:
@@ -166,6 +167,12 @@ def run_bridge_daemon(
     bodies = ArchiveBodies()
     catalog = ArchiveMeshCatalog(bodies)
     exporter = BlenderDirectExporter()
+    preview_renderer = BlenderBridgePreviewRenderer(
+        bodies,
+        catalog,
+        _private / "preview_cache",
+        game_root=str(active_game) if active_game is not None else "",
+    )
     load_lock = threading.Lock()
     state = {"game_root": active_game, "dmm_mods_root": active_dmm, "loading": False}
 
@@ -182,6 +189,7 @@ def run_bridge_daemon(
                 bodies.set_source(src, read_entry=reader)
                 if hub_ref is not None:
                     hub_ref.game_root = str(root)
+                    preview_renderer.game_root = str(root)
                     hub_ref.notify_archives_changed()
             except Exception:  # noqa: BLE001
                 pass
@@ -203,6 +211,7 @@ def run_bridge_daemon(
             protected_roots.add_game_root(Path(new_game))
             state["game_root"] = Path(new_game)
             hub.game_root = new_game
+            preview_renderer.game_root = new_game
             _begin_load(Path(new_game), hub)
             changed = True
         if changed:
@@ -214,6 +223,7 @@ def run_bridge_daemon(
         list_targets=bodies.targets,
         catalog=catalog,
         exporter=exporter,
+        preview_renderer=preview_renderer,
         game_root=str(active_game) if active_game is not None else "",
         dmm_mods_root=str(active_dmm) if active_dmm is not None else "",
         on_config_update=_on_config_update,

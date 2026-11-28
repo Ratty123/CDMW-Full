@@ -34,6 +34,7 @@ class BlenderBridgeHub:
         list_targets: Callable[[], list[str]] | None = None,
         catalog: Any = None,
         exporter: Any = None,
+        preview_renderer: Any = None,
         game_root: str = "",
         dmm_mods_root: str = "",
         on_config_update: Callable[[dict[str, Any]], None] | None = None,
@@ -47,12 +48,19 @@ class BlenderBridgeHub:
         self.list_targets = list_targets
         self.catalog = catalog
         self.exporter = exporter
+        self.preview_renderer = preview_renderer
         self.game_root = str(game_root or "")
         self.dmm_mods_root = str(dmm_mods_root or "")
         self.on_config_update = on_config_update
         self.live_preview_handler = live_preview_handler
         self.defer_live_preview = bool(defer_live_preview)
         self._lock = threading.RLock()
+        self._preview_cv = threading.Condition(self._lock)
+        self._preview_closed = False
+        self._latest_preview_request_id = 0
+        self._active_preview_stop: threading.Event | None = None
+        self._pending_preview: dict[str, Any] | None = None
+        self._preview_thread: threading.Thread | None = None
         self.link = CdmwLink(self.workspace, HUB_STEM, asset_label="CDMW (Blender-first)", clock=clock, alive=alive)
         self.link.begin_export()
         self.link.mark_attach()
@@ -166,6 +174,8 @@ class BlenderBridgeHub:
                     out.append(self._answer_asset_pull(event["seq"], event["body"]))
                 elif kind == "local_import_request":
                     out.append(self._answer_local_import(event["seq"], event["body"]))
+                elif kind == "preview_request":
+                    out.append(self._answer_preview_request(event["seq"], event["body"]))
                 elif kind == "export_request":
                     out.append(self._answer_export_request(event["seq"], event["body"]))
                 elif kind == "config_update":
@@ -267,6 +277,12 @@ class BlenderBridgeHub:
             return self._refuse_pull(generation, path or "mesh", str(resolved or "Could not load that mesh."))
         prepared = resolved["prepared"]
         opts = dict(options or {})
+        load_textures = bool(opts.get("load_textures", True))
+        load_skeleton = bool(opts.get("load_skeleton", True))
+        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
+        rig_display = str(opts.get("rig_display", "stick") or "stick").strip().lower()
+        if rig_display not in {"stick", "hidden", "octahedral"}:
+            rig_display = "stick"
         extras: dict[str, Any] = {
             "kind": "pulled_mesh",
             "append": True,
@@ -275,6 +291,13 @@ class BlenderBridgeHub:
             "source": resolved["stem"],
             "source_path": resolved["source_path"],
             "request_seq": int(seq),
+            "send_options": {
+                "include_textures": load_textures,
+                "include_rig": load_skeleton,
+                "include_poses": load_poses,
+                "rig_display": rig_display,
+                "material_preview": bool(opts.get("material_preview", load_textures)) and load_textures,
+            },
         }
         if resolved.get("poses") is not None:
             extras["test_poses"] = resolved["poses"]
@@ -328,6 +351,12 @@ class BlenderBridgeHub:
         if isinstance(resolved, str) or not isinstance(resolved, Mapping):
             return self._refuse_pull(generation, path or "character", str(resolved or "Could not load that character."))
         prepared_list = list(resolved["prepared"])
+        load_textures = bool(opts.get("load_textures", True))
+        load_skeleton = bool(opts.get("load_skeleton", True))
+        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
+        rig_display = str(opts.get("rig_display", "stick") or "stick").strip().lower()
+        if rig_display not in {"stick", "hidden", "octahedral"}:
+            rig_display = "stick"
         extras: dict[str, Any] = {
             "kind": "pulled_character",
             "append": True,
@@ -338,6 +367,13 @@ class BlenderBridgeHub:
             "source_path": resolved["source_path"],
             "asset_sources": dict(resolved.get("asset_sources") or {}),
             "request_seq": int(seq),
+            "send_options": {
+                "include_textures": load_textures,
+                "include_rig": load_skeleton,
+                "include_poses": load_poses,
+                "rig_display": rig_display,
+                "material_preview": bool(opts.get("material_preview", load_textures)) and load_textures,
+            },
         }
         if resolved.get("poses") is not None:
             extras["test_poses"] = resolved["poses"]
@@ -482,6 +518,143 @@ class BlenderBridgeHub:
         if resolved.get("kind") == "pulled_animation":
             return self._publish_pulled_animation(seq, generation, path, resolved, local_file=True)
         return self._publish_pulled_mesh(seq, generation, path, resolved, options=options, local_file=True)
+
+    def _publish_preview_result(
+        self,
+        *,
+        request_id: int,
+        kind: str,
+        path: str,
+        result: Mapping[str, Any],
+    ) -> None:
+        import shutil
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
+        png_raw = result.get("png_path")
+        files = []
+        if png_raw and Path(png_raw).is_file():
+            previews_dir = self.link.root / "previews"
+            previews_dir.mkdir(parents=True, exist_ok=True)
+            key = str(result.get("key") or f"req_{int(request_id)}")
+            dest = previews_dir / f"{key}.png"
+            tmp = previews_dir / f"{key}.png.tmp"
+            shutil.copyfile(Path(png_raw), tmp)
+            tmp.replace(dest)
+            # Prune older staged preview PNGs in the link folder.
+            staged = sorted(previews_dir.glob("*.png"), key=lambda p: p.stat().st_mtime)
+            for old in staged[:-32]:
+                old.unlink(missing_ok=True)
+            files.append(protocol.file_ref(self.link.root, dest, role="preview"))
+        self.link.mailbox.send(
+            "preview_ready",
+            {
+                "request_id": int(request_id),
+                "ok": bool(result.get("ok", True)),
+                "kind": str(kind),
+                "path": str(path),
+                "summary": str(result.get("summary") or ""),
+                "backend": str(result.get("backend") or ""),
+                "cached": bool(result.get("cached", False)),
+                "error": str(result.get("error") or ""),
+                "files": files,
+            },
+        )
+
+    def _preview_worker_loop(self) -> None:
+        from cdmw.models import RunCancelled
+
+        while True:
+            with self._lock:
+                while not self._preview_closed and self._pending_preview is None:
+                    self._preview_cv.wait()
+                if self._preview_closed:
+                    return
+                job = dict(self._pending_preview or {})
+                self._pending_preview = None
+                stop_event = threading.Event()
+                self._active_preview_stop = stop_event
+                renderer = self.preview_renderer
+            req_id = int(job["request_id"])
+            kind = str(job["kind"])
+            path = str(job["path"])
+            try:
+                if renderer is None:
+                    raise RuntimeError("Preview renderer is unavailable.")
+                result = renderer.render_preview(
+                    kind,
+                    path,
+                    size=int(job["size"]),
+                    yaw_degrees=job.get("yaw_degrees"),
+                    pitch_degrees=job.get("pitch_degrees"),
+                    stop_event=stop_event,
+                )
+            except RunCancelled:
+                continue
+            except Exception as exc:  # noqa: BLE001
+                result = {"ok": False, "error": str(exc), "summary": "", "backend": ""}
+            with self._lock:
+                if self._active_preview_stop is stop_event:
+                    self._active_preview_stop = None
+                if self._preview_closed or req_id != self._latest_preview_request_id:
+                    continue
+                try:
+                    self._publish_preview_result(request_id=req_id, kind=kind, path=path, result=result)
+                except OSError:
+                    pass
+
+    def _answer_preview_request(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        request_id = int(body.get("request_id", int(seq)) or int(seq))
+        kind = str(body.get("kind", "mesh") or "mesh")
+        path = str(body.get("path", "") or "").strip()
+        size = int(body.get("size", 256) or 256)
+        yaw = body.get("yaw_degrees")
+        pitch = body.get("pitch_degrees")
+        if self.preview_renderer is None:
+            self.link.mailbox.send(
+                "preview_ready",
+                {
+                    "request_id": request_id,
+                    "ok": False,
+                    "kind": kind,
+                    "path": path,
+                    "error": "Live preview renderer is unavailable.",
+                    "files": [],
+                },
+            )
+            return {"kind": "preview_unavailable", "path": path}
+
+        self._latest_preview_request_id = request_id
+        if self._active_preview_stop is not None:
+            self._active_preview_stop.set()
+
+        lookup = getattr(self.preview_renderer, "lookup_cached", None)
+        if callable(lookup):
+            try:
+                cached = lookup(kind, path, size=size, yaw_degrees=yaw, pitch_degrees=pitch)
+            except Exception:  # noqa: BLE001
+                cached = None
+            if cached is not None:
+                self._pending_preview = None
+                self._publish_preview_result(request_id=request_id, kind=kind, path=path, result=cached)
+                return {"kind": "preview_cached", "path": path, "request_id": request_id}
+
+        self._pending_preview = {
+            "request_id": request_id,
+            "kind": kind,
+            "path": path,
+            "size": size,
+            "yaw_degrees": yaw,
+            "pitch_degrees": pitch,
+        }
+        if self._preview_thread is None or not self._preview_thread.is_alive():
+            self._preview_thread = threading.Thread(
+                target=self._preview_worker_loop,
+                name="blender-bridge-preview",
+                daemon=True,
+            )
+            self._preview_thread.start()
+        self._preview_cv.notify_all()
+        return {"kind": "preview_queued", "path": path, "request_id": request_id}
 
     def _answer_export_request(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
@@ -803,8 +976,17 @@ class BlenderBridgeHub:
             }
 
     def close(self) -> None:
+        thread = None
         with self._lock:
+            self._preview_closed = True
+            self._pending_preview = None
+            if self._active_preview_stop is not None:
+                self._active_preview_stop.set()
+            self._preview_cv.notify_all()
+            thread = self._preview_thread
             self.link.close()
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
 
 
 __all__ = ["BODY_TARGETS", "BlenderBridgeHub", "HUB_STEM", "OPEN_ASSET"]

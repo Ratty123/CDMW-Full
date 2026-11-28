@@ -12,8 +12,8 @@ silently in the background (or use Settings popover / **Launch CDMW**). Use the 
 Preferences/Settings popover) or `File -> Import` (`Crimson Desert Game Archives...` /
 `Crimson Desert Local File...`) and `File -> Export` (`Crimson Desert DMM Mod...` /
 `Crimson Desert Game File...`) to browse categories (`All`, `Outfits`, `Weapons`,
-`Hair`, `Characters`, `Animations`, `Props`, `NPCs`), hide `_lod` clutter, bookmark
-Favorites/Recents, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files, auto-bind/transfer/limit/mirror
+`Hair`, `Characters`, `Animations`, `Props`, `NPCs`), inspect live CDMW-rendered previews, hide `_lod` clutter, bookmark
+Favorites/Recents, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files with selective toggles (`Textures`, `Skeleton & Weights`, `Test Poses`, `Rig Display` defaulting to `Stick`, `Material Preview`), auto-bind/transfer/limit/mirror
 weights (`rig_tools.py`), and build DMM mods or game files directly via CDMW's exporter.
 
 ## Layout
@@ -26,7 +26,8 @@ cdmw_blender_bridge/
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
   ui.py                   Preferences, 1-line header + 3 drawers, File Import/Export menus
   session.py              linked session, daemon auto-start, bookmarks, auto-export context
-  blender_io.py           glTF import/export with pinned options; tags; rig attach
+  blender_io.py           glTF import/export with pinned options; tags; rig attach; Stick rig default
+  previews.py             live textured preview cache (`bpy.utils.previews`) from CDMW
   rig_tools.py            Auto-Bind, Transfer Weights, Clean & Limit (6/4), Mirror L/R
   autofix.py              undoable Auto-Fixers
   poses.py                Test Pose preview; Send/Export always restores Rest
@@ -77,7 +78,7 @@ part before `_`:
 catalog (all source strings, placeholders, no English fallback) without Blender. The mapping has not
 been tried in a running Blender, and `bpy.app.translations.locale` for Automatic is unconfirmed.
 
-Not yet wrapped in `tr()`: some check messages in `core/checks.py` (plain-English explanations exist for common codes) and raw internal enum keys. All 74 UI/panel strings wrapped in `tr()` are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`).
+Not yet wrapped in `tr()`: some check messages in `core/checks.py` (plain-English explanations exist for common codes) and raw internal enum keys. All 89 UI/panel strings wrapped in `tr()` are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`).
 
 `strings/` is copied with the rest of the add-on by `launcher.stage_addon` and
 included by `blender extension build` (the manifest excludes only `__pycache__/`,

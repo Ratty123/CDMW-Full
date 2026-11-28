@@ -269,7 +269,7 @@ def check_part(snapshot: Mapping[str, Any], expected: Mapping[str, Any]) -> list
                                                       + ", ".join(map(str, deform_mods)), count=len(deform_mods)))
 
     # Weights.
-    if expected.get("skinned"):
+    if expected.get("skinned") and not expected.get("weights_omitted"):
         limit = max_influences_for(expected)
         over = [i for i, row in enumerate(weights) if sum(1 for _n, w in row if w > WEIGHT_EPSILON) > limit]
         if over:

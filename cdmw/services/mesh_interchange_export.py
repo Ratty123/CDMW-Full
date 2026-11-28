@@ -1,6 +1,8 @@
 """Snapshot-based mesh interchange export shared by the editor and legacy workers."""
 from __future__ import annotations
 
+import copy
+import dataclasses
 import json
 import os
 import tempfile
@@ -15,6 +17,7 @@ from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.modding.mesh_exporter import export_obj, export_fbx
 from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
 from cdmw.modding.mesh_obj_importer import import_obj
+from cdmw.modding.mesh_totals import refresh_mesh_totals
 from cdmw.services.mesh_service_state import MeshExportSnapshot, MeshExportTextureSnapshot
 from cdmw.services.mesh_export_readback import readback_editable_package_metadata
 from cdmw.services.mesh_export_support import artifact_row as _artifact_row, texture_artifact_name as _texture_artifact_name
@@ -276,6 +279,78 @@ def _package_artifact_rows(
     return tuple(rows)
 
 
+def _strip_submesh_textures(submesh: object) -> None:
+    for attr, empty in (
+        ("texture", ""),
+        ("texture_slots", ()),
+        ("interchange_material", None),
+        ("preview_material_texture_inputs", ()),
+        ("preview_texture_path", ""),
+        ("preview_normal_texture_path", ""),
+        ("preview_material_texture_path", ""),
+        ("preview_emissive_texture_path", ""),
+        ("preview_height_texture_path", ""),
+    ):
+        if hasattr(submesh, attr):
+            setattr(submesh, attr, empty)
+
+
+def _filter_export_snapshot(
+    snapshot: MeshExportSnapshot,
+    *,
+    include_textures: bool = True,
+    include_rig: bool = True,
+    submesh_indices: Sequence[int] | None = None,
+) -> MeshExportSnapshot:
+    if include_textures and include_rig and submesh_indices is None:
+        return snapshot
+    mesh = copy.copy(snapshot.mesh)
+    submeshes = list(getattr(mesh, "submeshes", ()) or ())
+    texture_resources = tuple(snapshot.texture_resources)
+    texture_revisions = tuple(snapshot.texture_revisions)
+    if submesh_indices is not None:
+        selected = sorted({int(i) for i in submesh_indices if 0 <= int(i) < len(submeshes)})
+        if not selected:
+            raise ValueError("Select at least one mesh part to export.")
+        index_map = {old: new for new, old in enumerate(selected)}
+        mesh.submeshes = [submeshes[i] for i in selected]
+        remapped: list[MeshExportTextureSnapshot] = []
+        for res in texture_resources:
+            if not res.affected_submeshes:
+                remapped.append(res)
+            else:
+                kept = tuple(index_map[i] for i in res.affected_submeshes if i in index_map)
+                if kept:
+                    remapped.append(dataclasses.replace(res, affected_submeshes=kept))
+        texture_resources = tuple(remapped)
+        texture_revisions = tuple(
+            (r.resource_id, r.channel, int(r.revision)) for r in texture_resources
+        )
+    if not include_textures:
+        texture_resources = ()
+        texture_revisions = ()
+        for submesh in mesh.submeshes:
+            _strip_submesh_textures(submesh)
+    if not include_rig:
+        mesh.interchange_skeleton = None
+        if hasattr(mesh, "interchange_bone_palette"):
+            mesh.interchange_bone_palette = ()
+        for submesh in mesh.submeshes:
+            if hasattr(submesh, "interchange_skin"):
+                submesh.interchange_skin = None
+            if hasattr(submesh, "bone_indices"):
+                submesh.bone_indices = []
+            if hasattr(submesh, "bone_weights"):
+                submesh.bone_weights = []
+    refresh_mesh_totals(mesh)
+    return dataclasses.replace(
+        snapshot,
+        mesh=mesh,
+        texture_resources=texture_resources,
+        texture_revisions=texture_revisions,
+    )
+
+
 def export_editable_mesh(
     service,
     session_id: str,
@@ -286,6 +361,9 @@ def export_editable_mesh(
     expected_mesh_revision: int | None = None,
     texture_updates_waiter: Callable[[float], bool] | None = None,
     stop_event: threading.Event | None = None,
+    include_textures: bool = True,
+    include_rig: bool = True,
+    submesh_indices: Sequence[int] | None = None,
 ) -> dict[str, object]:
     """Export one coherent session snapshot, publishing only complete files.
 
@@ -301,6 +379,12 @@ def export_editable_mesh(
     _wait_for_texture_updates(texture_updates_waiter, stop_event)
     snapshot = service.capture_export_snapshot(
         session_id, stop_event=stop_event, expected_mesh_revision=expected_mesh_revision,
+    )
+    snapshot = _filter_export_snapshot(
+        snapshot,
+        include_textures=bool(include_textures),
+        include_rig=bool(include_rig),
+        submesh_indices=submesh_indices,
     )
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{output_dir.name}.export-", dir=output_dir.parent) as temporary:

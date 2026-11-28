@@ -235,6 +235,47 @@ def act(action):
         cdmw_side.send(action["type"], json.loads(Path(action["body"]).read_text(encoding="utf-8")))
     elif kind == "goodbye":
         state["session"].goodbye()
+    elif kind == "armature_state":
+        report.setdefault("armatures", []).extend(
+            {
+                "name": o.name,
+                "display_type": str(getattr(o.data, "display_type", "")),
+                "hide_viewport": bool(o.hide_viewport),
+            }
+            for o in bpy.data.objects
+            if o.type == "ARMATURE"
+        )
+    elif kind == "preview_test":
+        import shutil
+        from cdmw_blender_bridge import previews
+        from cdmw_blender_bridge.core import protocol as core_protocol
+
+        sess = state["session"]
+        staged_png = sess.root / "previews" / "thumb.png"
+        staged_png.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(action["png"], staged_png)
+        ref = core_protocol.file_ref(sess.root, staged_png, role="preview", asset_id="preview")
+        previews._state["request_id"] = 41
+        stale = previews.on_preview_ready(sess, {"request_id": 40, "ok": True, "files": [ref]})
+        changed = previews.on_preview_ready(
+            sess,
+            {"request_id": 41, "ok": True, "kind": "mesh", "path": "x.pac", "summary": "1 part(s)", "files": [ref]},
+        )
+        loaded = previews.state()
+        col = previews._collection
+        col_len = len(col) if col is not None else 0
+        img_size = list(next(iter(col.values())).image_size) if col_len else []
+        previews.clear()
+        cleared = previews.state()
+        report["preview_state"] = {
+            "stale": stale,
+            "changed": changed,
+            "loaded": loaded,
+            "collection_len": col_len,
+            "image_size": img_size,
+            "background": bool(bpy.app.background),
+            "after_clear": cleared,
+        }
     else:
         raise ValueError(kind)
     report["steps"].append(kind)

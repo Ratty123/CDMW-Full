@@ -29,6 +29,8 @@ pub(crate) struct PackageCaptureJob {
     pub(crate) output: PathBuf,
     pub(crate) report: Option<PathBuf>,
     pub(crate) size: u32,
+    pub(crate) yaw_degrees: Option<f32>,
+    pub(crate) pitch_degrees: Option<f32>,
 }
 
 /// Read a `package_capture_request`; the paths are checked again by the capture.
@@ -48,12 +50,28 @@ pub(crate) fn parse_package_capture(value: &Value) -> Result<PackageCaptureJob, 
         .and_then(Value::as_u64)
         .unwrap_or(256)
         .clamp(u64::from(MIN_CAPTURE_SIZE), u64::from(MAX_CAPTURE_SIZE));
+    let finite_angle = |key: &str| -> Result<Option<f32>, String> {
+        let Some(raw) = value.get(key).filter(|entry| !entry.is_null()) else {
+            return Ok(None);
+        };
+        let angle = raw
+            .as_f64()
+            .ok_or_else(|| format!("package_capture_request {key} must be a number"))?;
+        if !angle.is_finite() {
+            return Err(format!("package_capture_request {key} must be finite"));
+        }
+        Ok(Some(angle as f32))
+    };
+    let yaw_degrees = finite_angle("yaw_degrees")?.map(|yaw| yaw.rem_euclid(360.0));
+    let pitch_degrees = finite_angle("pitch_degrees")?.map(|pitch| pitch.clamp(-85.0, 85.0));
     Ok(PackageCaptureJob {
         request_id: value.get("request_id").cloned().unwrap_or(Value::Null),
         manifest,
         output,
         report: path("report"),
         size: u32::try_from(size).unwrap_or(256),
+        yaw_degrees,
+        pitch_degrees,
     })
 }
 
@@ -77,12 +95,20 @@ impl PackageCaptures {
             .name("cdmw-package-capture".to_owned())
             .spawn(move || {
                 for job in incoming {
+                    let camera = if job.yaw_degrees.is_some() || job.pitch_degrees.is_some() {
+                        Some(cdmw_render_wgpu::HeadlessMaterialCaptureCamera {
+                            yaw_degrees: job.yaw_degrees.unwrap_or(0.0),
+                            pitch_degrees: job.pitch_degrees.unwrap_or(10.0),
+                        })
+                    } else {
+                        None
+                    };
                     let result = crate::capture_cdmw_session(
                         &job.manifest,
                         &job.output,
                         job.report.as_deref(),
                         true,
-                        None,
+                        camera,
                         None,
                         job.size,
                         Some(&gpu),
@@ -209,5 +235,26 @@ mod tests {
         .unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(huge.size, MAX_CAPTURE_SIZE);
         assert_eq!(huge.report, None);
+        assert_eq!(huge.yaw_degrees, None);
+        assert_eq!(huge.pitch_degrees, None);
+    }
+
+    #[test]
+    fn a_capture_request_parses_optional_camera_angles() {
+        let job = parse_package_capture(&json!({
+            "manifest": "m.json",
+            "output": "a.bmp",
+            "yaw_degrees": -90.0,
+            "pitch_degrees": 120.0,
+        }))
+        .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(job.yaw_degrees, Some(270.0));
+        assert_eq!(job.pitch_degrees, Some(85.0));
+        assert!(parse_package_capture(&json!({
+            "manifest": "m.json",
+            "output": "a.bmp",
+            "yaw_degrees": "bad",
+        }))
+        .is_err());
     }
 }

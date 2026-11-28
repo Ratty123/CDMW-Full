@@ -112,19 +112,23 @@ def prepare_asset_glb(data: bytes, *, asset_id: str, stem: str, part_facts: Sequ
         name = str(mesh["name"])
         node = tagged_document["nodes"][nodes_by_mesh[index]] if index in nodes_by_mesh else {}
         facts = dict(part_facts[index]) if index < len(part_facts) else {}
-        is_skinned = "skin" in node or bool(facts.get("skinned"))
+        weights_omitted = bool(facts.get("weights_omitted", False))
+        is_skinned = False if weights_omitted else ("skin" in node or bool(facts.get("skinned")))
         palette: list[str] = []
         if is_skinned and facts.get("palette"):
             palette = [str(n) for n in facts["palette"]]
-        elif "skin" in node:
+        elif is_skinned and "skin" in node:
             skin = tagged_document["skins"][int(node["skin"])]
             palette = [str(tagged_document["nodes"][j].get("name") or "") for j in skin.get("joints", [])]
         table = tables[name]
         row = {
-            "asset_id": asset_id, "part_index": index, "name": original[index], "mesh": name,
+            "asset_id": asset_id, "part_index": index,
+            "source_part_index": int(facts.get("source_part_index", index)),
+            "name": original[index], "mesh": name,
             "node": str(node.get("name") or name), "vertex_count": table["vertex_count"],
             "topology": table["topology"], "source_normals": table["source_normals"],
             "skinned": is_skinned, "palette": palette,
+            "weights_omitted": weights_omitted,
             "has_cloth_binding": bool(facts.get("has_cloth_binding", False)),
             "has_jiggle": bool(facts.get("has_jiggle", False)),
             "normal_space": str(facts.get("normal_space", "directx")),

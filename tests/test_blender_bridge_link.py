@@ -714,3 +714,65 @@ def test_headless_bridge_daemon_and_version_tracking(tmp_path):
         sleeper=lambda _dt: now.__setattr__("now", now.now + 0.05),
     )
     assert rc == 0
+
+
+def test_selective_edit_in_blender_preserves_weights_and_cloth_on_return(tmp_path, exact):
+    from tests.blender_bridge_helpers import move_glb_vertex
+
+    _source, _service, session = exact
+    controller, _ = bridge(session, tmp_path / "ws")
+    before = session.shadow_service.working_mesh(session.shadow_session_id, clone=True)
+    before_weights = (list(before.submeshes[0].bone_indices), list(before.submeshes[0].bone_weights))
+
+    run(
+        session,
+        "blender_bridge_edit",
+        {
+            "_blender": fake_blender_exe(tmp_path),
+            "include_textures": False,
+            "include_rig": False,
+            "include_poses": False,
+            "rig_display": "hidden",
+            "material_preview": False,
+        },
+    )
+    pkg = controller.link.package
+    assert pkg["send_options"] == {
+        "include_textures": False,
+        "include_rig": False,
+        "include_poses": False,
+        "rig_display": "hidden",
+        "material_preview": False,
+        "partial_pieces": False,
+    }
+    assert pkg["parts"][0]["weights_omitted"] is True
+    assert pkg["parts"][0]["skinned"] is False
+    assert pkg["parts"][0]["palette"] == []
+    assert not pkg.get("poses")
+    state_opts = controller.state()["send_options"]
+    assert {k: state_opts[k] for k in ("include_textures", "include_rig", "include_poses", "rig_display", "material_preview")} == {
+        k: pkg["send_options"][k] for k in ("include_textures", "include_rig", "include_poses", "rig_display", "material_preview")
+    }
+
+    peer = FakeBlender(controller.link.root, controller.link.link_id)
+    peer.hello()
+    controller.poll()
+    peer.receive()
+
+    moved_glb = move_glb_vertex(peer.original_glb(), pkg["parts"][0]["mesh"], 0, (0.0, 0.0, 0.04))
+    peer.send_glb(moved_glb)
+    controller.poll()
+
+    review = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    assert review["parts"][0]["moved"] >= 1
+    assert review["parts"][0]["weights"] == 0
+
+    run(session, "blender_bridge_apply", {"token": review["token"]})
+    after = session.shadow_service.working_mesh(session.shadow_session_id, clone=True)
+    assert after.submeshes[0].vertices[0] != before.submeshes[0].vertices[0]
+    assert (list(after.submeshes[0].bone_indices), list(after.submeshes[0].bone_weights)) == before_weights
+
+    # Update Blender instead preserves last_send_options cleanly.
+    controller.update_blender_instead(session, {"_blender": fake_blender_exe(tmp_path)})
+    assert controller.link.package["send_options"]["rig_display"] == "hidden"
+    assert controller.link.package["parts"][0]["weights_omitted"] is True

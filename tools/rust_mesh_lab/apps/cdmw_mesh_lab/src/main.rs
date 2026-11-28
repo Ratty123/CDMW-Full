@@ -2717,6 +2717,12 @@ struct LabApplication {
     cdmw_blender_bridge: Value,
     /// The waiting return Fast Apply already asked CDMW to review.
     cdmw_blender_bridge_auto_review: Option<u64>,
+    cdmw_blender_include_textures: bool,
+    cdmw_blender_include_rig: bool,
+    cdmw_blender_include_poses: bool,
+    cdmw_blender_rig_display: String,
+    cdmw_blender_material_preview: bool,
+    cdmw_blender_excluded_pieces: std::collections::BTreeSet<String>,
     /// CDMW's Morph & Refit Batch Queue state (`HostEvent::RefitBatch`); kept apart from
     /// `cdmw_state`, which each command reply replaces.
     cdmw_refit_batch: Value,
@@ -3008,6 +3014,12 @@ impl LabApplication {
             cdmw_pending_texture_updates: std::collections::BTreeMap::new(),
             cdmw_blender_bridge: Value::Null,
             cdmw_blender_bridge_auto_review: None,
+            cdmw_blender_include_textures: true,
+            cdmw_blender_include_rig: true,
+            cdmw_blender_include_poses: true,
+            cdmw_blender_rig_display: "stick".to_owned(),
+            cdmw_blender_material_preview: true,
+            cdmw_blender_excluded_pieces: std::collections::BTreeSet::new(),
             cdmw_refit_batch: Value::Null,
             cdmw_refit_extensions: cdmw_ui::RefitExtensionEdits::default(),
             cdmw_layer_texture_edits: cdmw_live_textures::LayerTextureEdits::default(),
