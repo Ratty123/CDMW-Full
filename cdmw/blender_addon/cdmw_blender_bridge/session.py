@@ -6,6 +6,7 @@ callback (windowed Blender) or directly (background tests, `P4`).
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import os
@@ -25,6 +26,7 @@ HEARTBEAT_SECONDS = 2.0
 STATUS_SECONDS = 1.0
 AUTO_CONNECT_SECONDS = 1.0
 DAEMON_RETRY_SECONDS = 15.0
+CDMW_CLOSE_COOLDOWN_SECONDS = 15.0
 CAPABILITIES = (
     "edit_v1",
     "replacement_v1",
@@ -43,6 +45,7 @@ _sessions: dict[str, "BridgeSession"] = {}
 _user_disconnected = False
 _last_auto_connect = 0.0
 _last_daemon_start = 0.0
+_daemon_cooldown_until = 0.0
 _daemon_starting = False
 _search_callbacks: list = []
 
@@ -310,6 +313,8 @@ class BridgeSession:
 
             textures.apply_texture_update(self, body)
         elif kind == "link_closing":
+            global _daemon_cooldown_until
+            _daemon_cooldown_until = max(_daemon_cooldown_until, time.time() + CDMW_CLOSE_COOLDOWN_SECONDS)
             self.state = "closed"
             self.goodbye("cdmw_closed")
 
@@ -1075,6 +1080,8 @@ def _maybe_start_daemon() -> None:
         _daemon_proc = None
         _daemon_starting = False
     now = time.time()
+    if now < _daemon_cooldown_until:
+        return
     if now - _last_daemon_start < DAEMON_RETRY_SECONDS:
         return
     prefs = ui.addon_preferences()
@@ -1089,7 +1096,7 @@ def _maybe_start_daemon() -> None:
         gf = str(getattr(prefs, "game_folder", "") or "").strip()
         if gf and Path(gf).is_dir():
             cmd = [*cmd, "--bridge-game-root", gf]
-    cmd = [*cmd, "--bridge-workspace", str(root.parent)]
+    cmd = [*cmd, "--bridge-workspace", str(root.parent), "--bridge-parent-pid", str(os.getpid())]
     env = dict(os.environ)
     for key in ("PYTHONHOME", "PYTHONPATH"):
         env.pop(key, None)
@@ -1137,6 +1144,17 @@ def pump_all() -> float | None:
             session.state = "faulted"
             session.last_error = f"{type(exc).__name__}: {exc}"
     return 0.25
+
+
+def _shutdown_on_exit() -> None:
+    for current in active_sessions():
+        try:
+            current.goodbye("blender_exit")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+atexit.register(_shutdown_on_exit)
 
 
 __all__ = [

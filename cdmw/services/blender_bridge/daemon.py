@@ -138,7 +138,8 @@ def run_bridge_daemon(
     workspace: Path | str | None = None,
     game_root: Path | str | None = None,
     dmm_mods_root: Path | str | None = None,
-    idle_seconds: float = 300.0,
+    idle_seconds: float = 15.0,
+    parent_pid: int = 0,
     poll_interval: float = 0.15,
     max_polls: int | None = None,
     archive_loader: Callable[[Path], tuple[Any, Callable[[Any], bytes]]] | None = None,
@@ -234,6 +235,8 @@ def run_bridge_daemon(
         _begin_load(active_game, hub)
 
     last_active = clock()
+    parent_dead_since: float | None = None
+    watched_parent = int(parent_pid or 0)
     polls = 0
     try:
         while max_polls is None or polls < int(max_polls):
@@ -254,8 +257,21 @@ def run_bridge_daemon(
                     hub.complete_new_item(accepted=False, reason=msg)
                 elif kind == "hub_animation_return_ready":
                     hub.complete_animation_return(int(ev["seq"]), outcome="refused", reasons=[msg])
-            if events or hub.link.status.state == "connected":
+            active_events = [
+                ev for ev in events if ev.get("kind") not in {"blender_closed", "blender_missing"}
+            ]
+            connected = hub.link.status.state == "connected"
+            if active_events or connected:
                 last_active = clock()
+            if connected:
+                parent_dead_since = None
+            elif watched_parent > 0 and not alive(watched_parent):
+                if any(ev.get("kind") == "blender_closed" for ev in events):
+                    break
+                if parent_dead_since is None:
+                    parent_dead_since = clock()
+                elif clock() - parent_dead_since >= 2.0:
+                    break
             if clock() - last_active >= float(idle_seconds):
                 break
             sleeper(poll_interval)

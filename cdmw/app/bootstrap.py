@@ -69,6 +69,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             workspace=args.bridge_workspace or None,
             game_root=args.bridge_game_root or None,
             idle_seconds=float(args.bridge_idle_seconds),
+            parent_pid=int(args.bridge_parent_pid or args.parent_pid or 0),
         )
 
     if args.automation:

@@ -776,3 +776,45 @@ def test_selective_edit_in_blender_preserves_weights_and_cloth_on_return(tmp_pat
     controller.update_blender_instead(session, {"_blender": fake_blender_exe(tmp_path)})
     assert controller.link.package["send_options"]["rig_display"] == "hidden"
     assert controller.link.package["parts"][0]["weights_omitted"] is True
+
+
+def test_bridge_daemon_exits_promptly_when_blender_closes(tmp_path):
+    from cdmw.app.args import build_argument_parser
+    from cdmw.services.blender_bridge import daemon
+
+    parsed = build_argument_parser().parse_args(["--bridge-daemon", "--bridge-parent-pid", "1234"])
+    assert parsed.bridge_idle_seconds == 15.0
+    assert parsed.bridge_parent_pid == 1234
+
+    # When launching Blender PID dies before connecting, daemon exits within ~2s instead of waiting 300s.
+    now = Clock(100.0)
+    polls = {"n": 0}
+
+    def step(_dt):
+        polls["n"] += 1
+        now.now += 0.5
+
+    rc = daemon.run_bridge_daemon(
+        workspace=tmp_path / "parent_dead_ws",
+        idle_seconds=300.0,
+        parent_pid=99999,
+        poll_interval=0.0,
+        clock=now,
+        alive=lambda _pid: False,
+        sleeper=step,
+    )
+    assert rc == 0
+    assert now.now < 105.0 and polls["n"] <= 6
+
+    # Without parent_pid, default 15s idle fallback still stops promptly and ignores blender_closed noise.
+    now2 = Clock(200.0)
+    rc2 = daemon.run_bridge_daemon(
+        workspace=tmp_path / "idle_fallback_ws",
+        parent_pid=0,
+        poll_interval=0.0,
+        clock=now2,
+        alive=lambda _pid: False,
+        sleeper=lambda _dt: now2.__setattr__("now", now2.now + 3.0),
+    )
+    assert rc2 == 0
+    assert 215.0 <= now2.now < 220.0
