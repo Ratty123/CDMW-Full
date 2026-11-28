@@ -599,12 +599,9 @@ class MeshEditorRustProcessMixin:
             self._handle_rust_pbr_paint_edit_saved(payload)
             return
         if event == "preview_settings_changed":
-            from cdmw.ui.preview.preview_settings_hub import preview_settings_hub
-
-            hub = preview_settings_hub()
-            settings = payload.get("settings")
-            if hub is not None and isinstance(settings, Mapping):
-                hub.update(**{str(key): value for key, value in settings.items()})
+            # Mesh Editor Viewport changes (Display mode, lighting, shadows, AO,
+            # ground, background) stay local to the current editing session and do
+            # not overwrite global viewport defaults or other viewports.
             return
         if event == "shortcuts_changed":
             from cdmw.services.mesh_editor_shortcuts import save_mesh_shortcuts
@@ -727,6 +724,13 @@ class MeshEditorRustProcessMixin:
             )
             return
         self.standalone_native_host_frame._focus_request_supported = "host_focus_v1" in capability_set
+        if (
+            self.standalone_native_host_frame._focus_request_supported
+            and self.standalone_native_host_frame._editor_visible
+            and self.standalone_native_host_frame.isVisible()
+            and self.standalone_native_host_frame.hasFocus()
+        ):
+            self.standalone_native_host_frame._focus_timer.start(0)
         self.standalone_rust_translation_parts_supported = (
             RUST_UI_TRANSLATION_PARTS_CAPABILITY in capability_set
         )
@@ -798,9 +802,9 @@ class MeshEditorRustProcessMixin:
         )
 
     def _shared_preview_settings_changed(self, _values: object = None) -> None:
-        """Another viewport changed the shared Preview settings: follow them."""
+        """Global preview defaults changed in Settings or Preview Settings: push to editor."""
         if getattr(self, "standalone_rust_ready", False) and self.standalone_rust_process is not None:
-            self._send_rust_theme_update()
+            self._send_rust_theme_update(include_preview_settings=True)
 
     # ----- live texture edits (step 8) --------------------------------------
     def _live_textures(self):

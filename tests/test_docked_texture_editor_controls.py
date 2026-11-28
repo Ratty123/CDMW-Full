@@ -54,3 +54,39 @@ def test_the_docked_editor_has_the_controls_the_texture_tools_work(tmp_path: Pat
         full.deleteLater()
         _settle(2)
         app.processEvents()
+
+
+def test_docked_texture_editor_binds_non_step_shortcuts_on_dock_without_ambiguity(tmp_path: Path) -> None:
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    app = QApplication.instance() or QApplication([])
+    page = _real_page(1280, 720, tmp_path)
+    try:
+        _open_real_texture(page, tmp_path, side=64)
+        dock = page.texture_tools_dock
+        docked = dock.editor
+        assert isinstance(docked, TextureEditorTab)
+        assert docked._shortcut_parent is dock
+        assert docked._excluded_shortcut_actions == frozenset({"undo", "redo"})
+        assert docked._shortcut_objects
+        assert all(shortcut.parent() is dock for shortcut in docked._shortcut_objects)
+
+        docked_keys = [
+            shortcut.key().toString(QKeySequence.SequenceFormat.PortableText)
+            for shortcut in docked._shortcut_objects
+        ]
+        assert "B" in docked_keys and "Ctrl+D" in docked_keys and "Esc" in docked_keys
+        assert "Ctrl+Z" not in docked_keys and "Ctrl+Y" not in docked_keys
+
+        # Every live QShortcut parented directly to the dock must be unique so Qt never hits ambiguity.
+        live_on_dock = [
+            shortcut.key().toString(QKeySequence.SequenceFormat.PortableText)
+            for shortcut in dock.findChildren(QShortcut)
+            if shortcut.parent() is dock and shortcut.isEnabled()
+        ]
+        assert len(live_on_dock) == len(set(live_on_dock)), live_on_dock
+    finally:
+        page.textures_dock.shutdown()
+        page.deleteLater()
+        _settle(2)
+        app.processEvents()

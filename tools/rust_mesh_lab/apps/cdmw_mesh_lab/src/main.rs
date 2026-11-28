@@ -2822,6 +2822,8 @@ struct LabApplication {
     primary_press_modifiers: egui::Modifiers,
     /// Numpad presses this frame, under the egui key each one produced.
     shortcut_numpad_presses: Vec<(egui::Key, shortcuts::NumpadKey)>,
+    /// Numpad presses egui-winit drops (e.g. NumpadMultiply), captured directly.
+    shortcut_direct_chords: Vec<shortcuts::KeyChord>,
     /// Editor commands CDMW asked for (its palette), run at the next frame.
     pending_host_commands: Vec<String>,
     /// CDMW's test automation drives this editor: a refusal goes to CDMW and the status
@@ -3097,6 +3099,7 @@ impl LabApplication {
             raw_modifiers: egui::Modifiers::NONE,
             primary_press_modifiers: egui::Modifiers::NONE,
             shortcut_numpad_presses: Vec::new(),
+            shortcut_direct_chords: Vec::new(),
             pending_host_commands: Vec::new(),
             cdmw_driven_by_automation: cdmw_ui::driven_by_automation(),
             popup_open_at_frame_start: false,
@@ -9273,10 +9276,21 @@ impl LabApplication {
             return;
         };
         self.sync_cdmw_host_scale(window.scale_factor() as f32);
-        let raw_input = match &mut self.egui_state {
+        let mut raw_input = match &mut self.egui_state {
             Some(state) => state.take_egui_input(&window),
             None => return,
         };
+        if self.embedded_parent_hwnd.is_some()
+            && let Ok(focused) = cdmw_win32_embed::has_keyboard_focus(&window)
+        {
+            raw_input.focused = focused;
+            if let Some(viewport) = raw_input.viewports.get_mut(&egui::ViewportId::ROOT) {
+                viewport.focused = Some(focused);
+            }
+            raw_input
+                .events
+                .retain(|event| !matches!(event, egui::Event::WindowFocused(_)));
+        }
         let context = self.egui_context.clone();
         let mut actions = Vec::new();
         let full_output = context.run_ui(raw_input, |ui| actions.extend(self.draw_ui(ui)));
@@ -9885,6 +9899,17 @@ impl ApplicationHandler for LabApplication {
         else {
             return;
         };
+        if self.embedded_parent_hwnd.is_some()
+            && matches!(
+                event,
+                WindowEvent::MouseInput {
+                    state: ElementState::Pressed,
+                    ..
+                }
+            )
+        {
+            let _ = cdmw_win32_embed::focus_child_window(&window);
+        }
         self.sync_cdmw_host_scale(window.scale_factor() as f32);
         let egui_repaint = self
             .egui_state
@@ -9897,7 +9922,9 @@ impl ApplicationHandler for LabApplication {
         if self.capture_viewport_pointer_event(&event, pointer_scale) {
             window.request_redraw();
         }
-        self.capture_shortcut_numpad_event(&event);
+        if self.capture_shortcut_numpad_event(&event) {
+            window.request_redraw();
+        }
         match event {
             WindowEvent::CloseRequested => {
                 if let Some(bridge) = &mut self.cdmw_bridge

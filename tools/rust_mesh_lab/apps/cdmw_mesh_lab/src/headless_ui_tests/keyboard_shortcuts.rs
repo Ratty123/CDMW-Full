@@ -903,3 +903,117 @@ fn highlight_part_from_the_host_lights_a_part_without_selecting_it() -> TestResu
     );
     Ok(())
 }
+
+#[test]
+fn direct_numpad_chords_work_for_commands_capture_and_palette() -> TestResult {
+    assert_eq!(
+        crate::shortcuts::numpad_egui_key(
+            NumpadKey::Multiply,
+            &winit::keyboard::Key::Character("*".into()),
+        ),
+        None
+    );
+    let mut ui = integrated_triangle()?;
+    let root = tempfile::tempdir()?;
+    let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "numpad-mul", 1, 0);
+    let messages = bridge.capture_messages_for_test();
+    ui.application.cdmw_bridge = Some(bridge);
+
+    let mul = crate::shortcuts::KeyChord::new(
+        crate::shortcuts::ShortcutKey::Numpad(NumpadKey::Multiply),
+        egui::Modifiers::NONE,
+    );
+    ui.application.shortcut_editor.open = true;
+    ui.application.shortcut_editor.capture = Some((ShortcutAction::ToolScale, 0));
+    ui.application.shortcut_direct_chords.push(mul);
+    ui.frame(Vec::new());
+    assert_eq!(ui.application.shortcut_editor.capture, None);
+    assert_eq!(
+        ui.application
+            .shortcut_keymap
+            .hint(ShortcutAction::ToolScale)
+            .as_deref(),
+        Some("NumMultiply")
+    );
+    ui.application.shortcut_editor.open = false;
+
+    ui.application.shortcut_direct_chords.push(mul);
+    ui.frame(Vec::new());
+    assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Scale));
+
+    let ctrl_mul = crate::shortcuts::KeyChord::new(
+        crate::shortcuts::ShortcutKey::Numpad(NumpadKey::Multiply),
+        CTRL,
+    );
+    crate::shortcuts::apply_app_command_chords(&serde_json::json!({
+        "app_commands": {"command_palette": ["Ctrl+Shift+P", "Ctrl+NumMultiply"]}
+    }));
+    ui.application.shortcut_direct_chords.push(ctrl_mul);
+    ui.frame(Vec::new());
+    let sent = std::iter::from_fn(|| {
+        messages
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .ok()
+    })
+    .find(|message| message["event"] == "app_shortcut");
+    crate::shortcuts::apply_app_command_chords(&serde_json::json!({
+        "app_commands": {"command_palette": ["Ctrl+Shift+P"]}
+    }));
+    let sent = sent.expect("Ctrl+NumMultiply reached CDMW as command_palette");
+    assert_eq!(sent["command"], "command_palette");
+    Ok(())
+}
+
+#[test]
+fn browsing_drains_queued_numpad_and_direct_shortcut_presses() -> TestResult {
+    let mut ui = integrated_triangle()?;
+    ui.application.set_cdmw_browsing(true);
+    ui.application
+        .shortcut_numpad_presses
+        .push((egui::Key::Num1, NumpadKey::Digit(1)));
+    ui.application
+        .shortcut_direct_chords
+        .push(crate::shortcuts::KeyChord::new(
+            crate::shortcuts::ShortcutKey::Numpad(NumpadKey::Multiply),
+            egui::Modifiers::NONE,
+        ));
+    ui.frame(Vec::new());
+    assert!(ui.application.shortcut_numpad_presses.is_empty());
+    assert!(ui.application.shortcut_direct_chords.is_empty());
+    ui.application.set_cdmw_browsing(false);
+    Ok(())
+}
+
+#[test]
+fn selection_expand_shortcuts_wait_when_busy() -> TestResult {
+    let mut ui = integrated_triangle()?;
+    ui.application.cdmw_pending_request = Some(CdmwPendingRequest {
+        request_id: 1,
+        event: "command_result",
+        label: "Move".to_owned(),
+        origin: None,
+    });
+    for (pressed, modifiers) in [
+        (egui::Key::L, egui::Modifiers::NONE),
+        (egui::Key::Plus, CTRL),
+        (egui::Key::Minus, CTRL),
+    ] {
+        ui.application.status.clear();
+        if pressed != egui::Key::L {
+            let numpad = if pressed == egui::Key::Plus {
+                NumpadKey::Plus
+            } else {
+                NumpadKey::Minus
+            };
+            ui.application
+                .shortcut_numpad_presses
+                .push((pressed, numpad));
+        }
+        press(&mut ui, pressed, modifiers);
+        assert_eq!(
+            ui.application.status,
+            "Wait for the current shadow operation"
+        );
+    }
+    Ok(())
+}

@@ -116,7 +116,11 @@ def texture_editor_commands(editor, bindings: dict, keys: dict) -> list[Command]
     for key, callback in bindings.items():
         if key == "clear_selection_alt":  # a second key for the same command
             continue
-        shortcut = tuple(k for k in (keys.get(key, ""), keys.get(f"{key}_alt", "")) if k)
+        value = keys.get(key, ())
+        if isinstance(value, str):
+            shortcut = tuple(k for k in (value, keys.get(f"{key}_alt", "")) if k)
+        else:
+            shortcut = tuple(str(k) for k in (value or ()) if str(k))
         commands.append(Command(command_id(key), labels.get(key, key), CONTEXT, callback, reason_for(key),
                                 keys=shortcut, keywords=(key,), effect=TEXTURE_EFFECTS.get(key, "edit")))
     for key, (label, method) in MENU_ONLY.items():

@@ -207,6 +207,8 @@ def qt_key_text(helper_text: str) -> str:
         modifiers = [*modifiers, "Num"]
     else:
         key = {"PageUp": "PgUp", "PageDown": "PgDown", "Insert": "Ins", "Delete": "Del", "Comma": ",",
-               "Minus": "-", "Period": ".", "Plus": "+", "Equals": "=", "Semicolon": ";", "Backslash": "\\",
-               "Slash": "/", "OpenBracket": "[", "CloseBracket": "]", "Backtick": "`", "Quote": "'"}.get(key, key)
+               "Colon": ":", "Minus": "-", "Period": ".", "Plus": "+", "Equals": "=", "Semicolon": ";",
+               "Backslash": "\\", "Slash": "/", "Pipe": "|", "Questionmark": "?", "Exclamationmark": "!",
+               "OpenBracket": "[", "CloseBracket": "]", "OpenCurlyBracket": "{", "CloseCurlyBracket": "}",
+               "Backtick": "`", "Quote": "'"}.get(key, key)
     return "+".join([*modifiers, key])

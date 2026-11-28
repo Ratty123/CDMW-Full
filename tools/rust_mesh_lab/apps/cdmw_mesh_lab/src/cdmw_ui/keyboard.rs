@@ -211,11 +211,35 @@ pub(crate) fn numpad_press(event: &WindowEvent) -> Option<(egui::Key, NumpadKey)
     None
 }
 
+/// A numpad press that egui-winit drops (such as NumpadMultiply, or NumpadDecimal
+/// when its logical text is empty under modifiers).
+pub(crate) fn direct_numpad_chord(
+    event: &WindowEvent,
+    modifiers: egui::Modifiers,
+) -> Option<KeyChord> {
+    if let WindowEvent::KeyboardInput { event, .. } = event
+        && event.state == ElementState::Pressed
+        && !event.repeat
+        && let winit::keyboard::PhysicalKey::Code(code) = event.physical_key
+        && let Some(numpad) = NumpadKey::from_key_code(code)
+        && crate::shortcuts::numpad_egui_key(numpad, &event.logical_key).is_none()
+    {
+        return Some(KeyChord::new(ShortcutKey::Numpad(numpad), modifiers));
+    }
+    None
+}
+
 impl LabApplication {
-    pub(crate) fn capture_shortcut_numpad_event(&mut self, event: &WindowEvent) {
+    pub(crate) fn capture_shortcut_numpad_event(&mut self, event: &WindowEvent) -> bool {
         if let Some(press) = numpad_press(event) {
             self.shortcut_numpad_presses.push(press);
+            return false;
         }
+        if let Some(chord) = direct_numpad_chord(event, self.raw_modifiers) {
+            self.shortcut_direct_chords.push(chord);
+            return true;
+        }
+        false
     }
 
     /// The selection operation for a gesture starting now: held modifiers override the dropdown.
@@ -327,17 +351,27 @@ impl LabApplication {
         actions: &mut Vec<UiAction>,
     ) {
         let numpad = std::mem::take(&mut self.shortcut_numpad_presses);
+        let mut direct = std::mem::take(&mut self.shortcut_direct_chords);
         if self.cdmw_pbr_paint.stroke_in_flight || self.cdmw_pbr_paint.uv_drag_active {
             return;
         }
         if self.shortcut_editor.capture.is_some() {
-            self.capture_shortcut(context, numpad);
+            self.capture_shortcut(context, numpad, direct);
             return;
         }
         // App-wide chords (the command palette) go to CDMW before the editor's own.
-        for chord in take_shortcut_presses(context, numpad.clone(), |chord| {
+        let mut app_chords = take_shortcut_presses(context, numpad.clone(), |chord| {
             chord.app_command().is_some()
-        }) {
+        });
+        let mut remaining_direct = Vec::new();
+        for chord in direct.drain(..) {
+            if chord.app_command().is_some() {
+                app_chords.push(chord);
+            } else {
+                remaining_direct.push(chord);
+            }
+        }
+        for chord in app_chords {
             if let (Some(command), Some(bridge)) = (chord.app_command(), self.cdmw_bridge.as_ref())
             {
                 let _ = bridge.announce_app_shortcut(command);
@@ -370,9 +404,14 @@ impl LabApplication {
             ShortcutScope::Mesh
         };
         let keymap = &self.shortcut_keymap;
-        let chords = take_shortcut_presses(context, numpad, |chord| {
+        let mut chords = take_shortcut_presses(context, numpad, |chord| {
             keymap.action_for(chord, scope).is_some()
         });
+        for chord in remaining_direct {
+            if keymap.action_for(chord, scope).is_some() {
+                chords.push(chord);
+            }
+        }
         for chord in chords {
             if let Some(action) = self.shortcut_keymap.action_for(chord, scope) {
                 self.run_shortcut(context, action, actions);
@@ -519,7 +558,9 @@ impl LabApplication {
             }
             A::SelectLinked | A::GrowSelection | A::ShrinkSelection => {
                 let domain = self.selection_domain;
-                if selected.for_domain(domain) == 0 {
+                if busy {
+                    self.status = busy_reason.to_owned();
+                } else if selected.for_domain(domain) == 0 {
                     self.status = "Select an element first".to_owned();
                 } else {
                     actions.push(match action {
@@ -631,12 +672,17 @@ impl LabApplication {
         }
     }
 
-    fn capture_shortcut(&mut self, context: &egui::Context, numpad: Vec<(egui::Key, NumpadKey)>) {
+    fn capture_shortcut(
+        &mut self,
+        context: &egui::Context,
+        numpad: Vec<(egui::Key, NumpadKey)>,
+        direct: Vec<KeyChord>,
+    ) {
         let Some((action, slot)) = self.shortcut_editor.capture else {
             return;
         };
         let chords = take_shortcut_presses(context, numpad, |_| true);
-        let Some(chord) = chords.first().copied() else {
+        let Some(chord) = chords.first().copied().or_else(|| direct.first().copied()) else {
             return;
         };
         self.shortcut_editor.capture = None;

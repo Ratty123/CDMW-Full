@@ -3566,6 +3566,17 @@ impl ApplicationHandler for PreviewApplication {
         else {
             return;
         };
+        if self.parent_hwnd != 0
+            && matches!(
+                event,
+                WindowEvent::MouseInput {
+                    state: ElementState::Pressed,
+                    ..
+                }
+            )
+        {
+            let _ = cdmw_win32_embed::focus_child_window(&window);
+        }
         match event {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::CloseRequested => self.exit_requested = true,

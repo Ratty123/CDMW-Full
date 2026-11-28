@@ -171,6 +171,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
+- **Mesh Editor and Texture Editor hotkeys:**
+  - Clicking inside the embedded **Mesh Editor** (or embedded 3D preview) now gives keyboard focus to the embedded viewport so `Delete` and all Mesh Editor hotkeys (`1`/`2`/`3`, `G`/`R`/`S`, `Ctrl+Z`/`Ctrl+Y`, `F`, `Home`, `Esc`, `Ctrl+Shift+P`, etc.) work reliably instead of staying in the Qt parent window, and `Numpad *` (`NumMultiply`) works for bindings and the Command Palette.
+  - **Settings > Shortcuts** now detects conflicts accurately between Qt keys (`Del`, `Num+1`, `PgUp`, `,`) and Mesh Editor bindings (`Delete`, `Num1`, `PageUp`, `Comma`).
+  - **Texture Editor** hotkeys now support second keys configured in **Settings > Shortcuts**, save in portable format across non-English locales, sync immediately across open editors when changed in the Texture Editor shortcuts dialog, and work inside the **Mesh Editor**'s docked **Texture Editor** panel without conflicting with shared Undo/Redo keys.
 - **Textures missing in every 3D view.** When the Mesh Editor opened something whose textures could not be loaded, such as a draft whose texture files were gone, it switched to **Faces (No Textures)** and saved that as the view mode every viewport shares. Browse Archives, preview windows and each later Mesh Editor then drew models grey, also after a restart, until you picked **Solid (Textured)** again under **Display**. The editor still draws such a session without textures and says why, but it no longer changes the shared view mode, and it returns to the mode you chose as soon as textures are available. A profile left on **Faces (No Textures)** by 0.12.0-alpha.6 is moved back to **Solid (Textured)** once; if you want that mode, pick it again and it is kept.
 - **Mesh Editor:**
   - **Hair Tools:** **Apply hair color** and **Apply edited DDS** now update live viewport textures together with the exported mod payload across Undo/Redo, and Hair drafts created from setup and finished Hair builds save properly to **Drafts & Mods**. Not tested in game.

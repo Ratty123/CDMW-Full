@@ -208,22 +208,35 @@ def panel_step_keys(settings: object) -> dict[str, tuple[str, ...]]:
     claim stays Undo's."""
 
     from cdmw.domain.texture_editor_shortcuts import default_texture_editor_shortcuts
+    from cdmw.ui.commands.helper_keys import qt_key_text
 
     mesh: dict[str, list[str]] = {}
-    texture = default_texture_editor_shortcuts()
+    defaults_texture = default_texture_editor_shortcuts()
+    texture_bindings: dict[str, tuple[str, ...]] = {
+        step: (defaults_texture.get(step, ""),) for step in MESH_STEP_KEYS
+    }
     if settings is not None:
-        from cdmw.services.keymap_store import mesh_editor_overrides, texture_editor_keys
+        from cdmw.services.keymap_store import mesh_editor_overrides, texture_editor_bindings
 
         try:
             mesh = mesh_editor_overrides(settings)
-            texture = texture_editor_keys(settings)
+            texture_bindings = texture_editor_bindings(settings)
         except (AttributeError, TypeError, ValueError):
             pass
     keys: dict[str, tuple[str, ...]] = {}
     taken: set[str] = set()
     for step, defaults in MESH_STEP_KEYS.items():
-        chosen = [*mesh.get(f"session.{step}", defaults), texture.get(step, "")]
-        normal = [QKeySequence(str(key)).toString() for key in chosen if str(key or "").strip()]
+        mesh_keys = [
+            qt_key_text(str(key)) or str(key)
+            for key in mesh.get(f"session.{step}", defaults)
+            if str(key or "").strip()
+        ]
+        chosen = [*mesh_keys, *texture_bindings.get(step, ())]
+        normal = [
+            QKeySequence(str(key)).toString(QKeySequence.SequenceFormat.PortableText)
+            for key in chosen
+            if str(key or "").strip()
+        ]
         keys[step] = tuple(key for key in dict.fromkeys(normal) if key and key not in taken)
         taken.update(keys[step])
     return keys
@@ -692,12 +705,21 @@ class MeshEditorTextureTools(QDockWidget):
             shortcut.setEnabled(False)
             shortcut.deleteLater()
         self._step_shortcuts = []
+        claimed: set[str] = set()
         for step, keys in panel_step_keys(self.settings).items():
             for key in keys:
+                claimed.add(key)
                 shortcut = QShortcut(QKeySequence(key), self)
                 shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
                 shortcut.activated.connect(lambda s=step: self._step(s))
                 self._step_shortcuts.append(shortcut)
+        if self.editor is not None:
+            self.editor._shortcut_parent = self
+            self.editor._excluded_shortcut_actions = frozenset({"undo", "redo"})
+            self.editor._excluded_shortcut_keys = frozenset(claimed)
+            rebuild = getattr(self.editor, "_rebuild_shortcuts", None)
+            if callable(rebuild):
+                rebuild()
 
     # Font --------------------------------------------------------------------
 
@@ -765,10 +787,17 @@ class MeshEditorTextureTools(QDockWidget):
             signal.connect(self._on_patch)
         self.editor = editor
         self._lay_out(editor)
-        self._install_step_shortcuts()
         from cdmw.ui.commands.registry import command_registry
 
         registry = command_registry()
+        if registry is not None and getattr(editor, "_cdmw_follows_keymap", False):
+            rebuild = getattr(editor, "_rebuild_shortcuts", None)
+            if callable(rebuild):
+                try:
+                    registry.keymap_changed.disconnect(rebuild)
+                except (RuntimeError, TypeError):
+                    pass
+        self._install_step_shortcuts()
         if registry is not None:  # a key changed in Settings > Shortcuts applies at once
             registry.keymap_changed.connect(self._install_step_shortcuts)
         self._apply_ui_font()

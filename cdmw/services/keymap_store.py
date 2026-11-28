@@ -164,6 +164,30 @@ def save_mesh_editor_overrides(settings, overrides: Mapping[str, list[str]]) -> 
     save_keymap(settings, keymap)
 
 
+def texture_editor_bindings(settings) -> dict[str, tuple[str, ...]]:
+    """Every Texture Editor command's active shortcuts (up to 2 keys), in order."""
+
+    from cdmw.domain.texture_editor_shortcuts import default_texture_editor_shortcuts
+
+    defaults = default_texture_editor_shortcuts()
+    bindings: dict[str, tuple[str, ...]] = {}
+    for key in defaults:
+        if key.endswith(_ALT) and key[:-len(_ALT)] in defaults:
+            continue
+        slots = [key, key + _ALT] if key + _ALT in defaults else [key]
+        bindings[key] = tuple(dict.fromkeys(str(defaults[slot] or "").strip()
+                                            for slot in slots if str(defaults[slot] or "").strip()))
+    if settings is not None:
+        for command_id, chosen in load_keymap(settings).items():
+            if not command_id.startswith(TEXTURE_PREFIX):
+                continue
+            key = command_id[len(TEXTURE_PREFIX):]
+            if key in bindings:
+                bindings[key] = tuple(dict.fromkeys(str(item or "").strip()
+                                                    for item in chosen if str(item or "").strip()))
+    return bindings
+
+
 def texture_editor_keys(settings) -> dict[str, str]:
     """The Texture Editor's key for each of its shortcut ids (default, or override)."""
 

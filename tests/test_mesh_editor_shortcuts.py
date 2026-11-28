@@ -78,3 +78,20 @@ def test_editor_event_saves_shortcuts_and_the_next_theme_carries_them(tmp_path: 
     finally:
         tab.standalone_rust_authoring_session = None
         _dispose(tab)
+
+
+def test_host_frame_show_editor_requests_focus_when_already_focused(monkeypatch) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    from cdmw.ui.mesh_editor.rust_host import RustMeshEditorHostFrame
+
+    QApplication.instance() or QApplication([])
+    frame = RustMeshEditorHostFrame()
+    try:
+        frame._focus_request_supported = True
+        monkeypatch.setattr(frame, "isVisible", lambda: True)
+        monkeypatch.setattr(frame, "hasFocus", lambda: True)
+        frame.show_editor()
+        assert frame._focus_timer.isActive()
+    finally:
+        frame.deleteLater()

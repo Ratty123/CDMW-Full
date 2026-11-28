@@ -89,8 +89,13 @@ def keymap_rows(registry: CommandRegistry, settings) -> list[KeymapRow]:
     return sorted(rows.values(), key=lambda row: (row.context, row.label.casefold(), row.command_id))
 
 
-def _normal(key: str) -> str:
-    return QKeySequence(key).toString(QKeySequence.SequenceFormat.PortableText) or key
+def _normal(key: str, *, helper: bool = False) -> str:
+    text = str(key or "")
+    if helper and text:
+        from cdmw.ui.commands.helper_keys import qt_key_text
+
+        text = qt_key_text(text) or text
+    return QKeySequence(text).toString(QKeySequence.SequenceFormat.PortableText) or text
 
 
 def _live_together(row: KeymapRow, other: KeymapRow) -> bool:
@@ -112,7 +117,7 @@ def conflicts(rows: list[KeymapRow]) -> dict[str, list[str]]:
     by_key: dict[str, list[KeymapRow]] = {}
     for row in rows:
         for key in row.keys:
-            by_key.setdefault(_normal(key), []).append(row)
+            by_key.setdefault(_normal(key, helper=row.helper), []).append(row)
     result: dict[str, list[str]] = {}
     for holders in by_key.values():
         for row in holders:

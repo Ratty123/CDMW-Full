@@ -19,7 +19,17 @@ class TextureEditorShortcutsUiMixin:
         text = (sequence_text or "").strip()
         if not text:
             return
-        shortcut = QShortcut(QKeySequence(text), self)
+        sequence = QKeySequence(text)
+        normalized = sequence.toString(QKeySequence.SequenceFormat.PortableText) or text
+        excluded = {
+            QKeySequence(str(item)).toString(QKeySequence.SequenceFormat.PortableText) or str(item)
+            for item in (getattr(self, "_excluded_shortcut_keys", ()) or ())
+            if str(item or "").strip()
+        }
+        if normalized in excluded:
+            return
+        parent = getattr(self, "_shortcut_parent", None) or self
+        shortcut = QShortcut(sequence, parent)
         shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         shortcut.setEnabled(not self.workspace_embedded or self.job.mode == "edit")
         shortcut.activated.connect(callback)
@@ -31,9 +41,9 @@ class TextureEditorShortcutsUiMixin:
             shortcut.deleteLater()
         self._shortcut_objects = []
         # The app's one keymap (P12) holds the Texture Editor's keys by its own ids.
-        from cdmw.services.keymap_store import texture_editor_keys
+        from cdmw.services.keymap_store import texture_editor_bindings
 
-        shortcut_map = texture_editor_keys(self.settings)
+        shortcut_map = texture_editor_bindings(self.settings)
         bindings = {
             "open_file": self.open_file_dialog,
             "open_archive": self.request_browse_archive,
@@ -75,8 +85,12 @@ class TextureEditorShortcutsUiMixin:
             "hardness_harder": lambda: self._nudge_brush_hardness(1),
             "toggle_quick_mask": self.toggle_quick_mask_shortcut,
         }
+        excluded_actions = set(getattr(self, "_excluded_shortcut_actions", ()) or ())
         for key, callback in bindings.items():
-            self._register_shortcut(shortcut_map.get(key, ""), callback)
+            if key in excluded_actions:
+                continue
+            for sequence_text in shortcut_map.get(key, ()):
+                self._register_shortcut(sequence_text, callback)
         # The editor's actions are registry commands (P12), embedded or not.
         from cdmw.ui.texture_workflow.editor_commands import install_texture_editor_commands
 
@@ -84,6 +98,7 @@ class TextureEditorShortcutsUiMixin:
 
     def open_shortcuts_dialog(self) -> None:
         from cdmw.services.keymap_store import save_texture_editor_keys, texture_editor_keys
+        from cdmw.ui.commands.registry import command_registry
 
         dialog = ShortcutEditorDialog(
             shortcuts=texture_editor_keys(self.settings),
@@ -94,7 +109,11 @@ class TextureEditorShortcutsUiMixin:
         if dialog.exec() != QDialog.Accepted:
             return
         save_texture_editor_keys(self.settings, dialog.shortcut_map())
-        self._rebuild_shortcuts()
+        registry = command_registry()
+        if registry is not None:
+            registry.keymap_changed.emit()
+        if not getattr(self, "_cdmw_follows_keymap", False) or registry is None:
+            self._rebuild_shortcuts()
         self._set_status(texture_editor_shortcuts_updated_status_text(), False)
 
 

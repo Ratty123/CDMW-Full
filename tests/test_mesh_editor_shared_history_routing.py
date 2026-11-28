@@ -172,3 +172,23 @@ def test_the_real_authoring_session_takes_the_shared_history():
     assert session.shared_history is history is tab._shared_edit_history
     view = SimpleNamespace(history_entries=[{"action": "transform", "label": "Move", "state": "applied"}])
     assert session.history_fields(view)["history_entries"] == [{"action": "transform", "label": "Move"}]
+
+
+def test_panel_step_keys_translate_helper_spellings_and_keep_texture_second_keys(tmp_path):
+    from PySide6.QtCore import QSettings
+
+    from cdmw.services import keymap_store
+    from cdmw.ui.mesh_editor.texture_tools_dock import panel_step_keys
+
+    settings = QSettings(str(tmp_path / "dock_keys.ini"), QSettings.Format.IniFormat)
+    keymap_store.save_keymap(settings, {
+        "mesh_editor.session.undo": ["PageUp"],
+        "mesh_editor.session.redo": ["Num1"],
+        "texture_editor.undo": ["Ctrl+Z", "F9"],
+        "texture_editor.redo": ["Ctrl+Y", "F10"],
+    })
+    step_keys = panel_step_keys(settings)
+    assert step_keys == {
+        "undo": ("PgUp", "Ctrl+Z", "F9"),
+        "redo": ("Num+1", "Ctrl+Y", "F10"),
+    }

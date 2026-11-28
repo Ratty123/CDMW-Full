@@ -570,3 +570,56 @@ def test_e5_the_helper_hears_the_palette_s_keys_and_the_page_refuses_them(tmp_pa
     finally:
         save_keymap(settings, {})
         helper_keys.palette_chords(settings)
+
+
+def test_e7_shortcut_editor_dialog_uses_portable_text_and_single_key(clean_keymap):
+    from PySide6.QtGui import QKeySequence
+
+    from cdmw.domain.texture_editor_shortcuts import (
+        default_texture_editor_shortcuts,
+        texture_editor_shortcut_labels,
+    )
+    from cdmw.ui.texture_workflow.editor_dialogs import ShortcutEditorDialog
+
+    dialog = ShortcutEditorDialog(
+        shortcuts=default_texture_editor_shortcuts(),
+        labels=texture_editor_shortcut_labels(),
+        defaults=default_texture_editor_shortcuts(),
+        parent=clean_keymap,
+    )
+    try:
+        assert all(edit.maximumSequenceLength() == 1 for edit in dialog._edits.values())
+        mapped = dialog.shortcut_map()
+        assert mapped["clear_selection_alt"] == QKeySequence("Escape").toString(QKeySequence.SequenceFormat.PortableText)
+        assert mapped["undo"] == QKeySequence("Ctrl+Z").toString(QKeySequence.SequenceFormat.PortableText)
+    finally:
+        dialog.deleteLater()
+
+
+def test_e7_open_shortcuts_dialog_emits_keymap_changed(clean_keymap, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+
+    from cdmw.ui.texture_workflow import editor_shortcuts_ui
+
+    shell = clean_keymap
+    editor = shell.texture_editor_tab.ensure_widget()
+    heard = []
+    shell.command_registry.keymap_changed.connect(lambda: heard.append(1))
+
+    class _FakeDialog:
+        def __init__(self, **_kwargs):
+            pass
+
+        def exec(self):
+            return QDialog.Accepted
+
+        def shortcut_map(self):
+            from cdmw.domain.texture_editor_shortcuts import default_texture_editor_shortcuts
+
+            updated = default_texture_editor_shortcuts()
+            updated["tool_paint"] = "K"
+            return updated
+
+    monkeypatch.setattr(editor_shortcuts_ui, "ShortcutEditorDialog", _FakeDialog)
+    editor.open_shortcuts_dialog()
+    assert heard == [1]

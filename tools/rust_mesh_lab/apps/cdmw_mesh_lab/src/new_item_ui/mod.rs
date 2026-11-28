@@ -178,6 +178,8 @@ pub fn try_run() -> Result<bool> {
         error: None,
         next_repaint: None,
         numpad_presses: Vec::new(),
+        direct_chords: Vec::new(),
+        modifiers: egui::Modifiers::NONE,
     };
     event_loop.run_app(&mut app)?;
     if let Some(error) = app.error {
@@ -368,6 +370,9 @@ pub(crate) struct Application {
     /// Numpad presses since the last frame, so a palette key on the numpad is
     /// told from its top-row twin (review of 59fd00c5e).
     numpad_presses: Vec<(egui::Key, crate::shortcuts::NumpadKey)>,
+    /// Numpad presses egui-winit drops (e.g. NumpadMultiply), captured directly.
+    direct_chords: Vec<crate::shortcuts::KeyChord>,
+    modifiers: egui::Modifiers,
 }
 
 /// Open a page as a window of the engine process (P4 V5): its input comes from
@@ -411,6 +416,8 @@ pub(crate) fn open_in_engine(
         error: None,
         next_repaint: None,
         numpad_presses: Vec::new(),
+        direct_chords: Vec::new(),
+        modifiers: egui::Modifiers::NONE,
     };
     Ok((app, sender))
 }
@@ -608,6 +615,7 @@ impl Application {
             .retain(|event| !matches!(event, egui::Event::WindowFocused(_)));
         let mut palette = false;
         let mut numpad = Some(std::mem::take(&mut self.numpad_presses));
+        let mut direct = std::mem::take(&mut self.direct_chords);
         let output = self.context.run_ui(input, |ui| {
             // The command palette's chord belongs to CDMW, wherever the focus is (P12).
             // CDMW's keymap decides the chords (P12 E5), as for the Mesh Editor.
@@ -616,7 +624,8 @@ impl Application {
                 numpad.take().unwrap_or_default(),
                 |chord| chord.app_command().is_some(),
             )
-            .is_empty();
+            .is_empty()
+                || direct.drain(..).any(|chord| chord.app_command().is_some());
             if let Some(state) = &self.state {
                 self.view.draw(ui, state);
             } else {
@@ -762,8 +771,23 @@ impl ApplicationHandler for Application {
         {
             let _ = cdmw_win32_embed::focus_child_window(window);
         }
+        if let WindowEvent::ModifiersChanged(modifiers) = &event {
+            let state = modifiers.state();
+            self.modifiers = egui::Modifiers {
+                alt: state.alt_key(),
+                ctrl: state.control_key(),
+                shift: state.shift_key(),
+                mac_cmd: false,
+                command: state.control_key(),
+            };
+        }
         if let Some(press) = crate::cdmw_ui::keyboard::numpad_press(&event) {
             self.numpad_presses.push(press);
+        } else if let Some(chord) =
+            crate::cdmw_ui::keyboard::direct_numpad_chord(&event, self.modifiers)
+        {
+            self.direct_chords.push(chord);
+            repaint = true;
         }
         if let (Some(input), Some(window)) = (&mut self.input, &self.window) {
             if let Some(state) = &self.state {

@@ -35,6 +35,7 @@ class ShortcutEditorDialog(QDialog):
         form.setVerticalSpacing(8)
         for key, label in labels.items():
             edit = QKeySequenceEdit()
+            edit.setMaximumSequenceLength(1)
             edit.setKeySequence(QKeySequence(shortcuts.get(key, defaults.get(key, ""))))
             self._edits[key] = edit
             form.addRow(label, edit)
@@ -52,7 +53,7 @@ class ShortcutEditorDialog(QDialog):
             edit.setKeySequence(QKeySequence(self._defaults.get(key, "")))
 
     def shortcut_map(self) -> Dict[str, str]:
-        return {key: edit.keySequence().toString(QKeySequence.NativeText) for key, edit in self._edits.items()}
+        return {key: edit.keySequence().toString(QKeySequence.PortableText) for key, edit in self._edits.items()}
 
 
 __all__ = ["ShortcutEditorDialog"]

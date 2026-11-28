@@ -161,3 +161,31 @@ def test_shell_keys_run_their_command_and_follow_a_rebind(app, settings):
         assert ran == ["about", "about"] and field.text() == "b"
     finally:
         window.deleteLater()
+
+
+def test_conflicts_normalize_mesh_editor_helper_spellings_against_qt_keys(app):
+    from cdmw.ui.commands.keymap import KeymapRow, conflicts
+
+    for qt_key, helper_key in [
+        ("Del", "Delete"),
+        ("Num+1", "Num1"),
+        ("PgUp", "PageUp"),
+        (",", "Comma"),
+    ]:
+        rows = [
+            KeymapRow("shell.probe", "shell", "Probe", (qt_key,), (qt_key,)),
+            KeymapRow("mesh_editor.probe", "mesh_editor", "Mesh Probe", (helper_key,), (helper_key,), "Tools", "Mesh"),
+        ]
+        clashes = conflicts(rows)
+        assert clashes == {
+            "shell.probe": ["mesh_editor.probe"],
+            "mesh_editor.probe": ["shell.probe"],
+        }, (qt_key, helper_key)
+
+
+def test_texture_editor_bindings_keep_second_keys(settings):
+    assert keymap_store.texture_editor_bindings(settings)["clear_selection"] == ("Ctrl+D", "Escape")
+    keymap_store.set_override(settings, "texture_editor.tool_paint", ["B", "P"])
+    assert keymap_store.texture_editor_bindings(settings)["tool_paint"] == ("B", "P")
+    keymap_store.set_override(settings, "texture_editor.tool_erase", [])
+    assert keymap_store.texture_editor_bindings(settings)["tool_erase"] == ()

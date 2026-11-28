@@ -511,6 +511,8 @@ class RustMeshEditorHostFrame(QFrame):
         self._pages.setVisible(False)
         self._sync_child_geometry(force_frame_refresh=True)
         self._set_child_visible(self.isVisible())
+        if self._focus_request_supported and self.isVisible() and self.hasFocus():
+            self._focus_timer.start(0)
 
     def show_result(self, message: str) -> None:
         self._editor_visible = False

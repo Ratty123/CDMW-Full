@@ -2251,6 +2251,8 @@ impl LabApplication {
             // no panels, no shortcuts; clicks orbit. CDMW's Finish (its end-edit
             // prompt) still runs; its other commands wait for the editor, as keys do.
             self.shortcuts_live = false;
+            self.shortcut_numpad_presses.clear();
+            self.shortcut_direct_chords.clear();
             let mut actions = Vec::new();
             if let Some(index) = self
                 .pending_host_commands
