@@ -371,6 +371,7 @@ class ClippingReport:
     bounds_overlap: bool = False
     deepest: float = 0.0
     deepest_point: Optional[Vec3] = None
+    ignored_hand_count: int = 0
 
     @property
     def clipping(self) -> bool:
@@ -387,6 +388,8 @@ class ClippingReport:
         0.0043" is precise and tells you nothing about whether to move the thing.
         """
 
+        if not self.clipping and self.ignored_hand_count > 0:
+            return "clear of the body (gripping hand ignored)"
         if not self.bounds_overlap:
             return "sits clear of the body"
         if not self.clipping:
@@ -397,7 +400,93 @@ class ClippingReport:
         )
 
 
-def measure_clipping_with_indices(placed_weapon: Mesh, body: Mesh) -> Tuple[ClippingReport, List[int]]:
+@dataclass(frozen=True, slots=True)
+class ClippingVerdict:
+    """User-facing interpretation of a clipping measurement in context."""
+
+    message: str
+    health_state: str
+    highlight_clipping: bool = True
+
+
+_HAND_BONE_TOKENS = ("hand", "wrist", "finger")
+
+
+def _is_hand_bone_name(bone_name: str) -> bool:
+    """True only for hand/wrist/finger bones so torso sockets never exclude the body."""
+
+    lowered = bone_name.lower()
+    return any(token in lowered for token in _HAND_BONE_TOKENS)
+
+
+def descendant_bone_indices(hierarchy, root_bone_name: str) -> frozenset[int]:
+    """All bone indices at or below `root_bone_name` in `hierarchy`."""
+
+    if hierarchy is None or not root_bone_name:
+        return frozenset()
+    root = hierarchy.by_name(root_bone_name)
+    if root is None:
+        return frozenset()
+    visited = {root.index}
+    queue = [root.index]
+    while queue:
+        idx = queue.pop(0)
+        for child in hierarchy.children_of(idx):
+            if child.index not in visited:
+                visited.add(child.index)
+                queue.append(child.index)
+    return frozenset(visited)
+
+
+def gripping_hand_vertex_mask(
+    skinned_meshes, hierarchy, socket_parent_bone: str
+) -> Optional[np.ndarray]:
+    """Boolean mask over merged skinned-body vertices belonging to the gripping hand."""
+
+    if (
+        not skinned_meshes
+        or hierarchy is None
+        or not socket_parent_bone
+        or not _is_hand_bone_name(socket_parent_bone)
+    ):
+        return None
+    hand_bones = descendant_bone_indices(hierarchy, socket_parent_bone)
+    if not hand_bones:
+        return None
+    hand_arr = np.asarray(sorted(hand_bones), dtype=np.int64)
+    parts = []
+    for mesh in skinned_meshes:
+        bones = getattr(mesh, "bones", None)
+        weights = getattr(mesh, "weights", None)
+        if bones is None or weights is None or len(bones) == 0:
+            vcount = int(getattr(mesh, "vertex_count", 0))
+            if vcount > 0:
+                parts.append(np.zeros(vcount, dtype=bool))
+            continue
+        hand_weight = np.where(np.isin(bones, hand_arr), weights, 0.0).sum(axis=1)
+        parts.append(hand_weight >= 0.5)
+    if not parts:
+        return None
+    mask = np.concatenate(parts) if len(parts) > 1 else parts[0]
+    if not len(mask) or not np.any(mask):
+        return None
+    return mask
+
+
+def matrices_close(a, b, tol: float = 1e-5) -> bool:
+    """True when two 4x4 matrices match within `tol`."""
+
+    if a is None or b is None or len(a) != 16 or len(b) != 16:
+        return False
+    return all(abs(float(x) - float(y)) <= tol for x, y in zip(a, b))
+
+
+def measure_clipping_with_indices(
+    placed_weapon: Mesh,
+    body: Mesh,
+    *,
+    excluded_body_vertices: Optional[np.ndarray] = None,
+) -> Tuple[ClippingReport, List[int]]:
     """Count weapon vertices inside the body, depth, and the inside vertex indices."""
 
     if placed_weapon.empty or body.empty:
@@ -418,15 +507,19 @@ def measure_clipping_with_indices(placed_weapon: Mesh, body: Mesh) -> Tuple[Clip
     weapon_pts = _vertices_array(placed_weapon)
     inside = points_inside(weapon_pts, body)
     deepest, deepest_point = 0.0, None
+    ignored_hand_count = 0
     if inside:
         in_pts = weapon_pts[inside]
         body_pts = _vertices_array(body)
         if len(body_pts):
             best_d2 = np.full(len(in_pts), np.inf, dtype=np.float64)
+            best_body_idx = np.full(len(in_pts), -1, dtype=np.int64)
             bx, by, bz = body_pts[:, 0], body_pts[:, 1], body_pts[:, 2]
             for start in range(0, len(in_pts), 128):
                 chunk = in_pts[start : start + 128]
                 min_chunk = best_d2[start : start + 128]
+                idx_chunk = best_body_idx[start : start + 128]
+                row_idx = np.arange(len(chunk))
                 cx, cy, cz = chunk[:, 0:1], chunk[:, 1:2], chunk[:, 2:3]
                 for b0 in range(0, len(body_pts), 4096):
                     b1 = b0 + 4096
@@ -434,12 +527,30 @@ def measure_clipping_with_indices(placed_weapon: Mesh, body: Mesh) -> Tuple[Clip
                     dy = cy - by[b0:b1]
                     dz = cz - bz[b0:b1]
                     d2 = dx * dx + dy * dy + dz * dz
-                    min_chunk = np.minimum(min_chunk, np.min(d2, axis=1))
+                    local_arg = np.argmin(d2, axis=1)
+                    local_min = d2[row_idx, local_arg]
+                    better = local_min < min_chunk
+                    if np.any(better):
+                        min_chunk = np.where(better, local_min, min_chunk)
+                        idx_chunk = np.where(better, b0 + local_arg, idx_chunk)
                 best_d2[start : start + 128] = min_chunk
-            dists = np.sqrt(best_d2)
-            max_i = int(np.argmax(dists))
-            deepest = float(dists[max_i])
-            deepest_point = placed_weapon.vertices[inside[max_i]]
+                best_body_idx[start : start + 128] = idx_chunk
+
+            if excluded_body_vertices is not None:
+                excl = np.asarray(excluded_body_vertices, dtype=bool).reshape(-1)
+                if len(excl) == len(body_pts):
+                    in_hand = (best_body_idx >= 0) & excl[np.clip(best_body_idx, 0, len(excl) - 1)]
+                    ignored_hand_count = int(np.count_nonzero(in_hand))
+                    if ignored_hand_count:
+                        keep_mask = ~in_hand
+                        inside = [idx for idx, keep in zip(inside, keep_mask.tolist()) if keep]
+                        best_d2 = best_d2[keep_mask]
+
+            if inside:
+                dists = np.sqrt(best_d2)
+                max_i = int(np.argmax(dists))
+                deepest = float(dists[max_i])
+                deepest_point = placed_weapon.vertices[inside[max_i]]
 
     return (
         ClippingReport(
@@ -450,6 +561,7 @@ def measure_clipping_with_indices(placed_weapon: Mesh, body: Mesh) -> Tuple[Clip
             bounds_overlap=True,
             deepest=deepest,
             deepest_point=deepest_point,
+            ignored_hand_count=ignored_hand_count,
         ),
         inside,
     )
@@ -460,6 +572,152 @@ def measure_clipping(placed_weapon: Mesh, body: Mesh) -> ClippingReport:
 
     report, _inside = measure_clipping_with_indices(placed_weapon, body)
     return report
+
+
+def interpret_clipping(
+    report: ClippingReport,
+    *,
+    role: str = "stowed",
+    posed: bool = False,
+    is_original: Optional[bool] = None,
+    baseline_report: Optional[ClippingReport] = None,
+    wearing_armour: bool = False,
+) -> ClippingVerdict:
+    """Turn raw inside-vertex counts into a placement-aware, baseline-aware verdict."""
+
+    if not report.clipping:
+        if report.ignored_hand_count > 0:
+            return ClippingVerdict(
+                "clear of the body (gripping hand ignored)",
+                "healthy",
+                highlight_clipping=False,
+            )
+        if not report.bounds_overlap:
+            return ClippingVerdict("sits clear of the body", "healthy", highlight_clipping=False)
+        return ClippingVerdict(
+            "touching the body, but nothing sunk in",
+            "healthy",
+            highlight_clipping=False,
+        )
+
+    cm = f"{report.deepest * 100:.1f}"
+    pct = f"{report.ratio * 100:.1f}"
+
+    if role == "held" and not posed:
+        if is_original is True:
+            return ClippingVerdict(
+                f"original placement — overlaps the body by {cm} cm ({pct}%) in the bind pose "
+                "(load an animation clip or switch to put away to check fit)",
+                "",
+                highlight_clipping=False,
+            )
+        if is_original is False:
+            if baseline_report is not None:
+                orig_cm = f"{baseline_report.deepest * 100:.1f}"
+                orig_pct = f"{baseline_report.ratio * 100:.1f}"
+                deeper = (
+                    report.inside_count > baseline_report.inside_count
+                    or report.deepest > baseline_report.deepest + 0.002
+                )
+                if not deeper:
+                    return ClippingVerdict(
+                        f"overlaps by {cm} cm ({pct}%) in the bind pose "
+                        f"(no deeper than original: {orig_cm} cm, {orig_pct}%) — "
+                        "load an animation clip to judge held fit",
+                        "",
+                        highlight_clipping=True,
+                    )
+                return ClippingVerdict(
+                    f"sunk {cm} cm into the body ({pct}% of the item) in the bind pose "
+                    f"(original: {orig_cm} cm, {orig_pct}%) — "
+                    "load an animation clip to check held fit",
+                    "stale",
+                    highlight_clipping=True,
+                )
+            return ClippingVerdict(
+                f"overlaps by {cm} cm ({pct}%) in the bind pose — "
+                "load an animation clip to check held fit",
+                "stale",
+                highlight_clipping=True,
+            )
+        return ClippingVerdict(
+            f"overlaps by {cm} cm ({pct}%) in the bind pose — "
+            "load an animation clip or switch to put away to check fit",
+            "stale",
+            highlight_clipping=True,
+        )
+
+    if role == "held" and posed:
+        if is_original is True:
+            suffix = " (gripping hand ignored)" if report.ignored_hand_count > 0 else ""
+            return ClippingVerdict(
+                f"original placement overlaps the body by {cm} cm ({pct}%) on this frame{suffix}",
+                "stale",
+                highlight_clipping=True,
+            )
+        if is_original is False:
+            if baseline_report is not None and baseline_report.clipping:
+                orig_cm = f"{baseline_report.deepest * 100:.1f}"
+                orig_pct = f"{baseline_report.ratio * 100:.1f}"
+                if (
+                    report.inside_count <= baseline_report.inside_count
+                    and report.deepest <= baseline_report.deepest + 0.002
+                ):
+                    return ClippingVerdict(
+                        f"overlaps the body by {cm} cm ({pct}%) on this frame "
+                        f"(no worse than original: {orig_cm} cm, {orig_pct}%)",
+                        "stale",
+                        highlight_clipping=True,
+                    )
+                return ClippingVerdict(
+                    f"sunk {cm} cm into the body ({pct}% of the item) on this frame "
+                    f"(original: {orig_cm} cm, {orig_pct}%) — adjust grip or offset",
+                    "unhealthy",
+                    highlight_clipping=True,
+                )
+            return ClippingVerdict(
+                f"sunk {cm} cm into the body ({pct}% of the item) on this frame — "
+                "adjust grip or offset",
+                "unhealthy",
+                highlight_clipping=True,
+            )
+        return ClippingVerdict(
+            f"sunk {cm} cm into the body ({pct}% of the item) on this frame",
+            "unhealthy",
+            highlight_clipping=True,
+        )
+
+    # Stowed placement
+    if is_original is True:
+        if wearing_armour:
+            return ClippingVerdict(
+                f"original placement sinks {cm} cm into the worn armour/body ({pct}% of the item) "
+                "— nudge it outward if you want extra clearance",
+                "stale",
+                highlight_clipping=True,
+            )
+        return ClippingVerdict(
+            f"original game placement — overlaps the bare body proxy by {cm} cm ({pct}%), "
+            "which is normal before editing",
+            "",
+            highlight_clipping=True,
+        )
+    if is_original is False:
+        if baseline_report is not None and baseline_report.clipping:
+            orig_cm = f"{baseline_report.deepest * 100:.1f}"
+            orig_pct = f"{baseline_report.ratio * 100:.1f}"
+            return ClippingVerdict(
+                f"sunk {cm} cm into the body ({pct}% of the item; original: {orig_cm} cm, {orig_pct}%) "
+                "— nudge it outward",
+                "unhealthy",
+                highlight_clipping=True,
+            )
+        return ClippingVerdict(
+            f"sunk {cm} cm into the body ({pct}% of the item) — nudge it outward",
+            "unhealthy",
+            highlight_clipping=True,
+        )
+    return ClippingVerdict(report.summary(), "unhealthy", highlight_clipping=True)
 
 
 # ── archive discovery ────────────────────────────────────────────────

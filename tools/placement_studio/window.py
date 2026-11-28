@@ -267,6 +267,7 @@ class PlacementStudioWindow(
         # Armour pieces chosen per slot, as archive paths.
         self._armour_choice: dict = {}
         self._clipping_report = None
+        self._clipping_verdict = None
         self._clipping_checking = False
         self._clipping_context: tuple = ()
         self._clipping_token = 0
@@ -379,8 +380,9 @@ class PlacementStudioWindow(
         self._clipping_label.setWordWrap(True)
         self._measure_clipping_button = QPushButton("Check for clipping")
         self._measure_clipping_button.setToolTip(
-            tip("Clipping", "Checks the pose on screen only. Press it again after moving the "
-                            "item or choosing another moment of an animation.")
+            tip("Clipping", "Checks the pose on screen only, ignores the gripping hand for held "
+                            "items, and compares against the original game placement. Press it "
+                            "again after moving the item or choosing another moment of an animation.")
         )
         self._measure_clipping_button.clicked.connect(self._request_clipping)
 
@@ -1312,7 +1314,9 @@ class PlacementStudioWindow(
 
         from .meshes import (
             MeshError,
+            interpret_clipping,
             load_mesh,
+            matrices_close,
             measure_clipping_with_indices,
             weapon_mesh_path,
         )
@@ -1333,6 +1337,7 @@ class PlacementStudioWindow(
         self._clipping_token += 1
         token = self._clipping_token
         self._clipping_report = None
+        self._clipping_verdict = None
         self._clipping_checking = False
         self._clipping_context = ()
         clipping_task = getattr(self, "_clipping_task", None)
@@ -1397,28 +1402,165 @@ class PlacementStudioWindow(
 
         if weapon_mesh is not None and body is not None and self._should_measure_clipping():
             context = (id(session), self._selected_part, path, role, token)
+            posed = bool(session.posed)
+            wearing_armour = any(bool(p) for p in getattr(self, "_armour_choice", {}).values())
+            hand_mask = self._clipping_hand_mask(session, binding, role)
+            orig_matrix = self._original_attachment_matrix(session, binding, role) if matrix is not None else None
+            is_original = (
+                matrices_close(matrix, orig_matrix)
+                if (matrix is not None and orig_matrix is not None)
+                else None
+            )
+            orig_weapon_mesh = (
+                local.transformed(orig_matrix, name=local.name)
+                if (local is not None and orig_matrix is not None and is_original is False)
+                else None
+            )
             if getattr(self, "_background_loading", False) and clipping_task is not None:
                 self._clipping_checking = True
                 self._clipping_context = context
                 w_snap, b_snap = weapon_mesh, body
+                orig_snap = orig_weapon_mesh
 
-                def _measure(cancelled, _progress, ctx=context, w=w_snap, b=b_snap):
+                def _measure(
+                    cancelled,
+                    _progress,
+                    ctx=context,
+                    w=w_snap,
+                    b=b_snap,
+                    orig_w=orig_snap,
+                    mask=hand_mask,
+                    r=role,
+                    p=posed,
+                    is_orig=is_original,
+                    armour=wearing_armour,
+                ):
                     if cancelled():
                         return None
-                    report, inside = measure_clipping_with_indices(w, b)
+                    report, inside = measure_clipping_with_indices(
+                        w, b, excluded_body_vertices=mask
+                    )
                     if cancelled():
                         return None
-                    return ctx, report, inside
+                    baseline_report = None
+                    if orig_w is not None:
+                        baseline_report, _ = measure_clipping_with_indices(
+                            orig_w, b, excluded_body_vertices=mask
+                        )
+                        if cancelled():
+                            return None
+                    verdict = interpret_clipping(
+                        report,
+                        role=r,
+                        posed=p,
+                        is_original=is_orig,
+                        baseline_report=baseline_report,
+                        wearing_armour=armour,
+                    )
+                    return ctx, report, verdict, inside
 
                 clipping_task.submit(_measure)
             else:
-                self._clipping_report, clipping = measure_clipping_with_indices(weapon_mesh, body)
-                self._viewport.set_meshes(body, weapon_mesh, clipping)
+                report, clipping = measure_clipping_with_indices(
+                    weapon_mesh, body, excluded_body_vertices=hand_mask
+                )
+                baseline_report = None
+                if orig_weapon_mesh is not None:
+                    baseline_report, _ = measure_clipping_with_indices(
+                        orig_weapon_mesh, body, excluded_body_vertices=hand_mask
+                    )
+                verdict = interpret_clipping(
+                    report,
+                    role=role,
+                    posed=posed,
+                    is_original=is_original,
+                    baseline_report=baseline_report,
+                    wearing_armour=wearing_armour,
+                )
+                self._clipping_report = report
+                self._clipping_verdict = verdict
+                self._viewport.set_meshes(
+                    body, weapon_mesh, clipping if verdict.highlight_clipping else []
+                )
         elif clipping_task is not None:
             clipping_task.cancel()
 
         self._update_clipping_label()
         self._update_gizmo_anchor()
+
+    def _original_attachment_matrix(self, session, binding, role: str):
+        """Vanilla attachment matrix on the current skeleton pose, or None if unavailable."""
+
+        edits = getattr(self, "_edits", None)
+        if edits is None or session is None or session.hierarchy is None or binding is None:
+            return None
+        from .skeleton import invert_rigid, multiply
+
+        part_source = binding.part.source_file
+        orig_part = edits.original_part(part_source, binding.part_name) if part_source else None
+        if orig_part is None:
+            if not part_source or edits.original_bytes(part_source) is None:
+                orig_part = binding.part
+            else:
+                return None
+
+        orig_body_name = orig_part.in_socket if role == "stowed" else orig_part.out_socket
+        orig_child_name = orig_part.in_child_socket if role == "stowed" else orig_part.out_child_socket
+        if not orig_body_name:
+            return None
+
+        orig_body_socket = None
+        placed_cur = session.placed(orig_body_name)
+        if placed_cur is not None:
+            sf = placed_cur.socket.source_file
+            if sf and edits.original_bytes(sf) is not None:
+                orig_body_socket = edits.original_socket(sf, orig_body_name)
+            else:
+                orig_body_socket = placed_cur.socket
+        if orig_body_socket is None:
+            seen_files = set()
+            for sock in session.body_sockets():
+                sf = sock.source_file
+                if not sf or sf in seen_files:
+                    continue
+                seen_files.add(sf)
+                if edits.original_bytes(sf) is not None:
+                    orig_body_socket = edits.original_socket(sf, orig_body_name)
+                    if orig_body_socket is not None:
+                        break
+        if orig_body_socket is None:
+            return None
+
+        placed_orig = session.hierarchy.place(orig_body_socket)
+        orig_child_socket = None
+        if orig_child_name and session.weapon is not None:
+            weapon_path = session.weapon.game_path
+            if weapon_path and edits.original_bytes(weapon_path) is not None:
+                orig_child_socket = edits.original_socket(weapon_path, orig_child_name)
+            else:
+                orig_child_socket = session.weapon.sockets.get(orig_child_name)
+        if orig_child_socket is None:
+            return placed_orig.world_matrix
+        return multiply(
+            invert_rigid(orig_child_socket.rotation, orig_child_socket.translation),
+            placed_orig.world_matrix,
+        )
+
+    def _clipping_hand_mask(self, session, binding, role: str):
+        """Boolean mask over skinned-body vertices for the gripping hand when held."""
+
+        if role != "held" or session is None or binding is None or session.hierarchy is None:
+            return None
+        from .meshes import gripping_hand_vertex_mask
+
+        placed_socket = session.placed(binding.part.out_socket)
+        if placed_socket is None or placed_socket.bone is None:
+            return None
+        return gripping_hand_vertex_mask(
+            getattr(self, "_skinned_meshes", ()),
+            session.hierarchy,
+            placed_socket.bone.name,
+        )
 
     def _should_measure_clipping(self) -> bool:
         """On request only.
@@ -1448,11 +1590,16 @@ class PlacementStudioWindow(
         if error or value is None:
             self._update_clipping_label()
             return
-        context, report, inside = value
+        context, report, verdict, inside = value
         if context != getattr(self, "_clipping_context", ()):
             return
         self._clipping_report = report
-        self._viewport.set_meshes(self._viewport._body, self._viewport._weapon, inside)
+        self._clipping_verdict = verdict
+        self._viewport.set_meshes(
+            self._viewport._body,
+            self._viewport._weapon,
+            inside if verdict.highlight_clipping else [],
+        )
         self._update_clipping_label()
 
     def _on_reverse_orbit_toggled(self, checked: bool) -> None:
@@ -1551,9 +1698,14 @@ class PlacementStudioWindow(
                 text = "Sinks into the body: press Check for clipping"
                 health_state = ""
             else:
+                from .meshes import interpret_clipping
+
+                verdict = getattr(self, "_clipping_verdict", None)
+                if verdict is None:
+                    verdict = interpret_clipping(report)
                 subject = self._selected_part or sword_row(b.part_name for b in self._bindings)
-                text = f"{subject}: {report.summary()}"
-                health_state = "unhealthy" if report.clipping else "healthy"
+                text = f"{subject}: {verdict.message}"
+                health_state = verdict.health_state
         self._clipping_label.setText(text)
         if str(self._clipping_label.property("healthState") or "") != health_state:
             self._clipping_label.setProperty("healthState", health_state)

@@ -113,8 +113,10 @@ TERMS: Tuple[Term, ...] = (
     Term(
         "Clipping",
         "How far the weapon sinks into the body in the pose on screen.",
-        "A little is normal; a lot means the item is buried. It is measured when you ask, "
-        "because the check is too slow to run on every frame of a playing animation.",
+        "Held checks ignore the gripping hand and compare against the original game placement. "
+        "Because the unposed bind pose drops the arms straight down, check held weapons on a "
+        "loaded animation clip (or switch to put away for carry fit). It is measured when you "
+        "ask, because the check is too slow to run on every frame of a playing animation.",
     ),
     Term(
         "Pose key",
