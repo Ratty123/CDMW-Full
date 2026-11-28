@@ -17,10 +17,12 @@ from cdmw.core import archive_format
 from cdmw.core.archive_format import parse_archive_pamt
 from cdmw.core.archive_resident_index import ResidentArchiveIndex, _SelectedEntries
 from cdmw.core.item_layout import read_item_layout, replace_layout_fields
+from cdmw.core.iteminfo_row import parse_iteminfo_row
 from cdmw.core.paloc_format import encode_paloc, entries_like, parse_paloc
 from cdmw.core.pappt_format import PartPrefabPart, PartPrefabRecord, encode_pappt, parse_pappt
 from cdmw.core.pathc_format import PathcTable, encode_pathc
 from cdmw.core.structured_binary_editor import parse_pabgh_table
+from cdmw.domain.archives.iteminfo_composition import replace_rows, rows_of
 from cdmw.domain.cancellation import RunCancelled
 from cdmw.domain.new_item.spec import NewItemSpec
 from cdmw.services import archive_verification_process as verification_owner
@@ -484,3 +486,52 @@ def test_stock_snapshot_refuses_resident_reuse_when_overlay_or_dlc_mismatch(tmp_
     clean = independent_owner.stock_snapshot(ov_root, resident_catalogue=ov_source.open(), overlay_changes=())
     assert clean.rows[TEMPLATE].max_stack_count == 1
     assert all(path.parent.name != "0036" for path, _ in clean.provenance.capture().indexes)
+
+
+def test_snapshot_disk_cache_roundtrips_negative_stat_extra(tmp_path, monkeypatch):
+    root = tmp_path / "game"
+    base_files = current_files()
+    bin_root = "gamedata/binarystaticinfo__/bin/"
+    body = base_files[bin_root + "iteminfo.staticinfobody"]
+    head = base_files[bin_root + "iteminfo.staticinfoheader"]
+    row_bytes = bytearray(rows_of(body, head)[TEMPLATE])
+    parsed = parse_iteminfo_row(bytes(row_bytes))
+    stat = parsed.enchant_levels[0].stats[0]
+    struct.pack_into("<ii", row_bytes, stat.offset, -500, -1)
+    base_files[bin_root + "iteminfo.staticinfobody"] = replace_rows(body, head, {TEMPLATE: bytes(row_bytes)})
+
+    entries = list(parse_archive_pamt(build_package(root, base_files)))
+    (root / "meta/0.pathc").write_bytes(encode_pathc(PathcTable(0, 148, (), (), (), b"")))
+    source = write_resident_index(root, entries, tmp_path / "catalogue")
+
+    first = NewItemService().build_snapshot((), resident_catalogue=source.open())
+    assert first.rows[TEMPLATE].enchant_levels[0].stats[0].value == -500
+    assert first.rows[TEMPLATE].enchant_levels[0].stats[0].extra == -1
+    cache_file = cache_owner.snapshot_cache_path(source.open())
+    assert cache_file.is_file()
+
+    def fail_on_hit(*args, **kwargs):
+        pytest.fail("Disk cache hit should not read archive payloads or re-parse iteminfo rows")
+
+    monkeypatch.setattr(snapshot_owner, "_default_reader", fail_on_hit)
+    monkeypatch.setattr(snapshot_owner, "parse_iteminfo_row", fail_on_hit)
+
+    second = NewItemService().build_snapshot((), resident_catalogue=source.open())
+    _assert_snapshots_equal(first, second)
+    assert second.rows[TEMPLATE].enchant_levels[0].stats[0].value == -500
+    assert second.rows[TEMPLATE].enchant_levels[0].stats[0].extra == -1
+
+
+def test_save_cache_serialization_error_never_fails_snapshot(tmp_path, monkeypatch):
+    _root, _entries, source = _setup_archive(tmp_path, mode="current")
+
+    def boom(*args, **kwargs):
+        raise struct.error("'Q' format requires 0 <= number <= 18446744073709551615")
+
+    monkeypatch.setattr(cache_owner, "_encode_body", boom)
+
+    snapshot = NewItemService().build_snapshot((), resident_catalogue=source.open())
+    assert TEMPLATE in snapshot.rows
+    cache_file = cache_owner.snapshot_cache_path(source.open())
+    assert not cache_file.exists()
+    assert not list(cache_file.parent.glob("*.tmp"))

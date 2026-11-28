@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import struct
 import threading
@@ -48,7 +49,8 @@ if TYPE_CHECKING:
 _CACHE_NAME = "new-item-snapshot.bin"
 _MAGIC = b"CDMWNIS1"
 _FORMAT_VERSION = 1
-_CACHE_SCHEMA = 1
+_CACHE_SCHEMA = 2
+_LOGGER = logging.getLogger(__name__)
 _PREAMBLE = struct.Struct("<8sII")
 _MAX_HEADER_BYTES = 16 * 1024 * 1024
 _MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
@@ -531,7 +533,7 @@ def _encode_body(snapshot: NewItemSnapshot, stop_event: object = None) -> bytes:
                 rest.u64(st.status_key)
                 rest.i64(st.value)
                 rest.i64(st.offset)
-                rest.u64(st.extra)
+                rest.i64(st.extra)
             rest.u32(len(lvl.buy_prices))
             for pr in lvl.buy_prices:
                 rest.u64(pr.item_key)
@@ -860,7 +862,7 @@ def _decode_body(
         for _ in range(lvl_count):
             lvl_num = r.i64()
             stats = tuple(
-                StatValue(status_key=r.u64(), value=r.i64(), offset=r.i64(), extra=r.u64())
+                StatValue(status_key=r.u64(), value=r.i64(), offset=r.i64(), extra=r.i64())
                 for _ in range(r.u32())
             )
             buy_prices = tuple(
@@ -1452,8 +1454,10 @@ def save_snapshot_cache(
             handle.flush()
         raise_if_cancelled(stop_event, "New item snapshot cancelled.")
         tmp_path.replace(path)
-    except OSError:
-        # Unwritable/locked cache directory never blocks snapshot creation.
+    except (OSError, struct.error, ValueError, OverflowError) as exc:
+        # Cache serialization or unwritable/locked directory errors never block snapshot creation.
+        if not isinstance(exc, OSError):
+            _LOGGER.warning("Skipping New Item snapshot disk cache save: %s", exc)
         return
     finally:
         try:
