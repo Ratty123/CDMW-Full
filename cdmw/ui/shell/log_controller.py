@@ -120,17 +120,25 @@ class LogControllerMixin:
         resolved_severity = str(severity or ("error" if error else "info"))
         if error:
             try:
-                from cdmw.domain.error_reporting import is_error_like_message
+                from cdmw.domain.error_reporting import is_error_like_message, should_auto_popup_status_error
                 from cdmw.services.diagnostics_service import is_expected_cancellation_message
                 from cdmw.services.error_capture_service import active_error_capture
 
-                if not is_expected_cancellation_message(message) and is_error_like_message("", str(message or "")):
-                    active_error_capture().capture_error(
+                msg_text = str(message or "")
+                if not is_expected_cancellation_message(msg_text) and is_error_like_message("", msg_text):
+                    service = active_error_capture()
+                    suppress_popup = bool(getattr(self, "_suppress_next_status_error_popup", False))
+                    has_exc = service._correlate_recent_exception(msg_text) is not None
+                    auto_popup = (not suppress_popup) and should_auto_popup_status_error(
+                        msg_text,
+                        has_exception=has_exc,
+                    )
+                    service.capture_error(
                         kind="ui_error",
                         title="Operation Failed",
-                        message=str(message or ""),
+                        message=msg_text,
                         tool_key=resolved_tool_key,
-                        auto_popup=False,
+                        auto_popup=auto_popup,
                     )
             except Exception:
                 pass

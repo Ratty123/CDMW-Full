@@ -30,6 +30,7 @@ from cdmw.domain.error_reporting import (
     problem_report_prefill,
     redact_error_text,
     resolve_error_guidance,
+    should_auto_popup_status_error,
 )
 from cdmw.services.diagnostics_service import RuntimeDiagnosticLogHandler, RuntimeEventRecorder
 from cdmw.services.error_capture_service import (
@@ -944,4 +945,44 @@ def test_active_file_for_all_tools_and_activity_capture() -> None:
     no_recorder_owner = type("_Owner", (), {"shell": object()})()
     append_compact_activity(no_recorder_owner, "ERROR: Failed exporting loose DDS", tool_key="textures", severity="info")
     assert any("Failed exporting loose DDS" in item.message for item in active_error_capture().incidents())
+    reset_active_error_capture()
+
+
+def test_status_error_auto_popup_classification_and_suppression() -> None:
+    from cdmw.ui.shell.log_controller import LogControllerMixin
+
+    assert should_auto_popup_status_error("Mesh Editor part action failed: delete: ValueError") is True
+    assert should_auto_popup_status_error("The draft could not be named: [WinError 32]") is True
+    assert should_auto_popup_status_error("Shader check: MAT_SHADER_MISMATCH") is True
+    assert should_auto_popup_status_error("Worker exited with 0xC0000005") is True
+    assert should_auto_popup_status_error("Any status", has_exception=True) is True
+    for benign in (
+        "Wait for the current Mesh Editor action to finish, or cancel it first.",
+        "Open a standalone Mesh Editor session before selecting parts.",
+        "Another background task is still running. Wait for it to finish before starting this action.",
+        "Mesh Editor action unavailable: no active target",
+        "Mesh Editor object transform was invalid.",
+    ):
+        assert should_auto_popup_status_error(benign) is False
+
+    reset_active_error_capture()
+    popups: list[tuple[str, bool]] = []
+    active_error_capture().add_listener(lambda inc, pop: popups.append((inc.message, pop)))
+
+    class _Host(LogControllerMixin):
+        def __init__(self) -> None:
+            self.shell = self
+            self.compact_workspace = None
+            self.textures = type("_T", (), {"error_message_value": type("_L", (), {"setText": lambda *a: None, "setProperty": lambda *a: None, "style": lambda *a: type("_S", (), {"unpolish": lambda *x: None, "polish": lambda *x: None})()})()})()
+        def _refresh_dashboard(self) -> None: pass
+        def append_log(self, *a, **k) -> None: pass
+
+    host = _Host()
+    host.set_status_message("Mesh Editor part action failed: ValueError", error=True, tool_key="mesh_editor")
+    assert popups[-1][1] is True
+    host.set_status_message("Mesh Editor object transform was invalid.", error=True, tool_key="mesh_editor")
+    assert popups[-1][1] is False
+    host._suppress_next_status_error_popup = True
+    host.set_status_message("Build failed during custom export", error=True, tool_key="mesh_editor")
+    assert popups[-1][1] is False
     reset_active_error_capture()

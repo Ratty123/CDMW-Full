@@ -275,6 +275,43 @@ def extract_error_code(message: str = "", detail: str = "", explicit_code: str =
     return ""
 
 
+_HARD_FAILURE_INDICATORS = (
+    "failed",
+    "failure",
+    "could not",
+    "unable to",
+    "crash",
+    "corrupt",
+    "timed out",
+    "timeout",
+    "access denied",
+    "access is denied",
+    "permission denied",
+    "exception",
+    "traceback",
+    "unreadable",
+    "unhandled",
+    "device lost",
+    "aborted",
+    "terminated",
+    "exit code",
+    "unexpected result",
+    "could not be parsed",
+)
+_GUARDRAIL_STATUS_MARKERS = (
+    "another background task is still running",
+    "is still running",
+    "wait for ",
+    "open a ",
+    "open an ",
+    "select ",
+    "choose ",
+    "nothing to ",
+    "already running",
+    "disabled after in-game crash testing",
+)
+
+
 def is_error_like_message(title: str, message: str, *, has_exception: bool = False) -> bool:
     """Distinguish real failures from benign validation/selection reminders."""
 
@@ -294,6 +331,31 @@ def is_error_like_message(title: str, message: str, *, has_exception: bool = Fal
     if msg_lower.startswith(_NON_ERROR_REMINDER_PREFIXES):
         return False
     return False
+
+
+def should_auto_popup_status_error(
+    message: str,
+    *,
+    error_code: str = "",
+    has_exception: bool = False,
+) -> bool:
+    """Return True when a status-bar error represents a hard failure worth auto-popping."""
+
+    if has_exception:
+        return True
+    text = str(message or "").strip()
+    if not text:
+        return False
+    lowered = text.casefold()
+    if any(excl in lowered for excl in _NON_ERROR_EXCLUSIONS):
+        return False
+    if str(error_code or "").strip() or extract_error_code(text):
+        return True
+    if _WINERROR_RE.search(text) or _NTSTATUS_RE.search(text):
+        return True
+    if any(guard in lowered for guard in _GUARDRAIL_STATUS_MARKERS):
+        return False
+    return any(marker in lowered for marker in _HARD_FAILURE_INDICATORS)
 
 
 def resolve_error_guidance(
@@ -652,4 +714,5 @@ __all__ = [
     "problem_report_prefill",
     "redact_error_text",
     "resolve_error_guidance",
+    "should_auto_popup_status_error",
 ]

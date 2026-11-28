@@ -217,7 +217,11 @@ class UtilityControllerMixin:
             )
         except Exception:
             pass
-        self.set_status_message(message, error=True)
+        self._suppress_next_status_error_popup = True
+        try:
+            self.set_status_message(message, error=True)
+        finally:
+            self._suppress_next_status_error_popup = False
         self.append_log(f"ERROR: {message}")
         if self._utility_updates_archive_progress:
             self.append_archive_log(f"ERROR: {message}")
