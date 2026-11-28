@@ -226,7 +226,7 @@ def tables(tmp_path, app, monkeypatch):
     import cdmw.mcp.game_table_tools as tools
     import cdmw.mcp.read_tools as read_tools
     import cdmw.services.game_table_relation_service as relation_service
-    from tests.test_game_tables_studio import Calls, service
+    from tests.game_tables_fixtures import Calls, service
 
     calls, made = Calls(), []
 
@@ -314,28 +314,3 @@ def test_a_dry_run_lists_changes_health_and_conflicts_and_writes_nothing(tables,
     assert both["error"]["code"] == "invalid_arguments"
     relative = client.call("tables.cdpatch_dry_run", recipe_path="recipe.cdpatch")
     assert relative["error"]["code"] == "invalid_arguments"
-
-
-def test_the_studio_state_reads_the_game_tables_page(tables) -> None:
-    from cdmw.ui.game_tables.studio import GameTablesStudio
-    from tests.test_game_tables_studio import Calls, service
-
-    _client, _calls, _made = tables
-    studio = GameTablesStudio(service_factory=lambda: service(Calls()), synchronous=True)
-    try:
-        client = RailClient(Path(_client.settings.fileName()).parent, widgets={"game_tables": studio})
-        assert client.ok("tables.studio_state")["table"] == ""
-        studio.open_row("skill", 3)
-        parent = next(i for i, link in enumerate(studio._links)
-                      if link is not None and link.relation.field == "_parentSkill")
-        studio.follow_link(parent)
-
-        state = client.ok("tables.studio_state")
-        assert state["table"] == "skill" and state["row_count"] == 3
-        assert state["row"]["key"] == 2 and state["row"]["copy"] == "Base"
-        assert state["history"] == [{"table": "skill", "key": 3}, {"table": "skill", "key": 2}]
-        assert {"value": "_parentSkill", "table": "skill", "key": 1} in state["links"]
-        assert state["recipe"]["rules"] == [] and state["experimental"] is False
-    finally:
-        studio.request_shutdown()
-        studio.deleteLater()

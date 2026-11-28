@@ -115,7 +115,6 @@ _LAZY_TOOL_UI_MODULES: dict[str, tuple[str, ...]] = {
     "placement_studio": ("tools.placement_studio.tab",),
     "format_explorer": ("tools.format_explorer.tab",),
     "translation_studio": ("tools.translation_studio.tab",),
-    "game_tables": ("cdmw.ui.game_tables.studio",),
     "research": ("cdmw.ui.research",),
     "text_search": ("cdmw.ui.text_search",),
     "settings": ("cdmw.ui.settings_tab",),
@@ -597,76 +596,14 @@ class ShellToolTabsMixin:
         return tab
 
     def _create_speed_prefabs_tab(self) -> QWidget:
-        """The workspace behind Animation speed, Prefabs and the speed game tables (experimental).
+        """The workspace behind Animation speed and legacy speed tools (experimental).
 
-        Not a tab any more: its pages are shown by Motion & Combat, Prefabs & World and Game
-        Tables (`cdmw/ui/speed_prefabs/hosting.py`). The Archive Browser builds it, because it
+        Not a tab any more: Animation speed is shown by Motion & Combat
+        (`cdmw/ui/speed_prefabs/hosting.py`). The Archive Browser builds it, because it
         owns the archive reads and the workers; building it reads nothing.
         """
 
         return self.archive.create_speed_workspace()
-
-    def _speed_page_slot(self, page: str, object_name: str) -> QWidget:
-        """A host tab's page that shows the Speed workspace's ``page`` once it is first opened."""
-
-        from cdmw.ui.speed_prefabs.hosting import HostedPageSlot
-
-        def provide():
-            archive = getattr(self, "archive", None)
-            found = archive.speed_workspace_page(page) if hasattr(archive, "speed_workspace_page") else None
-            if found is None:
-                return None
-            widget = found[1]
-            if self.ui_localizer.language_code != "en":
-                self.ui_localizer.apply(widget)
-            return widget
-
-        def shown():
-            workspace = getattr(getattr(self, "archive", None), "_speed_workspace", None)
-            if workspace is not None:
-                workspace.page_shown(page)
-
-        return HostedPageSlot(provide, on_shown=shown, object_name=object_name)
-
-    def _create_game_tables_tab(self) -> QWidget:
-        """Relational game tables and `.cdpatch` recipes. Building it reads nothing: the
-        service is made, and the archives scanned, on the studio's first table read."""
-
-        from cdmw.ui.game_tables.studio import GameTablesStudio
-
-        def service():
-            from cdmw.services.game_table_relation_service import for_game
-
-            archive = getattr(self, "archive", None)
-            root_edit = getattr(archive, "archive_package_root_edit", None)
-            root = str(root_edit.text() if root_edit is not None else "").strip()
-            entries = tuple(getattr(archive, "archive_entries", ()) or ())
-            return for_game(root, entries=entries or None)
-
-        tab = GameTablesStudio(service_factory=service)
-        tab.setObjectName("game_tables")
-        tab.add_page("speed_tables", "Speed tables", self._speed_page_slot("tables", "gameTablesSpeedTables"))
-        return tab
-
-    def open_game_tables(self, table: str, key: int | None = None) -> None:
-        """Show Game Tables at `table` (and row `key`), building the tab if needed."""
-
-        container = getattr(self, "game_tables_tab", None)
-        if container is None:
-            return
-
-        def apply_request(widget: QWidget) -> None:
-            if key is not None and hasattr(widget, "open_row"):
-                widget.open_row(str(table), int(key))
-            elif hasattr(widget, "open_table"):
-                widget.open_table(str(table))
-
-        self._activate_tool_widget(container)
-        if isinstance(container, LazyToolTab):
-            container.when_created(apply_request)
-            container.request_widget()
-        else:
-            apply_request(container)
 
     def _create_audio_studio_tab(self) -> QWidget:
         """Wwise names, HIRC trees, the init-bank mixer, voice lines and batch audio (Audio & Voiceover).
@@ -1031,9 +968,9 @@ class ShellToolTabsMixin:
             "placement_studio",
             self._create_placement_studio_tab,
         )
-        # Built on first use but never on the rail or in the tool stack: its pages are hosted
-        # by Motion & Combat, Prefabs & World and Game Tables. Hidden under the window so the
-        # close sweep still finds its workers.
+        # Built on first use but never on the rail or in the tool stack: Animation speed is
+        # hosted by Motion & Combat; unhosted legacy pages stay here for AI tools. Hidden under
+        # the window so the close sweep still finds its workers.
         self.speed_prefabs_tab = self._add_lazy_shell_tool(
             "Speed & Prefabs",
             "speed_prefabs",
@@ -1041,11 +978,6 @@ class ShellToolTabsMixin:
         )
         self.speed_prefabs_tab.setParent(self)
         self.speed_prefabs_tab.hide()
-        self.game_tables_tab = self._add_lazy_shell_tool(
-            "Game Tables",
-            "game_tables",
-            self._create_game_tables_tab,
-        )
         self.audio_studio_tab = self._add_lazy_shell_tool(
             "Audio & Voiceover",
             "audio_studio",
@@ -1082,7 +1014,6 @@ class ShellToolTabsMixin:
         self._register_detachable_tool("new_item_studio", self.new_item_studio_tab, "Create New Item")
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Motion & Combat")
-        self._register_detachable_tool("game_tables", self.game_tables_tab, "Game Tables")
         self._register_detachable_tool("audio_studio", self.audio_studio_tab, "Audio & Voiceover")
         self._register_detachable_tool("settings", self.settings_tab, "Settings")
         self._register_detachable_tool(

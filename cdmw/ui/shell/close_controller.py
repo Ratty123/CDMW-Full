@@ -34,7 +34,6 @@ WORKER_TAB_NAMES = (
     "new_item_studio_tab",
     "speed_prefabs_tab",
     "settings_tab",
-    "game_tables_tab",
 )
 
 

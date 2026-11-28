@@ -672,13 +672,6 @@
       "tool": "tables.cdpatch_dry_run"
     },
     {
-      "id": "tables.studio_state",
-      "area": "Game Tables",
-      "what": "The Game Tables page: loaded table, selected row, links, Used By, history, experimental toggle and recipe rules",
-      "class": "read",
-      "tool": "tables.studio_state"
-    },
-    {
       "id": "files.decal_read",
       "area": "Browse Archives",
       "what": "Edit Skinned Decal: the selected decal's settings",
@@ -4901,10 +4894,6 @@
     {
       "key": "rail_page:translation_studio",
       "tool": "translation.review"
-    },
-    {
-      "key": "rail_page:game_tables",
-      "tool": "tables.studio_state"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Animation Speed in Motion & Combat (Experimental)...",

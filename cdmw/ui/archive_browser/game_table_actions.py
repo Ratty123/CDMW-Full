@@ -75,12 +75,6 @@ class GameTableEditPanel(QWidget):
         row.addWidget(QLabel("Mod name:"))
         self.mod_name = QLineEdit("Game table edits")
         row.addWidget(self.mod_name, 1)
-        self.open_in_game_tables = QPushButton("Open in Game Tables")
-        self.open_in_game_tables.setObjectName("gameTablesJumpButton")
-        self.open_in_game_tables.setToolTip("Show this table and row in Game Tables, with its linked rows, where "
-                                            "it is used and its base and DLC copies.")
-        self.open_in_game_tables.clicked.connect(lambda _checked=False: self.editor.request_open_in_game_tables())
-        row.addWidget(self.open_in_game_tables)
         self.write = QPushButton("Write DMM Mod…")
         self.write.setProperty("primaryAction", True)
         self.write.setToolTip("Write the changed tables into a new mod folder in DMM's mods folder. "
@@ -100,7 +94,6 @@ class GameTableEditPanel(QWidget):
 
     def _update_write(self, *_args) -> None:
         self.write.setEnabled(bool(self.editor.edits()))
-        self.open_in_game_tables.setEnabled(bool(self.editor.loaded_table()))
 
     # --- one factor on every matching row ---------------------------------------------------
 
@@ -250,12 +243,6 @@ class ArchiveGameTableActionsMixin:
 
         panel.editor.load_requested.connect(lambda name, p=panel: self._load_game_table(p, name))
         panel.write.clicked.connect(lambda _checked=False, p=panel: self._write_game_table_mod(p))
-        panel.editor.open_in_game_tables.connect(self._open_in_game_tables)
-
-    def _open_in_game_tables(self, table: str, key: int) -> None:
-        opener = getattr(self.shell, "open_game_tables", None)
-        if callable(opener):
-            opener(table, key if key >= 0 else None)
 
     def _show_game_table(self, panel, table: str) -> None:
         """Select ``table`` in the panel and read it unless it is already loaded."""

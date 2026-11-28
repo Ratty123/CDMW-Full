@@ -20,7 +20,6 @@ _TOOL_CONTAINER_ATTRIBUTES = {
     "mesh_editor": "mesh_editor_tab",
     "saved_work": "saved_work_tab",
     "placement_studio": "placement_studio_tab",
-    "game_tables": "game_tables_tab",
     "audio_studio": "audio_studio_tab",
     "mod_management": "mod_management_tab",
     "format_explorer": "format_explorer_tab",
@@ -374,18 +373,6 @@ def _textures_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     return _snapshot(key, job.mode.title(), f"{len(job.assets)} assets", f"{len(job.selected)} selected")
 
 
-def _game_tables_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
-    studio = created_tool_widget(_attribute(owner, "game_tables_tab"))
-    loaded = _attribute(studio, "loaded")
-    view = _attribute(loaded, "view")
-    rows = _attribute(view, "rows")
-    rules = _attribute(studio, "rules")
-    if not isinstance(rows, Sized):
-        return _snapshot(key)
-    return _snapshot(key, str(_attribute(loaded, "table") or ""), f"{len(rows):,} rows",
-                     f"{len(rules):,} rules" if isinstance(rules, Sized) and rules else "")
-
-
 def _audio_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     workspace = created_tool_widget(_attribute(owner, "audio_studio_tab"))
     choices = _attribute(workspace, "bank_choices")
@@ -400,7 +387,6 @@ _SNAPSHOT_PROVIDERS: dict[str, Callable[[object, str], CompactStatusSnapshot]] =
     "mesh_editor": _mesh_editor_snapshot,
     "saved_work": lambda owner, key: _table_snapshot(owner, key, "items"),
     "placement_studio": _placement_snapshot,
-    "game_tables": _game_tables_snapshot,
     "audio_studio": _audio_studio_snapshot,
     "textures": _textures_snapshot,
     "mod_management": lambda owner, key: _snapshot(key),

@@ -906,7 +906,6 @@ def test_active_file_for_all_tools_and_activity_capture() -> None:
         {
             "_tool_widgets_by_key": {
                 "mesh_editor": docs_widget,
-                "game_tables": _w(loaded=type("_L", (), {"table": "iteminfo"})(), current_row=type("_R", (), {"key": "1001"})()),
                 "format_explorer": _w(selected_row=lambda: type("_FR", (), {"extension": ".pac"})()),
                 "translation_studio": _w(file_game_path="stringtable/en/main.xml"),
                 "new_item_studio": _w(workflow=object(), controller=type("_C", (), {"model_entry": type("_E", (), {"path": "sword.pac"})(), "draft": None})()),
@@ -924,7 +923,6 @@ def test_active_file_for_all_tools_and_activity_capture() -> None:
     try:
         assert _active_file_for_tool(shell, "mesh_editor") == "hero_body.glb"
         assert _active_file_for_tool(shell, "textures") == "tex/cloak.cdmwtex"
-        assert _active_file_for_tool(shell, "game_tables") == "iteminfo:1001"
         assert _active_file_for_tool(shell, "format_explorer") == ".pac"
         assert _active_file_for_tool(shell, "translation_studio") == "stringtable/en/main.xml"
         assert _active_file_for_tool(shell, "new_item_studio") == "sword.pac"

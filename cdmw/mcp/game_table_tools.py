@@ -7,19 +7,19 @@ pressing the dialog's own controls, so its range checks and its DLC-only
 refusal apply. ``tables.editor_write`` presses Write DMM Mod; the mod goes into
 DMM's mods folder, never into the game.
 
-The same editor sits on the Game Tables speed panel (legacy ``speed_prefabs`` route,
-experimental) with its own changes and mod name; ``where`` "speed_prefabs"
-points the three tools at that panel instead of the dialog. That panel alone can
-multiply one speed value on every row the filter matches (action ``scale``).
+The same editor sits on the legacy ``speed_prefabs`` speed panel (experimental)
+with its own changes and mod name; ``where`` "speed_prefabs" points the three
+tools at that panel instead of the dialog. That panel alone can multiply one
+speed value on every row the filter matches (action ``scale``).
 
 Those three read or write no table themselves: loading and writing run on the
 shell's worker as the dialog's buttons start them.
 
-The Game Tables page (Authoring) has four read-only tools. ``tables.relations``,
+Three read-only tools work with game table data directly: ``tables.relations``,
 ``tables.used_by`` and ``tables.cdpatch_dry_run`` read the game's tables on the
-tool's worker thread through the relation service the page uses (a row's links,
-its Used By rows, and a `.cdpatch` dry run with Patch Health and conflicts); none
-of them writes anything. ``tables.studio_state`` reads the page itself.
+tool's worker thread through the relation service (a row's links, its Used By
+rows, and a `.cdpatch` dry run with Patch Health and conflicts); none of them
+writes anything.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ SPEED_TAB = "speed_prefabs"
 SPEED_TABLES = ("aimovespeedinfo", "gimmickinfo")
 _WHERE = {"type": "string", "enum": ["dialog", SPEED_TAB], "default": "dialog",
           "description": "dialog is Browse Archives' Edit Game Table Values window; speed_prefabs is the legacy "
-                         "compatibility route to the Game Tables speed panel (experimental), which holds its own changes."}
+                         "compatibility route to the legacy speed tables panel (experimental), which holds its own changes."}
 
 
 def _archive(call):
@@ -670,32 +670,6 @@ def _dry_run(call):
                     "the game plays."}
 
 
-def _studio_state(call):
-    def read():
-        studio = page(call, "game_tables")
-        state: dict[str, object] = {"table": studio.current_table(), "message": studio.message.text(),
-                                    "experimental": studio.experimental.isChecked(),
-                                    "busy": any(lane.busy for lane in studio.lanes.values()),
-                                    "filter": studio.filter.text(), "breadcrumbs": studio.breadcrumbs.text(),
-                                    "history": [{"table": table, "key": key} for table, key in studio.history],
-                                    "history_position": studio.history_index,
-                                    "recipe": {"title": studio.recipe_title.text(), "rules": list(studio.rules)}}
-        if studio.loaded is not None:
-            state["row_count"] = len(studio.loaded.view.rows)
-            state["shown_rows"] = len(studio.rows_model.visible_rows())
-            row = studio.current_row()
-            if row is not None:
-                state["row"] = {"key": row.key, "name": studio.names.get(row.key, row.string_key),
-                                "string_key": row.string_key, "copy": studio.layer_badge.text()}
-                state["links"] = [{"value": item.relation.label, "table": item.relation.target, "key": item.value}
-                                  for item in studio._links if item is not None][:LISTED]
-                state["used_by"] = [{"table": item.source, "key": item.key, "value": item.field}
-                                    for item in studio._used][:LISTED]
-        return state
-
-    return ui(call, read)
-
-
 def game_table_tools():
     return [
         tool("tables.relations", READ,
@@ -709,9 +683,8 @@ def game_table_tools():
                         "description": "Read the linked tables for the linked rows' names (slower)."}},
              ("table", "key"), runs_on=ON_WORKER, paged="references"),
         tool("tables.used_by", READ,
-             "Every row of any game table that refers to this row (Used By), as Game Tables' Find Where This "
-             "Row Is Used lists them. The first call for a table builds its index, which can take half a "
-             "minute; later calls answer from it until the game is patched.",
+             "Every row of any game table that refers to this row (Used By). The first call for a table builds "
+             "its index, which can take half a minute; later calls answer from it until the game is patched.",
              "service:GameTableRelationService.used_by", _used_by,
              {"table": _TABLE, "key": _KEY}, ("table", "key"), runs_on=ON_WORKER, paged="used_by"),
         tool("tables.cdpatch_dry_run", READ,
@@ -727,14 +700,10 @@ def game_table_tools():
               "priority": {"type": "array", "items": TEXT, "maxItems": 64}, "stack_relative": BOOL,
               "language": _LANGUAGE},
              runs_on=ON_WORKER, paged="changes"),
-        tool("tables.studio_state", READ,
-             "Read the Game Tables page (Authoring): the loaded table, the selected row with its links and "
-             "Used By list, the Back/Forward history, the experimental toggle and the recipe's rules.",
-             "ui:GameTablesStudio", _studio_state),
         tool("tables.editor_state", READ,
              "Read Browse Archives' Edit Game Table Values dialog: the loaded table, its rows in pages (query "
              "filters by name or key), one row's values with row, and the changes in this mod. where "
-             "speed_prefabs reads the Game Tables speed panel instead (legacy compatibility route, experimental).",
+             "speed_prefabs reads the legacy speed tables panel instead (legacy compatibility route, experimental).",
              "ui:GameTableEditDialog", _read,
              {"query": TEXT, "offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500},
               "row": _KEY, "where": _WHERE}),
@@ -742,7 +711,7 @@ def game_table_tools():
              "Work Edit Game Table Values: open it on a table (table, or path of a .staticinfobody file), load "
              "another table, set a value (row, value, new_value) or restore it, remove a change, or name the "
              "mod; clear removes every change. The dialog's own range checks apply; DLC-only rows cannot "
-             "change. where speed_prefabs works the Game Tables speed panel instead (legacy compatibility route, "
+             "change. where speed_prefabs works the legacy speed tables panel instead (legacy compatibility route, "
              "experimental): open and load show the panel on aimovespeedinfo or gimmickinfo, and scale "
              "multiplies one speed value (choice: move, turn or push) by factor on every row that query "
              "matches, adding the changes to the mod; the game's value is multiplied, so 1 takes them back, "
@@ -758,7 +727,7 @@ def game_table_tools():
         tool("tables.editor_write", OUTPUT,
              "Press Write DMM Mod: write the changed tables as a new mod in DMM's mods folder. The game's "
              "archives are not changed. replace writes over a mod of the same name CDMW wrote earlier. where "
-             "speed_prefabs presses it on the Game Tables speed panel (legacy compatibility route, experimental).",
+             "speed_prefabs presses it on the legacy speed tables panel (legacy compatibility route, experimental).",
              "ui:GameTableEditDialog.write", _write,
              {"name": TEXT, "dmm_folder": PATH, "replace": BOOL, "where": _WHERE}, output_folders=("dmm_folder",)),
     ]

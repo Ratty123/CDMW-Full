@@ -1,18 +1,17 @@
 """Where the active Speed & Prefabs pages live since the tab was dissolved (2026-11).
 
 * Animation speed: Motion & Combat > Moves & Speed > Speed (`placement_studio`).
-* Game tables: a page of Game Tables (`game_tables`).
 
 One `SpeedPrefabsWorkspace` still owns the pages and their state. It is built by the
 Archive Browser on first use and kept in the shell's hidden `speed_prefabs_tab` holder, which
 is not on the rail and not in the tool stack. `speed_prefabs` stays a valid key for the AI
 tools (`cdmw/mcp/speed_tools.py`, `tables.editor_*` with where "speed_prefabs"), Live Link
 and `_activate_tool_key`: each resolves the workspace here and is routed to the tab that
-shows the page it asked for.
+shows the hosted page it asked for, or keeps unhosted legacy pages attached to the hidden
+workspace.
 
 A host shows a page through `HostedPageSlot`, which asks for the page the first time it is
-shown, so opening Game Tables builds the workspace's widgets but reads no
-action chart, and opening Motion & Combat reads nothing until Speed is shown.
+shown, so opening Motion & Combat reads nothing until Speed is shown.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 SPEED_TOOL_KEY = "speed_prefabs"
 #: page -> the tool key of the tab that shows it.
-PAGE_HOSTS = {"animation": "placement_studio", "tables": "game_tables"}
+PAGE_HOSTS = {"animation": "placement_studio"}
 #: Tool keys no longer on the rail, resolved through a shell attribute instead.
 HIDDEN_TOOL_ATTRS = {SPEED_TOOL_KEY: "speed_prefabs_tab"}
 
@@ -143,7 +142,7 @@ def route_speed_page(shell: object, page: str) -> None:
 
 
 #: The page key each host uses for the Speed workspace's page.
-SPEED_HOST_PAGES = {"tables": "speed_tables"}
+SPEED_HOST_PAGES: dict[str, str] = {}
 
 
 __all__ = [

@@ -92,7 +92,7 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.assertEqual(["Assets", "Authoring", "Utilities"], list(rail.category_headers))
         expected_tools = {
             "archive_browser", "model_library", "item_icons", "new_item_studio",
-            "mesh_editor", "saved_work", "placement_studio", "game_tables",
+            "mesh_editor", "saved_work", "placement_studio",
             "audio_studio", "textures", "mod_management",
             "format_explorer", "translation_studio", "research", "text_search", "settings",
         }
@@ -131,15 +131,18 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         self.assertIs(page(call, "speed_prefabs"), workspace)  # the AI tools still reach it by key
 
         workspace.show_page("tables")
-        tables = self._wait_for_created_tool(registry["game_tables"])
         _app().processEvents()
-        self.assertIs(self.window._current_navigation_widget(), registry["game_tables"])
-        self.assertEqual("speed_tables", tables.current_page_key())
-        self.assertIs(tables.page_tabs.currentWidget().page, workspace.page_widget("tables"))
+        self.assertEqual("tables", workspace.current_page())
+        self.assertIs(workspace.tabs.currentWidget(), workspace.page_widget("tables"))
+
+        workspace.show_page("animation")
+        motion = self._wait_for_created_tool(registry["placement_studio"])
+        _app().processEvents()
+        self.assertIs(self.window._current_navigation_widget(), registry["placement_studio"])
 
         self.window._activate_tool_key("archive_browser")
         self.window._activate_tool_key("speed_prefabs")  # the page shown last
-        self.assertIs(self.window._current_navigation_widget(), registry["game_tables"])
+        self.assertIs(self.window._current_navigation_widget(), registry["placement_studio"])
 
     def test_motion_services_resolve_on_a_cold_archive_browser(self) -> None:
         """The Archive Browser loads its mixins by name: Motion & Combat's services must be listed."""
@@ -158,14 +161,13 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
         workspace = speed_workspace_of(self.window)
         self.window._activate_tool_key("speed_prefabs")
         workspace.show_page("tables")
-        self._wait_for_created_tool(registry["game_tables"])
         for _ in range(20):
             _app().processEvents()
         self.assertIsNone(registry["placement_studio"].widget_if_created())
         state = getattr(self.window.archive, "_speed_state", {}) or {}
         self.assertFalse(state.get("reading"))
         self.assertNotIn("root", state)  # the sets were never read
-        self.assertIs(self.window._current_navigation_widget(), registry["game_tables"])
+        self.assertEqual("tables", workspace.current_page())
 
     def test_new_user_opens_archive_browser_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

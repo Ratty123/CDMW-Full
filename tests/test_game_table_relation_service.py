@@ -24,7 +24,7 @@ from cdmw.services.game_table_relation_service import (
     badge,
     name_category,
 )
-from tests.test_game_tables_studio import named_inventory_layers, skill_layers
+from tests.game_tables_fixtures import named_inventory_layers, skill_layers
 
 
 def test_relations_need_a_matching_name_and_the_target_key_width():

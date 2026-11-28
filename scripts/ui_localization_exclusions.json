@@ -468,31 +468,13 @@
     "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
   },
   {
-    "path": "cdmw/ui/game_tables/studio.py",
-    "symbol": "_submit",
-    "source": "detail",
-    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
-  },
-  {
     "path": "cdmw/ui/ui_hud_studio/dom_page.py",
     "symbol": "run",
     "source": "dom",
     "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
   },
   {
-    "path": "cdmw/ui/game_tables/studio.py",
-    "symbol": "_submit",
-    "source": "exported",
-    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
-  },
-  {
     "path": "cdmw/ui/character_finder/creator_look.py",
-    "symbol": "_submit",
-    "source": "files",
-    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
-  },
-  {
-    "path": "cdmw/ui/game_tables/studio.py",
     "symbol": "_submit",
     "source": "files",
     "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
@@ -552,20 +534,8 @@
     "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
   },
   {
-    "path": "cdmw/ui/game_tables/studio.py",
-    "symbol": "_submit",
-    "source": "mod",
-    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
-  },
-  {
     "path": "cdmw/ui/audio_studio/workspace.py",
     "symbol": "submit",
-    "source": "names",
-    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
-  },
-  {
-    "path": "cdmw/ui/game_tables/studio.py",
-    "symbol": "_submit",
     "source": "names",
     "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
   },
@@ -616,12 +586,6 @@
     "symbol": "decode",
     "source": "strict",
     "reason": "Python str.encode/decode error-handling mode, not interface text."
-  },
-  {
-    "path": "cdmw/ui/game_tables/studio.py",
-    "symbol": "_submit",
-    "source": "table",
-    "reason": "Internal job or record kind passed to a worker or recorder, matched by code; never shown."
   },
   {
     "path": "cdmw/ui/npc_finder/dialog.py",

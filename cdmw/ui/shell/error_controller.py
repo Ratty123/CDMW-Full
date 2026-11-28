@@ -123,13 +123,6 @@ def _active_file_for_tool(shell: object, tool_key: str) -> str:
         entry = target() if callable(target) else None
         return _first_nonempty_attr(active_doc, "standalone_mesh_label") or _first_nonempty_attr(entry, "path")
 
-    if tool_key == "game_tables":
-        loaded = getattr(widget, "loaded", None)
-        table = _first_nonempty_attr(loaded, "table")
-        row = widget.current_row() if callable(getattr(widget, "current_row", None)) else getattr(widget, "current_row", None)
-        row_key = _first_nonempty_attr(row, "key", "id", "row_key")
-        return f"{table}:{row_key}" if table and row_key else table
-
     if tool_key == "placement_studio":
         studio = getattr(widget, "_studio", None)
         session = getattr(studio, "_session", None) if studio is not None else None

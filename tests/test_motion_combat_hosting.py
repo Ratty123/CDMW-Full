@@ -37,13 +37,14 @@ def test_building_the_workspace_reads_nothing_and_every_page_routes_to_its_host(
     browser = _browser()
     workspace = browser.create_speed_workspace()
     assert not browser.shell.tasks and not workspace.loading
-    for page, host in (("tables", "game_tables"), ("animation", "placement_studio")):
-        workspace.show_page(page)
-        assert browser.shell.activated[-1] == host and workspace.current_page() == page
+    workspace.show_page("tables")
+    assert not browser.shell.activated and workspace.current_page() == "tables"
+    workspace.show_page("animation")
+    assert browser.shell.activated[-1] == "placement_studio" and workspace.current_page() == "animation"
     # Only showing Animation speed read the sets; the tables page read its first table.
     assert [task["status_message"] for task in browser.shell.tasks] == [
         "Reading the aimovespeedinfo table...", "Preparing Speed & Prefabs (experimental)..."]
-    assert workspace.tabs.count() == 0  # the workspace itself shows no page
+    assert workspace.tabs.count() == 2  # prefabs and tables remain attached to the hidden workspace
 
 
 def test_the_prefab_search_reads_only_the_file_index(qt_app, monkeypatch, tmp_path):

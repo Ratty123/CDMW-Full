@@ -62,7 +62,6 @@ PAGE_TOPICS = {
     ),
     "Placement-and-Animations": ("placement_studio",),
     "Speed-and-Prefabs": ("speed_prefabs",),
-    "Game-Tables": ("game_tables",),
     "Audio-and-Voiceover": ("audio_studio",),
     "Morph-and-Refit": ("morph_refit",),
     "Blender-Bridge": ("blender_bridge",),
@@ -99,7 +98,6 @@ PAGE_REFERENCES = {
     "Formats-and-Research": (
         "docs/crimson-desert-research.md", "schemas/archive_content_capabilities.v1.json",
     ),
-    "Game-Tables": ("schemas/cdpatch.v1.json",),
     "Audio-and-Voiceover": ("cdmw/ui/audio_studio/README.md",),
     "Morph-and-Refit": ("cdmw/ui/mesh_editor/README.md",),
     "Blender-Bridge": ("cdmw/services/blender_bridge/README.md", "cdmw/blender_addon/README.md"),
@@ -111,7 +109,7 @@ PAGE_REFERENCES = {
 MANUAL_GROUPS = (
     ("Start Here", ("Home", "Getting-Started", "Tools-and-Navigation", "FAQ")),
     ("Assets", ("Archive-Browser", "Create-New-Item", "Model-Library", "Item-Icons")),
-    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Game-Tables", "Audio-and-Voiceover", "Morph-and-Refit", "Blender-Bridge", "Live-Link", "Textures")),
+    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Audio-and-Voiceover", "Morph-and-Refit", "Blender-Bridge", "Live-Link", "Textures")),
     ("Utilities", ("Mod-Management", "Projects-and-Conflicts", "Independent-Item-Packages", "Translations-and-Text-Search", "Formats-and-Research")),
     ("Help", ("Settings-and-Profiles", "AI-Connections", "Troubleshooting-and-Reporting", "Error-Code-Library", "Contributing")),
 )
