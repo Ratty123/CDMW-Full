@@ -5,7 +5,7 @@ import hashlib
 import re
 import threading
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
@@ -228,6 +228,79 @@ class SourceTracker:
             return SourceRevision(tuple(self._payloads.values()), tuple(self._files.items()), self.reader,
                                   tuple(self._indexes.items()), tuple(sorted(self._catalogue_files)),
                                   self._reference_closure_complete is True)
+
+    def adopt_verified_indexes(self, verified: "SourceTracker") -> None:
+        """Atomically import already-hashed index witnesses and file stamps."""
+        with verified._lock:
+            indexes = dict(verified._indexes)
+            files = dict(verified._files)
+        with self._lock:
+            for path, checksum in indexes.items():
+                existing = self._indexes.get(path)
+                if existing is not None and existing != checksum:
+                    raise StaleNewItemSource(f"Source index has conflicting parsed revisions: {path}.")
+            for path, stamp in files.items():
+                existing = self._files.get(path)
+                if existing is not None and existing != stamp:
+                    raise StaleNewItemSource(f"Source changed while reading: {path}.")
+            self._indexes.update(indexes)
+            self._files.update(files)
+            for path in indexes:
+                self._catalogue_files.discard(path)
+
+    def restore_cached_provenance(
+        self,
+        *,
+        pinned_files: Iterable[tuple[Path, object]],
+        catalogue_files: Iterable[Path],
+        payloads: Iterable[PayloadRevision],
+        stop_event=None,
+    ) -> None:
+        """Verify live file stamps and atomically restore cached provenance."""
+        validated_files: dict[Path, object] = {}
+        for raw_path, expected_stamp in pinned_files:
+            raise_if_cancelled(stop_event, "New item snapshot cancelled.")
+            path = Path(raw_path)
+            if _stamp(path) != expected_stamp:
+                raise StaleNewItemSource(f"Source changed: {path}.")
+            prior = validated_files.setdefault(path, expected_stamp)
+            if prior != expected_stamp:
+                raise StaleNewItemSource(f"Source changed while reading: {path}.")
+        catalogue_set = {Path(raw_path) for raw_path in catalogue_files}
+        validated_payloads: dict[object, PayloadRevision] = {}
+        for revision in payloads:
+            raise_if_cancelled(stop_event, "New item snapshot cancelled.")
+            entry = replace(revision.entry)
+            sha256 = str(revision.sha256 or "")
+            if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+                raise StaleNewItemSource(f"Invalid cached digest for {entry.path}.")
+            for source_path in (Path(entry.pamt_path), Path(entry.paz_file)):
+                if source_path not in validated_files or validated_files[source_path] is None:
+                    raise StaleNewItemSource(f"Missing cached file stamp for {source_path}.")
+            identity = entry.identity
+            prior_rev = validated_payloads.get(identity)
+            if prior_rev is not None and prior_rev.sha256 != sha256:
+                raise StaleNewItemSource(f"Source changed while reading: {entry.path}.")
+            validated_payloads[identity] = PayloadRevision(entry, sha256)
+        with self._lock:
+            for path, stamp in validated_files.items():
+                existing = self._files.get(path)
+                if existing is not None and existing != stamp:
+                    raise StaleNewItemSource(f"Source changed while reading: {path}.")
+            for identity, revision in validated_payloads.items():
+                existing_rev = self._payloads.get(identity)
+                if existing_rev is not None and existing_rev.sha256 != revision.sha256:
+                    raise StaleNewItemSource(f"Source changed while reading: {revision.entry.path}.")
+            existing_files = set(self._files)
+            existing_catalogue = set(self._catalogue_files)
+            self._files.update(validated_files)
+            for path in validated_files:
+                if path in catalogue_set:
+                    if path not in existing_files or path in existing_catalogue:
+                        self._catalogue_files.add(path)
+                else:
+                    self._catalogue_files.discard(path)
+            self._payloads.update(validated_payloads)
 
     def files_changed(self) -> bool:
         """Cheap worker-side invalidation before any cached planning data is reused."""

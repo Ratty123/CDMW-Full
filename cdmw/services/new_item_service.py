@@ -84,7 +84,15 @@ class _SnapshotEntries(ReadOnlyMapping):
     """Share a private catalogue and copy mutable entry records only on lookup."""
 
     def __init__(self, source):
-        self._source = source._source if isinstance(source, _SnapshotEntries) else MappingProxyType(dict(source))
+        from cdmw.core.archive_resident_index import _SelectedEntries
+
+        if isinstance(source, _SnapshotEntries):
+            self._source = source._source
+        elif isinstance(source, _SelectedEntries):
+            # Keep the resident FAI3 view lazy instead of copying ~2M ArchiveEntry rows.
+            self._source = source
+        else:
+            self._source = MappingProxyType(dict(source))
         self._issued = {}
 
     def __len__(self):
@@ -124,6 +132,8 @@ def _snapshot_view(snapshot, *, freeze=False):
                                      for key, pair in snapshot.sources.tables.items()}),
             localizations=MappingProxyType({key: replace(entry) for key, entry in snapshot.sources.localizations.items()}),
             mount_priorities=MappingProxyType(dict(snapshot.sources.mount_priorities)))
+        if getattr(snapshot, '_resident_catalogue', None) is not None:
+            changes['_index_maps'] = snapshot._resident_catalogue.index_maps(changes['sources'])
     if freeze:
         for name in ('rows', 'keys_by_name', 'stringinfo_texts', 'status_names', 'equip_type_names',
                      'multichange_rows', '_status_ranges', '_socket_users', '_item_names',

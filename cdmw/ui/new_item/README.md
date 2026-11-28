@@ -302,6 +302,18 @@ On the shipped game (2,052,577 entries) that turns a 26-29 s comparison into abo
 0.5 s, measured from source on 2026-10-26 with the game running. The first read
 after the archives change still runs the comparison; its status says so.
 
+Beside `new-item-verification.json`, parsed game tables, localized search names,
+and the equipment search catalogue are cached in `new-item-snapshot.bin` using an
+explicit versioned, LZ4-compressed binary format (never `pickle`) for default
+disk-archive reads. Loading checks `APP_VERSION`, the catalogue digest, the
+verified `.pamt` witnesses, live `meta/*` and DLC `meta/*` SHA-256 digests, and
+pinned source file stamps, and restores the full `SourceTracker` provenance so
+exports still verify live sources. Any game patch, Steam repair, DLC change, mod
+mount/unmount, or corrupt or unwritable cache file falls back cleanly to a fresh
+parse and atomically replaces the cache. Clean stock builds in `.cdmw` mode also
+reuse the verified resident catalogue and its cached snapshot when its `.pamt`
+set matches the clean stock install.
+
 The child starts below normal priority only for an unpromoted startup preload.
 Opening Create New Item, reading from the tab and other requested reads run it at
 normal priority, and promotion raises an already running child and worker thread.

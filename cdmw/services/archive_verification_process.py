@@ -56,15 +56,30 @@ def _store_witness(catalogue, request, indexes) -> None:
         pass  # The next session repeats the full comparison.
 
 
-def _adopt_witnesses(catalogue, request, indexes, provenance: SourceTracker, stop_event) -> None:
-    if catalogue.verification_digest(stop_event) != request["catalogue_digest"]:
+def _adopt_witnesses(
+    catalogue,
+    request,
+    indexes,
+    provenance: SourceTracker,
+    stop_event,
+    *,
+    preverified: SourceTracker | None = None,
+    verify_mapping: bool = True,
+) -> None:
+    if verify_mapping and catalogue.verification_digest(stop_event) != request["catalogue_digest"]:
         raise StaleNewItemSource("Archive catalogue changed during verification. Refresh the archives.")
     catalogue.validate_sources(stop_event)
-    for path, checksum in indexes:
-        provenance.pin_index(path, checksum, stop_event)
-    provenance.validate_indexes(stop_event)
+    if preverified is None:
+        scratch = SourceTracker(None)
+        for path, checksum in indexes:
+            scratch.pin_index(path, checksum, stop_event)
+    else:
+        scratch = preverified
+        if scratch.files_changed():
+            raise StaleNewItemSource("Source index changed since verification. Read the archives again.")
     catalogue.validate_sources(stop_event)
     raise_if_cancelled(stop_event)
+    provenance.adopt_verified_indexes(scratch)
 
 
 def _worker_command(request: Path, result: Path) -> list[str]:
@@ -118,7 +133,13 @@ class _WorkerControl:
             time.sleep(0.025)
 
 
-def verify_resident_catalogue(catalogue, provenance: SourceTracker, *, stop_event=None, on_log=None) -> None:
+def verify_resident_catalogue(
+    catalogue,
+    provenance: SourceTracker,
+    *,
+    stop_event=None,
+    on_log=None,
+) -> tuple[str, tuple[tuple[Path, str], ...]]:
     """Import only complete witnesses for the parent's exact mapped generation.
 
     The child retains the existing full multiset comparison. Neither millions of
@@ -136,17 +157,25 @@ def verify_resident_catalogue(catalogue, provenance: SourceTracker, *, stop_even
     expected_paths = {path for path in catalogue.source_paths if path.suffix.lower() == ".pamt"}
     witnessed = _load_witness(catalogue, request, expected_paths)
     if witnessed is not None:
+        scratch = SourceTracker(None)
         try:
             # Confirm every index still hashes to its witnessed bytes before any
             # digest reaches the caller's tracker; a mismatch repeats the comparison.
-            scratch = SourceTracker(None)
             for path, checksum in witnessed:
                 scratch.pin_index(path, checksum, stop_event)
         except ValueError:
             witnessed = None
-    if witnessed is not None:
-        _adopt_witnesses(catalogue, request, witnessed, provenance, stop_event)
-        return
+        if witnessed is not None:
+            _adopt_witnesses(
+                catalogue,
+                request,
+                witnessed,
+                provenance,
+                stop_event,
+                preverified=scratch,
+                verify_mapping=False,
+            )
+            return request["catalogue_digest"], witnessed
     if on_log is not None:
         on_log("Checking the archive catalogue against the game's index files. "
                "This runs once after the game or a mod changes them...")
@@ -218,6 +247,7 @@ def verify_resident_catalogue(catalogue, provenance: SourceTracker, *, stop_even
             raise StaleNewItemSource("Archive verification omitted source indexes.")
         _adopt_witnesses(catalogue, request, indexes, provenance, stop_event)
         _store_witness(catalogue, request, indexes)
+        return request["catalogue_digest"], indexes
 
 
 def run_archive_verification_worker(input_path: Path, output_path: Path) -> int:

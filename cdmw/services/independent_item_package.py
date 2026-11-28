@@ -265,7 +265,7 @@ def _stock_metadata(root, stop_event, include_dlc=True):
     return tuple(values)
 
 
-def _clean_stock_snapshot(root, service, read_entry, stop_event, on_log, include_dlc=True):
+def _clean_stock_snapshot(root, service, read_entry, stop_event, on_log, include_dlc=True, resident_catalogue=None):
     from cdmw.core.archive_format import parse_archive_pamt_bytes
     from cdmw.domain.new_item.allocation import DEFAULT_ITEM_KEY_RANGE
     from cdmw.services.new_item_provenance import ArchiveCatalogue, StaleNewItemSource
@@ -295,14 +295,30 @@ def _clean_stock_snapshot(root, service, read_entry, stop_event, on_log, include
                 on_log('Reusing the verified clean game catalogue and parsed item tables.')
             return _snapshot_view(cached[1])
 
-    entries, indexes = [], []
-    for path in paths:
-        raise_if_cancelled(stop_event)
-        data = path.read_bytes()
-        entries.extend(parse_archive_pamt_bytes(data, path, stop_event=stop_event))
-        indexes.append((path, digest(data)))
-    catalogue = ArchiveCatalogue(tuple(entries), tuple(indexes))
-    result = service.build_snapshot(catalogue, read_entry=read_entry, stop_event=stop_event, on_log=on_log)
+    result = None
+    if (
+        resident_catalogue is not None
+        and read_entry is None
+        and type(service) is NewItemService
+        and not getattr(resident_catalogue, 'missing_mod_mounts', ())
+        and Path(resident_catalogue.source.package_root).resolve() == root
+        and {Path(p).resolve() for p in resident_catalogue.source_paths if p.suffix.lower() == '.pamt'} == set(paths)
+    ):
+        try:
+            result = service.build_snapshot(
+                (), read_entry=None, stop_event=stop_event, on_log=on_log, resident_catalogue=resident_catalogue
+            )
+        except StaleNewItemSource:
+            result = None
+    if result is None:
+        entries, indexes = [], []
+        for path in paths:
+            raise_if_cancelled(stop_event)
+            data = path.read_bytes()
+            entries.extend(parse_archive_pamt_bytes(data, path, stop_event=stop_event))
+            indexes.append((path, digest(data)))
+        catalogue = ArchiveCatalogue(tuple(entries), tuple(indexes))
+        result = service.build_snapshot(catalogue, read_entry=read_entry, stop_event=stop_event, on_log=on_log)
     if not include_dlc:
         result.dlc_pathcs = ()  # The snapshot reads them beside the archives, not from its entries.
         result.dlc_pathc_names = ()
@@ -320,7 +336,7 @@ def _clean_stock_snapshot(root, service, read_entry, stop_event, on_log, include
 
 
 def stock_snapshot(root, *, service=None, read_entry=None, stop_event=None, on_log=None, overlay_changes=None,
-                   include_dlc=True):
+                   include_dlc=True, resident_catalogue=None):
     """Reuse only verified clean tables; overlay baseline rebasing is per request.
 
     `include_dlc=False` reads the base game alone, as a game without the DLC has it.
@@ -328,7 +344,10 @@ def stock_snapshot(root, *, service=None, read_entry=None, stop_event=None, on_l
     from cdmw.services.new_item_service import NewItemService
     root = Path(root).resolve()
     include_dlc = include_dlc or not _dlc_roots(root)
-    result = _clean_stock_snapshot(root, service or NewItemService(), read_entry, stop_event, on_log, include_dlc)
+    result = _clean_stock_snapshot(
+        root, service or NewItemService(), read_entry, stop_event, on_log, include_dlc,
+        resident_catalogue=resident_catalogue,
+    )
     # Authoring uses temporary identities, so its texture registry must have the
     # same baseline as its tables. Installed additions are resolved at install.
     if overlay_changes is None:

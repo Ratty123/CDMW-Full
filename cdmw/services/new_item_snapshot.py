@@ -145,6 +145,7 @@ class NewItemSnapshot:
     _entries_by_extension: Optional[Mapping[str, Sequence[ArchiveEntry]]] = field(default=None, repr=False)
     #: Exact bytes parsed before an optional stock-baseline registry rebase.
     pathc_source_digest: str = ''
+    _resident_catalogue: Optional[ResidentArchiveIndex] = field(default=None, repr=False, compare=False)
 
     # ------------------------------------------------------------------ lookups
 
@@ -603,17 +604,41 @@ def build_snapshot(
 ) -> NewItemSnapshot:
     """Read and parse every table a new item touches. Seconds of work; run it off the UI thread."""
 
+    use_disk_cache = resident_catalogue is not None and (read_entry is None or read_entry is _default_reader)
     provenance = SourceTracker(read_entry or _default_reader)
     read = provenance.read
+    catalogue_digest = ""
+    verified_indexes: Tuple[Tuple[Path, str], ...] = ()
     if resident_catalogue is None:
         entries = provenance.bind_catalogue(entries, stop_event=stop_event)
     else:
         try:
             from cdmw.services.archive_verification_process import verify_resident_catalogue
 
-            verify_resident_catalogue(resident_catalogue, provenance, stop_event=stop_event, on_log=on_log)
+            catalogue_digest, verified_indexes = verify_resident_catalogue(
+                resident_catalogue, provenance, stop_event=stop_event, on_log=on_log
+            )
         except ValueError as exc:
             raise StaleNewItemSource(str(exc)) from exc
+        if use_disk_cache:
+            from cdmw.services.new_item_snapshot_cache import load_snapshot_cache
+
+            cached = load_snapshot_cache(
+                resident_catalogue,
+                provenance,
+                catalogue_digest=catalogue_digest,
+                verified_indexes=verified_indexes,
+                stop_event=stop_event,
+                on_log=on_log,
+            )
+            if cached is not None:
+                _log_progress(on_log, "Reusing the parsed item tables from the current archive catalogue.")
+                _log_progress(
+                    on_log,
+                    f"Snapshot ready: {len(cached.rows):,} items, {len(cached.stores):,} stores, "
+                    f"{len(cached.item_groups):,} item groups, {len(cached.paloc_entries)} languages.",
+                )
+                return cached
         entries = resident_catalogue
     try:
         sources = resolve_item_data_sources(
@@ -925,6 +950,7 @@ def build_snapshot(
         _index_maps=(entries_by_normalized_path, entries_by_basename)
         if entries_by_normalized_path and entries_by_basename and (resident_catalogue is not None or not sources.obsolete_packages)
         else None,
+        _resident_catalogue=resident_catalogue,
     )
     # Measure on the snapshot worker rather than the first time a stat is offered. Keep
     # the median implementation local: importing ``statistics`` after PySide starts was
@@ -941,6 +967,16 @@ def build_snapshot(
         provenance.pin_catalogue_file(Path(path))
     if resident_catalogue is not None:
         resident_catalogue.validate_sources(stop_event)
+        if use_disk_cache:
+            from cdmw.services.new_item_snapshot_cache import save_snapshot_cache
+
+            save_snapshot_cache(
+                resident_catalogue,
+                snapshot,
+                catalogue_digest=catalogue_digest,
+                verified_indexes=verified_indexes,
+                stop_event=stop_event,
+            )
     _log_progress(on_log, f"Snapshot ready: {len(rows):,} items, {len(stores):,} stores, {len(item_groups):,} item groups, {len(paloc_entries)} languages.")
     return snapshot
 

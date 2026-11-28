@@ -193,8 +193,14 @@ def plan_task(
                 raise ValueError("Independent packages cannot include a mod base.")
             from cdmw.services.independent_item_package import stock_snapshot
             root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent
-            base = stock_snapshot(root, service=service, read_entry=read_entry,
-                                  stop_event=stop_event, on_log=report)
+            base = stock_snapshot(
+                root,
+                service=service,
+                read_entry=read_entry,
+                stop_event=stop_event,
+                on_log=report,
+                resident_catalogue=getattr(snapshot, "_resident_catalogue", None) if read_entry is None else None,
+            )
         elif snapshot.source_files_changed():
             report("The game archives changed. Refreshing them before building the plan...")
             root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent

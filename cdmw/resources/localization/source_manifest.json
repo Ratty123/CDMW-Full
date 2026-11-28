@@ -19266,7 +19266,7 @@
       "origins": [
         {
           "path": "cdmw/services/archive_verification_process.py",
-          "line": 207,
+          "line": 236,
           "sink": "RuntimeError"
         }
       ]
@@ -31991,7 +31991,7 @@
       "origins": [
         {
           "path": "cdmw/services/archive_verification_process.py",
-          "line": 200,
+          "line": 229,
           "sink": "RuntimeError"
         }
       ]
@@ -32011,7 +32011,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 431,
+          "line": 441,
           "sink": "ValueError"
         }
       ]
@@ -35581,7 +35581,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 316,
+          "line": 326,
           "sink": "report"
         }
       ]
@@ -35666,7 +35666,7 @@
       "origins": [
         {
           "path": "cdmw/services/archive_verification_process.py",
-          "line": 151,
+          "line": 180,
           "sink": "on_log"
         }
       ]
@@ -45321,7 +45321,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 406,
+          "line": 416,
           "sink": "report"
         }
       ]
@@ -94226,22 +94226,22 @@
       "origins": [
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 712,
+          "line": 731,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 714,
+          "line": 733,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 717,
+          "line": 736,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 719,
+          "line": 738,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -103066,12 +103066,12 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 704,
+          "line": 714,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 706,
+          "line": 716,
           "sink": "ValueError"
         },
         {
@@ -117546,42 +117546,42 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 470,
+          "line": 480,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 589,
+          "line": 599,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 718,
+          "line": 728,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 724,
+          "line": 734,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 726,
+          "line": 736,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 735,
+          "line": 745,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 742,
+          "line": 752,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 821,
+          "line": 831,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -117641,12 +117641,12 @@
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 315,
+          "line": 325,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 361,
+          "line": 371,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -117655,83 +117655,148 @@
       "key": "New item snapshot cancelled.",
       "origins": [
         {
+          "path": "cdmw/services/new_item_provenance.py",
+          "line": 262,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_provenance.py",
+          "line": 272,
+          "sink": "raise_if_cancelled"
+        },
+        {
           "path": "cdmw/services/new_item_service.py",
-          "line": 171,
+          "line": 181,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 576,
+          "line": 577,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 639,
+          "line": 664,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 651,
+          "line": 676,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 684,
+          "line": 709,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 689,
+          "line": 714,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 713,
+          "line": 738,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 722,
+          "line": 747,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 724,
+          "line": 749,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 727,
+          "line": 752,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 806,
+          "line": 831,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 859,
+          "line": 884,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 867,
+          "line": 892,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 882,
+          "line": 907,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 932,
+          "line": 958,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 934,
+          "line": 960,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 92,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 120,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 196,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1302,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1350,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1358,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1367,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1409,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1416,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1446,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1453,
           "sink": "raise_if_cancelled"
         },
         {
@@ -120161,7 +120226,7 @@
         },
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 257,
+          "line": 263,
           "sink": "ValueError"
         }
       ]
@@ -142566,7 +142631,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 404,
+          "line": 414,
           "sink": "report"
         }
       ]
@@ -150071,7 +150136,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 640,
+          "line": 665,
           "sink": "_log_progress"
         }
       ]
@@ -150111,7 +150176,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 714,
+          "line": 739,
           "sink": "_log_progress"
         }
       ]
@@ -150121,7 +150186,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 685,
+          "line": 710,
           "sink": "_log_progress"
         }
       ]
@@ -150576,7 +150641,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 807,
+          "line": 832,
           "sink": "_log_progress"
         }
       ]
@@ -150831,7 +150896,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 212,
+          "line": 218,
           "sink": "report"
         }
       ]
@@ -151076,7 +151141,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 872,
+          "line": 897,
           "sink": "_log_progress"
         }
       ]
@@ -163456,8 +163521,13 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 173,
+          "line": 183,
           "sink": "on_log"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot.py",
+          "line": 635,
+          "sink": "_log_progress"
         }
       ]
     },
@@ -184236,7 +184306,12 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 944,
+          "line": 636,
+          "sink": "_log_progress"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot.py",
+          "line": 980,
           "sink": "_log_progress"
         }
       ]
@@ -198336,7 +198411,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 199,
+          "line": 205,
           "sink": "report"
         }
       ]
@@ -198811,7 +198886,7 @@
         },
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 244,
+          "line": 250,
           "sink": "ValueError"
         }
       ]
@@ -202961,8 +203036,13 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 878,
+          "line": 903,
           "sink": "_log_progress"
+        },
+        {
+          "path": "cdmw/services/new_item_snapshot_cache.py",
+          "line": 1177,
+          "sink": "on_log"
         }
       ]
     },
@@ -211751,7 +211831,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 442,
+          "line": 452,
           "sink": "ValueError"
         }
       ]
@@ -212381,7 +212461,7 @@
       "origins": [
         {
           "path": "cdmw/services/archive_verification_process.py",
-          "line": 228,
+          "line": 258,
           "sink": "ValueError"
         }
       ]
@@ -224091,7 +224171,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 274,
+          "line": 280,
           "sink": "log"
         }
       ]
@@ -224661,7 +224741,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 280,
+          "line": 286,
           "sink": "log"
         }
       ]
@@ -228966,7 +229046,7 @@
       "origins": [
         {
           "path": "cdmw/services/archive_verification_process.py",
-          "line": 160,
+          "line": 189,
           "sink": "python-return:child_state"
         },
         {
@@ -234736,7 +234816,7 @@
       "origins": [
         {
           "path": "cdmw/services/archive_verification_process.py",
-          "line": 160,
+          "line": 189,
           "sink": "python-return:child_state"
         }
       ]
@@ -245286,7 +245366,7 @@
         },
         {
           "path": "cdmw/services/new_item_snapshot.py",
-          "line": 520,
+          "line": 521,
           "sink": "decode"
         },
         {
