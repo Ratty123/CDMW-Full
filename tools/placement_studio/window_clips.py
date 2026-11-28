@@ -227,6 +227,7 @@ class ClipBrowserMixin:
         """Publish a complete prepared index on the owning UI thread."""
 
         self._stop_clip_index()
+        self._clip_index_started = True
         self._clip_index = index
         self._populate_clip_rigs()
         self._refresh_clip_list()
@@ -250,8 +251,13 @@ class ClipBrowserMixin:
     def _deliver_clip_requests(self):
         requests = getattr(self, '_clip_ready_requests', {})
         self._clip_ready_requests = {}
+        current_model = getattr(self._session, "model", None) if self._session is not None else None
         for session, action in requests.values():
-            if session is self._session:
+            if session is self._session or (
+                session is not None
+                and self._session is not None
+                and getattr(session, "model", None) == current_model
+            ):
                 action()
 
     def _populate_clip_rigs(self) -> None:
@@ -382,7 +388,10 @@ class ClipBrowserMixin:
         if callable(apply_rate):
             apply_rate()
         self._playback.looping = self._playback_loop_box.isChecked()
+        self._playback_slider.blockSignals(True)
         self._playback_slider.setMaximum(max(self._playback.last_frame, 0))
+        self._playback_slider.setValue(0)
+        self._playback_slider.blockSignals(False)
         self._playback_slider.setEnabled(self._playback.last_frame > 0)
         self._playback_play_button.setEnabled(self._playback.last_frame > 0)
         self._playback_play_button.setText("Play")
@@ -402,6 +411,9 @@ class ClipBrowserMixin:
             if not track_clip or not entry.path.replace("\\", "/").lower().endswith(track_clip):
                 update_header(entry.name, f"{clip.duration:.2f}s · Raw clip")
         self._apply_playback_frame()
+        update_overlay = getattr(self, "_update_combat_overlay", None)
+        if callable(update_overlay):
+            update_overlay(sample=True)
         if autoplay:
             self._playback_loop_box.setChecked(True)
             self._on_playback_toggle()
@@ -447,14 +459,21 @@ class ClipBrowserMixin:
         drag_timer = getattr(self, "_drag_settle_timer", None)
         if drag_timer is not None:
             drag_timer.stop()
-        for effect in list(getattr(self, "_active_sound_effects", ()) or ()):
-            try:
-                effect.stop()
-                effect.deleteLater()
-            except RuntimeError:
-                pass
-        if isinstance(getattr(self, "_active_sound_effects", None), list):
-            self._active_sound_effects.clear()
+        stop_sounds = getattr(self, "_stop_active_sound_effects", None)
+        if callable(stop_sounds):
+            stop_sounds()
+        else:
+            for effect in list(getattr(self, "_active_sound_effects", ()) or ()):
+                try:
+                    effect.stop()
+                    effect.deleteLater()
+                except RuntimeError:
+                    pass
+            if isinstance(getattr(self, "_active_sound_effects", None), list):
+                self._active_sound_effects.clear()
+        panel = self._built_attr("_audition_panel") if hasattr(self, "_built_attr") else None
+        if panel is not None and hasattr(panel, "release_media"):
+            panel.release_media()
         for name in ("_stop_loading", "_stop_armour_index", "_stop_carry_index", "_stop_swap",
                      "_stop_animation_editor"):
             stop = getattr(self, name, None)

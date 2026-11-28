@@ -103,6 +103,7 @@ class KeyTimeline(QWidget):
 
     def set_lanes(self, lanes: Iterable[Lane]) -> None:
         self._lanes = list(lanes)
+        self.setMaximumHeight(max(106, min(220, self.sizeHint().height())))
         self.updateGeometry()
         self.update()
 
@@ -155,8 +156,12 @@ class KeyTimeline(QWidget):
         if index is None:
             return None
         lane = self._lanes[index]
+        start_f, span_f = self._visible_frame_window()
+        end_f = start_f + span_f
         best = None
         for frame in lane.frames:
+            if not (start_f - 1.0 <= frame <= end_f + 1.0):
+                continue
             distance = abs(self.x_of(frame) - point.x())
             if distance <= _HIT_PIXELS and (best is None or distance < best[0]):
                 best = (distance, frame)

@@ -36,6 +36,7 @@ class MovesBrowserMixin:
 
     def _init_moves_browser_state(self) -> None:
         self._playable_chart_path = ""
+        self._playable_just_changed = None
 
     def _build_moves_browser_page(self) -> QWidget:
         from . import ui_kit as kit
@@ -98,8 +99,9 @@ class MovesBrowserMixin:
         self._playable_move_list.setObjectName("playableMoveList")
         self._playable_move_list.setUniformItemSizes(True)
         self._playable_move_list.currentItemChanged.connect(
-            lambda item, _old: self._on_playable_move_chosen(item)
+            lambda item, _old: self._on_playable_current_changed(item)
         )
+        self._playable_move_list.itemClicked.connect(self._on_playable_item_clicked)
         layout.addWidget(self._playable_move_list, 1)
 
         self._playable_status = QLabel("")
@@ -191,6 +193,19 @@ class MovesBrowserMixin:
         listing = self.__dict__.get("_playable_move_list")
         if listing is None or chart is None:
             return
+        box = self.__dict__.get("_playable_chart_box")
+        combat_path = str(getattr(self, "_combat_path", "") or "").lower()
+        if box is not None and combat_path and str(box.currentData() or "").lower() != combat_path:
+            matched_idx = next(
+                (i for i in range(box.count()) if str(box.itemData(i) or "").lower() == combat_path),
+                -1,
+            )
+            if matched_idx < 0:
+                return
+            box.blockSignals(True)
+            box.setCurrentIndex(matched_idx)
+            box.blockSignals(False)
+            self._playable_chart_path = str(box.currentData() or "")
         from .clip_names import trimmed
 
         listing.blockSignals(True)
@@ -219,6 +234,19 @@ class MovesBrowserMixin:
             item = listing.item(row)
             tip_text = str(item.toolTip() or "").lower()
             item.setHidden(bool(needle) and needle not in item.text().lower() and needle not in tip_text)
+
+    def _on_playable_current_changed(self, item: Optional[QListWidgetItem]) -> None:
+        from PySide6.QtCore import QTimer
+
+        self._playable_just_changed = item
+        QTimer.singleShot(0, lambda: setattr(self, "_playable_just_changed", None))
+        self._on_playable_move_chosen(item)
+
+    def _on_playable_item_clicked(self, item: Optional[QListWidgetItem]) -> None:
+        if item is not None and self._playable_just_changed is item:
+            self._playable_just_changed = None
+            return
+        self._on_playable_move_chosen(item)
 
     def _on_playable_move_chosen(self, item: Optional[QListWidgetItem]) -> None:
         if item is None:

@@ -451,3 +451,758 @@ def test_combo_graph_blueprint_zoom_pan_wire_hit_and_retarget_drop(studio):
     )
     # Branch 0 was pointed at NODE0 (was NODE1), confirming u32 node hash write took effect
     assert NODE1 != NODE0
+
+
+def _write_silent_wav(path, *, frames: int = 1102) -> None:
+    import wave
+
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(22050)
+        wf.writeframes(b"\x00\x00" * frames)
+
+
+def test_play_cached_wav_handles_real_qsoundeffect_status_and_cleanup(studio, qt_app, monkeypatch, tmp_path):
+    import sys
+    import time
+    from tools.placement_studio.window_combat import _MAX_ACTIVE_SOUND_EFFECTS
+
+    window, _draft = studio
+    valid_wav = tmp_path / "silent.wav"
+    _write_silent_wav(valid_wav)
+    corrupt_wav = tmp_path / "corrupt.wav"
+    corrupt_wav.write_bytes(b"not a wav file")
+
+    unhandled = []
+    monkeypatch.setattr(sys, "excepthook", lambda exc_type, exc, tb: unhandled.append((exc_type, exc)))
+
+    window._play_cached_wav(corrupt_wav)
+    window._play_cached_wav(valid_wav)
+
+    deadline = time.monotonic() + 1.5
+    while window._active_sound_effects and time.monotonic() < deadline:
+        qt_app.processEvents()
+        time.sleep(0.01)
+
+    assert unhandled == []
+    assert window._active_sound_effects == []
+
+    for _ in range(_MAX_ACTIVE_SOUND_EFFECTS + 3):
+        window._play_cached_wav(valid_wav)
+    assert len(window._active_sound_effects) <= _MAX_ACTIVE_SOUND_EFFECTS
+
+    window._stop_active_sound_effects()
+    qt_app.processEvents()
+    assert window._active_sound_effects == []
+    assert unhandled == []
+
+
+def test_trigger_combat_sounds_guards_empty_clip_zero_tick_and_kill_sound(studio, monkeypatch, tmp_path):
+    from tools.placement_studio.combat_tracks import Bar, CombatTracks
+
+    window, _draft = studio
+    window._ensure_tab("animations")
+    wav = tmp_path / "cue.wav"
+    _write_silent_wav(wav, frames=64)
+    window._sound_wav_cache[0x1111] = wav
+    window._sound_wav_cache[0x2222] = wav
+
+    played = []
+    monkeypatch.setattr(window, "_play_cached_wav", lambda p: played.append(p))
+
+    window._playback_entry = SimpleNamespace(path="character/motion/1_pc/1_phm/test.paa")
+    window._combat_timeline.set_tracks(CombatTracks(
+        0,
+        "",
+        1.0,
+        (Bar("sounds", "empty", 0.2, None, "event", 0, 0, kind=SOUND, kind_name="SoundEvent",
+             sounds=(("event", 0x1111, "empty"),)),),
+    ))
+    window._trigger_combat_sounds_in_window(0.0, 0.5)
+    assert played == []
+
+    kill_kind = FRAME_EVENT_KINDS.index("KillSound")
+    window._combat_timeline.set_tracks(CombatTracks(
+        0,
+        "1_pc/1_phm/test.paa",
+        1.0,
+        (
+            Bar("sounds", "k", 0.1, None, "event", 0, 0, kind=kill_kind, kind_name="KillSound",
+                sounds=(("event", 0x2222, "k"),)),
+            Bar("sounds", "s0", -0.05, None, "event", 0, 1, kind=SOUND, kind_name="SoundEvent",
+                sounds=(("event", 0x1111, "s0"),)),
+            Bar("sounds", "s1", 0.2, None, "event", 0, 2, kind=SOUND, kind_name="SoundEvent",
+                sounds=(("event", 0x1111, "s1"),)),
+        ),
+    ))
+
+    window._trigger_combat_sounds_in_window(0.0, 0.0)
+    assert played == []
+
+    window._trigger_combat_sounds_in_window(0.0, 0.15)
+    assert len(played) == 1
+
+    window._trigger_combat_sounds_in_window(0.15, 0.25)
+    assert len(played) == 2
+
+    window._trigger_combat_sounds_in_window(0.9, 0.05)
+    assert len(played) == 3
+
+
+def test_prefetch_combat_sounds_handles_rapid_move_switching_without_poisoning_decoding(studio, qt_app, monkeypatch, tmp_path):
+    import threading
+    import time
+    from tools.placement_studio.combat_tracks import Bar, CombatTracks
+    from tools.placement_studio.window_combat import MotionCombatMixin
+
+    window, _draft = studio
+    monkeypatch.setattr(window, "_run_combat_job", MotionCombatMixin._run_combat_job.__get__(window, type(window)))
+
+    move1_wav = tmp_path / "move1.wav"
+    move2_wav = tmp_path / "move2.wav"
+    move1_wav.write_bytes(b"1")
+    move2_wav.write_bytes(b"2")
+
+    started1 = threading.Event()
+    release1 = threading.Event()
+    calls = []
+
+    def audition(key: int):
+        calls.append(int(key))
+
+        def job():
+            if key == 0xA001:
+                started1.set()
+                release1.wait(2.0)
+                return SimpleNamespace(wav_path=move1_wav)
+            if key == 0xA002:
+                return SimpleNamespace(wav_path=move2_wav)
+            raise RuntimeError("decode unavailable")
+
+        return job
+
+    monkeypatch.setattr(window, "_motion_services", SimpleNamespace(audition=audition))
+
+    tracks1 = CombatTracks(0, "clip1.paa", 1.0, (
+        Bar("sounds", "m1", 0.1, None, "event", 0, 0, kind=SOUND, kind_name="SoundEvent",
+            sounds=(("event", 0xA001, "m1"),)),
+    ))
+    tracks2 = CombatTracks(1, "clip2.paa", 1.0, (
+        Bar("sounds", "m2", 0.1, None, "event", 1, 0, kind=SOUND, kind_name="SoundEvent",
+            sounds=(("event", 0xA002, "m2"),)),
+        Bar("sounds", "m3", 0.2, None, "event", 1, 1, kind=SOUND, kind_name="SoundEvent",
+            sounds=(("event", 0xA003, "m3"),)),
+    ))
+
+    try:
+        window._prefetch_combat_sounds(tracks1)
+        assert started1.wait(2.0)
+
+        window._prefetch_combat_sounds(tracks2)
+        release1.set()
+
+        deadline = time.monotonic() + 3.0
+        while (window._sound_prefetch_task.busy or window._sound_decoding) and time.monotonic() < deadline:
+            qt_app.processEvents()
+            time.sleep(0.01)
+        qt_app.processEvents()
+
+        assert window._sound_wav_cache.get(0xA002) == move2_wav
+        assert 0xA003 in window._sound_failed_keys
+        assert window._sound_decoding == set()
+
+        prev_calls = len(calls)
+        window._prefetch_combat_sounds(tracks2)
+        assert len(calls) == prev_calls
+
+        window._prefetch_combat_sounds(tracks1)
+        deadline = time.monotonic() + 3.0
+        while (window._sound_prefetch_task.busy or window._sound_decoding) and time.monotonic() < deadline:
+            qt_app.processEvents()
+            time.sleep(0.01)
+        qt_app.processEvents()
+
+        assert window._sound_wav_cache.get(0xA001) == move1_wav
+        assert window._sound_decoding == set()
+    finally:
+        release1.set()
+        task = getattr(window, "_sound_prefetch_task", None)
+        if task is not None:
+            task.shutdown()
+            task.wait(2000)
+        qt_app.processEvents()
+
+
+def test_playback_audio_and_inspector_cleanup_on_switch_pause_mute_hide_and_close(studio, qt_app, monkeypatch, tmp_path):
+    from cdmw.ui.audio_studio.audition import AuditionPanel
+    from tools.placement_studio.window_playback import PlaybackMixin
+
+    window, _draft = studio
+    # Check lazy hide/close does not realize an unbuilt animations tab.
+    assert not window._tab_built("animations")
+    window.show()
+    qt_app.processEvents()
+    window.hide()
+    qt_app.processEvents()
+    assert not window._tab_built("animations")
+
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+    tracks = window._combat_timeline.tracks()
+    attack = tracks.track("attack")[0]
+    window._combat_timeline.select(attack)
+    assert window._combat_timeline.selected() == attack
+    assert window._combat_apply_timing_button.isEnabled()
+
+    # Switching to another move clears stale timeline selection & inspector state.
+    window._show_combat_animation(1)
+    assert window._combat_timeline.selected() is None
+    assert not window._combat_apply_timing_button.isEnabled()
+    assert window._combat_friendly_apply_fn is None
+
+    # Rebuilding the same animation preserves selection.
+    attack1 = window._combat_timeline.tracks().track("attack")[0]
+    window._combat_timeline.select(attack1)
+    window._show_combat_animation(1)
+    assert window._combat_timeline.selected() == attack1
+
+    class _FakeEffect:
+        def __init__(self):
+            self.stopped = False
+            self.deleted = False
+
+        def blockSignals(self, _blocked):
+            pass
+
+        def stop(self):
+            self.stopped = True
+
+        def deleteLater(self):
+            self.deleted = True
+
+    def _add_fake():
+        eff = _FakeEffect()
+        window._active_sound_effects.append(eff)
+        return eff
+
+    # Unchecking Sounds stops active effects.
+    eff1 = _add_fake()
+    window._play_sounds_box.setChecked(True)
+    window._play_sounds_box.setChecked(False)
+    assert eff1.stopped and eff1.deleted and not window._active_sound_effects
+
+    # Pausing playback stops active effects.
+    window._playback.clip = object()
+    window._playback.playing = True
+    eff2 = _add_fake()
+    PlaybackMixin._on_playback_toggle(window)
+    assert not window._playback.playing
+    assert eff2.stopped and eff2.deleted and not window._active_sound_effects
+
+    # Hiding the window stops playback & audition panel.
+    played_audition = []
+    released_audition = []
+    stopped_audition = []
+    monkeypatch.setattr(AuditionPanel, "play", lambda self: played_audition.append(True))
+    monkeypatch.setattr(AuditionPanel, "stop", lambda self: stopped_audition.append(True))
+    monkeypatch.setattr(AuditionPanel, "release_media", lambda self: released_audition.append(True))
+
+    window._audition_ready(
+        SimpleNamespace(
+            wav_path=tmp_path / "a.wav",
+            duration_seconds=0.25,
+            envelope=(0.1,),
+            loop=None,
+            markers=(),
+            detail="",
+            source_path="sfx_test",
+        ),
+        "",
+    )
+    assert len(played_audition) == 1
+    window._audition_panel.play_requested.emit()
+    assert len(played_audition) == 2
+
+    window._playback.playing = True
+    window._playback_timer.start()
+    eff3 = _add_fake()
+    window.show()
+    qt_app.processEvents()
+    window.hide()
+    qt_app.processEvents()
+    assert not window._playback.playing
+    assert not window._playback_timer.isActive()
+    assert eff3.stopped and eff3.deleted and not window._active_sound_effects
+    assert len(stopped_audition) >= 1
+
+    eff4 = _add_fake()
+    window.close()
+    qt_app.processEvents()
+    assert eff4.stopped and eff4.deleted and not window._active_sound_effects
+    assert len(released_audition) == 1
+
+
+def test_combat_batch_undo_redo_and_discard_rebuilds_timeline(studio):
+    from cdmw.services.motion_mod_compose import COMBAT_GROUP_KEY
+    from tools.placement_studio.combat_tracks import slide_edits
+
+    window, draft = studio
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+    attack = window._combat_timeline.tracks().track("attack")[0]
+    orig_begin, orig_end = attack.begin, attack.end
+
+    edits = slide_edits(attack, attack.begin + 0.1)
+    assert window._on_combat_slid(attack, edits) is None
+    slid = window._combat_timeline.tracks().track("attack")[0]
+    assert slid.begin == pytest.approx(orig_begin + 0.1)
+    assert slid.end == pytest.approx(orig_end + 0.1)
+
+    # One Undo reverts both begin and end together; one Redo restores both.
+    assert window._undo_combat_edit() is True
+    reverted = window._combat_timeline.tracks().track("attack")[0]
+    assert reverted.begin == pytest.approx(orig_begin)
+    assert reverted.end == pytest.approx(orig_end)
+    assert window._redo_combat_edit() is True
+    redone = window._combat_timeline.tracks().track("attack")[0]
+    assert redone.begin == pytest.approx(orig_begin + 0.1)
+    assert redone.end == pytest.approx(orig_end + 0.1)
+
+    # Discarding Combat edits clears _combat_redo and rebuilds CombatTimeline back to shipped.
+    window._undo_combat_edit()
+    assert window._can_redo_combat()
+    window._redo_combat_edit()
+    window._undo_combat_edit()
+    window._redo_combat_edit()
+    window._forget_saved_speed({COMBAT_GROUP_KEY})
+    assert not window._can_redo_combat()
+    assert window._combat_timeline.tracks().track("attack")[0].begin == pytest.approx(orig_begin)
+
+
+def test_contextual_undo_does_not_trap_on_empty_redo_and_respects_carry_and_animate(studio):
+    from tests.test_placement_studio_animation_editor import _clip
+    from tests.test_placement_studio_operations import BODY
+    from tools.placement_studio.combat_tracks import retime_edit
+
+    window, _draft = studio
+    # Carry edit first
+    window._edits.nudge(BODY, "Pelvis_L_Socket", 0.01, 0.0, 0.0)
+    window._after_edit()
+
+    # Combat edit then undo -> combat now has (0, True) redo.
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+    attack = window._combat_timeline.tracks().track("attack")[0]
+    window._on_combat_retimed(attack, retime_edit(attack, "end", 0.7))
+    assert window._undo_combat_edit() is True
+    assert window._can_redo_combat()
+
+    # Switching back to Carry must select placement undo, not trap on combat's (0, True).
+    window.show_carry_page("carry")
+    window._refresh_history_buttons()
+    assert window._visible_history() == "placement"
+    assert window._undo_button.isEnabled()
+
+    # On Animate, most recent edit (combat after clip) wins.
+    window.show_animate_page()
+    window._begin_clip_edit(_clip(), "clip", None, "")
+    window._clip_edit_undo.append(window._clip_edit)
+    window._record_undo_context("animation")
+    window._on_combat_retimed(attack, retime_edit(attack, "end", 0.72))
+    assert window._visible_history() == "combat"
+
+
+def test_edit_session_record_rolls_back_on_edit_error():
+    from tests.test_placement_studio_operations import BODY, W2H, _edits
+    from tools.placement_studio.editing import EditError
+    from tools.placement_studio.model import Quat
+
+    edits = _edits()
+    edits.nudge(BODY, "Pelvis_L_Socket", 0.01, 0.0, 0.0)
+    count_before = edits.command_count
+
+    with pytest.raises(EditError):
+        edits.set_rotation_quaternion("nonexistent.xml", "no_socket", Quat())
+    assert edits.command_count == count_before
+    edits.nudge(W2H, "Basic_ChildSocket", 0.01, 0.0, 0.0)
+    assert edits.command_count == count_before + 1
+
+
+def test_blend_space_ui_precision_overflow_error_cleanup_and_lazy_tab(studio, monkeypatch):
+    import struct
+    from cdmw.services.motionblending_edit_service import MotionBlendEditError
+    from tools.placement_studio.combat_tracks import retime_edit
+    from tools.placement_studio.motionblending import BlendField
+
+    window, draft = studio
+    # Draft notifications while Rig & Charts is closed must not eagerly build "advanced".
+    assert not window._tab_built("advanced")
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+    attack = window._combat_timeline.tracks().track("attack")[0]
+    window._on_combat_retimed(attack, retime_edit(attack, "end", 0.7))
+    assert not window._tab_built("advanced")
+
+    window._ensure_tab("advanced")
+    path = "character/binary/motionblending/phm/test.motionblending"
+    precise = struct.unpack("<f", struct.pack("<f", 1.0 / 3.0))[0]
+    rows = (BlendField("<root>", 0, "_animationScale", 0, "f", precise, 0),)
+
+    monkeypatch.setattr("cdmw.services.motionblending_edit_service.blend_rows", lambda data, p: rows)
+    monkeypatch.setattr("cdmw.services.motionblending_edit_service.edit_motionblending",
+                        lambda data, p, edits: SimpleNamespace(data=data))
+
+    window._blend_ready((path, b"\x00" * 16), "")
+    # Untouched float32 with >6 digits must NOT be falsely flagged as edited.
+    window._queue_blend_edits()
+    assert window._blend_status.text() == "No value was changed."
+    assert not draft.blend_entries()
+
+    # Overflow value is refused cleanly without unhandled OverflowError.
+    window._blend_table.item(0, 4).setText("1e40")
+    window._queue_blend_edits()
+    assert "Not added:" in window._blend_status.text()
+
+    # Valid edit queues and refreshes when draft clears.
+    window._blend_table.item(0, 4).setText("2.5")
+    window._queue_blend_edits()
+    assert len(draft.blend_entries()) == 1
+    draft.clear_blend()
+    assert float(window._blend_table.item(0, 4).text()) == pytest.approx(precise)
+
+    # Failed blend_rows clears prior state so Add to Your mod does not crash.
+    monkeypatch.setattr("cdmw.services.motionblending_edit_service.blend_rows",
+                        lambda data, p: (_ for _ in ()).throw(MotionBlendEditError("unsupported")))
+    window._blend_ready((path, b"\x00" * 16), "")
+    window._queue_blend_edits()
+    assert "need CDMW" in window._blend_status.text()
+
+
+def test_combo_graph_zoom_no_runaway_alt_retarget_and_panel_reset(studio, qt_app):
+    from PySide6.QtWidgets import QScrollArea
+    from tests.test_branch_graph import NODE0, NODE1, _branch, graph_chart
+    from tools.placement_studio.combo_graph import ComboGraphPanel
+
+    window, draft = studio
+    window._ensure_tab("animations")
+    panel = ComboGraphPanel()
+    panel.resize(700, 320)
+    panel.show()
+    qt_app.processEvents()
+
+    branches = [_branch(NODE1), _branch(NODE0), _branch(0, second=NODE1), _branch(0)]
+    data = graph_chart(branches=branches)
+    chart = decode_action_chart(data)
+    model = graph_model(chart, data)
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData("grid"))
+    panel.graph.set_model(model)
+    qt_app.processEvents()
+
+    assert isinstance(panel.graph.parentWidget().parentWidget(), QScrollArea)
+    base_width = panel.graph.width()
+    for _ in range(5):
+        panel.graph.set_zoom(panel.graph.zoom() * 1.15)
+        qt_app.processEvents()
+    assert panel.graph.width() < 5000 and panel.graph._layout_columns <= max(1, base_width // 200) + 1
+
+    # Selecting nodes populates history, and switching to a different chart clears history and filter.
+    panel.graph.select_node_index(0)
+    panel._record_history(model.nodes[0])
+    panel.graph.select_node_index(1)
+    panel._record_history(model.nodes[1])
+    assert panel.back_button.isEnabled()
+    panel.search_edit.setText("anim")
+    other_data = graph_chart(branches=[_branch(NODE1), _branch(NODE0), _branch(0), _branch(0)])
+    other_model = graph_model(decode_action_chart(other_data), other_data)
+    other_model = type(other_model)(
+        tuple(type(n)(n.index, "other_move_0" if i == 0 else "other_move_1", n.first_animation, n.animation_count)
+              for i, n in enumerate(other_model.nodes)),
+        other_model.edges,
+        other_model.drawn_leads,
+        other_model.branch_records,
+        other_model.window_records,
+        other_model.undrawn,
+        other_model.problem,
+    )
+    panel.graph.set_model(other_model)
+    assert panel._history == [] and panel._history_pos == -1
+    assert not panel.back_button.isEnabled()
+    assert panel.search_edit.text() == ""
+    panel.close()
+    panel.deleteLater()
+
+    # Alt wire rewiring writes branch.second_target_hash instead of overwriting primary target_hash.
+    window._combat_shipped = data
+    window._combat_path = "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac"
+    window._combat_label = "Sword"
+    window._combat_names = _Names()
+    window._combat_clip = ""
+    window._rebuild_combat(0)
+    window._combo_graph.retarget_drop(source_node=0, target_node=1, branch_index=2, is_second=True)
+    last_edit = draft.combat_entries()[0].edits[-1]
+    assert last_edit["field"] == "branch.second_target_hash"
+    assert last_edit["item"] == 2
+    assert last_edit["value"] == NODE1
+
+
+def test_playable_rig_switch_and_foreign_rig_cleanup(studio, monkeypatch):
+    from cdmw.services.chart_rig_service import ChartCatalogEntry
+    from tools.placement_studio.combat_tracks import Bar, CombatTracks
+    from tools.placement_studio.skeleton import BoneHierarchy
+
+    window, _draft = studio
+    window._ensure_tab("animations")
+    damiane_chart = "actionchart/bin__/upperaction/1_pc/2_phw/rapier_upper.paac"
+    entry = ChartCatalogEntry(
+        damiane_chart,
+        "Rapier",
+        "1_pc/2_phw",
+        "character/model/2_phw/phw_01.pab",
+        "clips",
+        "Damiane",
+        ("Damiane",),
+    )
+    monkeypatch.setattr(window, "_catalog_entry", lambda p: entry if p == damiane_chart else None)
+    window._combat_timeline.set_tracks(CombatTracks(0, "1_pc/2_phw/rapier_00.paa", 1.0, ()))
+    window._model_box.blockSignals(True)
+    window._model_box.clear()
+    window._model_box.addItem("Kliff", "1_phm")
+    window._model_box.addItem("Damiane", "2_phw")
+    window._model_box.setCurrentIndex(0)
+    window._model_box.blockSignals(False)
+
+    switched = []
+    monkeypatch.setattr(window, "_on_model_changed", lambda idx: switched.append(window._model_box.itemData(idx)))
+    monkeypatch.setattr(window, "_on_speed_move_preview", lambda clip, factor: None)
+    window._play_chart_path_in_3d(damiane_chart)
+    assert switched == ["2_phw"]
+
+    # Entering foreign rig clears bindings & skinned meshes and stops playback.
+    hierarchy = window._session.hierarchy
+    monkeypatch.setattr(BoneHierarchy, "from_pab", classmethod(lambda cls, data, source="": hierarchy))
+    boss = ChartCatalogEntry("boss.paac", "Boss", "2_mon", "character/model/2_mon/wolf/wolf.pab", "clips", "", ())
+    window._bindings = ["stale_binding"]
+    window._skinned_meshes = ["stale_mesh"]
+    window._playback.playing = True
+    window._foreign_rig_ready((boss, "2_mon/wolf_idle.paa", b"pab"), "")
+    assert window._bindings == []
+    assert window._skinned_meshes == []
+    assert not window._playback.playing
+
+
+def test_inspector_sound_picker_negative_begin_and_hinted_fields(studio, monkeypatch):
+    from cdmw.core.action_chart_binary import FRAME_EVENT_FIELD_HINTS
+    from tools.placement_studio.combat_tracks import Bar, CombatTracks
+
+    window, draft = studio
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+
+    class _LargeCatalog:
+        def name_for_key(self, key, *, root=""):
+            if key == 0xABCD:
+                return "zzz_tail_sound"
+            return ""
+
+        def events(self):
+            rows = [("", SimpleNamespace(name=f"aaa_sound_{i:03d}", key=0x5000 + i)) for i in range(130)]
+            rows.append(("", SimpleNamespace(name="zzz_tail_sound", key=0xABCD)))
+            return rows
+
+    window._combat_names = _LargeCatalog()
+    window._combat_sound_catalog_cache = None
+
+    # Search filter on prior selection doesn't stick, and bar's own event key (>120th) is pre-selected.
+    window._combat_sound_search.setText("aaa_sound_001")
+    sound_bar = window._combat_timeline.tracks().track("sounds")[0]
+    window._combat_timeline.select(sound_bar)
+    assert window._combat_sound_picker.isVisibleTo(window) or not window._combat_sound_picker.isHidden()
+    assert window._combat_sound_search.text() == ""
+    assert window._combat_sound_combo.currentData() == 0xABCD
+
+    # KillSound hides sound picker and Play button; VoiceSound hides sound picker too.
+    kill_kind = FRAME_EVENT_KINDS.index("KillSound")
+    voice_kind = FRAME_EVENT_KINDS.index("VoiceSound")
+    fake_kill = Bar("sounds", "k", 0.2, None, "event", 0, 0, kind=kill_kind, kind_name="KillSound",
+                    fields=(("event key", 0),))
+    fake_voice = Bar("sounds", "v", 0.3, None, "event", 0, 1, kind=voice_kind, kind_name="VoiceSound",
+                     fields=(("switch key", 12),))
+    window._combat_timeline.set_tracks(CombatTracks(0, "clip.paa", 1.0, (fake_kill, fake_voice)))
+    window._combat_timeline.select(fake_kill)
+    assert window._combat_sound_picker.isHidden() and window._combat_play_button.isHidden()
+    window._combat_timeline.select(fake_voice)
+    assert window._combat_sound_picker.isHidden()
+
+    # Friendly speed window control builds without QWidget.setLayout(Form) TypeError.
+    speed_bar = Bar("speed", "x1.5", 0.1, 0.5, "animationSpeedInfoArray", 0, 0,
+                    begin_field="speed.start_time", end_field="speed.end_time", fields=(("speed.rate", 1.5),))
+    window._show_combat_bar(speed_bar)
+    assert window._combat_friendly_apply_button.isVisibleTo(window) or not window._combat_friendly_apply_button.isHidden()
+
+    # Hinted numeric bar: clicking Apply without editing emits nothing (does not clamp FLT_MAX/huge fields).
+    rotate_kind = next(k for k in FRAME_EVENT_FIELD_HINTS if FRAME_EVENT_FIELD_HINTS[k])
+    fname = next(iter(FRAME_EVENT_FIELD_HINTS[rotate_kind]))
+    fake_hinted = Bar("events", "h", 0.2, 0.4, "event", 0, 0, kind=rotate_kind, kind_name="TimeScale",
+                      fields=((fname, 50000.0),))
+    queued = []
+    monkeypatch.setattr(window, "_queue_combat_edits", lambda edits: queued.append(edits) or True)
+    window._show_combat_bar(fake_hinted)
+    window._apply_friendly_controls()
+    assert queued == []
+
+    # Editing only end on a shipped negative-begin event omits untouched negative begin from edits.
+    neg_bar = Bar("attack", "Attack", -0.05, 0.4, "event", 0, 1, begin_field="event.begin", end_field="event.end")
+    window._combat_timeline.select(neg_bar)
+    window._combat_end_spin.setValue(0.55)
+    window._apply_combat_timing()
+    assert queued and len(queued[-1]) == 1 and queued[-1][0]["field"] == "event.end"
+
+
+def test_combat_timeline_zoomed_hit_instant_click_delete_hscroll_and_duration_sync(studio, qt_app):
+    from tests.test_placement_studio_animation_editor import _clip
+    from tools.placement_studio.combat_timeline import CombatTimeline
+    from tools.placement_studio.combat_tracks import Bar, CombatTracks
+
+    timeline = CombatTimeline()
+    timeline.resize(800, 260)
+    bar_offscreen = Bar("attack", "A0", 0.05, 0.20, "event", 0, 0, begin_field="event.begin", end_field="event.end")
+    bar_visible = Bar("attack", "A1", 0.50, 0.90, "event", 0, 1, begin_field="event.begin", end_field="event.end")
+    instant = Bar("sounds", "S0", 0.65, None, "event", 0, 2, kind=SOUND, kind_name="SoundEvent",
+                  begin_field="event.begin", sounds=(("event", 0xABCD, "sfx"),))
+    timeline.set_tracks(CombatTracks(0, "clip.paa", 1.0, (bar_offscreen, bar_visible, instant)))
+    timeline.set_zoom(2.0)
+    timeline.set_scroll_seconds(0.30)  # visible window is 0.30..0.80
+
+    # Offscreen bar must not be hit at the left edge of the plot area.
+    left_pt = QPointF(timeline._area().left() + 1.0, timeline.lane_rect("attack").center().y())
+    hit_bar, hit_part = timeline.hit(left_pt)
+    assert hit_bar is None and hit_part == ""
+    # bar_visible ends at 0.90 > end_s (0.80), so right edge must not return "end".
+    right_pt = QPointF(timeline._area().right() - 1.0, timeline.lane_rect("attack").center().y())
+    assert timeline.hit(right_pt) == (bar_visible, "body")
+
+    # Small mouse jitter (< 4px) on instant bar edge must not emit bar_retimed.
+    retimed = []
+    timeline.bar_retimed.connect(lambda b, e: retimed.append((b, e)))
+    s_rect = timeline.bar_rect(instant)
+    press_pt = QPointF(s_rect.left(), s_rect.center().y()).toPoint()
+    jitter_pt = QPointF(s_rect.left() + 2.0, s_rect.center().y()).toPoint()
+    QTest.mousePress(timeline, Qt.LeftButton, pos=press_pt)
+    QTest.mouseMove(timeline, jitter_pt)
+    QTest.mouseRelease(timeline, Qt.LeftButton, pos=jitter_pt)
+    assert retimed == []
+
+    # Deleting selected bar must deselect rather than selecting neighbor sharing item index.
+    timeline.select(bar_offscreen)
+    assert timeline.selected() == bar_offscreen
+    timeline.set_tracks(CombatTracks(0, "clip.paa", 1.0, (bar_visible, instant)))
+    assert timeline.selected() is None
+
+    # Window checks: collapsed hscroll stays hidden on view updates; Update move end time clears Duration Sync.
+    window, _draft = studio
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+    window._combat_timeline.set_zoom(2.0)
+    window._toggle_timeline_collapse()
+    assert window._timeline_hscroll.isHidden()
+    window._combat_timeline.set_scroll_seconds(0.2)
+    assert window._timeline_hscroll.isHidden()
+    window._toggle_timeline_collapse()
+
+    tracks = window._combat_timeline.tracks()
+    window._begin_clip_edit(_clip(), "short", None, f"character/motion/{tracks.clip}")
+    window._edit_speed.setValue(2.0)
+    window._clip_edit_ready((window._clip_edit, _clip()), "")
+    assert not window._duration_sync_bar.isHidden()
+    window._apply_duration_sync_end()
+    assert window._duration_sync_bar.isHidden()
+
+    # 0-animation chart clears status/timeline and clears combat overlay.
+    window._show_combat_animation(-1)
+    assert window._combat_timeline.tracks() is None
+    assert window._combat_status.text() == ""
+    assert window._viewport.combat_overlay() == ((), False, {})
+
+
+def test_playback_graph_mode_shorter_clip_and_moves_browser_sync(studio, monkeypatch):
+    from cdmw.services.animation_speed_service import SpeedChart, SpeedCharacter, SpeedFactors, SpeedMove, SpeedSet
+    from cdmw.services.chart_rig_service import ChartCatalogEntry
+    from cdmw.ui.speed_prefabs.workspace import SpeedPrefabsWorkspace
+    from tools.placement_studio.clips import ClipEntry
+
+    window, _draft = studio
+    window._ensure_tab("animations")
+    window.load_combat_chart("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", animation=0, label="Sword")
+
+    # Combo Graph hides viewport; playback tick must not stall on _playback_paint_pending.
+    window.set_centre_view("graph")
+    assert window._viewport.isHidden()
+    window._playback.clip = SimpleNamespace(duration=1.0, frame_count=30, tracks=())
+    window._playback.playing = True
+    window._playback_last_tick = None
+    window._on_playback_tick()
+    assert not window._playback_paint_pending
+
+    window._playback_entry = ClipEntry("character/motion/test.paa", "phm", "", False)
+    window._on_playback_clear()
+    assert window._playback_entry is None
+
+    # Loading a shorter clip clamps slider cleanly to 0 without emitting a scrub seek to last_frame.
+    scrubs = []
+    window._playback_slider.valueChanged.connect(scrubs.append)
+    window._playback_slider.setMaximum(90)
+    window._playback_slider.setValue(80)
+    scrubs.clear()
+    short_clip = SimpleNamespace(duration=0.4, frame_count=12, tracks=(), bone_tracks=())
+    monkeypatch.setattr("tools.placement_studio.window_clips.coverage", lambda _h, _c: 1.0)
+    monkeypatch.setattr(window, "_fit_ground_to_clip", lambda _c: None)
+    monkeypatch.setattr(window, "_apply_playback_frame", lambda: None)
+    window._clip_prepared((window._session, ClipEntry("character/motion/short.paa", "phm", "", False), short_clip, False), "")
+    assert window._playback_slider.maximum() == max(window._playback.last_frame, 0) == 12
+    assert window._playback_slider.value() == 0
+    assert scrubs == []
+
+    # Same-clip speed slider drag skips _request_move_sounds & _combat_follow_move.
+    clip_rel = window._combat_timeline.tracks().clip
+    ws = SpeedPrefabsWorkspace(
+        (SpeedCharacter("Kliff", (SpeedSet("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", "Sword"),)),),
+        load_set=lambda p: SpeedChart(p, "Sword", 1.0, (SpeedMove(clip_rel, "atk", "attack", 1, 0, 1.0),), SpeedFactors(), "", ""),
+        plan=lambda *_a: (),
+    )
+    ws.select_set("actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac")
+    window._speed_workspace = ws
+    window._playback_entry = ClipEntry("character/motion/" + clip_rel, "phm", "", False)
+    window._playback.clip = short_clip
+    sound_calls = []
+    follow_calls = []
+    monkeypatch.setattr(window, "_request_move_sounds", lambda c: sound_calls.append(c))
+    monkeypatch.setattr(window, "_combat_follow_move", lambda c: follow_calls.append(c))
+    window._on_speed_move_preview(clip_rel, 1.5)
+    assert sound_calls == [] and follow_calls == []
+    ws.close()
+    ws.deleteLater()
+
+    # Opening a boss chart does not overwrite _playable_move_list, and empty catalog clears _catalog_task.
+    window._catalog_ready((), "")
+    assert window._catalog_task is None
+    before_playable = window._playable_move_list.count()
+    boss = ChartCatalogEntry("boss.paac", "Wolf", "2_mon", "character/model/2_mon/wolf/wolf.pab", "clips", "", ())
+    window._catalog = (boss,)
+    window._combat_path = "boss.paac"
+    window._refresh_playable_move_list(window._combat_chart, 0)
+    assert window._playable_move_list.count() == before_playable
+
+    # Clicking row 000 triggers playback via itemClicked when already current row.
+    if window._playable_move_list.count() == 0:
+        from tools.placement_studio.window_moves_browser import _PLAYABLE_ANIM_ROLE
+        from PySide6.QtWidgets import QListWidgetItem
+        it = QListWidgetItem("000 · move")
+        it.setData(_PLAYABLE_ANIM_ROLE, 0)
+        window._playable_move_list.addItem(it)
+    played = []
+    monkeypatch.setattr(window, "_on_playable_move_chosen", lambda item: played.append(item))
+    window._playable_just_changed = None
+    window._playable_move_list.itemClicked.emit(window._playable_move_list.item(0))
+    assert played == [window._playable_move_list.item(0)]
+

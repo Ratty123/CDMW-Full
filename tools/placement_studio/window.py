@@ -217,7 +217,7 @@ _LAZY_TAB_NAMES = {
         "_behaviour_section _behaviour_table _behaviour_value _behaviour_what _chain_detail "
         "_chain_off _chain_reset _chain_slider _chain_softer _chain_stiffer _chain_table "
         "_chain_value _chart_socket_box _chart_view _constraint_badge _constraint_guide_button "
-        "_constraint_header _constraint_pending _constraints_page _guide _retarget_box "
+        "_constraint_header _constraint_pending _constraints_page _behaviour_guide _constraints_guide _retarget_box "
         "_retarget_button _socket_clips_label _socket_clips_list"
     ),
 }
@@ -451,6 +451,7 @@ class PlacementStudioWindow(
         self._lower.currentChanged.connect(lambda _index: self._sync_header_context())
         # The Sequencer Dock and GapPlot follow the open tab.
         self._lower.currentChanged.connect(lambda _index: self._sync_view_footer())
+        self._lower.currentChanged.connect(lambda _index: self._reset_carry_edit_mode_if_left())
         # What loaders and other tabs write to while a tab is still closed exists from the
         # start; the rest of each tab is built when it is first opened (`_ensure_tab`).
         self._init_clip_state()
@@ -813,6 +814,16 @@ class PlacementStudioWindow(
         if models:
             self._on_model_changed(0)
 
+    def _reset_carry_edit_mode_if_left(self) -> None:
+        carry_page = self.__dict__.get("_carry_tab_page")
+        mode_box = self.__dict__.get("_mode_box")
+        if carry_page is None or mode_box is None:
+            return
+        if self._lower.currentWidget() is not carry_page and str(mode_box.currentData() or "off") != "off":
+            off_idx = mode_box.findData("off")
+            if off_idx >= 0:
+                mode_box.setCurrentIndex(off_idx)
+
     def showEvent(self, event) -> None:  # noqa: N802 - Qt virtual
         super().showEvent(event)
         if getattr(self, "_archive_load_paused", False):
@@ -823,13 +834,25 @@ class PlacementStudioWindow(
         self._schedule_pending_ui_flush()
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt virtual
+        stop_playback = getattr(self, "_stop_playback", None)
+        if callable(stop_playback):
+            stop_playback()
+        audition_task = self.__dict__.get("_audition_task")
+        if audition_task is not None:
+            audition_task.cancel()
+        panel = self._built_attr("_audition_panel")
+        if panel is not None and hasattr(panel, "stop"):
+            panel.stop()
         timer = getattr(self, "_archive_load_timer", None)
         if timer is not None and timer.isActive():
             timer.stop()
             self._archive_load_paused = True
         viewport = getattr(self, "_viewport", None)
-        if viewport is not None and hasattr(viewport, "stop_rendering"):
-            viewport.stop_rendering()
+        if viewport is not None:
+            if hasattr(viewport, "pause_rendering"):
+                viewport.pause_rendering()
+            elif hasattr(viewport, "stop_rendering"):
+                viewport.stop_rendering()
         if (
             getattr(self, "_live_mocap_active", False)
             or (getattr(self, "_live_mocap_owner", None) is not None and self._live_mocap_owner._thread is not None)
@@ -840,6 +863,28 @@ class PlacementStudioWindow(
     # ── model / weapon selection ────────────────────────────────────
 
     def _on_model_changed(self, _index: int) -> None:
+        rig_task = getattr(self, "_rig_task", None)
+        if rig_task is not None:
+            rig_task.cancel()
+        stop_playback = getattr(self, "_stop_playback", None)
+        if callable(stop_playback):
+            stop_playback()
+        stop_carry = getattr(self, "_stop_carry_index", None)
+        if callable(stop_carry):
+            stop_carry(reset_button=True)
+        self._carry_index = None
+        self._carry_filter_zone = ""
+        stop_swap = getattr(self, "_stop_swap", None)
+        if callable(stop_swap):
+            stop_swap()
+        if getattr(self, "_foreign_rig", ""):
+            self._foreign_rig = ""
+            set_carry = getattr(self, "_set_carry_visible", None)
+            if callable(set_carry):
+                set_carry(True)
+            set_back = getattr(self, "_set_foreign_back_visible", None)
+            if callable(set_back):
+                set_back(False)
         if (
             getattr(self, "_live_mocap_active", False)
             or getattr(self, "_live_mocap_scrub_solver", None) is not None
@@ -853,6 +898,8 @@ class PlacementStudioWindow(
         if self._background_loading:
             self._request_model(model)
             return
+        if self._session is None or self._session.model != model:
+            self._armour_choice = {}
         self._session = PlacementSession.from_baseline(self._baseline, model)
         if self._edits is not None:
             self._session = self._session.with_edited_files(self._edits.current_files())
@@ -860,6 +907,7 @@ class PlacementStudioWindow(
         # Charts and weapon files both belong to one character, and the archive index arrives
         # once — at startup, for whichever loaded first. Restarting the whole read, not the
         # charts alone, also stops a mid-read switch leaving the new body the old one's weapons.
+        self._populate_armour()
         self._start_archive_content_load()
         self._populate_weapons(select_first=True)
 
@@ -998,7 +1046,7 @@ class PlacementStudioWindow(
         fit_popup(self._weapon_box)
         if restored >= 0:
             self._weapon_box.setCurrentIndex(restored)
-        elif select_first and weapons:
+        elif select_first and self._weapon_box.count() > 1:
             self._weapon_box.setCurrentIndex(1)
         elif select_first:
             self._on_weapon_changed(0)
@@ -1678,6 +1726,12 @@ class PlacementStudioWindow(
     def _update_gizmo_anchor(self) -> None:
         """Anchor the rotation rings: a body socket's own position, else the attachment point."""
 
+        viewport = getattr(self, "_viewport", None)
+        if viewport is not None and (
+            (hasattr(viewport, "_bone_gizmo_active") and viewport._bone_gizmo_active())
+            or (getattr(viewport, "_bone_picking", False) and getattr(viewport, "_picked_bone", ""))
+        ):
+            return
         session = self._session
         if session is None or not self._selected_socket:
             self._viewport.set_gizmo_anchor(None)

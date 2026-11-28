@@ -88,14 +88,31 @@ class CombatTimeline(QWidget):
     # ── data & view state ───────────────────────────────────────────
 
     def set_tracks(self, tracks: Optional[CombatTracks]) -> None:
+        prev_tracks = self._tracks
         self._tracks = tracks
         self._drag = self._drag_preview = None
         self._drag_moved = False
-        if self._selected is not None and tracks is not None:
-            self._selected = next(
-                (bar for bar in tracks.bars if (bar.source, bar.item) == (self._selected.source, self._selected.item)),
+        if (
+            self._selected is not None
+            and tracks is not None
+            and prev_tracks is not None
+            and tracks.animation == prev_tracks.animation
+            and tracks.clip == prev_tracks.clip
+        ):
+            sel = self._selected
+            matched = next(
+                (
+                    bar for bar in tracks.bars
+                    if (bar.source, bar.item, bar.kind, bar.label) == (sel.source, sel.item, sel.kind, sel.label)
+                ),
                 None,
             )
+            if matched is None and len(tracks.bars) == len(prev_tracks.bars):
+                matched = next(
+                    (bar for bar in tracks.bars if (bar.source, bar.item, bar.kind) == (sel.source, sel.item, sel.kind)),
+                    None,
+                )
+            self._selected = matched
         else:
             self._selected = None
         self._clamp_scroll()
@@ -314,8 +331,15 @@ class CombatTimeline(QWidget):
 
         if self._tracks is None:
             return None, ""
+        start_s = self._scroll_seconds
+        end_s = start_s + self.visible_span()
         for bar in reversed(self._tracks.bars):
             if not self._track_visible(bar.track):
+                continue
+            bar_end = bar.end if bar.end is not None else bar.begin
+            if bar_end < start_s and bar.begin < start_s:
+                continue
+            if bar.begin > end_s:
                 continue
             rect = self.bar_rect(bar)
             edge = (
@@ -325,9 +349,9 @@ class CombatTimeline(QWidget):
             )
             if not rect.adjusted(-edge, 0, edge, 0).contains(point):
                 continue
-            if bar.begin_field and abs(point.x() - rect.left()) <= edge:
+            if bar.begin_field and bar.begin >= start_s - 1e-6 and abs(point.x() - rect.left()) <= edge:
                 return bar, "begin"
-            if bar.end_field and bar.end is not None and abs(point.x() - rect.right()) <= edge:
+            if bar.end_field and bar.end is not None and bar.end <= end_s + 1e-6 and abs(point.x() - rect.right()) <= edge:
                 return bar, "end"
             if rect.contains(point):
                 return bar, "body"
@@ -476,6 +500,8 @@ class CombatTimeline(QWidget):
             return
         bar, part, press_x, orig_begin = self._drag
         if part in ("begin", "end"):
+            if not self._drag_moved and abs(point.x() - press_x) < _SLIDE_THRESHOLD_PX:
+                return
             self._drag_moved = True
             try:
                 self._drag_preview = with_edit(bar, retime_edit(bar, part, self.seconds_at(point.x())))

@@ -120,6 +120,11 @@ class NewSocketDialog(QDialog):
             note.setObjectName("HintLabel")
             note.setWordWrap(True)
             layout.addWidget(note)
+        if self._picked_hint:
+            picked = QLabel(self._picked_hint)
+            picked.setObjectName("HintLabel")
+            picked.setWordWrap(True)
+            layout.addWidget(picked)
         layout.addWidget(self._problem)
         layout.addWidget(self._buttons)
 
@@ -171,6 +176,12 @@ class NewSocketDialog(QDialog):
                 self._bone_box.addItem(bone, bone)
         self._bone_box.addItem("(none — world space)", "")
         self._bone_box.blockSignals(False)
+        if self._preferred_parent:
+            position = self._bone_box.findData(self._preferred_parent)
+            if position >= 0:
+                self._bone_box.setCurrentIndex(position)
+            else:
+                self._bone_box.setEditText(self._preferred_parent)
 
         self._on_copy_changed(self._copy_box.currentIndex())
         self._revalidate()
@@ -191,16 +202,26 @@ class NewSocketDialog(QDialog):
         """The socket to create, transform copied from the chosen source."""
 
         source = self._current_sockets().get(str(self._copy_box.currentData() or ""))
-        bone = str(self._bone_box.currentData() or self._bone_box.currentText().strip())
+        typed_bone = self._bone_box.currentText().strip()
+        index = self._bone_box.currentIndex()
+        if index >= 0 and typed_bone == self._bone_box.itemText(index):
+            bone = str(self._bone_box.itemData(index) or "")
+        else:
+            bone = typed_bone
         if bone.startswith("("):
             bone = ""
+        use_start = (
+            self._start_translation is not None
+            and source is None
+            and (not self._preferred_parent or bone == self._preferred_parent)
+        )
         return Socket(
             name=self.socket_name,
             parent_bone=bone,
             rotation=source.rotation if source is not None else Quat(),
             translation=(
                 self._start_translation
-                if self._start_translation is not None
+                if use_start
                 else (source.translation if source is not None else Vec3())
             ),
         )

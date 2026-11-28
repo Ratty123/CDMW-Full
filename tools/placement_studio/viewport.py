@@ -1401,6 +1401,16 @@ class SkeletonViewport(GizmoMixin, QWidget):
             self._body_screen_mesh = scene.body if scene is not None else None
         self._weapon_screen = weapon_screen
 
+    def pause_rendering(self) -> None:
+        """Pause deferred layer work while hidden without permanently disabling background layers."""
+
+        self._wheel_settle_timer.stop()
+        self._wheel_zooming = False
+        self._settle_in_background = False
+        if self._layer_task is not None:
+            self._layer_task.cancel()
+        self._pending_layer = None
+
     def stop_rendering(self) -> None:
         """Drop the layer worker; for the window's close. Later paints draw here instead."""
 

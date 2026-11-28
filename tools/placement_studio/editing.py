@@ -297,6 +297,8 @@ class EditSession:
         if self._undo_group:
             command = replace(command, undo_group=self._undo_group)
         # A new edit discards any redo tail, as in every editor.
+        prev_commands = list(self._commands)
+        prev_cursor = self._cursor
         trimmed_redo = self._cursor < len(self._commands)
         self._commands = self._commands[: self._cursor]
         last = self._commands[-1] if self._commands else None
@@ -308,15 +310,21 @@ class EditSession:
         else:
             self._commands.append(command)
         self._cursor = len(self._commands)
-        if (
-            coalesced
-            and not trimmed_redo
-            and command.kind in ("translate", "rotate")
-            and isinstance(self._documents.get(command.game_path), SocketDocument)
-        ):
-            self._apply(command)
-            return
-        self._replay()
+        try:
+            if (
+                coalesced
+                and not trimmed_redo
+                and command.kind in ("translate", "rotate")
+                and isinstance(self._documents.get(command.game_path), SocketDocument)
+            ):
+                self._apply(command)
+                return
+            self._replay()
+        except Exception:
+            self._commands = prev_commands
+            self._cursor = prev_cursor
+            self._replay()
+            raise
 
     # ── operations ──────────────────────────────────────────────────
 

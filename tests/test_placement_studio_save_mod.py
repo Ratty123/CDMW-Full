@@ -303,3 +303,59 @@ def test_an_existing_mod_is_flagged_whatever_the_language(tmp_path, monkeypatch)
                                 baseline=_Baseline(FILES), shared_socket_users=_shared_users(session))
     assert outcome.already_exists
     assert outcome.problems == ("Bereits vorhanden",)
+
+
+def test_carry_move_and_unrelated_clip_edit_pass_preflight_and_save(tmp_path) -> None:
+    from tools.placement_studio.editing import OperationScope
+    from tools.placement_studio.editing_operations import OP_EDIT_ANIMATION
+
+    session, edits = _session(), _edits()
+    moved = _moved(session, edits)
+    custom_clip = "character/motion/1_pc/1_phm/cd_phm_common_idle_custom_01.paa"
+    scope = OperationScope(kind=OP_EDIT_ANIMATION, model="1_phm", allowed_animation_targets=(custom_clip,))
+    with edits.begin_operation(scope, label="Custom idle") as handle:
+        handle.replace_clip(custom_clip, b"PAR \x02\x03custom")
+    clip_op = edits.latest_operation()
+
+    outcome = save_mod.save_mod(
+        edits,
+        _request(tmp_path, [moved.operation_id, clip_op.operation_id]),
+        baseline=_Baseline(FILES),
+        shared_socket_users=_shared_users(session),
+    )
+    assert outcome.saved, outcome.problems
+    assert (outcome.results[0].root / custom_clip).read_bytes() == b"PAR \x02\x03custom"
+
+
+def test_zero_diff_reset_operation_saves_with_driven_bones(tmp_path) -> None:
+    edits = _edits()
+    edits.nudge(BODY, "Pelvis_L_Socket", 0.02, 0.0, 0.0)
+    edits.nudge(BODY, "Pelvis_L_Socket", -0.02, 0.0, 0.0)
+    papr = "character/model/1_pc/1_phm/phm_01.papr"
+    outcome = save_mod.save_mod(
+        edits,
+        _request(tmp_path, [save_mod.MANUAL, save_mod.DRIVEN_BONES], name="Driven only after reset"),
+        baseline=_Baseline(FILES),
+        other_files={save_mod.DRIVEN_BONES: {papr: b"tuned"}},
+    )
+    assert outcome.saved, outcome.problems
+    assert (outcome.results[0].root / papr).read_bytes() == b"tuned"
+
+
+def test_packaging_does_not_mark_shipped_rig_files_or_dmm_patches_as_new_paths(tmp_path) -> None:
+    edits = _edits()
+    edits.nudge(BODY, "Pelvis_L_Socket", 0.02, 0.0, 0.0)
+    papr = "character/model/1_pc/1_phm/phm_01.papr"
+    outcome = save_mod.save_mod(
+        edits,
+        _request(tmp_path, [save_mod.MANUAL, save_mod.DRIVEN_BONES]),
+        baseline=_Baseline(FILES),
+        other_files={save_mod.DRIVEN_BONES: {papr: b"tuned"}},
+    )
+    assert outcome.saved, outcome.problems
+    root = outcome.results[0].root
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    new_files = set(manifest.get("new_file_paths", manifest.get("new_paths", ())))
+    assert papr not in new_files
+    assert BODY not in new_files
+    assert BODY_PATCH not in new_files

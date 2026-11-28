@@ -217,9 +217,14 @@ class CombatInspectorMixin:
         if bar is None:
             return
 
-        def add_form(form: QFormLayout, apply_fn) -> None:
-            holder = QWidget()
-            holder.setLayout(form)
+        def add_form(form, apply_fn) -> None:
+            from PySide6.QtWidgets import QLayout
+
+            if isinstance(form, QLayout):
+                holder = QWidget()
+                holder.setLayout(form)
+            else:
+                holder = form
             self._combat_friendly_layout.insertWidget(0, holder)
             self._combat_friendly_widgets.append(holder)
             self._combat_friendly_apply_fn = apply_fn
@@ -228,9 +233,15 @@ class CombatInspectorMixin:
         fields = dict(bar.fields)
         # 1. Sound events (searchable Wwise picker)
         if bar.is_sound:
-            self._combat_sound_picker.setVisible(True)
-            self._refresh_sound_picker_choices()
-            if bar.kind_name == "VoiceSound":
+            if bar.kind_name == "SoundEvent":
+                search = self.__dict__.get("_combat_sound_search")
+                if search is not None and search.text():
+                    search.blockSignals(True)
+                    search.clear()
+                    search.blockSignals(False)
+                self._combat_sound_picker.setVisible(True)
+                self._refresh_sound_picker_choices()
+            elif bar.kind_name == "VoiceSound":
                 note = kit.hint("VoiceSound selects a switch group/switch per speaker; use Advanced / Raw fields for raw switch keys.")
                 self._combat_friendly_layout.insertWidget(0, note)
                 self._combat_friendly_widgets.append(note)
@@ -333,17 +344,17 @@ class CombatInspectorMixin:
         hints = FRAME_EVENT_FIELD_HINTS.get(bar.kind, {})
         if hints:
             form = kit.Form()
-            spins: list[tuple[str, QDoubleSpinBox]] = []
+            spins: list[tuple[str, QDoubleSpinBox, float]] = []
             for fname, label in hints.items():
                 if fname not in fields:
                     continue
                 spin = QDoubleSpinBox()
-                spin.setRange(-10000.0, 10000.0)
+                spin.setRange(-1e9, 1e9)
                 spin.setDecimals(3)
                 spin.setSingleStep(0.05)
                 spin.setValue(float(fields[fname]))
                 form.add(label.capitalize(), spin)
-                spins.append((fname, spin))
+                spins.append((fname, spin, float(spin.value())))
             if spins:
                 note = kit.hint("Inferred field meanings (experimental — not proven in game).")
                 self._combat_friendly_layout.insertWidget(0, note)
@@ -351,10 +362,14 @@ class CombatInspectorMixin:
 
                 def apply_hinted() -> None:
                     to_all = self._combat_apply_all.isChecked()
-                    self._queue_combat_edits(tuple(
+                    changed_edits = tuple(
                         field_edit(bar, fname, float(spin.value()), apply_to_all=to_all)
-                        for fname, spin in spins
-                    ))
+                        for fname, spin, initial_val in spins
+                        if abs(float(spin.value()) - initial_val) > 1e-6
+                    )
+                    if not changed_edits:
+                        return
+                    self._queue_combat_edits(changed_edits)
 
                 add_form(form, apply_hinted)
                 return
@@ -417,6 +432,10 @@ class CombatInspectorMixin:
             idx = combo.findData(int(bar.event_key))
             if idx >= 0:
                 combo.setCurrentIndex(idx)
+            elif not needle:
+                current_name = next((n for n, k in catalog if k == int(bar.event_key)), "")
+                combo.insertItem(0, current_name or bar.label or f"0x{bar.event_key:08X}", int(bar.event_key))
+                combo.setCurrentIndex(0)
         combo.blockSignals(False)
 
     def _apply_selected_sound_picker(self) -> None:
@@ -449,8 +468,10 @@ class CombatInspectorMixin:
         if new_end < new_begin and bar.source != "defenceInfoArray":
             self._combat_say("End time cannot be earlier than start time.")
             return
+        begin_changed = abs(new_begin - bar.begin) > 1e-6
+        end_changed = abs(new_end - float(bar.end)) > 1e-6
         edits = []
-        if abs(new_begin - bar.begin) > 1e-6 or abs(new_end - float(bar.end)) > 1e-6:
+        if begin_changed and end_changed:
             if new_begin > float(bar.end):
                 edits = [
                     {"type": "value", "field": bar.end_field, "value": round(new_end, 4),
@@ -465,6 +486,16 @@ class CombatInspectorMixin:
                     {"type": "value", "field": bar.end_field, "value": round(new_end, 4),
                      "animation": bar.animation, "item": bar.item},
                 ]
+        elif begin_changed:
+            edits = [
+                {"type": "value", "field": bar.begin_field, "value": round(new_begin, 4),
+                 "animation": bar.animation, "item": bar.item},
+            ]
+        elif end_changed:
+            edits = [
+                {"type": "value", "field": bar.end_field, "value": round(new_end, 4),
+                 "animation": bar.animation, "item": bar.item},
+            ]
         if edits:
             self._queue_combat_edits(tuple(edits))
 
@@ -531,7 +562,7 @@ class CombatInspectorMixin:
         is_event = bar is not None and bar.source == "event"
         self._combat_only_this.setEnabled(is_event and editable)
         self._combat_apply_all.setEnabled(is_event and editable)
-        is_sound = bar is not None and bar.is_sound
+        is_sound = bar is not None and bar.is_sound and bar.kind_name != "KillSound"
         self._combat_play_button.setVisible(is_sound)
         self._combat_play_button.setEnabled(
             is_sound and bool(bar.event_key)
@@ -641,6 +672,7 @@ class CombatInspectorMixin:
 
             layout = self._combat_inspector_layout()
             panel = self._audition_panel = AuditionPanel()
+            panel.play_requested.connect(panel.play)
             if layout is not None:
                 layout.insertWidget(max(0, layout.count() - 1), panel)
         panel.show_result(result, autoplay=True)

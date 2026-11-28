@@ -354,8 +354,7 @@ class TimingPanelMixin:
         self._timing_move.setEnabled(False)
         if rows:
             table.selectRow(0)
-        else:
-            self._timing_plot.show_retime(None)
+        self._on_timing_selection()
 
     def _selected_timing_rows(self) -> List[carry_timing.Retime]:
         indexes = sorted({index.row() for index in self._timing_table.selectedIndexes()})
@@ -382,8 +381,9 @@ class TimingPanelMixin:
                 "Measure again first."))
             return
         active_ops = {op.operation_id for op in self._edits.operations()}
-        previous = self._timing_ops.get(part, "")
-        moves = dict(self._timing_moves.get(part, {})) if (previous and previous in active_ops) else {}
+        op_key = (self._session.model, part)
+        previous = self._timing_ops.get(op_key, "")
+        moves = dict(self._timing_moves.get(op_key, {})) if (previous and previous in active_ops) else {}
         for row in rows:
             moves[row.event.key] = row.proposed
         scope = OperationScope(kind=OP_RETIME_EVENTS, model=self._session.model,
@@ -404,8 +404,8 @@ class TimingPanelMixin:
             return
         operation = self._edits.latest_operation()
         if operation is not None:
-            self._timing_ops[part] = operation.operation_id
-            self._timing_moves[part] = moves
+            self._timing_ops[op_key] = operation.operation_id
+            self._timing_moves[op_key] = moves
         moved = {row.event.key for row in rows}
         updated = [carry_timing.decide(replace(row.event, begin=row.proposed), row.curve)
                    if row.event.key in moved else row for row in self._timing_all_rows]

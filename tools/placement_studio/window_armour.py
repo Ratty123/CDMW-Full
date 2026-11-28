@@ -170,6 +170,7 @@ class ArmourPickerMixin:
         from .layout_util import fit_popup
 
         model = self._session.model if self._session is not None else ""
+        choice = getattr(self, "_armour_choice", {})
         for slot, box in self._armour_boxes.items():
             pieces = self._armour_index.pieces(model, slot)
             box.blockSignals(True)
@@ -177,6 +178,11 @@ class ArmourPickerMixin:
             box.addItem(NONE_LABEL, "")
             for piece in pieces:
                 box.addItem(piece.name, piece.path)
+            wanted = choice.get(slot, "")
+            if wanted:
+                restored = box.findData(wanted)
+                if restored >= 0:
+                    box.setCurrentIndex(restored)
             fit_popup(box)
             box.setEnabled(bool(pieces))
             box.blockSignals(False)
@@ -200,6 +206,8 @@ class ArmourPickerMixin:
             self._ensure_meshes_visible()
         self._refresh_meshes()
         if getattr(self, '_background_loading', False):
+            if not self._armour_choice and getattr(self, "_mesh_requested", None) is None:
+                self.statusBar().showMessage("Bare body")
             return  # Completion publishes the bound count without reading on the UI.
         worn = len(self._skinned_body())
         self._armour_status.setText(f"{len(self._armour_choice)} piece(s) worn, {worn} skinned")

@@ -171,6 +171,14 @@ class StudioLoadingMixin:
             return
         if self._session is not None and self._session.model != session.model:
             self._armour_choice = {}
+            stop_carry = getattr(self, "_stop_carry_index", None)
+            if callable(stop_carry):
+                stop_carry(reset_button=True)
+            self._carry_index = None
+            self._carry_filter_zone = ""
+            stop_swap = getattr(self, "_stop_swap", None)
+            if callable(stop_swap):
+                stop_swap()
         self._session = session
         self._baseline = baseline
         if edits is not None:
@@ -184,6 +192,12 @@ class StudioLoadingMixin:
             clip, rate = pending
             self._skip_combat_follow_once = True
             self._on_speed_move_preview(clip, rate)
+        pending_blender = getattr(self, "_pending_blender_hub_animation", None)
+        if pending_blender is not None:
+            self._pending_blender_hub_animation = None
+            apply_blender = getattr(self, "apply_blender_hub_animation", None)
+            if callable(apply_blender):
+                apply_blender(**pending_blender)
         self._sync_loading_state()
 
     def _ensure_meshes_prepared(self):
@@ -249,6 +263,7 @@ class StudioLoadingMixin:
         if error or value is None:
             # LatestTask delivers only the current generation, including failures.
             self._mesh_requested = None
+            self._playback_paint_pending = False
             self.statusBar().showMessage(error)
             self._sync_loading_state()
             return

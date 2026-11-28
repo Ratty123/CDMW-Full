@@ -638,6 +638,9 @@ class PlacementStudioTab(QWidget):
                 thread = getattr(studio, name, None)
                 if thread is not None:
                     tracked.append((name.lstrip("_"), thread, None))
+            for thread in tuple(getattr(studio, "_stopping_worker_threads", ())):
+                if thread is not None and all(thread is not row[1] for row in tracked):
+                    tracked.append(("stopping_worker", thread, None))
         for owner in (self, studio):
             if owner is None or not hasattr(owner, 'findChildren'):
                 continue

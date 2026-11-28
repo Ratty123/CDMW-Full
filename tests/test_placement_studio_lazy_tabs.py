@@ -92,3 +92,122 @@ def test_the_mod_count_reaches_a_closed_tab(window, monkeypatch) -> None:
     window._lower.setCurrentIndex(2)
     assert window._lower.tabText(2) == "Your mod (2)"
     assert window._mod_list.topLevelItemCount() == 2
+
+
+def test_wave3_constraints_rig_behaviour_gizmo_viewport_and_key_timeline(window, monkeypatch) -> None:
+    from types import SimpleNamespace
+    from PySide6.QtCore import QPointF
+    from tools.placement_studio.key_timeline import KeyTimeline, Lane
+    from tools.placement_studio.model import Vec3
+
+    # 1. Changing lower tab away from Carry resets edit mode in _mode_box
+    if window._mode_box.count() > 1:
+        window._mode_box.setCurrentIndex(1)
+        window._lower.setCurrentIndex(1)
+        assert str(window._mode_box.currentData() or "off") == "off"
+
+    # 2. Rig constraints preserve Driven bones edits on identical (game_path, bytes) and _reselect refreshes
+    window._ensure_tab("advanced")
+    raw = b"<Constraints></Constraints>"
+    window._rig_constraints = SimpleNamespace(game_path="rig/kliff.papr")
+    window._rig_constraints_bytes = raw
+    monkeypatch.setattr("tools.placement_studio.window_constraints.constraint_path_for_model", lambda *_a: "rig/kliff.papr")
+    reloaded = []
+    monkeypatch.setattr(window, "load_constraint_rig", lambda *a: reloaded.append(True))
+    window.show_constraints_for(SimpleNamespace(constraint_paths=("rig/kliff.papr",), constraints={"rig/kliff.papr": raw}), "rig/kliff.pab", "Kliff")
+    assert not reloaded
+
+    reselected = []
+    monkeypatch.setattr(window, "_on_chain_selected", lambda *a: reselected.append(True))
+    window._reselect("chain_0")
+    assert reselected == [True]
+
+    # 3. Rig behaviour _refresh_behaviour_table refreshes selection and _on_behaviour_reset keeps current pab
+    fake_doc = SimpleNamespace(settings=(), keys=lambda: (), for_key=lambda *_a: (), disabled={})
+    window._behaviour = SimpleNamespace(
+        settings=(),
+        disabled_sections=lambda: (),
+        pab="current.pab",
+        changed=lambda: False,
+        game_path="rig.xml",
+        document=fake_doc,
+    )
+    window._behaviour_original = SimpleNamespace(
+        document=fake_doc,
+        pab="orig.pab",
+        original=b"",
+        game_path="rig.xml",
+    )
+    beh_selected = []
+    monkeypatch.setattr(window, "_on_behaviour_selected", lambda *a: beh_selected.append(True))
+    window._refresh_behaviour_table()
+    assert beh_selected
+    window._on_behaviour_reset()
+    assert window._behaviour.pab == "current.pab"
+
+    # 4. GizmoMixin._bone_gizmo_active gates on _edit_mode == "off" and _draw_rotation_rings draws clean segments
+    vp = window._viewport
+    vp._gizmo_anchor = Vec3(0.0, 1.0, 0.0)
+    vp._bone_picking = True
+    vp._picked_bone = "Bip01"
+    vp._bone_gizmo_mode = "rotate"
+    vp._edit_mode = "move"
+    assert vp._bone_gizmo_active() is False
+    vp._edit_mode = "off"
+    assert vp._bone_gizmo_active() is True
+
+    polylines = []
+    painter = SimpleNamespace(
+        setPen=lambda *a, **k: None,
+        setBrush=lambda *a, **k: None,
+        drawPolyline=lambda poly: polylines.append(len(poly)),
+        drawText=lambda *a, **k: None,
+    )
+    vp._draw_rotation_rings(painter)
+    assert len(polylines) > 0
+
+    # 5. Viewport.pause_rendering pauses cleanly
+    vp.pause_rendering()
+
+    # 6. KeyTimeline.key_at filters keys outside visible window
+    kt = KeyTimeline()
+    kt.resize(400, 140)
+    kt.set_length(120)
+    kt.set_lanes([Lane("pose", "Pose", (5, 45, 110))])
+    kt.set_view(zoom=4.0, scroll_seconds=1.0)
+    assert kt.key_at(QPointF(kt.x_of(5), 29.0)) is None
+    assert kt.key_at(QPointF(kt.x_of(45), 29.0)) == ("pose", 45)
+
+
+def test_wave3_carry_worker_stale_model_and_guide_mirror(window, monkeypatch) -> None:
+    from unittest.mock import MagicMock
+    from tools.placement_studio import carry_plan
+
+    # 1. _carry_cache_file is parameterized per model and stale _on_carry_index_ready is ignored
+    assert window._carry_cache_file("1_phm") != window._carry_cache_file("2_phw")
+    window._carry_model = "2_phw"
+    stale_index = MagicMock()
+    window._carry_index = None
+    window._on_carry_index_ready(("1_phm", stale_index), "")
+    assert window._carry_index is None
+
+    # 2. _carry_plan passes hierarchy=self._session.bind_hierarchy to carry_plan.plan_mirrored_move
+    binding = window._current_binding()
+    if binding is not None and binding.part.in_socket:
+        seen_hierarchies = []
+        real_plan = carry_plan.plan_mirrored_move
+
+        def spy_mirror(*args, **kwargs):
+            seen_hierarchies.append(kwargs.get("hierarchy"))
+            return real_plan(*args, **kwargs)
+
+        monkeypatch.setattr(carry_plan, "plan_mirrored_move", spy_mirror)
+        # Picking the already-current spot must not auto-check _carry_mirror
+        window._carry_mirror.setChecked(False)
+        spot_idx = window._carry_box.findData(binding.part.in_socket)
+        if spot_idx >= 0:
+            window._carry_box.setCurrentIndex(spot_idx)
+            window._refresh_carry_plan()
+            assert not window._carry_mirror.isChecked()
+        window._plan_carry(binding.part.in_socket, True)
+        assert seen_hierarchies and seen_hierarchies[0] is window._session.bind_hierarchy

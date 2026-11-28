@@ -212,12 +212,19 @@ class WorkspaceLifecycle:
                 parent._clip_index_started = False
                 parent._ensure_clip_index()
                 self._index_pending = True
+                old_timer = getattr(self, "_freshness_index_timer", None)
+                if old_timer is not None:
+                    old_timer.stop()
+                    old_timer.deleteLater()
                 timer = QTimer(self)
+                self._freshness_index_timer = timer
                 timer.setInterval(100)
                 def updated():
                     if getattr(parent,"_clip_scan",None) is None:
                         timer.stop()
                         timer.deleteLater()
+                        if getattr(self, "_freshness_index_timer", None) is timer:
+                            self._freshness_index_timer = None
                         self._index_pending = False
                         self._reload_clips()
                         self._refresh()
@@ -296,6 +303,11 @@ class WorkspaceLifecycle:
 
     def done(self, result):
         self._freshness_timer.stop()
+        for attr in ("_index_poll_timer", "_freshness_index_timer"):
+            timer = getattr(self, attr, None)
+            if timer is not None:
+                timer.stop()
+                setattr(self, attr, None)
         self._freshness_task.shutdown()
         self._prepare_task.shutdown()
         self._preview.stop()

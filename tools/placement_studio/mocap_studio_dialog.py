@@ -352,7 +352,12 @@ class MocapStudioDialog(QDialog):
             if self._camera_combo.count() == 0:
                 self._refresh_cameras()
             if self._tier_combo.currentIndex() != 0:
+                self._tier_combo.blockSignals(True)
                 self._tier_combo.setCurrentIndex(0)  # Default webcam to Fast / BlazePose.
+                self._tier_combo.blockSignals(False)
+                sync_model = getattr(self, "_sync_model_status", None)
+                if callable(sync_model):
+                    sync_model()
             if self._camera_combo.count() > 0 and self._pose_sequence is None and not self._recording_active:
                 self._start_webcam_live_preview()
         else:
@@ -436,7 +441,13 @@ class MocapStudioDialog(QDialog):
         from cdmw.services.mocap_tracker import probe_video_info, read_video_preview_frame
 
         p = Path(path)
-        info = probe_video_info(p)
+        try:
+            info = probe_video_info(p)
+        except Exception as exc:
+            self._status_label.setText(str(exc))
+            QMessageBox.warning(self, translate_active_ui_text("Motion Capture Studio"), str(exc))
+            self._sync_action_buttons()
+            return
         self._video_path = p
         self._video_duration = max(0.1, info.duration_s)
         self._pose_sequence = None
@@ -447,12 +458,15 @@ class MocapStudioDialog(QDialog):
         self._trim_end_spin.setValue(self._video_duration)
         self._scrub_slider.setRange(0, max(1, int(round(self._video_duration * 30))))
         self._scrub_slider.setValue(0)
-        bgr = read_video_preview_frame(p, 0.0)
-        if bgr is not None:
-            import cv2
+        try:
+            bgr = read_video_preview_frame(p, 0.0)
+            if bgr is not None:
+                import cv2
 
-            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-            self._set_preview_rgb(rgb.tobytes(), rgb.shape[1], rgb.shape[0])
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                self._set_preview_rgb(rgb.tobytes(), rgb.shape[1], rgb.shape[0])
+        except Exception as exc:
+            self._status_label.setText(str(exc))
         self._sync_action_buttons()
 
     def _on_scrub_video(self, frame_idx: int) -> None:
@@ -460,12 +474,15 @@ class MocapStudioDialog(QDialog):
             return
         from cdmw.services.mocap_tracker import read_video_preview_frame
 
-        bgr = read_video_preview_frame(self._video_path, frame_idx / 30.0)
-        if bgr is not None:
-            import cv2
+        try:
+            bgr = read_video_preview_frame(self._video_path, frame_idx / 30.0)
+            if bgr is not None:
+                import cv2
 
-            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-            self._set_preview_rgb(rgb.tobytes(), rgb.shape[1], rgb.shape[0])
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                self._set_preview_rgb(rgb.tobytes(), rgb.shape[1], rgb.shape[0])
+        except Exception as exc:
+            self._status_label.setText(str(exc))
 
     def _set_preview_rgb(self, data: bytes, width: int, height: int) -> None:
         if not data or width <= 0 or height <= 0:
@@ -749,18 +766,25 @@ class MocapStudioDialog(QDialog):
             base_t = sliced[0].timestamp_s
             frames = [replace(f, timestamp_s=f.timestamp_s - base_t) for f in sliced]
         opts = self.cleanup_options()
-        rep = retarget_landmarks_to_clip(
-            frames,
-            self._pose_sequence.fps,
-            self._skeleton,
-            self._template,
-        )
-        cleaned = apply_mocap_cleanup(
-            rep.clip,
-            self._skeleton,
-            opts,
-            base_clip=self._base_clip or self._template,
-        )
+        try:
+            rep = retarget_landmarks_to_clip(
+                frames,
+                self._pose_sequence.fps,
+                self._skeleton,
+                self._template,
+            )
+            cleaned = apply_mocap_cleanup(
+                rep.clip,
+                self._skeleton,
+                opts,
+                base_clip=self._base_clip or self._template,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._status_label.setText(str(exc))
+            QMessageBox.warning(self, translate_active_ui_text("Motion Capture Studio"), str(exc))
+            return
+        self._stop_webcam_preview()
+        self._owner.stop_active()
         self.result_raw_clip = rep.clip
         self.result_clip = cleaned
         self.result_cleanup = opts

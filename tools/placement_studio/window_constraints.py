@@ -301,6 +301,12 @@ class SecondaryMotionMixin:
                 )
             )
             return None
+        if (
+            self._rig_constraints is not None
+            and self._rig_constraints.game_path == path
+            and self._rig_constraints_bytes == bytes(data)
+        ):
+            return None
         return self.load_constraint_rig(data, path)
 
     def _clear_constraints(self, message: str) -> None:
@@ -323,10 +329,13 @@ class SecondaryMotionMixin:
         except Exception as error:  # noqa: BLE001 - a bad rig must not close the window
             self._rig_constraints = None
             self._rig_constraints_original = None
+            self._rig_constraints_bytes = b""
             self._constraint_header.setText(f"{game_path}: {error}")
             self._chain_table.setRowCount(0)
             self._chain_detail.setRowCount(0)
+            self._chain_value.setText("--")
             self._set_controls_enabled(False)
+            self._refresh_pending()
             return str(error)
         self._rig_constraints = rig
         self._rig_constraints_original = rig
@@ -508,6 +517,7 @@ class SecondaryMotionMixin:
             item = self._chain_table.item(row, 0)
             if item and item.text() == name:
                 self._chain_table.selectRow(row)
+                self._on_chain_selected()
                 return
         self._on_chain_selected()
 

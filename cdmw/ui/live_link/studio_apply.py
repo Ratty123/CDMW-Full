@@ -228,7 +228,15 @@ def apply_to_placement(window, record: PromotionRecord) -> list[str]:
         if _select_text(studio._carry_box, stow):
             plan = getattr(studio, "_carry_plan", None)
             if plan is not None and not plan.blocked and plan.changes_anything:
-                studio._on_carry_move_clicked()
+                apply_op = getattr(studio, "_apply_move_operation", None)
+                replacements = getattr(getattr(plan, "request", None), "replacements", ())
+                if callable(apply_op) and not replacements:
+                    apply_op(plan, None, acknowledge=lambda _box: None)
+                    refresh_plan = getattr(studio, "_refresh_carry_plan", None)
+                    if callable(refresh_plan):
+                        refresh_plan()
+                else:
+                    studio._on_carry_move_clicked()
                 lines.append(f"Stowed: {studio._selected_part} now carried at {stow}.")
             else:
                 label = getattr(studio, "_carry_plan_label", None)
@@ -251,7 +259,8 @@ def apply_to_placement(window, record: PromotionRecord) -> list[str]:
             if baselines is None:
                 baselines = {}
                 setattr(studio, "_live_link_socket_baselines", baselines)
-            base = baselines.setdefault((id(studio._session), path, child), socket)
+            cache_key = (id(studio._edits), getattr(studio._session, "model", ""), path, child)
+            base = baselines.setdefault(cache_key, socket)
             rotation, translation = placement_delta(base, placement.get("position", (0, 0, 0)),
                                                     placement.get("degrees", (0, 0, 0)))
             with studio._edits.undo_step():

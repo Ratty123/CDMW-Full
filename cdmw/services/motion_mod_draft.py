@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Optional, Sequence
+from uuid import uuid4
 
 from cdmw.services.animation_speed_service import SpeedFactors, SpeedTuningError
 
@@ -129,6 +130,70 @@ def _key(path: str) -> str:
     return str(path).replace("\\", "/").strip("/").lower()
 
 
+_PAIRED_FIELDS = {
+    "event.begin": "event.end",
+    "event.end": "event.begin",
+    "speed.start_time": "speed.end_time",
+    "speed.end_time": "speed.start_time",
+    "just_time.start_time": "just_time.end_time",
+    "just_time.end_time": "just_time.start_time",
+    "frame_tag.start_time": "frame_tag.end_time",
+    "frame_tag.end_time": "frame_tag.start_time",
+    "on_hit.start_time": "on_hit.end_time",
+    "on_hit.end_time": "on_hit.start_time",
+    "move_speed.start_time": "move_speed.end_time",
+    "move_speed.end_time": "move_speed.start_time",
+    "animation.start_time": "animation.end_time",
+    "animation.end_time": "animation.start_time",
+}
+
+
+def _coalesce_combat_edits(held: Sequence[dict], checked_list: Sequence[dict]) -> tuple[dict, ...]:
+    out = tuple(held)
+    for checked in checked_list:
+        if checked["type"] != "structure":
+            checked_batch = checked.get("batch")
+            anim_id = int(checked.get("animation", 0))
+            field_name = str(checked.get("field") or "")
+            is_event_order_sensitive = checked["type"] == "event" or field_name.startswith("event.")
+            last = max(
+                (
+                    i
+                    for i, item in enumerate(out)
+                    if item["type"] == "structure"
+                    or (
+                        is_event_order_sensitive
+                        and item["type"] == "value"
+                        and str(item.get("field") or "") == "event.begin"
+                        and int(item.get("animation", 0)) == anim_id
+                        and (not checked_batch or item.get("batch") != checked_batch)
+                    )
+                ),
+                default=-1,
+            )
+            target = {k: v for k, v in checked.items() if k not in ("value", "only_this", "batch")}
+            tail = out[last + 1:]
+            sibling_field = _PAIRED_FIELDS.get(field_name) if checked["type"] == "value" else None
+            if sibling_field and not checked_batch:
+                pos = next((i for i, item in enumerate(tail)
+                            if {k: v for k, v in item.items() if k not in ("value", "only_this", "batch")} == target), None)
+                sibling_target = {**target, "field": sibling_field}
+                has_sibling = any(
+                    {k: v for k, v in item.items() if k not in ("value", "only_this", "batch")} == sibling_target
+                    for item in tail
+                )
+                if pos is not None and has_sibling:
+                    out = out[:last + 1 + pos] + (checked,) + out[last + 1 + pos + 1:]
+                    continue
+            out = out[:last + 1] + tuple(
+                item
+                for item in tail
+                if {k: v for k, v in item.items() if k not in ("value", "only_this", "batch")} != target
+            )
+        out = out + (checked,)
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class BlendDraftEntry:
     """Value edits to one `.motionblending`: dicts of owner, member, index, element and value."""
@@ -192,9 +257,25 @@ class MotionModDraft:
 
         return unsubscribe
 
-    def _commit_locked(self) -> list[Callable[[], None]]:
+    def _snapshot_locked(self) -> tuple[dict, dict, dict, int]:
+        return (dict(self.speed), dict(self.combat), dict(self.blend), self._revision)
+
+    def _commit_locked(self, backup: Optional[tuple[dict, dict, dict, int]] = None) -> list[Callable[[], None]]:
+        prev_rev = self._revision
         self._revision += 1
-        self.save()
+        try:
+            self.save()
+        except OSError:
+            if backup is not None:
+                speed, combat, blend, prev_rev = backup
+                self.speed.clear()
+                self.speed.update(speed)
+                self.combat.clear()
+                self.combat.update(combat)
+                self.blend.clear()
+                self.blend.update(blend)
+            self._revision = prev_rev
+            raise
         return list(self._listeners)
 
     def _notify_listeners(self, listeners: Sequence[Callable[[], None]]) -> None:
@@ -219,24 +300,26 @@ class MotionModDraft:
         key = str(path).replace("\\", "/").strip("/").lower()
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             if factors.is_identity:
                 if self.speed.pop(key, None) is not None:
-                    listeners = self._commit_locked()
+                    listeners = self._commit_locked(backup)
             else:
                 self.speed[key] = SpeedDraftEntry(str(path), str(label or path), factors,
                                                   tuple(dict.fromkeys(str(item) for item in linked)))
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
     def remove_speed(self, paths: Sequence[str]) -> None:
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             removed = False
             for path in paths:
                 removed = self.speed.pop(str(path).replace("\\", "/").strip("/").lower(), None) is not None or removed
             if removed:
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
@@ -245,6 +328,15 @@ class MotionModDraft:
     def combat_entries(self) -> tuple[CombatDraftEntry, ...]:
         with self._lock:
             return tuple(sorted(self.combat.values(), key=lambda entry: entry.label.lower()))
+
+    def preview_combat_edits(self, path: str, label: str, edits: Sequence[Mapping[str, object]]) -> CombatDraftEntry:
+        """Return the resulting `CombatDraftEntry` for ``edits`` without mutating or saving."""
+
+        checked_list = [check_combat_edit(edit) for edit in edits]
+        with self._lock:
+            entry = self.combat.get(_key(path))
+            held = tuple(entry.edits) if entry else ()
+        return CombatDraftEntry(str(path), str(label or path), _coalesce_combat_edits(held, checked_list))
 
     def add_combat_edit(self, path: str, label: str, edit: Mapping[str, object]) -> None:
         """Queue one edit; a later edit of the same field and target replaces the earlier one."""
@@ -257,64 +349,75 @@ class MotionModDraft:
         checked_list = [check_combat_edit(edit) for edit in edits]
         if not checked_list:
             return
+        if len(checked_list) > 1 and not all(item["type"] == "structure" for item in checked_list):
+            if not any(item.get("batch") for item in checked_list if item["type"] == "value"):
+                batch_id = f"b-{uuid4().hex[:8]}"
+                checked_list = [
+                    ({**item, "batch": batch_id} if item["type"] == "value" else item)
+                    for item in checked_list
+                ]
         with self._lock:
+            backup = self._snapshot_locked()
             entry = self.combat.get(_key(path))
-            held = tuple(entry.edits) if entry else ()
-            for checked in checked_list:
-                if checked["type"] != "structure":
-                    checked_batch = checked.get("batch")
-                    anim_id = int(checked.get("animation", 0))
-                    is_event_field = str(checked.get("field") or "").startswith("event.")
-                    last = max(
-                        (
-                            i
-                            for i, item in enumerate(held)
-                            if item["type"] == "structure"
-                            or (
-                                is_event_field
-                                and item["type"] == "value"
-                                and str(item.get("field") or "") == "event.begin"
-                                and int(item.get("animation", 0)) == anim_id
-                                and (not checked_batch or item.get("batch") != checked_batch)
-                            )
-                        ),
-                        default=-1,
-                    )
-                    target = {k: v for k, v in checked.items() if k not in ("value", "only_this", "batch")}
-                    held = held[:last + 1] + tuple(
-                        item
-                        for item in held[last + 1:]
-                        if {k: v for k, v in item.items() if k not in ("value", "only_this", "batch")} != target
-                    )
-                held = held + (checked,)
+            held = _coalesce_combat_edits(tuple(entry.edits) if entry else (), checked_list)
             self.combat[_key(path)] = CombatDraftEntry(str(path), str(label or path), held)
-            listeners = self._commit_locked()
+            listeners = self._commit_locked(backup)
         self._notify_listeners(listeners)
 
-    def undo_combat_edit(self, path: str) -> bool:
-        """Drop the latest combat edit of ``path``; False when there is none."""
+    def peek_last_combat_batch(self, path: str) -> tuple[dict, ...]:
+        """Return the trailing atomic combat edit (or multi-edit batch) for ``path``."""
 
-        listeners: list[Callable[[], None]] = []
         with self._lock:
             entry = self.combat.get(_key(path))
             if entry is None or not entry.edits:
+                return ()
+            batch = entry.edits[-1].get("batch")
+            if not batch:
+                return (dict(entry.edits[-1]),)
+            count = 0
+            for item in reversed(entry.edits):
+                if item.get("batch") == batch:
+                    count += 1
+                else:
+                    break
+            return tuple(dict(item) for item in entry.edits[-count:])
+
+    def undo_combat_edit(self, path: str) -> bool:
+        """Drop the latest combat edit (or batch) of ``path``; False when there is none."""
+
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            backup = self._snapshot_locked()
+            entry = self.combat.get(_key(path))
+            if entry is None or not entry.edits:
                 return False
-            if len(entry.edits) == 1:
+            batch = entry.edits[-1].get("batch")
+            drop = 1
+            if batch:
+                drop = 0
+                for item in reversed(entry.edits):
+                    if item.get("batch") == batch:
+                        drop += 1
+                    else:
+                        break
+            remaining = entry.edits[:-drop]
+            if not remaining:
                 del self.combat[_key(path)]
             else:
-                self.combat[_key(path)] = CombatDraftEntry(entry.path, entry.label, entry.edits[:-1])
-            listeners = self._commit_locked()
+                self.combat[_key(path)] = CombatDraftEntry(entry.path, entry.label, remaining)
+            listeners = self._commit_locked(backup)
         self._notify_listeners(listeners)
         return True
 
     def remove_combat(self, paths: Sequence[str]) -> None:
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             removed = False
             for path in paths:
                 removed = self.combat.pop(_key(path), None) is not None or removed
             if removed:
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
@@ -328,16 +431,18 @@ class MotionModDraft:
         checked = check_blend_edit(edit)
         target = {k: v for k, v in checked.items() if k != "value"}
         with self._lock:
+            backup = self._snapshot_locked()
             entry = self.blend.get(_key(path))
             kept = tuple(item for item in (entry.edits if entry else ())
                          if {k: v for k, v in item.items() if k != "value"} != target)
             self.blend[_key(path)] = BlendDraftEntry(str(path), str(label or path), kept + (checked,))
-            listeners = self._commit_locked()
+            listeners = self._commit_locked(backup)
         self._notify_listeners(listeners)
 
     def remove_blend_edit(self, path: str, owner: str, member: str, index: int = 0, element: int = 0) -> bool:
         target = {"owner": str(owner), "member": str(member), "index": int(index), "element": int(element)}
         with self._lock:
+            backup = self._snapshot_locked()
             entry = self.blend.get(_key(path))
             if entry is None:
                 return False
@@ -348,45 +453,49 @@ class MotionModDraft:
                 self.blend[_key(path)] = BlendDraftEntry(entry.path, entry.label, kept)
             else:
                 del self.blend[_key(path)]
-            listeners = self._commit_locked()
+            listeners = self._commit_locked(backup)
         self._notify_listeners(listeners)
         return True
 
     def clear_blend(self) -> None:
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             if self.blend:
                 self.blend.clear()
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
     def clear(self) -> None:
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             if self.speed or self.combat or self.blend:
                 self.speed.clear()
                 self.combat.clear()
                 self.blend.clear()
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
     def clear_speed(self) -> None:
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             if self.speed:
                 self.speed.clear()
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
     def clear_combat(self) -> None:
         listeners: list[Callable[[], None]] = []
         with self._lock:
+            backup = self._snapshot_locked()
             if self.combat:
                 self.combat.clear()
-                listeners = self._commit_locked()
+                listeners = self._commit_locked(backup)
         if listeners:
             self._notify_listeners(listeners)
 
@@ -461,6 +570,7 @@ class MotionModDraft:
         draft.saved_at = float(data.get("saved_at") or 0.0)
         if problems:
             draft.load_error = "Some saved speed changes could not be restored: " + "; ".join(problems[:3])
+            draft.path = None
         return draft
 
 

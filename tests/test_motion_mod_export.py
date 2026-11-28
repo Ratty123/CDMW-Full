@@ -291,3 +291,143 @@ def test_resource_combat_edit_validates_composes_and_undoes(tmp_path):
 
     assert draft.undo_combat_edit(CHART) is True
     assert not draft.combat_entries()
+
+
+def test_window_slide_then_edge_retime_coalesces_without_inverting_start_end(tmp_path):
+    from cdmw.services.motion_mod_compose import combat_edit_group, draft_chart_view
+
+    data = chart_bytes()
+    draft_path = tmp_path / "draft.json"
+    draft = MotionModDraft.load(draft_path)
+
+    # Slide speed window right to 0.50..0.70, then drag right edge to 0.75.
+    draft.add_combat_edits(PATH, "Chart", [
+        {"type": "value", "field": "speed.end_time", "value": 0.70, "animation": 0, "item": 0},
+        {"type": "value", "field": "speed.start_time", "value": 0.50, "animation": 0, "item": 0},
+    ])
+    draft.add_combat_edit(PATH, "Chart", {"type": "value", "field": "speed.end_time", "value": 0.75, "animation": 0, "item": 0})
+
+    # Also test just_time window slide left then left-edge retime.
+    draft.add_combat_edits(PATH, "Chart", [
+        {"type": "value", "field": "just_time.start_time", "value": 0.05, "animation": 0, "item": 0},
+        {"type": "value", "field": "just_time.end_time", "value": 0.25, "animation": 0, "item": 0},
+    ])
+    draft.add_combat_edit(PATH, "Chart", {"type": "value", "field": "just_time.start_time", "value": 0.08, "animation": 0, "item": 0})
+
+    reloaded = MotionModDraft.load(draft_path)
+    composed = draft_chart_view(data, PATH, reloaded.combat_entries()[0])
+    group = combat_edit_group(reloaded.combat_entries(), {PATH: data}.get)
+    assert group.transforms[PATH].apply(None) == composed
+
+
+def test_event_payload_edits_respect_event_begin_reorder_barriers(tmp_path, monkeypatch):
+    import struct
+    from cdmw.core.action_chart_binary import FRAME_EVENT_KINDS, FRAME_EVENT_SIZES, decode_action_chart, event_sound_keys
+    from cdmw.services.motion_mod_compose import draft_chart_view
+    from tests import test_action_chart_binary as fixtures
+
+    sound = FRAME_EVENT_KINDS.index("SoundEvent")
+    s0 = bytearray(FRAME_EVENT_SIZES[sound])
+    struct.pack_into("<5H", s0, 0, sound, 0, 0, 0x100, 0xFFFF)
+    struct.pack_into("<I", s0, 196, 0x1111)
+    s1 = bytearray(FRAME_EVENT_SIZES[sound])
+    struct.pack_into("<5H", s1, 0, sound, 0, 0, 0x100, 0xFFFF)
+    struct.pack_into("<I", s1, 196, 0x2222)
+    monkeypatch.setattr(fixtures, "frame_events", lambda: bytes(s0) + bytes(s1))
+    data = bytearray(fixtures.chart_bytes())
+    chart = decode_action_chart(bytes(data))
+    first, second = chart.animations[0].events
+    struct.pack_into("<ffI", data, first.offset, 0.1, -1.0, 0)
+    struct.pack_into("<ffI", data, second.offset, 0.3, -1.0, len(s0) // 4)
+    shipped = bytes(data)
+
+    draft = MotionModDraft.load(tmp_path / "draft.json")
+    draft.add_combat_edit(PATH, "Sword", {"type": "event", "field": "event key", "value": 0xAAAA, "animation": 0, "event": 0, "only_this": True})
+    draft.add_combat_edit(PATH, "Sword", {"type": "value", "field": "event.begin", "value": 0.5, "animation": 0, "item": 0})
+    draft.add_combat_edit(PATH, "Sword", {"type": "event", "field": "event key", "value": 0xBBBB, "animation": 0, "event": 0, "only_this": True})
+
+    out = draft_chart_view(shipped, PATH, draft.combat_entries()[0])
+    redecoded = decode_action_chart(out, virtual_path=PATH)
+    from cdmw.core.action_chart_binary import frame_event_at
+    keys = [event_sound_keys(out, frame_event_at(redecoded, out, ref))[0].key for ref in redecoded.animations[0].events]
+    assert keys == [0xBBBB, 0xAAAA]
+
+
+def test_speed_edit_group_composes_disjoint_clips_on_shared_linked_chart_and_skips_unchanged():
+    other = "actionchart/bin__/upperaction/1_pc/1_phm/other_upper.paac"
+    shared = {PATH: chart_bytes(), BASIC: chart_bytes(), other: chart_bytes()}
+
+    group = speed_edit_group(
+        [
+            SpeedDraftEntry(PATH, "Sword", SpeedFactors(1.0, {"attack": 2.0}), (BASIC,)),
+            SpeedDraftEntry(other, "Other", SpeedFactors(1.0, {"guard": 1.5}), (BASIC,)),
+        ],
+        shared.get,
+    )
+    assert BASIC in group.transforms
+    assert _rates(group.transforms[BASIC].apply(None), BASIC) == [2.0]
+
+    # Whole-set only (no clip factors) has no per-clip changes for linked chart BASIC, so BASIC is skipped.
+    set_only = speed_edit_group(
+        [SpeedDraftEntry(PATH, "Sword", SpeedFactors(2.0), (BASIC,))],
+        shared.get,
+    )
+    assert BASIC not in set_only.transforms
+    assert BASIC not in set_only.manifest["speed_tuning"]["charts"]
+
+
+def test_draft_partial_load_failure_preserves_file_and_commit_rolls_back_on_oserror(tmp_path, monkeypatch):
+    from cdmw.core import atomic_file
+
+    path = tmp_path / "draft.json"
+    bad_payload = {
+        "schema": 1,
+        "speed": [
+            {"path": PATH, "factors": {"set": 1.5}},
+            {"path": "broken.paac", "factors": {"kinds": {"bad_kind": 2}}},
+        ],
+    }
+    raw = json.dumps(bad_payload)
+    path.write_text(raw, encoding="utf-8")
+    partial = MotionModDraft.load(path)
+    assert partial.load_error and partial.path is None
+    partial.set_speed(BASIC, "Basic", SpeedFactors(2.0))
+    assert path.read_text(encoding="utf-8") == raw
+
+    draft = MotionModDraft.load(tmp_path / "clean.json")
+    draft.set_speed(PATH, "Sword", SpeedFactors(1.5))
+    rev_before = draft.revision
+    monkeypatch.setattr(atomic_file, "atomic_write_text", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        draft.set_speed(BASIC, "Basic", SpeedFactors(2.0))
+    assert draft.revision == rev_before
+    assert BASIC.lower() not in draft.speed
+
+
+def test_carry_retime_and_combat_structural_edit_compose_on_same_chart(tmp_path):
+    from cdmw.core.action_chart_binary import decode_action_chart
+    from cdmw.services.motion_mod_compose import COMBAT_GROUP_KEY, combat_edit_group
+    from cdmw.services.motion_mod_draft import CombatDraftEntry
+    from tests.test_placement_studio_carry_timing import CHART, chart_bytes
+    from tests.test_placement_studio_operations import FILES, _Baseline
+    from tools.placement_studio import carry_timing
+    from tools.placement_studio.editing import EditSession, OperationScope
+    from tools.placement_studio.editing_operations import OP_RETIME_EVENTS
+
+    shipped = chart_bytes()
+    edits = EditSession({**FILES, CHART: shipped})
+    scope = OperationScope(kind=OP_RETIME_EVENTS, model="1_phm", allowed_chart_events=(carry_timing.event_key(CHART, 0, 0),))
+    with edits.begin_operation(scope, label="Timing") as handle:
+        # Move event 0 past event 1 (creating unsorted begin order in EditSession).
+        handle.retime_event(CHART, 0, 0, 0.95)
+    operation = edits.latest_operation()
+
+    combat = combat_edit_group(
+        [CombatDraftEntry(CHART, "Two-hand", ({"type": "structure", "op": "duplicate_event", "animation": 0, "item": 0},))],
+        {CHART: shipped}.get,
+    )
+    request = save_mod.SaveRequest(name="Retime + Dup", folder=tmp_path / "out", include=(operation.operation_id, COMBAT_GROUP_KEY))
+    outcome = save_mod.save_mod(edits, request, baseline=_Baseline({**FILES, CHART: shipped}), chart_groups=[combat])
+    assert outcome.saved, outcome.problems
+    redecoded = decode_action_chart((outcome.results[0].root / CHART).read_bytes(), virtual_path=CHART)
+    assert len(redecoded.animations[0].events) == 4

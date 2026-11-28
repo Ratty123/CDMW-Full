@@ -42,7 +42,8 @@ class GizmoMixin:
 
     def _bone_gizmo_active(self) -> bool:
         return bool(
-            getattr(self, "_bone_picking", False)
+            getattr(self, "_edit_mode", "off") == "off"
+            and getattr(self, "_bone_picking", False)
             and getattr(self, "_picked_bone", "")
             and getattr(self, "_bone_gizmo_mode", "off") in ("rotate", "move")
             and self._gizmo_anchor is not None
@@ -71,7 +72,10 @@ class GizmoMixin:
         )
         eye = self._camera.eye()
         for axis, a, b, colour in rings:
-            points: List[QPointF] = []
+            segments: List[List[QPointF]] = []
+            current: List[QPointF] = []
+            first_visible = False
+            last_visible = False
             for step in range(0, 97):
                 angle = step / 96.0 * 2.0 * math.pi
                 ca, sa = math.cos(angle) * radius, math.sin(angle) * radius
@@ -83,15 +87,27 @@ class GizmoMixin:
                 # Draw only the camera-facing half. Hiding the back arcs removes most of the
                 # crossings where two rings overlap on screen, which is where a grab was
                 # genuinely ambiguous — and it reads as a solid gizmo rather than a wire ball.
-                if (
+                front = (
                     (world.x - centre.x) * (eye.x - centre.x)
                     + (world.y - centre.y) * (eye.y - centre.y)
                     + (world.z - centre.z) * (eye.z - centre.z)
-                ) < 0.0:
-                    continue
-                projected = self._project(world)
+                ) >= 0.0
+                projected = self._project(world) if front else None
                 if projected is not None:
-                    points.append(projected)
+                    current.append(projected)
+                    if step == 0:
+                        first_visible = True
+                    if step == 96:
+                        last_visible = True
+                elif current:
+                    segments.append(current)
+                    current = []
+            if current:
+                segments.append(current)
+            if len(segments) > 1 and first_visible and last_visible:
+                segments[-1].extend(segments[0][1:])
+                segments.pop(0)
+            points = [pt for seg in segments for pt in seg]
             if len(points) < 3:
                 continue
             self._rings[axis] = points
@@ -99,11 +115,13 @@ class GizmoMixin:
             active = axis in (self._grabbed_axis, self._hovered_axis)
             painter.setPen(QPen(colour.lighter(140) if active else colour, 3.0 if active else 1.5))
             painter.setBrush(Qt.NoBrush)
-            # Front arcs are contiguous in parameter order, so a polyline is correct here.
-            painter.drawPolyline(QPolygonF(points))
+            for seg in segments:
+                if len(seg) >= 2:
+                    painter.drawPolyline(QPolygonF(seg))
             if active:
+                longest = max(segments, key=len)
                 painter.drawText(
-                    points[len(points) // 2] + QPointF(6, -4),
+                    longest[len(longest) // 2] + QPointF(6, -4),
                     f"{axis} {translate_active_ui_text('axis')}",
                 )
 

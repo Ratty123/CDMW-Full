@@ -402,7 +402,7 @@ def save_mod(
                             keep_backup=not request.into_dmm,
                             managed_folder=request.into_dmm,
                             manifest_json_extra=manifest_extra,
-                            shipped_paths=tuple(transforms))
+                            shipped_paths=tuple(dict.fromkeys((*transforms, *extra))))
         return SaveOutcome(tuple(results), destination=destination, manual_operation=manual_id,
                            backup=results[0].backup_root)
     except (PackagingError, EditError, OSError, ValueError) as exc:

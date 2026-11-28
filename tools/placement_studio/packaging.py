@@ -473,6 +473,13 @@ def build_package(
     patched: Tuple[str, ...] = ()
     if manager.upper() == "DMM" and dmm_xml_patches:
         files, patched, manifest = _lower_for_dmm(files, manifest, base_for or _baseline_reader(baseline))
+    if patched:
+        lowered_sources = {
+            item.lower()
+            for p in patched
+            for item in (p, p[:-6] if p.lower().endswith(".patch") else p)
+        }
+        new_paths = [path for path in new_paths if path.lower() not in lowered_sources]
     payload_paths = sorted(files)
 
     info = ModPackageInfo(
@@ -715,10 +722,6 @@ def build_for_operations(
 
     isolated = session.isolated_session(wanted)
     files = isolated.preview()
-    if not files:
-        raise PackagingError(
-            "The selected operation changes no file, so there is nothing to package"
-        )
     extra = dict(extra_files or {})
     files_by_lower = {path.lower(): path for path in files}
     overlap = sorted({files_by_lower[path.lower()] for path in extra if path.lower() in files_by_lower})
@@ -738,6 +741,10 @@ def build_for_operations(
     for path, transform in transforms.items():
         canonical = files_by_lower.get(path.lower(), path)
         files[canonical] = transform.apply(files.get(canonical))
+    if not files:
+        raise PackagingError(
+            "The selected operation changes no file, so there is nothing to package"
+        )
     baseline_read = _baseline_reader(baseline)
 
     def base_for(path: str) -> Optional[bytes]:
@@ -758,6 +765,11 @@ def build_for_operations(
     if transforms:
         manifest["chart_edited_files"] = sorted(transforms)
 
+    shipped = tuple(dict.fromkeys((
+        *transforms,
+        *extra,
+        *(path for path in files if isolated.original_bytes(path) is not None),
+    )))
     results = build_all(
         plan,
         files,
@@ -773,6 +785,6 @@ def build_for_operations(
         managed_folder=managed_folder,
         base_for=base_for,
         manifest_json_extra=manifest_json_extra,
-        shipped_paths=tuple(transforms),
+        shipped_paths=shipped,
     )
     return results, verdict

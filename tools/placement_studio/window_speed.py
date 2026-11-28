@@ -49,10 +49,14 @@ class MovesSpeedMixin:
         refresh = getattr(self, "_refresh_mod_list", None)
         if callable(refresh):
             refresh()
-        blend_path = getattr(self, "_blend_path", "")
-        blend_data = getattr(self, "_blend_data", None)
-        blend_rows = getattr(self, "_blend_rows", None)
-        blend_table = getattr(self, "_blend_table", None)
+        workspace = getattr(self, "_speed_workspace", None)
+        if workspace is not None and hasattr(workspace, "refresh_queue_state"):
+            workspace.refresh_queue_state()
+        built = getattr(self, "_built_attr", None)
+        blend_path = built("_blend_path", "") if callable(built) else getattr(self, "_blend_path", "")
+        blend_data = built("_blend_data", None) if callable(built) else getattr(self, "_blend_data", None)
+        blend_rows = built("_blend_rows", None) if callable(built) else getattr(self, "_blend_rows", None)
+        blend_table = built("_blend_table", None) if callable(built) else getattr(self, "_blend_table", None)
         populate = getattr(self, "_populate_blend_table", None)
         if (
             blend_path
@@ -68,11 +72,13 @@ class MovesSpeedMixin:
         """Read the chart index on a worker once there is something to save, so saving does not wait on it."""
 
         services = getattr(self, "_motion_services", None)
+        job_factory = getattr(services, "chart_reader_job", None)
         reader = getattr(services, "chart_reader", None)
         draft = self._motion_draft()
-        if self._chart_reader_warm or not callable(reader) or draft is None or draft.empty:
+        if self._chart_reader_warm or (not callable(job_factory) and not callable(reader)) or draft is None or draft.empty:
             return
         self._chart_reader_warm = True
+        job = job_factory() if callable(job_factory) else reader
         from .background import LatestTask
 
         task = getattr(self, "_chart_reader_task", None)
@@ -81,8 +87,10 @@ class MovesSpeedMixin:
             task.setObjectName("motion_chart_index")
 
         def work(cancelled, _progress):
+            if cancelled():
+                return None
             try:
-                reader()  # the index is cached per game state; the save reuses it
+                job()  # the index is cached per game state; the save reuses it
             except (OSError, ValueError):
                 return None
             return True
@@ -159,22 +167,50 @@ class MovesSpeedMixin:
 
         self._speed_preview_factor = float(factor) if factor > 0 else 1.0
         playback = getattr(self, "_playback", None)
-        if not clip:
-            return
         follow_chart = not getattr(self, "_skip_combat_follow_once", False)
         self._skip_combat_follow_once = False
-        self._request_move_sounds(clip)
-        follow = getattr(self, "_combat_follow_move", None)
-        if follow_chart and follow is not None:
-            follow(clip)
+        if not clip:
+            return
         current = getattr(self, "_playback_entry", None)
         wanted = clip.replace("\\", "/").lower()
         self._speed_preview_clip = clip
-        if current is not None and _same_clip(current.path, wanted) and playback is not None and playback.loaded:
+        workspace = getattr(self, "_speed_workspace", None)
+        state = workspace.state() if workspace is not None and hasattr(workspace, "state") else {}
+        ws_set = str(state.get("set") or "").replace("\\", "/").strip("/").lower()
+        combat_path = str(getattr(self, "_combat_path", "") or "").replace("\\", "/").strip("/").lower()
+        built = getattr(self, "_built_attr", None)
+        timeline = built("_combat_timeline") if callable(built) else getattr(self, "_combat_timeline", None)
+        tracks = timeline.tracks() if timeline is not None else None
+        services = getattr(self, "_motion_services", None)
+        can_read_chart = callable(getattr(services, "read_file", None))
+        same_timeline = (
+            not ws_set
+            or not can_read_chart
+            or (
+                ws_set == combat_path
+                and tracks is not None
+                and bool(tracks.clip)
+                and _same_clip(tracks.clip, wanted)
+            )
+        )
+        same_loaded_clip = (
+            current is not None
+            and _same_clip(current.path, wanted)
+            and playback is not None
+            and playback.loaded
+        )
+        if same_loaded_clip and (not follow_chart or same_timeline):
             self._apply_speed_preview_rate()
             if not follow_chart and not playback.playing and playback.last_frame > 0:
                 self._playback_loop_box.setChecked(True)
                 self._on_playback_toggle()
+            return
+        self._request_move_sounds(clip)
+        follow = getattr(self, "_combat_follow_move", None)
+        if follow_chart and follow is not None:
+            follow(clip)
+        if same_loaded_clip:
+            self._apply_speed_preview_rate()
             return
 
         def play() -> None:
@@ -327,6 +363,20 @@ class MovesSpeedMixin:
             draft.clear_speed()
         if COMBAT_GROUP_KEY in keys:
             draft.clear_combat()
+            redo = getattr(self, "_combat_redo", None)
+            if isinstance(redo, dict):
+                redo.clear()
+            if getattr(self, "_combat_shipped", None) is not None and (
+                not hasattr(self, "_tab_built") or self._tab_built("animations")
+            ):
+                rebuild = getattr(self, "_rebuild_combat", None)
+                current = getattr(self, "_combat_current_animation", None)
+                if callable(rebuild):
+                    rebuild(current() if callable(current) else None)
+            else:
+                refresh_history = getattr(self, "_refresh_history_buttons", None)
+                if callable(refresh_history):
+                    refresh_history()
         if BLEND_GROUP_KEY in keys:
             draft.clear_blend()
 

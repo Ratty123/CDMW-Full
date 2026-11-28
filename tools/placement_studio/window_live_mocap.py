@@ -309,7 +309,7 @@ class LiveMocapMixin:
     def _toggle_live_mocap_panel(self) -> None:
         if not self._tab_built("edit"):
             return
-        if self._live_mocap_panel.isVisible() and (self._live_mocap_active or self._live_mocap_sequence is not None):
+        if not self._live_mocap_panel.isHidden():
             self._stop_live_mocap(hide_panel=True)
             return
 
@@ -699,14 +699,18 @@ class LiveMocapMixin:
             if self._live_mocap_retargeter is not None
             else IDENTITY_QUAT
         )
-        rep = retarget_landmarks_to_clip(
-            rebased,
-            self._live_mocap_sequence.fps,
-            skeleton,
-            template,
-            extra_rotation=cal_rot,
-        )
-        cleaned = apply_mocap_cleanup(rep.clip, skeleton, opts, base_clip=template)
+        try:
+            rep = retarget_landmarks_to_clip(
+                rebased,
+                self._live_mocap_sequence.fps,
+                skeleton,
+                template,
+                extra_rotation=cal_rot,
+            )
+            cleaned = apply_mocap_cleanup(rep.clip, skeleton, opts, base_clip=template)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet"), str(exc))
+            return
         self._stop_live_mocap(hide_panel=True, restore_pose=False)
         self._apply_mocap_result(cleaned, "live_webcam", opts, raw_clip=rep.clip)
 

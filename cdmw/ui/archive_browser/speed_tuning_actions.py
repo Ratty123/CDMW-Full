@@ -259,6 +259,12 @@ class ArchiveSpeedTuningActionsMixin:
         self._attach_game_table_panel(panel)
         from cdmw.ui.speed_prefabs.hosting import route_speed_page
 
+        def _is_queued(path: str) -> bool:
+            from cdmw.services.motion_mod_draft import motion_mod_draft
+
+            norm = str(path or "").replace("\\", "/").strip("/").lower()
+            return bool(norm and norm in motion_mod_draft().speed)
+
         workspace = SpeedPrefabsWorkspace(
             (),
             load_set=lambda path: read_speed_set(index(), _read, path, mod_folder=holder.get("mod_folder")),
@@ -282,6 +288,7 @@ class ArchiveSpeedTuningActionsMixin:
             retry_load=lambda: self._load_speed_workspace(workspace),
             on_show=lambda: self._refresh_speed_workspace(workspace),
             export_text=ADD_TO_YOUR_MOD,
+            is_queued=_is_queued,
         )
         workspace.setObjectName(TOOL_KEY)
         # Active hosted pages are shown by their host tabs; keep unhosted pages attached.
@@ -327,6 +334,17 @@ class ArchiveSpeedTuningActionsMixin:
             if not root:
                 raise ValueError("Set the game folder in Browse Archives first.")
             return shipped_chart_reader(root, resident_source=_capture_resident(root))
+
+        def chart_reader_job():
+            root = self._action_chart_root()
+            resident_source = _capture_resident(root)
+
+            def job():
+                if not root:
+                    raise ValueError("Set the game folder in Browse Archives first.")
+                return shipped_chart_reader(root, resident_source=resident_source)
+
+            return job
 
         def sound_cues(chart_path: str, clip: str):
             # Captured here, on the UI thread: a rescan may replace the browser's mapping.
@@ -438,7 +456,7 @@ class ArchiveSpeedTuningActionsMixin:
         return MotionServices(speed_page=lambda: self.speed_workspace_page("animation"),
                               chart_reader=chart_reader, draft=motion_mod_draft, sound_cues=sound_cues,
                               read_file=read_file, sound_names=sound_names, chart_catalog=chart_catalog,
-                              audition=audition)
+                              audition=audition, chart_reader_job=chart_reader_job)
 
     def _open_current_archive_chart_in_motion_combat(self) -> None:
         entry = self._current_archive_action_chart_entry()
@@ -476,6 +494,8 @@ class ArchiveSpeedTuningActionsMixin:
         from cdmw.services.motion_mod_draft import motion_mod_draft
 
         motion_mod_draft().set_speed(path, chart_label(path), factors, tuple(linked))
+        if isValid(workspace) and hasattr(workspace, "refresh_queue_state"):
+            workspace.refresh_queue_state()
         if factors.is_identity:
             self.shell.set_status_message(f"{chart_label(path)} is back at the game's speed and left Your mod.")
         else:
@@ -491,6 +511,8 @@ class ArchiveSpeedTuningActionsMixin:
         draft = motion_mod_draft()
         for path in paths:
             draft.set_speed(path, chart_label(path), factors, ())
+        if isValid(workspace) and hasattr(workspace, "refresh_queue_state"):
+            workspace.refresh_queue_state()
         self.shell.set_status_message(f"{len(paths)} set(s) are in Your mod in Motion & Combat.")
 
     def _with_speed_index(self, workspace, then: Callable[[ChartArchiveIndex], None]) -> None:

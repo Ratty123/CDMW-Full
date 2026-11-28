@@ -310,3 +310,23 @@ def test_tracker_preserves_forward_negative_z_synthesizes_ear_head_and_gates_off
     assert frame.keypoints_3d["nose"][2] < -0.05
     # Off-screen foot below frame gets down-weighted cleanly.
     assert frame.confidences["left_foot"] <= 0.16
+
+
+def test_synthesize_spine_handles_missing_pts_2d_keys() -> None:
+    from cdmw.services.mocap_tracker import OnnxPoseTracker
+
+    pts_3d = {
+        "left_upper_arm": (0.2, -0.4, 0.0),
+        "right_upper_arm": (-0.2, -0.4, 0.0),
+        "left_thigh": (0.1, 0.2, 0.0),
+        "right_thigh": (-0.1, 0.2, 0.0),
+        "left_ear": (0.08, -0.6, 0.0),
+        "right_ear": (-0.08, -0.6, 0.0),
+    }
+    pts_2d = {"left_upper_arm": (0.6, 0.3)}
+    confs = {k: 0.9 for k in pts_3d}
+    OnnxPoseTracker._synthesize_spine(pts_3d, pts_2d, confs)
+    assert "spine" in pts_3d
+    assert "spine2" in pts_3d
+    assert "hips" in pts_3d
+    assert "head" in pts_3d

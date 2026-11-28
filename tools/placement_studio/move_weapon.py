@@ -397,7 +397,11 @@ class MoveWeaponDialog(WorkspaceLifecycle, QDialog):
         self._unit = unit
         self._unit_error = error or ""
         self._reviewed = False
-        self._orientation_reviewed.setChecked(False)
+        self._orientation_reviewed.blockSignals(True)
+        try:
+            self._orientation_reviewed.setChecked(False)
+        finally:
+            self._orientation_reviewed.blockSignals(False)
         self._point_destination_at_current()
         self._reload_clips()
         self._refresh()
@@ -405,7 +409,11 @@ class MoveWeaponDialog(WorkspaceLifecycle, QDialog):
     def _on_destination_changed(self) -> None:
         if self._syncing:
             return
-        self._orientation_reviewed.setChecked(False)
+        self._orientation_reviewed.blockSignals(True)
+        try:
+            self._orientation_reviewed.setChecked(False)
+        finally:
+            self._orientation_reviewed.blockSignals(False)
         self._reviewed = False
         self._reload_clips()
         self._refresh()

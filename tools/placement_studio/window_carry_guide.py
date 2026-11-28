@@ -143,7 +143,12 @@ class CarryGuideMixin:
                               scope=carry.AnimationScope(carry.SCOPE_PLACEMENT_ONLY))
         try:
             if mirrored:
-                return carry_plan.plan_mirrored_move(self._session, self._edits, request), ""
+                return carry_plan.plan_mirrored_move(
+                    self._session,
+                    self._edits,
+                    request,
+                    hierarchy=self._session.bind_hierarchy,
+                ), ""
             return plan_move(self._session, self._edits, request), ""
         except carry_plan.MirrorError as exc:
             return None, str(exc)
@@ -170,7 +175,7 @@ class CarryGuideMixin:
         self._carry_mirror.blockSignals(True)
         self._carry_mirror.setEnabled(possible)
         if not keep_mirror or spot != self._carry_mirror_spot:
-            self._carry_mirror.setChecked(possible and hand == "left")
+            self._carry_mirror.setChecked(possible and hand == "left" and spot != current)
         if not possible:
             self._carry_mirror.setChecked(False)
         self._carry_mirror.blockSignals(False)

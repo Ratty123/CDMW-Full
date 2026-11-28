@@ -340,14 +340,20 @@ class OnnxPoseTracker:
         if "left_thigh" in pts_3d and "right_thigh" in pts_3d:
             hips = _mid(pts_3d["left_thigh"], pts_3d["right_thigh"])
             pts_3d["hips"] = hips  # type: ignore[assignment]
-            pts_2d["hips"] = _mid(pts_2d["left_thigh"], pts_2d["right_thigh"])  # type: ignore[assignment]
+            if "left_thigh" in pts_2d and "right_thigh" in pts_2d:
+                pts_2d["hips"] = _mid(pts_2d["left_thigh"], pts_2d["right_thigh"])  # type: ignore[assignment]
             confs["hips"] = min(confs.get("left_thigh", 1.0), confs.get("right_thigh", 1.0))
         if "left_upper_arm" in pts_3d and "right_upper_arm" in pts_3d:
             chest = _mid(pts_3d["left_upper_arm"], pts_3d["right_upper_arm"])
-            chest_2d = _mid(pts_2d["left_upper_arm"], pts_2d["right_upper_arm"])
+            chest_2d = (
+                _mid(pts_2d["left_upper_arm"], pts_2d["right_upper_arm"])
+                if ("left_upper_arm" in pts_2d and "right_upper_arm" in pts_2d)
+                else None
+            )
             chest_c = min(confs.get("left_upper_arm", 1.0), confs.get("right_upper_arm", 1.0))
             pts_3d["spine2"] = chest  # type: ignore[assignment]
-            pts_2d["spine2"] = chest_2d  # type: ignore[assignment]
+            if chest_2d is not None:
+                pts_2d["spine2"] = chest_2d  # type: ignore[assignment]
             confs["spine2"] = chest_c
             pts_3d["left_shoulder"] = _lerp_pt(chest, pts_3d["left_upper_arm"], 0.65)  # type: ignore[assignment]
             pts_3d["right_shoulder"] = _lerp_pt(chest, pts_3d["right_upper_arm"], 0.65)  # type: ignore[assignment]
@@ -360,7 +366,8 @@ class OnnxPoseTracker:
                 confs["spine1"] = confs["spine"]
             if "head" in pts_3d:
                 pts_3d["neck"] = _lerp_pt(chest, pts_3d["head"], 0.35)  # type: ignore[assignment]
-                pts_2d["neck"] = _lerp_pt(chest_2d, pts_2d["head"], 0.35)  # type: ignore[assignment]
+                if chest_2d is not None and "head" in pts_2d:
+                    pts_2d["neck"] = _lerp_pt(chest_2d, pts_2d["head"], 0.35)  # type: ignore[assignment]
                 confs["neck"] = min(chest_c, confs.get("head", 1.0))
 
 

@@ -176,8 +176,11 @@ class CarryPickerMixin:
 
         self._carry_status = QLabel("")
         self._carry_index: Optional[carry.CarryIndex] = None
+        self._carry_model = ""
         self._carry_thread = None
         self._carry_worker = None
+        self._pending_carry_offer = None
+        self._stopping_worker_threads: set = set()
         self._swap_thread = None
         self._swap_worker = None
         self._swap_preview = None
@@ -273,15 +276,16 @@ class CarryPickerMixin:
             orientation_reviewed=False,
         )
         plan = plan_move(self._session, self._edits, request)
-        if plan.blocked:
-            self.statusBar().showMessage(
-                f"That spot needs other animations too; use Use another weapon's animations… on the "
-                f"Animations tab to move it there: {plan.blockers[0]}"
-            )
+        if plan.blocked or not plan.changes_anything:
+            if plan.blocked:
+                self.statusBar().showMessage(
+                    f"That spot needs other animations too; use Use another weapon's animations… on the "
+                    f"Animations tab to move it there: {plan.blockers[0]}"
+                )
             self._populate_carry_box()
             return
+        self._pending_carry_offer = (socket, previous_zone)
         self._start_move(plan, play_after=False)
-        self._offer_carry_clips(socket, previous_zone)
 
     # ── the animation half ──────────────────────────────────────────
 
@@ -412,11 +416,21 @@ class CarryPickerMixin:
 
     def _on_prepared_move_ready(self, scene, error):
         self._carry_swap.setEnabled(True)
+        pending_offer = getattr(self, "_pending_carry_offer", None)
+        self._pending_carry_offer = None
         if error or scene is None:
             self._pending_move = None
             self.statusBar().showMessage(f"Nothing was changed: {error or 'cancelled'}")
             return
-        self._apply_move_operation(scene.prepared.plan, scene.prepared)
+        if self._session is None or scene.prepared.plan.unit.model != self._session.model:
+            self._pending_move = None
+            return
+        if self._apply_move_operation(scene.prepared.plan, scene.prepared):
+            if pending_offer is not None:
+                self._offer_carry_clips(*pending_offer)
+            refresh_plan = getattr(self, "_refresh_carry_plan", None)
+            if callable(refresh_plan):
+                refresh_plan()
 
     def _move_preparation_work(self, plan):
         from copy import copy
@@ -618,11 +632,20 @@ class CarryPickerMixin:
         if task is not None:
             task.cancel()
         if self._swap_worker is not None:
+            for sig, slot in ((self._swap_worker.progress, self._on_swap_progress),
+                              (self._swap_worker.done, self._on_swap_ready)):
+                try:
+                    sig.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
             self._swap_worker.stop()
         thread = self._swap_thread
         if thread is not None:
             from .background import schedule_release
             worker = self._swap_worker
+            stopping = self.__dict__.setdefault("_stopping_worker_threads", set())
+            stopping.add(thread)
+            thread.finished.connect(lambda t=thread: stopping.discard(t))
             thread.setParent(None)
             schedule_release(thread, worker)
             thread.requestInterruption()
@@ -722,6 +745,7 @@ class CarryPickerMixin:
             from PySide6.QtCore import QTimer
             timer = QTimer(dialog)
             timer.setInterval(100)
+            dialog._index_poll_timer = timer
             dialog._index_pending = True
             dialog._check_summary.setText("Indexing animations… placement controls remain available")
             dialog._preview_placement.setEnabled(False)
@@ -731,7 +755,7 @@ class CarryPickerMixin:
                     dialog._index_pending = False
                     dialog._reload_clips()
                     dialog._refresh()
-                    dialog._preview_placement.setEnabled(True)
+                    dialog._preview_placement.setEnabled(dialog._plan is not None and dialog._prepare_for is not None)
             timer.timeout.connect(update_index)
             timer.start()
         return dialog
@@ -740,18 +764,27 @@ class CarryPickerMixin:
         plan = dialog.plan()
         if plan is None:
             return
+        weapon_id = getattr(plan.unit, "weapon_id", "")
+        if weapon_id and hasattr(self, "_weapon_box"):
+            cur_weapon = self._weapon_box.currentData()
+            if getattr(cur_weapon, "weapon_id", None) != weapon_id:
+                for idx in range(1, self._weapon_box.count()):
+                    if getattr(self._weapon_box.itemData(idx), "weapon_id", None) == weapon_id:
+                        self._weapon_box.setCurrentIndex(idx)
+                        break
         chosen_part = plan.unit.primary_part
         if chosen_part and chosen_part != self._selected_part:
             self._selected_part = chosen_part
             self._sync_part_box(chosen_part)
         prepared = dialog.prepared() if hasattr(dialog, "prepared") else None
+        effective_plan = getattr(prepared, "plan", None) or plan
         if prepared is not None:
             self._play_after_swap = dialog.play_after
-            pairs = [(r.target, r.donor) for r in plan.request.replacements]
+            pairs = [(r.target, r.donor) for r in effective_plan.request.replacements]
             self._swap_preview = self._preview_pair(pairs) if pairs else None
-            self._apply_move_operation(plan, prepared)
+            self._apply_move_operation(effective_plan, prepared)
         else:
-            self._start_move(plan, play_after=dialog.play_after, preview=dialog.preview_clip())
+            self._start_move(effective_plan, play_after=dialog.play_after, preview=dialog.preview_clip())
 
     def _preview_planned_placement(self, plan) -> None:
         # All previews live in the workspace, against private resolver/pose state.
@@ -946,11 +979,11 @@ class CarryPickerMixin:
 
     # ── measuring ───────────────────────────────────────────────────
 
-    def _carry_cache_file(self) -> Path:
+    def _carry_cache_file(self, model: Optional[str] = None) -> Path:
         from .corpus import work_root
 
-        model = self._session.model if self._session else "unknown"
-        return Path(work_root()) / f"carry-index-{model}.json"
+        chosen_model = model or (self._session.model if self._session else "unknown")
+        return Path(work_root()) / f"carry-index-{chosen_model}.json"
 
     def _carry_session_signature(self):
         from hashlib import sha256
@@ -979,11 +1012,11 @@ class CarryPickerMixin:
         self._refresh_carry_status()
         return True
 
-    def _save_carry_cache(self) -> None:
+    def _save_carry_cache(self, model: Optional[str] = None) -> None:
         if self._carry_index is None:
             return
         try:
-            path = self._carry_cache_file()
+            path = self._carry_cache_file(model)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 json.dumps({"scoring": _CACHE_VERSION, "index": self._carry_index.to_json(),
@@ -995,7 +1028,7 @@ class CarryPickerMixin:
             pass  # a failed write costs a re-measure, nothing more
 
     def _start_carry_index(self, *, explicit: bool = False) -> None:
-        if self._carry_thread is not None or self._session is None:
+        if self._carry_thread is not None or self._session is None or self._edits is None:
             return
         if self._load_carry_cache():
             if explicit:
@@ -1015,6 +1048,7 @@ class CarryPickerMixin:
 
         model = self._session.model
         from .corpus import game_root, package_signature
+        self._carry_model = model
         self._carry_source_identity = package_signature(game_root())
         self._carry_signature = self._carry_session_signature()
         entries = [
@@ -1042,18 +1076,20 @@ class CarryPickerMixin:
 
     def _on_carry_index_ready(self, index, error: str) -> None:
         from .corpus import game_root, package_signature
+        worker_model = getattr(getattr(self, "_carry_worker", None), "_model", "") or getattr(self, "_carry_model", "")
         if getattr(self, "_carry_source_identity", None) != package_signature(game_root()):
             index, error = None, "Installation changed during carry analysis; refresh required"
         if getattr(self, '_carry_signature', None) != self._carry_session_signature():
             index, error = None, 'Placement changed during carry analysis; prepare again'
-        self._stop_carry_index()
-        self._carry_match.setEnabled(True)
+        self._stop_carry_index(reset_button=True)
+        if self._session is None or (worker_model and self._session.model != worker_model):
+            return
         if index is None:
             self._carry_status.setText(error or "measuring cancelled")
             return
         self._carry_index = index
         if not error:
-            self._save_carry_cache()
+            self._save_carry_cache(worker_model)
         self._refresh_carry_status()
         if error:
             self._carry_status.setText(f'Draw analysis incomplete: {len(error.splitlines())} unreadable clips')
@@ -1062,15 +1098,26 @@ class CarryPickerMixin:
         if socket:
             self._offer_carry_clips(socket)
 
-    def _stop_carry_index(self) -> None:
+    def _stop_carry_index(self, *, reset_button: bool = False) -> None:
         if self._carry_worker is not None:
+            for sig, slot in ((self._carry_worker.progress, self._on_carry_progress),
+                              (self._carry_worker.done, self._on_carry_index_ready)):
+                try:
+                    sig.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
             self._carry_worker.stop()
         if self._carry_thread is not None:
             from .background import schedule_release
             thread = self._carry_thread
+            stopping = self.__dict__.setdefault("_stopping_worker_threads", set())
+            stopping.add(thread)
+            thread.finished.connect(lambda t=thread: stopping.discard(t))
             thread.setParent(None)
             schedule_release(thread, self._carry_worker)
             thread.requestInterruption()
             thread.quit()
             self._carry_thread = None
             self._carry_worker = None
+        if reset_button and hasattr(self, "_carry_match"):
+            self._carry_match.setEnabled(True)

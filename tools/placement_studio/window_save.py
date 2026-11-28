@@ -380,11 +380,8 @@ class SaveModMixin:
         except (ValueError, OSError) as exc:
             # A chart the game no longer holds, or a factor past a chart's limit: say so, write nothing.
             return save_mod.SaveOutcome(problems=(str(exc),))
-        groups = resolved.get("chart_groups", ())
         outcome = save_mod.save_mod(self._edits, request, **resolved,
                                     baseline_current=self._baseline_current)
-        if outcome.saved and groups:
-            self._forget_saved_speed({group.key for group in groups})  # saved: in the mod now, not waiting
         return outcome
 
     def _save_request(self):

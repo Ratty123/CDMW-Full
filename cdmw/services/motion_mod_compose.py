@@ -120,7 +120,9 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
             paths[key] = path
         return bases[key]
 
-    linked_seen: set[str] = set()
+    linked_clips: dict[str, dict[str, float]] = {}
+    linked_owners: dict[str, str] = {}
+    linked_factors: dict[str, object] = {}
     for entry in entries:
         path = _normal(entry.path)
         shipped = base_of(path)
@@ -129,13 +131,27 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
         clips = _clip_factors(load_editable_chart(shipped, path), shipped, entry.factors)
         for other in dict.fromkeys(_normal(item) for item in entry.linked):
             other_key = other.lower()
-            if other_key == path.lower() or other_key in own or other_key in linked_seen:
+            if other_key == path.lower() or other_key in own:
                 continue
-            linked_seen.add(other_key)
-            base_of(other)
-            steps.setdefault(other_key, []).append(
-                _speed_step(other, entry.factors, clip_factors=clips, scale_rate=False))
-            charts_block.setdefault(other, {"linked_to": path})
+            if other_key not in linked_owners:
+                linked_owners[other_key] = path
+                linked_factors[other_key] = entry.factors
+                paths.setdefault(other_key, other)
+            bucket = linked_clips.setdefault(other_key, {})
+            for clip_key, factor in clips.items():
+                bucket.setdefault(clip_key, factor)
+    for other_key, merged_clips in linked_clips.items():
+        if not merged_clips:
+            continue
+        other = paths[other_key]
+        shipped_other = base_of(other)
+        factors = linked_factors[other_key]
+        if plan_speed_edits(shipped_other, other, factors, clip_factors=merged_clips, scale_rate=False).empty:
+            continue
+        steps.setdefault(other_key, []).append(
+            _speed_step(other, factors, clip_factors=merged_clips, scale_rate=False)
+        )
+        charts_block.setdefault(other, {"linked_to": linked_owners[other_key]})
     transforms = {paths[key]: ChartTransform(paths[key], bases[key], tuple(items)) for key, items in steps.items()}
     title, detail = _speed_lines(entries)
     return ChartEditGroup(
@@ -143,6 +159,34 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
         {MANIFEST_KEY: {"note": SPEED_GENERATOR_NOTE, "charts": dict(sorted(charts_block.items()))}},
         name_hint=title.replace("Animation speed: ", "Speed "),
     )
+
+
+def _ensure_event_order(data: bytes, path: str) -> bytes:
+    """Sort out-of-order animation event rows by `begin` before structural edits check invariants."""
+
+    import struct
+    from cdmw.core.action_chart_binary import FRAME_EVENT_INSTANCE_SIZE, _animation_layout
+
+    chart = load_editable_chart(data, path)
+    buffer = bytearray(data)
+    changed = False
+    for anim_idx in range(len(chart.animations)):
+        _first, count_at, end = _animation_layout(chart, data, anim_idx)
+        count = buffer[count_at]
+        if count > 1:
+            rows = [
+                struct.unpack_from("<ffIII", buffer, count_at + 1 + idx * FRAME_EVENT_INSTANCE_SIZE)
+                for idx in range(count)
+            ]
+            sorted_rows = sorted(rows, key=lambda row: row[0])
+            if any(a[:3] != b[:3] or a[4] != b[4] for a, b in zip(rows, sorted_rows)):
+                block = b"".join(
+                    struct.pack("<ffIII", begin, finish, dword, seq, cond)
+                    for seq, (begin, finish, dword, _old_seq, cond) in enumerate(sorted_rows)
+                )
+                buffer[count_at + 1:end] = block
+                changed = True
+    return bytes(buffer) if changed else data
 
 
 def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
@@ -161,6 +205,7 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
         while idx < len(edits):
             edit = edits[idx]
             if edit["type"] == "structure":
+                data = _ensure_event_order(data, path)
                 data = apply_structure_edit(data, path, edit)
                 idx += 1
             elif edit["type"] == "resource":
@@ -182,14 +227,21 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
                         and edits[idx + len(group)].get("batch") == batch
                     ):
                         group.append(edits[idx + len(group)])
-                elif idx + 1 < len(edits) and edits[idx + 1]["type"] == "value":
-                    nxt = edits[idx + 1]
-                    if (
-                        not nxt.get("batch")
-                        and int(edit["animation"]) == int(nxt["animation"])
-                        and int(edit["item"]) == int(nxt["item"])
-                        and {str(edit["field"]), str(nxt["field"])} == {"event.begin", "event.end"}
-                    ):
+                else:
+                    reordered_items: dict[int, set[int]] = {}
+                    if str(edit["field"]) == "event.begin":
+                        reordered_items.setdefault(int(edit["animation"]), set()).add(int(edit["item"]))
+                    while idx + len(group) < len(edits):
+                        nxt = edits[idx + len(group)]
+                        if nxt["type"] != "value" or nxt.get("batch"):
+                            break
+                        nxt_anim = int(nxt["animation"])
+                        nxt_item = int(nxt["item"])
+                        nxt_field = str(nxt["field"])
+                        if nxt_anim in reordered_items and nxt_field.startswith("event.") and nxt_item not in reordered_items[nxt_anim]:
+                            break
+                        if nxt_field == "event.begin":
+                            reordered_items.setdefault(nxt_anim, set()).add(nxt_item)
                         group.append(nxt)
                 data = apply_chart_value_edits(
                     data,

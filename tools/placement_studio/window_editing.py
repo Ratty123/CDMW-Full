@@ -558,6 +558,8 @@ class EditPanelMixin:
             sockets_by_file[path] = document_sockets
 
         preferred = self._socket_file_of(self._selected_socket) if self._selected_socket else ""
+        if picked is not None and files:
+            preferred = files[0][1]
         length, reason = self._retarget_length_target()
         return NewSocketDialog(
             self,
@@ -1030,21 +1032,35 @@ class EditPanelMixin:
     def _visible_history(self):
         from .layout_util import is_current_page
 
-        if is_current_page(self._built_attr("_constraints_page")) and self._history_position("constraints") != (0, False):
-            return "constraints"
-        if is_current_page(self._built_attr("_behaviour_page")) and self._history_position("rig") != (0, False):
-            return "rig"
-        if is_current_page(self._built_attr("_animation_editor_page")):
-            if self._history_position("animation") != (0, False):
-                return "animation"
-            if self._history_position("combat") != (0, False):
-                return "combat"
-        if is_current_page(self._built_attr("_animation_page")) and self._history_position("combat") != (0, False):
-            return "combat"
+        candidates: list[str] = []
+        if is_current_page(self._built_attr("_constraints_page")):
+            candidates.append("constraints")
+        elif is_current_page(self._built_attr("_behaviour_page")):
+            candidates.append("rig")
+        elif is_current_page(self._built_attr("_animation_editor_page")):
+            stack = list(reversed(getattr(self, "_undo_context_stack", ())))
+            anim_or_combat = [area for area in stack if area in ("animation", "combat")]
+            for area in ("animation", "combat"):
+                if area not in anim_or_combat:
+                    anim_or_combat.append(area)
+            candidates.extend(anim_or_combat)
+        elif is_current_page(self._built_attr("_animation_page")):
+            candidates.append("combat")
+        elif is_current_page(self._built_attr("_carry_page")):
+            candidates.append("placement")
         for area in reversed(getattr(self, "_undo_context_stack", ())):
+            if area not in candidates:
+                candidates.append(area)
+        if "placement" not in candidates:
+            candidates.append("placement")
+
+        for area in candidates:
+            if self._history_position(area)[0] > 0:
+                return area
+        for area in candidates:
             if self._history_position(area) != (0, False):
                 return area
-        return "placement"
+        return candidates[0] if candidates else "placement"
 
     def _history_position(self, area):
         if area == "animation":
@@ -1537,12 +1553,18 @@ class EditPanelMixin:
             self.statusBar().showMessage(f"{label}: moved {socket_label(target.child.name)}.")
 
     def _export(self) -> None:
+        from cdmw.core.protected_roots import ProtectedGameFolderWrite
+
         if self._edits is None or not self._edits.modified_paths():
             return
         target = QFileDialog.getExistingDirectory(self, "Export edited files to")
         if not target:
             return
-        written = self._edits.write(target)
+        try:
+            written = self._edits.write(target)
+        except (ProtectedGameFolderWrite, OSError) as exc:
+            QMessageBox.warning(self, "Export failed", str(exc))
+            return
         QMessageBox.information(
             self,
             "Exported",

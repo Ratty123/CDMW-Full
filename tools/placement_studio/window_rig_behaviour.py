@@ -381,6 +381,7 @@ class RigBehaviourMixin:
         # populated rather than blank with everything greyed out.
         if rows and not self._behaviour_table.selectionModel().hasSelection():
             self._behaviour_table.selectRow(0)
+        self._on_behaviour_selected()
         self._refresh_behaviour_pending()
 
     # ---------------------------------------------------------------- selection
@@ -447,9 +448,14 @@ class RigBehaviourMixin:
     def _on_behaviour_reset(self) -> None:
         if self._behaviour_original is None:
             return
-        if self._behaviour != self._behaviour_original:
+        if self._behaviour is not None and self._behaviour.changed():
             self._behaviour_history.record(self._behaviour)
-        self._behaviour = self._behaviour_original
+        self._behaviour = RigBehaviour(
+            document=self._behaviour_original.document,
+            pab=self._behaviour.pab if self._behaviour is not None else self._behaviour_original.pab,
+            original=self._behaviour_original.original,
+            game_path=self._behaviour_original.game_path,
+        )
         self._refresh_behaviour_table()
 
     def _step_behaviour_history(self, *, redo):

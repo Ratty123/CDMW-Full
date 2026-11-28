@@ -232,3 +232,41 @@ class NewSocketDialogTests(unittest.TestCase):
     def test_the_dialog_reports_the_file_it_will_write_to(self) -> None:
         dialog = _dialog(preferred_file=_ITEM_PATH)
         self.assertEqual(dialog.game_path, _ITEM_PATH)
+
+    def test_picked_hint_and_preferred_parent_are_shown_and_selected(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        dialog = _dialog(
+            preferred_file=_BODY_PATH,
+            preferred_parent="Bip_Spine2",
+            picked_hint="Clicked near Pelvis",
+        )
+        labels = [w.text() for w in dialog.findChildren(QLabel)]
+        self.assertIn("Clicked near Pelvis", labels)
+        self.assertEqual(dialog._bone_box.currentText(), "Bip_Spine2")
+
+    def test_typing_a_custom_bone_name_uses_the_typed_text_over_an_existing_selection(self) -> None:
+        dialog = _dialog(preferred_file=_BODY_PATH)
+        dialog._name_edit.setText("Typed_Bone_Socket")
+        dialog._bone_box.setCurrentIndex(0)
+        dialog._bone_box.setEditText("B_Custom_Runtime_Bone")
+        self.assertEqual(dialog.socket().parent_bone, "B_Custom_Runtime_Bone")
+
+    def test_start_translation_applies_only_when_keeping_identity_and_preferred_parent(self) -> None:
+        dialog = _dialog(
+            preferred_file=_BODY_PATH,
+            preferred_parent="Bip_Spine2",
+            start_translation=Vec3(1.0, 2.0, 3.0),
+        )
+        dialog._name_edit.setText("Picked_Socket")
+        self.assertEqual(dialog.socket().translation, Vec3(1.0, 2.0, 3.0))
+
+        # Changing parent bone drops the start_translation baked for preferred_parent.
+        dialog._bone_box.setCurrentIndex(dialog._bone_box.findData("Bip01"))
+        self.assertEqual(dialog.socket().translation, Vec3())
+
+        # Copying from an existing socket uses that socket's translation instead.
+        dialog._bone_box.setCurrentIndex(dialog._bone_box.findData("Bip_Spine2"))
+        pos = dialog._copy_box.findData("Pelvis_L_Socket")
+        dialog._copy_box.setCurrentIndex(pos)
+        self.assertAlmostEqual(dialog.socket().translation.z, 0.15, places=6)

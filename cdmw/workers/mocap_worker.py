@@ -172,13 +172,14 @@ class _WebcamCaptureWorker(QObject):
 
     @Slot()
     def run(self) -> None:
-        import cv2
-
-        cap = open_camera(self._camera_index)
-        if not cap.isOpened():
-            self.finished.emit(self._request_id, None, f"Could not open webcam {self._camera_index}.")
-            return
+        cap = None
         try:
+            import cv2
+
+            cap = open_camera(self._camera_index)
+            if not cap.isOpened():
+                self.finished.emit(self._request_id, None, f"Could not open webcam {self._camera_index}.")
+                return
             tracker: Optional[OnnxPoseTracker] = None
             if self._model_path:
                 tracker = (
@@ -276,7 +277,8 @@ class _WebcamCaptureWorker(QObject):
         except Exception as exc:  # noqa: BLE001
             self.finished.emit(self._request_id, None, str(exc))
         finally:
-            cap.release()
+            if cap is not None:
+                cap.release()
 
 
 import math  # noqa: E402
@@ -408,7 +410,7 @@ class MocapWorkerOwner(QObject):
                     t.requestInterruption()
                     t.quit()
                     if wait_ms > 0:
-                        t.wait(min(wait_ms, 50))
+                        t.wait(min(wait_ms, 250))
                 if t.isRunning():
                     self._stopping_threads.add(t)
             except RuntimeError:
@@ -481,7 +483,7 @@ class MocapWorkerOwner(QObject):
         on_finished: Callable[[int, object, str], None],
         on_pose: Optional[Callable[[int, object], None]] = None,
     ) -> int:
-        self.stop_active()
+        self.stop_active(wait_ms=200)
         self._request_id += 1
         req_id = self._request_id
         self._cb_frame = on_frame

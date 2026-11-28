@@ -1188,3 +1188,40 @@ def test_move_table_ignores_previously_saved_broken_column_widths(qt_app, tmp_pa
         dialog.deleteLater()
         policy.deleteLater()
         qt_app.processEvents()
+
+
+def test_queued_draft_state_clears_filter_and_reemits_preview_across_sets(qt_app):
+    queued = {PATH}
+    dialog, _calls = _dialog(is_queued=lambda path: path in queued)
+    try:
+        # At 1x, export_button stays enabled if is_queued(set_path) is True, and tracks refresh_queue_state().
+        assert dialog.select_set(PATH)
+        assert dialog.factors().is_identity
+        assert dialog.export_button.isEnabled()
+        queued.clear()
+        dialog.refresh_queue_state()
+        assert not dialog.export_button.isEnabled()
+
+        # In listed scope, export_button enables if any listed set is queued.
+        queued.add(SECOND)
+        dialog.set_scope("listed")
+        assert dialog.export_button.isEnabled()
+
+        # select_set clears set_filter_edit before selecting the requested chart.
+        dialog.set_scope("set")
+        dialog.set_filter_edit.setText("nonexistent_filter_string")
+        assert dialog.select_set(SECOND)
+        assert dialog.set_filter_edit.text() == ""
+
+        # Switching sets sharing the same clip still emits move_preview_requested.
+        emitted = []
+        dialog.move_preview_requested.connect(lambda clip, factor: emitted.append((clip, factor)))
+        assert dialog.select_set(PATH)
+        count_after_first = len(emitted)
+        assert dialog.select_set(SECOND)
+        assert len(emitted) > count_after_first
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        qt_app.processEvents()
+

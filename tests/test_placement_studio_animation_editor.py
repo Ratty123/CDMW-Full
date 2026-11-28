@@ -607,3 +607,56 @@ def test_this_move_only_scope_writes_custom_paa_and_resource_edit(window, monkey
     window._clip_edit_add_button.click()
     assert list(window._edits.operations()) == before_ops
     assert "not added" in window._clip_edit_status.text()
+
+
+def test_wave3_animation_editor_blender_defer_mocap_options_and_kept_target(window, monkeypatch) -> None:
+    from types import SimpleNamespace
+    from tools.paa_motion.mocap_cleanup import MocapCleanupOptions
+
+    # 1. Cold-start apply_blender_hub_animation defers until session finishes loading
+    orig_session = window._session
+    window._session = None
+    window._model_loading = True
+    try:
+        res = window.apply_blender_hub_animation("dummy.glb", clip_name="custom_label")
+        assert res == ""
+        assert window._pending_blender_hub_animation is not None
+        assert window._pending_blender_hub_animation["glb_path"] == "dummy.glb"
+    finally:
+        window._session = orig_session
+        window._model_loading = False
+        window._pending_blender_hub_animation = None
+
+    # 2. Bridge teardown runs cleanly on character switch even when _clip_edit is None
+    torn = []
+    window._clip_edit = None
+    window._bridge_anim_model = "other_rig"
+    window._bridge_anim_controller = SimpleNamespace(
+        close=lambda: torn.append(True),
+        has_pending_return=lambda: False,
+    )
+    window._editor_follow_character()
+    assert torn == [True]
+    assert window._bridge_anim_controller is None
+
+    # 3. _kept_target respects fallback_to_playing flag
+    assert window._kept_target() == (None, "")
+    assert window._kept_target(fallback_to_playing=True) == (window._playback_entry, TARGET)
+    window._playback_entry = None
+    assert window._kept_target(fallback_to_playing=True) == (None, "")
+
+    # 4. _reapply_mocap_cleanup preserves mirror and speed
+    monkeypatch.setattr(window, "_editor_skeleton", lambda: _skeleton())
+    window._start_clip_edit()
+    window._mocap_raw_clip = _clip()
+    window._mocap_cleanup_opts = MocapCleanupOptions(mirror=True, speed=1.5)
+    captured = []
+
+    def fake_cleanup(raw_clip, skel, opts, base_clip=None):
+        captured.append(opts)
+        return raw_clip
+
+    monkeypatch.setattr("tools.paa_motion.mocap_cleanup.apply_mocap_cleanup", fake_cleanup)
+    window._reapply_mocap_cleanup()
+    assert captured and captured[0].mirror is True
+    assert abs(captured[0].speed - 1.5) < 1e-6

@@ -107,6 +107,7 @@ class PlaybackMixin:
         self._play_sounds_box.setObjectName("playbackSoundsBox")
         self._play_sounds_box.setChecked(True)
         self._play_sounds_box.setToolTip("Play decoded timeline SoundEvent audio in sync with viewport playback.")
+        self._play_sounds_box.toggled.connect(self._on_play_sounds_toggled)
         layout.addWidget(self._play_sounds_box)
 
         self._playback_rest_button = QPushButton("Bind pose")
@@ -181,6 +182,15 @@ class PlaybackMixin:
             self._playback_timer.start()
         else:
             self._playback_timer.stop()
+            stop_sounds = getattr(self, "_stop_active_sound_effects", None)
+            if callable(stop_sounds):
+                stop_sounds()
+
+    def _on_play_sounds_toggled(self, checked: bool) -> None:
+        if not checked:
+            stop_sounds = getattr(self, "_stop_active_sound_effects", None)
+            if callable(stop_sounds):
+                stop_sounds()
 
     def _on_playback_loop(self, checked: bool) -> None:
         self._playback.looping = bool(checked)
@@ -211,19 +221,28 @@ class PlaybackMixin:
         self._playback_paint_pending = False
         self._viewport.set_moving(False)
         self._playback_play_button.setText("Play")
+        stop_sounds = getattr(self, "_stop_active_sound_effects", None)
+        if callable(stop_sounds):
+            stop_sounds()
 
     def _on_playback_clear(self) -> None:
         self._stop_playback()
         self._playback.clear()
+        self._playback_entry = None
         self._playback_play_button.setText("Play")
         self._playback_play_button.setEnabled(False)
-        self._playback_slider.setEnabled(False)
+        self._playback_slider.blockSignals(True)
         self._playback_slider.setValue(0)
+        self._playback_slider.blockSignals(False)
+        self._playback_slider.setEnabled(False)
         self._playback_rest_button.setEnabled(False)
         if self._session is not None:
             self._session.clear_pose()
         self._playback_label.setText("No clip loaded")
         self._refresh_scene()
+        update_overlay = getattr(self, "_update_combat_overlay", None)
+        if callable(update_overlay):
+            update_overlay(sample=True)
 
     def _on_playback_tick(self) -> None:
         if not self._playback.playing or not self._playback.loaded:
@@ -239,7 +258,9 @@ class PlaybackMixin:
         continuing, prev_s, curr_s = self._playback.advance_step(elapsed)
         if not continuing:
             self._stop_playback()
-        self._playback_paint_pending = self._playback.playing
+        is_hidden = getattr(self._viewport, "isHidden", None)
+        viewport_hidden = bool(is_hidden()) if callable(is_hidden) else False
+        self._playback_paint_pending = self._playback.playing and not viewport_hidden
         self._apply_playback_frame()
         if self._play_sounds_box.isChecked():
             trigger = getattr(self, "_trigger_combat_sounds_in_window", None)

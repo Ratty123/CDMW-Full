@@ -543,3 +543,21 @@ def test_the_worker_measures_on_a_private_session_with_pending_clips(window, mon
         assert f"has no {stowed}" in by_mode[1].notes[0]
     assert by_mode[0].status == STATUS_UNMEASURED
     assert "not in the indexed clips" in by_mode[0].notes[0]
+
+
+def test_timing_state_and_operations_are_keyed_by_model_and_part(window) -> None:
+    part = window._timing_part()
+    model = window._session.model
+    events = carry_timing.swap_events(CHART, chart_bytes(), (part,))
+    rows = [carry_timing.decide(events[0], _curve(_dip(12)))]
+    window._on_timing_ready((window._timing_current_signature(), (rows, [])), "")
+    window._on_timing_ready((window._timing_current_signature(), (rows, [])), "")
+    assert window._timing_table.rowCount() == 1
+    assert window._timing_move.isEnabled() is True
+
+    window._move_timing(selected_only=False)
+    assert (model, part) in window._timing_ops
+    assert (model, part) in window._timing_moves
+    # Updating rows refreshes selection state via _on_timing_selection
+    window._show_timing_rows([])
+    assert window._timing_move.isEnabled() is False

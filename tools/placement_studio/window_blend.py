@@ -107,8 +107,16 @@ class BlendSpaceMixin:
             rows = blend_rows(data, path)
         except MotionBlendEditError as exc:
             self._blend_status.setText(f"Not editable: {exc}")
+            self._blend_path = ""
+            self._blend_data = None
+            self._blend_rows = ()
+            self._blend_shipped = []
             self._blend_table.setRowCount(0)
             return
+        self._populate_blend_table(path, data, rows)
+        self._blend_status.setText(f"{len(rows)} stored value(s). Change a value, then Add to Your mod.")
+
+    def _populate_blend_table(self, path: str, data: bytes, rows) -> None:
         self._blend_path, self._blend_data, self._blend_rows = path, data, rows
         self._blend_shipped = [row.value for row in rows]
         draft = self._motion_draft()
@@ -125,8 +133,7 @@ class BlendSpaceMixin:
                 self._blend_table.setItem(position, column, item)
             value = queued_map.get((row.owner, row.member, int(row.index), int(row.element)), row.value)
             self._blend_table.setItem(position, 4, QTableWidgetItem(
-                str(value).lower() if isinstance(value, bool) else (f"{value:.6g}" if isinstance(value, float) else str(value))))
-        self._blend_status.setText(f"{len(rows)} stored value(s). Change a value, then Add to Your mod.")
+                str(value).lower() if isinstance(value, bool) else (f"{value:.9g}" if isinstance(value, float) else str(value))))
 
     @staticmethod
     def _values_equal(left: object, right: object) -> bool:
@@ -190,7 +197,7 @@ class BlendSpaceMixin:
             ]
             if queued or edits:
                 edit_motionblending(self._blend_data, self._blend_path, queued + edits)  # refuse now, not on save
-        except (ValueError, MotionBlendEditError) as exc:
+        except (ValueError, OverflowError, MotionBlendEditError) as exc:
             self._blend_status.setText(f"Not added: {exc}")
             return
         if not edits and not reverts:

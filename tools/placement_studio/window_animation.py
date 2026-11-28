@@ -420,6 +420,8 @@ class AnimationTabMixin:
 
     def _charts_prepared(self, value, error):
         if error or value is None:
+            self._chart_sources_requested = None
+            self._set_chart_pickers_enabled(socket=True)
             self.statusBar().showMessage(error)
             return
         sources, result = value
@@ -429,6 +431,8 @@ class AnimationTabMixin:
             self._ensure_chart_indexes()
             return
         if result is None:
+            self._chart_sources_requested = None
+            self._set_chart_pickers_enabled(socket=True)
             return
         self._chart_index_cache, self._animation_sets_cache = result
         self._chart_sources_ready = sources

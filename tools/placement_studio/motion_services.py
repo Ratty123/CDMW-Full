@@ -31,6 +31,8 @@ class MotionServices:
     chart_catalog: Optional[Callable[[], Callable[[], tuple]]] = None
     #: event key -> a worker job decoding that sound event to a WAV (`AuditionResult`).
     audition: Optional[Callable[[int], Callable[[], object]]] = None
+    #: () -> worker-safe job returning shipped chart reader (captures Qt state on UI thread).
+    chart_reader_job: Optional[Callable[[], Callable[[], Callable[[str], Optional[bytes]]]]] = None
 
 
 __all__ = ["MotionServices"]

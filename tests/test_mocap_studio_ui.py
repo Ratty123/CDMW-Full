@@ -472,3 +472,49 @@ def test_mocap_worker_owner_and_placement_tab_track_shutdown_without_blocking(tm
     assert owner.current_request_id() >= 1
     parent.close()
     parent.deleteLater()
+
+
+def test_webcam_capture_worker_emits_finished_on_error(monkeypatch) -> None:
+    import threading
+    from cdmw.workers import mocap_worker
+
+    monkeypatch.setattr(mocap_worker, "open_camera", lambda _idx: (_ for _ in ()).throw(RuntimeError("cam boom")))
+    worker = mocap_worker._WebcamCaptureWorker(
+        request_id=1,
+        camera_index=0,
+        model_path=None,
+        tier_id="fast_webcam",
+        countdown_seconds=0,
+        stop_event=threading.Event(),
+    )
+    finished = []
+    worker.finished.connect(lambda req_id, seq, err: finished.append((req_id, seq, err)))
+    worker.run()
+    assert len(finished) == 1
+    assert finished[0][0] == 1 and finished[0][1] is None and "cam boom" in finished[0][2]
+
+
+def test_toggle_live_mocap_panel_closes_when_visible(monkeypatch, tmp_path) -> None:
+    QApplication.instance() or QApplication([])
+    from tools.placement_studio.window import PlacementStudioWindow
+    from tests.test_placement_studio_operations import FILES
+
+    monkeypatch.setattr(PlacementStudioWindow, "_start_armour_index", lambda self: None)
+    monkeypatch.setattr(PlacementStudioWindow, "_start_archive_content_load", lambda *a, **k: None)
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(PlacementStudioWindow, "_mod_settings", lambda self: settings)
+    skel = humanoid_skeleton()
+    monkeypatch.setattr(PlacementStudioWindow, "_editor_skeleton", lambda self: skel)
+    base = tmp_path / "vanilla"
+    records = {path: corpus._pin(base, path, data, "0009") for path, data in FILES.items()}
+    studio = PlacementStudioWindow(corpus.Baseline(base, records), background_loading=False)
+    try:
+        studio.show_animate_page()
+        assert not studio._live_mocap_panel.isVisible()
+        studio._toggle_live_mocap_panel()
+        assert not studio._live_mocap_panel.isHidden()
+        studio._toggle_live_mocap_panel()
+        assert studio._live_mocap_panel.isHidden()
+    finally:
+        studio.close()
+        studio.deleteLater()

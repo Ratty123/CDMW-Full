@@ -405,16 +405,19 @@ def _check_changed_allowlists(
             )
             continue
         family = carry.family_of(Path(path).name.rsplit(".", 1)[0])
-        if allowed_families and family and family not in allowed_families:
-            errors.append(
-                Finding(
-                    "animation_family_mismatch",
-                    f"{path} belongs to the {family} family, which is not one of the selected "
-                    f"equipment unit's target families "
-                    f"({', '.join(sorted(allowed_families))})",
-                    detail={"path": path, "family": family},
+        owners = [op for op in selected if path in op.scope.allowed_animation_targets]
+        if owners and all(op.scope.allowed_animation_families for op in owners):
+            owner_families = _union(op.scope.allowed_animation_families for op in owners)
+            if owner_families and family and family not in owner_families:
+                errors.append(
+                    Finding(
+                        "animation_family_mismatch",
+                        f"{path} belongs to the {family} family, which is not one of the selected "
+                        f"equipment unit's target families "
+                        f"({', '.join(sorted(owner_families))})",
+                        detail={"path": path, "family": family},
+                    )
                 )
-            )
 
     # F2: a chart event moved that no selected operation declared.
     allowed_events = _union(op.scope.allowed_chart_events for op in selected)

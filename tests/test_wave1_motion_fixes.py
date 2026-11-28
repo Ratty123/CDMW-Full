@@ -198,8 +198,18 @@ def test_motion_mod_compose_avoids_double_scaling_linked_chart_and_is_case_insen
     from tests.test_action_chart_binary import chart_bytes as make_chart_bytes
 
     shared = make_chart_bytes()
-    e1 = SpeedDraftEntry("actionchart/bin__/set1.paac", "Set 1", SpeedFactors(1.2), ("actionchart/bin__/shared.paac",))
-    e2 = SpeedDraftEntry("actionchart/bin__/set2.paac", "Set 2", SpeedFactors(1.5), ("ACTIONCHART/BIN__/shared.paac",))
+    e1 = SpeedDraftEntry(
+        "actionchart/bin__/set1.paac",
+        "Set 1",
+        SpeedFactors(1.2, moves={"1_pc/1_phm/cd_phm_sword_attack_00.paa": 1.2}),
+        ("actionchart/bin__/shared.paac",),
+    )
+    e2 = SpeedDraftEntry(
+        "actionchart/bin__/set2.paac",
+        "Set 2",
+        SpeedFactors(1.5, moves={"1_pc/1_phm/cd_phm_sword_attack_00.paa": 1.5}),
+        ("ACTIONCHART/BIN__/shared.paac",),
+    )
     files = {
         "actionchart/bin__/set1.paac": shared,
         "actionchart/bin__/set2.paac": shared,

@@ -166,6 +166,7 @@ class AnimationEditorMixin:
         self._clip_edit_saved_edit = None
         self._mocap_raw_clip = None
         self._mocap_base_clip = None
+        self._mocap_cleanup_opts = None
         self._mocap_applying = False
         self._pose_clipboard = None
         self._clip_edit_timer = QTimer(self)
@@ -173,6 +174,8 @@ class AnimationEditorMixin:
         self._clip_edit_timer.setInterval(_RENDER_DELAY_MS)
         self._clip_edit_timer.timeout.connect(self._render_clip_edit)
         self._bridge_anim_controller = None
+        self._bridge_anim_model = ""
+        self._pending_blender_hub_animation = None
         self._bridge_poll_timer = QTimer(self)
         self._bridge_poll_timer.setInterval(400)
         self._bridge_poll_timer.timeout.connect(self._poll_animation_bridge)
@@ -311,6 +314,9 @@ class AnimationEditorMixin:
         self._key_timeline.scrub_state_changed.connect(self._on_timeline_scrub_state_changed)
         self._key_timeline.key_moved.connect(self._move_key_on_timeline)
         self._key_timeline.key_removed.connect(self._remove_key_on_timeline)
+        combat_tl = self._built_attr("_combat_timeline") if hasattr(self, "_built_attr") else None
+        if combat_tl is not None:
+            self._key_timeline.set_view(combat_tl.zoom(), combat_tl.scroll_seconds(), combat_tl.time_unit())
         self._key_timeline.setVisible(False)
         seq = getattr(self, "_sequencer_layout", None)
         if seq is not None:
@@ -334,6 +340,9 @@ class AnimationEditorMixin:
         self._mocap_smooth_slider.setValue(35)
         self._mocap_smooth_label = QLabel("35%")
         self._mocap_smooth_slider.valueChanged.connect(lambda v: self._mocap_smooth_label.setText(f"{v}%"))
+        self._mocap_smooth_slider.valueChanged.connect(
+            lambda _v: None if self._mocap_smooth_slider.isSliderDown() else self._reapply_mocap_cleanup()
+        )
         self._mocap_smooth_slider.sliderReleased.connect(self._reapply_mocap_cleanup)
         smooth_row.addWidget(self._mocap_smooth_slider, 1)
         smooth_row.addWidget(self._mocap_smooth_label)
@@ -836,6 +845,7 @@ class AnimationEditorMixin:
         if not getattr(self, "_mocap_applying", False):
             self._mocap_raw_clip = None
             self._mocap_base_clip = None
+            self._mocap_cleanup_opts = None
             if "_mocap_cleanup_widget" in self.__dict__:
                 self._mocap_cleanup_widget.setVisible(False)
         self._sync_bone_picking()
@@ -857,10 +867,19 @@ class AnimationEditorMixin:
         and says so rather than re-targeting a clip at a skeleton it was not made for.
         """
 
-        if getattr(self, "_clip_edit", None) is None:
-            return
         session = getattr(self, "_session", None)
         model = getattr(session, "model", "") if session is not None else ""
+        if getattr(self, "_bridge_anim_controller", None) is not None and model != getattr(self, "_bridge_anim_model", ""):
+            bridge_timer = getattr(self, "_bridge_poll_timer", None)
+            if bridge_timer is not None:
+                bridge_timer.stop()
+            ctrl = self._bridge_anim_controller
+            ctrl.close()
+            self._bridge_anim_controller = None
+            self._bridge_anim_model = ""
+            self._sync_bridge_buttons()
+        if getattr(self, "_clip_edit", None) is None:
+            return
         if model == self._clip_edit_model:
             return
         changed = self._has_unsaved_clip_edit()
@@ -874,11 +893,13 @@ class AnimationEditorMixin:
         if ctrl is not None:
             ctrl.close()
             self._bridge_anim_controller = None
+        self._bridge_anim_model = ""
         self._clip_edit_pending = None
         self._clip_edit_drag_start = None
         self._clip_edit_combat_target = None
         self._mocap_raw_clip = None
         self._mocap_base_clip = None
+        self._mocap_cleanup_opts = None
         self._pose_clipboard = None
         if "_mocap_cleanup_widget" in self.__dict__:
             self._mocap_cleanup_widget.setVisible(False)
@@ -915,11 +936,25 @@ class AnimationEditorMixin:
         session = getattr(self, "_session", None)
         return getattr(session, "model", "") if session is not None else ""
 
-    def _kept_target(self):
+    def _kept_target(self, *, fallback_to_playing: bool = False):
         """The entry and replace target a new edit may keep: only this character's."""
 
-        if self._clip_edit_target and getattr(self, "_clip_edit_model", "") == self._current_model():
+        model = self._current_model()
+        if self._clip_edit_target and getattr(self, "_clip_edit_model", "") == model:
             return self._clip_edit_entry, self._clip_edit_target
+        if not fallback_to_playing:
+            return None, ""
+        pb = getattr(self, "_playback_entry", None)
+        pb_path = str(getattr(pb, "path", "") or "")
+        if pb is not None and pb_path.startswith("character/") and (not model or f"/{model.lower()}/" in pb_path.lower()):
+            return pb, pb_path
+        combat_tl = self.__dict__.get("_combat_timeline")
+        tracks = combat_tl.tracks() if combat_tl is not None else None
+        if tracks is not None and tracks.clip:
+            norm = tracks.clip.replace("\\", "/").lstrip("/")
+            target = norm if norm.lower().startswith("character/") else f"character/motion/{norm}"
+            if not model or f"/{model.lower()}/" in target.lower():
+                return None, target
         return None, ""
 
     def _init_animation_editor(self) -> None:
@@ -1222,7 +1257,7 @@ class AnimationEditorMixin:
         if not self._tab_built("edit"):
             return
         index = getattr(self, "_clip_index", None)
-        if index is None:
+        if not getattr(self, "clip_index_ready", False) or index is None:
             self._clip_edit_picker_combo.clear()
             self._clip_edit_picker_load_button.setEnabled(False)
             self._clip_edit_picker_status.setText(
@@ -1332,6 +1367,7 @@ class AnimationEditorMixin:
             base_clip = self._playback.clip if self._playback.loaded else None
         self._mocap_raw_clip = raw_clip or clip
         self._mocap_base_clip = base_clip
+        self._mocap_cleanup_opts = cleanup_options
         if cleanup_options is not None and "_mocap_smooth_slider" in self.__dict__:
             self._clip_edit_syncing = True
             self._mocap_smooth_slider.setValue(int(round(cleanup_options.smoothing * 100)))
@@ -1344,7 +1380,7 @@ class AnimationEditorMixin:
         if "_mocap_cleanup_widget" in self.__dict__:
             self._mocap_cleanup_widget.setVisible(True)
 
-        entry, kept_target = self._kept_target()
+        entry, kept_target = self._kept_target(fallback_to_playing=True)
         self._mocap_applying = True
         try:
             self._begin_clip_edit(clip, label or "mocap_clip", entry, kept_target, from_game=False)
@@ -1377,6 +1413,7 @@ class AnimationEditorMixin:
             return
         from tools.paa_motion.mocap_cleanup import MocapCleanupOptions, apply_mocap_cleanup
 
+        prev = getattr(self, "_mocap_cleanup_opts", None)
         opts = MocapCleanupOptions(
             smoothing=self._mocap_smooth_slider.value() / 100.0,
             in_place=self._mocap_in_place_box.isChecked(),
@@ -1384,7 +1421,10 @@ class AnimationEditorMixin:
             preserve_weapon_grip=self._mocap_preserve_grip_box.isChecked(),
             foot_ground_lock=self._mocap_foot_lock_box.isChecked(),
             loop_blend_frames=self._mocap_loop_spin.value(),
+            mirror=bool(getattr(prev, "mirror", False)),
+            speed=float(getattr(prev, "speed", 1.0) or 1.0),
         )
+        self._mocap_cleanup_opts = opts
         cleaned = apply_mocap_cleanup(
             self._mocap_raw_clip,
             skeleton,
@@ -1415,7 +1455,7 @@ class AnimationEditorMixin:
                               getattr(self, "_playback_entry", None), target, from_game=False)
 
     def _load_picked_clip_for_edit(self) -> None:
-        if not getattr(self, "_clip_index_started", False) or getattr(self, "_clip_index", None) is None:
+        if not getattr(self, "clip_index_ready", False) or getattr(self, "_clip_index", None) is None:
             self._when_clips_ready("clip_editor_picker", self._load_picked_clip_for_edit)
             return
         entry = self._clip_edit_picker_combo.currentData()
@@ -1499,6 +1539,12 @@ class AnimationEditorMixin:
         self._clip_edit_status.setText(note)
 
     def _export_for_blender(self) -> None:
+        if self._clip_edit is not None and self._clip_edit_rendered_for is not self._clip_edit:
+            self._when_rendered(self._run_export_for_blender)
+            return
+        self._run_export_for_blender()
+
+    def _run_export_for_blender(self) -> None:
         from tools.paa_motion.gltf import write_glb
 
         clip = self._clip_edit_rendered or (self._playback.clip if self._playback.loaded else None)
@@ -1536,6 +1582,12 @@ class AnimationEditorMixin:
         self._bridge_apply_blender_button.setEnabled(bool(ctrl is not None and ctrl.has_pending_return()))
 
     def _edit_clip_in_blender(self) -> None:
+        if self._clip_edit is not None and self._clip_edit_rendered_for is not self._clip_edit:
+            self._when_rendered(self._run_edit_clip_in_blender)
+            return
+        self._run_edit_clip_in_blender()
+
+    def _run_edit_clip_in_blender(self) -> None:
         from cdmw.services.blender_bridge.animation_controller import BlenderBridgeAnimationError
         from cdmw.ui.new_item.blender_setting import blender_for_fbx, prompt_for_blender_executable
 
@@ -1551,6 +1603,7 @@ class AnimationEditorMixin:
             return
         name = (self._clip_edit_label or self._playback.label or "animation").replace(" ", "_")
         ctrl = self._ensure_animation_bridge_controller()
+        self._bridge_anim_model = self._current_model()
         try:
             ctrl.edit_clip_in_blender(clip, skeleton, blender=blender, clip_name=name)
         except (BlenderBridgeAnimationError, OSError, ValueError) as exc:
@@ -1634,6 +1687,16 @@ class AnimationEditorMixin:
         if callable(show_animate):
             show_animate()
 
+        if getattr(self, "_session", None) is None and getattr(self, "_model_loading", False):
+            self._pending_blender_hub_animation = {
+                "glb_path": glb_path,
+                "clip_name": clip_name,
+                "source_path": source_path,
+                "skeleton_path": skeleton_path,
+                "on_complete": on_complete,
+            }
+            return ""
+
         def _read_path_bytes(raw_path: str) -> bytes:
             clean = str(raw_path or "").replace("\\", "/").strip("/")
             if not clean:
@@ -1647,6 +1710,15 @@ class AnimationEditorMixin:
                             return bytes(data)
                     except Exception:  # noqa: BLE001
                         pass
+            services = getattr(self, "_motion_services", None)
+            read_svc = getattr(services, "read_file", None)
+            if callable(read_svc):
+                try:
+                    data = read_svc(clean)()
+                    if data:
+                        return bytes(data)
+                except Exception:  # noqa: BLE001
+                    pass
             resident = getattr(self, "_resident_source", None)
             read_member = getattr(resident, "read", None)
             if callable(read_member):
@@ -1654,6 +1726,20 @@ class AnimationEditorMixin:
                     data = read_member(clean)
                     if data:
                         return bytes(data)
+                except Exception:  # noqa: BLE001
+                    pass
+            open_cat = getattr(resident, "open", None)
+            if callable(open_cat):
+                try:
+                    catalogue = open_cat(lambda: False)
+                    entry_fn = getattr(catalogue, "entry_for_path", None) if catalogue is not None else None
+                    entry = entry_fn(clean) if callable(entry_fn) else None
+                    if entry is not None:
+                        from cdmw.services.archive_read_service import read_archive_entry_data
+
+                        data = read_archive_entry_data(entry)[0]
+                        if data:
+                            return bytes(data)
                 except Exception:  # noqa: BLE001
                     pass
             candidate = Path(str(raw_path or ""))
@@ -1704,7 +1790,7 @@ class AnimationEditorMixin:
         if not self._confirm_replace_edit():
             return _finish(False, translate_active_ui_text("Edit kept."))
 
-        entry, kept_target = self._kept_target()
+        entry, kept_target = self._kept_target(fallback_to_playing=not bool(source_path))
         norm_source = str(source_path or "").replace("\\", "/").strip("/").lower()
         target = kept_target or norm_source
         clip_index = getattr(self, "_clip_index", None)

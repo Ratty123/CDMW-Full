@@ -220,6 +220,7 @@ class SpeedPrefabsWorkspace(QWidget):
         on_show: Optional[Callable[[], None]] = None,
         confirm_discard: Optional[Callable[[str], bool]] = None,
         export_text: str = "",
+        is_queued: Optional[Callable[[str], bool]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
@@ -229,7 +230,8 @@ class SpeedPrefabsWorkspace(QWidget):
         self._page_router: Optional[Callable[[str], None]] = None
         #: The page shown last; "" until one is (hosted, nothing is shown at first).
         self._page = ""
-        self._last_preview: tuple[str, float] = ("", 1.0)
+        self._last_preview: tuple[str, str, float] = ("", "", 1.0)
+        self._is_queued = is_queued
         self._characters = tuple(characters)
         self._load_set = load_set
         self._plan = plan
@@ -414,10 +416,12 @@ class SpeedPrefabsWorkspace(QWidget):
         if not hasattr(self, "move_table") or not hasattr(self, "set_factor_spin"):
             return  # still being built
         clip = self.current_move_clip()
-        value = (clip, round(self.preview_factor(clip), 4) if clip else 1.0)
-        if value != self._last_preview:
-            self._last_preview = value
-            self.move_preview_requested.emit(*value)
+        factor = round(self.preview_factor(clip), 4) if clip else 1.0
+        chart_path = self._chart.path if self._chart is not None else ""
+        key = (chart_path, clip, factor)
+        if key != self._last_preview:
+            self._last_preview = key
+            self.move_preview_requested.emit(clip, factor)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
@@ -1320,6 +1324,12 @@ class SpeedPrefabsWorkspace(QWidget):
         for number, character in enumerate(self._characters):
             if any(item.path.lower() == wanted for item in character.sets):
                 self.character_combo.setCurrentIndex(number)
+                if self.set_filter_edit.text():
+                    self.set_filter_edit.clear()
+                timer = getattr(self, "_set_filter_timer", None)
+                if timer is not None and timer.isActive():
+                    timer.stop()
+                self._filter_sets()
                 for row in range(self.set_list.count()):
                     if str(self.set_list.item(row).data(_PATH_ROLE)).lower() == wanted:
                         self.set_list.setCurrentRow(row)
@@ -1743,21 +1753,32 @@ class SpeedPrefabsWorkspace(QWidget):
     def has_changes(self) -> bool:
         return self._chart is not None and not self.factors().is_identity
 
+    def refresh_queue_state(self) -> None:
+        """Re-evaluate button states after draft changes outside this workspace."""
+
+        self._sync_buttons()
+
     def _sync_buttons(self) -> None:
         chart_open = self._chart is not None
         if self.scope() == "listed":
             listed_sets = self.listed_sets()
             listed = bool(listed_sets)
-            # All at 1x still exports while the open mod holds a listed set: that takes them out of it.
-            in_mod = bool(self._mod_title) and any(path.lower() in self._mod_charts for path in listed_sets)
+            # All at 1x still exports while the open mod or draft holds a listed set: that takes them out of it.
+            in_queued = self._is_queued is not None and any(self._is_queued(path) for path in listed_sets)
+            in_mod = in_queued or (
+                bool(self._mod_title) and any(path.lower() in self._mod_charts for path in listed_sets)
+            )
             self.export_button.setEnabled(listed and chart_open and (self.has_changes or in_mod) and not self._batch)
             self.export_button.setToolTip("" if self.export_button.isEnabled()
                                           else "The listed sets are being checked." if self._batch
                                           else "No set is listed." if not listed
                                           else "Set a factor other than 1x first.")
         else:
-            self.export_button.setEnabled(chart_open and self._export is not None and not self._batch
-                                          and (self.has_changes or bool(self._chart and self._chart.mod)))
+            in_queued = self._is_queued is not None and bool(self._chart and self._is_queued(self._chart.path))
+            self.export_button.setEnabled(
+                chart_open and self._export is not None and not self._batch
+                and (self.has_changes or bool(self._chart and self._chart.mod) or in_queued)
+            )
             self.export_button.setToolTip("" if self.export_button.isEnabled()
                                           else "Set a factor other than 1x first.")
         self.reset_button.setEnabled(chart_open)

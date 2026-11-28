@@ -46,6 +46,7 @@ from .combo_graph import ComboGraphPanel, graph_model
 #: The hand socket whose path is drawn during attack windows.
 SWEEP_SOCKET = "RHand_Socket"
 SWEEP_SAMPLES = 12
+_MAX_ACTIVE_SOUND_EFFECTS = 16
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 7
 
 
@@ -69,9 +70,12 @@ class MotionCombatMixin:
         self._combat_shipped: Optional[bytes] = None
         self._combat_sweep: tuple = ()
         self._pending_chart = ""
+        self._pending_autoplay_chart = ""
         self._pending_chart_play = None
         self._sound_wav_cache: dict[int, object] = {}
         self._sound_decoding: set[int] = set()
+        self._sound_failed_keys: set[int] = set()
+        self._sound_prefetch_task = None
         self._active_sound_effects: list = []
         self._combat_sound_catalog_cache = None
         self._undo_context_stack: list[str] = []
@@ -306,6 +310,7 @@ class MotionCombatMixin:
         panel = self.__dict__.get("_combo_graph_panel") or getattr(self, "_combo_graph", None)
         if panel is None:
             return
+        self._playback_paint_pending = False
         self._viewport.setVisible(mode in ("viewport", "split"))
         panel.setVisible(mode in ("graph", "split"))
         switch = getattr(self, "_centre_switch", None)
@@ -383,10 +388,16 @@ class MotionCombatMixin:
                 sync()
             return
         path, label, data, names, clip, animation = result
+        path_changed = path.lower() != str(self._combat_path or "").lower()
+        if path_changed and animation is None and not clip:
+            animation = 0
         self._combat_path, self._combat_label, self._combat_names = path, label, names
         self._combat_shipped = data
         self._combat_clip = clip
         self._rebuild_combat(animation)
+        if str(getattr(self, "_pending_autoplay_chart", "") or "").lower() == path.lower():
+            self._pending_autoplay_chart = ""
+            self._play_chart_path_in_3d(path)
         if callable(sync):
             sync()
 
@@ -428,6 +439,9 @@ class MotionCombatMixin:
         fill_blends = getattr(self, "_fill_blend_choices", None)
         if fill_blends is not None:
             fill_blends()
+        refresh_history = getattr(self, "_refresh_history_buttons", None)
+        if callable(refresh_history):
+            refresh_history()
 
     def _combat_current_animation(self) -> int:
         tracks = self._combat_timeline.tracks() if hasattr(self, "_combat_timeline") else None
@@ -436,16 +450,29 @@ class MotionCombatMixin:
         return 0
 
     def _show_combat_animation(self, animation: Optional[int]) -> None:
+        self._stop_active_sound_effects()
         chart, data = self._combat_chart, self._combat_data
         if chart is None or animation is None or not 0 <= animation < len(chart.animations):
             self._combat_timeline.set_tracks(None)
+            if "_combat_field_box" in self.__dict__:
+                self._show_combat_bar(self._combat_timeline.selected())
             add_btn = self.__dict__.get("_combat_add_button")
             if add_btn is not None:
                 add_btn.setEnabled(False)
+            self._combat_say("")
+            self._combat_sweep = ()
+            viewport = getattr(self, "_viewport", None)
+            if viewport is not None:
+                viewport.set_combat_overlay((), active=False, markers={}, label="", fx_events=())
+            update_header = getattr(self, "_update_active_move_header", None)
+            if callable(update_header):
+                update_header(self._combat_label or "No move selected", "")
             self._check_duration_sync()
             return
         tracks = animation_tracks(chart, data, animation, names=self._combat_names)
         self._combat_timeline.set_tracks(tracks)
+        if "_combat_field_box" in self.__dict__:
+            self._show_combat_bar(self._combat_timeline.selected())
         add_btn = self.__dict__.get("_combat_add_button")
         if add_btn is not None:
             add_btn.setEnabled(True)
@@ -472,7 +499,14 @@ class MotionCombatMixin:
                 badge += " · Boss/NPC rig"
             update_header(f"{self._combat_label} · {clip_name}", badge)
         playable_list = self.__dict__.get("_playable_move_list")
-        if playable_list is not None:
+        playable_box = self.__dict__.get("_playable_chart_box")
+        if (
+            playable_list is not None
+            and (
+                playable_box is None
+                or str(playable_box.currentData() or "").lower() == str(self._combat_path or "").lower()
+            )
+        ):
             from .window_moves_browser import _PLAYABLE_ANIM_ROLE
 
             playable_list.blockSignals(True)
@@ -513,12 +547,17 @@ class MotionCombatMixin:
         if matches_speed is None:
             wanted = str(getattr(self, "_speed_preview_clip", "") or "").replace("\\", "/").lower()
             matches_speed = bool(wanted and entry_path.endswith(wanted.lstrip("/")))
-        if matches_speed and workspace is not None and hasattr(workspace, "set_factor_spin"):
+        ws_set = ""
+        if workspace is not None and hasattr(workspace, "state"):
+            ws_set = str(workspace.state().get("set") or "").replace("\\", "/").strip("/").lower()
+        combat_norm = str(getattr(self, "_combat_path", "") or "").replace("\\", "/").strip("/").lower()
+        same_set = not ws_set or not combat_norm or ws_set == combat_norm
+        if matches_speed and same_set and workspace is not None and hasattr(workspace, "set_factor_spin"):
             listed = hasattr(workspace, "scope") and workspace.scope() == "listed"
             whole_set = 1.0 if listed else max(0.05, float(workspace.set_factor_spin.value()))
             preview = max(0.05, float(getattr(self, "_speed_preview_factor", 1.0) or 1.0))
             window_scale = preview / whole_set
-        elif matches_speed:
+        elif matches_speed and same_set:
             window_scale = max(0.05, float(getattr(self, "_speed_preview_factor", 1.0) or 1.0))
         windows = tuple(
             (
@@ -538,17 +577,23 @@ class MotionCombatMixin:
         factory = getattr(self._services(), "audition", None)
         if tracks is None or not callable(factory):
             return
-        missing_keys = []
+        missing_keys: list[int] = []
         for bar in tracks.bars:
             key = getattr(bar, "event_key", 0)
-            if bar.is_sound and key and key not in self._sound_wav_cache and key not in self._sound_decoding:
-                if key not in missing_keys:
-                    missing_keys.append(key)
+            if not (bar.is_sound and bar.kind_name != "KillSound" and key):
+                continue
+            key_int = int(key)
+            if key_int in self._sound_wav_cache or key_int in self._sound_failed_keys:
+                continue
+            if key_int not in missing_keys:
+                missing_keys.append(key_int)
         if not missing_keys:
             return
         batch = missing_keys[:8]
-        for key in batch:
-            self._sound_decoding.add(key)
+        task = getattr(self, "_sound_prefetch_task", None)
+        if task is not None and getattr(task, "busy", False) and set(batch) <= self._sound_decoding:
+            return
+        self._sound_decoding = set(batch)
         jobs = [(key, factory(key)) for key in batch]
 
         def work(cancelled, _progress):
@@ -560,6 +605,8 @@ class MotionCombatMixin:
                     res = job()
                 except Exception:  # noqa: BLE001 - optional preview audio never breaks combat view
                     res = None
+                if cancelled():
+                    break
                 wav = getattr(res, "wav_path", None) if res is not None else None
                 decoded.append((key, wav))
             return decoded
@@ -568,20 +615,22 @@ class MotionCombatMixin:
             "_sound_prefetch_task",
             "combat_sound_prefetch",
             work,
-            lambda result, error, _batch=batch: self._combat_sounds_prefetched(result, error, _batch),
+            self._combat_sounds_prefetched,
         )
 
-    def _combat_sounds_prefetched(self, result, _error, batch=()) -> None:
-        for key in batch:
-            self._sound_decoding.discard(key)
+    def _combat_sounds_prefetched(self, result, _error) -> None:
+        self._sound_decoding.clear()
         if not result:
             return
         from pathlib import Path
 
         for key, wav in result:
-            self._sound_decoding.discard(key)
+            key_int = int(key)
             if wav:
-                self._sound_wav_cache[int(key)] = Path(wav)
+                self._sound_wav_cache[key_int] = Path(wav)
+                self._sound_failed_keys.discard(key_int)
+            else:
+                self._sound_failed_keys.add(key_int)
 
     def _trigger_combat_sounds_in_window(self, prev_s: float, curr_s: float) -> None:
         timeline = self.__dict__.get("_combat_timeline")
@@ -589,13 +638,16 @@ class MotionCombatMixin:
         tracks = timeline.tracks() if timeline is not None else None
         if tracks is None or entry is None:
             return
-        if not entry.path.replace("\\", "/").lower().endswith(tracks.clip.replace("\\", "/").lower().lstrip("/")):
+        track_clip = tracks.clip.replace("\\", "/").lower().lstrip("/")
+        if not track_clip or not entry.path.replace("\\", "/").lower().endswith(track_clip):
             return
         wrapped = curr_s < prev_s
+        if not wrapped and curr_s <= prev_s:
+            return
         for bar in tracks.bars:
-            if not bar.is_sound or not bar.event_key:
+            if not bar.is_sound or bar.kind_name == "KillSound" or not bar.event_key:
                 continue
-            begin = float(bar.begin)
+            begin = max(0.0, float(bar.begin))
             hit = (begin > prev_s or begin <= curr_s) if wrapped else (prev_s < begin <= curr_s or (prev_s == 0.0 and begin == 0.0))
             if not hit:
                 continue
@@ -603,34 +655,73 @@ class MotionCombatMixin:
             if wav is not None:
                 self._play_cached_wav(wav)
 
+    def _dispose_sound_effect(self, effect) -> None:
+        active = getattr(self, "_active_sound_effects", None)
+        if isinstance(active, list) and effect in active:
+            active.remove(effect)
+        try:
+            from shiboken6 import isValid
+        except ImportError:
+            def isValid(_obj) -> bool:
+                return True
+        if not isValid(effect):
+            return
+        try:
+            effect.blockSignals(True)
+            effect.stop()
+            effect.deleteLater()
+        except RuntimeError:
+            pass
+
+    def _stop_active_sound_effects(self) -> None:
+        active = getattr(self, "_active_sound_effects", None)
+        for effect in list(active or ()):
+            self._dispose_sound_effect(effect)
+        if isinstance(active, list):
+            active.clear()
+
     def _play_cached_wav(self, wav_path) -> None:
         try:
+            from pathlib import Path
             from PySide6.QtCore import QUrl
             from PySide6.QtMultimedia import QSoundEffect
         except ImportError:
             return
-        if not wav_path.is_file():
+        path = Path(wav_path)
+        if not path.is_file():
             return
+        while len(self._active_sound_effects) >= _MAX_ACTIVE_SOUND_EFFECTS:
+            self._dispose_sound_effect(self._active_sound_effects[0])
         effect = QSoundEffect(self)
-        effect.setSource(QUrl.fromLocalFile(str(wav_path)))
-        effect.setVolume(0.75)
         self._active_sound_effects.append(effect)
 
-        def _cleanup() -> None:
-            if not effect.isPlaying():
-                if effect in self._active_sound_effects:
-                    self._active_sound_effects.remove(effect)
-                effect.deleteLater()
+        def _cleanup_playing() -> None:
+            try:
+                if not effect.isPlaying():
+                    self._dispose_sound_effect(effect)
+            except RuntimeError:
+                self._dispose_sound_effect(effect)
 
-        def _cleanup_status(status) -> None:
-            if status == QSoundEffect.Status.Error:
-                if effect in self._active_sound_effects:
-                    self._active_sound_effects.remove(effect)
-                effect.deleteLater()
+        def _cleanup_status() -> None:
+            try:
+                if effect.status() == QSoundEffect.Status.Error:
+                    self._dispose_sound_effect(effect)
+            except RuntimeError:
+                self._dispose_sound_effect(effect)
 
-        effect.playingChanged.connect(_cleanup)
+        effect.playingChanged.connect(_cleanup_playing)
         effect.statusChanged.connect(_cleanup_status)
-        effect.play()
+        effect.setVolume(0.75)
+        effect.setSource(QUrl.fromLocalFile(str(path)))
+        if effect not in self._active_sound_effects:
+            return
+        try:
+            if effect.status() == QSoundEffect.Status.Error:
+                self._dispose_sound_effect(effect)
+                return
+            effect.play()
+        except RuntimeError:
+            self._dispose_sound_effect(effect)
 
     # ── timeline ────────────────────────────────────────────────────
 
@@ -671,7 +762,7 @@ class MotionCombatMixin:
             max_scroll = max(0.0, length - self._combat_timeline.visible_span())
             steps = int(round(max_scroll * 1000))
             hscroll.blockSignals(True)
-            hscroll.setVisible(zoom > 1.01 and steps > 0)
+            hscroll.setVisible(not bool(getattr(self, "_timeline_collapsed", False)) and zoom > 1.01 and steps > 0)
             hscroll.setRange(0, steps)
             hscroll.setPageStep(max(1, int(round(self._combat_timeline.visible_span() * 1000))))
             hscroll.setValue(int(round(scroll_s * 1000)))
@@ -729,17 +820,19 @@ class MotionCombatMixin:
             return False
         from cdmw.core.action_chart_binary import ActionChartError
         from cdmw.services.motion_mod_compose import draft_chart_view
-        from cdmw.services.motion_mod_draft import CombatDraftEntry
 
         key = self._combat_path.replace("\\", "/").strip("/").lower()
-        held = draft.combat.get(key)
-        trial = CombatDraftEntry(self._combat_path, self._combat_label, (held.edits if held else ()) + tuple(edits))
         try:
+            trial = draft.preview_combat_edits(self._combat_path, self._combat_label, edits)
             draft_chart_view(self._combat_shipped, self._combat_path, trial)
         except (ActionChartError, ValueError) as exc:
             self._combat_say(f"Not added: {exc}")
             return False
-        draft.add_combat_edits(self._combat_path, self._combat_label, edits)
+        try:
+            draft.add_combat_edits(self._combat_path, self._combat_label, edits)
+        except OSError as exc:
+            self._combat_say(f"Not added: {exc}")
+            return False
         self._combat_redo.pop(key, None)
         self._record_undo_context("combat")
         self._rebuild_combat(self._combat_current_animation())
@@ -774,11 +867,14 @@ class MotionCombatMixin:
         draft = self._motion_draft()
         path = str(getattr(self, "_combat_path", "") or "")
         key = path.replace("\\", "/").strip("/").lower()
-        entry = draft.combat.get(key) if (draft is not None and key) else None
-        if draft is None or entry is None or not entry.edits:
+        popped = draft.peek_last_combat_batch(path) if (draft is not None and key) else ()
+        if draft is None or not popped:
             return False
-        popped = dict(entry.edits[-1])
-        if not draft.undo_combat_edit(path):
+        try:
+            if not draft.undo_combat_edit(path):
+                return False
+        except OSError as exc:
+            self._combat_say(f"Not added: {exc}")
             return False
         self._combat_redo.setdefault(key, []).append(popped)
         self._rebuild_combat(self._combat_current_animation())
@@ -786,14 +882,30 @@ class MotionCombatMixin:
         return True
 
     def _redo_combat_edit(self) -> bool:
+        from cdmw.core.action_chart_binary import ActionChartError
+        from cdmw.services.motion_mod_compose import draft_chart_view
+
         draft = self._motion_draft()
         path = str(getattr(self, "_combat_path", "") or "")
         key = path.replace("\\", "/").strip("/").lower()
         redo_stack = self._combat_redo.get(key) if key else None
         if draft is None or not path or not redo_stack:
             return False
-        edit = redo_stack.pop()
-        draft.add_combat_edit(path, self._combat_label or path, edit)
+        raw = redo_stack[-1]
+        batch = raw if isinstance(raw, (list, tuple)) else (raw,)
+        try:
+            trial = draft.preview_combat_edits(path, self._combat_label or path, batch)
+            if self._combat_shipped is not None:
+                draft_chart_view(self._combat_shipped, path, trial)
+        except (ActionChartError, ValueError) as exc:
+            self._combat_say(f"Not added: {exc}")
+            return False
+        try:
+            draft.add_combat_edits(path, self._combat_label or path, batch)
+        except OSError as exc:
+            self._combat_say(f"Not added: {exc}")
+            return False
+        redo_stack.pop()
         self._rebuild_combat(self._combat_current_animation())
         self._combat_say("Redid timeline edit.")
         return True
@@ -811,7 +923,9 @@ class MotionCombatMixin:
         entry_path = str(getattr(entry, "path", "") or "").replace("\\", "/").lower()
         if not ((target and target.endswith(clip_rel)) or (entry_path and entry_path.endswith(clip_rel))):
             return None
-        anim_len = float(tracks.length or 0.0)
+        anim_info = chart.animations[tracks.animation] if 0 <= tracks.animation < len(chart.animations) else None
+        raw_end = float(getattr(anim_info, "end_time", 0.0) or 0.0) if anim_info is not None else 0.0
+        anim_len = raw_end if raw_end > 0.0 else float(tracks.length or 0.0)
         clip_len = float(edit.duration or 0.0)
         if anim_len <= 0.0 or abs(clip_len - anim_len) <= 0.05:
             return None
@@ -864,7 +978,9 @@ class MotionCombatMixin:
         if chart is None or tracks is None or edit is None:
             return
         anim_idx = int(tracks.animation)
-        old_end = float(tracks.length or 0.0)
+        anim_info = chart.animations[anim_idx] if 0 <= anim_idx < len(chart.animations) else None
+        raw_end = float(getattr(anim_info, "end_time", 0.0) or 0.0) if anim_info is not None else 0.0
+        old_end = raw_end if raw_end > 0.0 else float(tracks.length or 0.0)
         new_end = round(float(edit.duration), 4)
         if old_end <= 1e-4:
             self._apply_duration_sync_end()
@@ -891,7 +1007,7 @@ class MotionCombatMixin:
             else:
                 edits.extend((b_edit, e_edit))
         edits.append({"type": "value", "field": "animation.end_time", "value": new_end,
-                      "animation": anim_idx, "item": 0})
+                      "animation": anim_idx, "item": 0, "batch": batch_id})
         self._queue_combat_edits(edits)
 
     def _on_combat_retimed(self, bar, edit) -> None:
@@ -924,11 +1040,17 @@ class MotionCombatMixin:
         tracks = self._combat_timeline.tracks() if "_combat_timeline" in self.__dict__ else None
         playback = getattr(self, "_playback", None)
         session = getattr(self, "_session", None)
-        if viewport is None or tracks is None:
+        if viewport is None:
+            return
+        if tracks is None:
+            self._combat_sweep = ()
+            viewport.set_combat_overlay((), active=False, markers={}, label="", fx_events=())
             return
         entry = getattr(self, "_playback_entry", None)
+        track_clip = tracks.clip.replace("\\", "/").lower().lstrip("/")
         same_clip = (entry is not None and playback is not None and playback.loaded
-                     and entry.path.replace("\\", "/").lower().endswith(tracks.clip.replace("\\", "/").lower().lstrip("/")))
+                     and bool(track_clip)
+                     and entry.path.replace("\\", "/").lower().endswith(track_clip))
         now = playback.seconds if same_clip else -1.0
         attacks = tracks.track("attack")
         active = any(bar.begin <= now <= (bar.end if bar.end is not None else bar.begin + 1 / 30) for bar in attacks)
@@ -1018,8 +1140,11 @@ class MotionCombatMixin:
             if callable(sync):
                 sync()
             return
-        if error or result is None:
-            self._charts_status.setText(f"The charts could not be read: {error}" if error else "")
+        if error or not result:
+            if error:
+                self._charts_status.setText(f"The charts could not be read: {error}")
+            else:
+                self._charts_status.setText("No action charts found in the current archives.")
             self._catalog_task = None
             if callable(sync):
                 sync()
@@ -1169,8 +1294,13 @@ class MotionCombatMixin:
                 )
 
         if branch_index >= 0:
-            matched = [c for c in candidates if c[0] == branch_index]
-            is_second = matched[0][1] if matched else False
+            graph = getattr(self, "_combo_graph", None)
+            explicit_second = getattr(graph, "_pending_retarget_second", None) if graph is not None else None
+            if explicit_second is not None:
+                is_second = bool(explicit_second)
+            else:
+                matched = [c for c in candidates if c[0] == branch_index]
+                is_second = matched[0][1] if len(matched) == 1 else False
             _commit(branch_index, is_second)
             return
         if not candidates:
@@ -1205,11 +1335,17 @@ class MotionCombatMixin:
         self._pending_chart = path
         if not path or not self._catalog:
             return
+        filt = self.__dict__.get("_charts_filter")
+        if filt is not None and filt.text():
+            filt.clear()
         for row in range(self._charts_list.count()):
             item = self._charts_list.item(row)
             if str(item.data(_PATH_ROLE)).lower() == path.lower():
                 self._pending_chart = ""
+                already = self._charts_list.currentItem() is item
                 self._charts_list.setCurrentItem(item)
+                if already:
+                    self._open_catalog_item(item)
                 return
         self._pending_chart = ""
         self._charts_status.setText(f"{path} is not an editable action chart.")
@@ -1222,7 +1358,14 @@ class MotionCombatMixin:
             return
         if self._viewport.isHidden():
             self.set_centre_view("viewport")
-        self._play_chart_path_in_3d(str(item.data(_PATH_ROLE) or ""))
+        path = str(item.data(_PATH_ROLE) or "")
+        if path and path.lower() != str(getattr(self, "_combat_path", "") or "").lower():
+            self._pending_autoplay_chart = path
+            entry = self._catalog_entry(path)
+            if self.load_combat_chart(path, label=entry.label if entry is not None else ""):
+                return
+            self._pending_autoplay_chart = ""
+        self._play_chart_path_in_3d(path)
 
     def _play_chart_path_in_3d(self, path: str) -> None:
         """Play the currently selected timeline move of ``path`` in the 3D viewport."""
@@ -1232,16 +1375,27 @@ class MotionCombatMixin:
         if entry is None or tracks is None or not entry.has_skeleton:
             return
         clip = tracks.clip
-        rate = float(getattr(self._combat_chart, "action_speed_rate", 1.0) or 1.0)
+        if not clip:
+            return
         if entry.playable:
-            wanted_rig = entry.skeleton.replace("\\", "/").lower().rsplit("/", 1)[-1]
-            cur_model = (getattr(self._session, "model", "") or "").replace("\\", "/").lower().rsplit("/", 1)[-1]
+            rig_task = getattr(self, "_rig_task", None)
+            if rig_task is not None:
+                rig_task.cancel()
+            skel_norm = entry.skeleton.replace("\\", "/").lower()
+            skel_parts = [part for part in skel_norm.split("/") if part]
+            wanted_tail = skel_parts[-1] if skel_parts else ""
+
+            def _matches_skel(model_key: str) -> bool:
+                key = str(model_key or "").replace("\\", "/").lower().strip("/")
+                if not key:
+                    return False
+                return key in skel_parts or key.rsplit("/", 1)[-1] == wanted_tail
+
             was_foreign = bool(self._foreign_rig)
             target_idx = -1
-            if wanted_rig and cur_model != wanted_rig:
+            if not _matches_skel(getattr(self._session, "model", "") or ""):
                 for idx in range(self._model_box.count()):
-                    data = str(self._model_box.itemData(idx) or "").replace("\\", "/").lower().rsplit("/", 1)[-1]
-                    if data == wanted_rig:
+                    if _matches_skel(self._model_box.itemData(idx)):
                         target_idx = idx
                         break
             if was_foreign or target_idx >= 0:
@@ -1286,11 +1440,23 @@ class MotionCombatMixin:
         except Exception as exc:  # noqa: BLE001 - a skeleton we cannot read is reported, never raised
             self._charts_status.setText(f"{entry.skeleton} could not be read: {exc}")
             return
+        self._stop_playback()
+        self._bindings = []
+        invalidate_skinned = getattr(self, "_invalidate_skinned", None)
+        if callable(invalidate_skinned):
+            invalidate_skinned()
+        else:
+            self._skinned_meshes = []
+            self._mesh_ready = self._mesh_body_ready = None
+        self._body_mesh_cached = None
         self._session = PlacementSession(entry.skeleton.rsplit("/", 1)[-1], hierarchy,
                                          resolver_from_baseline(self._baseline), skeleton_path=entry.skeleton)
         stop_live = getattr(self, "_stop_live_mocap", None)
         if callable(stop_live):
             stop_live(hide_panel=False, restore_pose=False)
+        self._live_mocap_scrub_solver = None
+        self._live_mocap_retargeter = None
+        self._live_mocap_sequence = None
         follow = getattr(self, "_editor_follow_character", None)
         if callable(follow):
             follow()
@@ -1308,6 +1474,10 @@ class MotionCombatMixin:
     def _leave_foreign_rig(self) -> None:
         if not self._foreign_rig:
             return
+        rig_task = getattr(self, "_rig_task", None)
+        if rig_task is not None:
+            rig_task.cancel()
+        self._stop_playback()
         self._foreign_rig = ""
         self._set_carry_visible(True)
         self._set_foreign_back_visible(False)

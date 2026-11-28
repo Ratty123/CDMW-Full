@@ -214,6 +214,7 @@ class ComboGraph(QWidget):
     wire_selected = Signal(object)
     branch_retarget_requested = Signal(int, int, int)
     zoom_changed = Signal(float)
+    model_changed = Signal(bool)
 
     BOX_W, BOX_H, GAP = 200, 32, 16
     HEADER = 36
@@ -240,6 +241,7 @@ class ComboGraph(QWidget):
         self._hidden_counts: tuple[int, int] = (0, 0)
         self._drawn_order: list[int] = []
         self._focus_columns_xs: tuple[float, float, float] = (16.0, 300.0, 584.0)
+        self._layout_columns: int = -1
         self._zoom: float = 1.0
         self._pan: QPointF = QPointF(0.0, 0.0)
         self._canvas_size: tuple[float, float] = (240.0, 160.0)
@@ -247,7 +249,8 @@ class ComboGraph(QWidget):
         self._hovered_wire: Optional[tuple[int, int]] = None
         self._selected_wire: Optional[tuple[int, int]] = None
         self._hovered_pin: Optional[tuple[int, str]] = None
-        self._drag_wire: Optional[tuple[int, int, QPointF, Optional[int]]] = None
+        self._drag_wire: Optional[tuple[int, int, Optional[bool], QPointF, Optional[int]]] = None
+        self._pending_retarget_second: Optional[bool] = None
         self._panning: Optional[tuple[QPointF, QPointF]] = None
         self._press_pos: Optional[QPointF] = None
         self.setMinimumSize(240, 160)
@@ -280,7 +283,7 @@ class ComboGraph(QWidget):
     def reset_view(self) -> None:
         self._zoom = 1.0
         self._pan = QPointF(0.0, 0.0)
-        self._sync_minimum_size()
+        self._rebuild_layout()
         self.zoom_changed.emit(self._zoom)
         self.update()
 
@@ -313,6 +316,7 @@ class ComboGraph(QWidget):
             model is not None
             and self._model is not None
             and len(model.nodes) == len(self._model.nodes)
+            and tuple((n.index, n.label) for n in model.nodes) == tuple((n.index, n.label) for n in self._model.nodes)
         )
         self._model = model
         self._selected = None
@@ -323,8 +327,10 @@ class ComboGraph(QWidget):
         self._wires = []
         if not same_chart:
             self._pan = QPointF(0.0, 0.0)
+            self._filter_text = ""
         self._rebuild_layout()
         self.update()
+        self.model_changed.emit(same_chart)
 
     def model(self) -> Optional[ComboGraphModel]:
         return self._model
@@ -378,7 +384,8 @@ class ComboGraph(QWidget):
         return self._selected
 
     def _columns(self) -> int:
-        width = max(self.width(), self.parentWidget().width() if self.parentWidget() is not None else self.width())
+        parent = self.parentWidget()
+        width = parent.width() if parent is not None else int(self.width() / max(self._zoom, 1e-3))
         return max(1, int((width - self.GAP) // (self.BOX_W + self.GAP)))
 
     def _filtered_nodes(self) -> tuple[GraphNode, ...]:
@@ -410,10 +417,12 @@ class ComboGraph(QWidget):
         self._hidden_counts = (0, 0)
         self._drawn_order = []
         if self._model is None:
+            self._layout_columns = -1
             self._canvas_size = (240.0, 160.0)
             self._sync_minimum_size()
             return
         if self._use_focus():
+            self._layout_columns = -1
             sel_idx = int(self._selected)
             by_index = {n.index: n for n in self._model.nodes}
             sort_key = lambda nidx: (friendly_node_label(by_index[nidx].label).casefold() if nidx in by_index else "", nidx)
@@ -457,6 +466,7 @@ class ComboGraph(QWidget):
         else:
             nodes = self._filtered_nodes()
             columns = self._columns()
+            self._layout_columns = columns
             for position, node in enumerate(nodes):
                 row, column = divmod(position, columns)
                 self._rects[node.index] = QRectF(
@@ -467,14 +477,16 @@ class ComboGraph(QWidget):
                 )
                 self._drawn_order.append(node.index)
             total_rows = max(1, (len(nodes) + columns - 1) // columns)
-            needed_w = max(240.0, self.GAP + columns * (self.BOX_W + self.GAP))
+            used_columns = min(columns, max(1, len(nodes)))
+            needed_w = max(240.0, self.GAP + used_columns * (self.BOX_W + self.GAP))
             needed_h = max(160.0, self.HEADER + total_rows * (self.BOX_H + self.GAP) + self.GAP)
             self._canvas_size = (float(needed_w), float(needed_h))
             self._sync_minimum_size()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
-        self._rebuild_layout()
+        if self._model is not None and not self._use_focus() and self._columns() != self._layout_columns:
+            self._rebuild_layout()
 
     def node_rect(self, position: int) -> QRectF:
         if self._model is not None and 0 <= position < len(self._model.nodes):
@@ -565,31 +577,48 @@ class ComboGraph(QWidget):
                 return (edge, incoming, tip)
         return None
 
-    def _default_branch_for_wire_drag(self, source_node: int, target_hint: Optional[int] = None) -> int:
+    def _default_branch_spec_for_wire_drag(
+        self, source_node: int, target_hint: Optional[int] = None
+    ) -> tuple[int, Optional[bool]]:
         if self._model is None:
-            return -1
+            return -1, None
         edges = self._model.edges_from(source_node)
         if target_hint is not None:
             for edge in edges:
                 if edge.target == target_hint and edge.branches:
-                    return int(edge.branches[0][0])
+                    return int(edge.branches[0][0]), bool(edge.branches[0][1])
         if self._selected_wire is not None and self._selected_wire[0] == source_node:
             for edge in edges:
                 if edge.target == self._selected_wire[1] and edge.branches:
-                    return int(edge.branches[0][0])
-        editable = [b[0] for edge in edges for b in edge.branches]
+                    return int(edge.branches[0][0]), bool(edge.branches[0][1])
+        editable = [(int(b[0]), bool(b[1])) for edge in edges for b in edge.branches]
         if len(set(editable)) == 1 and editable:
-            return int(editable[0])
-        return -1
+            return editable[0]
+        return -1, None
 
-    def retarget_drop(self, source_node: int, target_node: int, branch_index: int = -1) -> None:
+    def _default_branch_for_wire_drag(self, source_node: int, target_hint: Optional[int] = None) -> int:
+        return self._default_branch_spec_for_wire_drag(source_node, target_hint=target_hint)[0]
+
+    def retarget_drop(
+        self,
+        source_node: int,
+        target_node: int,
+        branch_index: int = -1,
+        is_second: Optional[bool] = None,
+    ) -> None:
         """Emit branch retarget request cleanly (used by wire/pin drop and tests)."""
 
         if source_node == target_node:
             return
         if branch_index < 0:
-            branch_index = self._default_branch_for_wire_drag(source_node)
-        self.branch_retarget_requested.emit(int(source_node), int(branch_index), int(target_node))
+            branch_index, auto_second = self._default_branch_spec_for_wire_drag(source_node)
+            if is_second is None:
+                is_second = auto_second
+        self._pending_retarget_second = is_second
+        try:
+            self.branch_retarget_requested.emit(int(source_node), int(branch_index), int(target_node))
+        finally:
+            self._pending_retarget_second = None
 
     def _wire_path(
         self,
@@ -717,7 +746,7 @@ class ComboGraph(QWidget):
                 accent.setAlpha(135)
             painter.fillRect(rect, fill)
             painter.fillRect(QRectF(rect.left(), rect.top() + 2, 4, rect.height() - 4), accent)
-            snap_in = self._drag_wire is not None and self._drag_wire[3] == nidx
+            snap_in = self._drag_wire is not None and self._drag_wire[4] == nidx
             if snap_in:
                 painter.setPen(QPen(gold, 2.2))
             else:
@@ -848,7 +877,7 @@ class ComboGraph(QWidget):
 
         # Paint live wire being dragged from output pin
         if self._drag_wire is not None:
-            src_node, _bidx, cursor_pt, snap_target = self._drag_wire
+            src_node, _bidx, _sec, cursor_pt, snap_target = self._drag_wire
             src_rect = self._mid_rect if (use_focus and src_node == self._selected and self._mid_rect is not None) else self._rects.get(src_node)
             if src_rect is not None:
                 p1 = self._out_pin_pos(src_rect)
@@ -933,11 +962,11 @@ class ComboGraph(QWidget):
             return
         canvas_pt = self._widget_to_canvas(event.position())
         if self._drag_wire is not None:
-            src_node, branch_idx, _old_pt, _old_snap = self._drag_wire
+            src_node, branch_idx, is_second, _old_pt, _old_snap = self._drag_wire
             snap = self._snap_target_at(canvas_pt)
             if snap == src_node:
                 snap = None
-            self._drag_wire = (src_node, branch_idx, canvas_pt, snap)
+            self._drag_wire = (src_node, branch_idx, is_second, canvas_pt, snap)
             self.update()
             return
 
@@ -979,8 +1008,8 @@ class ComboGraph(QWidget):
         canvas_pt = self._widget_to_canvas(event.position())
         pin = self._pin_at(canvas_pt)
         if pin is not None and pin[1] == "out" and self._model is not None:
-            bidx = self._default_branch_for_wire_drag(pin[0])
-            self._drag_wire = (pin[0], bidx, canvas_pt, None)
+            bidx, is_second = self._default_branch_spec_for_wire_drag(pin[0])
+            self._drag_wire = (pin[0], bidx, is_second, canvas_pt, None)
             self.setCursor(Qt.CrossCursor)
             self.update()
             return
@@ -990,7 +1019,9 @@ class ComboGraph(QWidget):
             self._selected_wire = (edge.source, edge.target)
             self.wire_selected.emit(edge)
             if edge.branches and math.hypot(canvas_pt.x() - tip.x(), canvas_pt.y() - tip.y()) <= 24.0:
-                self._drag_wire = (edge.source, int(edge.branches[0][0]), canvas_pt, None)
+                self._drag_wire = (
+                    edge.source, int(edge.branches[0][0]), bool(edge.branches[0][1]), canvas_pt, None
+                )
                 self.setCursor(Qt.CrossCursor)
             self.update()
             return
@@ -1011,14 +1042,14 @@ class ComboGraph(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
         if self._drag_wire is not None:
-            src_node, branch_idx, _cursor_pt, snap_target = self._drag_wire
+            src_node, branch_idx, is_second, _cursor_pt, snap_target = self._drag_wire
             canvas_pt = self._widget_to_canvas(event.position())
             target = snap_target if snap_target is not None else self._snap_target_at(canvas_pt)
             self._drag_wire = None
             self.setCursor(Qt.ArrowCursor)
             self.update()
             if target is not None and target != src_node:
-                self.retarget_drop(src_node, int(target), branch_index=branch_idx)
+                self.retarget_drop(src_node, int(target), branch_index=branch_idx, is_second=is_second)
             return
         if self._panning is not None:
             self._panning = None
@@ -1107,8 +1138,21 @@ class ComboGraphPanel(QWidget):
         self.graph.zoom_changed.connect(lambda z: self.reset_view_button.setText(f"{int(round(z * 100))}%"))
         self.graph.selection_moved.connect(self._scroll_to_rect)
         self.graph.node_selected.connect(self._record_history)
+        self.graph.model_changed.connect(self._on_model_changed)
         self.back_button.clicked.connect(lambda: self._step_history(-1))
         self.forward_button.clicked.connect(lambda: self._step_history(1))
+
+    def _on_model_changed(self, same_chart: bool) -> None:
+        if same_chart:
+            return
+        self._history.clear()
+        self._history_pos = -1
+        self._sync_history_buttons()
+        if self.search_edit.text():
+            self.search_edit.blockSignals(True)
+            self.search_edit.clear()
+            self.search_edit.blockSignals(False)
+            self.graph.set_view_mode(str(self.mode_combo.currentData() or "focus"))
 
     def _scroll_to_rect(self, rect) -> None:
         if rect is None:

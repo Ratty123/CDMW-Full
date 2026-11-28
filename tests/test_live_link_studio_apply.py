@@ -187,6 +187,62 @@ def test_placement_routes_the_hands_carries_the_stowed_side_and_moves_the_child_
     assert "lists no weapon" in A.apply_to_placement(window, record())[0]
 
 
+def test_placement_baseline_key_remains_stable_across_after_edit(app) -> None:
+    from tools.placement_studio.model import Socket, Vec3
+
+    class Edits:
+        def __init__(self):
+            self.sockets = {("weapon.xml", "Blade_ChildSocket"): Socket("Blade_ChildSocket", translation=Vec3(0.1, 0, 0))}
+
+        def socket(self, path, name):
+            return self.sockets.get((path, name))
+
+        @contextlib.contextmanager
+        def undo_step(self):
+            yield
+
+        def set_rotation_quaternion(self, path, name, value):
+            cur = self.sockets[(path, name)]
+            self.sockets[(path, name)] = Socket(cur.name, cur.parent_bone, value, cur.translation)
+
+        def set_translation(self, path, name, value):
+            cur = self.sockets[(path, name)]
+            self.sockets[(path, name)] = Socket(cur.name, cur.parent_bone, cur.rotation, value)
+
+    def box(*items):
+        widget = QComboBox()
+        for text, data in items:
+            widget.addItem(text, data)
+        return widget
+
+    studio = SimpleNamespace()
+    studio._session = SimpleNamespace(
+        model="1_phm",
+        bindings=lambda: [SimpleNamespace(
+            part_name="Blade", part=SimpleNamespace(out_child_socket="Blade_ChildSocket", in_child_socket=""))]
+    )
+    studio._edits = Edits()
+    studio._weapon_box = box(("Sword", "s"))
+    studio._part_box = box(("Blade", "Blade"))
+    studio._selected_part = "Blade"
+    studio._mesh_role_box = box(("Held", "held"))
+    studio._carry_box = box(("Pelvis_L_Socket", "Pelvis_L_Socket"))
+    studio._carry_plan = SimpleNamespace(blocked=False, changes_anything=False)
+    studio._carry_plan_label = QLabel("")
+    studio._route_selected_part_to = lambda name: None
+    studio._on_carry_move_clicked = lambda: None
+    studio._socket_file_of = lambda name: "weapon.xml"
+    studio._after_edit = lambda: None
+    window = SimpleNamespace(_tool_widgets_by_key={"placement_studio": SimpleNamespace(_studio=studio)},
+                             _activate_tool_key=lambda key: None)
+    A.apply_to_placement(window, record())
+    first_t = studio._edits.socket("weapon.xml", "Blade_ChildSocket").translation
+    A.apply_to_placement(window, record())
+    second_t = studio._edits.socket("weapon.xml", "Blade_ChildSocket").translation
+    # Second apply with same live-link delta reuses initial baseline instead of double-adding
+    assert second_t == first_t
+
+
 # --- Speed & Prefabs ------------------------------------------------------------------------
 
 def test_speed_and_prefabs_opens_the_set_with_the_factors(app) -> None:
