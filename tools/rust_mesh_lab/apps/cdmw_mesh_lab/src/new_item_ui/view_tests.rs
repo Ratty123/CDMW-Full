@@ -3551,3 +3551,290 @@ fn icon_rows_are_as_tall_as_their_icons_and_their_wrapped_text() {
         "a narrow list with a large font grows its rows to the wrapped text: {heights:?}"
     );
 }
+
+#[test]
+fn model_placement_preview_status_is_not_clipped_above_footer() {
+    fn render_shapes(
+        context: &egui::Context,
+        view: &mut PresentationView,
+        state: &State,
+        size: Vec2,
+    ) -> Vec<egui::epaint::ClippedShape> {
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| view.draw(ui, state),
+        );
+        output.textures_delta.clear();
+        output.shapes
+    }
+
+    fn build_state(status_text: &str, with_reference: bool, font_pixels: f32) -> State {
+        let mut header = control("header", "steps", "", json!({
+            "selected": 2,
+            "steps": [
+                {"text": "Template", "state": "completed"},
+                {"text": "Identity", "state": "completed"},
+                {"text": "Model & Placement", "state": "active"},
+                {"text": "Stats, Perks & Prices", "state": "pending"},
+                {"text": "Visual Effects", "state": "pending"},
+                {"text": "Placement", "state": "pending"},
+                {"text": "Output", "state": "pending"}
+            ]
+        }));
+        header.slot = "header".into();
+
+        let mut gizmo_row = control("", "row", "", json!({}));
+        for (id, label, checked) in [
+            ("move", "Move", true),
+            ("rotate", "Rotate", false),
+            ("scale", "Scale", false),
+            ("frame", "Frame", false),
+        ] {
+            gizmo_row.children.push(control(
+                id,
+                "button",
+                label,
+                json!({"checkable": label != "Frame", "checked": checked, "image": "tool-icon"}),
+            ));
+        }
+        gizmo_row.children.push(control(
+            "show-gizmo",
+            "check",
+            "Show gizmo",
+            json!({"checkable": true, "checked": true}),
+        ));
+        let mut gizmo_toolbar = control("", "column", "", json!({}));
+        gizmo_toolbar.children.push(gizmo_row);
+
+        let mut viewport = control("viewport", "viewport", "", json!({"min_height": 260}));
+        viewport.props["grow_x"] = json!(true);
+        viewport.props["grow_y"] = json!(true);
+        let mut scene_split = control(
+            "",
+            "split",
+            "",
+            json!({"horizontal": true, "grow_x": true, "sizes": [720]}),
+        );
+        scene_split.name = "ScenePanelRow".into();
+        scene_split.stretch = 1;
+        scene_split.children.push(viewport);
+
+        let mut preview_inner = control("", "column", "", json!({}));
+        preview_inner.stretch = 1;
+        preview_inner.children = vec![gizmo_toolbar, scene_split];
+
+        let mut preview_group = control("", "group", "", json!({"plain": true, "checkable": false}));
+        preview_group.stretch = 1;
+        preview_group.children.push(preview_inner);
+
+        let mut view_choice = control(
+            "view-mode",
+            "choice",
+            "",
+            json!({
+                "text": "Overlay with template (not exported)",
+                "selected": 0,
+                "grow_x": true,
+                "options": [
+                    {"index": 0, "text": "Overlay with template (not exported)", "enabled": true}
+                ]
+            }),
+        );
+        view_choice.props["grow_x"] = json!(true);
+
+        let mut view_row = control("", "row", "", json!({}));
+        view_row.children = vec![
+            control("", "label", "", json!({"text": "View:"})),
+            view_choice,
+            control("grid", "check", "Grid", json!({"checkable": true, "checked": true})),
+            control("dark", "check", "Dark mode", json!({"checkable": true, "checked": false})),
+        ];
+        let mut view_toolbar = control("", "column", "", json!({}));
+        view_toolbar.children.push(view_row);
+
+        let mut actions_row = control("", "row", "", json!({}));
+        actions_row.children = vec![
+            control("refresh", "button", "Refresh preview", json!({})),
+            control("capture", "button", "Capture icon…", json!({})),
+        ];
+
+        let mut preview_controls = control("preview-controls", "group", "Preview", json!({"plain": false}));
+        preview_controls.stretch = 3;
+        preview_controls.children = vec![
+            control(
+                "show-character",
+                "check",
+                "Show the character",
+                json!({"checkable": true, "checked": false}),
+            ),
+            view_toolbar,
+            actions_row,
+            control(
+                "preview-status",
+                "label",
+                "",
+                json!({"text": status_text, "wrap": true}),
+            ),
+        ];
+
+        let mut preview_options = control("", "column", "", json!({}));
+        preview_options.name = "new_item_preview_options".into();
+        preview_options.children.push(preview_controls);
+
+        if with_reference {
+            let mut ref_row_1 = control("", "row", "", json!({}));
+            ref_row_1.children.push(control(
+                "browse-ref",
+                "button",
+                "Browse installed models…",
+                json!({}),
+            ));
+            let mut ref_row_2 = control("", "row", "", json!({}));
+            ref_row_2.children = vec![
+                control("show-ref", "check", "Show fitting reference", json!({"checkable": true})),
+                control("clear-ref", "button", "Clear reference", json!({})),
+            ];
+            let mut ref_group = control(
+                "ref-group",
+                "group",
+                "Fitting reference — preview only",
+                json!({"plain": false}),
+            );
+            ref_group.stretch = 2;
+            ref_group.children = vec![ref_row_1, ref_row_2];
+            preview_options.children.push(ref_group);
+        }
+
+        let mut preview_column = control("", "column", "", json!({}));
+        preview_column.children = vec![preview_group, preview_options];
+
+        let mut inspector = control("inspector", "scroll", "", json!({}));
+        inspector.children.push(control(
+            "inspector-group",
+            "group",
+            "Model",
+            json!({"plain": false}),
+        ));
+
+        let mut split = control(
+            "split",
+            "split",
+            "",
+            json!({"horizontal": true, "sizes": [800, 470]}),
+        );
+        split.name = "new_item_model_workspace_splitter".into();
+        split.slot = "body".into();
+        split.children = vec![preview_column, inspector];
+
+        let mut back = control("back", "button", "Back", json!({}));
+        back.slot = "back".into();
+        let mut hint = control("hint", "label", "", json!({"text": "Step 3 of 7"}));
+        hint.slot = "hint".into();
+        let mut next = control("next", "button", "Continue", json!({"primary": true}));
+        next.slot = "next".into();
+
+        let mut root = control("workspace", "workspace", "", json!({}));
+        root.children = vec![header, split, back, hint, next];
+
+        let mut s = state(root);
+        s.theme["font_pixels"] = json!(font_pixels);
+        s
+    }
+
+    let cases = [
+        ("Full textures loaded.", false, 12.0, egui::vec2(1280.0, 720.0)),
+        ("Full textures loaded.", false, 12.0, egui::vec2(1600.0, 900.0)),
+        ("Full textures loaded.", false, 14.0, egui::vec2(1440.0, 900.0)),
+        ("Full textures loaded.", false, 14.0, egui::vec2(1280.0, 600.0)),
+        ("Full textures loaded.", false, 18.0, egui::vec2(1440.0, 900.0)),
+        (
+            "Icon taken from the view: 512 x 512. Fast textures are visible; loading full textures for every selected part.",
+            false,
+            14.0,
+            egui::vec2(1280.0, 720.0),
+        ),
+        ("Full textures loaded.", true, 12.0, egui::vec2(1440.0, 900.0)),
+        ("Full textures loaded.", true, 14.0, egui::vec2(1280.0, 720.0)),
+    ];
+
+    for (status_text, with_reference, font_pixels, size) in cases {
+        let context = egui::Context::default();
+        let s = build_state(status_text, with_reference, font_pixels);
+        apply_theme(&context, &s.theme);
+        let mut view = PresentationView::default();
+        view.textures.insert(
+            "tool-icon".into(),
+            context.load_texture(
+                "tool-icon",
+                egui::ColorImage::filled([20, 20], Color32::WHITE),
+                egui::TextureOptions::LINEAR,
+            ),
+        );
+
+        let prefix = &status_text[..status_text.len().min(12)];
+        for frame_index in 0..4 {
+            let shapes = render_shapes(&context, &mut view, &s, size);
+            assert!(view.errors.is_empty(), "{:?}", view.errors);
+            if frame_index == 0 || frame_index == 3 {
+                let status_rect = view
+                    .rects
+                    .iter()
+                    .find(|rect| rect.id == "preview-status")
+                    .expect("preview-status must be laid out");
+                assert!(
+                    status_rect.rect[1] + status_rect.rect[3]
+                        <= status_rect.clip[1] + status_rect.clip[3] + 0.5,
+                    "frame {frame_index} ({size:?}, {font_pixels}px, ref={with_reference}): preview-status clipped by clip rect: rect={:?} clip={:?}",
+                    status_rect.rect,
+                    status_rect.clip
+                );
+
+                let (clip, text) = shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::epaint::Shape::Text(text)
+                            if text.galley.job.text.starts_with(prefix) =>
+                        {
+                            Some((shape.clip_rect, text))
+                        }
+                        _ => None,
+                    })
+                    .expect("preview-status text shape must be painted");
+                assert!(
+                    text.pos.y + text.galley.size().y <= clip.max.y + 0.5,
+                    "frame {frame_index} ({size:?}, {font_pixels}px, ref={with_reference}): text bottom {} exceeds clip.max.y {} (pos={:?}, galley={:?})",
+                    text.pos.y + text.galley.size().y,
+                    clip.max.y,
+                    text.pos,
+                    text.galley.size()
+                );
+
+                let portal = view.portals[0].rect;
+                assert!(
+                    portal[1] + portal[3] <= status_rect.rect[1] + 0.5,
+                    "viewport {portal:?} overlaps preview-status {:?}",
+                    status_rect.rect
+                );
+                let hint = view
+                    .rects
+                    .iter()
+                    .find(|rect| rect.id == "hint")
+                    .expect("footer hint must be present");
+                assert!(
+                    status_rect.rect[1] + status_rect.rect[3] <= hint.rect[1] + 0.5,
+                    "preview-status {:?} overlaps footer hint {:?}",
+                    status_rect.rect,
+                    hint.rect
+                );
+                assert!(
+                    hint.rect[1] + hint.rect[3] <= size.y + 0.5,
+                    "footer hint {:?} must stay inside window {size:?}",
+                    hint.rect
+                );
+            }
+        }
+    }
+}

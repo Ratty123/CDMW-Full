@@ -33,6 +33,7 @@ pub struct PresentationView {
     strings: BTreeMap<String, String>,
     compact_depth: usize,
     management_page: bool,
+    fixed_child_heights: HashMap<egui::Id, (u32, (u32, u32), u32, f32)>,
 }
 
 struct EditText {
@@ -619,54 +620,93 @@ impl PresentationView {
                 layout_flexible(node)
             }
         };
-        if compact && !children.iter().any(flexible) {
+        if !children.iter().any(flexible) {
             for (index, node) in children.iter().enumerate() {
                 ui.push_id(index, |ui| self.node(ui, node));
             }
             return;
         }
         let spacing = ui.spacing().item_spacing.y;
-        let natural: Vec<_> = children
+        let available_width = ui.available_width();
+        let width_px = available_width.round().max(0.0) as u32;
+        let style_key = (
+            (ui.text_style_height(&TextStyle::Body) * 10.0).round() as u32,
+            (spacing * 10.0).round() as u32,
+        );
+        let is_flexible: Vec<bool> = children.iter().map(flexible).collect();
+        let mut estimated_px = vec![0u32; children.len()];
+        let mut reserved = vec![0.0f32; children.len()];
+        let mut cache_ids = Vec::with_capacity(children.len());
+        let mut remaining_weight = 0.0f32;
+        let weights: Vec<f32> = children
             .iter()
-            .map(|node| estimate_height(ui, node, ui.available_width()))
-            .collect();
-        let fixed: f32 = children
-            .iter()
-            .zip(&natural)
-            .filter(|(node, _)| !flexible(node))
-            .map(|(_, height)| *height)
-            .sum();
-        let extra =
-            (bounded_height(ui) - fixed - spacing * children.len().saturating_sub(1) as f32)
-                .max(0.0);
-        let weights: Vec<_> = children
-            .iter()
-            .map(|node| {
-                if flexible(node) {
-                    node.stretch.max(1) as f32
+            .enumerate()
+            .map(|(index, node)| {
+                let id = ui.id().with((index, &node.id, &node.name));
+                cache_ids.push(id);
+                if is_flexible[index] {
+                    let weight = node.stretch.max(1) as f32;
+                    remaining_weight += weight;
+                    weight
                 } else {
+                    let estimated = estimate_height(ui, node, available_width);
+                    let est_px = (estimated * 10.0).round().max(0.0) as u32;
+                    estimated_px[index] = est_px;
+                    reserved[index] = self
+                        .fixed_child_heights
+                        .get(&id)
+                        .filter(|(w, sk, ep, _)| {
+                            *w == width_px && *sk == style_key && *ep == est_px
+                        })
+                        .map_or(estimated, |(_, _, _, actual)| *actual);
                     0.0
                 }
             })
             .collect();
-        let weight = weights.iter().sum::<f32>().max(1.0);
+        if self.fixed_child_heights.len() > 512 {
+            self.fixed_child_heights.clear();
+        }
+        let mut saw_flexible = false;
         for (index, node) in children.iter().enumerate() {
-            let height = if flexible(node) {
-                extra * weights[index] / weight
-            } else {
-                natural[index]
-            };
-            ui.push_id(index, |ui| {
-                if flexible(node) {
+            if is_flexible[index] {
+                saw_flexible = true;
+                let remaining_fixed: f32 = ((index + 1)..children.len())
+                    .filter(|&j| !is_flexible[j])
+                    .map(|j| reserved[j])
+                    .sum();
+                let remaining_visible = ((index + 1)..children.len())
+                    .filter(|&j| is_flexible[j] || reserved[j] > 0.0)
+                    .count();
+                let remaining_gaps = spacing * remaining_visible as f32;
+                let available_for_flex =
+                    (bounded_height(ui) - remaining_fixed - remaining_gaps).max(0.0);
+                let height = available_for_flex * weights[index] / remaining_weight.max(1.0);
+                remaining_weight -= weights[index];
+                ui.push_id(index, |ui| {
                     ui.allocate_ui_with_layout(
                         Vec2::new(ui.available_width(), height),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| self.node(ui, node),
                     );
+                });
+            } else {
+                let before_bottom = ui.min_rect().bottom();
+                let start_y = ui.cursor().top();
+                ui.push_id(index, |ui| self.node(ui, node));
+                let after_bottom = ui.min_rect().bottom();
+                let actual = if after_bottom > before_bottom {
+                    (after_bottom - start_y).max(0.0)
                 } else {
-                    self.node(ui, node);
+                    0.0
+                };
+                self.fixed_child_heights.insert(
+                    cache_ids[index],
+                    (width_px, style_key, estimated_px[index], actual),
+                );
+                if saw_flexible && (actual - reserved[index]).abs() > 0.5 {
+                    ui.ctx().request_repaint();
                 }
-            });
+            }
         }
     }
 
@@ -2494,7 +2534,8 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
         "separator" => 8.0,
         "button" | "action" => {
             if !node.text("image").is_empty() {
-                return control_height(ui);
+                let icon = if node.label.is_empty() { 16.0 } else { 20.0 };
+                return (icon + 2.0 * ui.spacing().button_padding.y).max(control_height(ui));
             }
             let label = if node.label.is_empty() {
                 &node.tooltip
@@ -2510,6 +2551,20 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
                 text_width,
             );
             (text.size().y + 2.0 * ui.spacing().button_padding.y).max(control_height(ui))
+        }
+        "check" | "radio" => {
+            let text_width =
+                (width - ui.spacing().icon_width - ui.spacing().icon_spacing).max(1.0);
+            let text = ui.painter().layout(
+                node.label.clone(),
+                TextStyle::Body.resolve(ui.style()),
+                ui.visuals().text_color(),
+                text_width,
+            );
+            text.size()
+                .y
+                .max(ui.spacing().icon_width)
+                .max(control_height(ui))
         }
         "text" if node.flag("multiline") => 100.0,
         "table" => {
@@ -2570,7 +2625,44 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
             heights.values().sum::<f32>()
                 + heights.len().saturating_sub(1) as f32 * ui.spacing().item_spacing.y
         }
-        "column" | "scroll" | "group" | "tabs" | "dialog" => {
+        "group" => {
+            if node.flag("plain") {
+                return node
+                    .children
+                    .iter()
+                    .map(|child| estimate_height(ui, child, width))
+                    .sum::<f32>()
+                    + node.children.len().saturating_sub(1) as f32 * ui.spacing().item_spacing.y;
+            }
+            let inner_width = (width - 12.0).max(1.0);
+            let content = node
+                .children
+                .iter()
+                .map(|child| estimate_height(ui, child, inner_width))
+                .sum::<f32>()
+                + node.children.len().saturating_sub(1) as f32 * ui.spacing().item_spacing.y;
+            let titled = node.flag("checkable") || !node.label.is_empty();
+            if titled {
+                let header_content = if node.flag("checkable") {
+                    control_height(ui)
+                } else {
+                    ui.painter()
+                        .layout(
+                            node.label.clone(),
+                            TextStyle::Body.resolve(ui.style()),
+                            ui.visuals().text_color(),
+                            (width - 16.0).max(1.0),
+                        )
+                        .size()
+                        .y
+                        .max(ui.text_style_height(&TextStyle::Body))
+                };
+                content + header_content + 10.0 + ui.spacing().item_spacing.y + 12.0
+            } else {
+                content + 12.0
+            }
+        }
+        "column" | "scroll" | "tabs" | "dialog" => {
             let height = node
                 .children
                 .iter()
@@ -2578,7 +2670,7 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
                 .sum::<f32>()
                 + node.children.len().saturating_sub(1) as f32 * ui.spacing().item_spacing.y;
             height
-                + if matches!(node.kind.as_str(), "group" | "tabs") {
+                + if node.kind == "tabs" {
                     control_height(ui) + 16.0
                 } else {
                     0.0
