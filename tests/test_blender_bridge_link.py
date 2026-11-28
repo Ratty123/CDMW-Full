@@ -206,6 +206,101 @@ def test_the_child_environment_drops_cdmw_python_and_qt():
     assert env == {"PATH": "C:/Windows", "APPDATA": "keep", "TEMP": "t"}
 
 
+def test_the_child_environment_restores_system_temp_for_blender():
+    env = launcher.child_environment({
+        "PATH": "C:/Windows",
+        "TEMP": "C:/CDMW/workspace/temp",
+        "TMP": "C:/CDMW/workspace/temp",
+        "TMPDIR": "C:/CDMW/workspace/temp",
+        "CDMW_SYSTEM_TEMP": "C:/Users/Test/AppData/Local/Temp",
+    })
+    assert "CDMW_SYSTEM_TEMP" not in env
+    assert env["TEMP"] == env["TMP"] == env["TMPDIR"] == "C:/Users/Test/AppData/Local/Temp"
+
+
+def test_close_with_remove_files_cleans_both_bridge_and_private_folders(tmp_path):
+    link = CdmwLink(tmp_path / "ws", "Body", alive=lambda _pid: True)
+    assert link.root.is_dir() and link.private_root.is_dir()
+    link.close(remove_files=True)
+    assert not link.root.exists()
+    assert not link.private_root.exists()
+
+
+def test_prune_stale_bridge_links_keeps_live_peers_and_recent_folders(tmp_path):
+    import os
+    from cdmw.blender_addon.cdmw_blender_bridge.core import mailbox as bridge_mailbox
+    from cdmw.services.blender_bridge.link import prune_stale_bridge_links
+
+    ws = tmp_path / "ws"
+    now = 1_000_000.0
+    old = now - 600.0
+
+    def age(folder: Path, stamp: float) -> None:
+        for item in [*folder.rglob("*"), folder]:
+            os.utime(item, (stamp, stamp))
+
+    alive_pids = {101, 202}
+    active = CdmwLink(ws, "Active", link_id="Active-11111111", cdmw_pid=101, clock=lambda: old, alive=lambda p: p in alive_pids)
+    blender_live = CdmwLink(ws, "Blender", link_id="Blender-22222222", cdmw_pid=999, clock=lambda: old, alive=lambda p: p in alive_pids)
+    bridge_mailbox.write_heartbeat(blender_live.root, "blender", pid=202, now=old)
+    recent_dead = CdmwLink(ws, "Recent", link_id="Recent-33333333", cdmw_pid=998, clock=lambda: now - 10.0, alive=lambda p: p in alive_pids)
+    stale_dead = CdmwLink(ws, "Stale", link_id="Stale-44444444", cdmw_pid=997, clock=lambda: old, alive=lambda p: p in alive_pids)
+
+    for link in (active, blender_live, stale_dead):
+        age(link.root, old)
+        age(link.private_root, old)
+    age(recent_dead.root, now - 10.0)
+    age(recent_dead.private_root, now - 10.0)
+
+    bookmarks = active.bridge_root / "blender_bookmarks.json"
+    bookmarks.write_text("{}", encoding="utf-8")
+    preview_cache = stale_dead.private_root.parent / "preview_cache"
+    preview_cache.mkdir(parents=True, exist_ok=True)
+    (preview_cache / "thumb.png").write_bytes(b"png")
+
+    report = prune_stale_bridge_links(ws, alive=lambda p: p in alive_pids, now=now)
+
+    assert report == {"removed": 1, "kept": 3, "failed": 0}
+    assert active.root.is_dir() and active.private_root.is_dir()
+    assert blender_live.root.is_dir() and blender_live.private_root.is_dir()
+    assert recent_dead.root.is_dir() and recent_dead.private_root.is_dir()
+    assert not stale_dead.root.exists() and not stale_dead.private_root.exists()
+    assert bookmarks.is_file() and (preview_cache / "thumb.png").is_file()
+    assert [row["link_id"] for row in registry.read_registry(active.bridge_root)] == ["Active-11111111"]
+
+
+def test_prune_stale_bridge_links_uses_patched_pid_alive_and_skips_links_with_junctions(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    from cdmw.services.blender_bridge import link as bridge_link
+
+    ws = tmp_path / "ws"
+    now = 1_000_000.0
+    old = now - 600.0
+    monkeypatch.setattr(bridge_link, "pid_alive", lambda _pid: False)
+
+    junction_link = CdmwLink(ws, "Linked", link_id="Linked-55555555", cdmw_pid=999, clock=lambda: old)
+    external = tmp_path / "external_keep"
+    external.mkdir()
+    (external / "keep.txt").write_bytes(b"user")
+    sub = junction_link.root / "ext"
+    if os.name == "nt":
+        res = subprocess.run(["cmd", "/c", "mklink", "/J", str(sub), str(external)], capture_output=True)
+        assert res.returncode == 0, res.stderr
+    else:
+        sub.symlink_to(external, target_is_directory=True)
+    try:
+        for item in [junction_link.root / "heartbeat_cdmw.json", junction_link.root, junction_link.private_root]:
+            if item.exists():
+                os.utime(item, (old, old))
+        report = bridge_link.prune_stale_bridge_links(ws, now=now)
+        assert report == {"removed": 0, "kept": 1, "failed": 0}
+        assert junction_link.root.is_dir()
+        assert (external / "keep.txt").read_bytes() == b"user"
+    finally:
+        sub.rmdir() if os.name == "nt" else sub.unlink()
+
+
 def test_the_staged_addon_has_no_bytecode_and_replaces_itself(tmp_path):
     staged = launcher.stage_addon(tmp_path / "addon", bridge_root=tmp_path / "bridge")
     names = {p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}

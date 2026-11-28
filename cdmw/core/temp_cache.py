@@ -25,9 +25,13 @@ DIRECTXTEX_TEXTURE_PREVIEW_CACHE_DIRNAME = "preview/textures/directxtex"
 ITEM_ICON_PREVIEW_CACHE_DIRNAME = "preview/item-icons"
 LEGACY_DIRECTXTEX_TEXTURE_PREVIEW_CACHE_DIRNAME = "directxtex_texture_preview"
 GENERATED_MATERIALS_CACHE_DIRNAME = "generated_materials"
+AUDIO_AUDITION_CACHE_DIRNAME = "audio_audition"
+AUDIO_PATCH_CACHE_DIRNAME = "audio_patch"
 
 APP_TEMP_CACHE_DIRNAMES: tuple[str, ...] = (
     GENERATED_MATERIALS_CACHE_DIRNAME,
+    AUDIO_AUDITION_CACHE_DIRNAME,
+    AUDIO_PATCH_CACHE_DIRNAME,
     "archive_preview_cache",
     DIRECTXTEX_TEXTURE_PREVIEW_CACHE_DIRNAME,
     ITEM_ICON_PREVIEW_CACHE_DIRNAME,
@@ -434,6 +438,7 @@ def request_app_temp_cache_prune(
     min_interval_seconds: float = DEFAULT_APP_TEMP_CACHE_PRUNE_INTERVAL_SECONDS,
     max_bytes: Optional[int] = None,
     target_bytes: Optional[int] = None,
+    root: Optional[Path] = None,
 ) -> Optional[AppTempCachePruneReport]:
     global _last_prune_monotonic
     now = time.monotonic()
@@ -451,7 +456,7 @@ def request_app_temp_cache_prune(
 
         def prune() -> None:
             try:
-                prune_app_temp_cache(max_bytes=max_bytes, target_bytes=target_bytes)
+                prune_app_temp_cache(max_bytes=max_bytes, target_bytes=target_bytes, root=root)
             except Exception:
                 pass
             finally:

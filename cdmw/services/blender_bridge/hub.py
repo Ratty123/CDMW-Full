@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .link import CdmwLink, pid_alive
+from .link import CdmwLink, pid_alive, prune_stale_bridge_links
 from .package import write_package
 from .returns import ReturnRefused, StagedReturn, stage_return
 
@@ -61,6 +61,10 @@ class BlenderBridgeHub:
         self._active_preview_stop: threading.Event | None = None
         self._pending_preview: dict[str, Any] | None = None
         self._preview_thread: threading.Thread | None = None
+        try:
+            prune_stale_bridge_links(self.workspace, alive=alive, now=clock())
+        except OSError:
+            pass
         self.link = CdmwLink(self.workspace, HUB_STEM, asset_label="CDMW (Blender-first)", clock=clock, alive=alive)
         self.link.begin_export()
         self.link.mark_attach()

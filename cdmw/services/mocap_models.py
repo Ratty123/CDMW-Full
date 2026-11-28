@@ -65,13 +65,19 @@ def get_model_spec(tier_id: str) -> MocapModelSpec:
 
 
 def mocap_models_dir(override: Optional[Path | str] = None) -> Path:
-    """User-local directory for cached ONNX pose weights."""
+    """Workspace directory for cached ONNX pose weights."""
 
     if override is not None:
         return Path(override)
     env_dir = os.environ.get("CDMW_MOCAP_MODELS_DIR", "").strip()
     if env_dir:
         return Path(env_dir)
+    from cdmw.app.app_folder import workspace_folder
+
+    return workspace_folder() / "libraries" / "mocap_models"
+
+
+def _legacy_mocap_models_dir() -> Path:
     base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     return base / "CDMW" / "mocap_models"
 
@@ -106,6 +112,22 @@ def _local_sidecar_path(dest: Path) -> Path:
     return dest.with_name(dest.name + _LOCAL_SIDECAR_SUFFIX)
 
 
+def _verified_model_at(cached: Path, spec: MocapModelSpec) -> Optional[Path]:
+    if not cached.is_file():
+        return None
+    actual = file_sha256(cached).lower()
+    if actual == spec.sha256.lower():
+        return cached
+    sidecar = _local_sidecar_path(cached)
+    if sidecar.is_file():
+        try:
+            if sidecar.read_text(encoding="utf-8").strip().lower() == actual:
+                return cached
+        except (OSError, UnicodeDecodeError):
+            return None
+    return None
+
+
 def resolve_model_path(
     tier_id: str,
     *,
@@ -119,19 +141,11 @@ def resolve_model_path(
         override = Path(local_override)
         if override.is_file():
             return override
-    cached = mocap_models_dir(cache_dir) / spec.filename
-    if not cached.is_file():
-        return None
-    actual = file_sha256(cached).lower()
-    if actual == spec.sha256.lower():
-        return cached
-    sidecar = _local_sidecar_path(cached)
-    if sidecar.is_file():
-        try:
-            if sidecar.read_text(encoding="utf-8").strip().lower() == actual:
-                return cached
-        except (OSError, UnicodeDecodeError):
-            return None
+    found = _verified_model_at(mocap_models_dir(cache_dir) / spec.filename, spec)
+    if found is not None:
+        return found
+    if cache_dir is None and not os.environ.get("CDMW_MOCAP_MODELS_DIR", "").strip():
+        return _verified_model_at(_legacy_mocap_models_dir() / spec.filename, spec)
     return None
 
 
@@ -176,13 +190,13 @@ def download_model(
 
     spec = get_model_spec(tier_id)
     dest_dir = mocap_models_dir(cache_dir)
-    dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / spec.filename
-    existing = resolve_model_path(tier_id, cache_dir=dest_dir)
+    existing = resolve_model_path(tier_id, cache_dir=cache_dir)
     if existing is not None:
         if on_progress is not None:
             on_progress(spec.size_bytes, spec.size_bytes)
         return existing
+    dest_dir.mkdir(parents=True, exist_ok=True)
 
     part = dest_dir / f"{spec.filename}.{uuid.uuid4().hex}.part"
     req = Request(spec.url, headers={"User-Agent": "CrimsonDesertModWorkbench/mocap"})

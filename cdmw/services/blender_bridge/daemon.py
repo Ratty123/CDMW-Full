@@ -19,7 +19,7 @@ from .bodies import ArchiveBodies
 from .catalog import ArchiveMeshCatalog
 from .exporter import BlenderDirectExporter
 from .hub import BlenderBridgeHub
-from .link import bridge_roots, default_workspace, pid_alive
+from .link import bridge_roots, default_workspace, pid_alive, prune_stale_bridge_links
 from .preview import BlenderBridgePreviewRenderer
 
 
@@ -155,6 +155,10 @@ def run_bridge_daemon(
         if row.get("kind") == "hub":
             # A CDMW GUI Hub is already live in this workspace; never compete with it.
             return 0
+    try:
+        prune_stale_bridge_links(ws, alive=alive, now=clock())
+    except OSError:
+        pass
 
     from cdmw.core import protected_roots
 

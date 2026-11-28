@@ -11,7 +11,11 @@ import json
 import os
 from pathlib import Path
 
-from cdmw.core.shader_texture_store import store_root as _texture_store_root
+from cdmw.core.shader_texture_store import (
+    _ENVIRONMENT_ROOT as _TEXTURE_STORE_ENV,
+    _legacy_store_root as _legacy_texture_store_root,
+    store_root as _texture_store_root,
+)
 from cdmw.domain.mesh.shader_controls import MESH_FAMILIES, ShaderControls
 from cdmw.services.atomic_file_service import atomic_write_text
 
@@ -23,6 +27,10 @@ _ENVIRONMENT_FILE = "CDMW_SHADER_PRESET_FILE"
 def store_file() -> Path:
     override = os.environ.get(_ENVIRONMENT_FILE, "").strip()
     return Path(override) if override else _texture_store_root().parent / "shader_presets.json"
+
+
+def _legacy_store_file() -> Path:
+    return _legacy_texture_store_root().parent / "shader_presets.json"
 
 
 def _clean(shader: object, name: object) -> tuple[str, str]:
@@ -37,8 +45,17 @@ def _clean(shader: object, name: object) -> tuple[str, str]:
 def user_presets() -> dict[str, list[dict[str, object]]]:
     """Saved presets by shader, in the order saved. A missing or damaged file is no presets."""
 
+    path = store_file()
+    if (
+        not path.is_file()
+        and not os.environ.get(_ENVIRONMENT_FILE, "").strip()
+        and not os.environ.get(_TEXTURE_STORE_ENV, "").strip()
+    ):
+        legacy = _legacy_store_file()
+        if legacy.is_file():
+            path = legacy
     try:
-        stored = json.loads(store_file().read_text(encoding="utf-8"))["presets"]
+        stored = json.loads(path.read_text(encoding="utf-8"))["presets"]
     except (OSError, ValueError, KeyError, TypeError):
         return {}
     presets: dict[str, list[dict[str, object]]] = {}

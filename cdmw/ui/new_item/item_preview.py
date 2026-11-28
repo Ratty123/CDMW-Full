@@ -581,6 +581,26 @@ def preview_package_cleanup(package_dir: Path, output_root: Path) -> PreviewPack
     return PreviewPackageCleanup(package_cleanup_root(package_dir, output_root), output_root)
 
 
+def _default_item_preview_output_root(native_preview_core_cache_root: Optional[Path]) -> Path:
+    """Keep durable New Item preview packages under ``workspace/cache/preview/models``."""
+
+    if native_preview_core_cache_root is not None:
+        return Path(native_preview_core_cache_root).parent / "models"
+    import os
+
+    from cdmw.app.app_folder import cdmw_folder
+    from cdmw.domain.workspace import workspace_paths
+    from cdmw.services.cache_layout import runtime_cache_layout
+
+    override = os.environ.get("CDMW_ARCHIVE_CACHE_ROOT", "").strip()
+    archive_cache_root = (
+        Path(override).expanduser()
+        if override
+        else workspace_paths(cdmw_folder())["archive_cache_root"]
+    )
+    return runtime_cache_layout(archive_cache_root).model_preview_root
+
+
 def default_host_factory(parent: QWidget):
     from cdmw.ui.preview.rust_host import RustPreviewHostFrame
     from cdmw.ui.preview.profile import DotNetPreviewProfile
@@ -613,7 +633,12 @@ class ItemPreviewFrame(QWidget):
         host_factory: Optional[Callable[[QWidget], object]] = None,
     ) -> None:
         super().__init__(parent)
-        self._output_root = Path(output_root) if output_root is not None else Path(tempfile.gettempdir()) / "cdmw_new_item_preview"
+        if output_root is not None:
+            self._output_root = Path(output_root)
+            self._capture_root = self._output_root
+        else:
+            self._output_root = _default_item_preview_output_root(native_preview_core_cache_root)
+            self._capture_root = Path(tempfile.gettempdir()) / "cdmw_new_item_captures"
         self._native_preview_core_cache_root = (
             Path(native_preview_core_cache_root)
             if native_preview_core_cache_root is not None
@@ -1358,8 +1383,12 @@ class ItemPreviewFrame(QWidget):
 
         if self.host is None or not self.is_ready:
             return False
-        self._output_root.mkdir(parents=True, exist_ok=True)
-        target = Path(path) if path is not None else self._output_root / f"icon_capture_{time.time_ns()}.png"
+        if path is not None:
+            target = Path(path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            self._capture_root.mkdir(parents=True, exist_ok=True)
+            target = self._capture_root / f"icon_capture_{time.time_ns()}.png"
         size = self.host.size()
         view_width, view_height = int(size.width()) or 512, int(size.height()) or 512
         scale = _CAPTURE_LONG_SIDE / max(view_width, view_height)

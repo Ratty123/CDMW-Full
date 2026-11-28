@@ -175,6 +175,7 @@ def child_environment(base: Mapping[str, str] | None = None) -> dict[str, str]:
     """The parent environment minus anything that would leak CDMW's Python or Qt into Blender."""
 
     source = dict(os.environ if base is None else base)
+    system_temp = str(source.get("CDMW_SYSTEM_TEMP", "") or "").strip()
     frozen_root = str(getattr(sys, "_MEIPASS", "") or "")
     env = {}
     for name, value in source.items():
@@ -185,6 +186,17 @@ def child_environment(base: Mapping[str, str] | None = None) -> dict[str, str]:
             value = os.pathsep.join(part for part in value.split(os.pathsep)
                                     if part and not part.lower().startswith(frozen_root.lower()))
         env[name] = value
+    # CDMW redirects its own TMP/TEMP/TMPDIR into workspace\temp; give Blender back
+    # the system temp folder so Blender quit/autosave files stay out of CDMW's workspace.
+    if system_temp:
+        restored = False
+        for key in list(env):
+            if key.upper() in {"TEMP", "TMP", "TMPDIR"}:
+                env[key] = system_temp
+                restored = True
+        if not restored:
+            env["TEMP"] = system_temp
+            env["TMP"] = system_temp
     return env
 
 

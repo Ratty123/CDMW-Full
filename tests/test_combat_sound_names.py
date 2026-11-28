@@ -141,3 +141,66 @@ def test_a_moves_cues_are_found_by_its_clip(sound_chart):
     assert [cue.animation for cue in cues] == [0, 0] and cues[0].label == "sfx_wpn_sword_swing"
     assert clip_sound_cues(sound_chart, "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac",
                            "1_pc/1_phm/none.paa", names) == ()
+
+
+def test_motion_services_audition_uses_workspace_audio_audition_cache_and_requests_prune(tmp_path, monkeypatch):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from cdmw.ui.archive_browser.speed_tuning_actions import ArchiveSpeedTuningActionsMixin
+
+    class _DummyHost(ArchiveSpeedTuningActionsMixin):
+        def __init__(self, settings_path: Path):
+            self.shell = SimpleNamespace(settings_file_path=settings_path)
+            self.archive_entries_by_normalized_path = {}
+
+        def _action_chart_root(self):
+            return tmp_path / "game"
+
+    settings_path = tmp_path / "app" / "CrimsonDesertModWorkbench.cfg"
+    host = _DummyHost(settings_path)
+    captured = {}
+
+    def fake_audition(lookup, names, event_key, cache_dir):
+        captured["cache_dir"] = Path(cache_dir)
+        captured["event_key"] = event_key
+        return "ok"
+
+    monkeypatch.setattr("cdmw.services.combat_sound_service.audio_mapping_with_fallback", lambda _r, m, **_kw: m)
+    monkeypatch.setattr("cdmw.services.combat_sound_service.sound_names_with_fallback", lambda _r, _m, **_kw: None)
+    monkeypatch.setattr("cdmw.services.combat_sound_service.audition_sound_event", fake_audition)
+
+    services = host.motion_services()
+    assert services.audition(EVENT_KEY)() == "ok"
+    assert captured["event_key"] == EVENT_KEY
+    assert captured["cache_dir"] == tmp_path / "app" / "workspace" / "cache" / "audio_audition"
+
+
+def test_decode_audition_triggers_bounded_cache_prune_for_audio_audition(tmp_path, monkeypatch):
+    from pathlib import Path
+    import wave
+    from types import SimpleNamespace
+    from cdmw.services import audio_studio_service
+
+    cache_dir = tmp_path / "cache" / "audio_audition"
+    entry = SimpleNamespace(path="sound/windows/media/123.wem", paz_file="0.paz", offset=0)
+
+    def fake_export(_entry, dest: Path, **_kwargs):
+        with wave.open(str(dest), "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(48_000)
+            handle.writeframes(b"\x00\x00" * 16)
+
+    prune_roots = []
+    monkeypatch.setattr("cdmw.core.archive_audio.export_archive_audio_as_wav", fake_export)
+    monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data", lambda _entry: (b"", False, ""))
+    monkeypatch.setattr("cdmw.core.archive_wwise_stream.read_wem_stream_info", lambda _data: None)
+    monkeypatch.setattr("cdmw.core.temp_cache.request_app_temp_cache_prune", lambda **kw: prune_roots.append(kw.get("root")))
+
+    result = audio_studio_service.decode_audition(
+        lambda _p: (entry,),
+        audio_studio_service.AuditionRequest(wem_path="sound/windows/media/123.wem", source_id=123),
+        cache_dir,
+    )
+    assert Path(result.wav_path).is_file()
+    assert prune_roots == [tmp_path / "cache"]

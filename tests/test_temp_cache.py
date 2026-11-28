@@ -197,3 +197,39 @@ def test_cache_unit_walk_sums_nested_files_and_keeps_the_newest_time(tmp_path):
     single = _collect_cache_unit(unit / "one.bin")
     assert single is not None and not single.is_dir and single.size == 10
     assert _collect_cache_unit(tmp_path / "missing") is None
+
+
+def test_audio_audition_cache_is_pruned_by_app_temp_cache(tmp_path) -> None:
+    audio_dir = tmp_path / temp_cache.AUDIO_AUDITION_CACHE_DIRNAME
+    audio_dir.mkdir(parents=True)
+    oldest = audio_dir / "oldest.wav"
+    newest = audio_dir / "newest.wav"
+    oldest.write_bytes(b"a" * 700)
+    newest.write_bytes(b"b" * 700)
+    os.utime(oldest, (100.0, 100.0))
+    os.utime(newest, (200.0, 200.0))
+
+    report = prune_app_temp_cache(max_bytes=1000, target_bytes=700, root=tmp_path)
+
+    assert report.removed_units == 1
+    assert report.total_bytes_after == 700
+    assert not oldest.exists()
+    assert newest.is_file()
+
+
+def test_audio_patch_cache_is_pruned_by_app_temp_cache(tmp_path) -> None:
+    patch_dir = tmp_path / temp_cache.AUDIO_PATCH_CACHE_DIRNAME
+    patch_dir.mkdir(parents=True)
+    oldest = patch_dir / "old_48000hz_2ch.wav"
+    newest = patch_dir / "new_48000hz_2ch.wav"
+    oldest.write_bytes(b"a" * 700)
+    newest.write_bytes(b"b" * 700)
+    os.utime(oldest, (100.0, 100.0))
+    os.utime(newest, (200.0, 200.0))
+
+    report = prune_app_temp_cache(max_bytes=1000, target_bytes=700, root=tmp_path)
+
+    assert report.removed_units == 1
+    assert report.total_bytes_after == 700
+    assert not oldest.exists()
+    assert newest.is_file()

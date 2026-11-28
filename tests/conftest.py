@@ -72,6 +72,14 @@ def _isolate_mod_export_history(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_legacy_appdata_stores(tmp_path, monkeypatch):
+    """Tests must never read a developer's real AppData texture/preset/mocap stores."""
+    monkeypatch.setattr("cdmw.core.shader_texture_store._legacy_store_root", lambda: tmp_path / "legacy-shader-textures")
+    monkeypatch.setattr("cdmw.core.shader_preset_store._legacy_store_file", lambda: tmp_path / "legacy-shader-presets.json")
+    monkeypatch.setattr("cdmw.services.mocap_models._legacy_mocap_models_dir", lambda: tmp_path / "legacy-mocap-models")
+
+
+@pytest.fixture(autouse=True)
 def _isolate_shared_preview_settings(tmp_path, monkeypatch):
     """Give each test its own shared Preview settings store.
 
@@ -333,7 +341,7 @@ def _user_folders() -> tuple[Path, ...]:
     from cdmw.constants import APP_NAME
 
     folders = []
-    for variable, name in (("LOCALAPPDATA", APP_NAME), ("APPDATA", "CDMW")):
+    for variable, name in (("LOCALAPPDATA", APP_NAME), ("LOCALAPPDATA", "CDMW"), ("APPDATA", "CDMW")):
         base = os.environ.get(variable, "").strip()
         if base:
             folders.append(Path(base) / name)

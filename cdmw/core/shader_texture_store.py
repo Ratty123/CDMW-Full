@@ -25,6 +25,12 @@ def store_root() -> Path:
     override = os.environ.get(_ENVIRONMENT_ROOT, "").strip()
     if override:
         return Path(override)
+    from cdmw.app.app_folder import workspace_folder
+
+    return workspace_folder() / "shader_textures"
+
+
+def _legacy_store_root() -> Path:
     local = os.environ.get("LOCALAPPDATA", "").strip()
     return (Path(local) if local else Path.home() / ".local" / "share") / APP_NAME / "shader_textures"
 
@@ -59,6 +65,10 @@ def store_texture(data: bytes) -> str:
 
 def read_texture(digest: str) -> bytes:
     target = _path(digest)
+    if not target.is_file() and not os.environ.get(_ENVIRONMENT_ROOT, "").strip():
+        legacy = _legacy_store_root() / f"{digest}.dds"
+        if legacy.is_file():
+            target = legacy
     try:
         payload = target.read_bytes()
     except OSError as exc:

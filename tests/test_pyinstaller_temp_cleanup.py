@@ -118,6 +118,65 @@ class PyInstallerTempCleanupTests(unittest.TestCase):
             self.assertFalse(old_dir.exists())
             self.assertTrue(foreign_dir.exists())
 
+    def test_prepare_cleanup_sweeps_extra_workspace_temp_roots_when_unfrozen(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_text:
+            workspace_temp = Path(temp_text) / "workspace" / "temp"
+            dead_dir = _make_cdmw_mei(workspace_temp, "_MEIdead", marker_pid=999999)
+            live_dir = _make_cdmw_mei(workspace_temp, "_MEIlive", marker_pid=12345)
+            foreign_dir = workspace_temp / "_MEIforeign"
+            (foreign_dir / "assets").mkdir(parents=True)
+            (foreign_dir / "assets" / "other.ico").write_bytes(b"foreign")
+
+            with (
+                mock.patch.object(pyinstaller_runtime, "current_pyinstaller_meipass", return_value=None),
+                mock.patch.object(pyinstaller_runtime, "pid_is_alive", side_effect=lambda pid: pid == 12345),
+            ):
+                removed, failed = pyinstaller_runtime.prepare_pyinstaller_runtime_temp_cleanup(
+                    extra_temp_roots=(workspace_temp,),
+                )
+
+            self.assertEqual((removed, failed), (1, 0))
+            self.assertFalse(dead_dir.exists())
+            self.assertTrue(live_dir.exists())
+            self.assertTrue(foreign_dir.exists())
+
+    def test_prepare_cleanup_sweeps_both_system_meipass_parent_and_workspace_temp(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_text:
+            base = Path(temp_text)
+            system_temp = base / "sys_temp"
+            workspace_temp = base / "workspace" / "temp"
+            current_dir = _make_cdmw_mei(system_temp, "_MEIcurrent", marker_pid=os.getpid())
+            dead_sys = _make_cdmw_mei(system_temp, "_MEIdead_sys", marker_pid=888888)
+            dead_ws = _make_cdmw_mei(workspace_temp, "_MEIdead_ws", marker_pid=999999)
+
+            with (
+                mock.patch.object(pyinstaller_runtime, "current_pyinstaller_meipass", return_value=current_dir),
+                mock.patch.object(pyinstaller_runtime, "pid_is_alive", side_effect=lambda pid: pid == os.getpid()),
+            ):
+                removed, failed = pyinstaller_runtime.prepare_pyinstaller_runtime_temp_cleanup(
+                    extra_temp_roots=(workspace_temp,),
+                )
+
+            self.assertEqual((removed, failed), (2, 0))
+            self.assertTrue(current_dir.exists())
+            self.assertFalse(dead_sys.exists())
+            self.assertFalse(dead_ws.exists())
+
+    def test_bootstrap_main_marks_runtime_dir_early_for_child_helper_modes(self) -> None:
+        from cdmw.app import bootstrap
+
+        with tempfile.TemporaryDirectory() as temp_text:
+            splash_file = Path(temp_text) / "splash.json"
+            with (
+                mock.patch.object(bootstrap, "write_current_pyinstaller_runtime_marker") as mark_mock,
+                mock.patch("cdmw.ui.startup_splash_host.run_startup_splash_host", return_value=0) as splash_mock,
+            ):
+                rc = bootstrap.main(["--startup-splash-host", str(splash_file)])
+
+        self.assertEqual(rc, 0)
+        mark_mock.assert_called_once_with()
+        splash_mock.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

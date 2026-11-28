@@ -204,3 +204,147 @@ def test_startup_checks_configured_and_legacy_cache_roots(tmp_path: Path, monkey
     assert set(report["cache_pruning"]) == {str(configured), str(legacy)}
     assert all(value["total_bytes_before"] > 0 for value in report["cache_pruning"].values())
     assert not list(configured.rglob("old.png")) and not list(legacy.rglob("old.png"))
+
+
+def test_migrate_legacy_audio_audition_cache_moves_wavs_and_removes_empty_dir(tmp_path: Path) -> None:
+    from cdmw.services.temp_data_cleanup import migrate_legacy_audio_audition_cache
+
+    app_root = tmp_path / "app"
+    legacy = app_root / "audio_audition_cache"
+    legacy.mkdir(parents=True)
+    (legacy / "clip1.wav").write_bytes(b"RIFF1")
+    (legacy / "clip2.wav").write_bytes(b"RIFF2")
+    (legacy / "partial.123.part.wav").write_bytes(b"partial")
+    cache_root = app_root / "workspace" / "cache"
+    dest = cache_root / temp_cache.AUDIO_AUDITION_CACHE_DIRNAME
+    dest.mkdir(parents=True)
+    (dest / "clip2.wav").write_bytes(b"NEW_RIFF2")
+
+    report = migrate_legacy_audio_audition_cache(app_root, cache_root)
+
+    assert report == {"moved": 1, "removed_legacy_dir": True}
+    assert not legacy.exists()
+    assert (dest / "clip1.wav").read_bytes() == b"RIFF1"
+    assert (dest / "clip2.wav").read_bytes() == b"NEW_RIFF2"
+
+    # Unexpected non-wav files stay untouched and keep the folder in place.
+    legacy.mkdir(parents=True)
+    (legacy / "clip3.wav").write_bytes(b"RIFF3")
+    (legacy / "notes.txt").write_text("keep", encoding="utf-8")
+    report2 = migrate_legacy_audio_audition_cache(app_root, cache_root)
+    assert report2 == {"moved": 1, "removed_legacy_dir": False}
+    assert (dest / "clip3.wav").read_bytes() == b"RIFF3"
+    assert (legacy / "notes.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_prune_stale_model_preview_transients_keeps_durable_and_fresh_entries(tmp_path: Path) -> None:
+    from cdmw.services.temp_data_cleanup import prune_stale_model_preview_transients
+
+    models_root = tmp_path / "cache" / "preview" / "models"
+    old_transient = models_root / "cdmw_rust_preview_old"
+    old_direct_pkg = models_root / "package_1700000000000_0123abcd"
+    fresh_transient = models_root / "cdmw_rust_preview_fresh"
+    durable = models_root / "rust_wgpu_v1" / "packages" / "abc"
+    packages_dir = models_root / "packages" / "legacy"
+    for folder in (old_transient, old_direct_pkg, fresh_transient, durable, packages_dir):
+        folder.mkdir(parents=True)
+        (folder / "payload.bin").write_bytes(b"x")
+    now = 1_000_000.0
+    old_time = now - 3 * 24 * 3600
+    for folder in (old_transient, old_direct_pkg, durable, packages_dir):
+        os.utime(folder, (old_time, old_time))
+        os.utime(folder / "payload.bin", (old_time, old_time))
+    os.utime(fresh_transient, (now - 60, now - 60))
+    os.utime(fresh_transient / "payload.bin", (now - 60, now - 60))
+
+    report = prune_stale_model_preview_transients(models_root, now=now)
+
+    assert report == {"removed": 2, "kept": 1, "failed": 0}
+    assert not old_transient.exists() and not old_direct_pkg.exists()
+    assert fresh_transient.is_dir()
+    assert (durable / "payload.bin").is_file()
+    assert (packages_dir / "payload.bin").is_file()
+
+
+def test_startup_maintenance_migrates_audio_and_prunes_transients_and_bridge_links(tmp_path: Path, monkeypatch) -> None:
+    from cdmw.app import startup_maintenance
+    from cdmw.services.blender_bridge.link import CdmwLink
+    from cdmw.services.cache_layout import runtime_cache_layout
+    from cdmw.services.workspace_layout import workspace_paths
+
+    app_root = tmp_path / "app"
+    paths = workspace_paths(app_root)
+    legacy_audio = app_root / "audio_audition_cache"
+    legacy_audio.mkdir(parents=True)
+    (legacy_audio / "sample.wav").write_bytes(b"RIFF")
+
+    models_root = runtime_cache_layout(paths["archive_cache_root"]).model_preview_root
+    stale_transient = models_root / "cdmw_rust_preview_orphan"
+    stale_transient.mkdir(parents=True)
+    old_time = time.time() - 3 * 24 * 3600
+    os.utime(stale_transient, (old_time, old_time))
+
+    stale_link = CdmwLink(paths["workspace_root"], "Body", link_id="Body-deadbeef", cdmw_pid=999999, alive=lambda _p: False)
+    for folder in (stale_link.root, stale_link.private_root):
+        for p in [*folder.rglob("*"), folder]:
+            os.utime(p, (old_time, old_time))
+
+    monkeypatch.setenv(temp_cache.APP_TEMP_CACHE_ROOT_ENV, str(paths["archive_cache_root"]))
+    monkeypatch.setattr(startup_maintenance, "bootstrap_root", lambda: app_root)
+    monkeypatch.setattr("cdmw.services.blender_bridge.link.pid_alive", lambda _pid: False)
+
+    startup_maintenance.prepare_app_temp_cache_cleanup()
+
+    assert not legacy_audio.exists()
+    assert (paths["archive_cache_root"] / "audio_audition" / "sample.wav").is_file()
+    assert not stale_transient.exists()
+    assert not stale_link.root.exists()
+    assert not stale_link.private_root.exists()
+
+
+def test_workspace_temp_prune_protects_qss_assets_mei_and_nested_links(tmp_path: Path, monkeypatch) -> None:
+    from cdmw.app import app_folder, startup_maintenance
+    from cdmw.services.temp_data_cleanup import prune_stale_workspace_temp
+    from cdmw.services.workspace_layout import workspace_paths
+
+    app_root = tmp_path / "app"
+    ws_temp = app_root / "workspace" / "temp"
+    ws_temp.mkdir(parents=True)
+    marks = ws_temp / "cdmw-theme-marks"
+    qss = ws_temp / "cdmw_qss_icons"
+    mei = ws_temp / "_MEI12345"
+    linked_folder = ws_temp / "has_link"
+    external = tmp_path / "external_keep"
+    external.mkdir()
+    (external / "keep.txt").write_bytes(b"user")
+    for folder in (marks, qss, mei, linked_folder):
+        folder.mkdir()
+        (folder / "item.bin").write_bytes(b"data")
+
+    link = linked_folder / "sub"
+    if os.name == "nt":
+        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(external)], capture_output=True)
+        assert result.returncode == 0, result.stderr
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    try:
+        old_time = time.time() - 3 * 24 * 3600
+        for folder in (marks, qss, mei, linked_folder):
+            os.utime(folder / "item.bin", (old_time, old_time))
+            os.utime(folder, (old_time, old_time))
+
+        report = prune_stale_workspace_temp(ws_temp, keep=("cdmw-theme-marks", "cdmw_qss_icons"))
+        assert report == {"removed": 0, "kept": 4, "failed": 0}
+        assert marks.is_dir() and qss.is_dir() and mei.is_dir() and linked_folder.is_dir()
+        assert (external / "keep.txt").read_bytes() == b"user"
+
+        paths = workspace_paths(app_root)
+        monkeypatch.setenv(temp_cache.APP_TEMP_CACHE_ROOT_ENV, str(paths["archive_cache_root"]))
+        monkeypatch.setattr(startup_maintenance, "bootstrap_root", lambda: app_root)
+        monkeypatch.setattr(app_folder, "workspace_temp_folder", lambda: ws_temp)
+        monkeypatch.setattr(startup_maintenance.tempfile, "gettempdir", lambda: str(ws_temp))
+        startup_maintenance.prepare_app_temp_cache_cleanup()
+        assert (marks / "item.bin").is_file()
+        assert (qss / "item.bin").is_file()
+    finally:
+        link.rmdir() if os.name == "nt" else link.unlink()

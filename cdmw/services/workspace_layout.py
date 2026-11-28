@@ -33,6 +33,7 @@ LEGACY_WORKSPACE_DIRS: Mapping[str, str] = {
     "paa_research": "paa_research",
     "modify_original_sessions": "modify_original_sessions",
     "archive_cache": "cache",
+    "audio_audition_cache": "cache/audio_audition",
     "crash_reports": "logs",
     "replace_assistant_export": "outputs/texture_replacer",
     "text_search_export": "outputs/text_search",

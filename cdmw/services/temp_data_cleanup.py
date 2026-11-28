@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
+import re
+import shutil
 import tempfile
 import time
 from typing import Sequence
@@ -16,9 +19,11 @@ from cdmw.core.owned_temp import (
     cleanup_owned_temp_directory,
     owned_temp_directory_is_protected,
 )
-from cdmw.core.temp_cache import GENERATED_MATERIALS_CACHE_DIRNAME
+from cdmw.core.temp_cache import AUDIO_AUDITION_CACHE_DIRNAME, GENERATED_MATERIALS_CACHE_DIRNAME
 
 _SESSION_PREFIXES = ("cdmw_effect_workspace_", "cdmw_effect_placement_", "cdmw_preview_session_output_", "cdmw_new_item_model_")
+_MODEL_PREVIEW_TRANSIENT_PREFIXES = ("cdmw_rust_preview_", "cdmw_dotnet_preview_")
+_MODEL_PREVIEW_PACKAGE_RE = re.compile(r"^package_\d+_[0-9a-f]{8}$")
 _LEGACY_GENERATED_DIRS = (
     "cdmw_synthetic_materials", "cdmw_baked_material_atlases", "cdmw_gltf_imports",
     "cdmw_gltf_uv_bakes", "cdmw_material_combiner", "cdmw-shader-preview-v1",
@@ -108,13 +113,13 @@ _WORKSPACE_TEMP_SCAN_LIMIT = 20_000
 def _newest_mtime(path: Path) -> float | None:
     """Newest modification time under ``path``; None when it cannot be told."""
 
-    import os
-
     try:
+        if _is_link_or_junction(path):
+            return None
         newest = path.lstat().st_mtime
     except OSError:
         return None
-    if not path.is_dir() or path.is_symlink():
+    if not path.is_dir():
         return newest
     pending, seen = [path], 0
     while pending:
@@ -124,13 +129,99 @@ def _newest_mtime(path: Path) -> float | None:
                     seen += 1
                     if seen > _WORKSPACE_TEMP_SCAN_LIMIT:
                         return None
+                    entry_path = Path(entry.path)
+                    if entry.is_symlink() or _is_link_or_junction(entry_path):
+                        return None
                     stat = entry.stat(follow_symlinks=False)
                     newest = max(newest, stat.st_mtime)
                     if entry.is_dir(follow_symlinks=False):
-                        pending.append(Path(entry.path))
+                        pending.append(entry_path)
         except OSError:
             return None
     return newest
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    try:
+        return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+    except OSError:
+        return True
+
+
+def migrate_legacy_audio_audition_cache(app_root: Path, cache_root: Path) -> dict:
+    """Move cached audition WAVs from legacy ``<app_root>/audio_audition_cache`` into ``workspace/cache/audio_audition``."""
+
+    legacy = Path(app_root) / "audio_audition_cache"
+    dest = Path(cache_root) / AUDIO_AUDITION_CACHE_DIRNAME
+    report = {"moved": 0, "removed_legacy_dir": False}
+    try:
+        if _is_link_or_junction(legacy) or not legacy.is_dir():
+            return report
+        children = tuple(legacy.iterdir())
+    except OSError:
+        return report
+
+    for child in children:
+        try:
+            if _is_link_or_junction(child) or not child.is_file():
+                continue
+            lower_name = child.name.lower()
+            if lower_name.endswith(".part.wav"):
+                child.unlink(missing_ok=True)
+                continue
+            if child.suffix.lower() != ".wav":
+                continue
+            dest.mkdir(parents=True, exist_ok=True)
+            target = dest / child.name
+            if target.exists():
+                child.unlink(missing_ok=True)
+            else:
+                shutil.move(str(child), str(target))
+                report["moved"] += 1
+        except OSError:
+            continue
+
+    try:
+        legacy.rmdir()
+        report["removed_legacy_dir"] = True
+    except OSError:
+        report["removed_legacy_dir"] = not legacy.exists()
+    return report
+
+
+def prune_stale_model_preview_transients(
+    model_preview_root: Path,
+    *,
+    max_age_seconds: float = WORKSPACE_TEMP_MAX_AGE_SECONDS,
+    now: float | None = None,
+) -> dict:
+    """Remove orphaned ``cdmw_rust_preview_*`` / ``cdmw_dotnet_preview_*`` transient directories."""
+
+    root = Path(model_preview_root)
+    cutoff = (time.time() if now is None else now) - max_age_seconds
+    report = {"removed": 0, "kept": 0, "failed": 0}
+    try:
+        if _is_link_or_junction(root) or not root.is_dir():
+            return report
+        children = tuple(root.iterdir())
+    except OSError:
+        return report
+    for path in children:
+        try:
+            if not (path.name.startswith(_MODEL_PREVIEW_TRANSIENT_PREFIXES) or _MODEL_PREVIEW_PACKAGE_RE.match(path.name)):
+                continue
+            if _is_link_or_junction(path) or not path.is_dir() or (path / OWNER_MARKER).exists():
+                report["kept"] += 1
+                continue
+            newest = _newest_mtime(path)
+            if newest is None or newest >= cutoff:
+                report["kept"] += 1
+                continue
+            shutil.rmtree(path)
+            report["removed"] += 1
+        except OSError:
+            report["failed"] += 1
+    return report
 
 
 def prune_stale_workspace_temp(
@@ -139,11 +230,10 @@ def prune_stale_workspace_temp(
 ) -> dict:
     """Remove top-level entries of ``workspace\temp`` untouched for a day.
 
-    Owner-marked folders are left to :func:`maintain_temp_data`, links are
+    Owner-marked folders are left to :func:`maintain_temp_data`, ``_MEI*``
+    runtime unpacks are left to :mod:`cdmw.app.pyinstaller_runtime`, links are
     never followed or removed, and an entry whose age cannot be told stays.
     """
-
-    import shutil
 
     root = Path(root)
     cutoff = (time.time() if now is None else now) - max_age_seconds
@@ -154,7 +244,12 @@ def prune_stale_workspace_temp(
         return report
     for path in children:
         try:
-            if path.name in keep or path.is_symlink() or (path.is_dir() and (path / OWNER_MARKER).exists()):
+            if (
+                path.name in keep
+                or path.name.startswith("_MEI")
+                or _is_link_or_junction(path)
+                or (path.is_dir() and (path / OWNER_MARKER).exists())
+            ):
                 report["kept"] += 1
                 continue
             newest = _newest_mtime(path)

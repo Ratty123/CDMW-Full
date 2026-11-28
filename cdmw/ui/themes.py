@@ -740,13 +740,14 @@ def _indicator_mark(kind: str, color: str) -> str:
     indicator as a filled box, as before.
     """
 
+    mark_folder = Path(tempfile.gettempdir()) / "cdmw-theme-marks"
     name = f"{kind}-{QColor(color).name(QColor.NameFormat.HexArgb).lstrip('#')}"
-    path = _MARK_FOLDER / f"{name}.png"
+    path = mark_folder / f"{name}.png"
     try:
-        if not path.is_file() or not (_MARK_FOLDER / f"{name}@2x.png").is_file():
-            _MARK_FOLDER.mkdir(parents=True, exist_ok=True)
+        if not path.is_file() or not (mark_folder / f"{name}@2x.png").is_file():
+            mark_folder.mkdir(parents=True, exist_ok=True)
             _draw_mark(kind, color, 12).save(str(path), "PNG")
-            _draw_mark(kind, color, 24).save(str(_MARK_FOLDER / f"{name}@2x.png"), "PNG")
+            _draw_mark(kind, color, 24).save(str(mark_folder / f"{name}@2x.png"), "PNG")
     except OSError:
         return ""
     return path.as_posix()

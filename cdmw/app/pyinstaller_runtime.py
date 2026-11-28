@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 import time
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Sequence
 
 
 PYINSTALLER_RUNTIME_MARKER = "cdmw_pyinstaller_runtime.json"
@@ -127,7 +127,12 @@ def cleanup_stale_pyinstaller_runtime_dirs(
         current_resolved = current_runtime_dir
     for candidate in candidates:
         try:
-            if not candidate.is_dir() or not candidate.name.startswith("_MEI"):
+            if (
+                candidate.is_symlink()
+                or getattr(candidate, "is_junction", lambda: False)()
+                or not candidate.is_dir()
+                or not candidate.name.startswith("_MEI")
+            ):
                 continue
             try:
                 candidate_resolved = candidate.resolve()
@@ -160,9 +165,39 @@ def cleanup_stale_pyinstaller_runtime_dirs(
     return removed, failed
 
 
-def prepare_pyinstaller_runtime_temp_cleanup() -> None:
+def prepare_pyinstaller_runtime_temp_cleanup(*, extra_temp_roots: Sequence[Path] = ()) -> tuple[int, int]:
+    """Mark the active frozen runtime folder and sweep stale CDMW _MEI* unpacks.
+
+    Checks both the parent of ``sys._MEIPASS`` (normally Windows %TEMP%) and any
+    caller-supplied roots such as ``workspace\\temp``, where frozen child
+    helpers unpack once the process temp redirect is active.
+    """
+
     current_meipass = current_pyinstaller_meipass()
-    if current_meipass is None:
-        return
-    write_current_pyinstaller_runtime_marker(current_meipass)
-    cleanup_stale_pyinstaller_runtime_dirs(current_meipass=current_meipass)
+    if current_meipass is not None:
+        write_current_pyinstaller_runtime_marker(current_meipass)
+    candidates: list[Path] = []
+    if current_meipass is not None:
+        candidates.append(current_meipass.parent)
+    candidates.extend(Path(root) for root in extra_temp_roots if root is not None)
+    seen: set[str] = set()
+    total_removed = 0
+    total_failed = 0
+    for root in candidates:
+        try:
+            resolved = root.resolve()
+        except OSError:
+            resolved = root
+        if not resolved.is_dir():
+            continue
+        key = os.path.normcase(str(resolved)) if os.name == "nt" else str(resolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        removed, failed = cleanup_stale_pyinstaller_runtime_dirs(
+            temp_root=resolved,
+            current_meipass=current_meipass,
+        )
+        total_removed += removed
+        total_failed += failed
+    return total_removed, total_failed

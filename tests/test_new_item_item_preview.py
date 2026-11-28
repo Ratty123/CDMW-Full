@@ -308,6 +308,32 @@ class ItemPreviewFrameTests(unittest.TestCase):
         self.assertEqual(len(geometry_calls), loads_before_same_frame, "an already framed template reuses the cache")
         self.assertEqual(loads[-1][0].parent.name, "t1")
 
+    def test_default_output_root_uses_workspace_models_cache_and_captures_use_temp(self) -> None:
+        from cdmw.app.app_folder import cdmw_folder
+        from cdmw.domain.workspace import workspace_paths
+        from cdmw.services.cache_layout import runtime_cache_layout
+        from cdmw.ui.new_item.item_preview import ItemPreviewFrame
+
+        workspace = tempfile.TemporaryDirectory(prefix="cdmw-item-preview-default-")
+        self.addCleanup(workspace.cleanup)
+        native_root = Path(workspace.name) / "cache" / "preview" / "native"
+
+        with patch.dict(os.environ, {"CDMW_ARCHIVE_CACHE_ROOT": ""}):
+            frame_default = ItemPreviewFrame(host_factory=self._fake_host_class())
+        expected_default = runtime_cache_layout(workspace_paths(cdmw_folder())["archive_cache_root"]).model_preview_root
+        self.assertEqual(frame_default._output_root, expected_default)
+        self.assertEqual(frame_default._capture_root, Path(tempfile.gettempdir()) / "cdmw_new_item_captures")
+
+        frame_native = ItemPreviewFrame(native_preview_core_cache_root=native_root, host_factory=self._fake_host_class())
+        self.assertEqual(frame_native._output_root, native_root.parent / "models")
+        self.assertTrue(frame_native._ensure_host())
+        frame_native.host.resize(256, 256)
+        frame_native.is_ready = True
+        self.assertTrue(frame_native.capture())
+        captures = [args[0] for name, args, _kwargs in frame_native.host.calls if name == "capture_replacement_icon"]
+        self.assertEqual(len(captures), 1)
+        self.assertEqual(Path(captures[0]).parent, frame_native._capture_root)
+
 
 if __name__ == "__main__":
     unittest.main()

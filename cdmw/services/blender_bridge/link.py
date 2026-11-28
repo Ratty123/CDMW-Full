@@ -63,6 +63,126 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
+def _is_link(path: Path) -> bool:
+    try:
+        return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+    except OSError:
+        return True
+
+
+def _newest_bridge_mtime(path: Path) -> float | None:
+    try:
+        if _is_link(path):
+            return None
+        newest = path.lstat().st_mtime
+    except OSError:
+        return None
+    if not path.is_dir():
+        return newest
+    pending, seen = [path], 0
+    while pending:
+        try:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > 2000:
+                        return None
+                    entry_path = Path(entry.path)
+                    if entry.is_symlink() or _is_link(entry_path):
+                        return None
+                    stat = entry.stat(follow_symlinks=False)
+                    newest = max(newest, stat.st_mtime)
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(entry_path)
+        except OSError:
+            return None
+    return newest
+
+
+def prune_stale_bridge_links(
+    workspace: Path | str,
+    *,
+    alive: Callable[[int], bool] | None = None,
+    now: float | None = None,
+    min_age_seconds: float = registry.STALE_SECONDS,
+) -> dict[str, int]:
+    """Remove dead, stale link directories under ``blender_bridge`` and ``blender_bridge_private``."""
+
+    is_alive = pid_alive if alive is None else alive
+    bridge_root, private_root = bridge_roots(workspace)
+    current_time = float(time.time() if now is None else now)
+    report = {"removed": 0, "kept": 0, "failed": 0}
+    active_ids: set[str] = set()
+    if not _is_link(bridge_root) and bridge_root.is_dir():
+        try:
+            registry.prune_registry(bridge_root, is_alive)
+            for row in registry.read_registry(bridge_root):
+                if is_alive(int(row.get("cdmw_pid", 0) or 0)):
+                    active_ids.add(str(row.get("link_id") or ""))
+        except OSError:
+            pass
+
+    candidate_ids: set[str] = set()
+    for parent in (bridge_root, private_root):
+        if _is_link(parent) or not parent.is_dir():
+            continue
+        try:
+            for entry in parent.iterdir():
+                if not _is_link(entry) and entry.is_dir() and protocol.is_valid_link_id(entry.name):
+                    candidate_ids.add(entry.name)
+        except OSError:
+            continue
+
+    for link_id in sorted(candidate_ids):
+        if link_id in active_ids:
+            report["kept"] += 1
+            continue
+        bridge_dir = bridge_root / link_id
+        private_dir = private_root / link_id
+        live_peer = False
+        if not _is_link(bridge_dir) and bridge_dir.is_dir():
+            for side in ("cdmw", "blender"):
+                hb = mailbox.read_heartbeat(bridge_dir, side)
+                if hb is not None and is_alive(int(hb.get("pid", 0) or 0)):
+                    live_peer = True
+                    break
+        if live_peer:
+            report["kept"] += 1
+            continue
+        mtimes: list[float] = []
+        mtime_unknown = False
+        for folder in (bridge_dir, private_dir):
+            if not folder.exists():
+                continue
+            if _is_link(folder):
+                mtime_unknown = True
+                break
+            newest = _newest_bridge_mtime(folder)
+            if newest is None:
+                mtime_unknown = True
+                break
+            mtimes.append(newest)
+        if mtime_unknown or not mtimes or (current_time - max(mtimes)) < float(min_age_seconds):
+            report["kept"] += 1
+            continue
+        removed_any = False
+        failed_any = False
+        for folder in (bridge_dir, private_dir):
+            if not folder.exists() or _is_link(folder):
+                continue
+            try:
+                shutil.rmtree(folder)
+                removed_any = True
+            except OSError:
+                failed_any = True
+        if failed_any:
+            report["failed"] += 1
+        elif removed_any:
+            report["removed"] += 1
+
+    return report
+
+
 class CdmwLink:
     """One link folder `<workspace>/blender_bridge/<asset-stem>-<8 hex>/`."""
 
@@ -204,7 +324,17 @@ class CdmwLink:
             self.status = replace(self.status, state="closed", since=self.clock())
             registry.unregister_link(self.bridge_root, self.link_id)
             if remove_files:
-                shutil.rmtree(self.private_root, ignore_errors=True)
+                for folder in (self.private_root, self.root):
+                    if folder.exists() and not _is_link(folder):
+                        shutil.rmtree(folder, ignore_errors=True)
 
 
-__all__ = ["BRIDGE_DIRNAME", "CdmwLink", "PRIVATE_DIRNAME", "bridge_roots", "default_workspace", "pid_alive"]
+__all__ = [
+    "BRIDGE_DIRNAME",
+    "CdmwLink",
+    "PRIVATE_DIRNAME",
+    "bridge_roots",
+    "default_workspace",
+    "pid_alive",
+    "prune_stale_bridge_links",
+]

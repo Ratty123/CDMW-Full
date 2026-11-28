@@ -2541,8 +2541,9 @@ source mod, installed overlays or game archives.
 New exports record the full available game build and executable fingerprint, file hashes
 and original payloads in `cdmw-compatibility.json` and `cdmw-baseline.zip`. Every export
 files these records, and `new-item.json` for item exports, under
-`%LOCALAPPDATA%/CrimsonDesertModWorkbench/mod_export_history` and never in the mod,
-because DMM parses every `.json` a mod holds. The history is bound to the payload files
+`workspace/mod_export_history` inside the CDMW folder (earlier exports filed under
+`%LOCALAPPDATA%/CrimsonDesertModWorkbench/mod_export_history` are still found) and never in
+the mod, because DMM parses every `.json` a mod holds. The history is bound to the payload files
 in the mod's sub-folders, so top-level files such as `manifest.json` and `README.txt`
 can change, renaming, copying or zipping keeps it, an added file does not hide it, and
 an edited payload never reuses it. Packages that carry the records inline still work.

@@ -38,6 +38,7 @@ def workspace_paths(app_root: Path) -> dict[str, Path]:
         "texture_editor_workspace_root": root / "texture_editor_projects",
         "item_icon_library_root": root / "libraries" / "item_icons",
         "model_catalogue_root": root / "libraries" / "models",
+        "mocap_models_root": root / "libraries" / "mocap_models",
         "paa_research_root": root / "paa_research",
         "modify_original_sessions_root": root / "modify_original_sessions",
         "archive_cache_root": root / "cache",
