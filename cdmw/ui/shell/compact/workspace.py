@@ -83,7 +83,7 @@ class CompactWorkspace(QWidget):
         self._refresh_status_snapshot(key)
 
     def set_tool_loading(self, tool_key: str, loading: bool) -> None:
-        self.rail.set_tool_loading(tool_key, loading)
+        self.status_strip.set_tool_loading(tool_key, loading)
 
     def notify_tool_widget_ready(self, tool_key: str) -> None:
         key = str(tool_key or "")

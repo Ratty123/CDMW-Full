@@ -36,7 +36,10 @@ def prepare_archive_content(request, cancelled, progress):
     def read_kind(kind, entries, model=request.model):
         if cancelled():
             return {}
-        cached = cached_content(model, kind, request.root)
+        try:
+            cached = cached_content(model, kind, request.root, signature=signature)
+        except TypeError:
+            cached = cached_content(model, kind, request.root)
         payloads = {}
         failed = False
         for number, (path, entry) in enumerate(entries):

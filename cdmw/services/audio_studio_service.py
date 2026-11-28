@@ -8,6 +8,7 @@ studio's workers do). Writing goes through the Archive Browser's existing loose-
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import struct
 import threading
@@ -51,6 +52,7 @@ def scan_audio_archive_entries(
     *,
     stop_event: threading.Event | None = None,
     on_progress: Callable[[int, int], None] | None = None,
+    resident_source=None,
 ) -> tuple[dict[str, tuple[object, ...]], tuple[object, ...]]:
     """Scan PAMT tables under ``game_root`` for audio, soundbank, and dialogue string entries."""
     from cdmw.core.archive_format import discover_pamt_files, parse_archive_pamt
@@ -58,6 +60,21 @@ def scan_audio_archive_entries(
     root = Path(str(game_root or "").strip())
     if not str(root) or not root.is_dir():
         raise AudioStudioError("Set your Crimson Desert game folder in Browse Archives or Settings first.")
+    if resident_source is not None:
+        catalogue = resident_source.open(stop_event, package_root=root)
+        grouped: dict[str, list[object]] = {}
+        flat: list[object] = []
+        for entry in catalogue.matching(
+            (".pasound", ".bnk", ".wem", ".xml", ".paloc"),
+            active_only=False,
+            stop_event=stop_event,
+        ):
+            norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").casefold()
+            if norm.startswith(AUDIO_ARCHIVE_PREFIXES):
+                grouped.setdefault(norm, []).append(entry)
+                flat.append(entry)
+        catalogue.validate_sources(stop_event)
+        return {key: tuple(value) for key, value in grouped.items()}, tuple(flat)
     tables = list(discover_pamt_files(root))
     grouped: dict[str, list[object]] = {}
     flat: list[object] = []
@@ -309,6 +326,12 @@ def decode_audition(lookup: EntriesLookup, request: AuditionRequest, cache_dir: 
         read_embedded_media,
     )
     from cdmw.core.archive_wwise_stream import read_wem_stream_info, wem_stream_summary
+    from cdmw.core.temp_cache import (
+        AUDIO_AUDITION_CACHE_DIRNAME,
+        app_temp_cache_build,
+        app_temp_cache_use,
+        request_app_temp_cache_prune,
+    )
 
     path = request.bank_path or request.wem_path
     entry = active_entry(lookup, path)
@@ -319,20 +342,30 @@ def decode_audition(lookup: EntriesLookup, request: AuditionRequest, cache_dir: 
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / _cache_name(entry, request.subsong)
     if not target.is_file():
-        partial = target.with_suffix(f".{threading.get_ident()}.part.wav")
+        with app_temp_cache_build(target):
+            if not target.is_file():
+                partial = target.with_suffix(f".{threading.get_ident()}.part.wav")
+                try:
+                    export_archive_audio_as_wav(entry, partial, subsong=request.subsong if request.bank_path else 0)
+                    raise_if_cancelled(stop_event, "Audition cancelled.")
+                    partial.replace(target)
+                finally:
+                    partial.unlink(missing_ok=True)
+    else:
         try:
-            export_archive_audio_as_wav(entry, partial, subsong=request.subsong if request.bank_path else 0)
-            raise_if_cancelled(stop_event, "Audition cancelled.")
-            partial.replace(target)
-        finally:
-            partial.unlink(missing_ok=True)
+            os.utime(target, None)
+        except OSError:
+            pass
     raise_if_cancelled(stop_event, "Audition cancelled.")
-    data = read_archive_entry_data(entry)[0]
-    if request.bank_path:
-        media = next((item for item in read_embedded_media(data) if item.ordinal == request.subsong), None)
-        data = read_bank_embedded_bytes(data, media) if media is not None else b""
-    info = read_wem_stream_info(data)
-    envelope, duration = wav_envelope(target)
+    with app_temp_cache_use(target):
+        data = read_archive_entry_data(entry)[0]
+        if request.bank_path:
+            media = next((item for item in read_embedded_media(data) if item.ordinal == request.subsong), None)
+            data = read_bank_embedded_bytes(data, media) if media is not None else b""
+        info = read_wem_stream_info(data)
+        envelope, duration = wav_envelope(target)
+    if cache_dir.name == AUDIO_AUDITION_CACHE_DIRNAME:
+        request_app_temp_cache_prune(root=cache_dir.parent)
     loop = markers = None
     detail = ""
     if info is not None:

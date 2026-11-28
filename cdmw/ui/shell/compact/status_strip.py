@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QTimer, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -66,6 +67,12 @@ class CompactBottomStatusStrip(QFrame):
         self._snapshots: dict[str, CompactStatusSnapshot] = {}
         self._messages: dict[str, tuple[str, str]] = {}
         self._tool_status_hosts: dict[str, QWidget] = {}
+        self._loading_tools: set[str] = set()
+        self._spinner_frame = 0
+        self._spinner_pixmaps: list[QPixmap] = []
+        self._spinner_timer = QTimer(self)
+        self._spinner_timer.setInterval(100)
+        self._spinner_timer.timeout.connect(self._advance_spinner)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 0, 12, 0)
@@ -91,6 +98,24 @@ class CompactBottomStatusStrip(QFrame):
         layout.addWidget(ready_label)
         layout.addWidget(progress_bar)
         layout.addWidget(cache_label)
+
+        self.background_loading_widget = QWidget(self)
+        self.background_loading_widget.setObjectName("CompactBackgroundLoadingIndicator")
+        loading_layout = QHBoxLayout(self.background_loading_widget)
+        loading_layout.setContentsMargins(0, 0, 0, 0)
+        loading_layout.setSpacing(4)
+        self.background_loading_spinner = QLabel(self.background_loading_widget)
+        self.background_loading_spinner.setFixedSize(14, 14)
+        self.background_loading_spinner.setAlignment(Qt.AlignCenter)
+        self.background_loading_label = QLabel(self.background_loading_widget)
+        self.background_loading_label.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Preferred)
+        self.background_loading_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        loading_layout.addWidget(self.background_loading_spinner)
+        loading_layout.addWidget(self.background_loading_label)
+        self.background_loading_widget.hide()
+        layout.addWidget(self.background_loading_widget)
+        self._rebuild_spinner_pixmaps()
+
         layout.addStretch(1)
 
         self.snapshot_label = _ElidingStatusLabel()
@@ -139,10 +164,60 @@ class CompactBottomStatusStrip(QFrame):
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(0)
             self._tool_status_hosts[tool_key] = host
-            self.layout().insertWidget(3, host, stretch=1)
+            insert_at = self.layout().indexOf(self.background_loading_widget) + 1
+            self.layout().insertWidget(insert_at, host, stretch=1)
             host.installEventFilter(self)
             host.hide()
         return self._tool_status_hosts[tool_key]
+
+    def is_background_loading(self) -> bool:
+        return bool(self._loading_tools)
+
+    def _rebuild_spinner_pixmaps(self) -> None:
+        palette = self.palette()
+        self._spinner_pixmaps = [
+            compact_line_icon(f"spinner_{frame}", palette).pixmap(14, 14)
+            for frame in range(8)
+        ]
+
+    def _refresh_loading_indicator(self) -> None:
+        if not self._loading_tools:
+            self.background_loading_widget.hide()
+            self.background_loading_label.setText("")
+            self.background_loading_widget.setToolTip("")
+            if self._spinner_timer.isActive():
+                self._spinner_timer.stop()
+            return
+        labels = [compact_tool_label(key, key) for key in sorted(self._loading_tools)]
+        if len(labels) == 1:
+            text = f"Loading {labels[0]}..."
+        else:
+            text = f"Loading ({len(labels)})..."
+        self.background_loading_label.setText(text)
+        self.background_loading_widget.setToolTip("\n".join(f"Loading {label}..." for label in labels))
+        if self._spinner_pixmaps:
+            self.background_loading_spinner.setPixmap(self._spinner_pixmaps[self._spinner_frame])
+        self.background_loading_widget.show()
+        if not self._spinner_timer.isActive():
+            self._spinner_timer.start()
+
+    def set_tool_loading(self, tool_key: str, loading: bool) -> None:
+        key = str(tool_key or "").strip()
+        if not key:
+            return
+        if loading:
+            self._loading_tools.add(key)
+        else:
+            self._loading_tools.discard(key)
+        self._refresh_loading_indicator()
+
+    def _advance_spinner(self) -> None:
+        if not self._loading_tools:
+            self._spinner_timer.stop()
+            return
+        self._spinner_frame = (self._spinner_frame + 1) % 8
+        if self._spinner_pixmaps:
+            self.background_loading_spinner.setPixmap(self._spinner_pixmaps[self._spinner_frame])
 
     def _refresh_tool_status_hosts(self) -> None:
         for key, host in self._tool_status_hosts.items():
@@ -197,6 +272,9 @@ class CompactBottomStatusStrip(QFrame):
     def refresh_palette(self) -> None:
         self.activity_button.setIcon(compact_line_icon("activity", self.palette()))
         self.errors_button.setIcon(compact_line_icon("alert", self.palette()))
+        self._rebuild_spinner_pixmaps()
+        if self._loading_tools and self._spinner_pixmaps:
+            self.background_loading_spinner.setPixmap(self._spinner_pixmaps[self._spinner_frame])
 
 
 __all__ = ["CompactBottomStatusStrip"]

@@ -29,11 +29,12 @@ class StudioLoadingMixin:
         self._pending_armour_result = None
         self._pending_archive_result = None
         self._pending_mesh_result = None
+        self._pending_catalog_result = None
         self._flush_pending_scheduled = False
         self._loading_emitted = False
 
     def is_loading(self) -> bool:
-        for attr in ("_model_task", "_mesh_task", "_armour_task", "_archive_task"):
+        for attr in ("_model_task", "_mesh_task", "_armour_task", "_archive_task", "_catalog_task", "_combat_task"):
             task = getattr(self, attr, None)
             if task is not None and getattr(task, "busy", False):
                 return True
@@ -63,6 +64,7 @@ class StudioLoadingMixin:
                 "_pending_armour_result",
                 "_pending_archive_result",
                 "_pending_mesh_result",
+                "_pending_catalog_result",
             )
         ):
             return
@@ -91,6 +93,10 @@ class StudioLoadingMixin:
             value, error = self._pending_mesh_result
             self._pending_mesh_result = None
             self._meshes_prepared(value, error)
+        elif getattr(self, "_pending_catalog_result", None) is not None:
+            result, error = self._pending_catalog_result
+            self._pending_catalog_result = None
+            self._catalog_ready(result, error)
         self._schedule_pending_ui_flush()
 
     def _request_model(self, model=None):
@@ -377,6 +383,7 @@ class StudioLoadingMixin:
         self._pending_armour_result = None
         self._pending_archive_result = None
         self._pending_mesh_result = None
+        self._pending_catalog_result = None
         self._flush_pending_scheduled = False
         for name in ("_model_task", "_mesh_task", "_chart_task", "_archive_task", "_timing_task", "_clipping_task"):
             task = getattr(self, name, None)

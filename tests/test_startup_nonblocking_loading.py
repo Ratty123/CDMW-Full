@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import mmap
 import os
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import replace as _dc_replace
 from pathlib import Path
@@ -11,7 +13,17 @@ from types import SimpleNamespace
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QObject, QSettings, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QPushButton, QStackedWidget, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QListWidget,
+    QMainWindow,
+    QMenu,
+    QProgressBar,
+    QPushButton,
+    QStackedWidget,
+    QWidget,
+)
 
 
 def _ensure_qapp() -> QApplication:
@@ -295,7 +307,6 @@ def test_placement_studio_tab_waits_for_predispatch_autoload_and_falls_back_on_f
     assert studio_tab._waiting_for_archive is True
     assert studio_tab._archive_wait_connections == []
 
-    # Simulate autoload dispatching and creating the remote bridge after wait started.
     archive_obj.archive_remote_bridge = SimpleNamespace(controller=controller)
     archive_obj.archive_remote_query_pending = True
     fake_window._startup_archive_autoload_dispatched = True
@@ -319,6 +330,7 @@ def test_numpy_skinned_faces_viewport_and_window_deferral() -> None:
     from tools.placement_studio import loading, meshes as meshes_mod
     from tools.placement_studio.viewport import SkeletonViewport, _same_geometry
     from tools.placement_studio.window import PosedMesh
+    from tools.placement_studio.window_combat import MotionCombatMixin
     from tools.placement_studio.window_loading import StudioLoadingMixin
 
     app = _ensure_qapp()
@@ -357,7 +369,7 @@ def test_numpy_skinned_faces_viewport_and_window_deferral() -> None:
     vp.set_meshes(posed2)
     assert _same_geometry(posed, posed2) is True
 
-    class _DummyStudio(StudioLoadingMixin, QWidget):
+    class _DummyStudio(StudioLoadingMixin, MotionCombatMixin, QWidget):
         loading_changed = Signal(bool)
 
         def __init__(self, parent: QWidget) -> None:
@@ -367,12 +379,19 @@ def test_numpy_skinned_faces_viewport_and_window_deferral() -> None:
             self._mesh_task = SimpleNamespace(busy=False)
             self._archive_task = SimpleNamespace(busy=False)
             self._armour_task = SimpleNamespace(busy=False)
+            self._catalog_task = SimpleNamespace(busy=False)
+            self._combat_task = SimpleNamespace(busy=False)
             self._pending_model_result = None
             self._pending_armour_result = None
             self._pending_archive_result = None
             self._pending_mesh_result = None
+            self._pending_catalog_result = None
             self._flush_pending_scheduled = False
             self._loading_emitted = False
+            self._catalog = ()
+            self._charts_list = QListWidget(self)
+            self._charts_status = QLabel(self)
+            self._pending_chart = ""
             self.applied_models: list[object] = []
 
         def _model_prepared(self, result, error: str = "") -> None:
@@ -397,12 +416,15 @@ def test_numpy_skinned_faces_viewport_and_window_deferral() -> None:
     host.show()
     app.processEvents()
 
-    dummy._archive_task.busy = True
-    assert dummy.is_loading() is True
-    dummy._archive_task.busy = False
+    for attr in ("_archive_task", "_catalog_task", "_combat_task"):
+        getattr(dummy, attr).busy = True
+        assert dummy.is_loading() is True
+        getattr(dummy, attr).busy = False
 
     dummy._model_prepared("model-payload", "")
+    dummy._catalog_ready((), "")
     assert dummy.applied_models == []
+    assert dummy._pending_catalog_result == ((), "")
     assert dummy.is_loading() is False
 
     stack.setCurrentWidget(dummy)
@@ -410,12 +432,14 @@ def test_numpy_skinned_faces_viewport_and_window_deferral() -> None:
     for _ in range(10):
         app.processEvents()
     assert dummy.applied_models == ["model-payload"]
+    assert dummy._pending_catalog_result is None
+    assert "0 charts" in dummy._charts_status.text()
     host.close()
 
 
-def test_lazy_tool_tab_forwarding_and_compact_rail_spinner(tmp_path: Path) -> None:
+def test_lazy_tool_tab_forwarding_and_universal_bottom_strip_indicator(tmp_path: Path) -> None:
     from cdmw.ui.shell.compact.rail import CompactWorkspaceRail
-    from cdmw.ui.shell.compact.registry import COMPACT_TOOL_SPECS
+    from cdmw.ui.shell.compact.status_strip import CompactBottomStatusStrip
     from cdmw.ui.shell.lazy_tool_tab import LazyToolTab
 
     app = _ensure_qapp()
@@ -459,23 +483,274 @@ def test_lazy_tool_tab_forwarding_and_compact_rail_spinner(tmp_path: Path) -> No
         )
     )
     rail = CompactWorkspaceRail(fake_owner, settings)
-    tool_key = COMPACT_TOOL_SPECS[0].key
-    rail.set_tool_loading(tool_key, True)
-    assert tool_key in rail._loading_tools
-    assert rail._spinner_timer.isActive()
-    btn = rail._tool_buttons[tool_key]
-    icon_during_load = btn.icon()
-    assert not icon_during_load.isNull()
+    assert not hasattr(rail, "set_tool_loading")
+    assert not hasattr(rail, "_loading_tools")
 
-    rail.refresh_palette()
-    assert tool_key in rail._loading_tools
-    rail._advance_spinner()
+    strip = CompactBottomStatusStrip(QLabel("Ready"), QProgressBar(), QLabel("Cache: Healthy"))
+    assert strip.is_background_loading() is False
+    assert strip.background_loading_widget.isHidden() is True
+
+    tool_host = strip.tool_status_host("mod_management")
+    layout = strip.layout()
+    assert layout.indexOf(strip.background_loading_widget) == layout.indexOf(strip.cache_label) + 1
+    assert layout.indexOf(tool_host) == layout.indexOf(strip.background_loading_widget) + 1
+
+    strip.set_tool_loading("placement_studio", True)
+    assert strip.is_background_loading() is True
+    assert strip.background_loading_widget.isHidden() is False
+    assert "Motion & Combat" in strip.background_loading_label.text()
+    assert strip._spinner_timer.isActive()
+    assert not strip.background_loading_spinner.pixmap().isNull()
+
+    strip.refresh_palette()
+    strip._advance_spinner()
+    strip.set_tool_loading("new_item_studio", True)
+    assert "Loading (2)" in strip.background_loading_label.text()
+
+    strip.set_tool_loading("placement_studio", False)
+    assert "Create New Item" in strip.background_loading_label.text()
+    strip.set_tool_loading("new_item_studio", False)
+    assert strip.is_background_loading() is False
+    assert strip.background_loading_widget.isHidden() is True
+    assert not strip._spinner_timer.isActive()
     app.processEvents()
-
-    rail.set_tool_loading(tool_key, False)
-    assert tool_key not in rail._loading_tools
-    assert not rail._spinner_timer.isActive()
     tab.request_shutdown()
+
+
+def test_resident_unicode_scan_chunked_boundary(tmp_path: Path) -> None:
+    from cdmw.core.archive_resident_index import ResidentArchiveIndex
+
+    blob_path = tmp_path / "pool.bin"
+    size = (3 * 1024 * 1024) + 64
+    data = bytearray(b"a" * size)
+    # Place Kelvin sign UTF-8 sequence (b"\xe2\x84\xaa") right across the 2 MiB chunk boundary.
+    boundary = 16 + (2 * 1024 * 1024) - 1
+    data[boundary:boundary + 3] = b"\xe2\x84\xaa"
+    blob_path.write_bytes(data)
+
+    idx = object.__new__(ResidentArchiveIndex)
+    idx._lookup_lock = threading.Lock()
+    idx._ascii_case_alias = None
+    idx._strings = 16
+    idx._strings_size = size - 32
+    with blob_path.open("rb") as handle:
+        idx._mapping = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            assert idx._needs_unicode_scan("sword") is False
+            assert idx._ascii_case_alias is None
+            assert idx._needs_unicode_scan("kliff") is True
+            assert idx._ascii_case_alias is True
+
+            # Verify miss case too
+            idx._ascii_case_alias = None
+            idx._strings_size = 1024 * 1024
+            assert idx._needs_unicode_scan("kliff") is False
+        finally:
+            idx._mapping.close()
+
+
+def test_action_chart_and_audio_services_prefer_resident_source(monkeypatch, tmp_path: Path) -> None:
+    from cdmw.core import archive_scan_cache
+    from cdmw.models import ArchiveEntry
+    from cdmw.services import action_chart_edit_service, combat_sound_service
+
+    monkeypatch.setattr(
+        archive_scan_cache,
+        "scan_archive_entries",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not fall back to full PAMT scan")),
+    )
+    import cdmw.core.archive_format as archive_format_mod
+
+    monkeypatch.setattr(
+        archive_format_mod,
+        "parse_archive_pamt",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not parse raw PAMT files")),
+    )
+
+    chart_entry = ArchiveEntry(
+        path="actionchart/bin__/upperaction/1_pc/1_phm/test.paac",
+        pamt_path=tmp_path / "0000" / "0.pamt",
+        paz_file=tmp_path / "0000" / "0.paz",
+        offset=0,
+        comp_size=1,
+        orig_size=1,
+        flags=0,
+        paz_index=0,
+    )
+    audio_entry = ArchiveEntry(
+        path="sound/bin__/windows/soundbanksinfo_english(us).pasound",
+        pamt_path=tmp_path / "0000" / "0.pamt",
+        paz_file=tmp_path / "0000" / "0.paz",
+        offset=0,
+        comp_size=1,
+        orig_size=1,
+        flags=0,
+        paz_index=0,
+    )
+
+    class _FakeCatalogue:
+        def __init__(self) -> None:
+            self.validated = 0
+
+        def matching(self, extensions, *, active_only=True, stop_event=None):
+            if ".paac" in extensions:
+                return [chart_entry]
+            if ".pasound" in extensions:
+                return [audio_entry]
+            return []
+
+        def validate_sources(self, stop_event=None) -> None:
+            self.validated += 1
+
+    catalogue = _FakeCatalogue()
+    source = SimpleNamespace(open=lambda stop_event=None, package_root=None: catalogue)
+
+    idx = action_chart_edit_service.chart_archive_index(tmp_path, resident_source=source)
+    assert idx.entry_for_path(chart_entry.path) == chart_entry
+    assert catalogue.validated == 1
+
+    mapping = combat_sound_service.audio_mapping_with_fallback(tmp_path, resident_source=source)
+    assert audio_entry.path in mapping
+    assert catalogue.validated == 2
+
+
+def test_motion_worker_subprocess_chart_catalog_and_cache_roundtrip(monkeypatch, tmp_path: Path) -> None:
+    import struct
+    from cdmw.core.papgt_format import PAPGT_DEFAULT_FLAGS, PapgtDirectory, serialize_papgt
+    from cdmw.services import motion_worker_process as mwp
+    from cdmw.services.chart_rig_service import ChartCatalogEntry
+    from tools.placement_studio.corpus import package_signature
+
+    game_root = tmp_path / "game"
+    (game_root / "0000").mkdir(parents=True)
+    (game_root / "meta").mkdir(parents=True)
+    (game_root / "0000" / "48.paz").write_bytes(b"hello")
+    name = b"\x00\x04test"
+    extensions = b"\x00.txt\x00"
+    pamt_bytes = b"".join([
+        struct.pack("<III", 0, 1, 0x610E0232),
+        struct.pack("<III", 48, 0, 5),
+        struct.pack("<I", 0),
+        struct.pack("<I", len(name)) + name,
+        struct.pack("<II", 0, 1),
+        struct.pack("<IIIIHH", 0, 0, 5, 5, 48, 0x100),
+        struct.pack("<I", len(extensions)) + extensions,
+    ])
+    (game_root / "0000" / "0.pamt").write_bytes(pamt_bytes)
+    (game_root / "meta" / "0.papgt").write_bytes(
+        serialize_papgt([PapgtDirectory(name="0000", flags=PAPGT_DEFAULT_FLAGS, pamt_checksum=0)])
+    )
+    cache_path = tmp_path / "work" / "chart-catalog.json"
+
+    monkeypatch.setenv("CDMW_PS_WORK_ROOT", str(tmp_path / "work"))
+    entries = mwp.read_chart_catalog_cached_or_subprocess(game_root, cache_path=cache_path)
+    assert entries == ()
+    assert cache_path.is_file()
+
+    # Now store a sample entry and confirm cache hit bypasses subprocess entirely.
+    sample = (
+        ChartCatalogEntry(
+            path="actionchart/bin__/upperaction/1_pc/1_phm/basic.paac",
+            label="basic",
+            group="1_pc/1_phm",
+            skeleton="character/model/1_pc/1_phm/phm_01.pab",
+            rule="clips",
+            playable="Kliff",
+            characters=("Kliff",),
+        ),
+    )
+    mwp.save_chart_catalog_cache(cache_path, package_signature(game_root), sample)
+    monkeypatch.setattr(
+        mwp,
+        "_run_motion_subprocess",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("cache hit should not spawn subprocess")),
+    )
+    loaded = mwp.read_chart_catalog_cached_or_subprocess(game_root, cache_path=cache_path)
+    assert loaded == sample
+
+
+def test_shipped_chart_reader_and_sound_names_use_direct_resident_lookup(monkeypatch, tmp_path: Path) -> None:
+    from types import SimpleNamespace
+    from cdmw.models import ArchiveEntry
+    from cdmw.services import action_chart_edit_service, archive_read_service, audio_studio_service, combat_sound_service
+    from cdmw.services.motion_mod_compose import shipped_chart_reader
+
+    chart_path = "actionchart/bin__/upperaction/1_pc/1_phm/basic.paac"
+    chart_entry = ArchiveEntry(
+        path=chart_path,
+        pamt_path=tmp_path / "0000" / "0.pamt",
+        paz_file=tmp_path / "0000" / "0.paz",
+        offset=0,
+        comp_size=1,
+        orig_size=1,
+        flags=0,
+        paz_index=0,
+    )
+    pasound_path = "sound/bin__/windows/soundbanksinfo_english(us).pasound"
+    pasound_entry = ArchiveEntry(
+        path=pasound_path,
+        pamt_path=tmp_path / "0000" / "0.pamt",
+        paz_file=tmp_path / "0000" / "0.paz",
+        offset=0,
+        comp_size=1,
+        orig_size=1,
+        flags=0,
+        paz_index=0,
+    )
+
+    active_lookups: list[str] = []
+    by_path_lookups: list[str] = []
+
+    class _FakeByPath(dict):
+        def get(self, key, default=None):
+            by_path_lookups.append(key)
+            return super().get(key, default)
+
+    class _FakeCatalogue:
+        def __init__(self) -> None:
+            self.by_path = _FakeByPath({pasound_path: (pasound_entry,)})
+
+        def active_entry(self, path: str):
+            active_lookups.append(path)
+            return chart_entry if path.lower() == chart_path else None
+
+        def matching(self, *_a, **_kw):
+            raise AssertionError("direct lookup must not enumerate extensions via matching()")
+
+    monkeypatch.setattr(
+        action_chart_edit_service,
+        "chart_archive_index",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not call chart_archive_index")),
+    )
+    monkeypatch.setattr(
+        audio_studio_service,
+        "scan_audio_archive_entries",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not call scan_audio_archive_entries")),
+    )
+    monkeypatch.setattr(
+        archive_read_service,
+        "read_archive_entry_data",
+        lambda entry: (b"PAAC-TEST", 0) if entry == chart_entry else (b"", 0),
+    )
+
+    source = SimpleNamespace(open=lambda stop_event=None, package_root=None: _FakeCatalogue())
+    reader = shipped_chart_reader(str(tmp_path), resident_source=source)
+    assert reader(f"/{chart_path}/") == b"PAAC-TEST"
+    assert active_lookups == [chart_path]
+    assert reader("actionchart/bin__/missing.paac") is None
+
+    seen_lookup_results: list[tuple[object, ...]] = []
+
+    def _fake_sound_names_for_lookup(lookup):
+        seen_lookup_results.append(tuple(lookup(pasound_path)))
+        return None
+
+    monkeypatch.setattr(combat_sound_service, "sound_names_for_lookup", _fake_sound_names_for_lookup)
+    monkeypatch.setattr(combat_sound_service, "current_wwise_name_index", lambda: None)
+
+    combat_sound_service.sound_names_with_fallback(tmp_path, {}, resident_source=source)
+    assert pasound_path in by_path_lookups
+    assert seen_lookup_results == [(pasound_entry,)]
 
 
 def test_lazy_preload_lists_exclude_qt_modules() -> None:

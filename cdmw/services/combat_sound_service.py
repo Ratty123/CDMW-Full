@@ -41,9 +41,26 @@ def _mapping_has_pasound(mapping: Mapping[str, Sequence[object]] | None) -> bool
     return any(key.endswith(".pasound") or key.startswith("sound/") for key in mapping)
 
 
+def resident_entry_lookup(catalogue) -> Callable[[str], Sequence[object]]:
+    """Normalized path lookup backed directly by `ResidentArchiveIndex.by_path`."""
+
+    by_path = getattr(catalogue, "by_path", None) or {}
+
+    def lookup(path: str) -> Sequence[object]:
+        normalized = str(path or "").replace("\\", "/").strip().strip("/").lower()
+        if not normalized:
+            return ()
+        rows = by_path.get(normalized)
+        return tuple(rows) if rows else ()
+
+    return lookup
+
+
 def audio_mapping_with_fallback(
     root: Path | str | None,
     entries_mapping: Mapping[str, Sequence[object]] | None = None,
+    *,
+    resident_source=None,
 ) -> dict[str, Sequence[object]]:
     """Return ``entries_mapping`` if it already holds sound entries, else scan audio archives once per game root."""
 
@@ -62,7 +79,7 @@ def audio_mapping_with_fallback(
     try:
         from cdmw.services.audio_studio_service import scan_audio_archive_entries
 
-        scanned, _flat = scan_audio_archive_entries(root_path)
+        scanned, _flat = scan_audio_archive_entries(root_path, resident_source=resident_source)
     except Exception:  # noqa: BLE001 - missing or unreadable archives leave names empty
         return dict(entries_mapping or {})
     with _AUDIO_SCAN_LOCK:
@@ -73,12 +90,25 @@ def audio_mapping_with_fallback(
 def sound_names_with_fallback(
     root: Path | str | None,
     entries_mapping: Mapping[str, Sequence[object]] | None = None,
+    *,
+    resident_source=None,
 ) -> Optional[WwiseNameIndex]:
-    """Resolve `.pasound` names via mapping, scanned game root, or active shared index (worker thread)."""
+    """Resolve `.pasound` names via mapping, direct resident lookup, scanned game root, or shared index."""
 
     from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
 
-    mapping = audio_mapping_with_fallback(root, entries_mapping)
+    if not _mapping_has_pasound(entries_mapping) and resident_source is not None and root:
+        root_path = Path(str(root).strip())
+        if str(root_path) and root_path.is_dir():
+            try:
+                catalogue = resident_source.open(package_root=root_path)
+            except Exception:  # noqa: BLE001 - fall back to audio mapping scan on stale/unreadable source
+                catalogue = None
+            if catalogue is not None and hasattr(catalogue, "by_path"):
+                names = sound_names_for_lookup(resident_entry_lookup(catalogue))
+                return names if names is not None else current_wwise_name_index()
+
+    mapping = audio_mapping_with_fallback(root, entries_mapping, resident_source=resident_source)
     names = sound_names_for_lookup(entry_lookup_from_mapping(mapping))
     return names if names is not None else current_wwise_name_index()
 

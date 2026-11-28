@@ -398,8 +398,22 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
             return False
         with self._lookup_lock:
             if self._ascii_case_alias is None:
-                self._ascii_case_alias = self._mapping.find(
-                    b"\xe2\x84\xaa", self._strings, self._strings + self._strings_size) >= 0
+                needle = b"\xe2\x84\xaa"
+                end = self._strings + self._strings_size
+                pos = self._strings
+                chunk = 2 * 1024 * 1024
+                overlap = len(needle) - 1
+                found = False
+                while pos < end:
+                    stop = min(end, pos + chunk + overlap)
+                    if self._mapping.find(needle, pos, stop) >= 0:
+                        found = True
+                        break
+                    if stop >= end:
+                        break
+                    pos += chunk
+                    time.sleep(0)
+                self._ascii_case_alias = found
             return self._ascii_case_alias
 
     def _path_rows(self, key):

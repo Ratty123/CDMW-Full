@@ -121,9 +121,15 @@ _DEFAULT_STUDIO_PATHS = (
 )
 
 
+_ORIGINAL_BASELINE_WORKER = BaselineWorker
+
+
 def _prepare_startup(root, cancelled, progress, *, resident_source=None):
     """Even cached baselines and first imports must not stall the shell's event loop."""
-    from .corpus import Baseline, baseline_root
+    import json
+    from types import SimpleNamespace
+    from . import corpus
+    from .corpus import Baseline, baseline_root, package_signature, refresh_baseline
 
     if root:
         os.environ["CDMW_PS_GAME_ROOT"] = root
@@ -133,6 +139,34 @@ def _prepare_startup(root, cancelled, progress, *, resident_source=None):
         baseline = None
     if cancelled():
         return None
+
+    unpatched = (
+        BaselineWorker is _ORIGINAL_BASELINE_WORKER
+        and getattr(Baseline.load, "__module__", "") == corpus.__name__
+        and getattr(refresh_baseline, "__module__", "") == corpus.__name__
+    )
+    if unpatched and root and Path(root).is_dir():
+        from cdmw.services.motion_worker_process import (
+            motion_subprocess_enabled,
+            prepare_baseline_in_subprocess,
+        )
+
+        needs_subprocess = baseline is None or not len(baseline)
+        if not needs_subprocess and baseline is not None:
+            try:
+                manifest = json.loads((baseline_root() / "baseline.json").read_text(encoding="utf-8"))
+                needs_subprocess = manifest.get("signature") != package_signature(root)
+            except (OSError, ValueError):
+                needs_subprocess = True
+        if needs_subprocess and motion_subprocess_enabled():
+            stop_event = getattr(cancelled, "__self__", None)
+            if not hasattr(stop_event, "is_set"):
+                stop_event = SimpleNamespace(is_set=cancelled)
+            prepare_baseline_in_subprocess(root, resident_source=resident_source, stop_event=stop_event)
+            if cancelled():
+                return None
+            return Baseline.load()
+
     if baseline is None or not len(baseline):
         if not root:
             raise ValueError(

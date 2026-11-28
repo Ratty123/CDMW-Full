@@ -307,87 +307,128 @@ class ArchiveSpeedTuningActionsMixin:
     def motion_services(self):
         """What Motion & Combat needs from CDMW: the Animation speed page, shipped charts and the draft."""
 
+        from cdmw.core.archive_resident_index import ResidentArchiveSource
         from cdmw.services.motion_mod_compose import shipped_chart_reader
         from cdmw.services.motion_mod_draft import motion_mod_draft
         from tools.placement_studio.motion_services import MotionServices
+
+        def _capture_resident(root: str):
+            service = getattr(self, "archive_catalogue_service", None)
+            if not root or service is None:
+                return None
+            return ResidentArchiveSource.capture(service, root)
+
+        def _capture_mapping():
+            raw = getattr(self, "archive_entries_by_normalized_path", None)
+            return dict(raw) if isinstance(raw, dict) else {}
 
         def chart_reader():
             root = self._action_chart_root()
             if not root:
                 raise ValueError("Set the game folder in Browse Archives first.")
-            return shipped_chart_reader(root)
+            return shipped_chart_reader(root, resident_source=_capture_resident(root))
 
         def sound_cues(chart_path: str, clip: str):
             # Captured here, on the UI thread: a rescan may replace the browser's mapping.
-            mapping = dict(getattr(self, "archive_entries_by_normalized_path", None) or {})
+            mapping = _capture_mapping()
             root = self._action_chart_root()
+            resident_source = _capture_resident(root)
 
             def job() -> tuple:
                 from cdmw.services.combat_sound_service import clip_sound_cues, sound_names_with_fallback
 
                 if not root:
                     return ()
-                data = shipped_chart_reader(root)(chart_path)
+                data = shipped_chart_reader(root, resident_source=resident_source)(chart_path)
                 if data is None:
                     return ()
-                return clip_sound_cues(data, chart_path, clip, sound_names_with_fallback(root, mapping))
+                names = sound_names_with_fallback(root, mapping, resident_source=resident_source)
+                return clip_sound_cues(data, chart_path, clip, names)
 
             return job
 
         def _captured():
             # On the UI thread: the game folder and the browser's entry mapping as they are now.
-            mapping = dict(getattr(self, "archive_entries_by_normalized_path", None) or {})
-            return self._action_chart_root(), mapping
+            mapping = _capture_mapping()
+            root = self._action_chart_root()
+            return root, mapping, _capture_resident(root)
 
         def read_file(path: str):
             root = self._action_chart_root()
+            resident_source = _capture_resident(root)
 
             def job():
                 if not root:
                     return None
-                return shipped_chart_reader(root)(path)
+                return shipped_chart_reader(root, resident_source=resident_source)(path)
 
             return job
 
         def sound_names():
-            root, mapping = _captured()
+            root, mapping, resident_source = _captured()
 
             def job():
                 from cdmw.services.combat_sound_service import sound_names_with_fallback
 
-                return sound_names_with_fallback(root, mapping)
+                return sound_names_with_fallback(root, mapping, resident_source=resident_source)
 
             return job
 
         def chart_catalog():
             root = self._action_chart_root()
+            resident_source = _capture_resident(root)
 
-            def job():
-                from cdmw.services.action_chart_edit_service import chart_archive_index
-                from cdmw.services.chart_rig_service import read_chart_catalog
+            def job(cancelled=None):
+                from types import SimpleNamespace
+                from cdmw.services.motion_worker_process import read_chart_catalog_cached_or_subprocess
 
                 if not root:
                     return ()
-                return read_chart_catalog(chart_archive_index(root), _read)
+                stop_event = None
+                if callable(cancelled):
+                    stop_event = getattr(cancelled, "__self__", None)
+                    if not hasattr(stop_event, "is_set"):
+                        stop_event = SimpleNamespace(is_set=cancelled)
+                return read_chart_catalog_cached_or_subprocess(
+                    root,
+                    resident_source=resident_source,
+                    stop_event=stop_event,
+                )
 
             return job
 
         def audition(event_key: int):
-            root, mapping = _captured()
-            cache = Path(self.shell.settings_file_path).parent / "audio_audition_cache"
+            from cdmw.domain.workspace import workspace_paths
+
+            root, mapping, resident_source = _captured()
+            cache = Path(workspace_paths(Path(self.shell.settings_file_path).parent)["archive_cache_root"]) / "audio_audition"
 
             def job():
                 from cdmw.services.audio_studio_service import lookup_from_browser_mapping
                 from cdmw.services.combat_sound_service import (
                     audio_mapping_with_fallback,
                     audition_sound_event,
+                    current_sound_names,
+                    resident_entry_lookup,
+                    sound_names_for_lookup,
                     sound_names_with_fallback,
                 )
 
-                resolved = audio_mapping_with_fallback(root, mapping)
+                if not mapping and resident_source is not None and root:
+                    root_path = Path(str(root).strip())
+                    if str(root_path) and root_path.is_dir():
+                        try:
+                            catalogue = resident_source.open(package_root=root_path)
+                        except Exception:  # noqa: BLE001 - fall back to archive mapping on stale/unreadable source
+                            catalogue = None
+                        if catalogue is not None and hasattr(catalogue, "by_path"):
+                            lookup = resident_entry_lookup(catalogue)
+                            names = sound_names_for_lookup(lookup) or current_sound_names()
+                            return audition_sound_event(lookup, names, event_key, cache)
+                resolved = audio_mapping_with_fallback(root, mapping, resident_source=resident_source)
                 return audition_sound_event(
                     lookup_from_browser_mapping(resolved),
-                    sound_names_with_fallback(root, resolved),
+                    sound_names_with_fallback(root, resolved, resident_source=resident_source),
                     event_key,
                     cache,
                 )

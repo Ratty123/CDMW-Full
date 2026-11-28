@@ -154,25 +154,57 @@ def index_armour(game_root, *, should_stop=None) -> ArmourIndex:
     return index
 
 
-def index_wearables(game_root, *, should_stop=None, cache: bool = True, resident_source=None):
+def index_wearables(
+    game_root,
+    *,
+    should_stop=None,
+    cache: bool = True,
+    resident_source=None,
+    use_subprocess: bool = True,
+):
     """One pass for armour, weapon socket files and weapon meshes.
 
     They come from the same package tables, so scanning three times would cost three times
     as long for no benefit. Returns `(armour index, {socket path: entry}, {mesh path: entry})`.
 
-    The result is cached on disk. Parsing all 33 package tables costs about four seconds,
-    and one of them (0009, 419,660 entries) is a single uninterruptible 1.2-second call that
-    the UI thread cannot paint through. Reading it back takes milliseconds, so the stall
-    happens once per game install rather than once per launch.
+    The result is cached on disk. Reading it back takes milliseconds; when cold or stale,
+    live calls can run the scan in an isolated ``--motion-worker`` subprocess so the UI
+    interpreter never contends on the GIL.
     """
+
+    from types import SimpleNamespace
 
     signature = _cache_signature(game_root)
     if cache:
-        cached = _read_index_cache(game_root)
+        cached = _read_index_cache(game_root, signature=signature)
         if cached is not None:
-            if signature != _cache_signature(game_root):
-                raise ValueError('Installation changed while reading wearable index')
             return cached
+        can_subprocess = (
+            use_subprocess
+            and getattr(_scan_wearables, "__module__", "") == __name__
+            and getattr(_read_index_cache, "__module__", "") == __name__
+            and Path(game_root).is_dir()
+        )
+        if can_subprocess:
+            from cdmw.services.motion_worker_process import (
+                build_wearables_index_in_subprocess,
+                motion_subprocess_enabled,
+            )
+
+            if motion_subprocess_enabled():
+                stop_event = None
+                if callable(should_stop):
+                    stop_event = getattr(should_stop, "__self__", None)
+                    if not hasattr(stop_event, "is_set"):
+                        stop_event = SimpleNamespace(is_set=should_stop)
+                build_wearables_index_in_subprocess(
+                    game_root,
+                    resident_source=resident_source,
+                    stop_event=stop_event,
+                )
+                cached = _read_index_cache(game_root, signature=signature)
+                if cached is not None:
+                    return cached
     catalogue = resident_source.open(should_stop, package_root=game_root) if resident_source is not None else None
     result = _scan_wearables(game_root, should_stop=should_stop, resident_catalogue=catalogue)
     if catalogue is not None:
@@ -291,7 +323,7 @@ def _entry_from_json(raw: dict):
     return ArchiveEntry(**kwargs)
 
 
-def _read_index_cache(game_root):
+def _read_index_cache(game_root, *, signature=None):
     """The cached index, or `None` when there is no usable one."""
 
     import json
@@ -303,7 +335,8 @@ def _read_index_cache(game_root):
         return None
     if raw.get("version") != _CACHE_VERSION:
         return None
-    if raw.get("signature") != _cache_signature(game_root):
+    expected = _cache_signature(game_root) if signature is None else signature
+    if raw.get("signature") != expected:
         return None
     try:
         pieces = [
@@ -371,7 +404,7 @@ def _content_file(model: str, kind: str) -> Path:
     return Path(work_root()) / f"content-{safe}.bin"
 
 
-def cached_content(model: str, kind: str, game_root=None) -> Optional[Dict[str, bytes]]:
+def cached_content(model: str, kind: str, game_root=None, *, signature=None) -> Optional[Dict[str, bytes]]:
     """Previously extracted payloads for one character, or `None` if there are none to use.
 
     Takes the root the payloads were read from rather than re-resolving it, which is what
@@ -398,7 +431,8 @@ def cached_content(model: str, kind: str, game_root=None) -> Optional[Dict[str, 
             return None
         if header.get("version") != _CONTENT_VERSION:
             return None
-        if header.get("signature") != package_signature(game_root):
+        expected = package_signature(game_root) if signature is None else signature
+        if header.get("signature") != expected:
             return None
         payloads: Dict[str, bytes] = {}
         at = 8 + header_length

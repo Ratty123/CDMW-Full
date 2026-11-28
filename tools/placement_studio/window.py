@@ -803,9 +803,21 @@ class PlacementStudioWindow(
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt virtual
         super().showEvent(event)
+        if getattr(self, "_archive_load_paused", False):
+            self._archive_load_paused = False
+            timer = getattr(self, "_archive_load_timer", None)
+            if timer is not None and getattr(self, "_archive_load", None) is not None and not timer.isActive():
+                timer.start(0)
         self._schedule_pending_ui_flush()
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt virtual
+        timer = getattr(self, "_archive_load_timer", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
+            self._archive_load_paused = True
+        viewport = getattr(self, "_viewport", None)
+        if viewport is not None and hasattr(viewport, "stop_rendering"):
+            viewport.stop_rendering()
         if (
             getattr(self, "_live_mocap_active", False)
             or (getattr(self, "_live_mocap_owner", None) is not None and self._live_mocap_owner._thread is not None)

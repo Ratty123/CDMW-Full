@@ -21,6 +21,7 @@ and parts are names the chart defines.
 from __future__ import annotations
 
 import json
+import os
 import struct
 import tempfile
 import threading
@@ -778,14 +779,76 @@ _INDEX_CACHE: dict[str, tuple[tuple, ChartArchiveIndex]] = {}
 
 def _pamt_stamp(root: Path) -> tuple:
     from cdmw.core.archive_format import discover_pamt_files
+    from cdmw.domain.archives.discovery import BUILTIN_IGNORED_ARCHIVE_FOLDERS
+
+    base = Path(root)
+    ignored = {name.replace("\\", "/").casefold() for name in BUILTIN_IGNORED_ARCHIVE_FOLDERS}
+    mount_lists = [p for p in (base / "meta/0.papgt", *base.glob("dlc/*/meta/0.papgt")) if p.is_file()]
+    paths: set[Path] = set()
+    stat_cache: dict[Path, tuple[int, int]] = {}
+    used_mount_lists = False
+    if mount_lists:
+        try:
+            from cdmw.core.papgt_format import read_papgt_directories
+
+            resolved_base: Optional[Path] = None
+            mount_paths: set[Path] = set()
+            for mount_list in mount_lists:
+                mount_paths.add(mount_list)
+                mount_root = mount_list.parent.parent
+                try:
+                    root_rel = mount_root.relative_to(base)
+                except ValueError:
+                    root_rel = None
+                for mount in read_papgt_directories(mount_list.read_bytes()):
+                    folder = mount_root / mount.name
+                    if root_rel is not None and ".." not in Path(mount.name).parts:
+                        rel = (root_rel / mount.name).as_posix().casefold()
+                    else:
+                        if resolved_base is None:
+                            resolved_base = base.resolve()
+                        try:
+                            rel = folder.resolve().relative_to(resolved_base).as_posix().casefold()
+                        except (OSError, ValueError):
+                            continue
+                    if rel in ignored or not folder.is_dir():
+                        continue
+                    try:
+                        with os.scandir(folder) as entries:
+                            for entry in entries:
+                                if entry.is_file() and entry.name.lower().endswith(".pamt"):
+                                    entry_path = Path(entry.path)
+                                    mount_paths.add(entry_path)
+                                    if not entry.is_symlink():
+                                        try:
+                                            st = entry.stat()
+                                            stat_cache[entry_path] = (st.st_mtime_ns, st.st_size)
+                                        except OSError:
+                                            pass
+                    except OSError:
+                        pass
+            paths = mount_paths
+            used_mount_lists = True
+        except (OSError, ValueError):
+            paths = set()
+            stat_cache.clear()
+            used_mount_lists = False
+
+    if not used_mount_lists:
+        paths = set(discover_pamt_files(base))
 
     stamps = []
-    for path in discover_pamt_files(root):
-        try:
-            stat = path.stat()
-        except OSError:
-            continue
-        stamps.append((str(path), stat.st_mtime_ns, stat.st_size))
+    for path in paths:
+        cached = stat_cache.get(path)
+        if cached is not None:
+            mtime_ns, size = cached
+        else:
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            mtime_ns, size = stat.st_mtime_ns, stat.st_size
+        stamps.append((str(path), mtime_ns, size))
     return tuple(sorted(stamps))
 
 
@@ -794,6 +857,7 @@ def chart_archive_index(
     *,
     scan: Optional[Callable[[Path], Iterable[ArchiveEntry]]] = None,
     stop_event: Optional[threading.Event] = None,
+    resident_source=None,
 ) -> ChartArchiveIndex:
     """Index the game's charts, clips and related files; reused until a .pamt changes.
 
@@ -811,19 +875,30 @@ def chart_archive_index(
         cached = _INDEX_CACHE.get(key)
     if cached is not None and cached[0] == stamp:
         return cached[1]
-    if scan is None:
-        from cdmw.core.archive_scan_cache import scan_archive_entries as scan
     raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
     wanted = set(INDEX_EXTENSIONS)
     paths: dict[str, list[str]] = {ext: [] for ext in wanted}
     entries: dict[str, ArchiveEntry] = {}
-    for entry in scan(root):
-        path = _normal(entry.path)
-        ext = PurePosixPath(path.lower()).suffix
-        if ext not in wanted:
-            continue
-        paths[ext].append(path)
-        entries.setdefault(path.lower(), entry)
+    if scan is None and resident_source is not None:
+        catalogue = resident_source.open(stop_event, package_root=root)
+        for entry in catalogue.matching(tuple(sorted(wanted)), active_only=True, stop_event=stop_event):
+            path = _normal(entry.path)
+            ext = PurePosixPath(path.lower()).suffix
+            if ext not in wanted:
+                continue
+            paths[ext].append(path)
+            entries.setdefault(path.lower(), entry)
+        catalogue.validate_sources(stop_event)
+    else:
+        if scan is None:
+            from cdmw.core.archive_scan_cache import scan_archive_entries as scan
+        for entry in scan(root):
+            path = _normal(entry.path)
+            ext = PurePosixPath(path.lower()).suffix
+            if ext not in wanted:
+                continue
+            paths[ext].append(path)
+            entries.setdefault(path.lower(), entry)
     raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
     index = ChartArchiveIndex(root, {ext: tuple(sorted(items, key=str.lower)) for ext, items in paths.items()}, entries)
     with _INDEX_LOCK:

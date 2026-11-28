@@ -299,6 +299,9 @@ class MotionCombatMixin:
             task.ready.connect(ready)
             setattr(self, attribute, task)
         task.submit(work)
+        sync = getattr(self, "_sync_loading_state", None)
+        if callable(sync):
+            sync()
 
     def load_combat_chart(self, path: str, *, clip: str = "", animation: Optional[int] = None,
                           label: str = "") -> bool:
@@ -337,14 +340,19 @@ class MotionCombatMixin:
         self.load_combat_chart(path, clip=clip, label=str(state.get("set_label") or ""))
 
     def _combat_chart_ready(self, result, error) -> None:
+        sync = getattr(self, "_sync_loading_state", None)
         if error or result is None:
             self._combat_say(f"The chart could not be read: {error}" if error else "The game holds no such chart.")
+            if callable(sync):
+                sync()
             return
         path, label, data, names, clip, animation = result
         self._combat_path, self._combat_label, self._combat_names = path, label, names
         self._combat_shipped = data
         self._combat_clip = clip
         self._rebuild_combat(animation)
+        if callable(sync):
+            sync()
 
     def _rebuild_combat(self, animation: Optional[int] = None) -> None:
         """Tracks for the current chart as the draft's queued edits leave it."""
@@ -955,13 +963,30 @@ class MotionCombatMixin:
             return
         job = factory()
         self._charts_status.setText("Reading every action chart (the first time takes a while)…")
-        self._run_combat_job("_catalog_task", "chart_catalog", lambda cancelled, _p: None if cancelled() else job(),
-                             self._catalog_ready)
+
+        def work(cancelled, _p):
+            if cancelled():
+                return None
+            try:
+                return job(cancelled)
+            except TypeError:
+                return job()
+
+        self._run_combat_job("_catalog_task", "chart_catalog", work, self._catalog_ready)
 
     def _catalog_ready(self, result, error) -> None:
+        sync = getattr(self, "_sync_loading_state", None)
+        should_defer = getattr(self, "_should_defer_ui_work", None)
+        if callable(should_defer) and should_defer():
+            self._pending_catalog_result = (result, error)
+            if callable(sync):
+                sync()
+            return
         if error or result is None:
             self._charts_status.setText(f"The charts could not be read: {error}" if error else "")
             self._catalog_task = None
+            if callable(sync):
+                sync()
             return
         self._catalog = tuple(result)
         self._charts_list.clear()
@@ -980,6 +1005,8 @@ class MotionCombatMixin:
         pending = getattr(self, "_pending_chart", "")
         if pending:
             self.show_all_charts(pending)
+        if callable(sync):
+            sync()
 
     def _filter_charts(self, text: str) -> None:
         needle = text.strip().lower()

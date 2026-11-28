@@ -330,13 +330,26 @@ def compose_transforms(groups: Sequence[ChartEditGroup]) -> dict[str, ChartTrans
     return out
 
 
-def shipped_chart_reader(root: str) -> ChartReader:
-    """Shipped chart bytes from the game at `root`, through the cached chart index (reads archives)."""
+def shipped_chart_reader(root: str, *, resident_source=None) -> ChartReader:
+    """Shipped chart bytes from the game at `root`, through resident lookup or the chart index."""
 
-    from cdmw.services.action_chart_edit_service import chart_archive_index
     from cdmw.services.archive_read_service import read_archive_entry_data
 
-    index = chart_archive_index(root)
+    if resident_source is not None:
+        catalogue = resident_source.open(package_root=root)
+        if hasattr(catalogue, "active_entry"):
+            def read_resident(path: str) -> Optional[bytes]:
+                normalized = str(path or "").replace("\\", "/").strip().strip("/")
+                if not normalized:
+                    return None
+                entry = catalogue.active_entry(normalized)
+                return read_archive_entry_data(entry)[0] if entry is not None else None
+
+            return read_resident
+
+    from cdmw.services.action_chart_edit_service import chart_archive_index
+
+    index = chart_archive_index(root, resident_source=resident_source)
 
     def read(path: str) -> Optional[bytes]:
         entry = index.entry_for_path(path)

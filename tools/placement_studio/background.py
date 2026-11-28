@@ -222,11 +222,11 @@ class LatestTask(QObject):
             thread.owner = self.objectName()
             if thread.submit_job(self._generation, seq, work, cancel_event):
                 if not thread.isRunning():
-                    thread.start()
+                    thread.start(QThread.Priority.LowestPriority)
                 return
         thread = self._create_thread()
         thread.submit_job(self._generation, seq, work, cancel_event)
-        thread.start()
+        thread.start(QThread.Priority.LowestPriority)
 
     def cancel(self):
         self._generation += 1

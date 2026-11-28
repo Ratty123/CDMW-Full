@@ -76,11 +76,6 @@ class CompactWorkspaceRail(QFrame):
         self._settings = settings
         self._tool_buttons: dict[str, QToolButton] = {}
         self._tool_specs_by_key = {spec.key: spec for spec in COMPACT_TOOL_SPECS}
-        self._loading_tools: set[str] = set()
-        self._spinner_frame = 0
-        self._spinner_timer = QTimer(self)
-        self._spinner_timer.setInterval(100)
-        self._spinner_timer.timeout.connect(self._advance_spinner)
         self._category_headers: dict[str, CompactCategoryHeader] = {}
         self._category_bodies: dict[str, QWidget] = {}
         self._button_group = QButtonGroup(self)
@@ -296,8 +291,7 @@ class CompactWorkspaceRail(QFrame):
             )
         )
         for spec in COMPACT_TOOL_SPECS:
-            icon_name = f"spinner_{self._spinner_frame}" if spec.key in self._loading_tools else spec.icon
-            self._tool_buttons[spec.key].setIcon(compact_line_icon(icon_name, palette))
+            self._tool_buttons[spec.key].setIcon(compact_line_icon(spec.icon, palette))
         for header in self._category_headers.values():
             header._refresh_icon()
         self._owner.shell.open_settings_action.setIcon(compact_line_icon("settings", palette))
@@ -306,39 +300,6 @@ class CompactWorkspaceRail(QFrame):
         self.help_button.setIcon(compact_line_icon("book", palette))
         self._owner.shell.report_problem_action.setIcon(compact_line_icon("bug", palette))
         self.overflow_button.setIcon(compact_line_icon("more", palette))
-
-    def set_tool_loading(self, tool_key: str, loading: bool) -> None:
-        key = str(tool_key or "")
-        button = self._tool_buttons.get(key)
-        spec = self._tool_specs_by_key.get(key)
-        if button is None or spec is None:
-            return
-        if loading:
-            self._loading_tools.add(key)
-        else:
-            self._loading_tools.discard(key)
-        app = QApplication.instance()
-        palette = app.palette() if app is not None else self.palette()
-        icon_name = f"spinner_{self._spinner_frame}" if loading else spec.icon
-        button.setIcon(compact_line_icon(icon_name, palette))
-        if self._loading_tools:
-            if not self._spinner_timer.isActive():
-                self._spinner_timer.start()
-        elif self._spinner_timer.isActive():
-            self._spinner_timer.stop()
-
-    def _advance_spinner(self) -> None:
-        if not self._loading_tools:
-            self._spinner_timer.stop()
-            return
-        self._spinner_frame = (self._spinner_frame + 1) % 8
-        app = QApplication.instance()
-        palette = app.palette() if app is not None else self.palette()
-        icon = compact_line_icon(f"spinner_{self._spinner_frame}", palette)
-        for key in tuple(self._loading_tools):
-            button = self._tool_buttons.get(key)
-            if button is not None:
-                button.setIcon(icon)
 
     def sizeHint(self):
         hint = super().sizeHint()

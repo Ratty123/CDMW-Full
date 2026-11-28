@@ -305,22 +305,33 @@ def package_signature(root: Optional[Path] = None) -> List[list]:
     ignored = {name.replace("\\", "/").casefold() for name in BUILTIN_IGNORED_ARCHIVE_FOLDERS}
     mount_lists = [p for p in (base / "meta/0.papgt", *base.glob("dlc/*/meta/0.papgt")) if p.is_file()]
     paths: set[Path] = set()
+    stat_cache: dict[Path, tuple[int, int]] = {}
     used_mount_lists = False
     if mount_lists:
         try:
             from cdmw.core.papgt_format import read_papgt_directories
 
-            resolved_base = base.resolve()
+            resolved_base: Optional[Path] = None
             mount_paths: set[Path] = set()
             for mount_list in mount_lists:
                 mount_paths.add(mount_list)
                 mount_root = mount_list.parent.parent
+                root_rel: Optional[Path]
+                try:
+                    root_rel = mount_root.relative_to(base)
+                except ValueError:
+                    root_rel = None
                 for mount in read_papgt_directories(mount_list.read_bytes()):
                     folder = mount_root / mount.name
-                    try:
-                        rel = folder.resolve().relative_to(resolved_base).as_posix().casefold()
-                    except (OSError, ValueError):
-                        continue
+                    if root_rel is not None and ".." not in Path(mount.name).parts:
+                        rel = (root_rel / mount.name).as_posix().casefold()
+                    else:
+                        if resolved_base is None:
+                            resolved_base = base.resolve()
+                        try:
+                            rel = folder.resolve().relative_to(resolved_base).as_posix().casefold()
+                        except (OSError, ValueError):
+                            continue
                     if rel in ignored:
                         continue
                     if folder.is_dir():
@@ -328,13 +339,21 @@ def package_signature(root: Optional[Path] = None) -> List[list]:
                             with os.scandir(folder) as entries:
                                 for entry in entries:
                                     if entry.is_file() and entry.name.lower().endswith((".pamt", ".paz")):
-                                        mount_paths.add(Path(entry.path))
+                                        entry_path = Path(entry.path)
+                                        mount_paths.add(entry_path)
+                                        if not entry.is_symlink():
+                                            try:
+                                                st = entry.stat()
+                                                stat_cache[entry_path] = (st.st_size, st.st_mtime_ns)
+                                            except OSError:
+                                                pass
                         except OSError:
                             pass
             paths = mount_paths
             used_mount_lists = True
         except (OSError, ValueError):
             paths = set()
+            stat_cache.clear()
             used_mount_lists = False
 
     if not used_mount_lists:
@@ -359,11 +378,16 @@ def package_signature(root: Optional[Path] = None) -> List[list]:
 
     signature: List[list] = []
     for package in sorted(paths):
-        try:
-            stat = package.stat()
-        except OSError:
-            continue
-        signature.append([str(package), stat.st_size, stat.st_mtime_ns])
+        cached_stat = stat_cache.get(package)
+        if cached_stat is not None:
+            size, mtime_ns = cached_stat
+        else:
+            try:
+                stat = package.stat()
+            except OSError:
+                continue
+            size, mtime_ns = stat.st_size, stat.st_mtime_ns
+        signature.append([str(package), size, mtime_ns])
     return signature
 
 

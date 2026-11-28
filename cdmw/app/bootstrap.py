@@ -50,21 +50,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from cdmw.core.protected_roots import adopt_environment
 
     adopt_environment()
+    # Mark every frozen helper/child _MEI* folder with its PID at once so an
+    # unexpected exit never leaves an unmarked 400 MB runtime unpack behind.
+    write_current_pyinstaller_runtime_marker()
 
     if args.mcp_bridge:
         # An AI client's MCP server: no window, no helpers, no single-instance
         # guard. It only relays to the app that is already open.
         from cdmw.mcp.bridge import run_bridge
 
-        # A packaged bridge runs from its own unpacked folder for as long as its
-        # client keeps it: marked, an app opened meanwhile leaves that folder alone.
-        write_current_pyinstaller_runtime_marker()
         return run_bridge()
 
     if args.bridge_daemon:
         from cdmw.services.blender_bridge.daemon import run_bridge_daemon
 
-        write_current_pyinstaller_runtime_marker()
         return run_bridge_daemon(
             workspace=args.bridge_workspace or None,
             game_root=args.bridge_game_root or None,
@@ -97,6 +96,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         from cdmw.services.effect_catalogue_process import run_effect_catalogue_worker
 
         return run_effect_catalogue_worker(Path(args.input), Path(args.output))
+    if args.motion_worker:
+        from cdmw.services.motion_worker_process import run_motion_worker
+
+        return run_motion_worker(Path(args.input), Path(args.output))
     if args.archive_verification_worker:
         from cdmw.services.archive_verification_process import run_archive_verification_worker
 
@@ -150,7 +153,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             request_existing_instance_activation()
             update_pyinstaller_boot_splash("Already running.")
             return 0
-        write_current_pyinstaller_runtime_marker()
         # An automated run places its own windows; this one is another process.
         if os.environ.get("CDMW_AUTOMATION", "").strip() != "1":
             start_external_startup_splash()
