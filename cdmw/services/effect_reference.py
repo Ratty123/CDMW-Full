@@ -9,7 +9,7 @@ import re
 import xml.etree.ElementTree as ET
 
 KINDS = ("level", "action", "gimmick", "system", "sequencer")
-_REFERENCE = re.compile(r"([A-Za-z0-9_-]{1,128})\.(level|action|gimmick|system|sequencer)\.effect\Z")
+_REFERENCE = re.compile(r"([A-Za-z0-9_.-]{1,128})\.(level|action|gimmick|system|sequencer)\.effect\Z")
 _ENTRY = re.compile(r"<Effect\s[^<>]{0,8192}/>")
 
 

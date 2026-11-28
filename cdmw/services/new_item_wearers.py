@@ -52,7 +52,7 @@ def _prefab_lists(row, settings):
     equipment = settings.fields.get('equipment_type', row.equip_type_key) if settings is not None else row.equip_type_key
     if not row.equip_type_key or not equipment:
         raise WearerSupportError('not_equipment')
-    source = read_behavior_fields(row.raw)['prefabs']
+    source = read_behavior_fields(row.raw, key_layout=getattr(row, 'key_layout', None))['prefabs']
     current = settings.fields.get('prefabs', source) if settings is not None else source
     index = _worn_entry(source)
     if len(current) != len(source) or _worn_entry(current) != index:
@@ -77,7 +77,7 @@ def template_wearer_kind(row, strings, *, equip_type=''):
         if kind != KIND_PLAYER:
             return kind
     try:
-        prefabs = read_behavior_fields(row.raw)['prefabs']
+        prefabs = read_behavior_fields(row.raw, key_layout=getattr(row, 'key_layout', None))['prefabs']
     except (ValueError, KeyError, TypeError):
         return KIND_PLAYER
     texts = [strings.get(selector, '') for entry in prefabs if entry['data_type'] == 0
@@ -106,7 +106,7 @@ def template_wearers(row, settings, strings, *, equip_type=''):
 
     if not row.equip_type_key:
         raise WearerSupportError('not_equipment')
-    prefabs = read_behavior_fields(row.raw)['prefabs']
+    prefabs = read_behavior_fields(row.raw, key_layout=getattr(row, 'key_layout', None))['prefabs']
     if settings is not None and 'prefabs' in settings.fields:
         prefabs = settings.fields['prefabs']
     worn = [entry for entry in prefabs if entry['data_type'] == 0]

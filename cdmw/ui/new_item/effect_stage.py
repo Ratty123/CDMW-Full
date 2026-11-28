@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -52,6 +52,8 @@ class EffectStageControls(QWidget):
         self._host_provider = host_provider
         self._stage = EffectStage()
         self._layer = 0
+        self._preview_stem = ""
+        self._preview_signature: Optional[tuple] = None
         self._approximated = 0
         self._syncing = False
         layout = QVBoxLayout(self)
@@ -138,6 +140,7 @@ class EffectStageControls(QWidget):
         self.notice.setObjectName("effect_stage_notice")
         self.notice.setWordWrap(True)
         layout.addWidget(self.notice)
+        self._refresh_action_buttons()
         self._refresh_notice()
 
     # ------------------------------------------------------------------ state
@@ -146,36 +149,111 @@ class EffectStageControls(QWidget):
     def stage(self) -> EffectStage:
         return self._stage
 
+    def _refresh_action_buttons(self) -> None:
+        has_emitters = self.emitters.count() > 0
+        has_selection = self.emitters.currentItem() is not None
+        if (not has_emitters or not has_selection) and self.solo.isChecked():
+            self.solo.blockSignals(True)
+            self.solo.setChecked(False)
+            self.solo.blockSignals(False)
+        self.solo.setEnabled(has_emitters and has_selection)
+        self.unmute_all.setEnabled(bool(self._stage.muted) or self.solo.isChecked())
+
     def set_preview(self, preview) -> None:
         """List the active layer's emitters from an :class:`EffectPreview` (or None)."""
 
+        stem = str(getattr(preview, "stem", "") or "") if preview is not None else ""
+        layer = int(getattr(preview, "active_layer", 0) or 0) if preview is not None else 0
+        slots = list(getattr(preview, "editor_emitters", ()) or ()) if preview is not None else []
+        emitter_identity = tuple(
+            (
+                int(slot.get("index", position)) if isinstance(slot, dict) else position,
+                str(slot.get("name", f"Emitter {position + 1}")) if isinstance(slot, dict) else str(slot),
+            )
+            for position, slot in enumerate(slots)
+        )
+        signature = (stem, layer, emitter_identity) if preview is not None else None
+        cleared_muted = False
+        if (
+            signature is not None
+            and self._preview_signature is not None
+            and signature != self._preview_signature
+            and self._stage.muted
+        ):
+            self._stage = EffectStage(
+                backdrop=self._stage.backdrop,
+                emitter_light=self._stage.emitter_light,
+                light_intensity=self._stage.light_intensity,
+                muted=(),
+                bloom_strength=self._stage.bloom_strength,
+                motion=self._stage.motion,
+                ground=self._stage.ground,
+            )
+            cleared_muted = True
+        if signature is not None:
+            self._preview_signature = signature
+        if stem:
+            self._preview_stem = stem
         self._syncing = True
         try:
-            self.emitters.clear()
-            self._layer = int(getattr(preview, "active_layer", 0) or 0) if preview is not None else 0
-            slots = list(getattr(preview, "editor_emitters", ()) or ()) if preview is not None else []
-            for position, slot in enumerate(slots):
-                index = int(slot.get("index", position)) if isinstance(slot, dict) else position
-                name = str(slot.get("name", f"Emitter {position + 1}")) if isinstance(slot, dict) else str(slot)
-                item = QListWidgetItem(name)
-                item.setData(EMITTER_INDEX_ROLE, index)
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                muted = (self._layer, index) in self._stage.muted
-                item.setCheckState(Qt.CheckState.Unchecked if muted else Qt.CheckState.Checked)
-                self.emitters.addItem(item)
+            with QSignalBlocker(self.emitters):
+                self._layer = layer
+                self.emitters.clear()
+                for index, name in emitter_identity:
+                    item = QListWidgetItem(name)
+                    item.setData(EMITTER_INDEX_ROLE, index)
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                    muted = (self._layer, index) in self._stage.muted
+                    item.setCheckState(Qt.CheckState.Unchecked if muted else Qt.CheckState.Checked)
+                    self.emitters.addItem(item)
             emitters = list(getattr(preview, "emitters", ()) or ()) if preview is not None else []
             self._approximated = sum(1 for emitter in emitters if getattr(emitter, "secondary", None))
         finally:
             self._syncing = False
         if self.solo.isChecked():
             self.solo.setChecked(False)
+        if cleared_muted:
+            self._publish()
+        self._refresh_action_buttons()
         self._refresh_notice()
+
+    def set_external_solo(self, source_index: int) -> None:
+        """Keep Stage's Solo toggle synchronized with Emitters' Solo checkbox."""
+        self.solo.blockSignals(True)
+        self.emitters.blockSignals(True)
+        try:
+            if source_index >= 0:
+                for row in range(self.emitters.count()):
+                    item = self.emitters.item(row)
+                    if item is not None and int(item.data(EMITTER_INDEX_ROLE)) == source_index:
+                        self.emitters.setCurrentItem(item)
+                        break
+                self.solo.setChecked(True)
+            else:
+                self.solo.setChecked(False)
+        finally:
+            self.emitters.blockSignals(False)
+            self.solo.blockSignals(False)
+        self._refresh_action_buttons()
+
+    def sync_to_host(self) -> None:
+        """Push current stage state and active solo to a freshly ready host."""
+        host = self._host_provider()
+        setter = getattr(host, "set_effect_stage", None) if host is not None else None
+        if callable(setter):
+            setter(self._stage)
+        if self.solo.isChecked():
+            ctrl_setter = getattr(host, "set_effect_preview_controls", None) if host is not None else None
+            item = self.emitters.currentItem()
+            if callable(ctrl_setter) and item is not None:
+                ctrl_setter(active_layer=self._layer, solo_emitter=int(item.data(EMITTER_INDEX_ROLE)))
 
     def _publish(self) -> None:
         host = self._host_provider()
         setter = getattr(host, "set_effect_stage", None) if host is not None else None
         if callable(setter):
             setter(self._stage)
+        self._refresh_action_buttons()
         self._refresh_notice()
         self.stage_changed.emit(self._stage)
 
@@ -223,15 +301,23 @@ class EffectStageControls(QWidget):
                 self.emitters.item(row).setCheckState(Qt.CheckState.Checked)
         finally:
             self._syncing = False
+        if self.solo.isChecked():
+            self.solo.setChecked(False)
         self._replace(muted=())
 
     def _solo_toggled(self, checked: bool) -> None:
         item = self.emitters.currentItem()
+        if checked and item is None:
+            with QSignalBlocker(self.solo):
+                self.solo.setChecked(False)
+            self._refresh_action_buttons()
+            return
         index = int(item.data(EMITTER_INDEX_ROLE)) if checked and item is not None else -1
         host = self._host_provider()
         setter = getattr(host, "set_effect_preview_controls", None) if host is not None else None
         if callable(setter):
             setter(active_layer=self._layer, solo_emitter=index)
+        self._refresh_action_buttons()
         self.solo_changed.emit(index)
 
 

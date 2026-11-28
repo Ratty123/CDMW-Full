@@ -300,3 +300,43 @@ def test_surface_spawn_edits_round_trip_enum_volume_and_density_into_preview():
     for invalid in (-1, 1.5, float("nan"), float("inf"), 1 << (8 * len(enum.raw))):
         with pytest.raises(EffectBinaryError, match='enum'):
             set_typed_value(document, spawn, '_spawnVolumeType', invalid)
+
+
+def test_dot_stem_recipes_and_composition_metadata_round_trip():
+    from dataclasses import dataclass
+    from types import SimpleNamespace
+    from cdmw.services import effect_composition
+
+    @dataclass(frozen=True)
+    class _DummyEmitter:
+        source_index: int
+        layer_index: int = 0
+        layer_transform: tuple = ()
+
+    dot_layers = (EffectLayer('fx_fire_common_b__fire0.5m'),)
+    assert read_recipe(recipe_json(dot_layers))[0].stem == 'fx_fire_common_b__fire0.5m'
+    for bad in ('.leading', 'trailing.', 'two..dots'):
+        with pytest.raises(ValueError, match='Invalid effect source stem'):
+            read_recipe(json.dumps({'schema': 1, 'layers': [{'stem': bad}]}))
+
+    fake_preview = SimpleNamespace(
+        emitters=(_DummyEmitter(source_index=1),),
+        box_min=(-1.0, -1.0, -1.0),
+        box_max=(1.0, 1.0, 1.0),
+        notes=(),
+        editor_emitters=({'index': 1, 'name': 'child'},),
+        carriers=(_DummyEmitter(source_index=0),),
+        sub_emitter_links=({'parent_source_index': 0, 'child_source_index': 1},),
+        vector_fields={'effect/vf.dds': {'dimensions': [2, 2, 2], 'vectors': [0.0] * 24}},
+        spline_tracks={'sp/path': {'samples': [[0.0, 0.0, 0.0]]}},
+    )
+    orig = effect_composition.preview_effect_from_snapshot
+    try:
+        effect_composition.preview_effect_from_snapshot = lambda *a, **kw: fake_preview
+        composed = effect_composition.preview_effect_layers(object(), (EffectLayer('fx_a'),), 0)
+    finally:
+        effect_composition.preview_effect_from_snapshot = orig
+    assert len(composed.carriers) == 1
+    assert composed.sub_emitter_links == ({'parent_source_index': 0, 'child_source_index': 1},)
+    assert 'effect/vf.dds' in composed.vector_fields
+    assert 'sp/path' in composed.spline_tracks

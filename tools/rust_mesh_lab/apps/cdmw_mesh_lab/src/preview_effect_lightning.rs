@@ -69,7 +69,11 @@ impl Curve {
             && spline
                 .get("components")
                 .and_then(Value::as_array)
-                .is_none_or(Vec::is_empty)
+                .is_none_or(|components| {
+                    components
+                        .iter()
+                        .all(|c| c.as_array().is_none_or(Vec::is_empty))
+                })
         {
             Some(Self([1.; 128]))
         } else {
@@ -287,12 +291,7 @@ impl LightningMaterial {
         let material = emitter.get("material")?;
         let values = &material["values"];
         let flags = values["_materialFlags"].as_u64().unwrap_or(0);
-        if material["name"].as_str() != Some("EffectTest_Lightning")
-            || flags & 0x4000 == 0
-            || number(values, "_noiseType") != 0.
-            || number(values, "_smallRatioVertexNoiseAmplitude") != 0.
-            || number(values, "_bigRatioVertexNoiseAmplitude") != 0.
-        {
+        if material["name"].as_str() != Some("EffectTest_Lightning") || flags & 0x4000 == 0 {
             return None;
         }
         Some(Self {
@@ -620,8 +619,10 @@ mod tests {
     #[test]
     fn lightning_consumes_baked_material_curves_and_rejects_unknown_modes() {
         let mut emitter = emitter();
-        emitter["material"]["splines"] =
-            json!({"_deformTimeAmplitudeSpline": {"samples": [vec![0.; 128]]}});
+        emitter["material"]["splines"] = json!({
+            "_deformTimeAmplitudeSpline": {"samples": [vec![0.; 128]]},
+            "_mainBranchThicknessSpline": {"preset": "", "components": [[]], "samples": [[]]}
+        });
         let material = LightningMaterial::read(&emitter).unwrap();
         let actual =
             material.deform_vertex(Vec3::ZERO, Vec3::Y, Vec2::ZERO, Vec3::ONE, particle(0.5));
@@ -630,7 +631,9 @@ mod tests {
             json!({"components": [[{"interpolation": 37}]], "samples": [[]]});
         assert!(LightningMaterial::read(&emitter).is_none());
         emitter["material"]["splines"] = json!({});
-        emitter["material"]["values"]["_noiseType"] = json!(1);
+        emitter["material"]["values"]["_noiseType"] = json!(8);
+        assert!(LightningMaterial::read(&emitter).is_some());
+        emitter["material"]["values"]["_materialFlags"] = json!(0);
         assert!(LightningMaterial::read(&emitter).is_none());
     }
 

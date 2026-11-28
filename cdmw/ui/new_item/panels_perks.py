@@ -72,9 +72,16 @@ class PerksPanel(QGroupBox):
         effect = self._build_effect_section()
         layout.addWidget(effect)
 
-        self.custom_perks.setVisible(False)
-        self._own_perks_changed(False)
-        self._use_effect_changed(False)
+        if controller.draft.socket_items is None:
+            self.custom_perks.setVisible(False)
+            self._own_perks_changed(False)
+        else:
+            self.own_perks.blockSignals(True)
+            self.own_perks.setChecked(True)
+            self.own_perks.blockSignals(False)
+            self.custom_perks.setVisible(True)
+        if not controller.draft.effect_stem and not controller.draft.effect_layers:
+            self._use_effect_changed(False)
 
         self._install_workspace(layout, perks, effect)
 
@@ -425,14 +432,24 @@ class PerksPanel(QGroupBox):
     def show_draft(self) -> None:
         """Tick Own perks when the draft carries its own list."""
 
-        own = self._controller.draft.socket_items is not None
+        draft = self._controller.draft
+        own = draft.socket_items is not None
         self.own_perks.blockSignals(True)
+        self.experimental_perks.blockSignals(True)
         try:
             self.own_perks.setChecked(own)
+            self.experimental_perks.setChecked(len(draft.socket_items or ()) > SAFE_PERKS)
         finally:
+            self.experimental_perks.blockSignals(False)
             self.own_perks.blockSignals(False)
         self.custom_perks.setVisible(own)
         self._refresh_chosen()
+        if getattr(self, "socket_editor", None) is not None:
+            self.socket_editor.refresh()
+        if getattr(self, "bonus_editor", None) is not None:
+            self.bonus_editor.refresh()
+        if getattr(self, "effects_workspace", None) is not None:
+            self.effects_workspace.reload_from_draft()
 
     def _own_perks_changed(self, checked: bool) -> None:
         draft = self._controller.draft

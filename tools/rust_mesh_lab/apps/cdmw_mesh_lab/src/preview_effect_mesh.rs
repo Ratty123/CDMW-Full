@@ -58,6 +58,9 @@ fn read_asset(e: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<EffectMe
     if e["kind"] != "mesh" {
         return Ok(None);
     }
+    let is_lightning_material = e["material"]["name"]
+        .as_str()
+        .is_some_and(|n| n.to_ascii_lowercase().contains("lightning"));
     let is_lightning = e["blend"] == "additive"
         && e["texture"].as_str().is_none_or(str::is_empty)
         && LightningMaterial::read(e).is_some();
@@ -75,13 +78,13 @@ fn read_asset(e: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<EffectMe
     };
     let Some(positions_json) = e["particle_vertices"]
         .as_array()
-        .filter(|v| !v.is_empty() && v.len() <= 16384)
+        .filter(|v| !v.is_empty() && v.len() <= 65536)
     else {
         return Ok(None);
     };
     let Some(faces) = e["particle_faces"]
         .as_array()
-        .filter(|v| !v.is_empty() && v.len() <= 8192)
+        .filter(|v| !v.is_empty() && v.len() <= 131072)
     else {
         return Ok(None);
     };
@@ -131,10 +134,14 @@ fn read_asset(e: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<EffectMe
             None if is_lightning => return Ok(None),
             None => [0.0, 0.0],
         };
-        let controls = match vector::<3>(&e["particle_colors"][i]) {
-            Some(c) => [c[0], c[1], c[2], 1.0],
-            None if is_lightning => return Ok(None),
-            None => [1.0, 1.0, 1.0, 1.0],
+        let controls = if !is_lightning && is_lightning_material {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            match vector::<3>(&e["particle_colors"][i]) {
+                Some(c) => [c[0], c[1], c[2], 1.0],
+                None if is_lightning => return Ok(None),
+                None => [1.0, 1.0, 1.0, 1.0],
+            }
         };
         vertices.push(EffectMeshVertex {
             position,

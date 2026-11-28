@@ -72,9 +72,13 @@ class NewItemVariantControllerMixin:
             prior.camera if prior else None, dyes_edited)
 
     def _sync_variant_state(self):
+        has_effect = bool(self.draft.effect_stem) or any(
+            layer.enabled and layer.stem for layer in (self.draft.effect_layers or ())
+        )
         if (self._active_variant is None and self.snapshot is not None and self.snapshot.sources
                 and self.snapshot.sources.static_layout and self.draft.model_source is ModelSource.TEMPLATE
                 and (self.draft.glow_parts or self.draft.translucency is not None or self.draft.shader_controls
+                     or self.draft.surface_settings or self.draft.texture_overrides
                      or self.draft.template_transform or self.draft.body_visibility.wanted
                      or self.draft.excluded_bindings)):
             # The selector already displays the primary binding before its first edit.
@@ -92,16 +96,17 @@ class NewItemVariantControllerMixin:
             if identity in self.draft.excluded_bindings:
                 # Left out of the export: hidden geometry replaces whatever source the
                 # component keeps for re-including; only its body choice applies.
+                visibility = replace(appearance.body_visibility, keep_receivers=frozenset())
                 variants.append(replace(VariantAppearance(*identity), custom_model=True,
                                         material_route=appearance.material_route,
-                                        body_visibility=appearance.body_visibility))
+                                        body_visibility=visibility))
             elif (appearance.custom_model or state.dyes_edited or appearance.dyes != ()
                     or appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls
-                    or appearance.template_transform or appearance.body_visibility.wanted):
+                    or appearance.surface_settings or appearance.template_transform or appearance.body_visibility.wanted):
                 variants.append(appearance)
-        self.draft.variants = tuple(variants)
-        if not self.draft.variants and self.draft.effect_stem:
-            self.draft.variants = (self._variant_states[self._active_variant].appearance,)
+        if not variants and (has_effect or self.draft.texture_overrides):
+            variants.append(self._variant_states[self._active_variant].appearance)
+        self.draft.variants = tuple(variants) if variants else None
 
     def select_variant(self, identity):
         if identity not in {key for key,_ in self.variant_choices()}:
@@ -109,7 +114,7 @@ class NewItemVariantControllerMixin:
         if identity == self._active_variant:
             return
         old = self.current_variant_identity()
-        if self._lane in {"model_apply","model_part_edit","model_skinning","model_hide","authoring-index","plan","transparency_mask"}:
+        if self._lane in {"model_apply","model_part_edit","model_skinning","model_hide","authoring-index","plan","transparency_mask","texture map"}:
             self.cancel_operation(self._lane)
         self._capture_variant(old)
         self.variant_about_to_change.emit(old)
@@ -171,7 +176,8 @@ class NewItemVariantControllerMixin:
                                      (str(obj.name or ""), str(values.get("_shrinkTag") or "")))
         try:
             from cdmw.core.iteminfo_behavior import read_behavior_fields
-            for entry in read_behavior_fields(self.snapshot.row(key).raw).get("prefabs") or ():
+            row = self.snapshot.row(key)
+            for entry in read_behavior_fields(row.raw, key_layout=getattr(row, "key_layout", None)).get("prefabs") or ():
                 for string_key in entry.get("prefabs", ()) or ():
                     stem = str(self.snapshot.stringinfo_texts.get(string_key, "") or "")
                     if stem:

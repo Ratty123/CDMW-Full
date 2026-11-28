@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from dataclasses import replace
 
-from cdmw.domain.new_item.spec import ItemGroupsChoice, PlacementKind
+from cdmw.domain.new_item.spec import ItemGroupsChoice, Placement, PlacementKind, UNLIMITED_STOCK
 from cdmw.services.new_item_snapshot import NewItemSnapshotError
 from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.ui.new_item.ui_kit import OK, WARN, NoteLabel
@@ -168,6 +168,15 @@ class PlacementPanel(QGroupBox):
         self.crafting.hide()
         self.explicit.setChecked(controller.draft.item_groups is ItemGroupsChoice.EXPLICIT)
         self._explicit_changed(self.explicit.isChecked())
+        initial_kind = controller.draft.placement_kind
+        for radio, flag in (
+            (self.no_store, initial_kind is PlacementKind.NONE),
+            (self.swap, initial_kind is PlacementKind.SWAP),
+            (self.insert, initial_kind is PlacementKind.INSERT),
+        ):
+            radio.blockSignals(True)
+            radio.setChecked(flag)
+            radio.blockSignals(False)
         self._placement_changed(True)
         controller.snapshot_ready.connect(self._refresh_stores)
         controller.template_changed.connect(self._template_changed)
@@ -248,10 +257,28 @@ class PlacementPanel(QGroupBox):
         if not self.choose_store(names[0]):
             return ""
         draft = self._controller.draft
+        if len(names) == 1 and draft.placement_kind is PlacementKind.INSERT and draft.shop_placements is not None:
+            template = Placement(
+                kind=draft.placement_kind,
+                store_name=names[0],
+                keep_requirement=bool(draft.keep_requirement),
+                stock_count=UNLIMITED_STOCK if draft.unlimited_stock else draft.stock_count,
+            )
+            existing = tuple(draft.shop_placements or ())
+            if (PlacementKind.INSERT, names[0]) not in {(route.kind, route.store_name) for route in existing}:
+                draft.shop_placements = (*existing, template)
+                self._controller.invalidate_plan()
+            self.shop_routes.refresh()
+            return f"Shop: {names[0]}."
         if len(names) == 1 or draft.placement_kind is not PlacementKind.INSERT:
             self.shop_routes.refresh()
             return f"Shop: {names[0]}."
-        template = self._controller.current_spec().placement
+        template = Placement(
+            kind=draft.placement_kind,
+            store_name=draft.store_name,
+            keep_requirement=bool(draft.keep_requirement),
+            stock_count=UNLIMITED_STOCK if draft.unlimited_stock else draft.stock_count,
+        )
         existing = tuple(draft.shop_placements or ())
         taken = {(route.kind, route.store_name) for route in existing}
         added, skipped = [], []
@@ -299,7 +326,7 @@ class PlacementPanel(QGroupBox):
         """Show the draft's shop and group choices after it was replaced."""
 
         draft = self._controller.draft
-        kind, store, stock_index = draft.placement_kind, draft.store_name, draft.stock_index
+        kind, store, old_item_name, stock_index = draft.placement_kind, draft.store_name, draft.old_item_name, draft.stock_index
         keep, unlimited, count = draft.keep_requirement, draft.unlimited_stock, draft.stock_count
         groups, explicit_groups = draft.item_groups, tuple(draft.explicit_item_groups)
         radio = self.swap if kind is PlacementKind.SWAP else self.insert if kind is PlacementKind.INSERT else self.no_store
@@ -314,9 +341,22 @@ class PlacementPanel(QGroupBox):
                 finally:
                     self.store.blockSignals(False)
                 self._store_index_changed(index)
-        if kind is PlacementKind.SWAP and stock_index is not None:
+        else:
+            self.store.blockSignals(True)
+            try:
+                self.store.setCurrentIndex(-1)
+            finally:
+                self.store.blockSignals(False)
+            self._store_index_changed(-1)
+        if kind is PlacementKind.SWAP:
             for index in range(self.old_item.count()):
-                if self.old_item.itemData(index, Qt.UserRole + 1) == stock_index:
+                if stock_index is not None:
+                    matched = self.old_item.itemData(index, Qt.UserRole + 1) == stock_index
+                elif old_item_name:
+                    matched = self.old_item.itemData(index, Qt.UserRole) == old_item_name
+                else:
+                    matched = False
+                if matched:
                     self.old_item.setCurrentIndex(index)
                     self._old_item_changed(index)
                     break
@@ -335,6 +375,9 @@ class PlacementPanel(QGroupBox):
         self._explicit_changed(groups is ItemGroupsChoice.EXPLICIT)
         draft.item_groups, draft.explicit_item_groups = groups, explicit_groups
         self.shop_routes.refresh()
+        self.rewards.refresh()
+        if getattr(self, "recipes", None) is not None:
+            self.recipes._choices()
 
     def choose_store(self, name: str) -> bool:
         """Select a shop by its table name; False when the tables have no such shop."""
@@ -557,6 +600,7 @@ class PlacementPanel(QGroupBox):
         else:
             chosen.discard(key)
         self._controller.draft.explicit_item_groups = tuple(sorted(chosen))
+        self._refresh_template_groups()
         self._controller.invalidate_plan()
 
 

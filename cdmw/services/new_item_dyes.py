@@ -230,7 +230,8 @@ def plan_variant_dye(planner,old_model,new_model,material,choice,imported):
             dye_template_entry = (
                 snapshot.entry(fallback_tex_path)
                 if fallback_tex_path and snapshot.has_entry(fallback_tex_path)
-                else snapshot.entry(old_model)
+                else (planner._dds_template_entry(old_model, planner.family.files)
+                      if hasattr(planner, "_dds_template_entry") else snapshot.entry(old_model))
             )
         data = read_dye_mask(snapshot, assignment.mask_path)
         target = f"character/texture/{PurePosixPath(new_model).stem}_dye{ordinal}.dds"

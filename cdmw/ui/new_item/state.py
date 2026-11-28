@@ -312,7 +312,24 @@ class NewItemDraft:
         self.body_visibility = BodyVisibilityChoice()
         self.excluded_bindings = ()
         self.template_transform = ()
+        self.texture_overrides = ()
         self.glow_parts = ()
+        self.glow_color = (1.0, 1.0, 1.0)
+        self.glow_intensity = 4.0
+        self.glow_animation = GlowAnimation()
+        self.glow_rgb = None
+        self.effect_stem = ""
+        self.effect_scale = 1.0
+        self.effect_offset = (0.0, 0.0, 0.0)
+        self.effect_rotation = (0.0, 0.0, 0.0)
+        self.effect_color = None
+        self.effect_intensity = 1.0
+        self.effect_size = 1.0
+        self.effect_rate = 1.0
+        self.effect_lifetime = 1.0
+        self.effect_emitter_edits = ()
+        self.effect_emitter_order = None
+        self.effect_layers = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -535,9 +552,13 @@ def effect_reference(stem: str) -> Optional[str]:
 
 
 def effect_stem_from_reference(reference: Optional[str]) -> str:
-    suffix = f".{EFFECT_KIND}.effect"
+    from cdmw.domain.new_item.effect_authoring import split_effect_reference
+
     text = str(reference or "").strip()
-    return text[: -len(suffix)] if text.endswith(suffix) else text
+    if not text:
+        return ""
+    stem, suffix = split_effect_reference(text)
+    return stem if suffix else text
 
 
 def draft_from_spec(spec: NewItemSpec) -> NewItemDraft:
@@ -649,8 +670,16 @@ def grid_values_from_edits(
 def with_template(draft: NewItemDraft, template_key: Optional[int]) -> NewItemDraft:
     """A copy of the draft re-pointed at a template, with the per-template fields cleared."""
 
-    copy = replace(draft, grid_values=dict(draft.grid_values), price_values=dict(draft.price_values),
-                   extra_stat_keys=list(draft.extra_stat_keys))
+    copy = replace(
+        draft,
+        grid_values=dict(draft.grid_values),
+        price_values=dict(draft.price_values),
+        extra_stat_keys=list(draft.extra_stat_keys),
+        display_names=dict(draft.display_names),
+        descriptions=dict(draft.descriptions),
+        authoring_errors=dict(draft.authoring_errors),
+        socket_items=None if draft.socket_items is None else list(draft.socket_items),
+    )
     copy.reset_for_template(template_key)
     return copy
 
@@ -672,12 +701,21 @@ def stats_summary(draft: NewItemDraft, grid: Optional[StatGrid], *,
                 stat_count += 1
             else:
                 price_count += 1
-    price_count += sum(
-        1 for key, _label, template in (grid.price_items if grid is not None else ())
-        if draft.price_values.get(key, template) != template
-    )
+    template_prices = {key: template for key, _label, template in (grid.price_items if grid is not None else ())}
+    price_count += sum(1 for key, value in draft.price_values.items() if value != template_prices.get(key))
     properties_changed = any(value is not None for value in (draft.item_tier, draft.required_level, draft.max_durability, draft.item_settings, draft.stat_settings, draft.inventory_settings, draft.definition_settings, draft.behavior_settings))
-    extras = int(draft.extra_levels > 0) + int(bool(draft.extra_stat_keys)) + int(draft.max_stack_count is not None) + int(draft.own_enhancement_rows) + int(properties_changed)
+    extras = (
+        int(draft.extra_levels > 0)
+        + int(bool(draft.extra_stat_keys))
+        + int(draft.max_stack_count is not None)
+        + int(draft.own_enhancement_rows)
+        + int(properties_changed)
+        + int(not draft.include_perk_prices)
+        + int(draft.socket_slots is not None)
+        + int(draft.equipment_bonuses is not None)
+        + int(bool(draft.table_edits))
+        + int(bool(draft.cdpatch_companions))
+    )
     if not (stat_count or price_count or extras):
         return "Combat and prices: template values", False
     parts = []
@@ -696,6 +734,16 @@ def stats_summary(draft: NewItemDraft, grid: Optional[StatGrid], *,
         parts.append(translate(label) if translate is not None else label)
     if draft.own_enhancement_rows:
         parts.append("separate enhancement rows")
+    if not draft.include_perk_prices:
+        parts.append("zero-price perk copies")
+    if draft.socket_slots is not None:
+        parts.append("socket slots edited")
+    if draft.equipment_bonuses is not None:
+        parts.append("bonuses edited")
+    if draft.table_edits:
+        parts.append("game table edits")
+    if draft.cdpatch_companions:
+        parts.append(".cdpatch companions")
     return f"Combat and prices: {', '.join(parts)}", True
 
 

@@ -108,9 +108,14 @@ class TemplateFacts:
 
 
 @lru_cache(maxsize=4)
-def _collision_index(names, pappt_stems, texts):
-    return (frozenset(name.casefold() for name in names), tuple(sorted(pappt_stems)),
-            tuple(sorted(texts)), tuple(sorted(text.lower()[::-1] for text in texts)))
+def _collision_index(names, pappt_stems, texts, model_stems=()):
+    return (
+        frozenset(name.casefold() for name in names),
+        tuple(sorted(stem.lower() for stem in pappt_stems)),
+        tuple(sorted(text.lower() for text in texts)),
+        tuple(sorted(text.lower()[::-1] for text in texts)),
+        frozenset(stem.lower() for stem in model_stems),
+    )
 
 
 def _has_prefix(values, prefix):
@@ -148,7 +153,7 @@ class NewItemContext:
         # Contexts are prepared with the snapshot/selection on a worker. Replacing
         # only the template reuses indexes for the same immutable catalogue.
         object.__setattr__(self, "_collision_lookup", _collision_index(
-            self.internal_names, self.pappt_stems, self.stringinfo_texts))
+            self.internal_names, self.pappt_stems, self.stringinfo_texts, self.model_stems))
 
 
 def has_errors(issues: Iterable[ValidationIssue]) -> bool:
@@ -171,6 +176,8 @@ def _validate_effect_layers(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
     for index, layer in enumerate(spec.effect_layers[:16]):
         if type(layer.enabled) is not bool or not isinstance(layer.name, str) or len(layer.name) > 128:
             issues.append(_issue('effect.layer.invalid', f'effect_layers[{index}]', 'Invalid layer name or visibility.'))
+        if not layer.enabled:
+            continue
         single = replace(base, effect=layer.reference, effect_scale=layer.scale, effect_offset=layer.offset, effect_rotation_degrees=layer.rotation, effect_look=layer.look)
         issues.extend(replace(issue, field=f'effect_layers[{index}].{issue.field}') for issue in validate_spec(single) if issue.code.startswith('effect.'))
     return tuple(issues)
@@ -216,7 +223,7 @@ def validate_spec(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
         from cdmw.domain.mesh.emission import EmissionChoice
         try:
             EmissionChoice(spec.glow.color, spec.glow.intensity, spec.glow.animation, spec.glow.rgb).validate()
-            if spec.glow.animation.active or spec.glow.rgb is not None:
+            if spec.glow.parts and (spec.glow.animation.active or spec.glow.rgb is not None):
                 if spec.model_source is ModelSource.IMPORTED and spec.material_route is not MaterialRoute.PLAIN_PBR:
                     raise ValueError("Animated glow requires Plain PBR materials for imported models.")
                 if spec.translucency is not None and set(map(str.casefold, spec.glow.parts)) & set(map(str.casefold, spec.translucency.parts)):
@@ -349,11 +356,17 @@ def validate_spec(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
             scale = float("nan")
         if not 0.01 <= scale <= 10.0:
             issues.append(_issue("effect.scale", "effect_scale", "The effect scale is a factor between 0.01 and 10."))
-        offset = tuple(spec.effect_offset)
-        if len(offset) != 3 or any(not -5.0 <= float(v) <= 5.0 for v in offset):
+        try:
+            offset = tuple(float(v) for v in spec.effect_offset)
+        except (TypeError, ValueError):
+            offset = ()
+        if len(offset) != 3 or any(not -5.0 <= v <= 5.0 for v in offset):
             issues.append(_issue("effect.offset", "effect_offset", "The effect position is three metre-scale numbers within 5 of the item's origin."))
-        rotation = tuple(spec.effect_rotation_degrees)
-        if len(rotation) != 3 or any(not -180.0 <= float(v) <= 180.0 for v in rotation):
+        try:
+            rotation = tuple(float(v) for v in spec.effect_rotation_degrees)
+        except (TypeError, ValueError):
+            rotation = ()
+        if len(rotation) != 3 or any(not -180.0 <= v <= 180.0 for v in rotation):
             issues.append(_issue("effect.rotation", "effect_rotation_degrees", "The effect rotation is three Euler degrees about the item's axes (x, then y, then z), each within 180."))
         look = spec.effect_look
         from cdmw.domain.new_item.effect_authoring import validate_emitter_edits
@@ -369,8 +382,11 @@ def validate_spec(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
             if not 0.05 <= factor <= 20.0:
                 issues.append(_issue(f"effect.look.{name}", "effect_look", f"The effect look's {name} is a factor between 0.05 and 20 (1 = as shipped)."))
         if look.color is not None:
-            color = tuple(look.color)
-            if len(color) != 3 or any(not 0.0 <= float(v) <= 1.0 for v in color):
+            try:
+                color = tuple(float(v) for v in look.color)
+            except (TypeError, ValueError):
+                color = ()
+            if len(color) != 3 or any(not 0.0 <= v <= 1.0 for v in color):
                 issues.append(_issue("effect.look.color", "effect_look", "The effect look's colour is three components between 0 and 1."))
         if not look.is_default:
             issues.append(_issue("effect.look.unproven", "effect_look", "A look edits the cloned effect's named colours, brightness, particle scale, spawn counts and lifetimes in place; which of them the game honours is unproven until the first in-game look.", "warning"))
@@ -419,13 +435,18 @@ def validate_spec(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
 
 
 def _stem_family_taken(stem: str, context: NewItemContext) -> Optional[str]:
-    if stem in context.model_stems:
-        return "a model family with that stem already exists"
-    if stem in context.pappt_stems or _has_prefix(context._collision_lookup[1], stem + "_"):
-        return "the part-prefab table already knows that stem"
     lower = stem.lower()
-    if (stem in context.stringinfo_texts or _has_prefix(context._collision_lookup[2], stem + "_")
-            or _has_prefix(context._collision_lookup[3], ("_" + lower)[::-1])):
+    if lower in context._collision_lookup[4]:
+        return "a model family with that stem already exists"
+    if _has_prefix(context._collision_lookup[1], lower) and (
+        lower in context._collision_lookup[1] or _has_prefix(context._collision_lookup[1], lower + "_")
+    ):
+        return "the part-prefab table already knows that stem"
+    if _has_prefix(context._collision_lookup[2], lower) and (
+        lower in context._collision_lookup[2] or _has_prefix(context._collision_lookup[2], lower + "_")
+    ):
+        return "StringInfo already carries that stem"
+    if _has_prefix(context._collision_lookup[3], ("_" + lower)[::-1]):
         return "StringInfo already carries that stem"
     return None
 
@@ -498,7 +519,8 @@ def validate_against_context(spec: NewItemSpec, context: NewItemContext) -> Tupl
     for edit in spec.price_edits:
         if edit.item_key not in template.price_items and not context.stat_shape_edits_supported:
             issues.append(_issue("price.not_in_template", "price_edits", f"{template.internal_name} has no price in item {edit.item_key}."))
-    if spec.placement.kind is not PlacementKind.NONE and not template.price_items and not spec.price_edits:
+    placements = (spec.placement,) if spec.shop_placements is None else spec.shop_placements
+    if any(p.kind is not PlacementKind.NONE for p in (placements or ())) and not template.price_items and not spec.price_edits:
         issues.append(_issue(
             "placement.price_missing",
             "price_edits",
@@ -511,7 +533,7 @@ def validate_against_context(spec: NewItemSpec, context: NewItemContext) -> Tupl
             issues.append(_issue("slots.capacity", "socket_slots", "The selected perks need more slots. Increase capacity or explicitly remove perks."))
         if not template.has_stat_block:
             issues.append(_issue("slots.no_stat_block", "socket_slots", "The template's socket boundary has not been decoded."))
-        if any(slot.material_key not in context.item_keys for slot in spec.socket_slots):
+        if context.item_keys and any(slot.material_key not in context.item_keys for slot in spec.socket_slots):
             issues.append(_issue("slots.unknown_material", "socket_slots", "A socket unlock material is missing from the active item table."))
 
     if spec.socket_items is not None:

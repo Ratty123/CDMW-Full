@@ -460,6 +460,8 @@ def from_plan(plan, identity, *, title=None, stop_event=None):
                   "material_route": value.material_route}
         if value.skeleton_edit is not None:
             result["skeleton_edit"] = value.skeleton_edit.to_dict()
+        if getattr(value, "palette_extension", None) is not None:
+            result["palette_extension"] = value.palette_extension.to_dict()
         if getattr(value, "cloth_painted", False):
             # Painted cloth keeps up to six bones on the vertices that follow bones only.
             # Without this a continued package meets the four-bone physics check again.
@@ -653,7 +655,7 @@ def _recipe_values(package):
     def model(raw):
         if raw is None:
             return None
-        if (not isinstance(raw, dict) or set(raw) - {"skeleton_edit", "cloth_painted"} != {"pac", "side_files", "material_route"}
+        if (not isinstance(raw, dict) or set(raw) - {"skeleton_edit", "cloth_painted", "palette_extension"} != {"pac", "side_files", "material_route"}
                 or not isinstance(raw["side_files"], dict) or not isinstance(raw["material_route"], str)
                 or raw.get("cloth_painted", True) is not True):
             raise IndependentItemError("Invalid prepared model.")
@@ -670,8 +672,17 @@ def _recipe_values(package):
                 skeleton_edit = SkeletonEditRecipe.from_dict(raw["skeleton_edit"])
             except ValueError as exc:
                 raise IndependentItemError(f"Invalid prepared skeleton edit: {exc}") from exc
+        palette_extension = None
+        if "palette_extension" in raw:
+            from cdmw.modding.pac_palette_extension import PacPaletteExtension
+            if not isinstance(raw["palette_extension"], dict):
+                raise IndependentItemError("Invalid prepared palette extension.")
+            try:
+                palette_extension = PacPaletteExtension.from_dict(raw["palette_extension"])
+            except (ValueError, TypeError) as exc:
+                raise IndependentItemError(f"Invalid prepared palette extension: {exc}") from exc
         return ModelFiles(blob(raw["pac"]), side, raw["material_route"], skeleton_edit=skeleton_edit,
-                          cloth_painted="cloth_painted" in raw)
+                          palette_extension=palette_extension, cloth_painted="cloth_painted" in raw)
     primary = model(value["model"])
     variants = {}
     if not isinstance(value["variants"], list) or len(value["variants"]) > 128:

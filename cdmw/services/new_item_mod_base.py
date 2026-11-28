@@ -240,7 +240,8 @@ def build_mod_base_snapshot(service, snapshot, folder: Path, *, read_entry, on_l
     from cdmw.core.mod_compatibility import build_label, build_status, game_identity, read_compatibility
     compatibility = read_compatibility(folder, stop_event=stop_event)
     if compatibility is not None:
-        game_root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent
+        raw_root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent
+        game_root = raw_root.parent.parent if raw_root.parent.name.casefold() == "dlc" else raw_root
         current_game = game_identity(game_root, stop_event)
         changed = []
         for path, original in compatibility.originals.items():

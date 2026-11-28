@@ -228,6 +228,9 @@ class NewItemStudioController(
         return self._thread is not None
 
     def create_lookup_lane(self):
+        from shiboken6 import isValid
+
+        self._lookup_lanes = [existing for existing in self._lookup_lanes if isValid(existing)]
         lane = NewItemLookupLane(synchronous=self._synchronous, parent=self)
         self._lookup_lanes.append(lane)
         return lane
@@ -355,21 +358,21 @@ class NewItemStudioController(
 
         if self.snapshot is None or self.draft.template_key is None:
             return None, None
-        unallocated = replace(
-            self.current_spec(),
-            item_key=None,
-            stem=None,
-            name_key=None,
-            desc_key=None,
-        )
         try:
+            unallocated = replace(
+                self.current_spec(),
+                item_key=None,
+                stem=None,
+                name_key=None,
+                desc_key=None,
+            )
             allocated = self.service.allocate(
                 unallocated,
                 self.snapshot,
                 reserved_keys=self.issued_keys,
                 reserved_stems=self.issued_stems,
             )
-        except NewItemPlanError:
+        except (NewItemPlanError, ValueError):
             return None, None
         return allocated.item_key, allocated.stem
 

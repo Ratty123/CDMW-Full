@@ -97,9 +97,17 @@ class PreviewPortals:
                 viewport.show()
                 viewport.raise_()
             visible.add(identifier)
-        for identifier in self._attached.keys() - visible:
+        for identifier in list(self._attached.keys() - visible):
             viewport = self._attached[identifier][0]
-            if isValid(viewport):
+            if not isValid(viewport) or identifier not in document.portals:
+                self._attached.pop(identifier, None)
+                placeholder = self._placeholders.pop(identifier, None)
+                if placeholder is not None and isValid(placeholder):
+                    placeholder.hide()
+                    placeholder.deleteLater()
+                if isValid(viewport):
+                    viewport.hide()
+            else:
                 viewport.hide()
 
     @staticmethod

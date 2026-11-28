@@ -520,10 +520,13 @@ class NewItemModelControllerMixin:
                 from cdmw.ui.new_item.controller_variant_mixin import VariantModelState
                 state = self._variant_states.setdefault(import_variant, VariantModelState(VariantAppearance(*import_variant)))
                 previous_source = state.source
+                from cdmw.domain.mesh.emission import GlowAnimation
                 state.source, state.result, state.entry, state.scene = result, None, None, None
                 state.placement = ModelPlacement()
                 state.glow_parts = ()
+                state.dyes_edited = False
                 state.appearance = replace(state.appearance, custom_model=True, template_transform=(), glow_parts=(),
+                                           glow_animation=GlowAnimation(), glow_rgb=None,
                                            translucency=None, shader_controls=(), surface_settings=(), dyes=())
                 self.invalidate_plan()
                 self.log_message.emit(f"{result.chosen_path.name} was imported for {import_variant[1].rsplit('/', 1)[-1]}; "
@@ -531,11 +534,15 @@ class NewItemModelControllerMixin:
                 if previous_source is not result:
                     self._cleanup_model_source(previous_source)
                 return
+            from cdmw.domain.mesh.emission import GlowAnimation
             previous = self.model_import
             self.model_import = result
             self.model_placement = ModelPlacement()
             self.draft.template_transform = ()
+            self.draft.texture_overrides = ()
             self.draft.glow_parts = ()
+            self.draft.glow_animation = GlowAnimation()
+            self.draft.glow_rgb = None
             self.draft.translucency = None
             self.draft.shader_controls = ()
             self.draft.surface_settings = ()
@@ -777,10 +784,14 @@ class NewItemModelControllerMixin:
                 self._hidden_restore.pop(variant, None)
                 self.status_message.emit("Hide in export was not applied: the component's model changed while it ran.", False)
                 return
+            from cdmw.domain.mesh.emission import GlowAnimation
             self.model_import = None
             self.model_placement = ModelPlacement()
             self.draft.template_transform = ()
+            self.draft.texture_overrides = ()
             self.draft.glow_parts, self.draft.shader_controls, self.draft.surface_settings = (), (), ()
+            self.draft.glow_animation = GlowAnimation()
+            self.draft.glow_rgb = None
             self.draft.translucency = None
             self.draft.keep_template_physics = False
             self.set_imported_model(entry, result)
@@ -1040,6 +1051,13 @@ class NewItemModelControllerMixin:
                                                if name.casefold() in remaining_parts)
             self.draft.glow_parts = tuple(name for name in self.draft.glow_parts if name.casefold() in remaining_parts)
             self.draft.translucency = _translucency_for_parts(self.draft.translucency, remaining_parts)
+            active_state = getattr(self, "_variant_states", {}).get(self._active_variant)
+            if active_state is not None and active_state.appearance.dyes:
+                pruned_dyes = tuple(
+                    assignment for assignment in active_state.appearance.dyes
+                    if assignment.target_submesh.casefold() in remaining_parts
+                )
+                active_state.appearance = replace(active_state.appearance, dyes=pruned_dyes)
             self._material_parts = ()
             if self.model_result is not None:
                 self.set_imported_model(None, None)
@@ -1057,13 +1075,17 @@ class NewItemModelControllerMixin:
 
     def discard_model(self) -> None:
         """Drop the imported model, its placement and any result: back to the template's model."""
-        if self._lane in {"model_import", "model_apply", "model_part_edit", "model_editor", "model_skinning", "model_hide"}:
+        from cdmw.domain.mesh.emission import GlowAnimation
+        if self._lane in {"model_import", "model_apply", "model_part_edit", "model_editor", "model_skinning", "model_hide", "texture map"}:
             self.cancel_operation(self._lane)
         previous = self.model_import
         self.model_import = None
         self.model_placement = ModelPlacement()
         self.draft.template_transform = ()
+        self.draft.texture_overrides = ()
         self.draft.glow_parts = ()
+        self.draft.glow_animation = GlowAnimation()
+        self.draft.glow_rgb = None
         self.draft.translucency = None
         self.draft.shader_controls = ()
         self.draft.surface_settings = ()

@@ -8,10 +8,10 @@ from dataclasses import replace
 
 from cdmw.domain.cancellation import RunCancelled
 
-# Shipped lightning packs exceed 2,048 triangles (Aftertaa uses 3,338).
+# Shipped lightning packs and particle meshes reach ~38k verts / ~127k faces.
 # Keep complete geometry; the renderer budgets whole mesh instances separately.
-MAX_VERTICES = 16384
-MAX_FACES = 8192
+MAX_VERTICES = 65536
+MAX_FACES = 131072
 
 
 def decode_effect_vertex(payload: bytes, offset: int):

@@ -367,6 +367,15 @@ class OutputPanel(QGroupBox):
     def show_continued_package(self) -> None:
         """Select item package output and offer to write back to the continued package."""
 
+        draft = self._controller.draft
+        self.export_root.blockSignals(True)
+        self.mod_name.blockSignals(True)
+        try:
+            self.export_root.setText(draft.export_root)
+            self.mod_name.setText(draft.mod_name)
+        finally:
+            self.export_root.blockSignals(False)
+            self.mod_name.blockSignals(False)
         path = self._controller.continued_package_path
         index = self.output_mode.findData("independent")
         if index >= 0 and self.output_mode.currentIndex() != index:
@@ -390,7 +399,7 @@ class OutputPanel(QGroupBox):
     def _write_continued(self) -> None:
         path = self._controller.continued_package_path
         if path is not None and self._controller.has_current_plan:
-            self._controller.start_independent_export(str(path), update=True)
+            self._start_write(lambda: self._controller.start_independent_export(str(path), update=True), None)
 
     def _write_independent(self, *, update=False, notify=None) -> bool:
         if not self._controller.has_current_plan:
@@ -674,6 +683,7 @@ class OutputPanel(QGroupBox):
         from cdmw.services.dmm_send import DmmSendResult
         if isinstance(result, IndependentItemExport):
             self._export_error = ""
+            self._refresh_export_state()
             self.append_log(f"Item package written: {result.path}")
             self._notify_export(result, lambda: QMessageBox.information(
                 self, self.tr("Write item package"),
@@ -736,8 +746,9 @@ class OutputPanel(QGroupBox):
             self._busy_detail = {
                 "plan": self.tr("Building the plan."),
                 "export": self.tr("Writing the mod folder..."),
+                "install": "Installing...",
                 "snapshot": self.tr("Reading the archives..."),
-            }[lane]
+            }.get(lane, "Working...")
             self._busy_elapsed.start()
             self._busy_timer.start()
             self._refresh_busy_detail()

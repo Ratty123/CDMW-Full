@@ -94,17 +94,23 @@ class EffectRecipePanel(QWidget):
         self.layers.itemChanged.connect(self._layer_item_changed)
         col.addWidget(self.layers)
         row = QHBoxLayout()
-        for title, callback in (('Add', self.add_layer), ('Duplicate', self.duplicate_layer), ('Remove', self.remove_layer)):
-            button = QPushButton(title)
-            button.clicked.connect(callback)
+        self.add_layer_button = QPushButton('Add')
+        self.add_layer_button.clicked.connect(self.add_layer)
+        self.duplicate_layer_button = QPushButton('Duplicate')
+        self.duplicate_layer_button.clicked.connect(self.duplicate_layer)
+        self.remove_layer_button = QPushButton('Remove')
+        self.remove_layer_button.clicked.connect(self.remove_layer)
+        for button in (self.add_layer_button, self.duplicate_layer_button, self.remove_layer_button):
             row.addWidget(button)
         row.addStretch(1)
         col.addLayout(row)
         row = QHBoxLayout()
-        for title, delta in (('Up', -1), ('Down', 1)):
-            button = QPushButton(title)
-            button.clicked.connect(lambda _=False, d=delta: self.move_layer(d))
-            row.addWidget(button)
+        self.move_layer_up_button = QPushButton('Up')
+        self.move_layer_up_button.clicked.connect(lambda _=False: self.move_layer(-1))
+        self.move_layer_down_button = QPushButton('Down')
+        self.move_layer_down_button.clicked.connect(lambda _=False: self.move_layer(1))
+        row.addWidget(self.move_layer_up_button)
+        row.addWidget(self.move_layer_down_button)
         self.solo_layer = QCheckBox('Solo layer')
         self.solo_layer.toggled.connect(lambda v: self.preview_controls.emit({'solo_layer': self.state.active_layer if v else -1}))
         row.addWidget(self.solo_layer)
@@ -126,12 +132,14 @@ class EffectRecipePanel(QWidget):
         self.emitter_enabled.toggled.connect(lambda _: self._edit())
         row.addWidget(self.emitter_enabled)
         self.solo_emitter = QCheckBox('Solo')
-        self.solo_emitter.toggled.connect(lambda v: self.preview_controls.emit({'solo_emitter': self.emitter.currentIndex() if v else -1}))
+        self.solo_emitter.toggled.connect(lambda v: self.preview_controls.emit({'solo_emitter': self._current_emitter_source_index() if v else -1}))
         row.addWidget(self.solo_emitter)
-        for title, remove in (('Duplicate', False), ('Remove', True)):
-            button = QPushButton(title)
-            button.clicked.connect(lambda _=False, r=remove: self._reorder_emitter(r))
-            row.addWidget(button)
+        self.duplicate_emitter_button = QPushButton('Duplicate')
+        self.duplicate_emitter_button.clicked.connect(lambda _=False: self._reorder_emitter(False))
+        self.remove_emitter_button = QPushButton('Remove')
+        self.remove_emitter_button.clicked.connect(lambda _=False: self._reorder_emitter(True))
+        row.addWidget(self.duplicate_emitter_button)
+        row.addWidget(self.remove_emitter_button)
         col.addLayout(row)
         self.parameters = QTableWidget(0, 3)
         orientation_row = QHBoxLayout()
@@ -190,14 +198,14 @@ class EffectRecipePanel(QWidget):
         self.emitter_status.setWordWrap(True)
         col.addWidget(self.emitter_status)
         actions = QHBoxLayout()
-        reset = QPushButton('Reset emitter')
-        reset.clicked.connect(self._reset_emitter)
-        actions.addWidget(reset)
+        self.reset_emitter_button = QPushButton('Reset emitter')
+        self.reset_emitter_button.clicked.connect(self._reset_emitter)
+        actions.addWidget(self.reset_emitter_button)
         tabs.addTab(emitter, 'Emitters')
-        create = QPushButton('Create from this emitter')
-        create.setToolTip('Start a custom effect using only this emitter as a template')
-        create.clicked.connect(self.create_from_emitter)
-        actions.addWidget(create)
+        self.create_from_emitter_button = QPushButton('Create from this emitter')
+        self.create_from_emitter_button.setToolTip('Start a custom effect using only this emitter as a template')
+        self.create_from_emitter_button.clicked.connect(self.create_from_emitter)
+        actions.addWidget(self.create_from_emitter_button)
         actions.addStretch(1)
         col.addLayout(actions)
 
@@ -205,6 +213,7 @@ class EffectRecipePanel(QWidget):
         for button in self.findChildren(QPushButton):
             button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self._refresh_saved()
+        self._refresh_action_states()
 
     def _build_saved_tab(self, tabs: QTabWidget) -> None:
         saved = QWidget()
@@ -217,21 +226,75 @@ class EffectRecipePanel(QWidget):
         self.saved.setMinimumContentsLength(12)
         col.addWidget(self.saved)
         row = QHBoxLayout()
-        for title, callback in (('Load', self.load_recipe), ('Save as…', self.save_recipe), ('Delete', self.delete_recipe)):
-            button = QPushButton(title)
-            button.clicked.connect(callback)
+        self.load_saved_button = QPushButton('Load')
+        self.load_saved_button.clicked.connect(self.load_recipe)
+        self.save_saved_button = QPushButton('Save as…')
+        self.save_saved_button.clicked.connect(self.save_recipe)
+        self.delete_saved_button = QPushButton('Delete')
+        self.delete_saved_button.clicked.connect(self.delete_recipe)
+        for button in (self.load_saved_button, self.save_saved_button, self.delete_saved_button):
             row.addWidget(button)
         row.addStretch(1)
         col.addLayout(row)
         self.saved.setToolTip('Saved effects retain all layers, placements and emitter settings.')
         row = QHBoxLayout()
-        for title, callback in (('Import recipe…', self.import_recipe), ('Export recipe…', self.export_recipe)):
-            button = QPushButton(title)
-            button.clicked.connect(callback)
+        self.import_saved_button = QPushButton('Import recipe…')
+        self.import_saved_button.clicked.connect(self.import_recipe)
+        self.export_saved_button = QPushButton('Export recipe…')
+        self.export_saved_button.clicked.connect(self.export_recipe)
+        for button in (self.import_saved_button, self.export_saved_button):
             row.addWidget(button)
         row.addStretch(1)
         col.addLayout(row)
         tabs.addTab(saved, 'Saved')
+
+    def _current_emitter_source_index(self) -> int:
+        index = self.emitter.currentIndex()
+        if index < 0:
+            return -1
+        slot = self.emitter.currentData()
+        if isinstance(slot, dict) and 'index' in slot:
+            return int(slot['index'])
+        return index
+
+    def set_external_solo(self, source_index: int) -> None:
+        """Keep Emitters' Solo checkbox synchronized with Stage's Solo toggle."""
+        self.solo_emitter.blockSignals(True)
+        try:
+            self.solo_emitter.setChecked(source_index >= 0 and source_index == self._current_emitter_source_index())
+        finally:
+            self.solo_emitter.blockSignals(False)
+
+    def _refresh_action_states(self) -> None:
+        layers = self.state.resolved_layers()
+        active = self.state.active_layer
+        has_stem = bool(self.state.stem)
+        self.add_layer_button.setEnabled(has_stem and len(layers) < 16)
+        self.duplicate_layer_button.setEnabled(0 < len(layers) < 16)
+        self.remove_layer_button.setEnabled(len(layers) > 0)
+        self.move_layer_up_button.setEnabled(active > 0)
+        self.move_layer_down_button.setEnabled(0 <= active < len(layers) - 1)
+        if len(layers) <= 1 and self.solo_layer.isChecked():
+            self.solo_layer.setChecked(False)
+        self.solo_layer.setEnabled(len(layers) > 1)
+
+        emitter_count = self.emitter.count()
+        has_emitter = emitter_count > 0
+        slot = self.emitter.currentData() or {}
+        resolved = bool(slot.get('resolved')) if isinstance(slot, dict) else False
+        index = self.emitter.currentIndex()
+        has_edit = index >= 0 and any(e.index == index for e in self.state.emitter_edits)
+        self.solo_emitter.setEnabled(has_emitter)
+        self.duplicate_emitter_button.setEnabled(has_emitter and resolved and emitter_count < 128)
+        self.remove_emitter_button.setEnabled(emitter_count > 1 and resolved)
+        self.reset_emitter_button.setEnabled(has_emitter and has_edit)
+        self.create_from_emitter_button.setEnabled(has_emitter and resolved)
+
+        has_saved = self.saved.count() > 0
+        self.load_saved_button.setEnabled(has_saved)
+        self.delete_saved_button.setEnabled(has_saved)
+        self.save_saved_button.setEnabled(has_stem)
+        self.export_saved_button.setEnabled(has_stem)
 
     def set_state(self, state):
         self.state = state
@@ -245,6 +308,7 @@ class EffectRecipePanel(QWidget):
             self.layers.addItem(item)
         self.layers.setCurrentRow(state.active_layer)
         self.syncing = False
+        self._refresh_action_states()
 
     def set_preview(self, preview):
         if preview is None:
@@ -296,7 +360,10 @@ class EffectRecipePanel(QWidget):
         layers = list(self.state.resolved_layers())
         if layers:
             del layers[self.state.active_layer]
-            self._publish(layers)
+            if not layers:
+                self.changed.emit(EffectWorkspaceState.defaults())
+            else:
+                self._publish(layers)
 
     def move_layer(self, delta):
         layers = list(self.state.resolved_layers())
@@ -318,7 +385,8 @@ class EffectRecipePanel(QWidget):
         self.parameters.setRowCount(0)
         values = dict(edit.values)
         self.orientation.setCurrentIndex(max(0, self.orientation.findData(values.get('_alignMode', (None,))[0])))
-        sprite = any(e.source_index == index and e.kind == 'billboard' for e in getattr(self.preview, 'emitters', ()))
+        source_index = self._current_emitter_source_index()
+        sprite = any(e.source_index == source_index and e.kind == 'billboard' for e in getattr(self.preview, 'emitters', ()))
         self.orientation.setEnabled(sprite and bool(slot.get('resolved')) and '_alignMode' in slot.get('fields', ()))
         descriptions = [(k,l,lo,hi,d,1) for k,l,lo,hi,d in EMITTER_FIELDS]
         descriptions += [(k,l,-1000.,1000.,0.,VECTOR_COMPONENTS.get(k, 3)) for k,l in VECTOR_FIELDS]
@@ -388,8 +456,9 @@ class EffectRecipePanel(QWidget):
         self.emitter_status.setText('Editing this emitter’s exported data.' if resolved else 'Emitter dependencies are unresolved; this emitter cannot be edited.')
         self.syncing=False
         self._update_colour_buttons()
+        self._refresh_action_states()
         if self.solo_emitter.isChecked():
-            self.preview_controls.emit({'solo_emitter': index})
+            self.preview_controls.emit({'solo_emitter': self._current_emitter_source_index()})
 
     def _field_changed(self,row):
         if self.syncing:
@@ -490,6 +559,8 @@ class EffectRecipePanel(QWidget):
     def _refresh_saved(self):
         self.saved.clear()
         self.saved.addItems(sorted(self.library.recipes))
+        if hasattr(self, 'load_saved_button'):
+            self._refresh_action_states()
 
     def save_recipe(self):
         name,ok=QInputDialog.getText(self,'Save effect','Name')

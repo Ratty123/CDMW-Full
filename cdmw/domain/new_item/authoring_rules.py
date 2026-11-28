@@ -46,8 +46,13 @@ def validate_authoring(spec):
         if len(recipe_keys) != len(set(recipe_keys)) or any(not 0 < key <= _U32_MAX for key in recipe_keys):
             issues.append(_issue("recipes.keys", "recipes", "Choose each valid source recipe once."))
         for recipe in spec.recipes:
+            for extra_name in ("tool_key", "knowledge_key"):
+                extra_val = getattr(recipe, extra_name, None)
+                if extra_val is not None and (type(extra_val) is bool or not 0 <= int(extra_val) <= _U32_MAX):
+                    issues.append(_issue("recipes.keys", "recipes", f"Recipe {extra_name} must be a 32-bit unsigned integer."))
             if recipe.inputs is not None and any(entry.kind not in ("item", "group") or not 1 <= entry.quantity <= 0xFFFFFFFFFFFFFFFF
-                    or not 0 <= entry.key <= _U32_MAX or not 0 <= entry.coupon_quantity <= 0xFFFFFFFFFFFFFFFF
+                    or not 0 <= entry.key <= _U32_MAX or (entry.kind == "group" and entry.key == 0)
+                    or not 0 <= entry.coupon_quantity <= 0xFFFFFFFFFFFFFFFF
                     or not 0 <= entry.enhancement <= 65535 for entry in recipe.inputs):
                 issues.append(_issue("recipes.inputs", "recipes", "Recipe inputs need a supported item or group and a positive quantity."))
             if recipe.outputs is not None and any(output.reward_index < 0 or output.entry_index < 0
@@ -73,13 +78,17 @@ def validate_authoring(spec):
             validate_template_transform(variant.template_transform)
         except (ValueError, TypeError) as exc:
             issues.append(_issue("variant.placement", "variants", str(exc)))
-        if (len(variant.glow_color) != 3 or any(not 0 <= value <= 1 for value in variant.glow_color)
-                or not 0 <= variant.glow_intensity <= 20):
+        if (len(variant.glow_color) != 3
+                or any(isinstance(value, bool) or not 0 <= value <= 1 for value in variant.glow_color)
+                or isinstance(variant.glow_intensity, bool) or not 0 <= variant.glow_intensity <= 20):
             issues.append(_issue("variant.glow", "variants", "Variant glow needs three color components and a supported intensity."))
         try:
             from cdmw.domain.mesh.shader_controls import validate_choices
             validate_choices(variant.shader_controls, glow_parts=variant.glow_parts,
                              translucent_parts=variant.translucency.parts if variant.translucency else (), equipment=True)
+        except ValueError as exc:
+            issues.append(_issue("variant.shader_controls", "variants", str(exc)))
+        try:
             variant.glow_animation.validate()
             if variant.glow_rgb is not None:
                 variant.glow_rgb.validate()

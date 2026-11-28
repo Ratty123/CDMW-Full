@@ -323,14 +323,19 @@ class _Planner(EffectPlanningMixin):
     def owns_sheathed_parts(self) -> bool:
         """The item gets sheathed (`_IN`) parts of its own drawing the imported mesh."""
 
-        return self.variant_plan is None and self.spec.model_source is ModelSource.IMPORTED and self.spec.sheathed_model is SheathedModel.OWN_MODEL
+        if self.spec.sheathed_model is not SheathedModel.OWN_MODEL or self.spec.model_source is not ModelSource.IMPORTED:
+            return False
+        if self.variant_plan is None:
+            return True
+        return any(choice.custom_model for choice in self.variant_plan.settings)
 
     def sheathed_parts(self) -> Tuple[FamilyPart, ...]:
         """The template's borrowed `_IN` parts (the sheathed look), with a readable record and mesh."""
 
+        variant_stems = set(self.variant_plan.stem_map) if self.variant_plan is not None else set()
         return tuple(
             part for part in self.family.borrowed_parts
-            if is_sheathed_family_part(part)
+            if is_sheathed_family_part(part) and part.stem not in variant_stems
         )
 
     def sheathed_stem_map(self) -> Mapping[str, str]:
@@ -343,7 +348,7 @@ class _Planner(EffectPlanningMixin):
         if not self.owns_sheathed_parts:
             return {}
         out: Dict[str, str] = {}
-        taken = set()
+        taken = set(self.variant_plan.stem_map.values()) if self.variant_plan is not None else set()
         for part in self.sheathed_parts():
             hand = ""
             for p in part.record.parts:
@@ -478,7 +483,8 @@ class _Planner(EffectPlanningMixin):
             self.summary.append(f"Shop price: {len(self.price_perks)} owned perk copies with zero price contribution; bonuses retained")
         if self.recipe_keys is not None:
             from cdmw.services.new_item_recipes import replace_recipe_references
-            cloned = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(self.spec.item_key)}, string_key=self.spec.internal_name, key_layout=item_kl)
+            known_keys = set(self.snapshot.rows) | {int(self.spec.item_key)} | {int(clone.key) for _, clone in self.price_perks}
+            cloned = parse_iteminfo_row(row_bytes, item_keys=known_keys, string_key=self.spec.internal_name, key_layout=item_kl)
             row_bytes = replace_recipe_references(cloned, self.snapshot.multichange_rows, self.recipe_keys,
                                                  source_keys=self.recipe_source_keys, key_layout=item_kl)
         pair = self.snapshot.iteminfo
@@ -877,10 +883,7 @@ class _Planner(EffectPlanningMixin):
             if self.independent:
                 raise NewItemPlanError("Texture overrides are written to DMM mod folders only. Reset them under "
                                        "Appearance > Texture maps to write an item package.")
-            if self.variant_plan is not None:
-                raise NewItemPlanError("Texture overrides apply to items without variants. Reset them under "
-                                       "Appearance > Texture maps, or remove the variants.")
-            if not self.clones_model:
+            if not self.clones_model and self.variant_plan is None:
                 raise NewItemPlanError("Texture overrides need the item's own copy of the model.")
         if self.variant_plan is not None:
             from cdmw.services.new_item_variants import plan_variant_files
@@ -996,6 +999,7 @@ class _Planner(EffectPlanningMixin):
                             new_p.replace("\\", "/").casefold(): old_p
                             for old_p, new_p in texture_paths.items()
                         }
+                        before_additions = len(self.additions)
                         payload, applied = apply_texture_overrides(
                             self,
                             payload,
@@ -1003,6 +1007,7 @@ class _Planner(EffectPlanningMixin):
                             pre_rename_paths=pre_rename_paths,
                             fallback_template=self._dds_template_entry(old_pac, family.files),
                         )
+                        written.extend(request.path for request in self.additions[before_additions:])
                         overrides_applied |= applied
             else:
                 payload = self.snapshot.payload(item.path)
@@ -1096,27 +1101,38 @@ class _Planner(EffectPlanningMixin):
         unique_full_by_base = {base: vals[0] for base, vals in full_by_base.items() if len(vals) == 1}
         name_map = {k.casefold(): v for k, v in texture_map.items() if "/" not in k}
 
-        def replace_attr(match: re.Match[str]) -> str:
-            raw_val = match.group(2)
+        def _rewrite_value(raw_val: str) -> str:
             norm_val = raw_val.replace("\\", "/").strip()
             folded = norm_val.casefold()
             if folded in by_full:
-                return match.group(1) + by_full[folded] + match.group(3)
+                return by_full[folded]
             base = folded.rsplit("/", 1)[-1]
             if base in unique_full_by_base:
                 new_full = unique_full_by_base[base]
                 if "/" not in norm_val:
-                    return match.group(1) + new_full + match.group(3)
-                return match.group(1) + new_full + match.group(3)
+                    return new_full.rsplit("/", 1)[-1]
+                return new_full
             if base in name_map:
                 prefix = norm_val.rsplit("/", 1)[0] + "/" if "/" in norm_val else ""
-                return match.group(1) + prefix + name_map[base] + match.group(3)
-            return match.group(0)
+                return prefix + name_map[base]
+            return raw_val
+
+        def replace_attr(match: re.Match[str]) -> str:
+            return match.group(1) + match.group(2) + _rewrite_value(match.group(3)) + match.group(4)
+
+        def replace_texture_tag(match: re.Match[str]) -> str:
+            return match.group(1) + _rewrite_value(match.group(2)) + match.group(3)
 
         rewritten = re.sub(
-            r'(<ResourceReferencePath_ITexture\b[^>]*\b(?:_path|Path|path)=")([^"]*)(")',
+            r'(<ResourceReferencePath_ITexture\b[^>]*\b(?:_path|Path|path)=)(["\'])([^"\']*)(\2)',
             replace_attr,
             text,
+            flags=re.IGNORECASE,
+        )
+        rewritten = re.sub(
+            r'(<texture>)([^<]+)(</texture>)',
+            replace_texture_tag,
+            rewritten,
             flags=re.IGNORECASE,
         )
         return encode_pac_xml_text(rewritten, source_format)

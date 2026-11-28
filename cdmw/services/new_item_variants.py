@@ -87,7 +87,13 @@ def prepare_variant_models(spec, snapshot, models, scenes, *, on_log=None, on_pr
         family = variant_family(snapshot.family(spec.template_key), appearance)
         model = models.get(appearance.identity)
         if not appearance.custom_model:
-            if appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls or appearance.template_transform:
+            if isinstance(model, ModelFiles) and model.baked_appearance is not None:
+                from cdmw.services.new_item_planning import require_baked_appearance
+                require_baked_appearance(model, appearance.translucency, appearance.surface_settings,
+                                         appearance.shader_controls, appearance.model_path,
+                                         glow=appearance.glow_choice(), material_route=appearance.material_route)
+                result[appearance.identity] = model
+            elif appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls or appearance.template_transform:
                 from cdmw.services.new_item_template_model import prepare_template_model
 
                 result[appearance.identity] = prepare_template_model(
@@ -313,22 +319,31 @@ def plan_variant_records(planner):
     planner.patch(pair.payload_entry,body,"StringInfo: variant identities")
     planner.patch(pair.header_entry,header,"Variant identity directory")
     index = planner.snapshot.pappt.index()
+    sheathed = planner.sheathed_stem_map()
     rows = [index[old].cloned(new) for old,new in variants.stem_map.items()]
+    rows += [index[old].cloned(new) for old,new in sheathed.items()]
     base = planner.snapshot.pappt_base if planner.snapshot.pappt_base is not None else planner.snapshot.pappt
     donor = next(iter(variants.stem_map))
     table = insert_part_prefabs(base,rows,after_stem=donor if donor in base.index() else None)
     planner.patch(planner.snapshot.pappt_entry,encode_pappt(table),"PartPrefab: selected variant copies")
     planner.manifest["pappt_records"] = dict(variants.stem_map)
+    planner.manifest["sheathed_records"] = dict(sheathed)
 
 
 def plan_variant_files(planner):
+    from cdmw.domain.new_item.spec import ModelSource
     from cdmw.services.new_item_dyes import plan_variant_dye
+    from cdmw.services.new_item_planning import NewItemPlanError
+
     variants, snapshot = planner.variant_plan, planner.snapshot
+    overrides = tuple(getattr(planner.spec, "texture_overrides", ()) or ())
+    overrides_applied: set = set()
     by_prefab = {}
     for choice in variants.settings:
         by_prefab.setdefault(choice.prefab_path.casefold(),{})[choice.model_path.casefold()] = choice
     manifest, written = [], []
     donor = planner._effect_donor()
+    imported_pac_by_old = {}
     for part in planner.family.parts:
         selected = by_prefab.get(part.prefab_path.casefold(), {})
         if part.stem not in variants.stem_map:
@@ -347,6 +362,8 @@ def plan_variant_files(planner):
             imported = choice is not None and choice.custom_model
             if imported and model is None:
                 raise ValueError(f"No applied model for {old}")
+            if imported:
+                imported_pac_by_old[old.casefold()] = new
             if model is not None:
                 planner.summary.extend(f"  {old}: {note}" for note in model.notes)
                 planner.warnings.extend(f"{old}: {warning}" for warning in model.warnings)
@@ -363,13 +380,14 @@ def plan_variant_files(planner):
             if material is None and snapshot.has_entry(source_xml):
                 material = snapshot.payload(source_xml)
             texture_map = {}
+            dds_fallback = planner._dds_template_entry(old, planner.family.files) if hasattr(planner, "_dds_template_entry") else snapshot.entry(old)
             for index,(path,data) in enumerate(side.items()):
                 if not path.lower().endswith(".dds"):
                     continue
                 target = str(PurePosixPath(path).with_name(f"{stem}_t{index}.dds"))
                 if planner.independent:
                     target = str(PurePosixPath(path.replace("\\", "/").lower()).with_name(f"{stem}_t{index}.dds"))
-                planner.add(snapshot.entry(path) if snapshot.has_entry(path) else snapshot.entry(old),target,data,f"Variant texture: {target}")
+                planner.add(snapshot.entry(path) if snapshot.has_entry(path) else dds_fallback,target,data,f"Variant texture: {target}")
                 texture_map[path] = target
                 written.append(target)
             if material is not None:
@@ -385,9 +403,29 @@ def plan_variant_files(planner):
                     from cdmw.core.pac_xml_references import parse_pac_xml_references
                     material = parse_pac_xml_references(material, check=planner.check).rewrite_textures(texture_map, check=planner.check)
                 else:
-                    for old_path,new_path in texture_map.items():
-                        material = material.replace(old_path.encode(),new_path.encode())
+                    short_map = {}
+                    for old_p, new_p in texture_map.items():
+                        norm_old = old_p.replace("\\", "/")
+                        short_map[norm_old.casefold()] = new_p.replace("\\", "/").rsplit("/", 1)[-1]
+                        short_map.setdefault(norm_old.rsplit("/", 1)[-1], new_p.replace("\\", "/").rsplit("/", 1)[-1])
+                    material = planner._rewrite_pac_xml_texture_paths(material, texture_map, short_map)
                 material = plan_variant_dye(planner,old,new,material,choice,imported)
+                if overrides and not planner.independent:
+                    from cdmw.services.new_item_texture_overrides import apply_texture_overrides
+                    pre_rename_paths = {
+                        new_p.replace("\\", "/").casefold(): old_p
+                        for old_p, new_p in texture_map.items()
+                    }
+                    before_additions = len(planner.additions)
+                    material, applied = apply_texture_overrides(
+                        planner,
+                        material,
+                        overrides,
+                        pre_rename_paths=pre_rename_paths,
+                        fallback_template=dds_fallback,
+                    )
+                    written.extend(request.path for request in planner.additions[before_additions:])
+                    overrides_applied |= applied
                 if planner.independent:
                     from cdmw.services.new_item_resource_copies import copy_material_textures
                     material, copied = copy_material_textures(
@@ -424,5 +462,39 @@ def plan_variant_files(planner):
         payload = planner._graft_effect(result.data,donor,target) if donor is not None and selected else result.data
         planner.add(snapshot.entry(part.prefab_path),target,payload,f"Variant prefab: {target}")
         written.append(target)
+    if overrides:
+        missing = [f"{material} {parameter}" for material, parameter, _digest in overrides
+                   if (material.strip().casefold(), parameter) not in overrides_applied]
+        if missing:
+            raise NewItemPlanError("The model no longer has the part a texture override names: "
+                                   + ", ".join(missing) + ". Reset it under Appearance > Texture maps.")
+    sheathed_map = planner.sheathed_stem_map()
+    if sheathed_map and imported_pac_by_old:
+        primary_old = next(
+            (item.path for item in planner.family.files_for("pac")
+             if item.exists and item.path.lower().rsplit("/", 1)[-1] == f"{planner.family.model_stem.lower()}.pac"),
+            None,
+        )
+        target_pac = imported_pac_by_old.get(primary_old.casefold()) if primary_old else None
+        if target_pac is None:
+            target_pac = next(iter(imported_pac_by_old.values()))
+        for old_stem, new_stem in sheathed_map.items():
+            part = next(p for p in planner.sheathed_parts() if p.stem == old_stem)
+            if not part.prefab_path or not snapshot.has_entry(part.prefab_path):
+                continue
+            new_prefab = part.record.cloned(new_stem).prefab_path
+            source = snapshot.payload(part.prefab_path)
+            result = rewrite_prefab_paths_any_length(source, {part.pac_path: target_pac})
+            if not result.edits:
+                raise NewItemPlanError(f"{part.prefab_path} names no mesh to re-path to the imported model")
+            payload = result.data
+            if donor is not None:
+                payload = planner._graft_effect(payload, donor, new_prefab)
+            planner.add(snapshot.entry(part.prefab_path), new_prefab, payload,
+                        f"sheathed prefab: {new_prefab} (draws the imported mesh instead of {part.pac_path.rsplit('/', 1)[-1]})")
+            written.append(new_prefab)
+    planner.manifest["sheathed_model"] = (
+        planner.spec.sheathed_model.value if planner.spec.model_source is ModelSource.IMPORTED else None
+    )
     planner.manifest["variants"] = manifest
     planner.manifest["model_files"] = written

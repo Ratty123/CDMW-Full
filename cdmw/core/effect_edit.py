@@ -133,9 +133,13 @@ class EmitterLayout:
 
 
 def collection_key(node: ReflectNode) -> Optional[int]:
-    """Stable inherited element identity, distinct from its current list position."""
+    """Stable inherited element identity, distinct from its current list position.
+
+    The binary stores `(uint32_revision << 32) | uint32_stable_id`, so base and
+    embedded override records match on the low 32 bits even when edited later.
+    """
     key = node.wire.get("owner")
-    return key if isinstance(key, int) and 0 <= key < 0xffffffffffffffff else None
+    return (key & 0xFFFFFFFF) if isinstance(key, int) and 0 <= key < 0xFFFFFFFFFFFFFFFF else None
 
 
 def curve_id_of(entry: ReflectNode, index: int, layout: EmitterLayout) -> Optional[int]:

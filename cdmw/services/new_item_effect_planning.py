@@ -31,7 +31,7 @@ class EffectPlanningMixin:
             reference = resolve_effect_reference(self.snapshot, layer.reference)
             if reference != layer.reference:
                 self.summary.append(f"effect reference: {layer.reference} resolved to shipped {reference}")
-                layer = replace(layer, kind=reference.split(".")[1])
+                layer = replace(layer, kind=reference.rsplit(".", 2)[1])
             spec = replace(self.spec, effect=layer.reference, effect_scale=layer.scale, effect_offset=layer.offset, effect_rotation_degrees=layer.rotation, effect_look=layer.look, effect_layers=None)
             compatibility = inspect_effect_targets(self.snapshot, spec)
             if not compatibility.supported:
@@ -66,6 +66,13 @@ class EffectPlanningMixin:
             token = self.identity_bindings.allocate("effect", f"layer:{index}:{stem}", ())
             tag = f"_n{token % 100000:05d}"
         taken = set(self.snapshot.effect_stems)
+        for existing in self.additions:
+            lower = existing.path.lower()
+            if lower.endswith((".pae", ".paem", ".parg", ".pasg")):
+                taken.add(existing.path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+        if getattr(self.snapshot, "_entries_by_extension", None):
+            for path in self.snapshot.entry_paths_with_extensions((".paem", ".parg", ".pasg")):
+                taken.add(path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
         new_stem = same_length_stem(stem, tag, taken=taken)
         taken.add(new_stem)
         try:

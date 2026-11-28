@@ -1167,3 +1167,84 @@ impl ApplicationHandler for FaultedDeviceProbe {
     }
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
 }
+
+#[test]
+#[ignore = "explicit hidden-window D3D12 offscreen render of staged effect package"]
+fn offscreen_render_effect_package_from_env() {
+    let manifest_path = std::path::PathBuf::from(
+        std::env::var("CDMW_EFFECT_CAPTURE_PKG")
+            .expect("CDMW_EFFECT_CAPTURE_PKG env var must point to manifest.json"),
+    );
+    let out_path = std::path::PathBuf::from(
+        std::env::var("CDMW_EFFECT_CAPTURE_OUT")
+            .expect("CDMW_EFFECT_CAPTURE_OUT env var must point to output PNG path"),
+    );
+    let time: f32 = std::env::var("CDMW_EFFECT_CAPTURE_TIME")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1.5);
+    let backdrop = std::env::var("CDMW_EFFECT_CAPTURE_BACKDROP")
+        .unwrap_or_else(|_| "studio".to_owned());
+    let size: u32 = std::env::var("CDMW_EFFECT_CAPTURE_SIZE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(768)
+        .clamp(64, 2048);
+
+    let event_loop = EventLoop::builder()
+        .with_any_thread(true)
+        .build()
+        .expect("event loop");
+    let mut probe = EffectPackageCaptureProbe {
+        proxy: event_loop.create_proxy(),
+        manifest_path,
+        out_path,
+        time,
+        backdrop,
+        size,
+        result: None,
+    };
+    event_loop.run_app(&mut probe).expect("probe event loop");
+    probe
+        .result
+        .expect("capture probe ran")
+        .expect("offscreen effect capture succeeded");
+}
+
+struct EffectPackageCaptureProbe {
+    proxy: winit::event_loop::EventLoopProxy<()>,
+    manifest_path: std::path::PathBuf,
+    out_path: std::path::PathBuf,
+    time: f32,
+    backdrop: String,
+    size: u32,
+    result: Option<anyhow::Result<()>>,
+}
+
+impl ApplicationHandler for EffectPackageCaptureProbe {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.result = Some((|| -> anyhow::Result<()> {
+            use crate::cdmw_preview::PreviewApplication;
+
+            let parent = event_loop.create_window(
+                Window::default_attributes()
+                    .with_visible(false)
+                    .with_inner_size(winit::dpi::PhysicalSize::new(self.size, self.size)),
+            )?;
+            let parent_hwnd = cdmw_win32_embed::window_hwnd(&parent)?;
+            let (mut preview, _route) =
+                PreviewApplication::open_routed(&self.manifest_path, parent_hwnd, self.proxy.clone())?;
+            ApplicationHandler::resumed(&mut preview, event_loop);
+            preview.render_effect_capture_for_test(
+                self.time,
+                &self.backdrop,
+                self.size,
+                self.size,
+                &self.out_path,
+            )?;
+            Ok(())
+        })());
+        event_loop.exit();
+    }
+    fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+}

@@ -386,7 +386,7 @@ class NewItemPreviewControllerMixin:
                 character_cache.append(mesh)
                 return mesh
 
-        source = self.model_import
+        source = self.model_import if self.draft.model_source is ModelSource.IMPORTED else None
         if source is not None:
             template = self._template_preview_build()
             template_geometry = self._template_geometry_build()
@@ -714,7 +714,7 @@ class NewItemPreviewControllerMixin:
 
     def material_shader_options(self):
         """Template facts or the known Plain PBR contract of an external import."""
-        if self.model_import is not None or self.model_result is not None:
+        if self.draft.model_source is ModelSource.IMPORTED and (self.model_import is not None or self.model_result is not None):
             if self.model_import is None or self.draft.material_route is not MaterialRoute.PLAIN_PBR:
                 # Builder wrappers are not interchangeable with source materials.
                 # Without a proven binding, do not advertise every shader family.
@@ -760,7 +760,7 @@ class NewItemPreviewControllerMixin:
     def material_authored_translucency(self):
         """Absorption already authored on SkinnedMeshTranslucent parts, by folded part name."""
         values = {}
-        if self.model_import is not None:
+        if self.draft.model_source is ModelSource.IMPORTED and self.model_import is not None:
             from cdmw.domain.mesh.translucency import authored_translucency
             from cdmw.services.new_item_materials import appearance_preview_part_names
             mesh = getattr(getattr(self.model_import, "scene", None), "mesh", None)
@@ -782,7 +782,7 @@ class NewItemPreviewControllerMixin:
         """The template model's texture parameters per part (worker-read facts); () for an
         import, whose Builder materials are written at export."""
 
-        if self.model_import is not None or self.model_result is not None:
+        if self.draft.model_source is ModelSource.IMPORTED and (self.model_import is not None or self.model_result is not None):
             return ()
         identity = self.current_variant_identity()
         selected = identity[1].casefold() if identity else None
@@ -796,7 +796,7 @@ class NewItemPreviewControllerMixin:
     def material_parts(self) -> Tuple[Tuple[str, str], ...]:
         """Current imported materials or the template's worker-prepared bindings."""
 
-        source = self.model_import
+        source = self.model_import if self.draft.model_source is ModelSource.IMPORTED else None
         if source is None:
             identity = self.current_variant_identity()
             selected = identity[1].casefold() if identity else None

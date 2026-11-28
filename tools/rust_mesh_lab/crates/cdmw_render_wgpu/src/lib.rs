@@ -2286,6 +2286,34 @@ pub struct EffectBillboardInstance {
     pub depth: f32,
     /// Secondary `.paem` layer controls; the default draws the sprite alone.
     pub material: EffectParticleMaterial,
+    /// `[logical_cols, logical_rows, frame_a, frame_b]`; `<= 0` uses legacy `uv_rect`.
+    pub sequence_info: [f32; 4],
+    /// True when primary sprite uses BlackSpace's 2x2 quadrant sequential `4pack` layout.
+    pub fourpack_quad: bool,
+    /// True when ribbon/beam triangles carry `0..1` quad UVs inside `triangle_uvs`.
+    pub triangle_flipbook: bool,
+}
+
+impl Default for EffectBillboardInstance {
+    fn default() -> Self {
+        Self {
+            center: [0.0; 3],
+            axis_right: [1.0, 0.0, 0.0],
+            axis_up: [0.0, 1.0, 0.0],
+            colour: [1.0; 4],
+            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            texture_channel: -1,
+            frame_blend: 0.0,
+            triangle_uvs: None,
+            texture_index: 0,
+            blend: EffectBlendMode::Alpha,
+            depth: 0.0,
+            material: EffectParticleMaterial::default(),
+            sequence_info: [0.0; 4],
+            fourpack_quad: false,
+            triangle_flipbook: false,
+        }
+    }
 }
 
 /// Per-particle secondary layer, already evaluated at the particle's age.
@@ -2321,6 +2349,14 @@ pub struct EffectParticleMaterial {
     pub soft_depth_bias: f32,
     /// Lit smoke / splash shading strength (0 unlit, 1 full hemisphere + emitter scatter).
     pub lit_strength: f32,
+    /// Optical-flow UV warp strength for smooth flipbook frame blending (`_opticalFlowStrength`).
+    pub optical_flow_strength: f32,
+    /// Temperature LUT brightness multiplier (`_temperatureBrightness`).
+    pub temperature_brightness: f32,
+    /// Depth/temperature companion map factor (`_depthOffset`).
+    pub depth_offset: f32,
+    /// True when `_depthOffsetTexture` encodes fire temperature rather than smoke depth.
+    pub depth_offset_is_temp: bool,
 }
 
 impl Default for EffectParticleMaterial {
@@ -2340,6 +2376,10 @@ impl Default for EffectParticleMaterial {
             fresnel_emissive: 0.0,
             soft_depth_bias: 0.0,
             lit_strength: 0.0,
+            optical_flow_strength: 0.0,
+            temperature_brightness: 1.0,
+            depth_offset: 0.0,
+            depth_offset_is_temp: false,
         }
     }
 }
@@ -2361,6 +2401,9 @@ impl EffectParticleMaterial {
                 &self.fresnel_emissive,
                 &self.soft_depth_bias,
                 &self.lit_strength,
+                &self.optical_flow_strength,
+                &self.temperature_brightness,
+                &self.depth_offset,
             ])
             .all(|value| value.is_finite())
     }
@@ -2410,7 +2453,7 @@ impl EffectParticleMaterial {
             [
                 self.emissive_exponent.clamp(0.05, 32.0),
                 self.fresnel_emissive.clamp(0.0, 16.0),
-                self.soft_depth_bias.clamp(0.0, 16.0),
+                self.soft_depth_bias.clamp(0.0, 200.0),
                 self.lit_strength.clamp(0.0, 1.0),
             ],
             [
@@ -2495,10 +2538,33 @@ struct GpuEffectBillboardInstance {
     material_mask: [f32; 4],
     material_shading: [f32; 4],
     material_uv: [f32; 4],
+    sequence_info: [f32; 4],
+    material_extra2: [f32; 4],
+}
+
+impl Default for GpuEffectBillboardInstance {
+    fn default() -> Self {
+        Self {
+            center: [0.0; 3],
+            axis_right: [0.5, 0.0, 0.0],
+            axis_up: [0.0, 0.5, 0.0],
+            colour: [1.0; 4],
+            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            sprite_options: [-1.0, 0.0, 0.0, 0.0],
+            third_uv: [0.0; 2],
+            material: [0.0; 4],
+            material_extra: [0.0; 4],
+            material_mask: [0.0, 0.0, 1.0, 1.0],
+            material_shading: [1.0, 0.0, 0.0, 0.0],
+            material_uv: [1.0, 1.0, 0.0, 0.0],
+            sequence_info: [0.0; 4],
+            material_extra2: [0.0, 1.0, 0.0, 0.0],
+        }
+    }
 }
 
 impl GpuEffectBillboardInstance {
-    const ATTRIBUTES: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
+    const ATTRIBUTES: [wgpu::VertexAttribute; 14] = wgpu::vertex_attr_array![
         2 => Float32x3,
         3 => Float32x3,
         4 => Float32x3,
@@ -2510,7 +2576,9 @@ impl GpuEffectBillboardInstance {
         10 => Float32x4,
         11 => Float32x4,
         12 => Float32x4,
-        13 => Float32x4
+        13 => Float32x4,
+        14 => Float32x4,
+        15 => Float32x4
     ];
 
     fn layout() -> wgpu::VertexBufferLayout<'static> {
@@ -2831,6 +2899,12 @@ struct GpuEffectTexture {
     /// Dedicated `_textureBase` (mode 1) or `_textureNormal` (mode 2) companion.
     _companion: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
     companion_mode: u32,
+    /// Optical-flow flipbook velocity texture (`_textureOpticalFlow`).
+    optical_flow: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    /// Per-pixel smoke depth or fire temperature map (`_depthOffsetTexture`).
+    depth_temp: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    /// 128-stop Rgba16Float 1D `_temperatureColorSpline` LUT texture.
+    temp_lut: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
     bind_group: wgpu::BindGroup,
 }
 
@@ -5172,6 +5246,130 @@ impl WindowRenderer {
         Ok(self.effect_textures.len() - 1)
     }
 
+    /// Upload a linear data DDS texture (`_textureOpticalFlow`, `_depthOffsetTexture`, distortion)
+    /// for effect particles without applying sRGB decoding.
+    pub fn add_verified_effect_data_dds_texture(
+        &mut self,
+        bytes: &[u8],
+        sha256: &str,
+    ) -> Result<usize, RenderError> {
+        let identity = dds_identity_from_plan(&dds_upload_plan(
+            bytes,
+            TextureRole::Normal,
+            Some(sha256),
+        )?)?;
+        let linear_key = format!("{}:linear", identity.source_sha256);
+        if let Some(index) = self
+            .effect_textures
+            .iter()
+            .position(|texture| texture.source_sha256 == linear_key)
+        {
+            return Ok(index);
+        }
+        let uploaded = self.cached_dds_texture(bytes, TextureRole::Normal, Some(sha256))?;
+        let texture = effect_texture_binding(
+            &self.device,
+            &self.effect_texture_bind_group_layout,
+            &self.effect_sampler,
+            &self.effect_repeat_sampler,
+            uploaded.texture,
+            uploaded.view_format,
+            linear_key,
+        );
+        self.effect_textures.push(texture);
+        Ok(self.effect_textures.len() - 1)
+    }
+
+    /// Upload a 128-stop `Rgba16Float` 1D LUT texture for `_temperatureColorSpline`.
+    pub fn add_effect_temperature_lut(&mut self, samples: &[[f32; 4]]) -> Result<usize, RenderError> {
+        if samples.is_empty() {
+            return Err(RenderError::InvalidOverlay(
+                "temperature LUT cannot be empty".to_owned(),
+            ));
+        }
+        const WIDTH: usize = 128;
+        let mut half_words = [0u16; WIDTH * 4];
+        for i in 0..WIDTH {
+            let pos = if WIDTH > 1 {
+                (i as f32 / (WIDTH - 1) as f32) * (samples.len() - 1) as f32
+            } else {
+                0.0
+            };
+            let lo = (pos.floor() as usize).min(samples.len() - 1);
+            let hi = (lo + 1).min(samples.len() - 1);
+            let t = pos - lo as f32;
+            for c in 0..4 {
+                let v0 = samples[lo][c];
+                let v1 = samples[hi][c];
+                let val = if v0.is_finite() && v1.is_finite() {
+                    (v0 + (v1 - v0) * t).max(0.0)
+                } else {
+                    0.0
+                };
+                half_words[i * 4 + c] = f32_to_f16_bits(val);
+            }
+        }
+        let bytes: &[u8] = bytemuck::cast_slice(&half_words);
+        let mut h1 = 0xcbf2_9ce4_8422_2325_u64;
+        let mut h2 = 0x9e37_79b9_7f4a_7c15_u64;
+        for &b in bytes {
+            h1 = (h1 ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+            h2 = h2.rotate_left(7) ^ u64::from(b).wrapping_mul(0xff51_afd7_ed55_8ccd);
+        }
+        let identity = format!("temp-lut-{h1:016x}-{h2:016x}");
+        if let Some(index) = self
+            .effect_textures
+            .iter()
+            .position(|texture| texture.source_sha256 == identity)
+        {
+            return Ok(index);
+        }
+        let tex = Arc::new(self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("CDMW Rust Preview effect temperature LUT"),
+            size: wgpu::Extent3d {
+                width: WIDTH as u32,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        }));
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some((WIDTH * 8) as u32),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: WIDTH as u32,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        let entry = effect_texture_binding(
+            &self.device,
+            &self.effect_texture_bind_group_layout,
+            &self.effect_sampler,
+            &self.effect_repeat_sampler,
+            tex,
+            wgpu::TextureFormat::Rgba16Float,
+            identity,
+        );
+        self.effect_textures.push(entry);
+        Ok(self.effect_textures.len() - 1)
+    }
+
     /// Bind a decoded secondary texture (noise, distortion or dissolve mask)
     /// beside an uploaded sprite.
     pub fn add_effect_texture_pair(
@@ -5179,7 +5377,7 @@ impl WindowRenderer {
         sprite_index: usize,
         secondary_index: usize,
     ) -> Result<usize, RenderError> {
-        self.add_effect_texture_set(sprite_index, Some(secondary_index), None, None, 0)
+        self.add_effect_texture_set_ext(sprite_index, Some(secondary_index), None, None, 0, None, None, None)
     }
 
     /// Bind optional secondary, `_textureMask`, and `_textureBase`/`_textureNormal`
@@ -5191,6 +5389,31 @@ impl WindowRenderer {
         mask_index: Option<usize>,
         companion_index: Option<usize>,
         companion_mode: u32,
+    ) -> Result<usize, RenderError> {
+        self.add_effect_texture_set_ext(
+            sprite_index,
+            secondary_index,
+            mask_index,
+            companion_index,
+            companion_mode,
+            None,
+            None,
+            None,
+        )
+    }
+
+    /// Bind optional secondary, mask, companion, optical-flow, depth/temp, and temperature LUT textures.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_effect_texture_set_ext(
+        &mut self,
+        sprite_index: usize,
+        secondary_index: Option<usize>,
+        mask_index: Option<usize>,
+        companion_index: Option<usize>,
+        companion_mode: u32,
+        optical_flow_index: Option<usize>,
+        depth_temp_index: Option<usize>,
+        temp_lut_index: Option<usize>,
     ) -> Result<usize, RenderError> {
         let sprite = self.effect_textures.get(sprite_index).ok_or_else(|| {
             RenderError::InvalidOverlay("effect texture set names an unavailable sprite".to_owned())
@@ -5209,16 +5432,22 @@ impl WindowRenderer {
         let sec = resolve(secondary_index)?;
         let msk = resolve(mask_index)?;
         let cmp = resolve(companion_index)?;
-        if sec.is_none() && msk.is_none() && cmp.is_none() {
+        let opf = resolve(optical_flow_index)?;
+        let dtp = resolve(depth_temp_index)?;
+        let lut = resolve(temp_lut_index)?;
+        if sec.is_none() && msk.is_none() && cmp.is_none() && opf.is_none() && dtp.is_none() && lut.is_none() {
             return Ok(sprite_index);
         }
         let identity = format!(
-            "{}+{}+{}+{}+{}",
+            "{}+{}+{}+{}+{}+{}+{}+{}",
             sprite.source_sha256,
             sec.as_ref().map_or("-", |v| v.2.as_str()),
             msk.as_ref().map_or("-", |v| v.2.as_str()),
             cmp.as_ref().map_or("-", |v| v.2.as_str()),
             companion_mode,
+            opf.as_ref().map_or("-", |v| v.2.as_str()),
+            dtp.as_ref().map_or("-", |v| v.2.as_str()),
+            lut.as_ref().map_or("-", |v| v.2.as_str()),
         );
         if let Some(index) = self
             .effect_textures
@@ -5227,7 +5456,7 @@ impl WindowRenderer {
         {
             return Ok(index);
         }
-        let texture = effect_texture_set_binding(
+        let texture = effect_texture_set_binding_ext(
             &self.device,
             &self.effect_texture_bind_group_layout,
             &self.effect_sampler,
@@ -5239,6 +5468,9 @@ impl WindowRenderer {
             msk.map(|(t, f, _)| (t, f)),
             cmp.map(|(t, f, _)| (t, f)),
             companion_mode,
+            opf.map(|(t, f, _)| (t, f)),
+            dtp.map(|(t, f, _)| (t, f)),
+            lut.map(|(t, f, _)| (t, f)),
         );
         self.effect_textures.push(texture);
         Ok(self.effect_textures.len() - 1)
@@ -5353,6 +5585,7 @@ impl WindowRenderer {
                 || !instance.frame_blend.is_finite()
                 || !(0.0..=1.0).contains(&instance.frame_blend)
                 || !instance.material.is_finite()
+                || !instance.sequence_info.iter().all(|v| v.is_finite())
                 || instance
                     .triangle_uvs
                     .is_some_and(|uvs| uvs.iter().flatten().any(|v| !v.is_finite()))
@@ -5371,9 +5604,19 @@ impl WindowRenderer {
             ));
         }
         let mut ordered = instances.to_vec();
-        // Smoke and additive light must share depth order: distant smoke must
-        // not cover a nearer flame merely because it uses a different blend.
-        ordered.sort_by(|left, right| right.depth.total_cmp(&left.depth));
+        // Translucent alpha smoke scatters ambient/emitter light into the HDR
+        // buffer first so additive flame and sparks glow brightly through smoke
+        // instead of being darkened by foreground smoke puffs.
+        let blend_rank = |blend: EffectBlendMode| match blend {
+            EffectBlendMode::Alpha => 0u8,
+            EffectBlendMode::Additive => 1u8,
+            EffectBlendMode::Distortion => 2u8,
+        };
+        ordered.sort_by(|left, right| {
+            blend_rank(left.blend)
+                .cmp(&blend_rank(right.blend))
+                .then_with(|| right.depth.total_cmp(&left.depth))
+        });
         self.effect_batches.clear();
         if ordered.is_empty() {
             return Ok(());
@@ -5409,6 +5652,12 @@ impl WindowRenderer {
                 );
                 let (material_mask, material_shading, material_uv) =
                     instance.material.gpu_extended();
+                let extra2_flags = u32::from(texture.optical_flow.is_some())
+                    | (u32::from(texture.depth_temp.is_some()) << 1)
+                    | (u32::from(texture.temp_lut.is_some()) << 2)
+                    | (u32::from(instance.material.depth_offset_is_temp) << 3)
+                    | (u32::from(instance.fourpack_quad) << 4)
+                    | (u32::from(instance.triangle_flipbook) << 5);
                 GpuEffectBillboardInstance {
                     center: instance.center,
                     axis_right: instance.axis_right,
@@ -5438,6 +5687,13 @@ impl WindowRenderer {
                     material_mask,
                     material_shading,
                     material_uv,
+                    sequence_info: instance.sequence_info,
+                    material_extra2: [
+                        instance.material.optical_flow_strength,
+                        instance.material.temperature_brightness,
+                        instance.material.depth_offset,
+                        extra2_flags as f32,
+                    ],
                 }
             })
             .collect::<Vec<_>>();
@@ -10599,6 +10855,28 @@ struct Pipelines {
     ground: ground::Ground,
 }
 
+fn f32_to_f16_bits(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let mant = bits & 0x7f_ffff;
+    if exp == 0xff {
+        return sign | 0x7c00 | if mant != 0 { 0x0200 } else { 0 };
+    }
+    let half_exp = exp - 127 + 15;
+    if half_exp >= 31 {
+        return sign | 0x7c00;
+    }
+    if half_exp <= 0 {
+        if half_exp < -10 {
+            return sign;
+        }
+        let m = (mant | 0x80_0000) >> (14 - half_exp);
+        return sign | m as u16;
+    }
+    sign | ((half_exp as u16) << 10) | ((mant >> 13) as u16)
+}
+
 fn create_effect_texture_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
         binding,
@@ -10629,6 +10907,9 @@ fn create_effect_texture_bind_group_layout(device: &wgpu::Device) -> wgpu::BindG
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
+            tex_entry(6),
+            tex_entry(7),
+            tex_entry(8),
         ],
     })
 }
@@ -10745,6 +11026,41 @@ fn effect_texture_set_binding(
     companion: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
     companion_mode: u32,
 ) -> GpuEffectTexture {
+    effect_texture_set_binding_ext(
+        device,
+        layout,
+        sampler,
+        repeat_sampler,
+        texture,
+        view_format,
+        source_sha256,
+        secondary,
+        mask,
+        companion,
+        companion_mode,
+        None,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn effect_texture_set_binding_ext(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    repeat_sampler: &wgpu::Sampler,
+    texture: Arc<wgpu::Texture>,
+    view_format: wgpu::TextureFormat,
+    source_sha256: String,
+    secondary: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    mask: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    companion: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    companion_mode: u32,
+    optical_flow: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    depth_temp: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    temp_lut: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+) -> GpuEffectTexture {
     let view = texture.create_view(&wgpu::TextureViewDescriptor {
         label: Some("CDMW Rust Preview effect sprite view"),
         format: Some(view_format),
@@ -10765,6 +11081,9 @@ fn effect_texture_set_binding(
     let secondary_view = opt_view(&secondary, "CDMW Rust Preview effect secondary view");
     let mask_view = opt_view(&mask, "CDMW Rust Preview effect mask view");
     let companion_view = opt_view(&companion, "CDMW Rust Preview effect companion view");
+    let optical_flow_view = opt_view(&optical_flow, "CDMW Rust Preview effect optical flow view");
+    let depth_temp_view = opt_view(&depth_temp, "CDMW Rust Preview effect depth temp view");
+    let temp_lut_view = opt_view(&temp_lut, "CDMW Rust Preview effect temperature LUT view");
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("CDMW Rust Preview effect sprite binding"),
         layout,
@@ -10793,6 +11112,18 @@ fn effect_texture_set_binding(
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(repeat_sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(&optical_flow_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::TextureView(&depth_temp_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::TextureView(&temp_lut_view),
+            },
         ],
     });
     GpuEffectTexture {
@@ -10804,6 +11135,9 @@ fn effect_texture_set_binding(
         mask,
         _companion: companion,
         companion_mode,
+        optical_flow,
+        depth_temp,
+        temp_lut,
         bind_group,
     }
 }

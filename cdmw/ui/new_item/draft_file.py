@@ -96,6 +96,8 @@ def _decode(value: object, depth: int = 0) -> object:
     if value is None or type(value) in (bool, int, str):
         return value
     if type(value) is float:
+        if not math.isfinite(value):
+            raise DraftFileError("The draft holds a number that is not finite.")
         return value
     if isinstance(value, list):
         return [_decode(item, depth + 1) for item in value]
@@ -108,9 +110,12 @@ def _decode(value: object, depth: int = 0) -> object:
             return base64.b64decode(value["$bytes"].encode("ascii"), validate=True)
         except ValueError as exc:
             raise DraftFileError("The draft holds damaged binary data.") from exc
-    if set(value) == {"$set", "frozen"} and isinstance(value["$set"], list):
+    if set(value) == {"$set", "frozen"} and isinstance(value["$set"], list) and type(value["frozen"]) is bool:
         items = [_decode(item, depth + 1) for item in value["$set"]]
-        return frozenset(items) if value["frozen"] else set(items)
+        try:
+            return frozenset(items) if value["frozen"] else set(items)
+        except TypeError as exc:
+            raise DraftFileError("The draft holds an invalid set item.") from exc
     if set(value) == {"$dict"} and isinstance(value["$dict"], list):
         result = {}
         for pair in value["$dict"]:
@@ -119,7 +124,10 @@ def _decode(value: object, depth: int = 0) -> object:
             key = _decode(pair[0], depth + 1)
             if isinstance(key, list):
                 key = tuple(key)
-            result[key] = _decode(pair[1], depth + 1)
+            try:
+                result[key] = _decode(pair[1], depth + 1)
+            except TypeError as exc:
+                raise DraftFileError("The draft holds an invalid table key.") from exc
         return result
     if set(value) == {"$enum", "name"}:
         kind = _resolve_class(value["$enum"])
@@ -152,13 +160,17 @@ def encode_draft(draft: NewItemDraft) -> bytes:
     return data
 
 
+def _reject_non_finite(constant: str) -> object:
+    raise DraftFileError(f"The draft holds a number that is not finite ({constant}).")
+
+
 def decode_draft(data: bytes) -> NewItemDraft:
     """A draft read back from :func:`encode_draft`'s bytes."""
 
     if len(data) > MAX_DRAFT_BYTES:
         raise DraftFileError("The draft is too large to read.")
     try:
-        payload = json.loads(data.decode("utf-8"))
+        payload = json.loads(data.decode("utf-8"), parse_constant=_reject_non_finite)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise DraftFileError("The draft file is damaged.") from exc
     if not isinstance(payload, dict) or payload.get("format") != DRAFT_FORMAT or not isinstance(payload.get("draft"), dict):

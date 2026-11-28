@@ -369,12 +369,42 @@ class IdentityPanel(QGroupBox):
             self.internal_name.blockSignals(False)
         if not name.strip():
             self.reseed_suggested_name()
-        if item_key:
-            self._manual_item_key = int(item_key)
-            self.item_key_manual.setChecked(True)
-        if stem:
-            self._manual_stem = str(stem)
-            self.stem_manual.setChecked(True)
+        self.item_key_manual.blockSignals(True)
+        self.item_key.blockSignals(True)
+        try:
+            if item_key:
+                self._manual_item_key = int(item_key)
+                self.item_key_manual.setChecked(True)
+                self.item_key.setEnabled(True)
+                self.item_key.setMinimum(1)
+                self.item_key.setSpecialValueText("")
+                self.item_key.setValue(int(item_key))
+            else:
+                self._manual_item_key = 0
+                self.item_key_manual.setChecked(False)
+                self.item_key.setEnabled(False)
+                self.item_key.setMinimum(0)
+                self.item_key.setSpecialValueText("allocate automatically")
+                self.item_key.setValue(0)
+        finally:
+            self.item_key.blockSignals(False)
+            self.item_key_manual.blockSignals(False)
+        self.stem_manual.blockSignals(True)
+        self.stem.blockSignals(True)
+        try:
+            if stem:
+                self._manual_stem = str(stem)
+                self.stem_manual.setChecked(True)
+                self.stem.setEnabled(True)
+                self.stem.setText(str(stem))
+            else:
+                self._manual_stem = ""
+                self.stem_manual.setChecked(False)
+                self.stem.setEnabled(False)
+                self.stem.setText("")
+        finally:
+            self.stem.blockSignals(False)
+            self.stem_manual.blockSignals(False)
         self._switch_language(self.language.currentIndex())
         self.refresh_issues()
 
@@ -386,6 +416,14 @@ class IdentityPanel(QGroupBox):
         """
         # a name to start from: the template's with a suffix no item has, so the first
         # thing the reader sees is not "already exists"
+        draft_name = str(self._controller.draft.internal_name or "").strip()
+        if draft_name and draft_name != self._suggested_name and draft_name != self._controller.template_name():
+            self.internal_name.blockSignals(True)
+            try:
+                self.internal_name.setText(draft_name)
+            finally:
+                self.internal_name.blockSignals(False)
+            return
         current = self.internal_name.text().strip()
         if not current or current == self._suggested_name or current == self._controller.template_name():
             suggestion = self._controller.suggest_internal_name()

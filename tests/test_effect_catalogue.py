@@ -155,5 +155,81 @@ class CatalogueCacheTests(unittest.TestCase):
             self.assertEqual(tuple(path.parent.glob(".*.tmp")), ())
 
 
+class DependencyLoopClassificationTests(unittest.TestCase):
+    def test_variation_overrides_disabled_emitters_and_optional_presets_resolve_accurately(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from cdmw.core.effect_writer import serialize_effect, set_typed_value
+        from cdmw.services.effect_catalogue import build_effect_catalogue
+        from cdmw.ui.new_item.effect_library_model import EffectLibraryRow
+        from tests.test_effect_authoring import Snapshot, STEM
+
+        snapshot = Snapshot()
+        paem_path = "effect/binary__/emitter/cdem_last_fire_circle_trail_001a.paem"
+        pae_path = f"effect/binary__/releasebin/{STEM}.pae"
+
+        # 1) Override a looping .paem's _loopCount to 0 AND remove other variations -> One-shot (not Loop)
+        doc = decode_effect_binary(snapshot.data[pae_path])
+        variations = list(doc.root.child("_emitterVariationDataArray"))
+        emb0 = variations[0].child("_internalEmitterData")
+        assert set_typed_value(doc, emb0.child("_spawnData"), "_loopCount", 0)
+        doc.root.children = [(k, (variations[0],) if k == "_emitterVariationDataArray" else v) for k, v in doc.root.children]
+        doc.root.values = [v for v in doc.root.values if v.name not in ("_hasInfiniteEmitter", "_hasInfiniteLifeTimeParticle")]
+        # Drop any optional missing .parg so missing_dependencies has only optional preset (or none); add an optional preset path
+        paem_doc = decode_effect_binary(snapshot.data[paem_path])
+        assert set_typed_value(paem_doc, paem_doc.root.child("_spawnData"), "_loopCount", -1)
+        assert set_typed_value(paem_doc, paem_doc.root.child("_spawnData"), "_isInfiniteParticle", 0)
+        snapshot.data[paem_path] = serialize_effect(snapshot.data[paem_path], paem_doc)
+        snapshot.data["effect/binary__/releasebin/one_shot_override.pae"] = serialize_effect(snapshot.data[pae_path], doc)
+
+        # 2) Disable a variation whose base .paem is missing/looping -> ignored in active dependencies -> One-shot
+        doc_dis = decode_effect_binary(snapshot.data[pae_path])
+        vars_dis = list(doc_dis.root.child("_emitterVariationDataArray"))
+        assert set_typed_value(doc_dis, vars_dis[0].child("_internalEmitterData"), "_enableParticleRender", 0)
+        doc_dis.root.children = [(k, (vars_dis[0],) if k == "_emitterVariationDataArray" else v) for k, v in doc_dis.root.children]
+        doc_dis.root.values = [v for v in doc_dis.root.values if v.name not in ("_hasInfiniteEmitter", "_hasInfiniteLifeTimeParticle")]
+        snapshot.data["effect/binary__/releasebin/disabled_missing.pae"] = serialize_effect(snapshot.data[pae_path], doc_dis)
+
+        # 3) Active variation referencing a looping .paem with _isInfiniteParticle=1 -> Loop
+        paem_inf_doc = decode_effect_binary(snapshot.data[paem_path])
+        assert set_typed_value(paem_inf_doc, paem_inf_doc.root.child("_spawnData"), "_loopCount", 0)
+        assert set_typed_value(paem_inf_doc, paem_inf_doc.root.child("_spawnData"), "_isInfiniteParticle", 1)
+        inf_paem_path = "effect/binary__/emitter/cdem_material_firefly_alpha_uberstandard.paem"
+        snapshot.data[inf_paem_path] = serialize_effect(snapshot.data[paem_path], paem_inf_doc)
+
+        snapshot.effect_stems = ("one_shot_override", "inf_particle_fx")
+        snapshot.data["effect/binary__/releasebin/inf_particle_fx.pae"] = snapshot.data["effect/binary__/releasebin/one_shot_override.pae"]
+        doc_inf = decode_effect_binary(snapshot.data["effect/binary__/releasebin/inf_particle_fx.pae"])
+        # Use variation[1] if present from original pae (cdem_material_firefly_alpha_uberstandard)
+        orig_doc = decode_effect_binary(snapshot.data[pae_path])
+        v1 = orig_doc.root.child("_emitterVariationDataArray")[1]
+        assert set_typed_value(orig_doc, v1.child("_internalEmitterData").child("_spawnData"), "_loopCount", 0)
+        orig_doc.root.children = [(k, (v1,) if k == "_emitterVariationDataArray" else v) for k, v in orig_doc.root.children]
+        orig_doc.root.values = [v for v in orig_doc.root.values if v.name not in ("_hasInfiniteEmitter", "_hasInfiniteLifeTimeParticle")]
+        snapshot.data["effect/binary__/releasebin/inf_particle_fx.pae"] = serialize_effect(snapshot.data[pae_path], orig_doc)
+
+        snapshot.effect_stems = ("one_shot_override", "disabled_missing", "inf_particle_fx")
+        snapshot.entries = {p: SimpleNamespace(path=p, orig_size=len(b)) for p, b in snapshot.data.items()}
+        snapshot.entry = snapshot.entries.__getitem__
+        snapshot.read_entry = lambda entry: snapshot.data[entry.path]
+
+        from cdmw.services.effect_catalogue import build_effect_catalogue
+        catalogue = build_effect_catalogue(snapshot)
+        self.assertEqual(EffectLibraryRow.from_stem("one_shot_override", catalogue.get("one_shot_override")).behavior, "One-shot")
+        self.assertEqual(EffectLibraryRow.from_stem("inf_particle_fx", catalogue.get("inf_particle_fx")).behavior, "Loop")
+
+        # Remove paem_path to verify disabled variations do not surface missing_dependencies or Unknown
+        snapshot_no_paem = Snapshot()
+        snapshot_no_paem.data[pae_path] = snapshot.data["effect/binary__/releasebin/disabled_missing.pae"]
+        del snapshot_no_paem.data[paem_path]
+        snapshot_no_paem.effect_stems = (STEM,)
+        snapshot_no_paem.entries = {p: SimpleNamespace(path=p, orig_size=len(b)) for p, b in snapshot_no_paem.data.items()}
+        snapshot_no_paem.entry = snapshot_no_paem.entries.__getitem__
+        snapshot_no_paem.read_entry = lambda entry: snapshot_no_paem.data[entry.path]
+        cat_dis = build_effect_catalogue(snapshot_no_paem)
+        self.assertEqual(EffectLibraryRow.from_stem(STEM, cat_dis.get(STEM)).behavior, "One-shot")
+        self.assertNotIn(paem_path, cat_dis.get(STEM).missing_dependencies)
+
+
 if __name__ == "__main__":
     unittest.main()

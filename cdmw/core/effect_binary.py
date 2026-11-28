@@ -87,6 +87,7 @@ _METADATA_VALUE_NAMES = frozenset({
     "_boundingBoxMin", "_boundingBoxMax", "_hasInfiniteEmitter",
     "_hasInfiniteLifeTimeParticle", "_hasEmitterLights", "_maxSpawnableTime",
     "_effectLifeCycleTime", "_loopCount", "_isInfiniteParticle",
+    "_enableParticleRender", "_spawnCountMax",
 })
 
 

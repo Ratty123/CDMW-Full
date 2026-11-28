@@ -58,7 +58,7 @@ def read_recipe(text: str):
         for key in ('offset', 'rotation'):
             if key in row:
                 row[key] = tuple(row[key])
-        if not isinstance(row.get('stem'), str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', row['stem']):
+        if not isinstance(row.get('stem'), str) or '..' in row['stem'] or not re.fullmatch(r'[A-Za-z0-9_-](?:[A-Za-z0-9_.-]{0,126}[A-Za-z0-9_-])?', row['stem']):
             raise ValueError('Invalid effect source stem.')
         if not isinstance(row.get('name', ''), str) or len(row.get('name', '')) > 128 or type(row.get('enabled', True)) is not bool:
             raise ValueError('Invalid effect layer name or visibility.')

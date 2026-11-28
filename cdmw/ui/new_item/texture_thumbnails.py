@@ -132,6 +132,11 @@ class TextureThumbnailLoader(QObject):
         self._generation += 1
         self._stop.set()
 
+    def clear(self) -> None:
+        self.cancel()
+        self._cache.clear()
+        self._path_keys.clear()
+
     def _keep_thumbnail(self, generation: int, path: str, key: object, png: bytes) -> None:
         if generation != self._generation:
             return

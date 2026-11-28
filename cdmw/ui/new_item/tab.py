@@ -88,36 +88,55 @@ def _workflow_step_for_issue(issue: object) -> int:
         return 3
     if code.startswith("template.") or field == "template_key":
         return 0
-    if code.startswith(("model", "variant", "body_visibility")) or field in {"model", "variants", "dyes",
-                                                                             "texture_overrides"}:
+    if (
+        code.startswith(("model", "variant", "body_visibility", "glow", "translucency", "shader", "surface", "icon", "template.placement"))
+        or field in {
+            "model",
+            "variants",
+            "dyes",
+            "texture_overrides",
+            "glow",
+            "glow_parts",
+            "translucency",
+            "shader_controls",
+            "surface_settings",
+            "body_visibility",
+            "icon",
+            "icon_source_path",
+            "template_transform",
+        }
+    ):
         return 2
-    if code.startswith(("stat.", "buy_price.", "price.", "max_stack.", "enhancement.")) or field in {
-        "stat_edits",
-        "buy_price_edits",
-        "price_edits",
-        "max_stack_count",
-        "item_tier",
-        "required_level",
-        "max_durability",
-        "item_settings",
-        "stat_settings",
-        "inventory_settings",
-        "definition_settings",
-        "behavior_settings",
-        "table_edits",
-        "cdpatch_companions",
-        "enhancement",
-    }:
+    if (
+        code.startswith(("stat.", "buy_price.", "price.", "max_stack.", "enhancement.", "slots.", "socket", "bonus"))
+        or field in {
+            "stat_edits",
+            "buy_price_edits",
+            "price_edits",
+            "max_stack_count",
+            "item_tier",
+            "required_level",
+            "max_durability",
+            "item_settings",
+            "stat_settings",
+            "inventory_settings",
+            "definition_settings",
+            "behavior_settings",
+            "table_edits",
+            "cdpatch_companions",
+            "enhancement",
+            "socket_items",
+            "socket_slots",
+            "equipment_bonuses",
+        }
+    ):
         return 3
-    if code.startswith(("effect.", "socket")) or field in {
+    if code.startswith("effect.") or field in {
         "effect",
         "effect_scale",
         "effect_offset",
         "effect_rotation_degrees",
         "effect_look",
-        "socket_items",
-        "socket_slots",
-        "equipment_bonuses",
     }:
         return 4
     if code.startswith(("placement.", "item_groups.", "rewards.")) or field in {"placement", "item_groups", "reward_acquisitions", "recipes"}:
@@ -166,6 +185,7 @@ class NewItemStudioTab(QWidget):
         #: whether that package's own template request was issued (not just queued)
         self._pending_package_requested = False
         self._panels_built = False
+        self._pending_part_editor_tool: str = ""
         self._panel_mount_steps = None
         self._panel_mount_timer = QTimer(self)
         self._panel_mount_timer.setSingleShot(True)
@@ -648,6 +668,7 @@ class NewItemStudioTab(QWidget):
         controller.model_import_changed.connect(lambda _source: self.identity_panel.refresh_issues())
         controller.model_import_changed.connect(self._refresh_summary)
         controller.model_import_changed.connect(self._model_part_editor_source_changed)
+        controller.template_changed.connect(lambda _key: setattr(self, "_pending_part_editor_tool", ""))
         controller.model_placement_changed.connect(self._refresh_summary)
         controller.model_part_edit_finished.connect(self._model_part_edit_finished)
         controller.model_part_edit_failed.connect(self._model_part_edit_failed)
@@ -792,7 +813,10 @@ class NewItemStudioTab(QWidget):
             if action not in {"apply", "discard"}:
                 self._syncing_step = True
                 try:
-                    self.steps.setCurrentRow(previous)
+                    if hasattr(self.steps, "revertCurrentRow"):
+                        self.steps.revertCurrentRow(previous)
+                    else:
+                        self.steps.setCurrentRow(previous)
                 finally:
                     self._syncing_step = False
                 self._refresh_summary()
@@ -939,8 +963,29 @@ class NewItemStudioTab(QWidget):
                                        if stem else ("Visual effect: none", False))
         effect_tone = WARN if self._has_staged_effect_changes() else EDIT if effect_changed else OK
         lines.append(note(effect_text, effect_tone))
-        if draft.placement_kind.value != "none" and draft.store_name:
-            lines.append(note(f"Shop: {draft.store_name}", OK))
+        shop_active = (
+            bool(draft.shop_placements)
+            if draft.shop_placements is not None
+            else (draft.placement_kind.value != "none" and bool(draft.store_name))
+        )
+        shop_desc = (
+            f"{len(draft.shop_placements)} shop route(s)"
+            if draft.shop_placements is not None and draft.shop_placements
+            else str(draft.store_name or "")
+        )
+        dist_parts = []
+        if shop_active and shop_desc:
+            dist_parts.append(shop_desc)
+        if draft.recipes:
+            dist_parts.append(f"{len(draft.recipes)} recipe(s)")
+        if draft.reward_acquisitions:
+            dist_parts.append(f"{len(draft.reward_acquisitions)} reward source(s)")
+        if shop_active:
+            extra_dist = [p for p in dist_parts[1:]]
+            shop_line = f"Shop: {shop_desc}" + (f" (+ {', '.join(extra_dist)})" if extra_dist else "")
+            lines.append(note(shop_line, OK))
+        elif dist_parts:
+            lines.append(note(f"Distribution: {', '.join(dist_parts)}", OK))
         else:
             lines.append(note("Shop: not sold anywhere (nothing hands the item out)", WARN))
         if controller.plan is not None:
@@ -962,8 +1007,8 @@ class NewItemStudioTab(QWidget):
         else:
             model_context = "Model: template"
         distribution_context = (
-            f"Distribution: {draft.store_name}"
-            if draft.placement_kind.value != "none" and draft.store_name
+            f"Distribution: {', '.join(dist_parts)}"
+            if dist_parts
             else "Distribution: not sold anywhere"
         )
         output_context = (
@@ -975,8 +1020,8 @@ class NewItemStudioTab(QWidget):
             f"Template: {template or 'choose one'}",
             name_context,
             model_context,
-            stats_text,
-            f"{perks_text}; {effect_text}"
+            f"{stats_text}; {perks_text}",
+            effect_text
             + ("; staged placement must be applied or discarded" if self._has_staged_effect_changes() else ""),
             distribution_context,
             output_context,
@@ -1111,6 +1156,7 @@ class NewItemStudioTab(QWidget):
         if launch is None or self.controller._shutdown_requested or self.controller._template_request is not None:
             return
         self._pending_package = None
+        _ = (self.stats_panel, self.perks_panel, self.placement_panel)
         try:
             self.controller.restore_continued_item(launch)
         except ValueError as exc:
@@ -1161,21 +1207,38 @@ class NewItemStudioTab(QWidget):
         helper takes CDMW's output commands (``blender_bridge_edit``). 3D PBR Paint has no such
         command, and a model still opening is not ready for one: those keep the status hint."""
 
+        if kind != "blender":
+            self._pending_part_editor_tool = ""
+            return False
         editor = getattr(self, "_model_part_editor_widget", None)
-        if kind != "blender" or editor is None or not self._model_part_editor_is_open():
+        if editor is None or not self._model_part_editor_is_open():
+            self._pending_part_editor_tool = kind
             return False
         if getattr(self.controller, "model_import", None) is not getattr(self, "_model_part_editor_source", None):
+            self._pending_part_editor_tool = ""
             return False
         if not getattr(editor, "standalone_rust_ready", False) or getattr(editor, "standalone_rust_parked", False):
+            self._pending_part_editor_tool = kind
             return False
         if not getattr(editor, "standalone_rust_host_output_commands_supported", False):
+            self._pending_part_editor_tool = ""
             return False
         from cdmw.automation.authoring_commands import _send
 
         if not _send(editor, "blender_bridge_edit", {}):
             return False
+        self._pending_part_editor_tool = ""
         self.controller.status_message.emit("Sent the model to Blender from Mesh Editor (Edit in Blender).", False)
         return True
+
+    def _dispatch_pending_part_editor_tool(self, attempts_left: int = 40) -> None:
+        kind = getattr(self, "_pending_part_editor_tool", "")
+        if not kind or self.controller._shutdown_requested:
+            return
+        if self._start_model_part_editor_tool(kind):
+            return
+        if attempts_left > 0 and self._model_part_editor_is_open():
+            QTimer.singleShot(50, self, lambda: self._dispatch_pending_part_editor_tool(attempts_left - 1))
 
     def _activate_model_part_editor(self) -> bool:
         window = self._window
@@ -1212,6 +1275,8 @@ class NewItemStudioTab(QWidget):
             == self._model_part_editor_session_id
         ):
             self._activate_model_part_editor()
+            if getattr(self, "_pending_part_editor_tool", ""):
+                QTimer.singleShot(0, self, self._dispatch_pending_part_editor_tool)
             return
         window = self._window
         container = getattr(getattr(window, "shell", None), "mesh_editor_tab", None)
@@ -1238,6 +1303,7 @@ class NewItemStudioTab(QWidget):
             return
         self.model_panel.set_part_editor_state(False, "Preparing Mesh Editor…")
         def failed(message):
+            self._pending_part_editor_tool = ""
             self.model_panel.set_part_editor_state(False, f"Mesh Editor could not open this imported model: {message}")
         def ready(prepared):
             if documents is not None and documents.index_of(editor) < 0:
@@ -1268,6 +1334,8 @@ class NewItemStudioTab(QWidget):
             if callable(getattr(frame, "set_return_action", None)):
                 frame.set_return_action(self._return_from_model_part_editor, self._model_part_editor_is_open)
             self._activate_model_part_editor()
+            if getattr(self, "_pending_part_editor_tool", ""):
+                QTimer.singleShot(0, self, self._dispatch_pending_part_editor_tool)
         self.controller.start_model_editor_session(ready, failed)
 
     def _use_model_part_editor_changes(self) -> None:
@@ -1419,6 +1487,7 @@ class NewItemStudioTab(QWidget):
         self._use_model_part_editor_changes()
 
     def _clear_model_part_editor_link(self) -> None:
+        self._pending_part_editor_tool = ""
         frame = getattr(self._model_part_editor_widget, "standalone_native_host_frame", None)
         if callable(getattr(frame, "set_return_action", None)):
             frame.set_return_action(None)

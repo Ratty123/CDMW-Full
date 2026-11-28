@@ -167,6 +167,7 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             Ok((uploaded.texture, uploaded.view_format))
         };
     let (white, white_format) = upload(255)?;
+    let (half_gray, half_gray_format) = upload(128)?;
     let (black, black_format) = upload(0)?;
     // RG = (0, 127) -> warp.x < 0 (pulls sample from left), full alpha = 255.
     let (rg_warp, rg_format) = upload_quadrants(
@@ -182,6 +183,53 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         [255, 0, 0, 255],
         [0, 0, 255, 255],
     )?;
+    let (fourpack_g, fp_format) = upload_quadrants(
+        [0, 255, 0, 0],
+        [0, 255, 0, 0],
+        [0, 255, 0, 0],
+        [0, 255, 0, 0],
+    )?;
+    let lut_tex = Arc::new(device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("proof temp LUT"),
+        size: wgpu::Extent3d {
+            width: 128,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    }));
+    let mut lut_half = [0u16; 128 * 4];
+    for i in 0..128 {
+        let t = i as f32 / 127.0;
+        lut_half[i * 4] = f32_to_f16_bits(t);
+        lut_half[i * 4 + 1] = f32_to_f16_bits(0.5 * t);
+        lut_half[i * 4 + 2] = 0;
+        lut_half[i * 4 + 3] = f32_to_f16_bits(2.0 * t);
+    }
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &lut_tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytemuck::cast_slice(&lut_half),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(128 * 8),
+            rows_per_image: Some(1),
+        },
+        wgpu::Extent3d {
+            width: 128,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
     let textures = [
         effect_texture_binding(
             device,
@@ -239,6 +287,33 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             None,
             0,
         ),
+        // Mid-grey sprite (R=128) for 4pack single-channel mask + emissive_exponent test.
+        effect_texture_binding(
+            device,
+            &effect_layout,
+            &sampler,
+            &repeat_sampler,
+            Arc::clone(&half_gray),
+            half_gray_format,
+            "half_gray".to_owned(),
+        ),
+        // Index 6: G-only 4pack sprite + 1D temperature LUT for step 17.
+        effect_texture_set_binding_ext(
+            device,
+            &effect_layout,
+            &sampler,
+            &repeat_sampler,
+            Arc::clone(&fourpack_g),
+            fp_format,
+            "fourpack+temp_lut".to_owned(),
+            None,
+            None,
+            None,
+            0,
+            None,
+            None,
+            Some((lut_tex, wgpu::TextureFormat::Rgba16Float)),
+        ),
     ];
     let srgb_flag = if textures[0].srgb { 0.0 } else { 1.0 };
     let base = GpuEffectBillboardInstance {
@@ -254,6 +329,7 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         material_mask: [0., 0., 1., 1.],
         material_shading: [1., 0., 0., 0.],
         material_uv: [1., 1., 0., 0.],
+        ..Default::default()
     };
     let plane_depth = |z: f32| {
         let clip =
@@ -779,7 +855,7 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             axis_up: [0., 0.8, 0.],
             colour: [1., 1., 1., 1.],
             sprite_options: [-2., 0., 0., srgb_flag],
-            material_extra: [3.5, 0., 1., 1.],
+            material_extra: [8.0, 0., 1., 1.],
             ..base
         };
         let bg_buf = Arc::new(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1123,6 +1199,220 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         require(
             mesh_px[c + 1] > 180 && mesh_px[c + 2] < 10,
             format!("standard GPU instanced mesh failed to render green: {:?}", &mesh_px[c..c + 3]),
+        )?;
+        // Growing the particle storage buffer must invalidate cached mesh bind groups
+        // so subsequent draws sample the reallocated buffer rather than the old one.
+        let red_instances = vec![
+            EffectMeshInstance {
+                mesh_index: 0,
+                texture_index: 0,
+                blend: EffectBlendMode::Alpha,
+                depth: 0.0,
+                particle: EffectMeshParticle {
+                    transform: Mat4::IDENTITY.to_cols_array_2d(),
+                    colour: [1.0, 0.0, 0.0, 1.0],
+                    scale_age: [1.0, 1.0, 1.0, 0.5],
+                    seed: [2, 0, 0, 0],
+                    parent_scale: [1.0; 4],
+                    parent_origin: [0.0; 4],
+                    material: [0.0; 4],
+                    material_extra: [0.0; 4],
+                    material_mask: [0.0, 0.0, 1.0, 1.0],
+                    material_shading: [1.0, 0.0, 0.0, 0.0],
+                    material_uv: [1.0, 1.0, 0.0, 0.0],
+                    sprite_options: [-1.0, 0.0, 0.0, srgb_flag],
+                },
+            };
+            8
+        ];
+        meshes.set(
+            device,
+            queue,
+            &red_instances,
+            EffectMeshView {
+                eye_height: [0.0, 0.0, 2.0, SIZE as f32],
+                fov_padding: [0.5, 0.0, 0.0, 0.0],
+            },
+            textures.len(),
+        )?;
+        let mut encoder2 = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let colour = multisample.as_ref().map_or(&view, |m| &m.view);
+            let resolve = multisample.as_ref().map(|_| &view);
+            {
+                let clear_pass = encoder2.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("standard mesh grow clear"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: colour,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                        depth_slice: None,
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &depth.view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                drop(clear_pass);
+            }
+            let mut pass = encoder2.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("standard mesh grow draw"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: colour,
+                    resolve_target: resolve,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth.view,
+                    depth_ops: None,
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_viewport(0., 0., SIZE as f32, SIZE as f32, 0., 1.);
+            meshes.draw_with(
+                &mut pass,
+                0,
+                EffectBlendMode::Alpha,
+                0,
+                8,
+                &camera_binding,
+                &textures[0].bind_group,
+                &depth_binding,
+                false,
+            );
+        }
+        encoder2.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &target,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_headless_bytes_per_row(SIZE)),
+                    rows_per_image: Some(SIZE),
+                },
+            },
+            wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder2.finish()]);
+        let grown_px = read_headless_pixels(device, &readback, SIZE, SIZE)?;
+        let (r_idx, b_idx) = if matches!(
+            format,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        ) {
+            (2, 0)
+        } else {
+            (0, 2)
+        };
+        require(
+            grown_px[c + r_idx] > 180 && grown_px[c + 1] < 10 && grown_px[c + b_idx] < 10,
+            format!("mesh particle buffer growth kept stale bind group: {:?}", &grown_px[c..c + 3]),
+        )?;
+    }
+    // 16. DXIL soft_depth_bias exponential curve keeps near-plane sprites bright,
+    //     and emissive_exponent does not crush 4pack channel masks.
+    {
+        let soft_near = render(
+            &[(
+                &[GpuEffectBillboardInstance {
+                    colour: [1., 0., 0., 1.],
+                    material_shading: [1., 0., 10.0, 0.],
+                    ..base
+                }],
+                additive,
+                0,
+            )],
+            black,
+            plane_depth(-0.25),
+        )?;
+        require(
+            soft_near.center()[0] > 180,
+            format!("DXIL soft_depth_bias=10 attenuated sprite too harshly: {:?}", soft_near.center()),
+        )?;
+        let fourpack_exp = render(
+            &[(
+                &[GpuEffectBillboardInstance {
+                    colour: [1., 0., 0., 1.],
+                    sprite_options: [0., 0., 0., srgb_flag],
+                    material_shading: [5.0, 0., 0., 0.],
+                    ..base
+                }],
+                additive,
+                5,
+            )],
+            black,
+            1.,
+        )?;
+        require(
+            fourpack_exp.hdr_center()[0] > 0.35,
+            format!("emissive_exponent=5 crushed 4pack channel mask: {:?}", fourpack_exp.hdr_center()),
+        )?;
+    }
+    // 17. 2x2 quadrant 4pack frame decoding + 1D temperature LUT HDR shading.
+    {
+        let frame0 = render(
+            &[(
+                &[GpuEffectBillboardInstance {
+                    colour: [5.0, 5.0, 5.0, 1.0],
+                    sequence_info: [4.0, 4.0, 0.0, 0.0],
+                    material_extra2: [0.0, 1.0, 0.0, (4u32 | 16u32) as f32],
+                    ..base
+                }],
+                additive,
+                6,
+            )],
+            black,
+            1.,
+        )?;
+        let frame2 = render(
+            &[(
+                &[GpuEffectBillboardInstance {
+                    colour: [5.0, 5.0, 5.0, 1.0],
+                    sequence_info: [4.0, 4.0, 2.0, 2.0],
+                    material_extra2: [0.0, 1.0, 0.0, (4u32 | 16u32) as f32],
+                    ..base
+                }],
+                additive,
+                6,
+            )],
+            black,
+            1.,
+        )?;
+        require(
+            frame0.hdr_center()[0] < 0.05
+                && frame2.hdr_center()[0] > 8.0
+                && frame2.hdr_center()[1] > 3.5
+                && frame2.hdr_center()[2] < 0.1,
+            format!(
+                "4pack quad + temp LUT mismatch: frame0={:?} frame2={:?}",
+                frame0.hdr_center(),
+                frame2.hdr_center()
+            ),
         )?;
     }
     Ok(format!(

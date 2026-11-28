@@ -360,6 +360,12 @@ class EffectPlacementPackageMixin:
             self._apply_orbit_preferences()
             self._sync_host()
             self._apply_scene_visibility()
+            playback = getattr(self, "playback_controls", None)
+            if playback is not None:
+                playback.sync_to_host()
+            stage_sync = getattr(self, "_sync_stage_to_host", None)
+            if callable(stage_sync):
+                stage_sync()
             sentences = []
             if self._preview.preview_file is not None and not self._host_draws_particles():
                 sentences.append("This viewport build draws no particles yet; the anchor shows where the effect sits.")

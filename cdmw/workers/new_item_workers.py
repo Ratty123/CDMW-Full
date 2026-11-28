@@ -149,6 +149,11 @@ def snapshot_task(
     return run
 
 
+def _snapshot_game_root(snapshot) -> Path:
+    root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent
+    return root.parent.parent if root.parent.name.casefold() == "dlc" else root
+
+
 def plan_task(
     spec: NewItemSpec,
     snapshot: NewItemSnapshot,
@@ -192,7 +197,7 @@ def plan_task(
             if mod_base_folder is not None:
                 raise ValueError("Independent packages cannot include a mod base.")
             from cdmw.services.independent_item_package import stock_snapshot
-            root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent
+            root = _snapshot_game_root(snapshot)
             base = stock_snapshot(
                 root,
                 service=service,
@@ -203,7 +208,7 @@ def plan_task(
             )
         elif snapshot.source_files_changed():
             report("The game archives changed. Refreshing them before building the plan...")
-            root = Path(snapshot.iteminfo.payload_entry.pamt_path).parent.parent
+            root = _snapshot_game_root(snapshot)
             refreshed = service.build_snapshot(
                 list_archive_entries(root, report, stop_event),
                 read_entry=read_entry or (snapshot.provenance.reader if snapshot.provenance else snapshot.read_entry), on_log=report, stop_event=stop_event,

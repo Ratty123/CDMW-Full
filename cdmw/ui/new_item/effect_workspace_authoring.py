@@ -255,9 +255,32 @@ class EffectWorkspaceAuthoringMixin:
         )
         placement._add_inspector_tab(self.stage_controls, "Stage")
         placement.effect_preview_ready.connect(self.stage_controls.set_preview)
+        self.stage_controls.solo_changed.connect(self.recipe_panel.set_external_solo)
+        placement._sync_stage_to_host = self.stage_controls.sync_to_host
+        self._syncing_backdrop = False
         backdrop_combo = getattr(placement, "backdrop_choice", None)
         if backdrop_combo is not None:
-            backdrop_combo.currentIndexChanged.connect(lambda _idx: self.stage_controls.reset_backdrop_to_studio())
+            def _guided_backdrop_selected(_idx: int) -> None:
+                if self._syncing_backdrop:
+                    return
+                self._syncing_backdrop = True
+                try:
+                    self.stage_controls.reset_backdrop_to_studio()
+                    placement._backdrop_changed()
+                finally:
+                    self._syncing_backdrop = False
+
+            def _stage_backdrop_sync(stage) -> None:
+                if self._syncing_backdrop or stage.backdrop != "studio":
+                    return
+                self._syncing_backdrop = True
+                try:
+                    placement._backdrop_changed()
+                finally:
+                    self._syncing_backdrop = False
+
+            backdrop_combo.currentIndexChanged.connect(_guided_backdrop_selected)
+            self.stage_controls.stage_changed.connect(_stage_backdrop_sync)
         placement.preview_presented.connect(self._thumbnail_presented)
         host = placement.host
         signal = getattr(getattr(host, 'controller', None), 'capture_completed', None)
@@ -279,6 +302,8 @@ class EffectWorkspaceAuthoringMixin:
         self.thumbnail.setEnabled(ready and self._thumbnail_request is None)
 
     def _send_effect_controls(self, controls):
+        if 'solo_emitter' in controls and getattr(self, 'stage_controls', None) is not None:
+            self.stage_controls.set_external_solo(int(controls['solo_emitter']))
         method = getattr(getattr(self.placement, 'host', None), 'set_effect_preview_controls', None)
         if callable(method):
             method(**controls)
@@ -289,7 +314,14 @@ class EffectWorkspaceAuthoringMixin:
         controls = {'active_layer': self._staged.active_layer}
         if self.recipe_panel is not None:
             controls['solo_layer'] = self._staged.active_layer if self.recipe_panel.solo_layer.isChecked() else -1
-            controls['solo_emitter'] = self.recipe_panel.emitter.currentIndex() if self.recipe_panel.solo_emitter.isChecked() else -1
+            if self.recipe_panel.solo_emitter.isChecked():
+                controls['solo_emitter'] = self.recipe_panel._current_emitter_source_index()
+            elif getattr(self, 'stage_controls', None) is not None and self.stage_controls.solo.isChecked():
+                item = self.stage_controls.emitters.currentItem()
+                from cdmw.ui.new_item.effect_stage import EMITTER_INDEX_ROLE
+                controls['solo_emitter'] = int(item.data(EMITTER_INDEX_ROLE)) if item is not None else -1
+            else:
+                controls['solo_emitter'] = -1
         self._send_effect_controls(controls)
 
     def _recipe_changed(self, state):

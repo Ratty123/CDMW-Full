@@ -51,8 +51,8 @@ def allocate_item_key(
     taken = {int(value) for value in used}
     if preferred is not None:
         candidate = int(preferred)
-        if candidate <= 0:
-            raise AllocationError("item keys are positive")
+        if candidate <= 0 or candidate > 0xFFFFFFFF:
+            raise AllocationError("item keys are positive 32-bit integers")
         if candidate in taken:
             raise AllocationError(f"item key {candidate} is already used")
         return candidate

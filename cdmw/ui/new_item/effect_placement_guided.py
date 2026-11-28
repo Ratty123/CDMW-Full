@@ -140,7 +140,8 @@ class EffectPlacementGuidedMixin:
         self.view_buttons[0].setChecked(True)
 
     def _set_viewport_controls_available(self, available: bool) -> None:
-        for button in (
+        playback = getattr(self, "playback_controls", None)
+        controls = (
             self.move_button,
             self.rotate_button,
             self.scale_button,
@@ -151,8 +152,15 @@ class EffectPlacementGuidedMixin:
             self.show_reach,
             self.backdrop_choice,
             self.show_character,
-        ):
+            self.gizmo_visible,
+        )
+        for button in controls:
             button.setEnabled(bool(available))
+        if playback is not None:
+            can_control = bool(available) and callable(getattr(self.host, "set_effect_preview_controls", None))
+            playback.setEnabled(can_control)
+            for control in playback._controls:
+                control.setEnabled(can_control)
 
     def _guided_inspector_panel(self, parent: QWidget) -> QWidget:
         panel = QWidget(parent)
@@ -266,6 +274,7 @@ class EffectPlacementGuidedMixin:
         self.anchor_choice.addItem("Center", "center")
         self.anchor_choice.addItem("End", "end")
         self.anchor_choice.currentIndexChanged.connect(self._guided_anchor_changed)
+        self.anchor_choice.activated.connect(self._guided_anchor_changed)
         anchor_row.addWidget(self.anchor_choice, 1)
         layout.addLayout(anchor_row)
         self.anchor_choice.setToolTip("Sets the effect's reference point.")
@@ -334,6 +343,7 @@ class EffectPlacementGuidedMixin:
         self.guided_colour_button = QPushButton("Choose colour…")
         self.guided_colour_button.clicked.connect(self._choose_guided_colour)
         self.guided_colour_button.setVisible(self.color is not None)
+        self._update_guided_colour_button()
         layout.addWidget(self.guided_colour_button)
 
         self.look_sliders: dict[str, QSlider] = {}
@@ -419,12 +429,25 @@ class EffectPlacementGuidedMixin:
         slider.blockSignals(False)
         self.look_changed.emit()
 
+    def _update_guided_colour_button(self) -> None:
+        button = getattr(self, "guided_colour_button", None)
+        if button is None:
+            return
+        if self.color is None:
+            button.setStyleSheet("")
+            return
+        from PySide6.QtGui import QColor
+
+        tint = QColor.fromRgbF(*(max(0.0, min(1.0, float(c))) for c in self.color[:3]))
+        button.setStyleSheet(f"border-bottom: 4px solid {tint.name()};")
+
     def _guided_colour_mode_changed(self, shipped: bool) -> None:
         self.guided_colour_button.setVisible(not shipped)
         if shipped:
             self.color = None
         elif self.color is None:
             self.color = (1.0, 1.0, 1.0)
+        self._update_guided_colour_button()
         self.look_changed.emit()
 
     def _choose_guided_colour(self) -> None:
@@ -439,6 +462,7 @@ class EffectPlacementGuidedMixin:
         self.colour_as_shipped.blockSignals(True)
         self.colour_as_shipped.setChecked(False)
         self.colour_as_shipped.blockSignals(False)
+        self._update_guided_colour_button()
         self.look_changed.emit()
 
     def set_look(
@@ -461,6 +485,7 @@ class EffectPlacementGuidedMixin:
         self.colour_as_shipped.setChecked(self.color is None)
         self.colour_as_shipped.blockSignals(False)
         self.guided_colour_button.setVisible(self.color is not None)
+        self._update_guided_colour_button()
         for key in ("intensity", "particle_size", "spawn_rate", "lifetime"):
             value = float(getattr(self, key))
             self.look_spins[key].blockSignals(True)

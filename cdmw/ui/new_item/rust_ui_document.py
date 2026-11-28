@@ -609,13 +609,21 @@ class PresentationDocument:
                      primary=bool(widget.property("newItemPrimary")),
                      default=bool(hasattr(widget, "isDefault") and widget.isDefault()),
                      image=self.image(widget.icon().pixmap(24, 24)) if not widget.icon().isNull() else None)
-        # The colour-curve editor uses an explicit bottom-border swatch. Carry
-        # that semantic colour, rather than attempting to render arbitrary QSS.
-        swatch = re.search(r"border-bottom:\s*\d+px\s+solid\s+(#[0-9a-fA-F]{6})", widget.styleSheet())
+        # The colour-curve editor and dye studio use explicit border swatches; glow uses background-color.
+        stylesheet = widget.styleSheet()
+        swatch = re.search(r"border-(?:bottom|left):\s*\d+px\s+solid\s+(#[0-9a-fA-F]{6})", stylesheet)
         if swatch:
             props["swatch"] = swatch.group(1)
-        if "background-color:" in widget.styleSheet():
-            props["swatch"] = widget.palette().color(QPalette.Button).name()
+        if "background-color:" in stylesheet:
+            bg_hex = re.search(r"background-color:\s*(#[0-9a-fA-F]{6})", stylesheet)
+            bg_rgb = re.search(r"background-color:\s*rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)", stylesheet)
+            if bg_hex:
+                props["swatch"] = bg_hex.group(1).lower()
+            elif bg_rgb:
+                red, green, blue = (max(0, min(255, int(channel))) for channel in bg_rgb.groups())
+                props["swatch"] = f"#{red:02x}{green:02x}{blue:02x}"
+            else:
+                props["swatch"] = widget.palette().color(QPalette.Button).name()
         if isinstance(widget, QCheckBox):
             props["check_state"] = widget.checkState().value
         if hasattr(widget, "menu") and widget.menu() is not None:

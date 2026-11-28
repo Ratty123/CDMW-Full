@@ -685,6 +685,8 @@ class NewItemTaskControllerMixin:
     # ------------------------------------------------------------------ shutdown
 
     def iter_shutdown_workers(self) -> Tuple[Tuple[str, QThread, object], ...]:
+        from shiboken6 import isValid
+
         workers = []
         if self._thread is not None:
             workers.append((self._lane or "task", self._thread, self._worker))
@@ -694,10 +696,13 @@ class NewItemTaskControllerMixin:
         workers.extend(self._template_selection_lane.iter_shutdown_workers())
         workers.extend(self._effect_compatibility_lane.iter_shutdown_workers())
         for lane in self._lookup_lanes:
-            workers.extend(lane.iter_shutdown_workers())
+            if isValid(lane):
+                workers.extend(lane.iter_shutdown_workers())
         return tuple(workers)
 
     def request_shutdown(self) -> None:
+        from shiboken6 import isValid
+
         self._shutdown_requested = True
         dependencies = getattr(self, "_template_preview_dependencies", None)
         if dependencies is not None:
@@ -713,13 +718,17 @@ class NewItemTaskControllerMixin:
         source, self.model_import = self.model_import, None
         self._cleanup_model_source(source)
         self.clear_installed_reference()
+        autoloader = getattr(self, "_authoring_autoloader", None)
+        if autoloader is not None and hasattr(autoloader, "stop"):
+            autoloader.stop()
         self._effect_lane.request_shutdown()
         self._template_search_lane.request_shutdown()
         self._template_selection_lane.request_shutdown()
         self._effect_compatibility_lane.request_shutdown()
         self._effect_compatibility_pending.clear()
         for lane in self._lookup_lanes:
-            lane.request_shutdown()
+            if isValid(lane):
+                lane.request_shutdown()
         self._template_request = None
 
     def shutdown(self) -> None:

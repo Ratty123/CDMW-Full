@@ -181,7 +181,16 @@ class NewItemService:
                 raise_if_cancelled(stop_event, "New item snapshot cancelled.")
                 if on_log is not None:
                     on_log("Reusing the parsed item tables from the current archive catalogue.")
-                return replace(cached[1], _contexts={}, _families={}, _payloads={}, _authoring_indexes={})
+                forked = cached[1].provenance.fork(cached[1].provenance.reader, include_reads=True)
+                return replace(
+                    cached[1],
+                    provenance=forked,
+                    read_entry=forked.read,
+                    _contexts={},
+                    _families={},
+                    _payloads={},
+                    _authoring_indexes={},
+                )
         snapshot = build_snapshot(
             entries,
             read_entry=read_entry,
@@ -193,9 +202,16 @@ class NewItemService:
             resident_catalogue=resident_catalogue,
         )
         if cache_key is not None:
+            cached_provenance = (
+                snapshot.provenance.fork(snapshot.provenance.reader, include_reads=True)
+                if snapshot.provenance is not None else None
+            )
             with self._snapshot_cache_lock:
                 self._snapshot_cache = (cache_key, replace(
-                    snapshot, _contexts={}, _families={}, _payloads={}, _authoring_indexes={},
+                    snapshot,
+                    provenance=cached_provenance,
+                    read_entry=cached_provenance.read if cached_provenance is not None else snapshot.read_entry,
+                    _contexts={}, _families={}, _payloads={}, _authoring_indexes={},
                 ))
         return snapshot
 

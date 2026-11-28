@@ -106,6 +106,11 @@ def plan_cdpatch_companions(planner) -> None:
         raise NewItemPlanError(
             f".cdpatch companion rules ({names}) are written to DMM mod folders only. Remove them under Step 4 > "
             "Game Tables / .cdpatch to write an item package.")
+    with_appends = [recipe.title or recipe.id for recipe in recipes if getattr(recipe, "dmm_appends", ())]
+    if with_appends:
+        raise NewItemPlanError(
+            f".cdpatch companion recipe(s) ({', '.join(with_appends)}) contain DMM append entries, which Create New Item "
+            "cannot compile. Export those recipes from a .cdmwproj project instead.")
     tables = set().union(*(recipe.tables() for recipe in recipes))
     outside = sorted(tables - NEW_ITEM_TABLES)
     if outside:
@@ -119,7 +124,7 @@ def plan_cdpatch_companions(planner) -> None:
             raise NewItemPlanError(f"The companion rules change {table}, but the game archives have no {table} table.")
         layers_by_table[table] = layers
     try:
-        build = build_cdpatch(recipes, layers_by_table)
+        build = build_cdpatch(recipes, layers_by_table, stop_event=planner.stop_event)
         if build.blocked:
             raise NewItemPlanError("The .cdpatch companion rules cannot be applied:\n" + "\n".join(build.problems()))
         if not build.edits:

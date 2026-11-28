@@ -18,6 +18,9 @@ pub(crate) struct RibbonGeometryParams {
     pub texture_channel: i32,
     pub blend: EffectBlendMode,
     pub uv_rect: [f32; 4],
+    pub sequence_info: [f32; 4],
+    pub fourpack_quad: bool,
+    pub triangle_flipbook: bool,
     pub frame_blend: f32,
     pub gpu_rendering_flags: u64,
     pub segment_count: usize,
@@ -27,6 +30,7 @@ pub(crate) struct RibbonGeometryParams {
     pub camera_up: Vec3,
     pub model_matrix: Mat4,
     pub max_instances: usize,
+    pub flipbook_vertical: bool,
 }
 
 fn eval_cubic_bspline(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f32) -> Vec3 {
@@ -78,10 +82,14 @@ fn push_quad_as_triangles(
             return;
         }
         let map_uv = |u: [f32; 2]| -> [f32; 2] {
-            [
-                params.uv_rect[0] + params.uv_rect[2] * u[0],
-                params.uv_rect[1] + params.uv_rect[3] * u[1],
-            ]
+            if params.triangle_flipbook {
+                u
+            } else {
+                [
+                    params.uv_rect[0] + params.uv_rect[2] * u[0],
+                    params.uv_rect[1] + params.uv_rect[3] * u[1],
+                ]
+            }
         };
         let mua = map_uv(uva);
         let mub = map_uv(uvb);
@@ -91,7 +99,7 @@ fn push_quad_as_triangles(
             axis_right: ab.to_array(),
             axis_up: ac.to_array(),
             colour,
-            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            uv_rect: params.uv_rect,
             texture_channel: params.texture_channel,
             frame_blend: params.frame_blend,
             triangle_uvs: Some([mua, mub, muc]),
@@ -99,6 +107,9 @@ fn push_quad_as_triangles(
             blend: params.blend,
             depth: 0.0,
             material,
+            sequence_info: params.sequence_info,
+            fourpack_quad: params.fourpack_quad,
+            triangle_flipbook: params.triangle_flipbook,
         });
     };
     push_tri(out, p00, p10, p01, uv00, uv10, uv01);
@@ -137,15 +148,13 @@ pub(crate) fn append_ribbons(
             break;
         }
         strand.sort_by(|a, b| b.age.total_cmp(&a.age));
-        // If all vertices sit on the origin (infinite-life stationary flame chain), expand along average_distance.
+        // If all vertices sit on the origin (infinite-life stationary flame chain), expand along average_distance per segment.
         if strand.len() >= 2 {
             let span = (strand.last().unwrap().position - strand[0].position).length();
             if span <= 1.0e-4 && params.average_distance.length_squared() > 1.0e-6 {
                 let step = params.model_matrix.transform_vector3(params.average_distance);
-                let count = strand.len();
                 for (i, item) in strand.iter_mut().enumerate() {
-                    let frac = i as f32 / (count - 1).max(1) as f32;
-                    item.position += step * frac;
+                    item.position += step * (i as f32);
                 }
             }
         } else if strand.len() == 1 && params.average_distance.length_squared() > 1.0e-6 {
@@ -196,20 +205,10 @@ pub(crate) fn append_ribbons(
                 spine[idx + 1].0
             };
             let tangent = (next - prev).normalize_or(Vec3::Y);
-            if axis_aligned {
-                let ref_axis = params
-                    .model_matrix
-                    .transform_vector3(Vec3::Z)
-                    .normalize_or(Vec3::Z);
-                tangent
-                    .cross(ref_axis)
-                    .normalize_or(tangent.cross(params.camera_forward))
-                    .normalize_or(params.camera_right)
-            } else {
-                tangent
-                    .cross(params.camera_forward)
-                    .normalize_or(params.camera_right)
-            }
+            let _ = (axis_aligned, params.camera_up);
+            tangent
+                .cross(params.camera_forward)
+                .normalize_or(params.camera_right)
         };
 
         let mut prev_pos = spine[0].0;
@@ -218,16 +217,26 @@ pub(crate) fn append_ribbons(
             let cur_side = compute_side(idx) * (cur_rad * 0.5);
             let u0 = (idx - 1) as f32 / total;
             let u1 = idx as f32 / total;
+            let (uv00, uv01, uv10, uv11) = if params.flipbook_vertical {
+                (
+                    [0.0, 1.0 - u0],
+                    [1.0, 1.0 - u0],
+                    [0.0, 1.0 - u1],
+                    [1.0, 1.0 - u1],
+                )
+            } else {
+                ([u0, 0.0], [u0, 1.0], [u1, 0.0], [u1, 1.0])
+            };
             push_quad_as_triangles(
                 out,
                 prev_pos - prev_side,
                 prev_pos + prev_side,
                 cur_pos - cur_side,
                 cur_pos + cur_side,
-                [u0, 0.0],
-                [u0, 1.0],
-                [u1, 0.0],
-                [u1, 1.0],
+                uv00,
+                uv01,
+                uv10,
+                uv11,
                 cur_col,
                 params,
                 mat,
@@ -304,6 +313,9 @@ mod tests {
             texture_channel: -1,
             blend: EffectBlendMode::Additive,
             uv_rect: [0.0, 0.0, 1.0, 1.0],
+            sequence_info: [0.0; 4],
+            fourpack_quad: false,
+            triangle_flipbook: false,
             frame_blend: 0.0,
             gpu_rendering_flags: flags,
             segment_count,
@@ -313,6 +325,7 @@ mod tests {
             camera_up: Vec3::Y,
             model_matrix: Mat4::IDENTITY,
             max_instances: 512,
+            flipbook_vertical: false,
         }
     }
 

@@ -66,10 +66,12 @@ def inspect_effect_targets(snapshot: NewItemSnapshot, spec: NewItemSpec, *, stop
 
     raise_if_cancelled(stop_event)
     if spec.effect_layers is not None:
-        from dataclasses import replace
-        layers = spec.active_effect_layers
-        spec = replace(spec, effect=layers[0].reference if layers else None, effect_layers=None)
-    if spec.effect is None:
+        references = tuple(layer.reference for layer in spec.active_effect_layers)
+    elif spec.effect is not None:
+        references = (str(spec.effect),)
+    else:
+        references = ()
+    if not references:
         return EffectTargetCompatibility(True, ())
     if not snapshot.has_entry(EFFECT_DONOR_PREFAB):
         return EffectTargetCompatibility(
@@ -95,23 +97,26 @@ def inspect_effect_targets(snapshot: NewItemSnapshot, spec: NewItemSpec, *, stop
     try:
         donor = snapshot.payload(EFFECT_DONOR_PREFAB)
         from cdmw.services.effect_reference import resolve_effect_reference
-        reference = resolve_effect_reference(snapshot, str(spec.effect))
+        resolved_references = tuple(resolve_effect_reference(snapshot, ref) for ref in references)
     except Exception as exc:  # noqa: BLE001 - preflight reports the archive read failure
         return EffectTargetCompatibility(False, targets, (f"The visual-effect donor prefab could not be read: {exc}",))
     errors: list[str] = []
-    for path in targets:
-        raise_if_cancelled(stop_event)
-        try:
-            source = snapshot.payload(path)
-            graft_prefab_component(
-                source,
-                donor,
-                component_type="EffectComponent",
-                path_replacements={EFFECT_DONOR_PATH: reference},
-                offset_transform=encode_transform(),
-            )
-        except (PrefabEditError, KeyError, OSError, RuntimeError, ValueError) as exc:
-            errors.append(f"{path} cannot carry the visual effect: {exc}")
+    for reference in resolved_references:
+        for path in targets:
+            raise_if_cancelled(stop_event)
+            try:
+                source = snapshot.payload(path)
+                graft_prefab_component(
+                    source,
+                    donor,
+                    component_type="EffectComponent",
+                    path_replacements={EFFECT_DONOR_PATH: reference},
+                    offset_transform=encode_transform(),
+                )
+            except (PrefabEditError, KeyError, OSError, RuntimeError, ValueError) as exc:
+                message = f"{path} cannot carry the visual effect: {exc}"
+                if message not in errors:
+                    errors.append(message)
     return EffectTargetCompatibility(not errors, targets, tuple(errors))
 
 

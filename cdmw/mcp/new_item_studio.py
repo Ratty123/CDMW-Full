@@ -90,6 +90,8 @@ def _stage(page, a):
         set_control(stage.emitter_light, a["emitter_light"])
     if "light_intensity" in a:
         set_control(stage.light_intensity, a["light_intensity"])
+    if "bloom_strength" in a and hasattr(stage, "bloom_strength"):
+        set_control(stage.bloom_strength, a["bloom_strength"])
     if "mute_rows" in a:
         muted = set(a["mute_rows"])
         if any(row >= stage.emitters.count() for row in muted):
@@ -191,7 +193,10 @@ def _studio(call):
         elif action == "companion":
             stats = _stats(page)
             if a.get("remove_row") is not None:
-                stats.companions.setCurrentRow(a["remove_row"])
+                row = a["remove_row"]
+                if not 0 <= row < stats.companions.count():
+                    raise ValueError("remove_row is past the companion recipe list.")
+                stats.companions.setCurrentRow(row)
                 stats.remove_companion.click()
             elif a.get("path"):
                 if not stats.attach_companion(a["path"]):
@@ -225,7 +230,7 @@ def studio_tool():
         input_schema=action_schema(_ACTIONS, {
             "backdrop": choice("studio", "dark_arena", "dusk", "night_torch"),
             "motion": choice("static", "idle_sway", "weapon_swing", "orbit_path"),
-            "ground": BOOL, "emitter_light": BOOL, "light_intensity": NUMBER,
+            "ground": BOOL, "emitter_light": BOOL, "light_intensity": NUMBER, "bloom_strength": NUMBER,
             "mute_rows": array(_INDEX, limit=128), "solo_row": {"type": ["integer", "null"], "minimum": 0},
             "swatches": array(_COLOR, limit=3), "highlight": {"type": "integer", "minimum": 0, "maximum": 4},
             "enabled": BOOL, "preset": TEXT, "tab": _INDEX, "palette": _INDEX,

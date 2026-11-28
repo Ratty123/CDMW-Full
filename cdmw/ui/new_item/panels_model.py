@@ -173,7 +173,11 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         """Set the Surface part's colour, roughness and metallic from a finish preset."""
 
         editor = self.surface_editor
-        if editor.part.currentData() is None:
+        if (
+            self._controller.draft.model_source is ModelSource.TEMPLATE
+            or self._controller.model_import is None
+            or editor.part.currentData() is None
+        ):
             self._controller.status_message.emit("Import a model and choose a part under Surface first.", True)
             return
         if not editor.isChecked():
@@ -185,6 +189,10 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
     def _read_texture_map(self, path: str) -> bytes:
         snapshot = self._controller.snapshot
         return bytes(snapshot.payload(path)) if snapshot is not None and snapshot.has_entry(path) else b""
+
+    def _snapshot_texture_maps_reset(self) -> None:
+        self.texture_thumbnails.clear()
+        self.refresh_texture_maps()
 
     def refresh_texture_maps(self) -> None:
         self.texture_thumbnails.cancel()
@@ -204,12 +212,22 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             controller.status_message.emit(f"{row.parameter} needs a DDS: an image would be encoded as colour.", True)
             return
 
+        expected_snapshot = getattr(controller, "snapshot", None)
+        expected_template = getattr(controller.draft, "template_key", None)
+        expected_variant = getattr(controller, "_active_variant", None)
+
         def task(_log, stop_event):
             from cdmw.core.shader_texture_store import store_texture
             from cdmw.services.mesh_shader_controls import import_shader_texture
             return store_texture(import_shader_texture(path, stop_event=stop_event))
 
         def done(digest) -> None:
+            if (
+                getattr(controller, "snapshot", None) is not expected_snapshot
+                or getattr(controller.draft, "template_key", None) != expected_template
+                or getattr(controller, "_active_variant", None) != expected_variant
+            ):
+                return
             controller.draft.texture_overrides = with_override(controller.draft.texture_overrides, row.material,
                                                                row.parameter, digest)
             controller.invalidate_plan()
@@ -232,6 +250,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
     def _appearance_handoff(self, kind: str) -> None:
         from cdmw.ui.new_item.appearance_studio import BLENDER_HINT, PAINT_PBR_HINT
 
+        if self._controller.draft.model_source is ModelSource.TEMPLATE or self._controller.model_import is None:
+            self._controller.status_message.emit("Import a model before opening Mesh Editor.", True)
+            return
         self._controller.status_message.emit(BLENDER_HINT if kind == "blender" else PAINT_PBR_HINT, False)
         self.part_editor_open_requested.emit()
         self.part_editor_tool_requested.emit(kind)
@@ -344,10 +365,12 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.appearance_studio.shown.connect(self._request_texture_thumbnails)
         self.appearance_studio.replace_requested.connect(self._replace_texture_map)
         self.appearance_studio.reset_requested.connect(self._reset_texture_map)
+        controller.snapshot_ready.connect(self._snapshot_texture_maps_reset)
         controller.template_changed.connect(lambda _key: self.refresh_texture_maps())
+        controller.template_changed.connect(lambda _key: self._clear_icon_thumbnail())
         controller.model_import_changed.connect(lambda _model: self.refresh_texture_maps())
-        self.glow_intensity.valueChanged.connect(lambda value: self.appearance_studio.set_glow(
-            float(value), float(getattr(self._controller.draft.glow_animation, "frequency", 0.0) or 0.0)))
+        controller.model_changed.connect(lambda _model: self.refresh_texture_maps())
+        self.glow_intensity.valueChanged.connect(lambda _value: self._refresh_glow_feedback())
         self.blender_details.layout().insertWidget(0, self.blender_details.toggle)
         # Each finished section becomes a collapsible card (expanded); the sections
         # themselves, their object names and checkable states are unchanged.
@@ -486,6 +509,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         # stored, which is stale the moment the model changes, so a fresh full statement
         # for the mesh now showing lands right behind it
         self.preview.ready.connect(self._sync_glow_preview)
+        self.preview.ready.connect(self._replay_dye_test)
+        self.preview.capture_finished.connect(self._restore_capture_dyes)
         self._icon_source_changed(True)
         self.plain_pbr.setEnabled(False)
         self.own_sheath.setEnabled(False)
@@ -1355,12 +1380,17 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         draft.model_source = ModelSource.TEMPLATE if keep else ModelSource.IMPORTED
         for lane in ("model_skinning", "model_hide"):
             self._controller.cancel_operation(lane)
+        if keep:
+            draft.surface_settings = ()
         self.plain_pbr.setEnabled(not keep)
         self.own_sheath.setEnabled(not keep)
         self._refresh_import_widgets()
         self._controller.invalidate_plan()
         self._refresh_apply_status()
         self._refresh_source_actions()
+        self.refresh_glow_parts()
+        self.refresh_texture_maps()
+        self.refresh_preview()
 
     def _refresh_import_widgets(self) -> None:
         keep = self.keep_model.isChecked()
@@ -1480,9 +1510,27 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
                                             self._controller.material_shader_authored())
         self._sync_glow_preview()
 
+    def _sync_appearance_toggles(self) -> None:
+        draft = self._controller.draft
+        with QSignalBlocker(self.plain_pbr):
+            self.plain_pbr.setChecked(draft.material_route is MaterialRoute.PLAIN_PBR)
+        with QSignalBlocker(self.keep_physics):
+            self.keep_physics.setChecked(bool(draft.keep_template_physics))
+
+    def _refresh_glow_feedback(self) -> None:
+        draft = self._controller.draft
+        if draft.glow_parts:
+            self.appearance_studio.set_glow(
+                float(draft.glow_intensity),
+                float(getattr(draft.glow_animation, "pulse_frequency", 0.0) or 0.0),
+            )
+        else:
+            self.appearance_studio.set_glow(0.0, 0.0)
+
     def refresh_glow_parts(self) -> None:
         """Fill the part list from the chosen template, keeping what was already ticked."""
 
+        self._sync_appearance_toggles()
         chosen = set(self._controller.draft.glow_parts)
         self.glow_animation.refresh(self._controller.draft.glow_animation, self._controller.draft.glow_rgb)
         self.glow_intensity.blockSignals(True)
@@ -1492,10 +1540,14 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         parts = self._controller.material_parts()
         self.translucency_editor.refresh(parts, self._controller.draft.translucency,
                                          authored=self._controller.material_authored_translucency())
-        source = self._controller.model_import
+        source = self._controller.model_import if self._controller.draft.model_source is ModelSource.IMPORTED else None
         mesh = getattr(getattr(source, "scene", None), "mesh", None)
         self.surface_editor.refresh(parts, self._controller.draft.surface_settings,
             enabled=source is not None, mesh=mesh, glow=glow_choice(self._controller.draft))
+        self.appearance_studio.apply_finish.setEnabled(
+            source is not None and self.surface_editor.part.currentData() is not None
+        )
+        self._refresh_glow_feedback()
         self._refresh_body_visibility()
         self.shader_controls_editor.refresh(parts, self._controller.draft.shader_controls,
                                             self._controller.material_shader_options(),
@@ -1569,6 +1621,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         draft.glow_animation = self.glow_animation.value()
         draft.glow_rgb = self.glow_animation.rgb_value()
         self._controller.invalidate_plan()
+        if hasattr(self, "_refresh_glow_feedback"):
+            self._refresh_glow_feedback()
         self._sync_glow_preview()
 
     def _preview_lighting_changed(self, dark: bool) -> None:
@@ -1582,6 +1636,14 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         if choice is not None:
             self.plain_pbr.setChecked(True)
         self._controller.invalidate_plan()
+        shader_editor = getattr(self, "shader_controls_editor", None)
+        if shader_editor is not None:
+            shader_editor.refresh(
+                self._controller.material_parts(),
+                self._controller.draft.shader_controls,
+                self._controller.material_shader_options(),
+                self._controller.material_shader_authored(),
+            )
         self._sync_glow_preview()
         if (previous.masks if previous else ()) != (choice.masks if choice else ()):
             self._appearance_preview_timer.start()
@@ -1855,11 +1917,13 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         """Show the draft's sheath and icon choices; the rest follows the model signals."""
 
         draft = self._controller.draft
+        self._sync_appearance_toggles()
         sheath, icon, icon_path = draft.sheathed_model, draft.icon, draft.icon_source_path
         self.own_sheath.setChecked(sheath is SheathedModel.OWN_MODEL)
         (self.keep_icon if icon is IconSource.TEMPLATE else self.generate_icon).setChecked(True)
         self._icon_source_changed(icon is IconSource.TEMPLATE)
         self.icon_source.setText(icon_path)
+        self._clear_icon_thumbnail()
 
     def _sheath_changed(self, own: bool) -> None:
         self._controller.draft.sheathed_model = SheathedModel.OWN_MODEL if own else SheathedModel.TEMPLATE
@@ -1920,6 +1984,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
 
     def _show_model(self, result: object) -> None:
         self._apply_error = ""
+        self._sync_appearance_toggles()
         source = self._controller.model_import
         # Only a model with its own bone weights has weights to choose; hide it otherwise.
         self.skinning_button.setVisible(bool(source is not None and source.skinning_target))

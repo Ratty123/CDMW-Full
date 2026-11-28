@@ -280,3 +280,111 @@ def test_standalone_browser_falls_back_to_game_root_audio_scan(app, archives, tm
     workspace.close()
     workspace.deleteLater()
     app.processEvents()
+
+
+def test_hirc_tree_smart_expands_on_bank_load_and_single_click_chain(app, studio) -> None:
+    page = studio.hirc_page
+    page.bank_list.setCurrentRow(1)
+    assert _pump(app, lambda: page.tree.topLevelItemCount() > 0)
+
+    top = page.tree.topLevelItem(0)
+    play = top.child(0)
+    container = play.child(0)
+    first_sound = container.child(0)
+    assert top.isExpanded()
+    assert play.isExpanded()
+    assert container.isExpanded()
+    assert first_sound.isExpanded()
+    assert page.tree.currentItem() is top
+
+    page.collapse_all_button.click()
+    assert not top.isExpanded()
+    assert not play.isExpanded()
+
+    top.setExpanded(True)
+    app.processEvents()
+    assert play.isExpanded()
+    assert container.isExpanded()
+    assert first_sound.isExpanded()
+
+    page.expand_all_button.click()
+    assert top.isExpanded() and container.isExpanded()
+
+    page.tree_filter.setText("9002")
+    page._fill_tree()
+    filtered_top = page.tree.topLevelItem(0)
+    assert filtered_top.isExpanded()
+    assert filtered_top.child(0).child(0).isExpanded()
+
+
+def test_bus_mixer_inspector_faders_presets_filters_and_pending_changes(app, studio) -> None:
+    from cdmw.domain.audio.bus_mixer import BusMixerError
+    from cdmw.ui.audio_studio.workspace import TAB_MIXER
+    from tests.test_audio_studio_domain import MASTER, REVERB
+
+    studio.tabs.setCurrentIndex(TAB_MIXER)
+    page = studio.mixer_page
+    assert _pump(app, lambda: page.view is not None)
+
+    assert page.table.currentRow() == 0
+    assert "master audio bus" in page.bus_title_label.text()
+
+    sfx_row = next(index for index, bus in enumerate(page.view.rows) if bus.object_id == SFX)
+    unnamed_row = next(index for index, bus in enumerate(page.view.rows) if bus.object_id == 4242)
+    reverb_row = next(index for index, bus in enumerate(page.view.rows) if bus.object_id == REVERB)
+
+    assert page.table.item(sfx_row, 2).text() == "-3 dB"
+    assert page.table.item(sfx_row, 3).text() == "0 dB (default)"
+
+    page.table.selectRow(sfx_row)
+    app.processEvents()
+    assert page.bus_volume_control.spin.value() == -3.0
+    assert "master audio bus" in page.bus_meta_label.text()
+
+    page.bus_volume_control.preset_buttons[-6.0].click()
+    app.processEvents()
+    assert page.table.item(sfx_row, 4).text() == "-6"
+    assert page.pending_list.count() == 1
+    assert page.reset_all_button.isEnabled()
+    assert [(e.object_id, e.target, e.value) for e in page.plan().values] == [(SFX, "property:BusVolume", -6.0)]
+
+    page.bus_volume_control.reset_button.click()
+    app.processEvents()
+    assert page.table.item(sfx_row, 4).text() == ""
+    assert page.pending_list.count() == 0
+
+    page.table.item(sfx_row, 4).setText("-12")
+    app.processEvents()
+    assert page.bus_volume_control.spin.value() == -12.0
+    assert page.pending_list.count() == 1
+
+    page.named_only.setChecked(True)
+    app.processEvents()
+    assert page.table.isRowHidden(unnamed_row)
+    assert not page.table.isRowHidden(sfx_row)
+
+    page.type_filter.setCurrentIndex(2)  # Auxiliary bus
+    app.processEvents()
+    assert not page.table.isRowHidden(reverb_row)
+    assert page.table.isRowHidden(sfx_row)
+
+    page.type_filter.setCurrentIndex(0)
+    page.named_only.setChecked(False)
+    page.modified_only.setChecked(True)
+    app.processEvents()
+    assert not page.table.isRowHidden(sfx_row)
+    assert page.table.isRowHidden(reverb_row)
+
+    page.reset_all_button.click()
+    app.processEvents()
+    assert page.plan().empty
+    assert page.pending_list.count() == 0
+
+    page.modified_only.setChecked(False)
+    page.table.item(sfx_row, 4).setText("bad")
+    app.processEvents()
+    assert not page.pending_list.isVisible()
+    assert "not a number" in page.pending_empty_label.text()
+    with pytest.raises(BusMixerError):
+        page.plan()
+    assert MASTER in {bus.object_id for bus in page.view.rows}

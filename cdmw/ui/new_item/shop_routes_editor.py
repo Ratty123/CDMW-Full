@@ -40,10 +40,20 @@ class ShopRoutesEditor(QWidget):
                            f"{len(selected)} saved routes will be exported. Add the current controls to include another shop.")
 
     def _add(self):
-        route = self.controller.current_spec().placement
-        if route.kind is PlacementKind.NONE:
+        from cdmw.domain.new_item.spec import Placement, UNLIMITED_STOCK
+
+        draft = self.controller.draft
+        if draft.placement_kind is PlacementKind.NONE or not str(draft.store_name or "").strip():
             self.state.setText("Choose Add or Replace and a shop first.")
             return
+        route = Placement(
+            kind=draft.placement_kind,
+            store_name=draft.store_name,
+            old_item_name=draft.old_item_name if draft.placement_kind is PlacementKind.SWAP else "",
+            keep_requirement=bool(draft.keep_requirement),
+            stock_count=UNLIMITED_STOCK if draft.unlimited_stock else draft.stock_count,
+            stock_index=draft.stock_index if draft.placement_kind is PlacementKind.SWAP else None,
+        )
         selected = tuple(self.controller.draft.shop_placements or ())
         if route in selected:
             self.state.setText("This route is already selected.")

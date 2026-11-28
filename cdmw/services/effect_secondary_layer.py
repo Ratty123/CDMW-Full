@@ -106,6 +106,8 @@ SHIPPED_NAMES = frozenset({
     "_noisePanning_x", "_noisePanning_y", "_noisePanning_xSpline", "_noisePanning_ySpline",
     "_useFresnelEmissive", "_fresnelEmissiveIntensity", "_fresnelEmissiveRate",
     "_emissiveIntensityExponent", "_depthBiasAlpha",
+    "_textureOpticalFlow", "_opticalFlowStrength", "_opticalFlowStrengthSpline",
+    "_depthOffsetTexture", "_depthOffset", "_useDepthOffsetTexture", "_depthOffsetCurvature",
 })
 
 
@@ -134,8 +136,12 @@ def _over_life(base: float, spline: object, low: float, high: float):
 
 
 def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textures: Mapping[str, Any],
-                   out: Dict[str, Any], unmodelled: list) -> None:
+                   out: Dict[str, Any], unmodelled: list, *, material_name: str = "") -> None:
     """Read the parameter names the shipped uber materials use."""
+
+    mat_flags = _finite(values.get("_materialFlags"))
+    flags_int = int(mat_flags) if mat_flags is not None else None
+    lowered_mat = material_name.lower()
 
     alpha_test = _finite(values.get("_alphaTest"))
     if alpha_test is not None:
@@ -161,8 +167,19 @@ def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textur
         # Without its texture the warp has no source; procedural noise would invent one.
         out["distortion"] = _over_life(distortion, splines.get("_selfDistortionIntensitySpline"), -1.0, 1.0)
     scene = _finite(values.get("_sceneDistortionIntensity"))
-    if scene is not None and (abs(scene) > 1e-4 or "_sceneDistortionIntensitySpline" in splines):
-        out["scene_distortion"] = _over_life(scene, splines.get("_sceneDistortionIntensitySpline"), 0.0, 4.0)
+    if scene is not None and (abs(scene) > 1e-4 or "_sceneDistortionIntensitySpline" in splines) and "_textureDistortion" in textures:
+        sp_samples = _raw_curve(splines.get("_sceneDistortionIntensitySpline"))
+        non_const_spline = bool(sp_samples) and (max(sp_samples) - min(sp_samples) > 1e-4)
+        # LightMap smoke serializes unused distortion constants; standard emissive materials ship a 0.1 default
+        # unless a non-constant spline or EffectDistortion material drives real heat shimmer.
+        default_emissive_noise = (
+            "distortion" not in lowered_mat
+            and "_textureEmissive" in textures
+            and abs(scene - 0.1) <= 1e-4
+            and not non_const_spline
+        )
+        if "lightmap" not in lowered_mat and not default_emissive_noise:
+            out["scene_distortion"] = _over_life(scene, splines.get("_sceneDistortionIntensitySpline"), 0.0, 4.0)
     if "_textureDissolveMask" in textures:
         scale = _pair(values.get("_textureDissolveMaskScale"))
         if scale is not None:
@@ -187,9 +204,12 @@ def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textur
         out["fresnel_emissive"] = max(0.0, fresnel_emissive if fresnel_emissive is not None else 1.0)
     emissive_exp = _finite(values.get("_emissiveIntensityExponent"))
     if emissive_exp is not None and emissive_exp > 0.0 and abs(emissive_exp - 1.0) > 1e-4:
-        out["emissive_exponent"] = emissive_exp
+        # DXIL `c424fdfd_ps` only applies `_emissiveIntensityExponent` to RGB when `_materialFlags & 0x200`
+        # (or in lightning shaders); unflagged fire/ember assets serialize default 5.0 while bypassing pow().
+        if "lightning" in lowered_mat or (flags_int is not None and (flags_int & 0x200) != 0):
+            out["emissive_exponent"] = emissive_exp
     depth_bias = _finite(values.get("_depthBiasAlpha"))
-    if depth_bias is not None and depth_bias > 0.0:
+    if depth_bias is not None and depth_bias > 0.0 and "disabledepth" not in lowered_mat:
         out["depth_bias_alpha"] = depth_bias
 
 
@@ -214,7 +234,7 @@ def secondary_layer(material: Mapping[str, Any]) -> Tuple[Dict[str, Any], Tuple[
     textures = material.get("textures") if isinstance(material.get("textures"), Mapping) else {}
     out: Dict[str, Any] = {}
     unmodelled: list = []
-    _shipped_layer(values, splines, textures, out, unmodelled)
+    _shipped_layer(values, splines, textures, out, unmodelled, material_name=str(material.get("name") or ""))
     for label in sorted(values):
         if label in SHIPPED_NAMES:
             continue

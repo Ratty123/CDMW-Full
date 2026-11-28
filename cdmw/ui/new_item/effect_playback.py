@@ -31,12 +31,15 @@ class EffectPlaybackControls(QWidget):
         seek_row.setContentsMargins(0, 0, 0, 0)
         seek_row.setSpacing(4)
         seek_row.addWidget(QLabel('Seek'))
+        self._syncing_time = False
+        self._last_seek_value = 0.0
         self.time = QDoubleSpinBox()
         self.time.setRange(0, 3600)
         self.time.setDecimals(2)
         self.time.setSingleStep(0.05)
         self.time.setSuffix(' s')
-        self.time.editingFinished.connect(self.seek)
+        self.time.valueChanged.connect(self._on_time_changed)
+        self.time.editingFinished.connect(self._on_time_editing_finished)
         seek_row.addWidget(self.time)
         self.seed = QSpinBox()
         self.seed.setRange(0, 9999)
@@ -100,11 +103,35 @@ class EffectPlaybackControls(QWidget):
     def _send_loop(self):
         self.send(loop_seconds=self._replay_seconds if self.loop.isChecked() else 0.0)
 
+    def sync_to_host(self):
+        self.send(
+            speed=self.speed.value(),
+            loop_seconds=self._replay_seconds if self.loop.isChecked() else 0.0,
+            seed=self.seed.value(),
+            quality=self.quality.currentData(),
+            surface_target=self.surface.currentData(),
+        )
+
+    def _on_time_changed(self, _value):
+        if not self._syncing_time:
+            self.seek()
+
+    def _on_time_editing_finished(self):
+        current = float(self.time.value())
+        if abs(current - self._last_seek_value) > 1e-6:
+            self.seek()
+
     def restart(self):
-        self.time.setValue(0)
+        self._syncing_time = True
+        try:
+            self.time.setValue(0)
+        finally:
+            self._syncing_time = False
+        self._last_seek_value = 0.0
         self.send(time_seconds=0)
         self.placement.pause_button.setChecked(False)
 
     def seek(self):
+        self._last_seek_value = float(self.time.value())
         self.placement.pause_button.setChecked(True)
-        self.send(time_seconds=self.time.value())
+        self.send(time_seconds=self._last_seek_value)

@@ -260,6 +260,53 @@ class ShippedSecondaryLayerTest(unittest.TestCase):
         self.assertNotIn("scroll", secondary)
         self.assertEqual(unmodelled, ())
 
+    def test_dxil_material_flag_gates_suppress_spurious_fire_distortion_and_exponent(self):
+        fire_mat = {
+            "name": "EffectUberStandard_DisableDepth",
+            "values": {
+                "_materialFlags": 0x3001C1E2,
+                "_emissiveIntensityExponent": 5.0,
+                "_depthBiasAlpha": 1.0,
+                "_sceneDistortionIntensity": 0.1,
+            },
+            "splines": {
+                "_sceneDistortionIntensitySpline": {"samples": ((1.0, 1.0, 1.0),)},
+            },
+            "textures": {
+                "_textureEmissive": "effect/texture/fx_seq_fire_tiny_08a_emi_4pack.dds",
+                "_textureDistortion": "effect/texture/cdfx_noise_001a_kdk_n.dds",
+            },
+        }
+        sec, _ = secondary_layer(fire_mat)
+        self.assertNotIn("emissive_exponent", sec)
+        self.assertNotIn("depth_bias_alpha", sec)
+        self.assertNotIn("scene_distortion", sec)
+
+        flagged_exp, _ = secondary_layer({
+            **fire_mat,
+            "name": "EffectUberStandard",
+            "values": {**fire_mat["values"], "_materialFlags": 0x3001C3E2},
+        })
+        self.assertEqual(flagged_exp["emissive_exponent"], 5.0)
+        self.assertEqual(flagged_exp["depth_bias_alpha"], 1.0)
+
+        distort_mat, _ = secondary_layer({
+            "name": "EffectDistortion",
+            "values": {"_materialFlags": 0x60, "_sceneDistortionIntensity": 0.1},
+            "splines": {"_sceneDistortionIntensitySpline": {"samples": ((0.0, 1.0),)}},
+            "textures": {"_textureMask": "m.dds", "_textureDistortion": "d.dds"},
+        })
+        self.assertIn("scene_distortion", distort_mat)
+
+    def test_light_preset_nits_temperature_lut_and_optical_flow_fields(self):
+        from cdmw.services.effect_preview_model import DEFAULT_LIGHT_PRESET_NITS, parse_light_preset_nits
+
+        xml = b"""<LightPreset><Unit Name="Nit"><Light Name="fire" Value="3750"/><Light Name="Spark" Value="60000"/></Unit></LightPreset>"""
+        parsed = parse_light_preset_nits(xml)
+        self.assertEqual(parsed["fire"], 3750.0)
+        self.assertEqual(parsed["spark"], 60000.0)
+        self.assertGreater(DEFAULT_LIGHT_PRESET_NITS["fire"], 1000.0)
+
 
 class EffectStageWidgetTest(unittest.TestCase):
     def setUp(self):
@@ -411,6 +458,43 @@ class LiveEditEffectSpecTest(unittest.TestCase):
         self.assertEqual(spec.op, "effect_apply")
         self.assertEqual(spec.args["stem"], "cd_frost_01")
         self.assertEqual(spec.stage, "")
+
+    def test_switching_stems_clears_stale_mutes_and_syncs_external_solo(self):
+        from cdmw.ui.new_item.effect_stage import EMITTER_INDEX_ROLE, EffectStageControls
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication([])
+        sent = []
+        host = SimpleNamespace(set_effect_stage=lambda s: sent.append(s))
+        controls = EffectStageControls(lambda: host)
+        try:
+            p1 = SimpleNamespace(
+                stem="fx_alpha", active_layer=0,
+                editor_emitters=({"index": 0, "name": "A"}, {"index": 2, "name": "B"}), emitters=(),
+            )
+            controls.set_preview(p1)
+            controls.emitters.item(1).setCheckState(Qt.CheckState.Unchecked)
+            self.assertEqual(controls.stage.muted, ((0, 2),))
+            # Same-stem refresh preserves mutes.
+            controls.set_preview(p1)
+            self.assertEqual(controls.stage.muted, ((0, 2),))
+            # External solo syncs toggle & active item.
+            controls.set_external_solo(2)
+            self.assertTrue(controls.solo.isChecked())
+            self.assertEqual(controls.emitters.currentItem().data(EMITTER_INDEX_ROLE), 2)
+            controls.set_external_solo(-1)
+            self.assertFalse(controls.solo.isChecked())
+            # Switching to a different stem clears stale mutes.
+            p2 = SimpleNamespace(
+                stem="fx_beta", active_layer=0,
+                editor_emitters=({"index": 0, "name": "X"},), emitters=(),
+            )
+            controls.set_preview(p2)
+            self.assertEqual(controls.stage.muted, ())
+        finally:
+            controls.close()
+            controls.deleteLater()
+            app.processEvents()
 
 
 if __name__ == "__main__":

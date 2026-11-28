@@ -531,6 +531,7 @@ pub struct PreviewApplication {
     deferred_capture: Option<(u64, Value)>,
     effect_textures: Vec<CdmwEffectTextureResource>,
     effect_texture_indices: HashMap<String, usize>,
+    effect_data_texture_indices: HashMap<String, usize>,
     effect_surfaces: crate::preview_effect_spawn::EffectSurfaces,
     effect_meshes: crate::preview_effect_mesh::EffectMeshes,
     effect_mesh_indices: Vec<Option<usize>>,
@@ -661,6 +662,7 @@ impl PreviewApplication {
             deferred_capture: None,
             effect_textures,
             effect_texture_indices: HashMap::new(),
+            effect_data_texture_indices: HashMap::new(),
             effect_surfaces,
             effect_meshes,
             effect_mesh_indices: Vec::new(),
@@ -1204,6 +1206,7 @@ impl PreviewApplication {
             })
             .map_err(|error| error.to_string())?;
         self.effect_texture_indices.clear();
+        self.effect_data_texture_indices.clear();
         self.effect_mesh_indices = effect_mesh_indices;
         self.texture_uploads = PreviewTextureUploads {
             pending: true,
@@ -1297,6 +1300,18 @@ impl PreviewApplication {
                     let index = renderer.add_verified_effect_dds_texture(&texture.bytes, hash)?;
                     self.effect_texture_indices
                         .insert(texture.archive_path.clone(), index);
+                    let lowered_path = texture.archive_path.to_ascii_lowercase();
+                    if (lowered_path.contains("_op.")
+                        || lowered_path.contains("_depth_grayscale")
+                        || lowered_path.contains("_temp_grayscale")
+                        || lowered_path.contains("noise")
+                        || lowered_path.contains("distort"))
+                        && let Ok(data_idx) =
+                            renderer.add_verified_effect_data_dds_texture(&texture.bytes, hash)
+                    {
+                        self.effect_data_texture_indices
+                            .insert(texture.archive_path.clone(), data_idx);
+                    }
                     bound_any = true;
                     progress.effect += 1;
                 } else {
@@ -2605,6 +2620,8 @@ impl PreviewApplication {
                 carriers: &carrier_anchors,
                 motion_transform_at: &motion_at,
                 world_time: time,
+                base_matrix,
+                editable_matrix,
             };
             for (emitter_index, emitter) in emitters.iter().take(2048).enumerate() {
                 let layer_index = emitter
@@ -2658,7 +2675,11 @@ impl PreviewApplication {
                         .get("secondary")
                         .and_then(|value| value.get("texture"))
                         .and_then(Value::as_str)
-                        .and_then(|path| self.effect_texture_indices.get(path))
+                        .and_then(|path| {
+                            self.effect_data_texture_indices
+                                .get(path)
+                                .or_else(|| self.effect_texture_indices.get(path))
+                        })
                         .copied();
                     let mask_idx = emitter
                         .get("mask_texture")
@@ -2674,20 +2695,72 @@ impl PreviewApplication {
                         .get("companion_mode")
                         .and_then(Value::as_u64)
                         .unwrap_or(0) as u32;
+                    let optical_flow_idx = emitter
+                        .get("optical_flow_texture")
+                        .and_then(Value::as_str)
+                        .and_then(|path| {
+                            self.effect_data_texture_indices
+                                .get(path)
+                                .or_else(|| self.effect_texture_indices.get(path))
+                        })
+                        .copied();
+                    let depth_temp_idx = emitter
+                        .get("depth_offset_texture")
+                        .and_then(Value::as_str)
+                        .and_then(|path| {
+                            self.effect_data_texture_indices
+                                .get(path)
+                                .or_else(|| self.effect_texture_indices.get(path))
+                        })
+                        .copied();
+                    let temp_lut_idx = emitter
+                        .get("temperature_lut")
+                        .and_then(Value::as_array)
+                        .filter(|arr| !arr.is_empty())
+                        .and_then(|arr| {
+                            let stops: Vec<[f32; 4]> = arr
+                                .iter()
+                                .filter_map(|item| {
+                                    let row = item.as_array()?;
+                                    if row.len() < 4 {
+                                        return None;
+                                    }
+                                    Some([
+                                        row[0].as_f64()? as f32,
+                                        row[1].as_f64()? as f32,
+                                        row[2].as_f64()? as f32,
+                                        row[3].as_f64()? as f32,
+                                    ])
+                                })
+                                .collect();
+                            if stops.is_empty() {
+                                None
+                            } else {
+                                self.renderer
+                                    .as_mut()
+                                    .and_then(|r| r.add_effect_temperature_lut(&stops).ok())
+                            }
+                        });
                     let texture_index = if secondary_idx.is_some()
                         || mask_idx.is_some()
                         || (companion_idx.is_some() && companion_mode > 0)
+                        || optical_flow_idx.is_some()
+                        || depth_temp_idx.is_some()
+                        || temp_lut_idx.is_some()
                     {
                         self.renderer
                             .as_mut()
                             .and_then(|renderer| {
                                 renderer
-                                    .add_effect_texture_set(
+                                    .add_effect_texture_set_ext(
                                         sprite_idx,
                                         secondary_idx,
                                         mask_idx,
                                         companion_idx,
                                         companion_mode,
+                                        optical_flow_idx,
+                                        depth_temp_idx,
+                                        temp_lut_idx,
                                     )
                                     .ok()
                             })
@@ -3554,6 +3627,73 @@ impl PreviewApplication {
             });
         }
         true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn render_effect_capture_for_test(
+        &mut self,
+        time: f32,
+        backdrop: &str,
+        width: u32,
+        height: u32,
+        out_path: &Path,
+    ) -> Result<()> {
+        while self.texture_uploads.pending {
+            self.advance_texture_uploads().map_err(anyhow::Error::msg)?;
+        }
+        if !self.state.presentation.is_object() {
+            self.state.presentation = json!({});
+        }
+        if let Some(display) = self.state.presentation.as_object_mut().and_then(|root| {
+            root.entry("display")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+        }) {
+            display.insert("effect_backdrop".into(), json!(backdrop));
+            if backdrop.eq_ignore_ascii_case("studio") {
+                display.insert("viewport_background_color".into(), json!("#33353A"));
+            } else {
+                display.remove("viewport_background_color");
+            }
+            display.insert("hidden_submeshes".into(), json!([1]));
+            display.insert("effect_particles_visible".into(), json!(true));
+            display.insert("effect_ground_visible".into(), json!(true));
+            display.insert(
+                "effect_emitter_light".into(),
+                json!({"enabled": true, "intensity": 1.0}),
+            );
+        }
+        self.apply_material_parameters().map_err(anyhow::Error::msg)?;
+        self.apply_presentation(false);
+        self.apply_overlays();
+        let rectangle =
+            Rect::from_min_size(Pos2::ZERO, EguiVec2::new(width as f32, height as f32));
+        // Frame tightly around the held item + upper torso so reach-cage bounds
+        // (e.g. 507 m in Torch 4) do not push the camera hundreds of meters out.
+        self.camera.frame_explicit_bounds_in_viewport(
+            Vec3::new(-0.9, -0.6, -0.9),
+            Vec3::new(0.9, 1.4, 0.9),
+            rectangle,
+        );
+        self.refresh_scene_overlays_for_capture(time, true);
+        let matrix = self.camera.view_projection(rectangle);
+        let right = self.camera.right();
+        let up = self.camera.up();
+        let renderer = self
+            .renderer
+            .as_mut()
+            .context("Preview renderer is unavailable")?;
+        renderer.set_view_mode(drawn_view_mode(self.view_mode, self.icon_capture));
+        renderer.set_camera_with_basis(matrix, right, up);
+        if let Some(parent) = out_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        renderer
+            .capture_frame(width, height, None)
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?
+            .write(out_path)
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        Ok(())
     }
 }
 

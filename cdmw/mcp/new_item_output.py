@@ -25,6 +25,7 @@ def _review(page):
         "issues": json_value(plan.issues) if plan is not None else [],
         "item_key": plan.spec.item_key if plan is not None else None,
         "files": [{"path": path, "change": change} for path, change in panel._file_model.rows],
+        "loose_files": bool(panel.loose_files.isChecked()),
         "export_problem": panel.export_problem.plain_text(), "build": dict(operation) if operation is not None else None,
     }
 
@@ -113,6 +114,10 @@ def _build(call):
             raise ToolError(UNAVAILABLE, "Choose an output folder first.")
         if "mod_name" in a:
             set_control(panel.mod_name, a["mod_name"])
+        if "loose_files" in a:
+            set_control(panel.loose_files, a["loose_files"])
+        if "loose_files" in a:
+            set_control(panel.loose_files, a["loose_files"])
         if "zip" in a:
             set_control(panel.create_zip, a["zip"])
         problem = panel.export_problem.plain_text()
@@ -147,6 +152,8 @@ def _send(call):
                             {"action": "Refresh the plan in folder mode first."})
         if "mod_name" in a:
             set_control(panel.mod_name, a["mod_name"])
+        if "loose_files" in a:
+            set_control(panel.loose_files, a["loose_files"])
         if not panel.send_dmm_button.isEnabled():
             raise ToolError(UNAVAILABLE, panel.export_problem.plain_text() or panel.send_dmm_button.toolTip())
         # The page reads its own settings for DMM's folder: point them at the folder the tool checked, here on
@@ -182,7 +189,7 @@ def output_tools():
                          "its items (Add to existing mod). Adding builds the plan on that mod: the first call "
                          "says to refresh the plan, then build again. Read new_item_plan for completion, warnings "
                          "and file changes.",
-             input_schema=object_schema({"folder": PATH, "mod_name": TEXT, "zip": BOOL, "add_to_existing": BOOL,
+             input_schema=object_schema({"folder": PATH, "mod_name": TEXT, "zip": BOOL, "loose_files": BOOL, "add_to_existing": BOOL,
                                          "answers": ANSWERS_SCHEMA}, ["folder"]),
              effect=OUTPUT, route="ui:OutputPanel.export_button", handler=_build, runs_on=ON_CALL,
              output_folders=("folder",)),
@@ -191,7 +198,7 @@ def output_tools():
                          "folder (the remembered DMM folder, or dmm_folder: the folder that contains DMM.exe). With "
                          "Add to existing mod it updates that mod. replace allows replacing a copy CDMW sent "
                          "earlier under the same name. Then the user enables it in DMM and mounts it.",
-             input_schema=object_schema({"dmm_folder": PATH, "mod_name": TEXT, "replace": BOOL,
+             input_schema=object_schema({"dmm_folder": PATH, "mod_name": TEXT, "loose_files": BOOL, "replace": BOOL,
                                          "answers": ANSWERS_SCHEMA}),
              effect=OUTPUT, route="ui:OutputPanel.send_dmm_button", handler=_send, runs_on=ON_CALL,
              output_folders=("dmm_folder",)),

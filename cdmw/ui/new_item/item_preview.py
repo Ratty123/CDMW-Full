@@ -615,6 +615,8 @@ class ItemPreviewFrame(QWidget):
     ready = Signal()
     #: a capture landed: the PNG path and its image
     captured = Signal(object, object)
+    #: a pending capture attempt finished (succeeded or failed)
+    capture_finished = Signal()
     #: something to say next to the view
     status_changed = Signal(str)
     #: the request in hand will not be shown: its build failed, the viewport refused its
@@ -1418,8 +1420,10 @@ class ItemPreviewFrame(QWidget):
         if path is None or image.isNull():
             message = str(payload.get("message", "") or "") if isinstance(payload, dict) else ""
             self.status_changed.emit(f"The capture failed: {message or 'the viewport returned no image.'}")
+            self.capture_finished.emit()
             return
         self.status_changed.emit(f"Captured {image.width()} x {image.height()}.")
+        self.capture_finished.emit()
         self.captured.emit(path, image)
 
     def _restore_after_capture(self) -> None:

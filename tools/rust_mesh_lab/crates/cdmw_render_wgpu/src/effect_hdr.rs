@@ -138,7 +138,7 @@ struct Quad { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32>
 }
 @fragment fn refract(input: Quad) -> @location(0) vec4<f32> {
     let d = textureSampleLevel(distortion_tex, distortion_sampler, input.uv, 0.0);
-    let refracted_uv = clamp(input.uv + d.xy * 0.08, vec2<f32>(0.0005), vec2<f32>(0.9995));
+    let refracted_uv = clamp(input.uv + d.xy * 0.035, vec2<f32>(0.0005), vec2<f32>(0.9995));
     return textureSampleLevel(scene_tex, linear_sampler, refracted_uv, 0.0);
 }
 "#;

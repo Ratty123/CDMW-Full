@@ -43,6 +43,8 @@ class NewItemContinueControllerMixin:
         if not isinstance(draft, NewItemDraft) or draft.template_key != self.draft.template_key:
             raise ValueError("Choose the item's template before continuing it.")
         draft = replace(draft, grid_values=dict(draft.grid_values), price_values=dict(draft.price_values),
+                        extra_stat_keys=list(draft.extra_stat_keys),
+                        socket_items=None if draft.socket_items is None else list(draft.socket_items),
                         display_names=dict(draft.display_names), descriptions=dict(draft.descriptions),
                         authoring_errors={}, independent_identity=str(launch.identity or ""))
         if launch.stat_edits or launch.buy_price_edits:
@@ -61,7 +63,7 @@ class NewItemContinueControllerMixin:
         from cdmw.services.new_item_skinning import is_hidden_variant_result
         for appearance in draft.variants or ():
             identity = _binding((appearance.prefab_path, appearance.model_path))
-            result = models.get(identity) if appearance.custom_model else None
+            result = models.get(identity)
             if identity in excluded and (result is None or is_hidden_variant_result(result)):
                 # A left-out component is written as hidden geometry, so the package holds
                 # no source for it: ticking it again brings back the template model.
@@ -78,7 +80,7 @@ class NewItemContinueControllerMixin:
         self.model_import, self.model_entry, self.model_scene = None, None, None
         self.model_placement = ModelPlacement()
         self.model_result = None
-        if launch.model is not None and draft.model_source is ModelSource.IMPORTED:
+        if launch.model is not None:
             self.model_result = baked_model_files(launch.model, draft.translucency, draft.surface_settings,
                                                   draft.shader_controls, glow=glow_choice(draft),
                                                   material_route=draft.material_route)

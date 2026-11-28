@@ -246,7 +246,7 @@ def plan_for_dmm(plan, read_game: Callable[[str], Optional[bytes]], *,
     # Include prefab files as ownership witnesses for the part registrations.
     files = dict(plan.loose_files)
     files.update((item.path, item.payload_data) for item in plan.additions)
-    tables = {path: data for path, data in files.items() if _SHOP_OR_GROUP_TABLE.match(path) or path == PART_TABLE}
+    tables = {path: data for path, data in files.items() if is_operation_table(path)}
     if not tables:
         return plan, []
     folded = fold_dlc_additions(files, read_game, on_log=on_log)

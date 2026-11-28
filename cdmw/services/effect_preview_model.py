@@ -53,6 +53,70 @@ CURVE_SAMPLES = 128
 SURFACE_POINTS = 96
 
 
+DEFAULT_LIGHT_PRESET_NITS: Mapping[str, float] = MappingProxyType({
+    "cavestone": 3.0,
+    "led": 45.0,
+    "down": 65.0,
+    "aura": 200.0,
+    "candlefire": 2500.0,
+    "candlelight": 3000.0,
+    "fire": 3500.0,
+    "fireflakes": 4500.0,
+    "breath": 160.0,
+    "beam": 800.0,
+    "lightning": 1000.0,
+    "lava": 2500.0,
+    "wildfire": 5000.0,
+    "magic": 10000.0,
+    "spark": 60000.0,
+    "explosion": 100001.0,
+    "burn": 15.01,
+    "characterled": 25.0,
+    "characterlightning": 600.0,
+    "characterdecalled": 3000.001,
+    "characterelement": 2.0,
+    "trapled": 1.1,
+    "backgroundled_tiny": 0.12,
+    "backgroundled_extrasmall": 0.2,
+    "backgroundled_small": 1.5,
+    "backgroundled_mediumsmall": 2.5,
+    "backgroundled": 5.0,
+    "backgroundled_mediumlarge": 10.0,
+    "backgroundled_large": 100.0,
+    "backgroundled_extralarge": 250.0,
+    "backgroundled_huge": 500.0,
+    "backgroundnatural": 15.0,
+    "backgroundlava": 8.0,
+})
+
+
+def parse_light_preset_nits(raw: bytes) -> dict[str, float]:
+    """Read `<Unit Name="Nit"><Light Name="..." Value="..."/></Unit>` from `lightpreset.xml`."""
+
+    import xml.etree.ElementTree as ET
+
+    table: dict[str, float] = dict(DEFAULT_LIGHT_PRESET_NITS)
+    if not raw:
+        return table
+    try:
+        text = raw.decode("utf-8-sig", errors="replace").lstrip("\ufeff").strip()
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return table
+    for unit in root.findall(".//Unit"):
+        if str(unit.attrib.get("Name", "")).strip().lower() != "nit":
+            continue
+        for light in unit.findall("Light"):
+            name = str(light.attrib.get("Name", "")).strip().lower()
+            try:
+                value = float(light.attrib.get("Value", ""))
+            except (TypeError, ValueError):
+                continue
+            if name and math.isfinite(value) and value >= 0.0:
+                table[name] = value
+    return table
+
+
 @dataclass(frozen=True, slots=True)
 class EmitterPreview:
     """One emitter, reduced to what a CPU billboard/beam simulation needs."""
@@ -99,6 +163,8 @@ class EmitterPreview:
     simulation_speed: float = 1.0
     #: the sprite texture's flipbook grid (`_sequenceCountX/Y`), played over the particle's life
     sequence: Tuple[int, int] = (1, 1)
+    #: authored logical flipbook grid before `4pack` halves it for legacy channel packing
+    logical_sequence: Tuple[int, int] = (1, 1)
     #: how much the sprite stretches along its velocity (`_velocityStretch`)
     velocity_stretch: float = 0.0
     #: beams: how far the bolt runs, metres (from the emitter's own box), and along which axis
@@ -167,6 +233,20 @@ class EmitterPreview:
     uv_tiling_offset: Tuple[float, float, float, float] = (1.0, 1.0, 0.0, 0.0)
     vector_field: dict = field(default_factory=dict)
     spline_track: dict = field(default_factory=dict)
+    #: Physical light preset & precomputed Nit HDR metadata.
+    emissive_light_preset: str = ""
+    emissive_preset_nits: float = 0.0
+    precomputed_emissive: Vec3 = (0.0, 0.0, 0.0)
+    force_type: int = 0
+    external_force: float = 0.0
+    #: Optical flow & per-pixel depth/temperature textures and GPU 128-stop temperature LUT.
+    optical_flow_texture: str = ""
+    optical_flow_strength: float = 0.0
+    depth_offset_texture: str = ""
+    depth_offset: float = 0.0
+    depth_offset_is_temp: bool = False
+    temperature_lut: Tuple[Tuple[float, float, float, float], ...] = ()
+    temperature_brightness: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,7 +274,7 @@ class EffectPreview:
 
     @property
     def secondary_textures(self) -> Tuple[str, ...]:
-        """Noise/dissolve, mask, and companion textures beyond the primary sprites."""
+        """Noise/dissolve, mask, companion, optical-flow, and depth/temp textures beyond primary sprites."""
 
         primary = set(self.textures)
         seen: List[str] = []
@@ -203,6 +283,8 @@ class EffectPreview:
                 emitter.secondary.get("texture") if isinstance(emitter.secondary, dict) else None,
                 emitter.mask_texture,
                 emitter.companion_texture,
+                emitter.optical_flow_texture,
+                emitter.depth_offset_texture,
             )
             for path in candidates:
                 if path and path not in primary and path not in seen:
@@ -698,6 +780,8 @@ def _emitter_preview(
         _read(sources, "_simulationData", "_forceMin", (0.0, 0.0, 0.0), _vec3),
         _read(sources, "_simulationData", "_forceMax", (0.0, 0.0, 0.0), _vec3),
     )
+    force_type = int(_read(sources, "_simulationData", "_forceType", 0, _number))
+    external_force = float(_read(sources, "_simulationData", "_externalForce", 0.0, _number))
     damping = float(_read(sources, "_simulationData", "_damping", 0.0, _number))
     speed_limit = float(_read(sources, "_simulationData", "_velocityLimitMax", 0.0, _number))
     scale = (
@@ -714,6 +798,14 @@ def _emitter_preview(
     emissive_sources = sources if override_flag or not presets else presets + [source for source in sources if source not in presets]
     emissive = _read(emissive_sources, "_renderData", "_emissiveColor", (1.0, 1.0, 1.0), _vec3)
     brightness = float(_read(sources, "_renderData", "_emissiveBrightness", 1.0, _brightness))
+    emissive_light_preset = ""
+    for src in emissive_sources:
+        rd_node = _group_node(src, "_renderData")
+        val = rd_node.value("_emissiveLightPreset") if rd_node is not None else None
+        if val is not None and str(val.value or "").strip():
+            emissive_light_preset = str(val.value).strip()
+            break
+    logical_sequence = sequence
     # Average distance is a measured render statistic, not a spawn volume.
     # Procedural volume encodings are shape-dependent, not XYZ box extents.
     # Until those shapes are decoded, use the placed origin or a sampled mesh.
@@ -800,19 +892,36 @@ def _emitter_preview(
     elif spawn_volume and not points:
         notes.append(f"{name}: spawn volume type {spawn_volume} is not simulated; the preview uses the placed origin, so particle distribution can differ in game.")
     shader_material = _shader_material(sources)
+    material_name = str(shader_material.get("name", "") or "")
+    mat_values = shader_material.get("values", {}) if isinstance(shader_material, dict) else {}
+    raw_flags = mat_values.get("_materialFlags") if isinstance(mat_values, dict) else None
+    if (
+        mask_texture
+        and raw_flags is not None
+        and int(raw_flags) != 0
+        and (int(raw_flags) & 0x2000) == 0
+        and any(tok in material_name.lower() for tok in ("uberstandard", "topviewlayer", "gameuber"))
+    ):
+        # DXIL `c424fdfd_ps` L2024 gates `_textureMask` sampling on `_materialFlags & 0x2000`.
+        mask_texture = ""
     secondary, unmodelled_secondary = secondary_layer(shader_material)
     secondary_status = secondary_note(name, secondary, unmodelled_secondary)
     if secondary_status:
         notes.append(secondary_status)
-    material_name = shader_material.get("name", "")
     if "lightning" in material_name.lower():
         values = shader_material.get("values", {})
-        supported = (material_name == "EffectTest_Lightning" and int(values.get("_materialFlags", 0)) & 0x4000
-                     and not any(values.get(key, 0) for key in ("_noiseType", "_smallRatioVertexNoiseAmplitude", "_bigRatioVertexNoiseAmplitude"))
-                     and all(not spline["components"] and not spline["preset"] or all(len(samples) == 128 for samples in spline["samples"])
-                             for spline in shader_material.get("splines", {}).values()))
-        if supported:
+        has_points = lambda spline: any(bool(component) for component in spline.get("components", ()))
+        splines_valid = all(
+            (not has_points(spline) and not spline.get("preset"))
+            or (bool(spline.get("samples")) and all(len(samples) == 128 for samples in spline["samples"]))
+            for spline in shader_material.get("splines", {}).values()
+        )
+        base_supported = material_name == "EffectTest_Lightning" and bool(int(values.get("_materialFlags", 0)) & 0x4000) and splines_valid
+        exact_noise = not any(values.get(key, 0) for key in ("_noiseType", "_smallRatioVertexNoiseAmplitude", "_bigRatioVertexNoiseAmplitude"))
+        if base_supported and exact_noise:
             notes.append(f"{name}: lightning previews decoded branch thickness, bending and pivot noise when packed vertex controls are available. Supported untextured additive variants also use authored visibility pulses and emissive curves. Particle counts are limited by preview quality; other shader features and game lighting remain approximate.")
+        elif base_supported:
+            notes.append(f"{name}: lightning previews decoded branch thickness, bending and approximated pivot noise for its procedural noise mode when packed vertex controls are available. Vertex noise offsets and game lighting remain approximate.")
         else:
             notes.append(f"{name}: this lightning material variant has unsupported deformation inputs; it is shown as a static mesh. Shader masks and emissive response remain approximate.")
 
@@ -842,6 +951,32 @@ def _emitter_preview(
     # zero base opacity and still emits light. Curve 2 controls its coverage.
     if blend == "alpha":
         alpha_over_life = tuple(a * opacity for a in alpha_over_life)
+
+    mat_textures = shader_material.get("textures") if isinstance(shader_material, dict) else {}
+    mat_splines = shader_material.get("splines") if isinstance(shader_material, dict) else {}
+    optical_flow_texture = str((mat_textures or {}).get("_textureOpticalFlow") or "").strip().lstrip("/")
+    optical_flow_strength = 0.0
+    if optical_flow_texture:
+        raw_op = float(mat_values.get("_opticalFlowStrength", 1.0) or 0.0) if isinstance(mat_values, dict) else 1.0
+        op_spline = (mat_splines or {}).get("_opticalFlowStrengthSpline")
+        op_samples = op_spline.get("samples") if isinstance(op_spline, Mapping) else None
+        if isinstance(op_samples, (tuple, list)) and op_samples and op_samples[0]:
+            avg_sp = sum(float(v) for v in op_samples[0]) / max(1, len(op_samples[0]))
+            raw_op *= avg_sp
+        optical_flow_strength = max(0.0, min(4.0, raw_op))
+    depth_offset_texture = str((mat_textures or {}).get("_depthOffsetTexture") or "").strip().lstrip("/")
+    raw_depth_off = float(mat_values.get("_depthOffset", 0.0) or 0.0) if isinstance(mat_values, dict) else 0.0
+    depth_offset = max(0.0, raw_depth_off) if depth_offset_texture else 0.0
+    depth_offset_is_temp = bool(depth_offset_texture) and "temp" in depth_offset_texture.lower()
+    temp_spline_samples = None
+    temp_sp = (mat_splines or {}).get("_temperatureColorSpline")
+    if isinstance(temp_sp, Mapping) and temp_sp.get("samples"):
+        temp_spline_samples = temp_sp.get("samples")
+    mat_temp_bright = mat_values.get("_temperatureBrightness") if isinstance(mat_values, dict) else None
+    effective_temp_bright = float(mat_temp_bright) if isinstance(mat_temp_bright, (int, float)) else float(temperature_brightness)
+    temperature_lut: Tuple[Tuple[float, float, float, float], ...] = ()
+    if not uses_base_colour and _is_non_trivial_ramp(ramp, temp_spline_samples):
+        temperature_lut = _build_temperature_lut(ramp, temp_spline_samples, count=CURVE_SAMPLES)
 
     kind = "billboard"
     beam_width = 0.0
@@ -922,7 +1057,8 @@ def _emitter_preview(
         scale_over_life=scale_over_life, alpha_over_life=alpha_over_life, color_over_life=color_over_life,
         emissive_color=emissive, brightness=brightness, beam_width=beam_width, beam_jitter=beam_jitter, mesh=particle_mesh,
         spawn_time=max(0.0, spawn_time), mass=max(0.0, mass), simulation_speed=max(0.01, simulation_speed),
-        sequence=sequence, velocity_stretch=max(0.0, velocity_stretch), beam_length=beam_length, beam_axis=beam_axis,
+        sequence=sequence, logical_sequence=logical_sequence,
+        velocity_stretch=max(0.0, velocity_stretch), beam_length=beam_length, beam_axis=beam_axis,
         alignment_mode=_alignment_mode(sources),
         velocity=velocity, scale_axes_over_life=tuple(tuple(max(0.0, float(v)) for v in s[:3]) for s in scale_curve),
         texture_is_mask=texture_is_mask, texture_channels=4 if packed_channels else 1,
@@ -931,6 +1067,16 @@ def _emitter_preview(
             _read(sources, "_simulationData", "_rotationMax", (0.0, 0.0, 0.0), _vec3),
         ),
         pivot_offset=_read(sources, "_simulationData", "_pivotOffset", (0.0, 0.0, 0.0), _vec3),
+        emissive_light_preset=emissive_light_preset,
+        force_type=force_type,
+        external_force=external_force,
+        optical_flow_texture=optical_flow_texture,
+        optical_flow_strength=optical_flow_strength,
+        depth_offset_texture=depth_offset_texture,
+        depth_offset=depth_offset,
+        depth_offset_is_temp=depth_offset_is_temp,
+        temperature_lut=temperature_lut,
+        temperature_brightness=effective_temp_bright,
     )
 
 
@@ -1039,6 +1185,75 @@ def _sub_emitter_links(
 #: same orange its own sibling emitter carries as an emissive colour.
 
 
+def _is_non_trivial_ramp(ramp: Ramp, samples: Optional[Sequence[Sequence[float]]] = None) -> bool:
+    """Return False when `_temperatureColorSpline` is absent or only the flat `(1,1,1,1)` default."""
+
+    if samples:
+        for ch_idx, ch in enumerate(samples[:4]):
+            if not ch:
+                continue
+            vals = [float(v) for v in ch]
+            if max(vals) - min(vals) > 1e-3:
+                return True
+            if ch_idx < 3 and any(abs(v - 1.0) > 1e-3 for v in vals):
+                return True
+        return False
+    if not ramp:
+        return False
+    for ch_idx, ch in enumerate(ramp[:4]):
+        if not ch:
+            continue
+        ys = [float(y) for _x, y in ch]
+        if max(ys) - min(ys) > 1e-3:
+            return True
+        if ch_idx < 3 and any(abs(y - 1.0) > 1e-3 for y in ys):
+            return True
+    return False
+
+
+def _build_temperature_lut(
+    ramp: Ramp,
+    samples: Optional[Sequence[Sequence[float]]],
+    *,
+    count: int = CURVE_SAMPLES,
+) -> Tuple[Tuple[float, float, float, float], ...]:
+    """Sample a 4-channel `(R, G, B, intensity)` temperature LUT at `count` stops in `0..1`."""
+
+    out: List[Tuple[float, float, float, float]] = []
+    if samples and len(samples) >= 3 and any(samples[:3]):
+        def eval_s(ch_idx: int, x: float, default: float) -> float:
+            if ch_idx >= len(samples) or not samples[ch_idx]:
+                return default
+            row = samples[ch_idx]
+            if len(row) == 1:
+                return float(row[0])
+            pos = max(0.0, min(1.0, x)) * (len(row) - 1)
+            lo = int(math.floor(pos))
+            hi = min(len(row) - 1, lo + 1)
+            f = pos - lo
+            return float(row[lo]) + (float(row[hi]) - float(row[lo])) * f
+
+        for k in range(count):
+            t = k / max(1, count - 1)
+            out.append((
+                max(0.0, eval_s(0, t, 1.0)),
+                max(0.0, eval_s(1, t, 1.0)),
+                max(0.0, eval_s(2, t, 1.0)),
+                max(0.0, eval_s(3, t, 1.0)),
+            ))
+        return tuple(out)
+    for k in range(count):
+        t = k / max(1, count - 1)
+        intensity = _evaluate_points(ramp[3], t) if len(ramp) > 3 and ramp[3] else 1.0
+        out.append((
+            max(0.0, _evaluate_points(ramp[0], t) if len(ramp) > 0 and ramp[0] else 1.0),
+            max(0.0, _evaluate_points(ramp[1], t) if len(ramp) > 1 and ramp[1] else 1.0),
+            max(0.0, _evaluate_points(ramp[2], t) if len(ramp) > 2 and ramp[2] else 1.0),
+            max(0.0, intensity),
+        ))
+    return tuple(out)
+
+
 def _colors_over_life(color_curve: Sequence[Sequence[float]], ramp: Ramp, temperature_brightness: float, emissive: Vec3) -> Tuple[Vec3, ...]:
     """The colour curve's RGB plus the temperature ramp read at the sample's temperature
     (the fourth channel over the curve's own hottest sample), times `_temperatureBrightness`;
@@ -1047,11 +1262,12 @@ def _colors_over_life(color_curve: Sequence[Sequence[float]], ramp: Ramp, temper
 
     if not color_curve:
         return tuple((max(0.0, emissive[0]), max(0.0, emissive[1]), max(0.0, emissive[2])) for _ in range(CURVE_SAMPLES))
+    active_ramp = _is_non_trivial_ramp(ramp)
     hottest = max((float(sample[3]) for sample in color_curve if len(sample) > 3), default=0.0)
     out: List[Vec3] = []
     for sample in color_curve:
         rgb = [max(0.0, float(v)) for v in list(sample[:3]) + [0.0] * (3 - len(sample[:3]))]
-        if ramp and len(sample) > 3 and hottest > 0.0:
+        if active_ramp and len(sample) > 3 and hottest > 0.0:
             temperature = float(sample[3]) / hottest
             if temperature > 0.0:
                 warm = _ramp_color(ramp, temperature)
@@ -1070,6 +1286,7 @@ def build_effect_preview(
     layouts: Mapping[str, EmitterLayout] = _NOTHING,
     preset_documents: Mapping[str, EffectDocument] = _NOTHING,
     meshes: Mapping[str, Sequence[Vec3]] = _NOTHING,
+    light_preset_nits: Mapping[str, float] = _NOTHING,
 ) -> EffectPreview:
     """The preview of `document` (an effect, `.pae`), with its emitter files decoded in
     `emitter_documents` (archive path -> document), their `layouts` for positional
@@ -1132,10 +1349,16 @@ def build_effect_preview(
                     field_values[value.name] = decoded if isinstance(decoded, tuple) else (decoded,)
         field_values['_alignMode'] = (_alignment_mode(sources),)
         editor_emitters.append({"index": index, "name": name, "enabled": enabled, "fields": sorted(field_names), "values": field_values, "resolved": document.walk_complete and (bool(base_doc and base_doc.walk_complete) or embedded.type_name == "EmitterData")})
+        raw_built = _emitter_preview(name, sources, meshes, notes if enabled else [], emitter_file_read=base_doc is not None or embedded.type_name == "EmitterData")
+        nit_table = light_preset_nits or DEFAULT_LIGHT_PRESET_NITS
+        preset_key = raw_built.emissive_light_preset.strip().lower()
+        preset_nits = float(nit_table.get(preset_key, DEFAULT_LIGHT_PRESET_NITS.get(preset_key, 0.0))) if preset_key else 0.0
         built = replace(
-            _emitter_preview(name, sources, meshes, notes if enabled else [], emitter_file_read=base_doc is not None or embedded.type_name == "EmitterData"),
+            raw_built,
             source_index=index,
             tracking_position_speed=_number(variation, "_trackingPositionSpeed", 0.0),
+            precomputed_emissive=_vec3(variation, "_precomputeEmissiveLightLinearColor", (0.0, 0.0, 0.0)),
+            emissive_preset_nits=preset_nits,
         )
         emitters_by_index[index] = built
         if enabled:
@@ -1279,7 +1502,10 @@ def preview_effect_from_snapshot(
             if vertices:
                 meshes[path] = vertices
     check_cancelled()
-    preview = build_effect_preview(stem, document, emitter_documents=emitter_documents, layouts=layouts, preset_documents=preset_documents, meshes=meshes)
+    light_preset_nits: Mapping[str, float] = DEFAULT_LIGHT_PRESET_NITS
+    if snapshot.has_entry("miscellaneous/lightpreset.xml"):
+        light_preset_nits = parse_light_preset_nits(snapshot.payload("miscellaneous/lightpreset.xml"))
+    preview = build_effect_preview(stem, document, emitter_documents=emitter_documents, layouts=layouts, preset_documents=preset_documents, meshes=meshes, light_preset_nits=light_preset_nits)
     from dataclasses import replace
     from cdmw.services.effect_spline_track import bake_spline_xml
     from cdmw.services.effect_vector_field import VectorFieldDecodeError, decode_vector_field_dds
@@ -1362,9 +1588,13 @@ def _emitter_payload(emitter: EmitterPreview) -> dict:
     item["color_over_life"] = [list(c) for c in emitter.color_over_life]
     item["emissive_color"] = list(emitter.emissive_color)
     item["sequence"] = list(emitter.sequence)
+    item["logical_sequence"] = list(emitter.logical_sequence)
     item["beam_axis"] = list(emitter.beam_axis)
     item["particle_average_distance"] = list(emitter.particle_average_distance)
     item["uv_tiling_offset"] = list(emitter.uv_tiling_offset)
+    item["precomputed_emissive"] = list(emitter.precomputed_emissive)
+    if emitter.temperature_lut:
+        item["temperature_lut"] = [list(stop) for stop in emitter.temperature_lut]
     return item
 
 

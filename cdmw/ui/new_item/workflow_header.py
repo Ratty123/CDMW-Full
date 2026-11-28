@@ -529,7 +529,9 @@ class WorkflowHeader(QWidget):
         if self._states[previous] == WorkflowStepState.ACTIVE:
             self._states[previous] = WorkflowStepState.COMPLETED
         self._current_row = target
+        was_visited = target in self._visited_rows
         self._visited_rows.add(target)
+        self._last_added_visit = None if was_visited else target
         self._progress_animation.stop()
         self._progress_tick.stop()
         self._progress_start_position = self._progress_position
@@ -542,6 +544,18 @@ class WorkflowHeader(QWidget):
         self._sync_buttons()
         self.currentRowChanged.emit(target)
         return True
+
+    def revertCurrentRow(self, previous: int) -> bool:
+        aborted = self._current_row
+        last_added = getattr(self, "_last_added_visit", None)
+        ok = self.setCurrentRow(previous)
+        if aborted == last_added:
+            self._visited_rows.discard(aborted)
+            if 0 <= aborted < len(self._states) and self._states[aborted] == WorkflowStepState.COMPLETED:
+                self._states[aborted] = WorkflowStepState.PENDING
+                self._sync_buttons()
+            self._last_added_visit = None
+        return ok
 
     def item(self, index: int) -> Optional[WorkflowStepItem]:
         try:

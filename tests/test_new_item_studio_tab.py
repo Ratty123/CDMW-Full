@@ -1268,6 +1268,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
             baked_origin=lambda: (0.0, 0.0, 0.0),
             acquire_usage=lambda: object(),
         )
+        tab.controller.draft.model_source = ModelSource.IMPORTED
         tab.controller.model_import = imported
         with patch.object(
             tab.controller,

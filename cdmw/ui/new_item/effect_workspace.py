@@ -359,6 +359,8 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
 
         clean = str(stem or "").strip()
         self._stage_source(clean)
+        if clean and float(scale) != 1.0:
+            self._staged = replace(self._staged, scale=float(scale))
         self._refresh_selection_detail(clean)
         self._refresh_library()
         self._select_stem(clean)
@@ -373,10 +375,19 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         if not self.has_staged_changes():
             self._publish_dirty()
             return True
-        checks = [self._controller.effect_target_compatibility(layer.stem)
+        checks = [(layer, self._controller.effect_target_compatibility(layer.stem))
                   for layer in self._staged.resolved_layers() if layer.enabled]
-        if any(value is None or not value.supported for value in checks):
+        if any(value is None or not value.supported for _layer, value in checks):
             self._refresh_compatibility()
+            messages = []
+            for layer, value in checks:
+                if value is None:
+                    messages.append(f"{layer.name or layer.stem}: Checking compatibility…")
+                elif not value.supported:
+                    messages.extend(value.errors)
+            if messages:
+                self.compatibility_label.setText("\n".join(dict.fromkeys(messages)))
+                self.compatibility_label.setVisible(True)
             return False
         placement = self.placement
         if placement is not None and getattr(placement, '_content_failed', False) and self._has_authored_emitters():
@@ -388,8 +399,13 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
                 reason = str(getattr(placement, "_host_error", "") or placement.status.text() or reason)
             if not self._confirm_unreviewed(reason):
                 return False
+        active_layer = int(self._staged.active_layer)
         self._controller.commit_effect_workspace(self._staged)
-        self._committed = EffectWorkspaceState.from_draft(self._controller.draft)
+        committed = EffectWorkspaceState.from_draft(self._controller.draft)
+        layers = committed.resolved_layers()
+        if layers and 0 <= active_layer < len(layers):
+            committed = replace(committed, active_layer=active_layer)
+        self._committed = committed
         self._staged = self._committed
         self._publish_dirty()
         self.applied.emit(self._committed)
@@ -679,13 +695,17 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.compatibility_label.setVisible(True)
         self.compatibility_label.setText(f"Effect metadata could not be indexed: {message}")
 
-    def _effect_committed_elsewhere(self, _state: object) -> None:
-        was_dirty = self.has_staged_changes()
+    def reload_from_draft(self) -> None:
+        self._effect_committed_elsewhere(self._controller.draft, force=True)
+
+    def _effect_committed_elsewhere(self, _state: object, *, force: bool = False) -> None:
+        was_dirty = False if force else self.has_staged_changes()
         self._committed = EffectWorkspaceState.from_draft(self._controller.draft)
         if not was_dirty:
             self._staged = self._committed
             self._placement_position = self._committed.offset if self._committed.stem else None
             self._refresh_library()
+            self._select_stem(self._staged.stem)
             self._sync_placement_from_state()
             self._refresh_compatibility()
             self._schedule_preview()

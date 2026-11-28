@@ -277,5 +277,5 @@ def apply_definition(raw, settings, snapshot, item_key, template_key, *, stop_ev
             value = dict(source, key=new_key, text_key=str(new_key))
             raw = replace_layout_fields(layout, {'_itemDesc2': field_bytes(layout,'_itemDesc2',encode_local_string(value))}).raw
             plan = SecondaryDescriptionPlan(source['text_key'], str(new_key), dict(text['texts']))
-    validate_definition_dependencies(raw, snapshot, stop_event=stop_event)
+    validate_definition_dependencies(raw, snapshot, stop_event=stop_event, key_layout=key_layout)
     return raw, plan

@@ -213,7 +213,7 @@ def default_build_context(game_root: Path | str | None, *, stop_event: Optional[
         from cdmw.services.new_item_mod_base import mod_folder_payloads
 
         with tempfile.TemporaryDirectory(prefix="cdmwproj-items-") as temporary:
-            result = send_item_packages(list(paths), root, Path(temporary), title, stop_event=stop_event)
+            result = send_item_packages(list(paths), root, Path(temporary), title, stop_event=stop_event, persist_state=False)
             files = {path: payload.read_bytes() for path, payload in mod_folder_payloads(result.folder).items()}
             return files, tuple(read_operations(result.folder) or ())
 
@@ -337,13 +337,23 @@ class BuildPlan:
     context: BuildContext = field(repr=False, default=None)
 
     @property
+    def _defers_only_output(self) -> bool:
+        return bool(
+            self.context is not None
+            and self.context.item_packages_deferred
+            and any(item.kind == "item_package" and item.enabled for item in self.components)
+        )
+
+    @property
     def blocked(self) -> bool:
-        return self.composition.blocked or any(issue.blocking for issue in self.issues) or not self.composition.files
+        return self.composition.blocked or any(issue.blocking for issue in self.issues) or (
+            not self.composition.files and not self._defers_only_output
+        )
 
     def problems(self) -> tuple[str, ...]:
         lines = [f"{issue.title}: {issue.message}" for issue in self.issues if issue.blocking]
         lines.extend(self.composition.problems())
-        if not self.composition.files and not lines:
+        if not self.composition.files and not self._defers_only_output and not lines:
             lines.append("The selected components write no game files.")
         return tuple(lines)
 

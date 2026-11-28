@@ -34,10 +34,18 @@ class ModelPanelPreviewMixin:
         self._preview_mesh_token = None
         self.refresh_preview()
 
+    def _clear_icon_thumbnail(self) -> None:
+        thumb = getattr(self, "icon_thumbnail", None)
+        if thumb is not None:
+            thumb.clear()
+            thumb.setVisible(False)
+
     def _icon_source_changed(self, keep: bool) -> None:
         self._controller.draft.icon = IconSource.TEMPLATE if keep else IconSource.GENERATED
         for widget in (self.icon_source, self.icon_file_button, self.icon_folder_button):
             widget.setEnabled(not keep)
+        if keep:
+            self._clear_icon_thumbnail()
         self._controller.invalidate_plan()
 
     def _character_preview_changed(self, checked: bool) -> None:
@@ -414,8 +422,32 @@ class ModelPanelPreviewMixin:
         if building and not self._controller.busy and self._controller.model_result is None and not getattr(self, "_apply_error", ""):
             self.apply_status.set_note("Building the preview with your model...", EDIT)
 
+    def _replay_dye_test(self) -> None:
+        if getattr(self, "_capture_suspended_dyes", False):
+            return
+        test_dyes = getattr(getattr(self, "dyes", None), "test_dyes", None)
+        if test_dyes is not None and test_dyes.isVisible():
+            state = test_dyes.state
+            if state.enabled or state.highlight:
+                test_dyes._send(state)
+
+    def _restore_capture_dyes(self) -> None:
+        if not getattr(self, "_capture_suspended_dyes", False):
+            return
+        self._capture_suspended_dyes = False
+        test_dyes = getattr(getattr(self, "dyes", None), "test_dyes", None)
+        if test_dyes is not None and test_dyes.isVisible():
+            test_dyes._send(test_dyes.state)
+
     def _capture_inline(self) -> None:
+        test_dyes = getattr(getattr(self, "dyes", None), "test_dyes", None)
+        if test_dyes is not None and (test_dyes.state.enabled or test_dyes.state.highlight):
+            from cdmw.domain.new_item.appearance import DyeTestState
+
+            self._capture_suspended_dyes = True
+            test_dyes._send(DyeTestState())
         if not self.preview.capture():
+            self._restore_capture_dyes()
             self.preview_status.setText(
                 "The viewport is not showing the item yet; wait for it, then capture."
             )
@@ -432,6 +464,7 @@ class ModelPanelPreviewMixin:
 
         from cdmw.ui.archive_browser.static_replacement_custom_icon import custom_item_icon_selected_preview_image
 
+        self._restore_capture_dyes()
         captured = image if isinstance(image, QImage) and not image.isNull() else QImage(str(path))
         if captured.isNull():
             self.preview_status.setText("The capture came back empty.")
@@ -453,7 +486,11 @@ class ModelPanelPreviewMixin:
             self.preview_status.setText(f"The icon could not be made from that selection: {exc}")
             return
         self.generate_icon.setChecked(True)
-        self.icon_source.setText(str(target))
+        self._setting_captured_icon = True
+        try:
+            self.icon_source.setText(str(target))
+        finally:
+            self._setting_captured_icon = False
         self.preview_status.setText(f"Icon taken from the view: {icon.width()} x {icon.height()}.")
         try:
             pixmap = QPixmap.fromImage(icon).scaled(
@@ -470,6 +507,10 @@ class ModelPanelPreviewMixin:
         self._show_preview_timer.stop()
         self._appearance_preview_timer.stop()
         self.operation_spinner.set_running(False)
+        thumbs = getattr(self, "texture_thumbnails", None)
+        if thumbs is not None:
+            thumbs.cancel()
+        self._restore_capture_dyes()
         try:
             self.preview.shutdown()
         except Exception:  # noqa: BLE001
@@ -479,6 +520,10 @@ class ModelPanelPreviewMixin:
         self._show_preview_timer.stop()
         self._appearance_preview_timer.stop()
         self.operation_spinner.set_running(False)
+        thumbs = getattr(self, "texture_thumbnails", None)
+        if thumbs is not None:
+            thumbs.cancel()
+        self._restore_capture_dyes()
         try:
             self.preview.request_shutdown()
         except Exception:  # noqa: BLE001
@@ -492,6 +537,8 @@ class ModelPanelPreviewMixin:
 
     def _store_icon_source(self, text: str) -> None:
         self._controller.draft.icon_source_path = str(text)
+        if not getattr(self, "_setting_captured_icon", False):
+            self._clear_icon_thumbnail()
         self._controller.invalidate_plan()
 
     def _pick_icon_file(self) -> None:

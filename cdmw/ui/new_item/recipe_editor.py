@@ -15,6 +15,7 @@ class RecipeEditor(QWidget):
     def __init__(self, controller, parent=None):
         super().__init__(parent)
         self.controller, self.index, self._syncing = controller, None, False
+        self._recipe_errors: dict[int, str] = {}
         self._lookup = controller.create_lookup_lane()
         self._lookup.completed.connect(self._choices_ready)
         self._lookup.failed.connect(self._choices_failed)
@@ -107,9 +108,18 @@ class RecipeEditor(QWidget):
         controller.busy_changed.connect(lambda busy: self.load.setEnabled(not busy))
         self._show_recipe()
 
+    def _sync_recipe_errors(self) -> None:
+        errors = self.controller.draft.authoring_errors
+        if self._recipe_errors:
+            errors["recipes"] = next(reversed(self._recipe_errors.values()))
+        else:
+            errors.pop("recipes", None)
+
     def _snapshot(self):
         self._tool_lookup.cancel()
         self.index = None
+        self._recipe_errors.clear()
+        self._sync_recipe_errors()
         self._choices()
 
     def _ready(self, kind, index):
@@ -140,6 +150,9 @@ class RecipeEditor(QWidget):
     def _choices(self):
         old = self.recipe.currentData()
         snapshot, index, key = self.controller.snapshot, self.index, self.controller.draft.template_key
+        if getattr(self, "_last_template_key", object()) != key:
+            self._last_template_key = key
+            self._recipe_errors.clear()
         inherited, query = self.inherited.isChecked(), self.search.text()
         def match_recipes(stop):
             rows = recipe_choices(snapshot, index, key, inherited, query, stop)
@@ -248,8 +261,11 @@ class RecipeEditor(QWidget):
             self._commit()
         else:
             draft = self.controller.draft
-            draft.recipes = tuple(value for value in draft.recipes or () if value.recipe_key != self.recipe.currentData()) or None
-            draft.authoring_errors.pop("recipes", None)
+            key = self.recipe.currentData()
+            draft.recipes = tuple(value for value in draft.recipes or () if value.recipe_key != key) or None
+            if key is not None:
+                self._recipe_errors.pop(int(key), None)
+            self._sync_recipe_errors()
             self.controller.invalidate_plan()
             self._show_recipe()
 
@@ -284,16 +300,23 @@ class RecipeEditor(QWidget):
             inherited_outputs = tuple(RecipeOutput(ri, ei, product.minimum, product.enhancement, product.maximum)
                 for ri, key in enumerate(source.reward_keys + source.additional_reward_keys)
                 for ei, product in enumerate(self.index.rewards[key].entries) if product.item_key == draft.template_key)
-            edit = RecipeOverride(self.recipe.currentData(),
+            recipe_key = int(self.recipe.currentData())
+            edit = RecipeOverride(recipe_key,
                 None if tuple(inputs) == self._inherited_inputs(source) else tuple(inputs),
                 None if self.tool.currentData() == source.tool_key else self.tool.currentData(),
                 None if knowledge == source.knowledge_key else knowledge,
                 None if tuple(outputs) == inherited_outputs else tuple(outputs))
             draft.recipes = tuple(value for value in draft.recipes or () if value.recipe_key != edit.recipe_key) + (edit,)
-            draft.authoring_errors.pop("recipes",None)
+            self._recipe_errors.pop(recipe_key, None)
+            self._sync_recipe_errors()
             self.state.setText("Customized recipe · shared source preserved")
         except (ValueError,AttributeError) as exc:
-            draft.authoring_errors["recipes"] = str(exc)
+            key = self.recipe.currentData()
+            if key is not None:
+                self._recipe_errors[int(key)] = str(exc)
+            else:
+                draft.authoring_errors["recipes"] = str(exc)
+            self._sync_recipe_errors()
             self.state.setText(str(exc))
         self.controller.invalidate_plan()
 
@@ -312,6 +335,7 @@ class RecipeEditor(QWidget):
 
     def _reset(self, value):
         self.controller.draft.recipes = value
-        self.controller.draft.authoring_errors.pop("recipes",None)
+        self._recipe_errors.clear()
+        self._sync_recipe_errors()
         self.controller.invalidate_plan()
         self._show_recipe()

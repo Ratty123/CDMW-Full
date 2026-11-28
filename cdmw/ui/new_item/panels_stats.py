@@ -508,6 +508,14 @@ class StatsPanel(QGroupBox):
         editor = getattr(self, "game_tables", None)
         if editor is not None and editor.edits() != tuple(self._controller.draft.table_edits or ()):
             editor.set_edits(self._controller.draft.table_edits)
+        table_count = len(tuple(self._controller.draft.table_edits or ()))
+        self.game_tables_summary.setText(
+            f"{table_count:,} other game table value(s) are changed in this mod."
+            if table_count
+            else "No other game table values are changed."
+        )
+        if hasattr(self, "companions"):
+            self.refresh_companions()
         self._grid = self._controller.stat_grid()
         self._syncing = True
         self.table.blockSignals(True)
@@ -712,7 +720,19 @@ class StatsPanel(QGroupBox):
         perks = draft.socket_items if draft.socket_items is not None else tuple(controller.template_socket_items())
         bonuses = draft.equipment_bonuses
         bonus_count = sum(len(level.bonuses) for level in bonuses) if bonuses else 0
-        price = draft.price_values.get(0) if draft.price_values else None
+        price = None
+        price_currency = ""
+        price_items = tuple(getattr(grid, "price_items", ()) or ()) if grid is not None else ()
+        template_prices = {key: (label, template) for key, label, template in price_items}
+        if draft.price_values:
+            price_key = _COPPER_ITEM_KEY if _COPPER_ITEM_KEY in draft.price_values else next(iter(draft.price_values))
+            price = draft.price_values[price_key]
+            if price_key in template_prices:
+                price_currency = template_prices[price_key][0]
+            elif snapshot is not None:
+                price_currency = str(snapshot.item_names().get(price_key, "") or "")
+        elif price_items:
+            price_key, price_currency, price = price_items[0]
         summary = ItemSummary(
             name=(draft.display_names or {}).get("eng") or draft.internal_name,
             template=str(getattr(row, "string_key", "") or "") if row is not None else "",
@@ -726,6 +746,7 @@ class StatsPanel(QGroupBox):
             bonus_levels=sum(1 for level in bonuses if level.bonuses) if bonuses else 0,
             bonuses=bonus_count,
             price=price,
+            price_currency=price_currency,
             companions=len(draft.cdpatch_companions),
         )
         self.summary_card.set_summary(summary)
@@ -1308,7 +1329,12 @@ class StatsPanel(QGroupBox):
         draft.stat_settings = None
         draft.inventory_settings = None
         draft.definition_settings = None
-        draft.behavior_settings = None
+        if draft.behavior_settings is not None and "prefabs" in draft.behavior_settings.fields:
+            draft.behavior_settings = type(draft.behavior_settings)(
+                fields={"prefabs": draft.behavior_settings.fields["prefabs"]}
+            )
+        else:
+            draft.behavior_settings = None
         draft.own_enhancement_rows = False
         self.own_rows.blockSignals(True)
         self.own_rows.setChecked(False)

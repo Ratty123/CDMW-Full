@@ -11,7 +11,8 @@ def layer_matrix(layer):
 
 
 def preview_effect_layers(snapshot, layers, active_layer=0, *, cancelled=lambda: False):
-    emitters, notes, editor = [], [], []
+    emitters, carriers, sub_links, notes, editor = [], [], [], [], []
+    vector_fields, spline_tracks = {}, {}
     box = ((-0.5,) * 3, (0.5,) * 3)
     for index, layer in enumerate(layers):
         if not layer.stem:
@@ -25,5 +26,21 @@ def preview_effect_layers(snapshot, layers, active_layer=0, *, cancelled=lambda:
             editor = list(preview.editor_emitters)
         notes.extend(f"{layer.name or layer.stem}: {note}" for note in preview.notes)
         if layer.enabled:
-            emitters.extend(replace(e, layer_index=index, layer_transform=layer_matrix(layer)) for e in preview.emitters)
-    return EffectPreview("composition", tuple(emitters), *box, notes=tuple(notes), active_layer=active_layer, editor_emitters=tuple(editor))
+            matrix = layer_matrix(layer)
+            emitters.extend(replace(e, layer_index=index, layer_transform=matrix) for e in preview.emitters)
+            carriers.extend(replace(c, layer_index=index, layer_transform=matrix) for c in preview.carriers)
+            sub_links.extend(dict(link) for link in preview.sub_emitter_links)
+            vector_fields.update(preview.vector_fields)
+            spline_tracks.update(preview.spline_tracks)
+    return EffectPreview(
+        "composition",
+        tuple(emitters),
+        *box,
+        notes=tuple(notes),
+        active_layer=active_layer,
+        editor_emitters=tuple(editor),
+        carriers=tuple(carriers),
+        sub_emitter_links=tuple(sub_links),
+        vector_fields=vector_fields,
+        spline_tracks=spline_tracks,
+    )

@@ -272,6 +272,7 @@ fn verify_samples(
         material_mask: [0., 0., 1., 1.],
         material_shading: [1., 0., 0., 0.],
         material_uv: [1., 1., 0., 0.],
+        ..Default::default()
     };
     let white = [255; 16];
     let center = |pixels: &[u8]| -> [u8; 3] {

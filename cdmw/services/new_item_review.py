@@ -17,8 +17,13 @@ def authoring_review_lines(plan):
         lines.extend(f"  Output: {value}" for value in recipe['outputs'])
     for route in manifest.get("reward_acquisitions",()):
         lines.append(f"Reward route: {route}")
-    for route in manifest.get("shops",()):
-        lines.append(f"Shop route: {route}")
+    for route in (manifest.get("stores") or manifest.get("shops") or ()):
+        if isinstance(route, dict):
+            store_name = route.get("name", route.get("store_name", ""))
+            kind = route.get("kind", route.get("mode", ""))
+            lines.append(f"Shop route: {store_name} ({kind})" if kind else f"Shop route: {store_name}")
+        else:
+            lines.append(f"Shop route: {route}")
     lines.append("Files replaced:")
     lines.extend(f"- {request.entry.path}" for request in plan.patches)
     return lines

@@ -297,7 +297,7 @@ class NewItemSpec:
 
         return (self.model_source is ModelSource.IMPORTED or bool(self.active_effect_layers) or bool(self.variants)
                 or bool(self.glow and self.glow.wanted) or self.translucency is not None or bool(self.template_transform) or bool(self.shader_controls)
-                or self.body_visibility.wanted or bool(self.texture_overrides))
+                or bool(self.surface_settings) or self.body_visibility.wanted or bool(self.texture_overrides))
 
     @property
     def needs_new_stem(self) -> bool:

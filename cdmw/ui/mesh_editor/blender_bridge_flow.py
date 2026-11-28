@@ -691,14 +691,25 @@ def stop_hub() -> None:
 def _start_new_item_import(page, path) -> str:
     from pathlib import Path as _Path
 
-    if getattr(page.controller, "busy", False):
+    controller = getattr(page, "controller", None)
+    if getattr(controller, "busy", False):
         return "Create New Item is busy; send the model again when it finishes."
+    model_path = _Path(path)
+    draft = getattr(controller, "draft", None)
+    if draft is not None and getattr(draft, "template_key", None) is None:
+        open_source = getattr(page, "open_model_source", None)
+        if callable(open_source):
+            open_source(model_path)
+        return "Choose a template first."
+    steps = getattr(page, "steps", None)
+    if steps is not None and hasattr(steps, "setCurrentRow"):
+        steps.setCurrentRow(2)
     panel = page.model_panel
     index = panel.import_skin_policy.findData("preserve")
     if index >= 0:
         panel.import_skin_policy.setCurrentIndex(index)
     panel.import_model.setChecked(True)
-    panel._start_import(_Path(path), panel.import_skin_policy.currentData())
+    panel._start_import(model_path, panel.import_skin_policy.currentData())
     return ""
 
 

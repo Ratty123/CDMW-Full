@@ -478,10 +478,25 @@ class TemplatePanel(QGroupBox):
             self._apply_pick()
 
     def prefill(self, template_key: int) -> None:
+        from cdmw.services.new_item_template_search import USABLE_ITEMS_CATEGORY
+
         self._pick_timer.stop()
         self._pending_key = None
+        snapshot = self._controller.snapshot
+        usable = False
+        if snapshot is not None:
+            catalogue = snapshot.template_search_catalogue()
+            usable = int(template_key) in catalogue.category_members.get(USABLE_ITEMS_CATEGORY, frozenset())
+        target_category = USABLE_ITEMS_CATEGORY if usable else None
+        category_index = self.category.findData(target_category)
+        if category_index < 0:
+            category_index = self.category.findData(None)
         with QSignalBlocker(self.category):
-            self.category.setCurrentIndex(self.category.findData(None))
+            if category_index >= 0:
+                self.category.setCurrentIndex(category_index)
+        with QSignalBlocker(self.worn_by):
+            self.worn_by.setCurrentIndex(0)
+        self._sync_worn_by_enabled()
         with QSignalBlocker(self.filter_edit):
             self.filter_edit.setText(str(template_key))
         self._controller.set_template(template_key)

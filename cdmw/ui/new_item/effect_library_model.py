@@ -181,7 +181,9 @@ class EffectLibraryRow:
     @classmethod
     def from_stem(cls, stem: str, facts: Optional[EffectFacts]) -> "EffectLibraryRow":
         name = facts.name if facts is not None else ""
-        incomplete = facts is None or bool(facts.walk_note or getattr(facts, "missing_dependencies", ()) or getattr(facts, "dependency_notes", ()))
+        missing = getattr(facts, "missing_dependencies", ()) if facts is not None else ()
+        missing_emitters = tuple(dep for dep in missing if str(dep).lower().endswith(".paem"))
+        incomplete = facts is None or bool(facts.walk_note or missing_emitters or getattr(facts, "dependency_notes", ()))
         loops = bool(facts and facts.loops) or (incomplete and "loop" in _semantic_words(stem))
         behavior = "Loop" if loops else "Unknown" if incomplete else "One-shot"
         label = effect_display_label(stem, name)

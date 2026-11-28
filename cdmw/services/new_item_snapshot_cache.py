@@ -1385,6 +1385,7 @@ def load_snapshot_cache(
         OSError,
         ValueError,
         KeyError,
+        IndexError,
         TypeError,
         struct.error,
         UnicodeDecodeError,

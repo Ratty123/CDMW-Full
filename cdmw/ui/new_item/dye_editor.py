@@ -166,7 +166,10 @@ class DyeEditor(QGroupBox):
             self.state.setText(message)
 
     def _snapshot(self):
-        self.index=None
+        from cdmw.domain.new_item.appearance import dye_color_groups
+
+        self.index = None
+        self.test_dyes.set_color_groups(dye_color_groups(None))
         self.refresh()
 
     def refresh(self,*_):
@@ -179,6 +182,7 @@ class DyeEditor(QGroupBox):
         self.blockSignals(True)
         self.setChecked(enabled)
         self.blockSignals(False)
+        self.test_dyes.setEnabled(True)
         self.contents.setVisible(enabled)
         if context != self._context:
             self.mask.clear()
@@ -217,7 +221,9 @@ class DyeEditor(QGroupBox):
         self.mappings.clear()
         for value in values or ():
             self.mappings.addItem(f"{value.target_submesh} ← {value.source_submesh} · RGB {value.slots}")
-        self.add.setEnabled(row is not None)
+        self._validate_target()
+        if row is None:
+            self.add.setEnabled(False)
         self.state.setText("Template assignments inherited." if values is None else f"{len(values)} explicit dye mapping(s).")
 
     def _preset(self):
@@ -245,7 +251,7 @@ class DyeEditor(QGroupBox):
             self.state.setText(str(exc))
 
     def _add(self):
-        if self.source.currentData() is None or not self.target.currentText().strip():
+        if self.source.currentData() is None or not self.target.currentText().strip() or not self._validate_target():
             return
         assignment=DyeAssignment(self.target.currentText().strip(),self.source.currentData(),tuple(box.value() for box in self.slots),self.mask.text().strip())
         values=self._values()

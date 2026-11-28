@@ -286,9 +286,9 @@ impl MeshParticles {
         asset: &EffectMeshAsset,
     ) -> Result<usize, RenderError> {
         if asset.vertices.is_empty()
-            || asset.vertices.len() > 16384
+            || asset.vertices.len() > 65536
             || asset.indices.is_empty()
-            || asset.indices.len() > 8192 * 3
+            || asset.indices.len() > 131072 * 3
             || !asset.indices.len().is_multiple_of(3)
             || self.resources.meshes.len() >= 2048
             || self
@@ -298,7 +298,7 @@ impl MeshParticles {
                 .map(|m| m.vertices.size())
                 .sum::<u64>()
                 + (asset.vertices.len() * std::mem::size_of::<EffectMeshVertex>()) as u64
-                > 32 * 1024 * 1024
+                > 64 * 1024 * 1024
             || self
                 .resources
                 .meshes
@@ -306,7 +306,7 @@ impl MeshParticles {
                 .map(|m| m.indices.size())
                 .sum::<u64>()
                 + (asset.indices.len() * 4) as u64
-                > 16 * 1024 * 1024
+                > 32 * 1024 * 1024
         {
             return Err(RenderError::ResourceLimit);
         }
@@ -433,6 +433,9 @@ impl MeshParticles {
                 }),
                 capacity,
             ));
+            for mesh in &mut self.resources.meshes {
+                mesh.binding = None;
+            }
         }
         let buffer = &self
             .resources

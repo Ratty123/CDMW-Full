@@ -69,7 +69,7 @@ class LanguageControllerMixin:
                 tab_widget = created_tool_widget(getattr(self, tab_attr, None))
                 if tab_widget is not None and hasattr(tab_widget, "_state_fingerprint"):
                     tab_widget._state_fingerprint = b""
-                    push_state = getattr(tab_widget, "_push_state", None)
+                    push_state = getattr(tab_widget, "_publish_state", None) or getattr(tab_widget, "_push_state", None)
                     if callable(push_state):
                         push_state()
             self._ui_translation_applied = True

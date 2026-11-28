@@ -246,6 +246,8 @@ fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32)
         let wn = lightning_normalize(input.world_normal);
         particle_input.world_normal = wn;
         particle_input.facing = select(-1.0, abs(dot(wn, view_dir)), dot(wn, wn) > 0.5);
+        particle_input.sequence_info = vec4<f32>(0.0);
+        particle_input.material_extra2 = vec4<f32>(0.0, 1.0, 0.0, 0.0);
         return shade_effect_particle(particle_input, sample_index);
     }
     var colour = input.colour;
@@ -278,6 +280,8 @@ fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32)
     particle_input.material_uv = vec4<f32>(1.0, 1.0, 0.0, 0.0);
     particle_input.world_normal = input.world_normal;
     particle_input.facing = -1.0;
+    particle_input.sequence_info = vec4<f32>(0.0);
+    particle_input.material_extra2 = vec4<f32>(0.0, 1.0, 0.0, 0.0);
     return shade_effect_particle(particle_input, sample_index);
 }
 "#;
