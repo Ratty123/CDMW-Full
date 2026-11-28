@@ -254,9 +254,14 @@ def _same_row(left: WeightRow, right: WeightRow) -> bool:
 
 # -- left / right bone matching ---------------------------------------------------------
 
-_SIDE_TOKEN = re.compile(r"(?<![A-Za-z])(L|R|l|r|Left|Right|left|right|LEFT|RIGHT)(?![a-z])")
+_SIDE_TOKEN = re.compile(r"(?<![A-Za-z])(?:(Left|Right|left|right|LEFT|RIGHT)(?![a-z])|(L|R|l|r)(?![A-Za-z]))")
 _SWAP = {"L": "R", "R": "L", "l": "r", "r": "l", "Left": "Right", "Right": "Left",
          "left": "right", "right": "left", "LEFT": "RIGHT", "RIGHT": "LEFT"}
+
+
+def _side_token(match: re.Match[str]) -> tuple[str, int, int]:
+    group = 1 if match.group(1) is not None else 2
+    return match.group(group), match.start(group), match.end(group)
 
 
 def bone_side(name: str) -> str:
@@ -264,7 +269,8 @@ def bone_side(name: str) -> str:
     match = _SIDE_TOKEN.search(str(name or ""))
     if match is None:
         return ""
-    return "L" if match.group(1).lower() in {"l", "left"} else "R"
+    token, _s, _e = _side_token(match)
+    return "L" if token.lower() in {"l", "left"} else "R"
 
 
 def mirrored_bone_name(name: str) -> str | None:
@@ -273,7 +279,8 @@ def mirrored_bone_name(name: str) -> str | None:
     match = _SIDE_TOKEN.search(text)
     if match is None:
         return None
-    return text[: match.start(1)] + _SWAP[match.group(1)] + text[match.end(1):]
+    token, start, end = _side_token(match)
+    return text[:start] + _SWAP[token] + text[end:]
 
 
 def mirrored_slot_map(slot_names: Mapping[int, str]) -> dict[int, int | None]:

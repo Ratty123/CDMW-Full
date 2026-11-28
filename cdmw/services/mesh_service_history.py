@@ -453,6 +453,61 @@ class MeshHistoryServiceMixin:
                 final_metrics["history_autosave_deferred"] = 1.0
         return replace(result, metrics=final_metrics)
 
+    def rollback_last_history_step(self, session_id: str) -> MeshEditResult:
+        """Restore and discard the latest undo snapshot without pushing onto ``redo_stack``."""
+        session = self._session(session_id)
+        with session.export_lock:
+            self._require_no_pending_refit_shape_restore_locked(session)
+            if not session.undo_stack:
+                return self._result(session, "undo", status="noop")
+            snapshot = session.undo_stack[-1]
+            profile_lock = self._history_profile_lock(snapshot)
+            with profile_lock:
+                _service_call("_validate_mesh_morph_profile_history_state", snapshot)
+                _reconcile_journal_depth(session)
+                journal_depth_after = (
+                    snapshot.journal_depth
+                    if snapshot.journal_depth is not None
+                    else max(0, session.history_journal_depth - 1)
+                )
+                native_editor_history = snapshot.native_editor_history
+                if native_editor_history:
+                    outcome = _service_call("_restore_native_editor_history", session, snapshot, "undo")
+                else:
+                    outcome = self._restore_snapshot_with_morph_locked(session, snapshot)
+                session.undo_stack.pop()
+                if snapshot.morph_profile_root is not None and snapshot.morph_session_state is None:
+                    self._morph_sessions.pop(session.session_id, None)
+                session.history_journal_depth = journal_depth_after
+                _dispose_history_snapshot_without_state_failure(snapshot)
+                _dispose_history_snapshot_without_state_failure(outcome.snapshot)
+                if session.native_editor_mesh_dirty:
+                    _apply_native_editor_dirty_counts(session)
+                else:
+                    refresh_mesh_totals(session.working_mesh)
+                    session.selection = _service_call(
+                        "_prune_selection_to_mesh",
+                        session.working_mesh,
+                        session.selection,
+                    )
+                if native_editor_history:
+                    self._refresh_cached_morph_after_history_locked(
+                        session,
+                        topology_changed=outcome.topology_changed,
+                    )
+                return self._result(
+                    session,
+                    "undo",
+                    affected=outcome.affected_submesh_indices,
+                    changed=outcome.changed_vertices_by_submesh,
+                    native_selection_groups=outcome.native_selection_groups,
+                    native_preview_vertex_update_groups=outcome.native_preview_vertex_update_groups,
+                    native_preview_triangle_groups=outcome.native_preview_triangle_groups,
+                    topology_changed=outcome.topology_changed,
+                    submesh_count_delta=outcome.submesh_count_delta,
+                    submesh_counts=outcome.submesh_counts,
+                )
+
     def redo(self, session_id: str) -> MeshEditResult:
         session = self._session(session_id)
         with session.export_lock:

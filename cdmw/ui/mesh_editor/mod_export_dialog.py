@@ -263,6 +263,9 @@ class MeshModExportDialog(QDialog):
             self.body_hiding_panel.enabled_box.toggled.connect(self._refresh_refit_exclusion)
             self.keep_layers.toggled.connect(self._refresh_refit_exclusion)
             self.body_hiding_panel.custom.toggled.connect(self._refresh_destination)
+            if self.body_hiding_panel._initial is not None and not self.keep_layers.isChecked():
+                self.body_hiding_panel.enabled_box.setChecked(True)
+            self._refresh_refit_exclusion()
 
         self.send_to_dmm = QCheckBox("Send directly to DMM mods folder", self)
         self.send_to_dmm.setObjectName("hair_send_to_dmm")
@@ -362,7 +365,8 @@ class MeshModExportDialog(QDialog):
         self.keep_layers.setEnabled(not hiding)
         if self.body_hiding_panel is not None:
             self.body_hiding_panel.enabled_box.setEnabled(not self.keep_layers.isChecked())
-        self._refresh_destination()
+        if hasattr(self, "destination"):
+            self._refresh_destination()
 
     def done(self, result: int) -> None:
         if self.body_hiding_panel is not None:

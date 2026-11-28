@@ -10,6 +10,64 @@ from cdmw.core import image_ops
 from cdmw.models import TextureEditorAdjustmentLayer, TextureEditorDocument, TextureEditorLayer
 
 
+def _premultiply_rgba_uint8(source: np.ndarray) -> np.ndarray:
+    src_f = source.astype(np.float32)
+    alpha = src_f[..., 3:4] / np.float32(255.0)
+    out = src_f.copy()
+    out[..., :3] = np.clip(np.rint(src_f[..., :3] * alpha), 0.0, 255.0)
+    return out.astype(np.uint8)
+
+
+def _unpremultiply_rgba_uint8(premultiplied: np.ndarray) -> np.ndarray:
+    out_f = premultiplied.astype(np.float32)
+    alpha_u8 = premultiplied[..., 3]
+    alpha_ratio = out_f[..., 3:4] / np.float32(255.0)
+    nonzero = alpha_u8 > 0
+    rgb = np.zeros_like(out_f[..., :3])
+    safe_ratio = np.where(alpha_ratio > np.float32(1e-6), alpha_ratio, np.float32(1.0))
+    rgb[nonzero] = np.clip(np.rint(out_f[..., :3] / safe_ratio), 0.0, 255.0)[nonzero]
+    out = np.empty_like(premultiplied, dtype=np.uint8)
+    out[..., :3] = rgb.astype(np.uint8)
+    out[..., 3] = alpha_u8
+    return out
+
+
+def _resize_rgba_premultiplied(
+    pixels: np.ndarray,
+    width: int,
+    height: int,
+    interpolation: str,
+) -> np.ndarray:
+    source = np.asarray(pixels, dtype=np.uint8)
+    target_width = max(1, int(width))
+    target_height = max(1, int(height))
+    if (
+        source.ndim != 3
+        or source.shape[2] != 4
+        or interpolation == "nearest"
+        or int(source[..., 3].min()) == 255
+    ):
+        resized = image_ops.resize(source, target_width, target_height, interpolation)
+        return np.ascontiguousarray(resized, dtype=np.uint8)
+    premul = _premultiply_rgba_uint8(source)
+    resized = image_ops.resize(premul, target_width, target_height, interpolation)
+    return np.ascontiguousarray(_unpremultiply_rgba_uint8(resized), dtype=np.uint8)
+
+
+def _warp_affine_rgba_premultiplied(
+    pixels: np.ndarray,
+    matrix: np.ndarray,
+    width: int,
+    height: int,
+) -> np.ndarray:
+    source = np.asarray(pixels, dtype=np.uint8)
+    if source.ndim != 3 or source.shape[2] != 4:
+        return np.ascontiguousarray(image_ops.warp_affine_linear(source, matrix, width, height), dtype=np.uint8)
+    premul = _premultiply_rgba_uint8(source)
+    warped = image_ops.warp_affine_linear(premul, matrix, width, height)
+    return np.ascontiguousarray(_unpremultiply_rgba_uint8(warped), dtype=np.uint8)
+
+
 def _resize_array(
     pixels: np.ndarray,
     width: int,
@@ -27,8 +85,7 @@ def _resize_array(
     else:
         shrinking = target_width < source.shape[1] or target_height < source.shape[0]
         interpolation = "area" if shrinking else "linear"
-    resized = image_ops.resize(source, target_width, target_height, interpolation)
-    return np.ascontiguousarray(resized, dtype=np.uint8)
+    return _resize_rgba_premultiplied(source, target_width, target_height, interpolation)
 
 def _channel_edit_flags(document: TextureEditorDocument) -> Tuple[bool, bool, bool, bool]:
     return (
@@ -269,11 +326,17 @@ def _apply_adjustment_to_rgba(
         hue, sat, value = _rgb_to_hsv_float(rgb)
         hue_shift = float(params.get("hue", 0.0))
         sat_shift = float(params.get("saturation", 0.0))
-        light_shift = float(params.get("lightness", 0.0))
+        light_shift = max(-100.0, min(100.0, float(params.get("lightness", 0.0))))
         hue = np.mod(hue + hue_shift, 360.0)
         sat = np.clip(sat * (1.0 + (sat_shift / 100.0)), 0.0, 1.0)
-        value = np.clip(value * (1.0 + (light_shift / 100.0)), 0.0, 255.0)
-        adjusted_rgb = _hsv_float_to_rgb(hue, sat, value)
+        adjusted_rgb_f = _hsv_float_to_rgb(hue, sat, value).astype(np.float32)
+        if light_shift > 0.0:
+            l_ratio = np.float32(light_shift / 100.0)
+            adjusted_rgb_f = adjusted_rgb_f + l_ratio * (np.float32(255.0) - adjusted_rgb_f)
+        elif light_shift < 0.0:
+            l_ratio = np.float32(1.0 + (light_shift / 100.0))
+            adjusted_rgb_f = adjusted_rgb_f * l_ratio
+        adjusted_rgb = np.clip(np.round(adjusted_rgb_f), 0.0, 255.0).astype(np.uint8)
     elif adj_type == "brightness_contrast":
         brightness = max(-1.0, min(1.0, float(params.get("brightness", 0.0)) / 100.0))
         contrast = max(-1.0, min(1.0, float(params.get("contrast", 0.0)) / 100.0))
@@ -287,19 +350,33 @@ def _apply_adjustment_to_rgba(
         exposure = max(-2.0, min(2.0, float(params.get("exposure", 0.0)) / 50.0))
         offset = max(-0.5, min(0.5, float(params.get("offset", 0.0)) / 200.0))
         gamma = max(0.1, min(4.0, float(params.get("gamma", 1.0))))
-        rgb_f = rgb.astype(np.float32) / 255.0
-        rgb_f = np.clip((rgb_f * (2.0 ** exposure)) + offset, 0.0, 1.0)
-        rgb_f = np.power(rgb_f, 1.0 / gamma)
-        adjusted_rgb = np.clip(np.round(rgb_f * 255.0), 0.0, 255.0).astype(np.uint8)
+        rgb_srgb = rgb.astype(np.float32) / np.float32(255.0)
+        linear = np.where(
+            rgb_srgb <= np.float32(0.04045),
+            rgb_srgb / np.float32(12.92),
+            np.power((np.maximum(rgb_srgb, np.float32(0.0)) + np.float32(0.055)) / np.float32(1.055), np.float32(2.4)),
+        )
+        linear = np.clip((linear * np.float32(2.0 ** exposure)) + np.float32(offset), 0.0, 1.0)
+        rgb_out = np.where(
+            linear <= np.float32(0.0031308),
+            linear * np.float32(12.92),
+            np.float32(1.055) * np.power(np.maximum(linear, np.float32(0.0)), np.float32(1.0 / 2.4)) - np.float32(0.055),
+        )
+        rgb_out = np.power(np.clip(rgb_out, 0.0, 1.0), np.float32(1.0 / gamma))
+        adjusted_rgb = np.clip(np.round(rgb_out * 255.0), 0.0, 255.0).astype(np.uint8)
     elif adj_type == "color_balance":
         red_cyan = max(-100.0, min(100.0, float(params.get("red_cyan", 0.0)))) * 0.9
         green_magenta = max(-100.0, min(100.0, float(params.get("green_magenta", 0.0)))) * 0.9
         blue_yellow = max(-100.0, min(100.0, float(params.get("blue_yellow", 0.0)))) * 0.9
-        adjusted_rgb = rgb.astype(np.int16)
-        adjusted_rgb[..., 0] += int(round(red_cyan))
-        adjusted_rgb[..., 1] += int(round(green_magenta))
-        adjusted_rgb[..., 2] += int(round(blue_yellow))
-        adjusted_rgb = np.clip(adjusted_rgb, 0, 255).astype(np.uint8)
+        rgb_f = rgb.astype(np.float32)
+        luma = ((rgb_f[..., 0:1] * 0.2126) + (rgb_f[..., 1:2] * 0.7152) + (rgb_f[..., 2:3] * 0.0722)) / np.float32(255.0)
+        tonal_weight = np.clip(np.float32(4.0) * luma * (np.float32(1.0) - luma), 0.0, 1.0)
+        visible_mask = (alpha > 0).astype(np.float32)
+        cb_weight = tonal_weight * visible_mask
+        rgb_f[..., 0:1] += np.float32(red_cyan) * cb_weight
+        rgb_f[..., 1:2] += np.float32(green_magenta) * cb_weight
+        rgb_f[..., 2:3] += np.float32(blue_yellow) * cb_weight
+        adjusted_rgb = np.clip(np.round(rgb_f), 0, 255).astype(np.uint8)
     elif adj_type == "vibrance":
         vibrance = max(-100.0, min(100.0, float(params.get("vibrance", 0.0)))) / 100.0
         saturation = max(-100.0, min(100.0, float(params.get("saturation", 0.0)))) / 100.0

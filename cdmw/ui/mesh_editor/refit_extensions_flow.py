@@ -113,9 +113,21 @@ class RefitBatchBridge(QObject):
         queue.completed.connect(self._completed)
         queue.failed.connect(self._failed)
         queue.busy_changed.connect(self._busy)
+        if queue.busy:
+            self._sync_from_queue()
+
+    def _sync_from_queue(self) -> None:
+        if not self.outfits and self.queue.busy:
+            active_req = getattr(getattr(self.queue, "_worker", None), "request", None)
+            if active_req is not None:
+                self.outfits = [str(getattr(getattr(o, "entry", o), "path", "")) for o in getattr(active_req, "outfits", ()) or ()]
+        for idx in getattr(self.queue, "results", {}):
+            self.progress.pop(int(idx), None)
 
     def state(self) -> dict[str, Any]:
         queue = self.queue
+        if not self.outfits and queue.busy:
+            self._sync_from_queue()
         report = queue.last_report
         finished = [{"index": int(index), **result.to_dict()} for index, result in sorted(queue.results.items())]
         return {
@@ -197,10 +209,14 @@ def _batch_recipe(context, args: Mapping[str, Any]):
 def _start_batch(tab, session, args: Mapping[str, Any], bridge: RefitBatchBridge) -> None:
     from PySide6.QtWidgets import QFileDialog
 
+    from cdmw.domain.packages.layout import sanitize_mod_package_folder_name
     from cdmw.domain.workspace import workspace_paths
     from cdmw.services.mesh_refit_batch import RefitBatchRequest
     from cdmw.services.mesh_refit_reference_lookup import _dependencies
 
+    queue = bridge.queue
+    if queue.busy:
+        raise ValueError("A batch is already running; cancel it or wait for it to finish.")
     outfits = tuple(getattr(session, "refit_batch_outfits", ()) or ())
     if not outfits:
         raise ValueError("Add outfits to the batch first.")
@@ -218,8 +234,12 @@ def _start_batch(tab, session, args: Mapping[str, Any], bridge: RefitBatchBridge
             tab._archive_refit_picker_active = False
         if not folder:
             raise ValueError("Batch not started: no folder was chosen for the DMM pack.")
-        bundle_root = Path(folder) / title
-    queue = bridge.queue
+        safe_folder_name = sanitize_mod_package_folder_name(title)
+        base_folder = Path(folder).resolve()
+        candidate_bundle = (base_folder / safe_folder_name).resolve()
+        if candidate_bundle.parent != base_folder:
+            raise ValueError("Refit bundle folder name must stay directly inside the chosen folder.")
+        bundle_root = base_folder / safe_folder_name
     request_id = queue.next_request_id()
     settings_path = Path(str(tab.settings.fileName() or "settings.ini")).expanduser()
     stamp = time.strftime("%Y%m%d-%H%M%S")

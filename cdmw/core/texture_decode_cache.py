@@ -141,8 +141,14 @@ def preview_staging_dir(final_dir: Path) -> Iterator[Path]:
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def publish_preview_pair(staged_png: Path, final_png: Path, report: Mapping[str, Any]) -> Path:
-    if preview_pair_is_valid(final_png):
+def publish_preview_pair(
+    staged_png: Path,
+    final_png: Path,
+    report: Mapping[str, Any],
+    *,
+    overwrite: bool = False,
+) -> Path:
+    if not overwrite and preview_pair_is_valid(final_png):
         return final_png
     if not preview_png_is_valid(staged_png):
         raise ValueError(f"Preview helper produced an invalid PNG: {staged_png}")

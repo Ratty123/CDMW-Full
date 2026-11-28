@@ -398,3 +398,57 @@ def test_the_hub_starts_once_and_hands_models_to_create_new_item(tmp_path, monke
         time.sleep(0.01)
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
+
+
+def test_hub_return_adapter_rig_preserve_exporter_manifest_and_controller_export_reply(tmp_path) -> None:
+    from cdmw.services.blender_bridge.controller import _HubReturnLinkAdapter
+    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+
+    hub = BlenderBridgeHub(tmp_path / "ws", resolve_body=lambda _t: _body(), alive=lambda _pid: True)
+    peer = FakeBlender(hub.link.root, hub.link.link_id)
+    peer.hello()
+    hub.poll()
+    hub.package = {"generation": 0, "assets": [{"asset_id": "keep"}], "parts": [{"part_index": 0}]}
+    peer.mailbox.send("rig_pull_request", {"target": "Kliff 1_phm"})
+    hub.poll()
+    assert hub.package["assets"] == [{"asset_id": "keep"}]
+    staged = SimpleNamespace(seq=2, route="edit", generation=1)
+    adapter = _HubReturnLinkAdapter(hub.link, {"assets": [], "parts": []}, staged, lambda *_a, **_kw: None)
+    assert adapter.status.state == "connected"
+    hub.close()
+
+    # Exporter writes DMM manifest.json + modinfo.json even in loose fallback mode.
+    exporter = BlenderDirectExporter()
+    mod_dir, _warns = exporter.build_dmm_mod(
+        entries_payloads=[(None, "character/model/sword.pac", b"PAC")],
+        output_root=tmp_path / "out",
+        mod_title="BridgeSword",
+    )
+    assert (mod_dir / "manifest.json").is_file() and (mod_dir / "modinfo.json").is_file()
+
+    # Edit-link controller replies to export_request instead of hanging Blender.
+    from cdmw.services.blender_bridge.link import CdmwLink
+
+    ctrl = BlenderBridgeController(tmp_path / "ws2", alive=lambda _pid: True)
+    ctrl.link = CdmwLink(tmp_path / "ws2", "sword", alive=lambda _pid: True)
+    ctrl.link.begin_export()
+    ctrl.link.publish_package({"generation": 1}, {"assets": [], "parts": []}, mesh_revision=1)
+    c_peer = FakeBlender(ctrl.link.root, ctrl.link.link_id)
+    c_peer.hello()
+    ctrl.poll()
+    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
+    glb = c_peer.root / "returns" / "out.glb"
+    glb.parent.mkdir(parents=True, exist_ok=True)
+    glb.write_bytes(b"GLB")
+    c_peer.mailbox.send("export_request", {
+        "request_id": 9,
+        "mode": "game_file",
+        "route": "edit",
+        "output_path": str(tmp_path / "out.pac"),
+        "files": [protocol.file_ref(c_peer.root, glb, role="asset", asset_id="asset")],
+    })
+    events = ctrl.poll()
+    assert any(ev["kind"] == "export_failed" for ev in events)
+    ctrl.close()

@@ -73,34 +73,36 @@ class WaveformView(QWidget):
 
     def paintEvent(self, _event) -> None:  # type: ignore[override]
         painter = QPainter(self)
-        palette = self.palette()
-        painter.fillRect(self.rect(), palette.base())
-        width, height = self.width(), self.height()
-        middle = height / 2.0
-        if self.loop and self.duration > 0:
-            shade = QColor(palette.highlight().color())
-            shade.setAlpha(40)
-            painter.fillRect(QRectF(self._x(self.loop[0]), 0, self._x(self.loop[1]) - self._x(self.loop[0]), height), shade)
-        if self.envelope:
-            painter.setPen(QPen(palette.text().color(), 1))
-            count = len(self.envelope)
-            for index, peak in enumerate(self.envelope):
-                x = width * index / count
-                reach = peak * (middle - 2)
-                painter.drawLine(QPointF(x, middle - reach), QPointF(x, middle + reach))
-        else:
-            painter.setPen(palette.placeholderText().color())
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Choose a sound and press Play")
-        marker_pen = QPen(palette.highlight().color(), 1, Qt.PenStyle.DashLine)
-        painter.setPen(marker_pen)
-        for seconds, _label in self.markers:
-            x = self._x(seconds)
-            painter.drawLine(QPointF(x, 0), QPointF(x, height))
-        if self.duration > 0:
-            painter.setPen(QPen(palette.highlight().color(), 2))
-            x = self._x(self.position)
-            painter.drawLine(QPointF(x, 0), QPointF(x, height))
-        painter.end()
+        try:
+            palette = self.palette()
+            painter.fillRect(self.rect(), palette.base())
+            width, height = self.width(), self.height()
+            middle = height / 2.0
+            if self.loop and self.duration > 0:
+                shade = QColor(palette.highlight().color())
+                shade.setAlpha(40)
+                painter.fillRect(QRectF(self._x(self.loop[0]), 0, self._x(self.loop[1]) - self._x(self.loop[0]), height), shade)
+            if self.envelope:
+                painter.setPen(QPen(palette.text().color(), 1))
+                count = len(self.envelope)
+                for index, peak in enumerate(self.envelope):
+                    x = width * index / count
+                    reach = peak * (middle - 2)
+                    painter.drawLine(QPointF(x, middle - reach), QPointF(x, middle + reach))
+            else:
+                painter.setPen(palette.placeholderText().color())
+                painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Choose a sound and press Play")
+            marker_pen = QPen(palette.highlight().color(), 1, Qt.PenStyle.DashLine)
+            painter.setPen(marker_pen)
+            for seconds, _label in self.markers:
+                x = self._x(seconds)
+                painter.drawLine(QPointF(x, 0), QPointF(x, height))
+            if self.duration > 0:
+                painter.setPen(QPen(palette.highlight().color(), 2))
+                x = self._x(self.position)
+                painter.drawLine(QPointF(x, 0), QPointF(x, height))
+        finally:
+            painter.end()
 
 
 class AuditionPanel(QWidget):

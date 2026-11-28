@@ -19,6 +19,8 @@ from cdmw.rendering.material_combiner_images import (
     _image_rgb888_write_view,
     _image_rgba8888_view,
     _image_rgba8888_write_view,
+    _largest_meaningful_image_size,
+    _layer_bake_size,
     _local_file_url,
     _mask_alpha,
     _numpy_module,
@@ -218,6 +220,16 @@ def _generate_normal_map(
     return _local_file_url(output_path), average_strength
 
 
+def _normal_input_needs_green_flip(input_item: PreviewMaterialTextureInput) -> bool:
+    normal_space = str(getattr(input_item, "normal_space", "") or "").strip().lower()
+    if normal_space in {"green_up", "opengl", "ogl"}:
+        return False
+    confidence = str(getattr(input_item, "confidence", "") or "").strip().lower()
+    if confidence == "gltf":
+        return False
+    return True
+
+
 def _is_layer_normal_input(input_item: PreviewMaterialTextureInput) -> bool:
     disposition = str(getattr(input_item, "binding_disposition", "") or "").strip().lower()
     source_kind = str(getattr(input_item, "source_kind", "") or "").strip().lower()
@@ -318,8 +330,10 @@ def _generate_synthesized_normal_map(
     if not layer_items:
         return "", 0.0, (), ()
 
-    prepared_normals: list[Tuple[PreviewMaterialTextureInput, QImage]] = []
     unreadable_inputs: list[str] = []
+    prepared_masks = _prepare_normal_masks(mask_inputs, max_dimension, flip_vertical, unreadable_inputs, cancelled)
+
+    raw_normals: list[Tuple[PreviewMaterialTextureInput, QImage]] = []
     for item in ordered_normal_inputs:
         _raise_if_material_combiner_cancelled(cancelled)
         image = _image_reader(
@@ -337,12 +351,33 @@ def _generate_synthesized_normal_map(
             flip_vertical=flip_vertical,
             max_dimension=max_dimension,
         )
+        if not prepared.isNull():
+            raw_normals.append((item, prepared))
+    if not raw_normals:
+        return "", 0.0, (), tuple(unreadable_inputs)
+
+    canvas_candidates = [
+        image
+        for _item, image in raw_normals
+        if int(image.width()) > 0 and int(image.height()) > 0
+    ]
+    canvas_candidates.extend(
+        image
+        for image in prepared_masks.values()
+        if int(image.width()) > 0 and int(image.height()) > 0
+    )
+    canvas = _largest_meaningful_image_size(canvas_candidates)
+
+    prepared_normals: list[Tuple[PreviewMaterialTextureInput, QImage]] = []
+    for item, prepared in raw_normals:
+        _raise_if_material_combiner_cancelled(cancelled)
         if _is_layer_normal_input(item):
             prepared = _apply_pac_layer_sampling_transform(
                 prepared,
                 item,
                 flip_vertical=flip_vertical,
                 cancelled=cancelled,
+                output_size=_layer_bake_size(prepared, item, canvas) if canvas.isValid() else None,
             )
         if not prepared.isNull():
             prepared_normals.append(
@@ -350,8 +385,6 @@ def _generate_synthesized_normal_map(
             )
     if not prepared_normals:
         return "", 0.0, (), tuple(unreadable_inputs)
-
-    prepared_masks = _prepare_normal_masks(mask_inputs, max_dimension, flip_vertical, unreadable_inputs, cancelled)
 
     size_candidates = [
         image
@@ -389,7 +422,7 @@ def _generate_synthesized_normal_map(
     if base_entry is None:
         target.fill(QColor(128, 127, 255, 255))
     else:
-        base_image = base_entry[1]
+        base_item, base_image = base_entry
         if int(base_image.width()) != width or int(base_image.height()) != height:
             base_image = base_image.scaled(
                 width,
@@ -397,19 +430,22 @@ def _generate_synthesized_normal_map(
                 Qt.IgnoreAspectRatio,
                 Qt.SmoothTransformation,
             )
-        flipped = _flip_normal_green(base_image, cancelled=cancelled)
-        if flipped is not None:
-            target = flipped
+        if _normal_input_needs_green_flip(base_item):
+            flipped = _flip_normal_green(base_image, cancelled=cancelled)
+            if flipped is not None:
+                target = flipped
+            else:
+                for y in range(height):
+                    _raise_if_material_combiner_cancelled(cancelled)
+                    for x in range(width):
+                        color = base_image.pixelColor(x, y)
+                        target.setPixelColor(
+                            x,
+                            y,
+                            QColor(color.red(), 255 - color.green(), color.blue(), 255),
+                        )
         else:
-            for y in range(height):
-                _raise_if_material_combiner_cancelled(cancelled)
-                for x in range(width):
-                    color = base_image.pixelColor(x, y)
-                    target.setPixelColor(
-                        x,
-                        y,
-                        QColor(color.red(), 255 - color.green(), color.blue(), 255),
-                    )
+            target = base_image.convertToFormat(QImage.Format.Format_RGBA8888)
 
     for role, image in tuple(prepared_masks.items()):
         if int(image.width()) != width or int(image.height()) != height:
@@ -440,6 +476,7 @@ def _generate_synthesized_normal_map(
         weight = _layer_weight_from_parameters(item, has_base=has_base)
         if weight <= 0.001:
             continue
+        flip_layer_green = _normal_input_needs_green_flip(item)
         layer_applied = False
         composed = _compose_normal_layer(
             target,
@@ -447,6 +484,7 @@ def _generate_synthesized_normal_map(
             mask,
             channel=channel,
             weight=weight,
+            flip_layer_green=flip_layer_green,
             cancelled=cancelled,
         )
         if composed is not None:
@@ -468,7 +506,8 @@ def _generate_synthesized_normal_map(
                 base_y = (base_color.greenF() * 2.0) - 1.0
                 base_z = _positive_tangent_z(base_x, base_y)
                 layer_x = (layer_color.redF() * 2.0) - 1.0
-                layer_y = (((255 - layer_color.green()) / 255.0) * 2.0) - 1.0
+                layer_g = ((255 - layer_color.green()) / 255.0) if flip_layer_green else layer_color.greenF()
+                layer_y = (layer_g * 2.0) - 1.0
                 layer_z = _positive_tangent_z(layer_x, layer_y)
                 detail_x = layer_x * alpha
                 detail_y = layer_y * alpha
@@ -568,6 +607,7 @@ def _compose_normal_layer(
     *,
     channel: str,
     weight: float,
+    flip_layer_green: bool = True,
     cancelled: Callable[[], bool] | None = None,
 ):
     """Whiteout-compose one detail normal behind its mask in row tiles.
@@ -649,7 +689,8 @@ def _compose_normal_layer(
                 numpy.maximum(0.0, 1.0 - (base_x * base_x) - (base_y * base_y))
             )
             layer_x = (over[:, 0] * 2.0) - 1.0
-            layer_y = (((255.0 - over_bytes[:, 1]) / 255.0) * 2.0) - 1.0
+            layer_g = ((255.0 - over_bytes[:, 1]) / 255.0) if flip_layer_green else over[:, 1]
+            layer_y = (layer_g * 2.0) - 1.0
             layer_z = numpy.sqrt(
                 numpy.maximum(0.0, 1.0 - (layer_x * layer_x) - (layer_y * layer_y))
             )

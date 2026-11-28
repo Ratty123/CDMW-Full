@@ -23,10 +23,11 @@ class ArchiveAttachmentVisualPayloadMixin(ArchiveAttachmentVisualPreviewMixin):
         translation_scale: float = 0.10,
     ) -> Optional[bytes]:
         try:
+            from cdmw.core.pa_xml import parse_pa_xml
             data, _decompressed, _note = read_archive_entry_data(socket_entry)
             decoded_socket_xml = decode_xml_text_payload(data)
             original_text = decoded_socket_xml.text
-            root = ET.fromstring(original_text)
+            root = parse_pa_xml(original_text)
         except Exception:
             return None
         target_socket = None

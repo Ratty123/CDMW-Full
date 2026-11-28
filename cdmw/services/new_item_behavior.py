@@ -70,10 +70,21 @@ def load_behavior_index(snapshot, *, stop_event=None):
                 for child in value.values(): collect_text(child)
         elif isinstance(value,list):
             for child in value: collect_text(child)
+    import inspect
+
+    accepts_key_layout = any(
+        p.name == "key_layout" or p.kind == inspect.Parameter.VAR_KEYWORD
+        for p in inspect.signature(read_behavior_fields).parameters.values()
+    )
     for row in snapshot.rows.values():
         raise_if_cancelled(stop_event)
         if row.is_blocked: continue
-        try: values = read_behavior_fields(row.raw)
+        try:
+            values = (
+                read_behavior_fields(row.raw, key_layout=getattr(row, "key_layout", None))
+                if accepts_key_layout
+                else read_behavior_fields(row.raw)
+            )
         except (ValueError,UnicodeError): continue
         for name,value in values.items():
             identity = json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
@@ -118,8 +129,8 @@ def _subitem(snapshot, value, stop_event):
     if table: named_reference(snapshot,table,value['value'],stop_event=stop_event)
 
 
-def validate_behavior_dependencies(raw, snapshot, *, stop_event=None):
-    values = read_behavior_fields(raw)
+def validate_behavior_dependencies(raw, snapshot, *, stop_event=None, key_layout=None):
+    values = read_behavior_fields(raw, key_layout=key_layout)
     def ref(table,key): named_reference(snapshot,table,key,stop_event=stop_event)
     for field,table in (('category','categoryinfo'),('equipment_type','equiptypeinfo'),('stage','stageinfo'),
                         ('advice','gameadviceinfo'),('mission','missioninfo')):
@@ -176,8 +187,8 @@ def validate_behavior_dependencies(raw, snapshot, *, stop_event=None):
     raise_if_cancelled(stop_event)
 
 
-def apply_behavior(raw, settings, snapshot, *, stop_event=None):
-    output = set_behavior_fields(raw,dict(settings.fields))
+def apply_behavior(raw, settings, snapshot, *, stop_event=None, key_layout=None):
+    output = set_behavior_fields(raw, dict(settings.fields), key_layout=key_layout)
     from cdmw.services.iteminfo_dependency_graph import validate_item_graph
-    validate_item_graph(output,snapshot,stop_event=stop_event)
+    validate_item_graph(output,snapshot,stop_event=stop_event,key_layout=key_layout)
     return output

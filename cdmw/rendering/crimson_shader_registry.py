@@ -163,8 +163,12 @@ def normalize_shader_family(value: object) -> str:
         return "hair"
     if "hair" in compact or "fur" in compact:
         return "hair"
+    if "sail" in compact:
+        return "cloth_v2" if "v2" in compact or "ver2" in compact else "cloth"
     if "cloth" in compact:
         return "cloth_v2" if "v2" in compact or "ver2" in compact else "cloth"
+    if "skinnedmeshtear" in compact:
+        return "tear"
     if "emissive" in compact:
         return "emissive_v2" if "v2" in compact or "ver2" in compact else "emissive"
     # BlendHeight, StaticBlendHeight and AmplifiedGlare run Standard's surface
@@ -274,13 +278,61 @@ def texture_suffix_from_path(path_value: object) -> str:
     return parts[-1] if parts else ""
 
 
+_CHANNEL_SUFFIX_STEMS = (
+    "colormask",
+    "tintcolor",
+    "mask",
+    "texture",
+    "color",
+    "layer",
+    "channel",
+    "blend",
+    "material",
+    "normal",
+    "height",
+    "diffuse",
+    "detail",
+    "grime",
+    "property",
+    "opacity",
+    "damage",
+    "roughness",
+    "metallic",
+    "metal",
+    "occlusion",
+    "ao",
+)
+
+
 def parameter_channel_suffix(parameter_name: object) -> str:
+    raw = str(parameter_name or "").strip()
+    if not raw:
+        return ""
+    # Uppercase trailing channel letter on camelCase/snake_case names
+    # (e.g. _detailDiffuseMaskR, _tintColorG, _grimeNormalTextureB).
+    if (
+        len(raw) >= 2
+        and raw[-1] in {"R", "G", "B", "A"}
+        and (raw[-2].islower() or raw[-2].isdigit() or raw[-2] == "_")
+    ):
+        return raw[-1].lower()
+    lowered = raw.lower()
+    for sep in ("_", "-"):
+        for short_ch in ("r", "g", "b", "a"):
+            if lowered.endswith(f"{sep}{short_ch}") and len(lowered) > 2:
+                return short_ch
+        for stem in _CHANNEL_SUFFIX_STEMS:
+            for suffix, channel in _CHANNEL_SUFFIXES.items():
+                if len(suffix) > 1 and lowered.endswith(f"{stem}{sep}{suffix}"):
+                    return channel
     compact = _normalize_key(parameter_name)
     if not compact:
         return ""
-    for suffix, channel in _CHANNEL_SUFFIXES.items():
-        if compact.endswith(suffix) and len(compact) > len(suffix):
-            return channel
+    for stem in _CHANNEL_SUFFIX_STEMS:
+        for suffix, channel in _CHANNEL_SUFFIXES.items():
+            full_suffix = f"{stem}{suffix}"
+            if compact.endswith(full_suffix) and len(compact) >= len(full_suffix):
+                return channel
     return ""
 
 
@@ -725,7 +777,7 @@ def decode_crimson_texture_binding(
         )
         return decode
 
-    if parameter_key in {"rgbnormaltexture", "layernormaltexture"}:
+    if parameter_key == "rgbnormaltexture":
         decode.update(
             {
                 "slot": "normal",

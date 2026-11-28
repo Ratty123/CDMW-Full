@@ -56,16 +56,17 @@ def _pairs(plan, view):
 
 def _rows(view, pairs, files):
     """The rows the game reads for each key, with `files` written over the view."""
-    rows, layout, key_layout = {}, None, None
+    rows, layout, key_layout, key_width = {}, None, None, 4
     for body, header in pairs:
         table, records = _table(files[body] if body in files else view.payload(body),
                                 files[header] if header in files else view.payload(header))
         if layout is None:
             key_layout = table.key_layout
+            key_width = int(table.key_width)
             layout = ('compact' if table.key_layout in ('named', 'indexed')
                       else 'current' if body.endswith('.staticinfobody') else 'legacy')
         rows.update((int.from_bytes(key, 'little'), raw) for key, raw in records)
-    return rows, layout, key_layout
+    return rows, layout, key_layout, key_width
 
 
 def _store_change(before, after, layout, key_layout=None):
@@ -94,9 +95,12 @@ def _group_change(before, after, key_layout=None):
     return members[1] - members[0], subgroups[1] - subgroups[0]
 
 
-def _change(name, before, after, layout, key_layout=None):
+def _change(name, before, after, layout, key_layout=None, key_width=4):
     """What a plan did to one row: the added row, or what it added to an existing one."""
     if before is None:
+        if key_layout == 'indexed' and len(after) >= key_width + 4:
+            from cdmw.core.structured_binary_editor import set_row_static_info_index
+            return 'added', set_row_static_info_index(after, key_width, 0)
         return 'added', after
     if before == after:
         return None
@@ -122,10 +126,11 @@ def dlc_differences(full_plan, base_plan, full_view, base_view):
         changes = {}
         for side, view in (('full', full_view), ('base', base_view)):
             pairs = tables[side].get(name, ())
-            before, layout, key_layout = _rows(view, pairs, {})
-            after, _, _ = _rows(view, pairs, written[side])
+            before, layout, key_layout, key_width = _rows(view, pairs, {})
+            after, _, _, _ = _rows(view, pairs, written[side])
             changes[side] = {key: change for key in set(before) | set(after)
-                             if (change := _change(name, before.get(key), after.get(key), layout, key_layout=key_layout)) is not None}
+                             if (change := _change(name, before.get(key), after.get(key), layout,
+                                                   key_layout=key_layout, key_width=key_width)) is not None}
         for key in sorted(set(changes['full']) | set(changes['base'])):
             if changes['full'].get(key) != changes['base'].get(key):
                 differences.append(f'{name} record {key}')

@@ -271,7 +271,11 @@ mod tangent_tests {
         assert_eq!(snapshot.tangents[3], [0.0; 4]);
         // The other way round: the document is padded, the piece keeps its own.
         let mut snapshot = triangle(Vec::new());
-        append_to_snapshot(&mut snapshot, &[piece(triangle(vec![[0.0, 1.0, 0.0, -1.0]; 3]))], 1);
+        append_to_snapshot(
+            &mut snapshot,
+            &[piece(triangle(vec![[0.0, 1.0, 0.0, -1.0]; 3]))],
+            1,
+        );
         assert_eq!(snapshot.tangents.len(), 6);
         assert_eq!(snapshot.tangents[0], [0.0; 4]);
         assert_eq!(snapshot.tangents[5], [0.0, 1.0, 0.0, -1.0]);

@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -36,7 +38,7 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp")
     with open(temporary, "wb") as handle:
         handle.write(data)
         handle.flush()
@@ -79,6 +81,7 @@ class Mailbox:
         self.inbox = inbox
         (self.root / outbox).mkdir(parents=True, exist_ok=True)
         (self.root / inbox).mkdir(parents=True, exist_ok=True)
+        self._last_cursors: dict[str, int] = {}
 
     # -- cursors ---------------------------------------------------------
     def _cursor_path(self, kind: str) -> Path:
@@ -86,14 +89,27 @@ class Mailbox:
 
     def _read_cursor(self, kind: str) -> int:
         path = self._cursor_path(kind)
-        try:
-            value = read_json(path).get("seq", 0)
-        except (OSError, ValueError, AttributeError):
-            return 0
-        return int(value) if type(value) is int and value >= 0 else 0
+        for attempt in range(10):
+            try:
+                value = read_json(path).get("seq", 0)
+            except FileNotFoundError:
+                self._last_cursors[kind] = 0
+                return 0
+            except PermissionError:
+                if attempt < 9:
+                    time.sleep(0.015)
+                    continue
+                return self._last_cursors.get(kind, 0)
+            except (OSError, ValueError, AttributeError):
+                return self._last_cursors.get(kind, 0)
+            resolved = int(value) if type(value) is int and value >= 0 else 0
+            self._last_cursors[kind] = resolved
+            return resolved
+        return self._last_cursors.get(kind, 0)
 
     def _write_cursor(self, kind: str, seq: int) -> None:
         atomic_write_json(self._cursor_path(kind), {"link_id": self.link_id, "seq": int(seq)})
+        self._last_cursors[kind] = int(seq)
 
     @property
     def last_sent(self) -> int:
@@ -146,9 +162,21 @@ class Mailbox:
         for seq, message_type, path in self.pending()[:limit]:
             if seq != expected:
                 raise ProtocolError("SEQUENCE", f"Message {expected} is missing from {self.inbox}; found {seq}.")
-            if path.stat().st_size > MAX_MESSAGE_BYTES:
-                raise ProtocolError("MESSAGE_TOO_LARGE", f"{path.name} exceeds {MAX_MESSAGE_BYTES} bytes.")
-            message = decode_message(path.read_bytes(), direction=self.inbox, link_id=self.link_id, expected_seq=seq)
+            size = None
+            raw = None
+            for attempt in range(10):
+                try:
+                    size = path.stat().st_size
+                    if size > MAX_MESSAGE_BYTES:
+                        raise ProtocolError("MESSAGE_TOO_LARGE", f"{path.name} exceeds {MAX_MESSAGE_BYTES} bytes.")
+                    raw = path.read_bytes()
+                    break
+                except PermissionError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(0.015)
+            assert raw is not None
+            message = decode_message(raw, direction=self.inbox, link_id=self.link_id, expected_seq=seq)
             if message["type"] != message_type:
                 raise ProtocolError("MESSAGE_TYPE", f"{path.name} holds a {message['type']} message.")
             if handler is not None:

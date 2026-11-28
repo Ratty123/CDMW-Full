@@ -150,7 +150,7 @@ def normalize_edge_relief_source(value: object) -> str:
 
 
 def normalize_gloss_reduction_mode(value: object) -> str:
-    mode = re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", str(value or "cd_smoothness_low").lower())).strip("_")
+    mode = re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", str(value or "source_roughness_high").lower())).strip("_")
     aliases = {
         "cdsmoothnesslow": "cd_smoothness_low",
         "smoothnesslow": "cd_smoothness_low",
@@ -170,7 +170,7 @@ def normalize_gloss_reduction_mode(value: object) -> str:
         "cd_smoothness_low",
         "cd_smoothness_low_preserve_metal",
         "source_roughness_high",
-    } else "cd_smoothness_low"
+    } else "source_roughness_high"
 
 
 def profile_roughness_inverted(profile: object | None) -> bool:
@@ -445,7 +445,7 @@ def evaluate_material_parameters(
         metallic_scale=_optional_float(getattr(profile, "metallic_scale", None), 0.0, 4.0),
         metallic_max=_optional_integer(getattr(profile, "metallic_max", None), 0, 255),
         global_gloss_reduction=normalize_global_gloss_reduction(getattr(profile, "global_gloss_reduction", 0.0)),
-        gloss_reduction_mode=normalize_gloss_reduction_mode(getattr(profile, "gloss_reduction_mode", "cd_smoothness_low")),
+        gloss_reduction_mode=normalize_gloss_reduction_mode(getattr(profile, "gloss_reduction_mode", "source_roughness_high")),
         height_scale=height_scale,
         relief_source=normalize_edge_relief_source(getattr(profile, "edge_relief_source", "hybrid")),
         emissive_intensity=intensity,

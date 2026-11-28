@@ -486,7 +486,10 @@ impl LabApplication {
                 self.hair.move_anchor = hit.and_then(|(id, segment, t)| {
                     let state = self.hair.state.as_ref()?;
                     let gi = state.locks.iter().find(|l| l.id == id)?.guide? as usize;
-                    let points = &state.guides[gi].points;
+                    let points = &state.guides.get(gi)?.points;
+                    if points.len() < 2 {
+                        return None;
+                    }
                     let mut lengths = vec![0.0];
                     for pair in points.windows(2) {
                         lengths.push(
@@ -911,7 +914,8 @@ impl LabApplication {
                         .ok_or("Missing hair material")?;
                     let group = draw_group.id;
                     let part = draw_group.part;
-                    let lock_uv_rect = (self.hair.atlas != draw_group.uv_rect).then_some(self.hair.atlas);
+                    let lock_uv_rect =
+                        (self.hair.atlas != draw_group.uv_rect).then_some(self.hair.atlas);
                     let width_scale = (self.hair.width / draw_group.width).clamp(0.02, 20.0);
                     let guide = state.guides.len() as u32;
                     if guide as usize + if self.hair.symmetry { 2 } else { 1 } > hair::MAX_GUIDES {

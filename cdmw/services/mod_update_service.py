@@ -35,6 +35,7 @@ class ModUpdatePlan:
     loose_hashes: tuple[tuple[Path, str], ...]
     source_kind: str = "folder"
     package_info: dict = field(default_factory=dict)
+    operations_files: tuple[tuple[str, bytes], ...] = ()
 
     @property
     def can_update(self):
@@ -55,6 +56,7 @@ class ModUpdatePlan:
 
 def _reader_context(game_root, entries, read_entry, stop_event, progress=None):
     from cdmw.core.archive_extraction import read_archive_entry_data
+    from cdmw.domain.archives.filters import archive_entry_dlc_layer
     from cdmw.services.archive_overlay_install import is_cdmw_overlay_directory
 
     tracker = SourceTracker(read_entry or (lambda entry: read_archive_entry_data(entry)[0]))
@@ -79,7 +81,10 @@ def _reader_context(game_root, entries, read_entry, stop_event, progress=None):
             tracker.pin_file(pamt)
             tables[key] = owned[directory]
         if not tables[key]:
-            candidates.setdefault(payload_path(entry.path), entry)
+            path = payload_path(entry.path)
+            prev = candidates.get(path)
+            if prev is None or archive_entry_dlc_layer(entry) > archive_entry_dlc_layer(prev):
+                candidates[path] = entry
     raise_if_cancelled(stop_event, "Mod comparison cancelled.")
     if progress:
         progress(count, total, "Preparing the game file lookup...")
@@ -232,6 +237,14 @@ def prepare_mod_update(folder, game_root, *, entries, read_entry=None, stop_even
             target = {"game": "Crimson Desert", "build": str(package_info.get("game_build", "") or "")}
         evidence = compatibility_from_payloads(after, before, target_game=target)
     output, baseline, comparisons, conflicts, dependencies, status = _compare(after, flags, evidence, current, stop_event, progress)
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+    operations_files: list[tuple[str, bytes]] = []
+    seen_ops: set[str] = set()
+    op_candidates = [source / OPERATIONS_FILE, *sorted(source.glob("*.operations.json"))]
+    for op_path in op_candidates:
+        if op_path.is_file() and op_path.name.casefold() not in seen_ops:
+            seen_ops.add(op_path.name.casefold())
+            operations_files.append((op_path.name, loose(op_path)))
     if progress:
         progress(0, 0, "Verifying the game build and compared data...")
     identity = game_identity(game_root, stop_event)
@@ -239,12 +252,16 @@ def prepare_mod_update(folder, game_root, *, entries, read_entry=None, stop_even
     label = str(package_info.get("title") or package_info.get("name") or source.name)
     plan = ModUpdatePlan(source, game_root, label, evidence.target_game, identity, status,
         tuple((path, data, flags[path]) for path, data in sorted(output.items())), comparisons, conflicts,
-        updated, new_item, inventory, tracker.capture(), tuple(hashes), package_info=package_info)
+        updated, new_item, inventory, tracker.capture(), tuple(hashes), package_info=package_info,
+        operations_files=tuple(operations_files))
     plan.validate(stop_event)
     return plan
 
 
 def export_updated_mod(plan: ModUpdatePlan, destination, *, title="", stop_event=None, on_log=None):
+    from dataclasses import replace
+    from cdmw.core.mod_compatibility import write_compatibility
+    from cdmw.core.mod_export_history import file_mod_history
     from cdmw.domain.archives.mutation import ArchiveAddRequest
     from cdmw.services.archive_overlay_package_service import export_archive_overlay_package
     from cdmw.services.new_item_service import NewItemExportResult, _publish_package_atomically
@@ -261,13 +278,21 @@ def export_updated_mod(plan: ModUpdatePlan, destination, *, title="", stop_event
         plan.validate(stop_event)
     validate()
     title = str(title).strip() or plan.label + " - updated"
+    dmm_compatibility = replace(
+        plan.compatibility,
+        files=tuple(row for row in plan.compatibility.files if row["path"] != "meta/0.pathc"),
+        originals={path: data for path, data in plan.compatibility.originals.items() if path != "meta/0.pathc"},
+    )
+    info = dict(plan.new_item)
+    info["sources"] = [{"path": row["path"], "sha256": row["baseline_sha256"]}
+                       for row in dmm_compatibility.files if row["baseline_sha256"]]
     def write(staging):
         additions = [ArchiveAddRequest(plan.game_root / "0.pamt", path, data, flags)
                      for path, data, flags in plan.files if path != "meta/0.pathc"]
         metadata = [(path, data) for path, data, _ in plan.files if path == "meta/0.pathc"]
         result = export_archive_overlay_package((), additions, package_root=staging,
-            game_root=plan.game_root, metadata_files=metadata, compatibility=plan.compatibility,
-            stop_event=stop_event, on_log=on_log, for_dmm=True)
+            game_root=plan.game_root, metadata_files=metadata, compatibility=dmm_compatibility,
+            stop_event=stop_event, on_log=on_log, for_dmm=True, record_compatibility=False)
         manifest = {"format": "v1", "schema_version": 1, "kind": "archive_override_mod",
             "name": title, "title": title, "game": "Crimson Desert",
             "version": str(plan.package_info.get("version") or "1.0.0"),
@@ -280,16 +305,24 @@ def export_updated_mod(plan: ModUpdatePlan, destination, *, title="", stop_event
             "updated_from": {"name": plan.label, "target_game": plan.recorded_game}}
         for name in ("manifest.json", "modinfo.json"):
             (staging / name).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        info = dict(plan.new_item)
-        info["sources"] = [{"path": row["path"], "sha256": row["baseline_sha256"]}
-                           for row in plan.compatibility.files if row["baseline_sha256"]]
-        (staging / "new-item.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (staging / "README.txt").write_text(title + "\n\nBuilt against: " + build_label(plan.current_game) +
             "\nEnable this updated DMM package in place of the original mod.\n"
             "Data comparison passed; this is not an in-game compatibility test.\n", encoding="utf-8")
+        for op_name, op_data in plan.operations_files:
+            (staging / op_name).write_bytes(op_data)
         return NewItemExportResult(staging, "DMM", result.paths, (),
-            ("manifest.json", "modinfo.json", "new-item.json", "README.txt", *result.metadata_files))
-    return _publish_package_atomically(root, write, stop_event=stop_event, before_publish=validate)
+            ("manifest.json", "modinfo.json", "README.txt",
+             *(op_name for op_name, _op_data in plan.operations_files), *result.metadata_files))
+    published = _publish_package_atomically(root, write, stop_event=stop_event, before_publish=validate)
+    # File mod history only after atomic publication so before_publish validation
+    # is never invalidated when payload hashes match an unchanged source package.
+    write_compatibility(published.package_root, dmm_compatibility, stop_event=stop_event)
+    file_mod_history(
+        published.package_root,
+        {"new-item.json": (json.dumps(info, ensure_ascii=False, indent=2) + "\n").encode("utf-8")},
+        stop_event=stop_event,
+    )
+    return published
 
 
 __all__ = ["ModUpdatePlan", "prepare_mod_update", "export_updated_mod"]

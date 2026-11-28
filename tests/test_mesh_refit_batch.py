@@ -296,3 +296,21 @@ def test_the_shared_queue_shuts_down_when_the_app_quits(app):
     app.aboutToQuit.emit()
     assert queue._closed
     assert shared_refit_batch_queue() is not queue  # a closed queue is replaced, never reused
+
+
+def test_bundle_outfits_deduplicates_colliding_stems_without_hanging(tmp_path: Path) -> None:
+    work = tmp_path / "work"
+    for idx in (0, 1):
+        mod = work / f"{idx:03d}" / "mod"
+        mod.mkdir(parents=True)
+        (mod / "marker.txt").write_text(str(idx), encoding="utf-8")
+    report = RefitBatchReport(
+        request_id=1,
+        results=[
+            RefitBatchItemResult("character/a/coat.pac", PASS),
+            RefitBatchItemResult("character/b/coat.pac", WARN),
+        ],
+    )
+    bundle = bundle_outfits(report, work, tmp_path / "bundle", "Duplicate Stems")
+    assert (bundle / "coat" / "marker.txt").read_text(encoding="utf-8") == "0"
+    assert (bundle / "coat_1" / "marker.txt").read_text(encoding="utf-8") == "1"

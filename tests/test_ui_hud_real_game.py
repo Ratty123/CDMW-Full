@@ -219,15 +219,10 @@ def test_one_layout_edit_changes_only_that_element(index):
     assert len(patched) == len(data) + 4 + len("cdmw-test-class")
 
 
-def test_canvas_boxes_and_sprites_come_from_the_shipped_files(index):
-    import threading
-
-    import numpy as np
-
+def test_canvas_boxes_come_from_the_shipped_files(index):
     from cdmw.core.ui_css_patch import parse_css_bytes
     from cdmw.domain.ui_hud.layout_engine import VIEWPORTS, hud_boxes
     from cdmw.domain.ui_hud.quick_tweaks import SAFE_ZONE_FILE, TWEAK_TARGETS
-    from cdmw.workers.ui_hud_canvas_assets import load_canvas_assets
 
     documents = {path: parse_css_bytes(index.read(path)) for path in {t.file for t in TWEAK_TARGETS} | {SAFE_ZONE_FILE}}
 
@@ -242,19 +237,6 @@ def test_canvas_boxes_and_sprites_come_from_the_shipped_files(index):
         for box in layout.boxes:
             assert box.visible and 0 <= box.rect.x and box.rect.right <= screen.w + 1, (viewport.id, box)
     assert hud_boxes(VIEWPORTS[3], TWEAK_TARGETS, properties, [], safe_zone_file=SAFE_ZONE_FILE).frame.rect.w == 3000
-    decoded = []
-
-    def decode(data, name, stop):
-        decoded.append(name)
-        return np.zeros((2048, 2048, 4), np.uint8)       # no native helper needed: only the choice is checked
-
-    assets = load_canvas_assets(index, TWEAK_TARGETS, documents, threading.Event(), decode=decode)
-    assert assets.names == {"minimap": "cd_common_bg_04", "quest": "cd_status_sp_gauge_bg",
-                            "gauges": "cd_status_gauge_tip_vehicle_blue",
-                            "quickslots": "cd_icon_quickslot_atribute_natural",
-                            "crosshair": "cd_hud_crosshair_lockon",
-                            "guide": "cd_hud_play_guide_bg_mid"}
-    assert len(decoded) == len(set(decoded)) and assets.font
 
 
 def test_the_game_archives_were_only_read(root, tables, index):

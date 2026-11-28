@@ -31,10 +31,10 @@ class ItemDependencyGraph:
     unresolved: tuple
 
 
-def item_references(raw):
+def item_references(raw, *, key_layout=None):
     """Actual complete-field references, never a search for integer byte patterns."""
-    behavior=read_behavior_fields(raw); definition=read_definition_fields(raw)
-    inventory=read_item_inventory(raw); settings,_=read_item_settings(raw)
+    behavior=read_behavior_fields(raw,key_layout=key_layout); definition=read_definition_fields(raw,key_layout=key_layout)
+    inventory=read_item_inventory(raw,key_layout=key_layout); settings,_=read_item_settings(raw,key_layout=key_layout)
     result=set(behavior['drop_defaults']['socket_items'])
     result.update(row['item'] for row in behavior['drop_defaults']['socket_materials'])
     result.update(row['item'] for row in behavior['inspections'])
@@ -47,13 +47,13 @@ def item_references(raw):
     for name in ('costs','prices'): result.update(row['item'] for row in definition['faction'][name])
     result.update(inventory.material_items)
     result.update(row.resource_item for row in settings.repairs)
-    result.update(row['item'] for row in read_field(raw,('progression','prices')))
-    for level in read_field(raw,('progression','enchantments')):
+    result.update(row['item'] for row in read_field(raw,('progression','prices'),key_layout=key_layout))
+    for level in read_field(raw,('progression','enchantments'),key_layout=key_layout):
         result.update(row['item'] for row in level['prices'])
     return result-{0}
 
 
-def validate_item_graph(raw, snapshot, *, stop_event=None):
+def validate_item_graph(raw, snapshot, *, stop_event=None, key_layout=None):
     """Qualify outgoing item references recursively; preserve unknown boundaries."""
     from cdmw.services.new_item_behavior import validate_behavior_dependencies, string_reference
     from cdmw.services.new_item_definition import validate_definition_dependencies
@@ -63,10 +63,15 @@ def validate_item_graph(raw, snapshot, *, stop_event=None):
     from cdmw.core.item_layout import read_item_layout
 
     raise_if_cancelled(stop_event)
+    if key_layout is None:
+        pair = getattr(snapshot, "iteminfo", None)
+        if pair is not None and getattr(pair, "header", None) is not None:
+            from cdmw.core.structured_binary_editor import parse_pabgh_table
+            key_layout = parse_pabgh_table(pair.header, payload=pair.payload).key_layout
     cache_key=('declared-item-graph',sha256(raw).hexdigest())
     cached=snapshot._authoring_indexes.get(cache_key)
     if cached is not None: return cached
-    root=read_item_layout(raw).integer('_key')
+    root=read_item_layout(raw, key_layout=key_layout).integer('_key')
     pending=[(root,raw)]; visited=set(); resources=set(); unresolved=set()
     while pending:
         raise_if_cancelled(stop_event)
@@ -74,7 +79,8 @@ def validate_item_graph(raw, snapshot, *, stop_event=None):
         if key in visited: continue
         visited.add(key)
         if len(visited)>MAX_ITEMS: raise RecordError('The declared item dependency graph exceeds its item limit.')
-        try: read_item_layout(data)
+        row_kl = key_layout if key == root else getattr(snapshot.rows.get(key), "key_layout", key_layout)
+        try: read_item_layout(data, key_layout=row_kl)
         except ValueError:
             # Older source adapters may retain a row with an opaque tail. The
             # whole row remains protected; it cannot establish parsed closure.
@@ -86,27 +92,27 @@ def validate_item_graph(raw, snapshot, *, stop_event=None):
             outgoing.update(value.item_key for value in row.price_list)
             outgoing.update(value.item_key for level in row.enchant_levels for value in level.buy_prices)
         else:
-            validate_behavior_dependencies(data,snapshot,stop_event=stop_event)
-            validate_definition_dependencies(data,snapshot,stop_event=stop_event)
-            validate_inventory_dependencies(data,snapshot,stop_event=stop_event)
-            validate_stat_dependencies(data,snapshot,stop_event=stop_event)
-            settings,_=read_item_settings(data)
+            validate_behavior_dependencies(data,snapshot,stop_event=stop_event,key_layout=row_kl)
+            validate_definition_dependencies(data,snapshot,stop_event=stop_event,key_layout=row_kl)
+            validate_inventory_dependencies(data,snapshot,stop_event=stop_event,key_layout=row_kl)
+            validate_stat_dependencies(data,snapshot,stop_event=stop_event,key_layout=row_kl)
+            settings,_=read_item_settings(data,key_layout=row_kl)
             validate_settings_dependencies(settings,snapshot,stop_event=stop_event)
-            outgoing=item_references(data)
+            outgoing=item_references(data,key_layout=row_kl)
             rewards=[]
             if settings.extraction_reward: rewards.append(settings.extraction_reward)
             for action_key in settings.use_actions:
                 action=load_use_action(snapshot,action_key,stop_event=stop_event)
                 if action.kind==2:
                     from cdmw.core.item_use_reward import parse_item_use_reward
-                    rewards.append(parse_item_use_reward(action.layout.raw).reward_key)
+                    rewards.append(parse_item_use_reward(action.layout.raw, key_layout=getattr(action.layout, "key_layout", None)).reward_key)
             for reward_key in rewards:
                 reward=validate_reward(snapshot,reward_key,stop_event=stop_event)
                 outgoing.update(entry.item_key for entry in reward.entries)
-            for level in read_field(data,('progression','enchantments')):
+            for level in read_field(data,('progression','enchantments'),key_layout=row_kl):
                 for buff in level['buffs']: _reference(snapshot,'buffinfo',buff['buff'],stop_event=stop_event)
                 if level['effect']: _reference(snapshot,'effectinfo',level['effect'],stop_event=stop_event)
-            behavior=read_behavior_fields(data)
+            behavior=read_behavior_fields(data,key_layout=row_kl)
             for prefab in behavior['prefabs']:
                 for symbol in prefab['prefabs']:
                     part=snapshot.pappt.index()[string_reference(snapshot,symbol,stop_event=stop_event)]

@@ -59,6 +59,19 @@ def _package_rows(package: Mapping[str, Any], asset_id: str) -> list[Mapping[str
     return [row for row in package.get("parts", ()) if str(row.get("asset_id")) == asset_id]
 
 
+def _truncate_blender_id_name(name: str) -> str:
+    encoded = str(name).encode("utf-8")
+    if len(encoded) <= 63:
+        return str(name)
+    cut = encoded[:63]
+    while cut:
+        try:
+            return cut.decode("utf-8")
+        except UnicodeDecodeError:
+            cut = cut[:-1]
+    return str(name)[:63]
+
+
 def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any], package: Mapping[str, Any]) -> StagedReturn:
     body = message["body"]
     route = str(body["route"])
@@ -105,12 +118,16 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
             atomic_write_bytes(target, data)
             rows = _package_rows(package, asset_id)
             if route == "edit":
+                expected_rows = [
+                    {**row, "mesh": _truncate_blender_id_name(str(row["mesh"]))}
+                    for row in rows
+                ]
                 verification = glb_verify.verify_glb(
                     target.read_bytes(), require_vertex_ids=True,
-                    expected_parts=[{"mesh": row["mesh"], "vertices": 1} for row in rows],
-                    max_influences={row["mesh"]: checks.max_influences_for(row) for row in rows if row.get("skinned")})
-                _verify_same_parts(verification, rows)
-                _verify_same_topology(target.read_bytes(), rows)
+                    expected_parts=[{"mesh": row["mesh"], "vertices": 1} for row in expected_rows],
+                    max_influences={row["mesh"]: checks.max_influences_for(row) for row in expected_rows if row.get("skinned")})
+                _verify_same_parts(verification, expected_rows)
+                _verify_same_topology(target.read_bytes(), expected_rows)
                 companion_source = Path(private_root) / "packages" / f"{generation:04d}" / f"{asset_id}.glb.meta.json"
                 if not companion_source.is_file():
                     raise ReturnRefused("SUPERSEDED", "CDMW no longer holds the package this edit started from.")

@@ -799,11 +799,24 @@ class PlacementStudioWindow(
         if models:
             self._on_model_changed(0)
 
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt virtual
+        if (
+            getattr(self, "_live_mocap_active", False)
+            or (getattr(self, "_live_mocap_owner", None) is not None and self._live_mocap_owner._thread is not None)
+        ):
+            self._stop_live_mocap(hide_panel=False, restore_pose=False)
+        super().hideEvent(event)
+
     # ── model / weapon selection ────────────────────────────────────
 
     def _on_model_changed(self, _index: int) -> None:
-        if getattr(self, "_live_mocap_active", False):
+        if (
+            getattr(self, "_live_mocap_active", False)
+            or getattr(self, "_live_mocap_scrub_solver", None) is not None
+            or (getattr(self, "_live_mocap_owner", None) is not None and self._live_mocap_owner._thread is not None)
+        ):
             self._stop_live_mocap(hide_panel=True, restore_pose=False)
+            self._live_mocap_scrub_solver = None
         model = self._model_box.currentData()
         if not model:
             return
@@ -1215,7 +1228,7 @@ class PlacementStudioWindow(
 
         session = self._session
         meshes = self._skinned_body()
-        if session is None or not meshes or not self._playback.loaded:
+        if session is None or not meshes:
             return None
         parsed = getattr(session.hierarchy, "parsed", None)
         world = getattr(session, "pose_matrices", None)

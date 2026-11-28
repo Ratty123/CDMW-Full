@@ -49,6 +49,19 @@ class MovesSpeedMixin:
         refresh = getattr(self, "_refresh_mod_list", None)
         if callable(refresh):
             refresh()
+        blend_path = getattr(self, "_blend_path", "")
+        blend_data = getattr(self, "_blend_data", None)
+        blend_rows = getattr(self, "_blend_rows", None)
+        blend_table = getattr(self, "_blend_table", None)
+        populate = getattr(self, "_populate_blend_table", None)
+        if (
+            blend_path
+            and blend_data is not None
+            and blend_rows is not None
+            and callable(populate)
+            and (blend_table is None or not blend_table.hasFocus())
+        ):
+            populate(blend_path, blend_data, blend_rows)
         self._warm_chart_reader()
 
     def _warm_chart_reader(self) -> None:

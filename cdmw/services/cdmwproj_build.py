@@ -106,9 +106,12 @@ class ArchiveGameReader:
 
     def __call__(self, path: str) -> Optional[bytes]:
         key = game_path(path)
-        if key == "meta/0.pathc":
-            source = self.game_root / "meta" / "0.pathc"
-            return source.read_bytes() if source.is_file() else None
+        if key == "meta/0.pathc" or key.endswith("/meta/0.pathc"):
+            source = self.game_root.joinpath(*key.split("/"))
+            if source.is_file():
+                return source.read_bytes()
+            if key == "meta/0.pathc":
+                return None
         entry = self.entries().get(key)
         if entry is None:
             return None
@@ -756,9 +759,11 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
         for path, data in files.items():
             if stage.joinpath(*game_path(path).split("/")).read_bytes() != data:
                 raise ProjectServiceError(f"{path} did not read back as written.")
+        has_ship_recipe = any(item.kind == "ship_recipe" for item in plan.components if item.enabled)
         if plan.composition.operations:
             write_operations(stage, title, list(plan.composition.operations),
-                             description=f"Shop, group and part additions of the CDMW project {project.name}.")
+                             description=f"Shop, group and part additions of the CDMW project {project.name}.",
+                             requires_dlc=has_ship_recipe)
         components = [{"id": item.id, "kind": item.kind, "title": item.title} for item in plan.components]
         description = f"Built by CDMW from the project {project.name}: {len(components)} component(s)."
         manifest = {
@@ -766,13 +771,15 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
             "game": "Crimson Desert", "version": "1.0", "author": "", "description": description,
             "generator": GENERATOR, "files_dir": ".", "manager_targets": ["dmm"], "structure": "loose",
             "file_count": len(files), "overrides": sorted(files),
+            **({"requires_dlc": True} if has_ship_recipe else {}),
             PROJECT_MANIFEST_KEY: {"id": project.id, "name": project.name, "preset": plan.preset,
                                    "components": components, "witnesses": dict(sorted(plan.witnesses.items()))},
         }
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
                                             encoding="utf-8")
         (stage / "modinfo.json").write_text(json.dumps({"name": title, "title": title, "version": "1.0",
-                                                        "author": "", "description": description}, indent=2,
+                                                        "author": "", "description": description,
+                                                        **({"requires_dlc": True} if has_ship_recipe else {})}, indent=2,
                                                        ensure_ascii=False) + "\n", encoding="utf-8")
         lines = "\n".join(f"  {path}" for path in sorted(files))
         (stage / "README.txt").write_text(f"{title}\n\n{description}\n\nFiles:\n{lines}\n", encoding="utf-8")

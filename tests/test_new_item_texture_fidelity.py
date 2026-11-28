@@ -434,6 +434,8 @@ def test_normal_scale_is_baked_and_unrelated_parts_have_no_normal(tmp_path, scal
     assert "_normalTexture" not in materials["Flat"].textures
     expected = np.array([210, 180, 220]) / 127.5 - 1.0
     expected[:2] *= scale
+    # glTF 2.0 normal maps use OpenGL (+Y up); exported Crimson Desert BC5 normal maps use DirectX (-Y down).
+    expected[1] = -expected[1]
     expected /= np.linalg.norm(expected)
     expected = np.rint((expected + 1.0) * 127.5).astype(int)
     actual = pixels(files, materials["Normal"], "_normalTexture")[0, 0, :2]
@@ -650,6 +652,8 @@ def test_normal_scale_already_baked_for_multiple_uv_sets_is_not_applied_twice(tm
     assert normal_path != tmp_path / "normal.png", "the multi-UV importer must have raster-baked this map"
     with Image.open(normal_path) as image:
         source = np.asarray(image.convert("RGB"))[:, :, :2].astype(float)
+    # The multi-UV raster bake outputs glTF OpenGL (+Y up); DDS export converts +Y -> DirectX -Y once.
+    source[:, :, 1] = 255.0 - source[:, :, 1]
     actual = pixels(files, materials["Normal"], "_normalTexture")[:, :, :2].astype(float)
     assert np.abs(actual - source).mean() < 2.0, "export must not reapply the already baked normal scale"
 

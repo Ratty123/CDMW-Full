@@ -1008,14 +1008,13 @@ class NativePreviewCoreTests(unittest.TestCase):
     def test_native_material_layers_preserve_explicit_texture_channel_suffixes(self) -> None:
         source = preview_core_source()
         channel_block = source[
-            source.index("static std::string layer_channel_from_parameter"):
-            source.index("static int layer_channel_index", source.index("static std::string layer_channel_from_parameter"))
+            source.index("static std::string extract_channel_suffix"):
+            source.index("static int layer_channel_index", source.index("static std::string extract_channel_suffix"))
         ]
 
-        self.assertIn('key.ends_with("g")', channel_block)
+        self.assertIn("kChannelStems", channel_block)
         self.assertNotIn('key.find("grime")', channel_block)
-        self.assertIn('key.ends_with("b")', channel_block)
-        self.assertIn('key.ends_with("a")', channel_block)
+        self.assertIn("extract_channel_suffix(parameter_name)", channel_block)
         self.assertIn('key == "detailmasktexture" || key == "colorblendingmasktexture"', channel_block)
         self.assertIn('return "";', channel_block)
         self.assertIn(

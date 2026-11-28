@@ -37,10 +37,11 @@ class ArchiveFailurePanel(QFrame):
         self.exclude_button = QPushButton("Exclude folder and refresh")
         self.retry_button = QPushButton("Retry")
         self.copy_button = QPushButton("Copy error report")
+        self.full_report_button = QPushButton("Full Error Report...")
         self.details_button = QPushButton("Details")
         self.details_button.setCheckable(True)
         self.close_button = QPushButton("Close")
-        for button in (self.exclude_button, self.retry_button, self.copy_button, self.details_button, self.close_button):
+        for button in (self.exclude_button, self.retry_button, self.copy_button, self.full_report_button, self.details_button, self.close_button):
             controls.addWidget(button)
         controls.addStretch()
         layout.addLayout(controls)
@@ -48,9 +49,11 @@ class ArchiveFailurePanel(QFrame):
         self.details.setReadOnly(True)
         self.details.setVisible(False)
         layout.addWidget(self.details)
+        self._captured_incident = None
         self.retry_button.clicked.connect(self.retryRequested.emit)
         self.exclude_button.clicked.connect(self._exclude_folder)
         self.copy_button.clicked.connect(lambda: QApplication.clipboard().setText(self.report))
+        self.full_report_button.clicked.connect(self._open_full_error_report)
         self.details_button.toggled.connect(self.details.setVisible)
         self.close_button.clicked.connect(self.hide)
         self.hide()
@@ -63,9 +66,27 @@ class ArchiveFailurePanel(QFrame):
     def clear(self):
         self.report = ""
         self.excluded_folder = ""
+        self._captured_incident = None
         self.details.clear()
         self.retry_button.setEnabled(True)
         self.hide()
+
+    def _open_full_error_report(self):
+        win = self.window()
+        shower = getattr(win, "show_error_report_dialog", None)
+        if callable(shower):
+            shower(self._captured_incident)
+            return
+        if self._captured_incident is not None:
+            from cdmw.services.error_capture_service import active_error_capture
+            from cdmw.ui.shell.error_report_dialog import ErrorReportDialog
+
+            dialog = ErrorReportDialog(
+                (self._captured_incident,),
+                redact_fn=active_error_capture().make_redactor(),
+                parent=self,
+            )
+            dialog.exec()
 
     def show_failure(self, title, error, *, operation="archive", package_root=""):
         report = getattr(error, "report", "")
@@ -98,6 +119,25 @@ class ArchiveFailurePanel(QFrame):
         self.guidance_label.setVisible(bool(guidance))
         self.details.setPlainText(report)
         self.details_button.setChecked(False)
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            incident, _ = active_error_capture().capture_error(
+                kind="archive_error",
+                title=str(title or "Archive operation failed"),
+                message=str(getattr(error, "message", str(error)) or title),
+                error_code=str(getattr(error, "code", "") or ""),
+                guidance=guidance,
+                tool_key="archive_browser",
+                tool_label="Browse Archives",
+                operation=str(operation or "archive"),
+                affected_file=str(source or ""),
+                detail=report,
+                auto_popup=False,
+            )
+            self._captured_incident = incident
+        except Exception:
+            self._captured_incident = None
         self.show()
 
 

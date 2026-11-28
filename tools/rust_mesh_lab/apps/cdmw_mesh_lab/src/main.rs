@@ -17,7 +17,6 @@ mod cdmw_hair;
 mod cdmw_handoff;
 mod cdmw_history;
 mod cdmw_host_controls;
-mod cdmw_sculpt_control;
 mod cdmw_jiggle;
 mod cdmw_live_textures;
 mod cdmw_pbr_paint;
@@ -27,6 +26,7 @@ mod cdmw_pbr_paint_persist;
 mod cdmw_preview;
 mod cdmw_references;
 mod cdmw_rig;
+mod cdmw_sculpt_control;
 mod cdmw_session;
 use cdmw_ui::layout as cdmw_layout;
 mod cdmw_emission;
@@ -118,7 +118,6 @@ use winit::window::{Window, WindowAttributes, WindowId};
 const LATENCY_SAMPLE_WINDOW: usize = 256;
 const HISTORY_BUDGET_BYTES: usize = 512 * 1024 * 1024;
 
-
 /// Apply the live texture edits that arrived before the textures were loaded (step 8),
 /// and answer each one.
 fn apply_pending_cdmw_texture_updates(
@@ -157,7 +156,9 @@ fn try_validate_cdmw_session() -> bool {
         return false;
     }
     let outcome = match arguments.next() {
-        None => serde_json::json!({"ok": false, "error": "--validate-cdmw-session requires a manifest path"}),
+        None => {
+            serde_json::json!({"ok": false, "error": "--validate-cdmw-session requires a manifest path"})
+        }
         Some(path) => match cdmw_session::LoadedCdmwSessionPackage::load(Path::new(&path)) {
             Ok(_) => serde_json::json!({"ok": true}),
             Err(error) => serde_json::json!({"ok": false, "error": error.to_string()}),
@@ -245,8 +246,14 @@ fn main() -> Result<()> {
         })));
         LabApplication::new_pending(input, options.embedded_parent_hwnd)
     } else if let Some(manifest_path) = options.cdmw_session {
-        let (bridge, document) = CdmwBridge::open(&manifest_path)
-            .with_context(|| format!("failed to open CDMW session {}", manifest_path.display()))?;
+        let proxy = event_loop.create_proxy();
+        let (bridge, document) = CdmwBridge::open_with_wake(
+            &manifest_path,
+            Some(Box::new(move || {
+                let _ = proxy.send_event(());
+            })),
+        )
+        .with_context(|| format!("failed to open CDMW session {}", manifest_path.display()))?;
         LabApplication::new_cdmw(bridge, document, options.embedded_parent_hwnd)?
     } else {
         LabApplication::new(options.mesh_path, options.archive_root)
@@ -1693,8 +1700,11 @@ pub(crate) enum LightPlacement {
 
 impl LightPlacement {
     pub(crate) const ALL: [(Self, &'static str); 5] = [
-        (Self::Camera, "Follow camera"), (Self::Front, "Front"), (Self::Side, "Side"),
-        (Self::Behind, "Behind"), (Self::Above, "Above"),
+        (Self::Camera, "Follow camera"),
+        (Self::Front, "Front"),
+        (Self::Side, "Side"),
+        (Self::Behind, "Behind"),
+        (Self::Above, "Above"),
     ];
 
     /// Direction to the light from the camera basis (`toward` points at the camera).
@@ -1726,7 +1736,9 @@ pub(crate) enum VeilScreen {
 
 impl VeilScreen {
     pub(crate) const ALL: [(Self, &'static str); 3] = [
-        (Self::Hd1080, "1920 x 1080"), (Self::Qhd1440, "2560 x 1440"), (Self::Uhd2160, "3840 x 2160"),
+        (Self::Hd1080, "1920 x 1080"),
+        (Self::Qhd1440, "2560 x 1440"),
+        (Self::Uhd2160, "3840 x 2160"),
     ];
 
     /// 2 * sqrt(3840 * 2160 / pixels), the game's factor on `_netPitch`; 0 keeps the renderer default.
@@ -1752,8 +1764,13 @@ pub(crate) struct MaterialInspection {
 
 impl Default for MaterialInspection {
     fn default() -> Self {
-        Self { hide_selection: true, placement: LightPlacement::Camera, light: None, light_strength: 1.0,
-               veil_screen: VeilScreen::Qhd1440 }
+        Self {
+            hide_selection: true,
+            placement: LightPlacement::Camera,
+            light: None,
+            light_strength: 1.0,
+            veil_screen: VeilScreen::Qhd1440,
+        }
     }
 }
 
@@ -1911,7 +1928,12 @@ fn file_stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
 }
 
 /// The host stores the file and names it in these parts' shader controls.
-fn cdmw_shader_texture_action(part_ids: Value, controls: Value, parameter: &str, path: &Path) -> UiAction {
+fn cdmw_shader_texture_action(
+    part_ids: Value,
+    controls: Value,
+    parameter: &str,
+    path: &Path,
+) -> UiAction {
     UiAction::CdmwCommand {
         command: "replacement_shader_controls",
         arguments: json!({"part_ids": part_ids, "shader_controls": controls,
@@ -2493,7 +2515,7 @@ fn loaded_cdmw_texture(texture: CdmwTextureResource) -> LoadedTexture {
         requested_reference: texture.label.clone(),
         label: texture.label,
         metadata: texture.metadata,
-        bytes: texture.bytes.into(),
+        bytes: texture.bytes,
         role: texture.role,
         parameter_name: None,
         sidecar_label: Some("CDMW isolated authoring package".to_owned()),
@@ -3342,9 +3364,10 @@ impl LabApplication {
         String,
     > {
         self.preview_scene_set_aside = true; // this renderer is the edit's own
-        self.cdmw_configured_materials_sig = None;
+        self.prepare_renderer_replacement();
         self.configure_renderer(&mut renderer)?;
         let lent = self.renderer.replace(renderer);
+        self.finish_renderer_replacement();
         self.egui_state = Some(egui_winit::State::new(
             self.egui_context.clone(),
             egui::ViewportId::ROOT,
@@ -3448,12 +3471,19 @@ impl LabApplication {
         match (browsing, self.cdmw_browsing) {
             (true, None) => {
                 self.cancel_active_gesture("Browse Archives is shown");
+                self.cdmw_pbr_paint.browsing_saved_active = self.cdmw_pbr_paint.active;
+                self.disarm_cdmw_pbr_paint();
                 self.cdmw_browsing = Some(self.cdmw_orbit_mode);
                 self.cdmw_orbit_mode = true;
             }
             (false, Some(orbit_before)) => {
                 self.cdmw_browsing = None;
                 self.cdmw_orbit_mode = orbit_before;
+                if self.cdmw_pbr_paint.session.is_some()
+                    && std::mem::take(&mut self.cdmw_pbr_paint.browsing_saved_active)
+                {
+                    self.cdmw_pbr_paint.active = true;
+                }
             }
             _ => {}
         }
@@ -3658,21 +3688,21 @@ impl LabApplication {
             input,
             &resident_textures,
         )
-            .map_err(|error| {
-                format!(
-                    "failed to open CDMW session {}: {error}",
-                    manifest_path.display()
-                )
-            })
-            .and_then(|(bridge, document)| {
-                // Install without a renderer, then configure the existing one once.
-                let renderer = self.renderer.take();
-                let installed = self
-                    .install_cdmw(bridge, document)
-                    .map_err(|error| error.to_string());
-                self.renderer = renderer;
-                installed
-            });
+        .map_err(|error| {
+            format!(
+                "failed to open CDMW session {}: {error}",
+                manifest_path.display()
+            )
+        })
+        .and_then(|(bridge, document)| {
+            // Install without a renderer, then configure the existing one once.
+            let renderer = self.renderer.take();
+            let installed = self
+                .install_cdmw(bridge, document)
+                .map_err(|error| error.to_string());
+            self.renderer = renderer;
+            installed
+        });
         if let Err(error) = opened {
             self.fail_pending_open(event_loop, error, Some((child_hwnd, parent_hwnd)));
             return;
@@ -4036,13 +4066,22 @@ impl LabApplication {
 
     fn apply_material_inspection(&mut self, change: MaterialInspectionChange) {
         match change {
-            MaterialInspectionChange::HideSelection(hide) => self.material_inspection.hide_selection = hide,
-            MaterialInspectionChange::LightStrength(strength) => self.material_inspection.light_strength = strength.clamp(0.0, 2.0),
-            MaterialInspectionChange::VeilScreen(screen) => self.material_inspection.veil_screen = screen,
+            MaterialInspectionChange::HideSelection(hide) => {
+                self.material_inspection.hide_selection = hide
+            }
+            MaterialInspectionChange::LightStrength(strength) => {
+                self.material_inspection.light_strength = strength.clamp(0.0, 2.0)
+            }
+            MaterialInspectionChange::VeilScreen(screen) => {
+                self.material_inspection.veil_screen = screen
+            }
             MaterialInspectionChange::Light(placement) => {
                 // Placed relative to the view at this moment, then fixed in the
                 // scene: orbiting the camera afterwards moves around the light.
-                let [toward, right, up] = self.renderer.as_ref().map(|renderer| renderer.camera_basis())
+                let [toward, right, up] = self
+                    .renderer
+                    .as_ref()
+                    .map(|renderer| renderer.camera_basis())
                     .unwrap_or([[0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
                 self.material_inspection.placement = placement;
                 self.material_inspection.light = placement.direction(toward, right, up);
@@ -4074,7 +4113,10 @@ impl LabApplication {
     /// Replace only the renderer's material numbers. Geometry and textures stay
     /// resident, so this is cheap enough to run on every slider movement.
     fn refresh_cdmw_material_factors(&mut self) {
-        let lod_count = self.document.as_ref().map_or(0, |document| document.lods.len());
+        let lod_count = self
+            .document
+            .as_ref()
+            .map_or(0, |document| document.lods.len());
         let lod = self.active_lod_index;
         match cdmw_live_material_factors(
             &self.cdmw_material_presentations,
@@ -4213,9 +4255,14 @@ impl LabApplication {
     /// Send the Finish that waited for an edit, once nothing is in flight. True
     /// when it was sent.
     fn send_waiting_cdmw_finish(&mut self) -> bool {
-        if !self.cdmw_finish_waiting || self.cdmw_busy() || self.hair.preparing() {
+        if !(self.cdmw_finish_waiting || self.cdmw_pbr_paint.finish_waiting)
+            || self.cdmw_busy()
+            || self.hair.preparing()
+            || self.cdmw_pbr_paint.persist.saving()
+        {
             return false;
         }
+        self.cdmw_pbr_paint.finish_waiting = false;
         self.submit_cdmw_finish();
         true
     }
@@ -4234,7 +4281,7 @@ impl LabApplication {
                 .insert(source_sha256, (path, revision));
             return;
         };
-        if !known && self.cdmw_texture_sources.is_empty() {
+        if !known && self.cdmw_texture_sources.is_empty() && self.cdmw_material_layers.is_empty() {
             // The textures are still loading; the load applies it (or says it is unknown).
             self.cdmw_pending_texture_updates
                 .insert(source_sha256, (path, revision));
@@ -4257,7 +4304,10 @@ impl LabApplication {
     }
 
     /// Which textures an edit shows on, per LOD 0 part (B item 6).
-    fn cdmw_live_texture_report(&self, renderer: &WindowRenderer) -> BTreeMap<String, BTreeSet<u32>> {
+    fn cdmw_live_texture_report(
+        &self,
+        renderer: &WindowRenderer,
+    ) -> BTreeMap<String, BTreeSet<u32>> {
         cdmw_live_textures::live_texture_sources(
             &self.cdmw_texture_resources,
             &self.cdmw_texture_sources,
@@ -4280,7 +4330,11 @@ impl LabApplication {
         if self.cdmw_published_live_textures.as_ref() == Some(&shown) {
             return;
         }
-        let Some(bridge) = self.cdmw_bridge.as_ref().filter(|bridge| !bridge.is_view_only()) else {
+        let Some(bridge) = self
+            .cdmw_bridge
+            .as_ref()
+            .filter(|bridge| !bridge.is_view_only())
+        else {
             return;
         };
         if bridge.publish_live_textures(&shown).is_ok() {
@@ -4289,6 +4343,16 @@ impl LabApplication {
     }
 
     fn submit_cdmw_finish(&mut self) {
+        if self.cdmw_pbr_paint.session.is_some()
+            && (self.cdmw_pbr_paint.persist.saving() || self.start_pbr_paint_save_if_changed(true))
+        {
+            self.cdmw_pbr_paint.finish_waiting = true;
+            self.cdmw_finish_waiting = true;
+            self.status =
+                "Finish Edit Mesh is waiting for 3D PBR Paint layers to finish saving".to_owned();
+            return;
+        }
+        self.cdmw_pbr_paint.finish_waiting = false;
         if self.cdmw_busy() || self.hair.preparing() {
             if self.hair.active() {
                 self.hair.pending_finish = true;
@@ -4527,9 +4591,14 @@ impl LabApplication {
                 indices.sort_unstable();
                 indices.dedup();
                 // The rows are in the Parts list: show it, as the Inspector's Parts button does.
-                cdmw_ui::set_cdmw_sidebar_expanded(&self.egui_context, cdmw_ui::CDMW_INSPECTOR_SIDEBAR, true);
-                self.egui_context
-                    .data_mut(|data| data.insert_temp(egui::Id::new("cdmw_parts_panel_open"), true));
+                cdmw_ui::set_cdmw_sidebar_expanded(
+                    &self.egui_context,
+                    cdmw_ui::CDMW_INSPECTOR_SIDEBAR,
+                    true,
+                );
+                self.egui_context.data_mut(|data| {
+                    data.insert_temp(egui::Id::new("cdmw_parts_panel_open"), true)
+                });
                 self.handle_actions(vec![UiAction::SetPartSelection(indices)]);
             }
             HostEvent::CdmwCommand {
@@ -4661,7 +4730,10 @@ impl LabApplication {
             return;
         }
         self.cdmw_pending_request.take();
-        if matches!(label.as_str(), "Edit shader controls" | "Restore shader controls") {
+        if matches!(
+            label.as_str(),
+            "Edit shader controls" | "Restore shader controls"
+        ) {
             // The host's answer replaces the live preview, whether it accepted the edit or not.
             self.clear_cdmw_shader_live_preview();
             if !ok {
@@ -4703,6 +4775,11 @@ impl LabApplication {
             }
             self.remember_cdmw_page_feedback(origin.as_ref());
             self.finish_cdmw_history_step(request_id, false);
+            if !self.cdmw_busy()
+                && let Some(action) = self.retry_pending_blender_bridge_fast_apply()
+            {
+                self.handle_actions(vec![action]);
+            }
             return;
         }
         if label == "Analyze current fit" {
@@ -4742,6 +4819,11 @@ impl LabApplication {
         }
         self.remember_cdmw_page_feedback(origin.as_ref());
         self.finish_cdmw_history_step(request_id, true);
+        if !self.cdmw_busy()
+            && let Some(action) = self.retry_pending_blender_bridge_fast_apply()
+        {
+            self.handle_actions(vec![action]);
+        }
     }
 
     fn remember_cdmw_page_feedback(&mut self, origin: Option<&CdmwRequestOrigin>) {
@@ -5038,27 +5120,51 @@ impl LabApplication {
             self.cdmw_material_key = key;
             self.cdmw_texture_package_reason = reason;
         }
+        let mut material_warning: Option<String> = None;
         if let Some(renderer) = &mut self.renderer {
             if !reuse_materials {
                 for layer in &self.cdmw_material_layers {
-                    renderer.add_material_layers(layer)?;
+                    if let Err(error) = renderer.add_material_layers(layer) {
+                        material_warning.get_or_insert_with(|| error.to_string());
+                    }
                 }
-                add_cdmw_material_presentations(
+                if let Err(error) = add_cdmw_material_presentations(
                     renderer,
                     &self.cdmw_material_presentations,
                     self.document
                         .as_ref()
                         .map_or(0, |document| document.lods.len()),
-                )?;
-                cdmw_references::upload_materials(
+                ) {
+                    material_warning.get_or_insert_with(|| error.to_string());
+                }
+                if let Err(error) = cdmw_references::upload_materials(
                     renderer,
                     &self.cdmw_reference_pieces,
                     self.document.as_deref(),
-                )?;
+                ) {
+                    material_warning.get_or_insert_with(|| error.to_string());
+                }
             }
-            renderer
-                .set_material_lod(active_lod_index)
-                .context("CDMW material presentation LOD could not be restored")?;
+            if let Err(error) = renderer.set_material_lod(active_lod_index) {
+                material_warning.get_or_insert_with(|| error.to_string());
+            }
+            if !reuse_materials {
+                self.cdmw_layer_texture_edits
+                    .reapply_direct(renderer, &self.cdmw_texture_sources);
+            }
+            apply_pending_cdmw_texture_updates(
+                renderer,
+                &self.cdmw_texture_sources,
+                &mut self.cdmw_material_layers,
+                &mut self.cdmw_layer_texture_edits,
+                &mut self.cdmw_pending_texture_updates,
+                self.cdmw_bridge.as_ref(),
+            );
+        }
+        if let Some(warning) = &material_warning {
+            self.cdmw_texture_upload_failed = true;
+            self.cdmw_configured_materials_sig = None;
+            self.status = format!("Material upload warning: {warning}");
         }
         if materials_read_again {
             // A part reorder keeps CDMW's part numbers; new materials can change what shows.
@@ -5082,6 +5188,10 @@ impl LabApplication {
             self.cdmw_hidden_parts = hidden_parts;
         }
         self.apply_cdmw_selection_state(true);
+        self.sync_pbr_paint_mesh_geometry();
+        if !reuse_materials && self.cdmw_pbr_paint.session.is_some() {
+            self.rebuild_pbr_paint_renderer_slots_and_sync();
+        }
         Ok(())
     }
 
@@ -5523,6 +5633,7 @@ impl LabApplication {
         let mut material_factor_count = 0_usize;
         let mut bound_material_count = 0_usize;
         let mut gpu_errors = Vec::new();
+        let is_cdmw_mode = self.cdmw_mode();
         let identity_colours_active = self.cdmw_identity_colours_active();
         if let Some(renderer) = &mut self.renderer {
             if !reuse_materials {
@@ -5590,15 +5701,19 @@ impl LabApplication {
                 Ok(count) => bound_material_count = count,
                 Err(error) => gpu_errors.push(error.to_string()),
             }
-            // Texture edits that came before the textures were loaded (step 8).
-            apply_pending_cdmw_texture_updates(
-                renderer,
-                &self.cdmw_texture_sources,
-                &mut self.cdmw_material_layers,
-                &mut self.cdmw_layer_texture_edits,
-                &mut self.cdmw_pending_texture_updates,
-                self.cdmw_bridge.as_ref(),
-            );
+            self.cdmw_layer_texture_edits
+                .reapply_direct(renderer, &self.cdmw_texture_sources);
+            if !is_cdmw_mode {
+                // Texture edits that came before the textures were loaded (step 8).
+                apply_pending_cdmw_texture_updates(
+                    renderer,
+                    &self.cdmw_texture_sources,
+                    &mut self.cdmw_material_layers,
+                    &mut self.cdmw_layer_texture_edits,
+                    &mut self.cdmw_pending_texture_updates,
+                    self.cdmw_bridge.as_ref(),
+                );
+            }
             let snapshot = mesh.draw_snapshot();
             let part_colours = identity_colours_active.then(|| {
                 cdmw_islands::identity_colour_snapshot(
@@ -6394,11 +6509,21 @@ impl LabApplication {
     fn handle_actions(&mut self, actions: Vec<UiAction>) {
         let _language = crate::localization::enter(&self.egui_context);
         if actions.iter().any(|action| match action {
-            UiAction::FrameAll | UiAction::StandardView(_) | UiAction::OrbitYaw(_) | UiAction::OrbitMode
-            | UiAction::CdmwShaderPreview(_) | UiAction::SetViewportBackground(_)
-            | UiAction::SetSelectionHighlightHidden(_) | UiAction::MaterialInspection(_) => false,
-            UiAction::CdmwCommand { command, arguments, .. }
-                if cdmw_request_origin(command, arguments) == Some(CdmwRequestOrigin::WeaponPlacement) => false,
+            UiAction::FrameAll
+            | UiAction::StandardView(_)
+            | UiAction::OrbitYaw(_)
+            | UiAction::OrbitMode
+            | UiAction::CdmwShaderPreview(_)
+            | UiAction::SetViewportBackground(_)
+            | UiAction::SetSelectionHighlightHidden(_)
+            | UiAction::MaterialInspection(_) => false,
+            UiAction::CdmwCommand {
+                command, arguments, ..
+            } if cdmw_request_origin(command, arguments)
+                == Some(CdmwRequestOrigin::WeaponPlacement) =>
+            {
+                false
+            }
             _ => true,
         }) && self.cdmw_jiggle.preview.scene.is_some()
         {
@@ -6683,7 +6808,22 @@ impl LabApplication {
                     self.start_cdmw_history(cursor, revision)
                 }
                 UiAction::Undo => {
-                    if self.cdmw_mode() {
+                    if self.cdmw_pbr_paint.is_painting_active()
+                        && !self.cdmw_pbr_paint.stroke_in_flight
+                        && !self.cdmw_pbr_paint.uv_drag_active
+                    {
+                        let undone = self
+                            .cdmw_pbr_paint
+                            .session
+                            .as_mut()
+                            .is_some_and(|session| session.undo().is_ok());
+                        if undone {
+                            self.sync_pbr_paint_to_renderer();
+                            if self.cdmw_mode() && self.cdmw_pbr_paint.sync_strokes_to_undo {
+                                self.apply_pbr_paint_to_mesh(false, true);
+                            }
+                        }
+                    } else if self.cdmw_mode() {
                         if !self.defer_hair_history(false) {
                             self.submit_cdmw_command("undo", json!({}), "Undo");
                         }
@@ -6699,7 +6839,22 @@ impl LabApplication {
                     self.projection = None;
                 }
                 UiAction::Redo => {
-                    if self.cdmw_mode() {
+                    if self.cdmw_pbr_paint.is_painting_active()
+                        && !self.cdmw_pbr_paint.stroke_in_flight
+                        && !self.cdmw_pbr_paint.uv_drag_active
+                    {
+                        let redone = self
+                            .cdmw_pbr_paint
+                            .session
+                            .as_mut()
+                            .is_some_and(|session| session.redo().is_ok());
+                        if redone {
+                            self.sync_pbr_paint_to_renderer();
+                            if self.cdmw_mode() && self.cdmw_pbr_paint.sync_strokes_to_undo {
+                                self.apply_pbr_paint_to_mesh(false, true);
+                            }
+                        }
+                    } else if self.cdmw_mode() {
                         if !self.defer_hair_history(true) {
                             self.submit_cdmw_command("redo", json!({}), "Redo");
                         }
@@ -6723,7 +6878,11 @@ impl LabApplication {
                 UiAction::OpenRigPoseTest => {
                     self.activate_cdmw_rail_page(CdmwRailPage::RigWeights, None);
                     if !cdmw_ui::state_bool(&self.cdmw_state["rig_pose"], "enabled") {
-                        self.submit_cdmw_command("rig_pose_preview", json!({"enabled": true}), "Pose preview");
+                        self.submit_cdmw_command(
+                            "rig_pose_preview",
+                            json!({"enabled": true}),
+                            "Pose preview",
+                        );
                     }
                 }
                 UiAction::ChooseCdmwFreeEdit => self.choose_cdmw_free_edit(),
@@ -6740,6 +6899,7 @@ impl LabApplication {
                 UiAction::OrbitMode => {
                     self.cdmw_orbit_mode = true;
                     self.cdmw_rail_page = None;
+                    self.disarm_cdmw_pbr_paint();
                     self.status = "Orbit mode · edit tools are inactive".to_owned();
                 }
                 UiAction::OrbitYaw(degrees) => {
@@ -6874,9 +7034,11 @@ impl LabApplication {
                     self.face_selection_overlay = None;
                 }
                 UiAction::MaterialInspection(change) => self.apply_material_inspection(change),
-                UiAction::ChooseCdmwShaderTexture { part_ids, controls, parameter } => {
-                    self.choose_cdmw_shader_texture(part_ids, controls, parameter)
-                }
+                UiAction::ChooseCdmwShaderTexture {
+                    part_ids,
+                    controls,
+                    parameter,
+                } => self.choose_cdmw_shader_texture(part_ids, controls, parameter),
                 UiAction::CdmwMeshAction {
                     action,
                     label,
@@ -7289,7 +7451,9 @@ impl LabApplication {
         let Some(path) = self
             .cdmw_file_dialog()
             .add_filter(crate::localization::tr("Game animation"), &["paa"])
-            .set_title(crate::localization::tr("Load a .paa clip for the pose test"))
+            .set_title(crate::localization::tr(
+                "Load a .paa clip for the pose test",
+            ))
             .pick_file()
         else {
             return;
@@ -7305,7 +7469,9 @@ impl LabApplication {
         let Some(path) = self
             .cdmw_file_dialog()
             .add_filter(crate::localization::tr("Game mesh"), &["pac"])
-            .set_title(crate::localization::tr("Choose a donor PAC for Transfer from Reference"))
+            .set_title(crate::localization::tr(
+                "Choose a donor PAC for Transfer from Reference",
+            ))
             .pick_file()
         else {
             return;
@@ -7424,15 +7590,25 @@ impl LabApplication {
         let picked = self.cdmw_shader_texture_pick.take().or_else(|| {
             self.cdmw_file_dialog()
                 .set_title(crate::localization::tr("Choose a replacement texture"))
-                .add_filter(crate::localization::tr("Texture"), &["dds", "png", "tga", "jpg", "jpeg", "bmp"])
+                .add_filter(
+                    crate::localization::tr("Texture"),
+                    &["dds", "png", "tga", "jpg", "jpeg", "bmp"],
+                )
                 .pick_file()
         });
         if let Some(path) = picked {
-            self.cdmw_shader_texture_watch.retain(|watch| !(watch.part_ids == part_ids && watch.parameter == parameter));
+            self.cdmw_shader_texture_watch
+                .retain(|watch| !(watch.part_ids == part_ids && watch.parameter == parameter));
             self.cdmw_shader_texture_watch.push(WatchedShaderTexture {
-                part_ids: part_ids.clone(), parameter: parameter.clone(), path: path.clone(),
-                stamp: file_stamp(&path), changed_at: None });
-            self.handle_actions(vec![cdmw_shader_texture_action(part_ids, controls, &parameter, &path)]);
+                part_ids: part_ids.clone(),
+                parameter: parameter.clone(),
+                path: path.clone(),
+                stamp: file_stamp(&path),
+                changed_at: None,
+            });
+            self.handle_actions(vec![cdmw_shader_texture_action(
+                part_ids, controls, &parameter, &path,
+            )]);
         }
     }
 
@@ -7444,24 +7620,44 @@ impl LabApplication {
         if self.cdmw_shader_texture_watch.is_empty() || self.cdmw_busy() {
             return Vec::new();
         }
-        let parts = self.cdmw_state["shader_controls"]["parts"].as_array().cloned().unwrap_or_default();
+        let parts = self.cdmw_state["shader_controls"]["parts"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         let mut actions = Vec::new();
         self.cdmw_shader_texture_watch.retain_mut(|watch| {
-            let controls = parts.iter()
-                .find(|row| watch.part_ids.as_array().is_some_and(|ids| ids.contains(&row["id"])))
+            let controls = parts
+                .iter()
+                .find(|row| {
+                    watch
+                        .part_ids
+                        .as_array()
+                        .is_some_and(|ids| ids.contains(&row["id"]))
+                })
                 .map(|row| row["shader_controls"].clone())
                 .filter(|controls| controls["textures"][watch.parameter.as_str()].is_string());
-            let Some(controls) = controls else { return false; };
+            let Some(controls) = controls else {
+                return false;
+            };
             // An editor may remove the file for a moment while it saves.
-            let Some(stamp) = file_stamp(&watch.path) else { return true; };
+            let Some(stamp) = file_stamp(&watch.path) else {
+                return true;
+            };
             if watch.stamp != Some(stamp) {
                 watch.stamp = Some(stamp);
                 watch.changed_at = Some(now);
             } else if actions.is_empty()
-                && watch.changed_at.is_some_and(|at| now.duration_since(at) >= TEXTURE_RELOAD_SETTLE)
+                && watch
+                    .changed_at
+                    .is_some_and(|at| now.duration_since(at) >= TEXTURE_RELOAD_SETTLE)
             {
                 watch.changed_at = None;
-                actions.push(cdmw_shader_texture_action(watch.part_ids.clone(), controls, &watch.parameter, &watch.path));
+                actions.push(cdmw_shader_texture_action(
+                    watch.part_ids.clone(),
+                    controls,
+                    &watch.parameter,
+                    &watch.path,
+                ));
             }
             true
         });
@@ -7755,8 +7951,10 @@ impl LabApplication {
             && !cdmw_ui::cdmw_escape_closes_a_panel(ui.ctx())
             && self.mesh.as_ref().is_some_and(|mesh| {
                 let selection = &mesh.selection;
-                !(selection.vertices.is_empty() && selection.edges.is_empty()
-                    && selection.faces.is_empty() && selection.submeshes.is_empty())
+                !(selection.vertices.is_empty()
+                    && selection.edges.is_empty()
+                    && selection.faces.is_empty()
+                    && selection.submeshes.is_empty())
             })
         {
             // Nothing to cancel: Esc clears the selection, as Clear Selection does
@@ -7903,7 +8101,14 @@ impl LabApplication {
                 return;
             }
             let started = Instant::now();
-            let operation = self.held_selection_operation();
+            let brush_op = self.cloth_brush_value().is_some()
+                || self.rig_brush_stroke().is_some()
+                || self.cloth_pin_brush_value().is_some();
+            let operation = if brush_op {
+                SelectionOperation::Replace
+            } else {
+                self.held_selection_operation()
+            };
             let Some(mesh) = &mut self.mesh else {
                 return;
             };
@@ -8381,6 +8586,10 @@ impl LabApplication {
     fn finish_primary_gesture(&mut self) {
         let mut cdmw_transaction = None;
         if let Some(gesture) = self.selection_gesture.take() {
+            let brush_touched = gesture.touched_vertices();
+            let brush_op = self.cloth_brush_value().is_some()
+                || self.rig_brush_stroke().is_some()
+                || self.cloth_pin_brush_value().is_some();
             let result = self
                 .mesh
                 .as_ref()
@@ -8394,7 +8603,15 @@ impl LabApplication {
                         self.selection_tool.label()
                     )
                 }
-                Ok(false) => "Selection gesture made no change".to_owned(),
+                Ok(false) => {
+                    if brush_touched && brush_op {
+                        cdmw_transaction = Some(CdmwLocalEdit::Selection(format!(
+                            "{} selection",
+                            self.selection_tool.label()
+                        )));
+                    }
+                    "Selection gesture made no change".to_owned()
+                }
                 Err(error) => format!("Selection commit failed: {error}"),
             };
         }
@@ -8426,6 +8643,7 @@ impl LabApplication {
                         .confirm(mesh, &mut self.history, gesture.gesture_id)
                 },
             );
+            let geometry_committed = result.is_ok();
             self.status = match result {
                 Ok(()) => {
                     if gesture.tool == ViewportTool::Bend
@@ -8441,6 +8659,9 @@ impl LabApplication {
                 }
                 Err(error) => format!("Tool commit failed: {error}"),
             };
+            if geometry_committed {
+                self.sync_pbr_paint_mesh_geometry();
+            }
         }
         if self.cdmw_mode()
             && let Some(label) = cdmw_transaction
@@ -8469,7 +8690,9 @@ impl LabApplication {
         self.cancel_weapon_drag();
         self.cdmw_jiggle.preview.manual_drag = None;
         let reason = reason.into();
-        let mut cancelled = self.cancel_hair_stroke();
+        let had_pbr = self.cdmw_pbr_paint.stroke_in_flight || self.cdmw_pbr_paint.uv_drag_active;
+        self.cancel_pbr_paint_live_stroke();
+        let mut cancelled = self.cancel_hair_stroke() || had_pbr;
         if let Some(gesture) = self.selection_gesture.take()
             && let Some(mesh) = &mut self.mesh
         {
@@ -8494,8 +8717,12 @@ impl LabApplication {
 
     fn refresh_face_selection_overlay(&mut self) {
         // The fill tints the very surface a material edit is judged on.
-        let inspecting = self.cdmw_shader_panel_shown.replace(false) && self.material_inspection.hide_selection;
-        if self.cdmw_jiggle.region_colours.is_some() || inspecting || self.selection_highlight_hidden {
+        let inspecting =
+            self.cdmw_shader_panel_shown.replace(false) && self.material_inspection.hide_selection;
+        if self.cdmw_jiggle.region_colours.is_some()
+            || inspecting
+            || self.selection_highlight_hidden
+        {
             self.face_selection_overlay = None;
             if let Some(renderer) = &mut self.renderer {
                 let _ = renderer.set_face_selection(&[], [0.0; 4]);
@@ -8541,12 +8768,15 @@ impl LabApplication {
                 self.handle_actions(reloads);
             }
             // Keep checking while the window is otherwise idle.
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
         }
         if let Some(renderer) = &mut self.renderer {
             let inspection = &self.material_inspection;
             renderer.set_material_inspection(
-                inspection.light.map(|direction| (direction, inspection.light_strength)),
+                inspection
+                    .light
+                    .map(|direction| (direction, inspection.light_strength)),
                 inspection.veil_screen.spacing_factor(),
             );
         }
@@ -8802,7 +9032,25 @@ impl LabApplication {
             .map(|(axis, _)| axis)
     }
 
+    fn prepare_renderer_replacement(&mut self) {
+        // A new WindowRenderer starts with no resident GPU textures or writable paint slots;
+        // forcing signature miss ensures textures, layers, and direct edits re-upload cleanly.
+        self.cdmw_configured_materials_sig = None;
+        self.cdmw_bound_material_count = 0;
+        self.invalidate_pbr_paint_renderer_resources();
+    }
+
+    fn finish_renderer_replacement(&mut self) {
+        self.surface_failures = 0;
+        self.invalidate_cdmw_refit_overlay();
+        self.invalidate_cdmw_part_hover_overlay();
+        self.hair.invalidate_scene();
+        self.cdmw_rig.overlay_key = None;
+        self.rebuild_pbr_paint_renderer_slots_and_sync();
+    }
+
     fn create_renderer(&mut self, window: Arc<Window>) -> Result<WindowRenderer, String> {
+        self.prepare_renderer_replacement();
         let mut renderer =
             pollster::block_on(WindowRenderer::new(window)).map_err(|error| error.to_string())?;
         self.configure_renderer(&mut renderer)?;
@@ -8896,6 +9144,8 @@ impl LabApplication {
                 }
             }
             let had_pending_updates = !self.cdmw_pending_texture_updates.is_empty();
+            self.cdmw_layer_texture_edits
+                .reapply_direct(renderer, &self.cdmw_texture_sources);
             apply_pending_cdmw_texture_updates(
                 renderer,
                 &self.cdmw_texture_sources,
@@ -9130,9 +9380,7 @@ impl LabApplication {
                     self.surface_failures = 0;
                     return;
                 }
-                cdmw_render_wgpu::RenderError::SurfaceFrame(_)
-                    if self.surface_failures < 5 =>
-                {
+                cdmw_render_wgpu::RenderError::SurfaceFrame(_) if self.surface_failures < 5 => {
                     self.surface_failures += 1;
                     self.material_redraw_deadline =
                         Some(Instant::now() + std::time::Duration::from_millis(50));
@@ -9697,8 +9945,8 @@ impl ApplicationHandler for LabApplication {
         self.poll_pending_session(event_loop);
         let changed = self.poll_loader()
             | self.poll_cdmw()
-            | self.send_waiting_cdmw_finish()
-            | self.poll_pbr_paint();
+            | self.poll_pbr_paint()
+            | self.send_waiting_cdmw_finish();
         if self.cdmw_pending.is_some() {
             self.poll_pending_session(event_loop);
         }
@@ -9716,11 +9964,7 @@ impl ApplicationHandler for LabApplication {
             match restored {
                 Ok(renderer) => {
                     self.renderer = Some(renderer);
-                    self.surface_failures = 0;
-                    self.invalidate_cdmw_refit_overlay();
-                    self.invalidate_cdmw_part_hover_overlay();
-                    self.hair.invalidate_scene();
-                    self.cdmw_rig.overlay_key = None;
+                    self.finish_renderer_replacement();
                     if let Some(bridge) = &self.cdmw_bridge {
                         let _ = bridge.report_renderer_state(true, &self.status);
                     }
@@ -10291,5 +10535,47 @@ mod tests {
         application.active_lod_index = 0;
         application.cdmw_texture_resources[0].role = cdmw_texture::TextureRole::Normal;
         assert_ne!(sig_a, application.cdmw_configured_materials_signature());
+    }
+
+    #[test]
+    fn pbr_paint_disarms_on_browsing_and_orbit_and_selection_tracks_touched_vertices() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let bridge = CdmwBridge::for_test(root.path().to_path_buf(), "pbr-disarm", 1, 0);
+        let mut application =
+            LabApplication::new_cdmw(bridge, z_elongated_document(), None).expect("app");
+        let snap = {
+            let mesh = application.mesh.as_ref().expect("mesh");
+            mesh.draw_snapshot()
+        };
+        let stack = cdmw_texel::TextureSetStack::from_crimson_desert_maps(16, 16, None, None, None)
+            .expect("stack");
+        application.cdmw_pbr_paint.session =
+            Some(cdmw_paint::PaintSession::new(snap, stack, false).expect("paint"));
+        application.cdmw_pbr_paint.active = true;
+        assert!(application.cdmw_pbr_paint.is_painting_active());
+
+        // Browsing suspends active paint and restores it on return.
+        application.set_cdmw_browsing(true);
+        assert!(!application.cdmw_pbr_paint.active);
+        assert!(application.cdmw_pbr_paint.browsing_saved_active);
+        application.set_cdmw_browsing(false);
+        assert!(application.cdmw_pbr_paint.active);
+
+        // Switching to Orbit mode disarms paint.
+        application.handle_actions(vec![UiAction::OrbitMode]);
+        assert!(!application.cdmw_pbr_paint.active);
+
+        // SelectionGesture tracks touched vertices even if Replace produces no net change.
+        let mesh = application.mesh.as_ref().expect("mesh");
+        let gesture = SelectionGesture::new(
+            mesh,
+            SelectionTool::Brush,
+            SelectionDomain::Vertex,
+            SelectionOperation::Replace,
+            true,
+            Vec2::ZERO,
+            0.1,
+        );
+        assert!(!gesture.touched_vertices());
     }
 }

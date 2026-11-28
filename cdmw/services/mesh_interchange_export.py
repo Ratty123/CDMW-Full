@@ -88,6 +88,7 @@ def _encode_bgra_snapshot_dds(
             mip_count=preset.mip_count,
             overwrite=True,
             source_color_policy="assume_srgb" if preset.dds_format.endswith("_SRGB") else "ignore_srgb_metadata",
+            mip_alpha_policy=preset.mip_alpha_policy,
             timeout_seconds=60.0,
             stop_event=stop_event,
         )

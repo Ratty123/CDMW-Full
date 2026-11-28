@@ -26,14 +26,14 @@ def load_equipment_bonuses(snapshot, *, stop_event=None) -> EquipmentBonusIndex:
         raise ValueError("The active game generation has no complete BuffInfo table.")
     used = {key for row in snapshot.rows.values() if row.equip_type_key
             for level in row.enchant_levels for key in level.equip_buffs}
-    from cdmw.services.new_item_tables import table_rows
+    from cdmw.services.new_item_tables import row_metadata
     buffs, unsupported = {}, {}
-    for key,raw in table_rows(snapshot,'buffinfo',stop_event=stop_event).items():
+    for key, (raw, string_key, key_layout) in row_metadata(snapshot, 'buffinfo', stop_event=stop_event).items():
         raise_if_cancelled(stop_event, "Bonus index cancelled.")
         if key not in used:
             continue
         try:
-            buff = parse_equipment_buff(raw)
+            buff = parse_equipment_buff(raw, name=string_key, key_layout=key_layout)
             if buff.key != key or encode_equipment_buff(buff) != raw:
                 raise BuffInfoError("BuffInfo round trip failed")
             if buff.blocked:

@@ -117,26 +117,27 @@ def _direction(values):
     return tuple(value / length for value in values) if length > 1e-12 else tuple(values)
 
 
-def declare_recovered_operations(mesh, part_indices, source: str) -> None:
+def declare_recovered_operations(mesh, part_indices, source: str, *, lod_index: int = 0) -> None:
     """Name the channels of Parts recovered after import, which named only same-count Parts."""
 
+    lod_index = int(lod_index)
     operations = list(mesh_edit_operations_from_dicts(getattr(mesh, "_cdmw_edit_operations", ()) or ()))
     existing = {(op.operation, op.lod_index, op.submesh_index) for op in operations}
     for index in part_indices:
         part = mesh.submeshes[index]
         for channel, attr in (("positions", "vertices"), ("normals", "normals"), ("uv0", "uvs")):
             name = f"replace_{channel}_same_count"
-            if len(getattr(part, attr)) == len(part.vertices) and (name, 0, index) not in existing:
-                operations.append(MeshEditOperation(name, lod_index=0, submesh_index=index,
+            if len(getattr(part, attr)) == len(part.vertices) and (name, lod_index, index) not in existing:
+                operations.append(MeshEditOperation(name, lod_index=lod_index, submesh_index=index,
                                                     vertex_count=len(part.vertices), source=source))
         if (getattr(part, "_cdmw_verified_skin_mapping", False) and getattr(part, "_cdmw_skin_weights_changed", False)
-                and ("replace_skin_weights_same_count", 0, index) not in existing):
+                and ("replace_skin_weights_same_count", lod_index, index) not in existing):
             from cdmw.domain.mesh.skin_weight_edits import (
                 SKIN_ROW_FINGERPRINTS,
                 skin_row_fingerprints,
             )
             operations.append(MeshEditOperation(
-                "replace_skin_weights_same_count", lod_index=0, submesh_index=index,
+                "replace_skin_weights_same_count", lod_index=lod_index, submesh_index=index,
                 vertex_count=len(part.vertices), source=source,
                 metadata={"palette_size": int(part._cdmw_source_palette_size),
                           SKIN_ROW_FINGERPRINTS: skin_row_fingerprints(part)}))
@@ -167,7 +168,7 @@ def require_returned_part_counts(mesh, original) -> None:
             )
 
 
-def recover_returned_vertex_splits(mesh, original):
+def recover_returned_vertex_splits(mesh, original, *, lod_index: int = 0):
     """Collapse Blender's splits in a returned mesh, name them, and refuse the rest.
 
     Returns `mesh` unchanged when it is not a companion return or carries a
@@ -189,7 +190,7 @@ def recover_returned_vertex_splits(mesh, original):
         if collapse_split_vertices(recovered_mesh.submeshes[index], donor, donor):
             recovered.append(index)
     if recovered:
-        declare_recovered_operations(recovered_mesh, recovered, "split-vertex recovery")
+        declare_recovered_operations(recovered_mesh, recovered, "split-vertex recovery", lod_index=lod_index)
     require_returned_part_counts(recovered_mesh, original)
     return recovered_mesh
 

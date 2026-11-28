@@ -17,6 +17,7 @@ from .edit import (
     limb_chain,
     matrix_multiply,
     matrix_of,
+    render,
     transform_of,
 )
 from .format import FPS, BoneTrack, MotionClip
@@ -150,7 +151,7 @@ def _apply_foot_ground_lock(skeleton, deltas: Dict[int, List[Transform]], last_f
 
         if not foot_positions:
             continue
-        bind_foot_y = float(foot_world[0][2][up_axis])
+        bind_foot_y = float(foot_world[0][2][12 + up_axis])
         # Compute full bind height for clamp sanity.
         foot_span = max(p[up_axis] for p in foot_positions) - min(p[up_axis] for p in foot_positions)
         horiz_span = max(
@@ -235,10 +236,10 @@ def apply_mocap_cleanup(
             worked,
             speed=max(0.1, min(5.0, float(options.speed))),
             trim_start=max(0.0, float(options.trim_start)),
-            trim_end=max(0.0, float(options.trim_end)),
+            trim_end=(None if float(options.trim_end) <= 1e-4 else float(options.trim_end)),
             mirror=bool(options.mirror),
         )
-        worked = edit.render(skeleton, should_stop=should_stop)
+        worked = render(edit, skeleton, should_stop=should_stop)
 
     bones = list(getattr(skeleton, "bones", ()) or ())
     if not bones:
@@ -286,27 +287,26 @@ def apply_mocap_cleanup(
                 for f in range(last_frame + 1)
             ]
 
-    # 5. In-place root lock: strip horizontal travel while keeping vertical bounce.
+    # 5. In-place root lock: strip horizontal travel in parent/world space while keeping vertical bounce.
     if options.in_place:
-        _left, up_axis_vec, _fwd = character_axes(skeleton)
-        up_idx = max(range(3), key=lambda a: abs(up_axis_vec[a]))
         for index, bone in enumerate(bones):
             if bone.name_hash not in root_hashes:
                 continue
             series = deltas[index]
             if not series:
                 continue
-            start_tr = series[0].translation
+            bind = bind_transform(bone)
+            locals_ = [compose(bind, delta) for delta in series]
+            start_tr = locals_[0].translation
             deltas[index] = [
-                Transform(
-                    translation=tuple(
-                        t.translation[c] if c == up_idx else start_tr[c]
-                        for c in range(3)
-                    ),  # type: ignore[arg-type]
-                    rotation=t.rotation,
-                    scale=t.scale,
+                decompose(
+                    bind,
+                    replace(
+                        local,
+                        translation=(start_tr[0], local.translation[1], start_tr[2]),
+                    ),
                 )
-                for t in series
+                for local in locals_
             ]
 
     check()

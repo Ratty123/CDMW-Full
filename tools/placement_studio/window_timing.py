@@ -378,10 +378,11 @@ class TimingPanelMixin:
                 "The character, slot or your changes moved on since this was measured. "
                 "Measure again first."))
             return
-        moves = dict(self._timing_moves.get(part, {}))
+        active_ops = {op.operation_id for op in self._edits.operations()}
+        previous = self._timing_ops.get(part, "")
+        moves = dict(self._timing_moves.get(part, {})) if (previous and previous in active_ops) else {}
         for row in rows:
             moves[row.event.key] = row.proposed
-        previous = self._timing_ops.get(part, "")
         scope = OperationScope(kind=OP_RETIME_EVENTS, model=self._session.model,
                                allowed_chart_events=tuple(sorted(moves)))
         label = translate_active_ui_text(f"Draw and put-away timing: {part}")

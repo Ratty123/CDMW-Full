@@ -118,9 +118,7 @@ pub(crate) fn muted_emitters(display: Option<&Value>, active_layer: i64) -> Vec<
         .take(512)
         .filter_map(|entry| match entry {
             Value::Number(number) => number.as_i64().map(|source| (active_layer, source)),
-            Value::Array(pair) if pair.len() == 2 => {
-                Some((pair[0].as_i64()?, pair[1].as_i64()?))
-            }
+            Value::Array(pair) if pair.len() == 2 => Some((pair[0].as_i64()?, pair[1].as_i64()?)),
             _ => None,
         })
         .collect()
@@ -135,7 +133,11 @@ pub(crate) fn emitter_point_light(
     framing_extent: f32,
 ) -> Option<cdmw_render_wgpu::EffectPointLight> {
     let settings = display.and_then(|value| value.get("effect_emitter_light"))?;
-    if !settings.get("enabled").and_then(Value::as_bool).unwrap_or(false) {
+    if !settings
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         return None;
     }
     let number = |key: &str, fallback: f32| {
@@ -153,8 +155,10 @@ pub(crate) fn emitter_point_light(
         .iter()
         .filter(|particle| particle.blend == EffectBlendMode::Additive)
     {
-        let rgb = Vec3::new(particle.colour[0], particle.colour[1], particle.colour[2]).max(Vec3::ZERO);
-        let weight = (rgb.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * particle.colour[3].max(0.0)).min(64.0);
+        let rgb =
+            Vec3::new(particle.colour[0], particle.colour[1], particle.colour[2]).max(Vec3::ZERO);
+        let weight =
+            (rgb.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * particle.colour[3].max(0.0)).min(64.0);
         if weight.is_nan() || weight <= 0.0 || !Vec3::from_array(particle.center).is_finite() {
             continue;
         }
@@ -183,7 +187,11 @@ pub(crate) fn emitter_point_light(
 /// input. Everything here is an approximation of the game's material graph:
 /// scroll is linear in age, dissolve follows its sampled curve over life, and
 /// a missing block draws the sprite alone.
-pub(crate) fn particle_material(emitter: &Value, age: f32, progress: f32) -> EffectParticleMaterial {
+pub(crate) fn particle_material(
+    emitter: &Value,
+    age: f32,
+    progress: f32,
+) -> EffectParticleMaterial {
     let Some(secondary) = emitter.get("secondary").filter(|value| value.is_object()) else {
         return EffectParticleMaterial::default();
     };
@@ -288,7 +296,9 @@ pub(crate) fn push_effect_line(
 }
 
 fn volume_transform_matrix(emitter: &Value) -> Option<Mat4> {
-    let values = emitter.get("spawn_volume_transform").and_then(Value::as_array)?;
+    let values = emitter
+        .get("spawn_volume_transform")
+        .and_then(Value::as_array)?;
     if values.len() != 16 {
         return None;
     }
@@ -358,7 +368,9 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
                     let outer = d0.max(1.0e-4);
                     let inner = d2.clamp(0.0, outer);
                     let theta = seed_unit(seed + 4.11) * tau;
-                    let radius = (inner * inner + (outer * outer - inner * inner) * seed_unit(seed + 7.93)).sqrt();
+                    let radius = (inner * inner
+                        + (outer * outer - inner * inner) * seed_unit(seed + 7.93))
+                    .sqrt();
                     let y = seed_signed(seed + 1.37) * (d1 * 0.5);
                     Vec3::new(radius * theta.cos(), y, radius * theta.sin())
                 }
@@ -373,8 +385,7 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
                     Vec3::new(radius * theta.cos(), height * h_frac, radius * theta.sin())
                 }
             };
-            return volume_transform_matrix(emitter)
-                .map_or(local, |m| m.transform_point3(local));
+            return volume_transform_matrix(emitter).map_or(local, |m| m.transform_point3(local));
         }
     }
     if emitter.get("spawn").and_then(Value::as_str) == Some("points")
@@ -1038,7 +1049,12 @@ pub(crate) fn effect_emitter_particles(
                             * jitter
                             * (std::f32::consts::PI * fraction).sin();
                     let segment_axis = current - previous;
-                    let taper = 0.25 + 0.90 * (std::f32::consts::PI * mid_fraction).sin().max(0.0).powf(0.5);
+                    let taper = 0.25
+                        + 0.90
+                            * (std::f32::consts::PI * mid_fraction)
+                                .sin()
+                                .max(0.0)
+                                .powf(0.5);
                     let ribbon_up = camera_forward.cross(segment_axis).normalize_or(camera_up)
                         * (width * taper)
                         * scene_scale;
@@ -1058,7 +1074,9 @@ pub(crate) fn effect_emitter_particles(
                         depth: 0.0,
                         material,
                     });
-                    if blend == EffectBlendMode::Additive && instances.len() < max_instances_per_emitter {
+                    if blend == EffectBlendMode::Additive
+                        && instances.len() < max_instances_per_emitter
+                    {
                         let hot_colour = [
                             (colour[0] * 1.65).min(64.0),
                             (colour[1] * 1.65).min(64.0),
@@ -1357,7 +1375,10 @@ mod tests {
     #[test]
     fn dye_display_reads_the_highlight_and_three_swatches() {
         let display = json!({"dye_mask_highlight": 9, "dye_test_swatches": [[1.0, 0.5, 0.0], null, [0.1, "x", 0.2]]});
-        assert_eq!(dye_display(Some(&display)), (4, [Some([1.0, 0.5, 0.0]), None, None]));
+        assert_eq!(
+            dye_display(Some(&display)),
+            (4, [Some([1.0, 0.5, 0.0]), None, None])
+        );
         assert_eq!(dye_display(None), (0, [None, None, None]));
     }
 
@@ -1377,7 +1398,8 @@ mod tests {
             particle.colour = [2.0, 1.0, 0.0, 1.0];
             particle.center = [1.0, 2.0, 3.0];
         }
-        let light = emitter_point_light(Some(&display), &particles, 2.0).expect("glowing particles");
+        let light =
+            emitter_point_light(Some(&display), &particles, 2.0).expect("glowing particles");
         assert_eq!(light.position, [1.0, 2.0, 3.0]);
         assert_eq!(light.colour, [1.0, 0.5, 0.0]);
         assert_eq!(light.intensity, 2.0);
@@ -1387,7 +1409,10 @@ mod tests {
         for particle in &mut particles {
             particle.blend = EffectBlendMode::Alpha;
         }
-        assert!(emitter_point_light(Some(&display), &particles, 2.0).is_none(), "smoke casts no light");
+        assert!(
+            emitter_point_light(Some(&display), &particles, 2.0).is_none(),
+            "smoke casts no light"
+        );
         assert_eq!(effect_backdrop_colour("Dark Arena"), Some("#0B0B10"));
         assert_eq!(effect_backdrop_colour("dusk"), Some("#2B2233"));
         assert_eq!(effect_backdrop_colour("studio"), None);
@@ -1399,7 +1424,11 @@ mod tests {
         e["secondary"] = json!({"dissolve": 0.4, "scroll": [1.0, 0.0]});
         let particles = draw(&e, 0.5);
         assert!(!particles.is_empty());
-        assert!(particles.iter().all(|p| (p.material.dissolve - 0.4).abs() < 1e-6));
+        assert!(
+            particles
+                .iter()
+                .all(|p| (p.material.dissolve - 0.4).abs() < 1e-6)
+        );
     }
 
     #[test]
@@ -1745,7 +1774,10 @@ mod tests {
             e["spawn_volume_data"] = data;
             let p1 = effect_spawn_position(&e, 1.25);
             let p2 = effect_spawn_position(&e, 7.75);
-            assert!(p1.length() > 1.0e-4 && p1 != p2, "kind {kind} should distribute particles");
+            assert!(
+                p1.length() > 1.0e-4 && p1 != p2,
+                "kind {kind} should distribute particles"
+            );
         }
 
         let mut turb = emitter();
@@ -1763,7 +1795,13 @@ mod tests {
         assert_eq!(ribbon.len(), 24);
         let tip_up = Vec3::from_array(ribbon[0].axis_up).length();
         let mid_up = Vec3::from_array(ribbon[10].axis_up).length();
-        assert!(mid_up > tip_up, "tapered beam should be wider at mid-span ({mid_up} vs {tip_up})");
-        assert!(ribbon[1].colour[0] > ribbon[0].colour[0], "hot core should glow brighter than outer ribbon");
+        assert!(
+            mid_up > tip_up,
+            "tapered beam should be wider at mid-span ({mid_up} vs {tip_up})"
+        );
+        assert!(
+            ribbon[1].colour[0] > ribbon[0].colour[0],
+            "hot core should glow brighter than outer ribbon"
+        );
     }
 }

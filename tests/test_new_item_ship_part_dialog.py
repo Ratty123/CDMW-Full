@@ -281,3 +281,126 @@ def test_ship_parts_mode_embeds_cleanly_and_projects_without_unsupported_widgets
     assert tab.equipment_mode_button.isChecked()
     assert tab._mode_stack.currentIndex() == 0
     tab.ship_part_workspace.request_shutdown()
+
+
+def test_ship_parts_presentation_handoffs_and_controller_fixes(studio, creature_game, monkeypatch, tmp_path):  # noqa: F811
+    from cdmw.domain.ship_parts.recipe import MaterialEdit, ShipRecipe
+    from cdmw.services import ship_parts_service as sp_service
+    from cdmw.ui.new_item.rust_ui_document import PresentationDocument
+    from cdmw.ui.new_item.ship_part_editor import ShipPartEditor
+    from cdmw.ui.new_item.ship_parts_page import ShipPartsActions, ShipPartsPage
+    from cdmw.ui.new_item.ship_part_dialog import ShipPartWorkspace
+    from tests.test_new_item_p8_screens import TEMPLATES, _open
+
+    fx.install_fake_prefabs(monkeypatch)
+    game = fx.Game(tmp_path / "ship_game")
+    _fixture, tab, _bridge = studio
+    _service, snapshot = creature_game
+    sail = TEMPLATES["ship sail"][0]
+    _open(tab, snapshot, sail)
+
+    # C10: Rust PresentationDocument exposes mode switcher buttons & ShipPartWorkspace in Ship Parts mode.
+    tab.open_ship_parts(sail, mode="clone")
+    ship_doc = PresentationDocument().snapshot(tab)
+    assert not ship_doc["unsupported"]
+    ship_text = json.dumps(ship_doc)
+    assert "newItemEquipmentMode" in ship_text and "newItemShipPartsMode" in ship_text
+    assert "shipPartTemplates" in ship_text
+
+    # C10: External equipment entry points switch back from Ship Parts mode.
+    tab.prefill_template(TEMPLATES["humanoid chest"][0])
+    assert tab._mode_stack.currentIndex() == 0 and tab.equipment_mode_button.isChecked()
+
+    tab.open_ship_parts(sail, mode="clone")
+    assert tab._mode_stack.currentWidget() is tab.ship_part_workspace
+    monkeypatch.setattr(tab.controller, "start_model_import", lambda _p: True)
+    tab.open_model_source(tmp_path / "missing.glb")
+    assert tab._mode_stack.currentIndex() == 0
+
+    # H13: _open_in_mesh_editor resolves shell via owning tab even when reparented to None.
+    tab.setParent(None)
+    opened = []
+    fake_mesh_widget = type("W", (), {"open_mesh_file_session_async": staticmethod(lambda p: opened.append(p))})()
+    fake_shell = type("S", (), {
+        "_activate_tool_key": staticmethod(lambda _k: None),
+        "mesh_editor_tab": type("C", (), {"ensure_widget": staticmethod(lambda: fake_mesh_widget)})(),
+    })()
+    tab._window = type("Win", (), {"shell": fake_shell})()
+    mesh_file = tmp_path / "sail.pac"
+    mesh_file.write_bytes(b"PAC")
+    assert tab.template_panel._open_in_mesh_editor(mesh_file) is True
+    assert opened == [mesh_file]
+
+    # H13 / L3: reload(force=True), busy False recovery, cancel reset, idle log gating.
+    ctrl = Controller(game)
+    seen_forces = []
+    orig_start = ctrl.start_ship_catalog
+
+    def fake_start(on_done, on_error, *, force=False):
+        seen_forces.append(force)
+        return False
+
+    ctrl.start_ship_catalog = fake_start
+    ws = ShipPartWorkspace(ctrl)
+    ws.ensure_override_page()
+    ws.reload(force=True)
+    assert seen_forces == [True]
+    assert ws._override_page.loading is False
+    ctrl.log_message.emit("unrelated global log line")
+    assert "unrelated global log line" not in ws.log.toPlainText()
+    ws.request_shutdown()
+    ws.deleteLater()
+
+    # H13: controller_ship_mixin forwards force, on_cancel, reserved_keys, remember_issued_identity, game_root.
+    real_ctrl = tab.controller
+    real_ctrl.snapshot = type("Snap", (), {"package_root": str(tmp_path / "game_root")})()
+    real_ctrl._ship_parts = (game.source(), sp_service.load_ship_catalog(game.source()))
+    real_ctrl._ship_parts_snapshot = real_ctrl.snapshot
+    called_run = []
+    exported_roots = []
+    remembered = []
+    planned_reserved = []
+
+    monkeypatch.setattr(real_ctrl, "remember_issued_identity", lambda key: remembered.append(key))
+    monkeypatch.setattr(sp_service, "plan_ship_mod", lambda *a, reserved_keys=(), **_kw: (
+        planned_reserved.append(reserved_keys)
+        or type("Plan", (), {"summary": (), "clones": {"c": {"item_key": 99001, "gimmicks": {"1": 99002}}}})()
+    ))
+    monkeypatch.setattr(sp_service, "export_ship_mod", lambda *a, game_root=None, **_kw: (
+        exported_roots.append(game_root) or type("Exp", (), {"folder": tmp_path})()
+    ))
+
+    def fake_run(lane, task, on_done, on_error, **kwargs):
+        called_run.append((lane, kwargs.get("on_cancel")))
+        res = task(lambda _m: None, None)
+        on_done(res)
+        return True
+
+    monkeypatch.setattr(real_ctrl, "_run", fake_run)
+    real_ctrl.issued_keys = (12345,)
+    real_ctrl.start_ship_override_export(ShipRecipe(), tmp_path, "T", lambda _r: None, lambda _e: None,
+                                         on_cancel=lambda: None)
+    assert planned_reserved == [(12345,)]
+    assert exported_roots == [Path(tmp_path / "game_root")]
+    assert remembered == [99001, 99002]
+    assert callable(called_run[-1][1])
+
+    # M6 / L2: ShipPartEditor.edit preserves MaterialEdit.material and ShipPartsPage.set_recipe marks parts.
+    editor = ShipPartEditor()
+    editor._append_material(MaterialEdit(parameter="_tintColorR", value="1 0 0", kind="color",
+                                         gimmick=1, file="a.pami", material="mat_sail"))
+    assert editor.edit(fx.SAIL).materials[0].material == "mat_sail"
+    editor.deleteLater()
+
+    src = game.source()
+    cat = sp_service.load_ship_catalog(src)
+    page = ShipPartsPage(ShipPartsActions(
+        reload=lambda: None, export=lambda _r: None, open_mod=lambda: None,
+        clone=lambda _k: None, open_mesh=lambda _p, _m: None,
+    ))
+    page.set_catalog(cat)
+    page.set_recipe(ShipRecipe(overrides=({"item_key": fx.SAIL, "prices": [{"currency": 1, "price": 9}]},)))
+    assert any(page.parts.item(i).text().startswith("● ") for i in range(page.parts.count()))
+    page.shutdown()
+    page.deleteLater()
+    tab.ship_part_workspace.request_shutdown()

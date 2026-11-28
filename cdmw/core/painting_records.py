@@ -324,8 +324,10 @@ def clone_painting_item(
 
 
 _MATERIAL = re.compile(r"<Material\b[^>]*>.*?</Material>", re.S)
-_BASE_COLOR = re.compile(r'(<MaterialParameterTexture\s+Name="_baseColorTexture"\s+Value=")([^"]*)(")')
-_PRIMITIVE = re.compile(r'PrimitiveName="([^"]*)"')
+_MAT_TEX_PARAM = re.compile(r"<MaterialParameterTexture\b([^>]*)/?>")
+_TEX_NAME_ATTR = re.compile(r'\bName\s*=\s*"([^"]*)"')
+_TEX_VAL_ATTR = re.compile(r'(\bValue\s*=\s*")([^"]*)(")')
+_PRIMITIVE = re.compile(r'PrimitiveName\s*=\s*"([^"]*)"')
 
 
 def _primitive_name(block: str) -> Optional[str]:
@@ -345,8 +347,17 @@ def retarget_pami_picture(text: str, material: str, texture_path: str) -> str:
     if len(blocks) != 1:
         raise PaintingRecordError(f"The frame's material file has {len(blocks)} materials named {wanted!r}, not one.")
     block = blocks[0]
-    found = list(_BASE_COLOR.finditer(block.group(0)))
-    if len(found) != 1:
-        raise PaintingRecordError(f"Material {wanted!r} has {len(found)} base colour textures, not one.")
-    edited = _BASE_COLOR.sub(lambda match: match.group(1) + str(texture_path) + match.group(3), block.group(0))
+    block_text = block.group(0)
+    matches = []
+    for tag_match in _MAT_TEX_PARAM.finditer(block_text):
+        attrs = tag_match.group(1)
+        name_m = _TEX_NAME_ATTR.search(attrs)
+        if name_m is not None and name_m.group(1).strip() == "_baseColorTexture":
+            val_m = _TEX_VAL_ATTR.search(attrs)
+            if val_m is not None:
+                matches.append((tag_match.start(1) + val_m.start(2), tag_match.start(1) + val_m.end(2)))
+    if len(matches) != 1:
+        raise PaintingRecordError(f"Material {wanted!r} has {len(matches)} base colour textures, not one.")
+    start, end = matches[0]
+    edited = block_text[:start] + str(texture_path) + block_text[end:]
     return text[: block.start()] + edited + text[block.end():]

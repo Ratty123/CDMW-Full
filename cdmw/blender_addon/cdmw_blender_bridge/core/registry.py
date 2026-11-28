@@ -8,6 +8,7 @@ Pure Python 3.11: no `bpy`, no `cdmw`.
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -18,6 +19,7 @@ from .protocol import PROTOCOL_VERSION, is_valid_link_id, validate_relative_path
 REGISTRY_NAME = "links.json"
 #: A link whose owner has not refreshed it for this long is shown as stale.
 STALE_SECONDS = 120.0
+_REGISTRY_LOCK = threading.Lock()
 
 
 def registry_path(bridge_root: Path | str) -> Path:
@@ -63,29 +65,32 @@ def register_link(bridge_root: Path | str, *, link_id: str, asset_label: str, cd
     row = {"link_id": link_id, "folder": link_id, "asset": str(asset_label), "cdmw_pid": int(cdmw_pid),
            "kind": str(kind), "updated_at": float(time.time() if now is None else now)}
     row.update(extra)
-    rows = [existing for existing in read_registry(root) if existing["link_id"] != link_id]
-    _write(root, [*rows, row])
+    with _REGISTRY_LOCK:
+        rows = [existing for existing in read_registry(root) if existing["link_id"] != link_id]
+        _write(root, [*rows, row])
     return row
 
 
 def unregister_link(bridge_root: Path | str, link_id: str) -> None:
     root = Path(bridge_root)
-    rows = read_registry(root)
-    kept = [row for row in rows if row["link_id"] != link_id]
-    if len(kept) != len(rows):
-        _write(root, kept)
+    with _REGISTRY_LOCK:
+        rows = read_registry(root)
+        kept = [row for row in rows if row["link_id"] != link_id]
+        if len(kept) != len(rows):
+            _write(root, kept)
 
 
 def prune_registry(bridge_root: Path | str, pid_alive: Callable[[int], bool]) -> list[str]:
     """Drop rows whose CDMW process has gone; return the removed link ids."""
 
     root = Path(bridge_root)
-    rows = read_registry(root)
-    kept, removed = [], []
-    for row in rows:
-        (kept if pid_alive(int(row.get("cdmw_pid", 0) or 0)) else removed).append(row)
-    if removed:
-        _write(root, kept)
+    with _REGISTRY_LOCK:
+        rows = read_registry(root)
+        kept, removed = [], []
+        for row in rows:
+            (kept if pid_alive(int(row.get("cdmw_pid", 0) or 0)) else removed).append(row)
+        if removed:
+            _write(root, kept)
     return [row["link_id"] for row in removed]
 
 

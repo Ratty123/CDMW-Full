@@ -29,7 +29,12 @@ def _minimal_bc_dds(fourcc: bytes = b"DXT1", *, width: int = 4, height: int = 4,
     header[72:76] = (32).to_bytes(4, "little")
     header[76:80] = (0x4).to_bytes(4, "little")
     header[80:84] = fourcc
-    payload_size = max(1, (width + 3) // 4) * max(1, (height + 3) // 4) * block_bytes
+    payload_size = sum(
+        max(1, (max(1, int(width) >> level) + 3) // 4)
+        * max(1, (max(1, int(height) >> level) + 3) // 4)
+        * block_bytes
+        for level in range(max(1, int(mip_count)))
+    )
     return b"DDS " + bytes(header) + (b"\x00" * payload_size)
 
 
@@ -53,7 +58,23 @@ def _minimal_dx10_dds(
     dx10 = bytearray(20)
     dx10[0:4] = int(dxgi_format).to_bytes(4, "little")
     dx10[4:8] = (3).to_bytes(4, "little")
-    payload_size = max(1, int(width)) * max(1, int(height)) * max(1, int(bytes_per_pixel))
+    bc_8 = {70, 71, 72, 79, 80, 81}
+    bc_16 = {73, 74, 75, 76, 77, 78, 82, 83, 84, 94, 95, 96, 97, 98, 99}
+    fmt = int(dxgi_format)
+    mips = max(1, int(mip_count))
+    if fmt in bc_8 or fmt in bc_16:
+        block_bytes = 8 if fmt in bc_8 else 16
+        payload_size = sum(
+            max(1, (max(1, int(width) >> level) + 3) // 4)
+            * max(1, (max(1, int(height) >> level) + 3) // 4)
+            * block_bytes
+            for level in range(mips)
+        )
+    else:
+        payload_size = sum(
+            max(1, int(width) >> level) * max(1, int(height) >> level) * max(1, int(bytes_per_pixel))
+            for level in range(mips)
+        )
     return b"DDS " + bytes(header) + bytes(dx10) + (b"\x00" * payload_size)
 
 

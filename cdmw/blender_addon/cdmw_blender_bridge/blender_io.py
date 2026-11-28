@@ -269,6 +269,10 @@ def _set_scene_frame_range(package: Mapping[str, Any]) -> None:
     scene = bpy.context.scene
     frame_end = package.get("frame_end")
     if isinstance(frame_end, int) and frame_end >= 1:
+        render = getattr(scene, "render", None)
+        if render is not None:
+            render.fps = 30
+            render.fps_base = 1.0
         scene.frame_start = int(package.get("frame_start", 0) or 0)
         scene.frame_end = int(frame_end)
 
@@ -284,10 +288,15 @@ def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, l
         created = import_glb(glb_path)
         action = None
         for obj in created:
+            if getattr(obj, "type", "") != "ARMATURE":
+                continue
             anim_data = getattr(obj, "animation_data", None)
-            if anim_data is not None and getattr(anim_data, "action", None) is not None:
-                action = anim_data.action
-                break
+            cand = getattr(anim_data, "action", None) if anim_data is not None else None
+            if cand is not None:
+                fcurves = getattr(cand, "fcurves", ()) or ()
+                if not fcurves or any(str(getattr(fc, "data_path", "")).startswith("pose.bones[") for fc in fcurves):
+                    action = cand
+                    break
         if action is not None:
             if active_obj.animation_data is None:
                 active_obj.animation_data_create()
@@ -307,6 +316,12 @@ def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, l
                         pass
             _set_scene_frame_range(package)
             return [active_obj]
+        for tmp_obj in created:
+            try:
+                if tmp_obj.name in bpy.data.objects:
+                    bpy.data.objects.remove(tmp_obj, do_unlink=True)
+            except Exception:  # noqa: BLE001
+                pass
     loaded = load_animation(glb_path, package, link_id=link_id, generation=generation)
     for obj in loaded:
         obj["cdmw_asset_id"] = asset_id
@@ -352,11 +367,16 @@ def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id:
 def swap_mesh_data(target, incoming) -> None:
     """Move `incoming`'s mesh datablock onto the tagged `target`, keeping its object.
 
-    The object keeps its name, custom properties, modifiers, parenting and
-    Armature target. Vertex group names live on the mesh datablock, so they
-    arrive with it; clearing the object's groups would wipe the weights.
+    Object.vertex_groups are object-owned while MeshVertex.groups stores group
+    indices; synchronize target's vertex_groups names/order to match incoming
+    before swapping the mesh datablock so weights stay bound to the right bones.
     """
 
+    if hasattr(target, "vertex_groups") and hasattr(incoming, "vertex_groups"):
+        incoming_names = [group.name for group in incoming.vertex_groups]
+        target.vertex_groups.clear()
+        for group_name in incoming_names:
+            target.vertex_groups.new(name=group_name)
     old = target.data
     target.data = incoming.data
     if old.users == 0:
@@ -381,6 +401,18 @@ def update_in_place(tagged: list, created: list) -> list:
             target = by_index.get(key)
             if target is not None:
                 swap_mesh_data(target, obj)
+                if "cdmw_node_name" in obj.keys():
+                    target["cdmw_node_name"] = obj["cdmw_node_name"]
+                elif obj.name:
+                    target["cdmw_node_name"] = obj.name
+                if "cdmw_mesh_name" in obj.keys():
+                    target["cdmw_mesh_name"] = obj["cdmw_mesh_name"]
+                elif obj.data is not None and obj.data.name:
+                    target["cdmw_mesh_name"] = obj.data.name
+                if "cdmw_matrix" in obj.keys():
+                    target["cdmw_matrix"] = obj["cdmw_matrix"]
+                else:
+                    target["cdmw_matrix"] = [list(row) for row in obj.matrix_world]
                 updated.append(target)
     for obj in created:
         if obj.name in bpy.data.objects and obj not in updated:
@@ -392,6 +424,79 @@ def update_in_place(tagged: list, created: list) -> list:
 
 
 # -- PBR wiring with the DirectX -> OpenGL normal flip ------------------------------
+
+def _upstream_before_flip(socket):
+    node = getattr(socket, "node", None)
+    if node is None or getattr(node, "label", "") != FLIP_NODE_LABEL or node.type != "COMBINE_COLOR":
+        return None
+    seen = set()
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        if cur.type == "SEPARATE_COLOR" and cur.inputs and cur.inputs[0].is_linked:
+            return cur.inputs[0].links[0].from_socket
+        for inp in cur.inputs:
+            if inp.is_linked:
+                src = inp.links[0].from_node
+                if getattr(src, "label", "") == FLIP_NODE_LABEL:
+                    stack.append(src)
+    return None
+
+
+def has_normal_flip(obj) -> bool:
+    """True when any material on `obj` has a CDMW green-flip node chain before a Normal Map."""
+
+    for slot in getattr(obj, "material_slots", ()) or ():
+        material = slot.material
+        if material is None or not material.use_nodes or material.node_tree is None:
+            continue
+        for node in material.node_tree.nodes:
+            if node.type == "NORMAL_MAP" and "Color" in node.inputs and node.inputs["Color"].is_linked:
+                if getattr(node.inputs["Color"].links[0].from_node, "label", "") == FLIP_NODE_LABEL:
+                    return True
+    return False
+
+
+@contextmanager
+def _bypass_normal_flip(objects: Iterable):
+    """Temporarily route raw upstream sockets directly into NORMAL_MAP for glTF export."""
+
+    restorations = []
+    seen_trees = set()
+    for obj in objects:
+        for slot in getattr(obj, "material_slots", ()) or ():
+            material = slot.material
+            if material is None or not material.use_nodes or material.node_tree is None:
+                continue
+            tree = material.node_tree
+            if tree in seen_trees:
+                continue
+            seen_trees.add(tree)
+            for node in list(tree.nodes):
+                if node.type != "NORMAL_MAP":
+                    continue
+                color = node.inputs.get("Color")
+                if color is None or not color.is_linked:
+                    continue
+                flip_output = color.links[0].from_socket
+                upstream = _upstream_before_flip(flip_output)
+                if upstream is None:
+                    continue
+                for link in list(color.links):
+                    tree.links.remove(link)
+                tree.links.new(upstream, color)
+                restorations.append((tree, color, flip_output))
+    try:
+        yield
+    finally:
+        for tree, color, flip_output in restorations:
+            for link in list(color.links):
+                tree.links.remove(link)
+            tree.links.new(flip_output, color)
+
 
 def wire_pbr_material(obj, part_rows: Iterable[Mapping[str, Any]]) -> int:
     """Insert a green-channel flip before each Normal Map node fed by a DirectX map.
@@ -447,6 +552,17 @@ def _insert_green_flip(tree, source, target) -> int:
 
 # -- export -------------------------------------------------------------------------
 
+_MODE_RESTORE = {
+    "EDIT_MESH": "EDIT",
+    "EDIT_ARMATURE": "EDIT",
+    "PAINT_WEIGHT": "WEIGHT_PAINT",
+    "SCULPT": "SCULPT",
+    "PAINT_VERTEX": "VERTEX_PAINT",
+    "PAINT_TEXTURE": "TEXTURE_PAINT",
+    "POSE": "POSE",
+}
+
+
 @contextmanager
 def object_mode():
     """Read mesh data in Object Mode, then give the artist their mode and active object back.
@@ -463,9 +579,11 @@ def object_mode():
     try:
         yield
     finally:
-        if switched and mode == "EDIT_MESH" and active is not None and active.name in bpy.context.view_layer.objects:
+        restore = _MODE_RESTORE.get(mode)
+        if switched and restore and active is not None and active.name in bpy.context.view_layer.objects:
             bpy.context.view_layer.objects.active = active
-            bpy.ops.object.mode_set(mode="EDIT")
+            if bpy.ops.object.mode_set.poll():
+                bpy.ops.object.mode_set(mode=restore)
 
 
 @contextmanager
@@ -481,19 +599,45 @@ def _rest_pose(objects: Iterable):
             arm.data.pose_position = value
 
 
+def _truncate_id_name(name: str) -> str:
+    encoded = str(name).encode("utf-8")
+    if len(encoded) <= 63:
+        return str(name)
+    cut = encoded[:63]
+    while cut:
+        try:
+            return cut.decode("utf-8")
+        except UnicodeDecodeError:
+            cut = cut[:-1]
+    return str(name)[:63]
+
+
 @contextmanager
 def _source_names(objects: Iterable):
     """Give each Part its source node and mesh names for the export, then restore them."""
 
     renames = []
 
+    def _hold_prefix(text: str, max_bytes: int = 51) -> str:
+        raw = str(text).encode("utf-8")
+        if len(raw) <= max_bytes:
+            return str(text)
+        cut = raw[:max_bytes]
+        while cut:
+            try:
+                return cut.decode("utf-8")
+            except UnicodeDecodeError:
+                cut = cut[:-1]
+        return str(text)[:max_bytes]
+
     def claim(collection, item, wanted):
-        holder = collection.get(wanted)
+        target_name = _truncate_id_name(wanted)
+        holder = collection.get(target_name)
         if holder is not None and holder != item:
             renames.append((holder, holder.name))
-            holder.name = f"{wanted}__cdmw_hold"
+            holder.name = _truncate_id_name(f"{_hold_prefix(target_name)}__cdmw_hold")
         renames.append((item, item.name))
-        item.name = wanted
+        item.name = target_name
 
     try:
         for obj in objects:
@@ -515,13 +659,17 @@ def _selection(objects: Iterable):
         bpy.ops.object.mode_set(mode="OBJECT")
     for obj in previous:
         obj.select_set(False)
-    hidden = []
-    for obj in objects:
-        if obj.hide_get():
-            hidden.append(obj)
-            obj.hide_set(False)
-        obj.select_set(True)
+    hidden_eye = []
+    hidden_viewport = []
     try:
+        for obj in objects:
+            if obj.hide_get():
+                hidden_eye.append(obj)
+                obj.hide_set(False)
+            if getattr(obj, "hide_viewport", False):
+                hidden_viewport.append(obj)
+                obj.hide_viewport = False
+            obj.select_set(True)
         yield
     finally:
         for obj in view_layer.objects:
@@ -529,11 +677,14 @@ def _selection(objects: Iterable):
         for obj in previous:
             if obj.name in view_layer.objects:
                 obj.select_set(True)
-        for obj in hidden:
+        for obj in hidden_eye:
             obj.hide_set(True)
+        for obj in hidden_viewport:
+            obj.hide_viewport = True
         view_layer.objects.active = active
-        if mode == "EDIT_MESH" and active is not None and bpy.ops.object.mode_set.poll():
-            bpy.ops.object.mode_set(mode="EDIT")
+        restore = _MODE_RESTORE.get(mode)
+        if restore and active is not None and active.name in view_layer.objects and bpy.ops.object.mode_set.poll():
+            bpy.ops.object.mode_set(mode=restore)
 
 
 def export_parts(parts: list, path: Path | str) -> dict[str, Any]:
@@ -544,11 +695,12 @@ def export_parts(parts: list, path: Path | str) -> dict[str, Any]:
     path.parent.mkdir(parents=True, exist_ok=True)
     armatures = {obj.find_armature() for obj in parts} - {None}
     selected = [*parts, *armatures]
-    with _rest_pose(parts), _source_names(parts), _selection(selected):
+    with _rest_pose(parts), _source_names(parts), _selection(selected), _bypass_normal_flip(parts):
         result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_EXPORT)
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
-    expected = [{"mesh": str(obj["cdmw_mesh_name"])} for obj in parts]
+    # Use _truncate_id_name so expected matches the 63-byte datablock name Blender wrote into GLB.
+    expected = [{"mesh": _truncate_id_name(str(obj["cdmw_mesh_name"]))} for obj in parts]
     return glb_verify.verify_glb_file(path, expected_parts=expected)
 
 
@@ -568,7 +720,7 @@ def export_objects(objects: list, path: Path | str) -> dict[str, Any]:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     armatures = {obj.find_armature() for obj in objects} - {None}
-    with _rest_pose(objects), _selection([*objects, *armatures]):
+    with _rest_pose(objects), _selection([*objects, *armatures]), _bypass_normal_flip(objects):
         result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_EXPORT)
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
@@ -634,10 +786,11 @@ def snapshot(obj) -> dict[str, Any]:
     if attribute is not None and attribute.domain == "POINT" and attribute.data_type in {"FLOAT", "INT"}:
         ids = [float(d.value) for d in attribute.data]
     try:
-        corner_normals = [tuple(n.vector) for n in mesh.corner_normals]
+        # Transform Blender Z-up normals (x, y, z) to glTF Y-up (x, z, -y) to match source_normals.
+        corner_normals = [(float(n.vector[0]), float(n.vector[2]), -float(n.vector[1])) for n in mesh.corner_normals]
     except AttributeError:  # Blender 4.0 and older
         mesh.calc_normals_split()
-        corner_normals = [tuple(loop.normal) for loop in mesh.loops]
+        corner_normals = [(float(loop.normal[0]), float(loop.normal[2]), -float(loop.normal[1])) for loop in mesh.loops]
     corner_uvs = []
     if mesh.uv_layers:
         layer = mesh.uv_layers[0]

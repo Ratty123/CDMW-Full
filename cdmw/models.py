@@ -277,6 +277,9 @@ class DdsInfo:
     precision_sensitive: bool = False
     packed_channel_risk: bool = False
     preserve_only_source: bool = False
+    is_dx10: bool = False
+    dx10_alpha_mode: str = "unknown"
+    layout_kind: str = ""
 
 
 @dataclass(frozen=True, slots=True)

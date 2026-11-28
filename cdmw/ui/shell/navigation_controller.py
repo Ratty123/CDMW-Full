@@ -476,7 +476,17 @@ class NavigationControllerMixin:
             self.item_icons_tab.schedule_targets_refresh(update_preview=False)
         from cdmw.ui.shell.compact.workspace import sync_compact_workspace_selection
 
-        sync_compact_workspace_selection(self, self._tool_key_for_widget(widget))
+        active_tool_key = self._tool_key_for_widget(widget)
+        sync_compact_workspace_selection(self, active_tool_key)
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            titles = getattr(self, "_tool_titles_by_key", {})
+            label = titles.get(active_tool_key, "") if isinstance(titles, dict) else ""
+            if active_tool_key:
+                active_error_capture().record_tool_navigation(active_tool_key, str(label or active_tool_key))
+        except Exception:
+            pass
 
     def show_settings(self, _checked: bool = False) -> None:
         self._activate_tool_widget(self.settings_tab)

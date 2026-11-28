@@ -55,6 +55,7 @@ def normalize_texture_editor_source_to_png(
     *,
     output_dir: Path,
     output_stem: str = "",
+    stop_event: object = None,
 ) -> Path:
     resolved = source_path.expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -62,10 +63,19 @@ def normalize_texture_editor_source_to_png(
     stem = output_stem.strip() or resolved.stem
     output_path = output_dir / f"{stem}.png"
     if suffix == ".dds":
-        preview_path = ensure_dds_display_preview_png(
-            resolved,
-            dds_info=parse_dds(resolved),
-            max_dimension=0,
+        preview_path = (
+            ensure_dds_display_preview_png(
+                resolved,
+                dds_info=parse_dds(resolved),
+                max_dimension=0,
+                stop_event=stop_event,
+            )
+            if stop_event is not None
+            else ensure_dds_display_preview_png(
+                resolved,
+                dds_info=parse_dds(resolved),
+                max_dimension=0,
+            )
         )
         if Path(preview_path).expanduser().resolve() != output_path.expanduser().resolve():
             output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +83,7 @@ def normalize_texture_editor_source_to_png(
 
             shutil.copy2(preview_path, output_path)
         return output_path
-    if suffix not in {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tga"}:
+    if suffix not in {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tga", ".tif", ".tiff"}:
         raise ValueError(f"Unsupported texture source for Texture Editor: {resolved.suffix}")
     with Image.open(resolved) as image:
         image.convert("RGBA").save(output_path, format="PNG")
@@ -92,11 +102,13 @@ def derive_texture_editor_binding(
     if not source_binding.display_name:
         source_binding.display_name = resolved.name
     dds_info: Optional[DdsInfo] = None
-    original_dds = Path(source_binding.original_dds_path).expanduser() if source_binding.original_dds_path else None
+    original_dds = Path(source_binding.original_dds_path).expanduser() if source_binding.original_dds_path else (resolved if resolved.suffix.lower() == ".dds" else None)
     try:
         if original_dds and original_dds.exists():
             dds_info = parse_dds(original_dds)
             source_binding.original_dds_format = dds_info.dds_format
+            if not source_binding.original_dds_path and original_dds == resolved:
+                source_binding.original_dds_path = str(resolved)
     except Exception:
         dds_info = None
 
@@ -127,6 +139,7 @@ def create_texture_editor_document_from_source(
     *,
     workspace_root: Path,
     binding: Optional[TextureEditorSourceBinding] = None,
+    stop_event: object = None,
 ) -> Tuple[TextureEditorDocument, Dict[str, np.ndarray], Optional[Path]]:
     """Open a texture as a new document.
 
@@ -141,12 +154,24 @@ def create_texture_editor_document_from_source(
     # A DDS comes straight from the helper as pixels: a PNG in between costs most of
     # the wait for a 4096 px texture. Anything that goes wrong falls through to the
     # PNG route below, which reports it.
-    pixels = decode_dds_rgba8_with_directxtex(resolved) if resolved.suffix.lower() == ".dds" else None
+    if resolved.suffix.lower() == ".dds":
+        pixels = (
+            decode_dds_rgba8_with_directxtex(resolved, stop_event=stop_event)
+            if stop_event is not None
+            else decode_dds_rgba8_with_directxtex(resolved)
+        )
+    else:
+        pixels = None
     if pixels is None:
+        normalize_kwargs: dict[str, object] = {
+            "output_dir": document_root / "normalized",
+            "output_stem": resolved.stem,
+        }
+        if stop_event is not None:
+            normalize_kwargs["stop_event"] = stop_event
         normalized_png = normalize_texture_editor_source_to_png(
             resolved,
-            output_dir=document_root / "normalized",
-            output_stem=resolved.stem,
+            **normalize_kwargs,
         )
         pixels = _load_rgba_array(normalized_png)
     height, width = pixels.shape[:2]
@@ -511,9 +536,13 @@ def save_texture_editor_project(
     *,
     floating_pixels: Optional[np.ndarray] = None,
 ) -> TextureEditorDocument:
+    from cdmw.core.protected_roots import check_writable
+
     project_path = project_path.expanduser().resolve()
-    project_path.parent.mkdir(parents=True, exist_ok=True)
     assets_dir = _texture_editor_assets_dir(project_path)
+    check_writable(project_path)
+    check_writable(assets_dir)
+    project_path.parent.mkdir(parents=True, exist_ok=True)
     transaction_id = uuid.uuid4().hex
     staged_project_path = project_path.parent / f".{project_path.name}.{transaction_id}.tmp.json"
     staged_assets_dir = _texture_editor_assets_dir(staged_project_path)
@@ -622,6 +651,9 @@ def load_texture_editor_project(
     })
     source_binding_data["mesh_submesh_indices"] = tuple(
         int(index) for index in tuple(source_binding_data.get("mesh_submesh_indices") or ())
+    )
+    source_binding_data["semantic_sidecar_texts"] = tuple(
+        str(text) for text in tuple(source_binding_data.get("semantic_sidecar_texts") or ())
     )
     source_binding = TextureEditorSourceBinding(**source_binding_data)
     document = TextureEditorDocument(

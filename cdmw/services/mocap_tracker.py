@@ -8,10 +8,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-import cv2
 import numpy as np
 
 from .mocap_models import get_model_spec
+
+cv2 = None
+
+
+def _cv2():
+    global cv2
+    if cv2 is None:
+        import cv2 as _mod
+
+        cv2 = _mod
+    return cv2
 
 
 class MocapTrackerError(RuntimeError):
@@ -73,7 +83,7 @@ def _letterbox(rgb: np.ndarray, dst_w: int, dst_h: int) -> Tuple[np.ndarray, flo
     scale = min(dst_w / max(1, src_w), dst_h / max(1, src_h))
     new_w = max(1, int(round(src_w * scale)))
     new_h = max(1, int(round(src_h * scale)))
-    resized = cv2.resize(rgb, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+    resized = _cv2().resize(rgb, (new_w, new_h), interpolation=_cv2().INTER_LINEAR)
     canvas = np.zeros((dst_h, dst_w, 3), dtype=np.uint8)
     pad_x = (dst_w - new_w) // 2
     pad_y = (dst_h - new_h) // 2
@@ -181,7 +191,7 @@ class OnnxPoseTracker:
         if bgr_frame is None or bgr_frame.size == 0:
             return None
         src_h, src_w = bgr_frame.shape[:2]
-        rgb = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB)
+        rgb = _cv2().cvtColor(bgr_frame, _cv2().COLOR_BGR2RGB)
         crop, scale, pad_x, pad_y = _letterbox(rgb, self._dst_w, self._dst_h)
         arr = crop.astype(np.float32)
 
@@ -376,7 +386,8 @@ _OVERLAY_LINKS = (
 def draw_pose_overlay(bgr_frame: np.ndarray, pose: Optional[PoseFrame]) -> np.ndarray:
     """Draw a clean RGB preview frame with overlaid skeleton bones and joint markers."""
 
-    canvas = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB).copy()
+    cv = _cv2()
+    canvas = cv.cvtColor(bgr_frame, cv.COLOR_BGR2RGB).copy()
     if pose is None:
         return canvas
     h, w = canvas.shape[:2]
@@ -386,24 +397,25 @@ def draw_pose_overlay(bgr_frame: np.ndarray, pose: Optional[PoseFrame]) -> np.nd
                 continue
             pa = (int(pose.keypoints_2d[a][0] * w), int(pose.keypoints_2d[a][1] * h))
             pb = (int(pose.keypoints_2d[b][0] * w), int(pose.keypoints_2d[b][1] * h))
-            cv2.line(canvas, pa, pb, (80, 210, 255), 2, cv2.LINE_AA)
+            cv.line(canvas, pa, pb, (80, 210, 255), 2, cv.LINE_AA)
     for key, (nx, ny) in pose.keypoints_2d.items():
         if pose.confidences.get(key, 1.0) < 0.2:
             continue
         pt = (int(nx * w), int(ny * h))
-        cv2.circle(canvas, pt, 3, (255, 190, 60), -1, cv2.LINE_AA)
+        cv.circle(canvas, pt, 3, (255, 190, 60), -1, cv.LINE_AA)
     return canvas
 
 
 def probe_video_info(path: Path | str) -> VideoInfo:
-    cap = cv2.VideoCapture(str(path))
+    cv = _cv2()
+    cap = cv.VideoCapture(str(path))
     if not cap.isOpened():
         raise MocapTrackerError(f"Could not open video file: {path}")
     try:
-        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
-        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-        fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
-        count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        w = int(cap.get(cv.CAP_PROP_FRAME_WIDTH) or 0)
+        h = int(cap.get(cv.CAP_PROP_FRAME_HEIGHT) or 0)
+        fps = float(cap.get(cv.CAP_PROP_FPS) or 30.0)
+        count = int(cap.get(cv.CAP_PROP_FRAME_COUNT) or 0)
         if fps <= 1e-3:
             fps = 30.0
         dur = count / fps if count > 0 else 0.0
@@ -413,13 +425,14 @@ def probe_video_info(path: Path | str) -> VideoInfo:
 
 
 def read_video_preview_frame(path: Path | str, timestamp_s: float = 0.0) -> Optional[np.ndarray]:
-    cap = cv2.VideoCapture(str(path))
+    cv = _cv2()
+    cap = cv.VideoCapture(str(path))
     if not cap.isOpened():
         return None
     try:
-        fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0) or 30.0
+        fps = float(cap.get(cv.CAP_PROP_FPS) or 30.0) or 30.0
         idx = max(0, int(round(max(0.0, timestamp_s) * fps)))
-        cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+        cap.set(cv.CAP_PROP_POS_FRAMES, idx)
         ok, frame = cap.read()
         return frame if ok else None
     finally:
@@ -438,16 +451,20 @@ def track_video_file(
 ) -> PoseSequence:
     """Decode and pose-track a video range at up to `target_fps` with cooperative cancellation."""
 
-    cap = cv2.VideoCapture(str(path))
+    cv = _cv2()
+    cap = cv.VideoCapture(str(path))
     if not cap.isOpened():
         raise MocapTrackerError(f"Could not open video file: {path}")
     try:
-        src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0) or 30.0
-        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        src_fps = float(cap.get(cv.CAP_PROP_FPS) or 30.0) or 30.0
+        total_frames = int(cap.get(cv.CAP_PROP_FRAME_COUNT) or 0)
         start_f = max(0, int(round(max(0.0, start_s) * src_fps)))
-        end_f = total_frames if end_s is None else min(total_frames or 10_000_000, max(start_f + 1, int(round(end_s * src_fps))))
+        if end_s is None:
+            end_f = total_frames if total_frames > 0 else 10_000_000
+        else:
+            end_f = min(total_frames or 10_000_000, max(start_f + 1, int(round(end_s * src_fps))))
         if start_f > 0:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, start_f)
+            cap.set(cv.CAP_PROP_POS_FRAMES, start_f)
 
         step = max(1, int(round(src_fps / max(1.0, target_fps))))
         frames: List[PoseFrame] = []
@@ -484,27 +501,29 @@ def track_video_file(
 def open_camera(index: int):
     """Open webcam `index`, preferring DirectShow on Windows to avoid MSMF stalls."""
 
+    cv = _cv2()
     if sys.platform == "win32":
-        cap_dshow = getattr(cv2, "CAP_DSHOW", None)
+        cap_dshow = getattr(cv, "CAP_DSHOW", None)
         if cap_dshow is not None:
             try:
-                cap = cv2.VideoCapture(index, cap_dshow)
+                cap = cv.VideoCapture(index, cap_dshow)
                 if cap.isOpened():
                     return cap
                 cap.release()
             except TypeError:
                 pass
-    return cv2.VideoCapture(index)
+    return cv.VideoCapture(index)
 
 
 def enumerate_cameras(max_index: int = 4) -> Tuple[CameraInfo, ...]:
+    cv = _cv2()
     found: List[CameraInfo] = []
     for idx in range(max_index):
         cap = open_camera(idx)
         try:
             if cap.isOpened():
-                w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 640)
-                h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
+                w = int(cap.get(cv.CAP_PROP_FRAME_WIDTH) or 640)
+                h = int(cap.get(cv.CAP_PROP_FRAME_HEIGHT) or 480)
                 found.append(CameraInfo(index=idx, label=f"Camera {idx} ({w}×{h})", width=w, height=h))
         finally:
             cap.release()

@@ -396,6 +396,8 @@ def _load_obj_material_texture_map(obj_path: str) -> dict[str, str]:
             continue
         current_material = ""
         try:
+            from .scene_texture_discovery import _obj_map_reference_from_parts
+
             with candidate.open("r", encoding="utf-8", errors="ignore") as handle:
                 for raw_line in handle:
                     line = raw_line.strip()
@@ -407,7 +409,7 @@ def _load_obj_material_texture_map(obj_path: str) -> dict[str, str]:
                         continue
                     if not current_material or not lowered.startswith("map_kd "):
                         continue
-                    texture_value = line[7:].strip()
+                    texture_value = _obj_map_reference_from_parts(line.split()[1:])
                     if texture_value and current_material not in texture_by_material:
                         texture_by_material[current_material] = texture_value
         except OSError as exc:

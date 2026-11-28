@@ -3,6 +3,7 @@ from dataclasses import replace
 import hashlib
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+import re
 from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageOps
@@ -84,16 +85,20 @@ def masked_texture(image, mask, channel, *, invert=False):
     return Image.merge("RGBA", planes)
 
 
-def encode_masked_texture(image, *, stop_event=None, on_log=None):
+def encode_masked_texture(image, *, srgb=False, stop_event=None, on_log=None):
     from cdmw.core.texture_native import encode_dds_with_directxtex
     from cdmw.domain.textures.output import max_mips_for_size
+    dds_format = "BC7_UNORM_SRGB" if srgb else "BC7_UNORM"
+    color_policy = "assume_srgb" if srgb else "ignore_srgb_metadata"
+    mip_alpha_policy = "default" if srgb else "separate"
     with TemporaryDirectory(prefix="cdmw-mask-export-") as directory:
         source, output = Path(directory) / "mask.png", Path(directory) / "mask.dds"
         image.save(source)
         raise_if_cancelled(stop_event)
-        report = encode_dds_with_directxtex(source, output, dds_format="BC7_UNORM",
+        report = encode_dds_with_directxtex(source, output, dds_format=dds_format,
             width=image.width, height=image.height, mip_count=max_mips_for_size(*image.size),
-            source_color_policy="ignore_srgb_metadata", stop_event=stop_event, on_log=on_log)
+            source_color_policy=color_policy, mip_alpha_policy=mip_alpha_policy,
+            stop_event=stop_event, on_log=on_log)
         raise_if_cancelled(stop_event)
         if not report or not output.is_file() or not output.stat().st_size:
             raise ValueError("The transparency mask texture could not be encoded.")
@@ -102,14 +107,15 @@ def encode_masked_texture(image, *, stop_event=None, on_log=None):
 
 def apply_translucency_masks(text, masks, model_path, read_texture, *, stop_event=None, on_log=None):
     """Override only base alpha, including explicitly painted OPAQUE imports."""
+    from cdmw.core.dds_native import inspect_dds_native
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
     from cdmw.core.material_shader_controls import _write_parameter
     masks = {wrapper_key(name): mask for name, mask in masks.items() if mask is not None}
     if not masks:
         return text, {}
     files, found = {}, set()
-    stem = str(PurePosixPath(model_path.replace("\\", "/").replace("/modelproperty/", "/texture/")
-                            .replace("/model/", "/texture/")).with_suffix(""))
+    normalized_model = re.sub(r"/modelproperty/|/model/", "/texture/", model_path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+    stem = str(PurePosixPath(normalized_model).with_suffix(""))
     for wrapper in reversed(find_material_wrappers(text)):
         key = wrapper_key(wrapper.submesh_name)
         mask = masks.get(key)
@@ -120,8 +126,12 @@ def apply_translucency_masks(text, masks, model_path, read_texture, *, stop_even
         payload = read_texture(source) if source else None
         if payload is None:
             raise ValueError(f"{wrapper.submesh_name}: the base colour texture is unavailable for transparency painting.")
+        use_srgb = False
+        if payload.startswith(b"DDS "):
+            src_info = inspect_dds_native(payload)
+            use_srgb = bool(not src_info.reason and src_info.srgb and wrapper.shader != "SkinnedMeshTransparency")
         image = masked_texture(decode_texture(payload, stop_event=stop_event), mask, 3, invert=True)
-        data = encode_masked_texture(image, stop_event=stop_event, on_log=on_log)
+        data = encode_masked_texture(image, srgb=use_srgb, stop_event=stop_event, on_log=on_log)
         path = f"{stem}_cdmw_transparency_{hashlib.sha256(data).hexdigest()[:16]}.dds"
         files[path] = data
         block = _write_parameter(text[wrapper.start:wrapper.end], "_baseColorTexture", "Texture", path, "0", static=False)
@@ -295,8 +305,8 @@ def prepare_cutout_textures(wrappers, settings, model_path, *, stop_event=None, 
     from cdmw.core.pac_xml_standard_material import wrapper_key
 
     paths, files = {}, {}
-    stem = str(PurePosixPath(model_path.replace("\\", "/").replace("/modelproperty/", "/texture/", 1)
-                            .replace("/model/", "/texture/", 1)).with_suffix(""))
+    normalized_model = re.sub(r"/modelproperty/|/model/", "/texture/", model_path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+    stem = str(PurePosixPath(normalized_model).with_suffix(""))
     for wrapper in wrappers:
         mask = settings[wrapper_key(wrapper.submesh_name)].cutout_mask
         if mask is None:

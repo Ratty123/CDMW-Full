@@ -273,6 +273,8 @@ def texture_editor_channel_luma_pack_operation_state(
     )
     if document is None or not target.available or target.layer is None:
         return texture_editor_channel_missing_operation_state()
+    if target.layer.locked:
+        return TextureEditorChannelOperationState(status_text="Unlock the active layer before editing its channels.", error=True)
     normalized = texture_editor_normalized_channel_key(channel_key, "alpha")
     if texture_editor_channel_alpha_lock_blocked(target.layer, channel_keys=(normalized,)):
         return TextureEditorChannelOperationState(
@@ -311,7 +313,7 @@ def texture_editor_channel_selection_load_operation_state(
             layer,
             layer_pixels[target.layer_id],
             channel_key=texture_editor_normalized_channel_key(channel_key, "alpha"),
-            mask_pixels=layer_pixels.get(layer.mask_layer_id) if layer.mask_layer_id else None,
+            mask_pixels=layer_pixels.get(layer.mask_layer_id) if (layer.mask_layer_id and layer.mask_enabled) else None,
             combine_mode=combine_mode,
         )
     )
@@ -338,6 +340,8 @@ def texture_editor_channel_selection_write_operation_state(
     )
     if not target.available or target.layer is None:
         return texture_editor_channel_missing_operation_state()
+    if target.layer.locked:
+        return TextureEditorChannelOperationState(status_text="Unlock the active layer before editing its channels.", error=True)
     normalized = texture_editor_normalized_channel_key(channel_key, "alpha")
     if texture_editor_channel_alpha_lock_blocked(target.layer, channel_keys=(normalized,)):
         return TextureEditorChannelOperationState(
@@ -394,6 +398,8 @@ def texture_editor_channel_paste_operation_state(
     )
     if not target.available or target.layer is None:
         return texture_editor_channel_missing_operation_state()
+    if target.layer.locked:
+        return TextureEditorChannelOperationState(status_text="Unlock the active layer before editing its channels.", error=True)
     normalized = texture_editor_normalized_channel_key(channel_key, "alpha")
     if texture_editor_channel_alpha_lock_blocked(target.layer, channel_keys=(normalized,)):
         return TextureEditorChannelOperationState(
@@ -427,6 +433,8 @@ def texture_editor_channel_swap_operation_state(
     )
     if document is None or not target.available or target.layer is None:
         return texture_editor_channel_missing_operation_state()
+    if target.layer.locked:
+        return TextureEditorChannelOperationState(status_text="Unlock the active layer before editing its channels.", error=True)
     normalized_a = texture_editor_normalized_channel_key(channel_a, "red")
     normalized_b = texture_editor_normalized_channel_key(channel_b, "blue")
     same_channel_status = texture_editor_same_channel_swap_status(normalized_a, normalized_b)

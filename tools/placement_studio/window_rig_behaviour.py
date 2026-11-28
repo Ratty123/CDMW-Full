@@ -65,7 +65,7 @@ _NOT_LOADED = "Pose-modifier descriptor not loaded."
 #: The descriptor is one file for the whole game, so "not in the archives" is the only
 #: way this panel can be empty -- and it means the install is not what we expect.
 _NO_DESCRIPTOR = (
-    "The archives do not contain {path}. Rig behaviour has nothing to edit without it; "
+    "The archives do not contain {paths}. Rig behaviour has nothing to edit without it; "
     "check that the game directory is a full install."
 )
 
@@ -90,8 +90,8 @@ class RigBehaviourMixin:
 
         # The counterpart to Driven bones' strip, and deliberately the other badge:
         # this file the engine demonstrably reads.
-        self._guide = behaviour_guide()
-        strip, badge, button = guide_strip(self._guide, panel)
+        self._behaviour_guide = behaviour_guide()
+        strip, badge, button = guide_strip(self._behaviour_guide, panel)
         self._behaviour_badge = badge
         self._behaviour_guide_button = button
         outer.addWidget(strip)
@@ -223,31 +223,68 @@ class RigBehaviourMixin:
         nothing.
         """
 
-        if self.rig_behaviour_changes() and label != getattr(self, "_behaviour_shown_label", ""):
-            # Reloading the descriptor resets it; say so rather than losing the edits quietly.
-            self.statusBar().showMessage(
-                "Rig behaviour changes made before switching character were discarded")
+        from .rig_behaviour import COMMON_GAME_PATH
+
+        resolved_path = str(getattr(rig_files, "pose_modifier_path", GAME_PATH) or GAME_PATH)
         self._behaviour_shown_label = label
         if not rig_files.pose_modifier:
             self._behaviour_history.clear()
             self._behaviour = self._behaviour_original = None
             self._behaviour_rows = []
-            self._behaviour_header.setText(_NO_DESCRIPTOR.format(path=GAME_PATH))
+            self._behaviour_header.setText(_NO_DESCRIPTOR.format(paths=f"{COMMON_GAME_PATH} / {GAME_PATH}"))
             self._behaviour_table.setRowCount(0)
             self._refresh_behaviour_pending()
             return None
-        return self.load_rig_behaviour_data(rig_files.pose_modifier, rig_path)
+        existing = self._behaviour
+        if (
+            existing is not None
+            and (existing.game_path or GAME_PATH) == resolved_path
+            and existing.original == bytes(rig_files.pose_modifier)
+        ):
+            keys = existing.selectable_keys()
+            matched = pab_for_model(rig_path, keys)
+            self._behaviour_matched_character = bool(matched)
+            chosen = matched or (keys[0] if keys else "")
+            self._behaviour_updating = True
+            try:
+                self._behaviour_rig.clear()
+                self._behaviour_rig.addItems(list(keys))
+                if chosen:
+                    self._behaviour_rig.setCurrentText(chosen)
+            finally:
+                self._behaviour_updating = False
+            self._behaviour = RigBehaviour(
+                document=existing.document,
+                pab=chosen,
+                original=existing.original,
+                game_path=existing.game_path,
+            )
+            self._refresh_behaviour_sections()
+            self._refresh_behaviour_pending()
+            return None
+        return self.load_rig_behaviour_data(
+            rig_files.pose_modifier,
+            rig_path,
+            game_path=resolved_path,
+        )
 
-    def load_rig_behaviour_data(self, data: bytes, model: str = "") -> Optional[str]:
+    def load_rig_behaviour_data(
+        self,
+        data: bytes,
+        model: str = "",
+        *,
+        game_path: str = GAME_PATH,
+    ) -> Optional[str]:
         """Show the descriptor. Returns an error message, or None when it loaded."""
 
+        resolved_path = game_path or GAME_PATH
         self._behaviour_history.clear()
         try:
-            rig = load_rig_behaviour(data)
+            rig = load_rig_behaviour(data, game_path=resolved_path)
         except Exception as error:  # noqa: BLE001 - never take the window down
             self._behaviour = self._behaviour_original = None
             self._behaviour_rows = []
-            self._behaviour_header.setText(f"{GAME_PATH}: {error}")
+            self._behaviour_header.setText(f"{resolved_path}: {error}")
             self._behaviour_table.setRowCount(0)
             self._refresh_behaviour_pending()
             return str(error)
@@ -257,7 +294,7 @@ class RigBehaviourMixin:
         # a modder would take for their own. Record that it happened so the header can say.
         self._behaviour_matched_character = bool(matched)
         chosen = matched or (keys[0] if keys else "")
-        self._behaviour = load_rig_behaviour(data, chosen)
+        self._behaviour = load_rig_behaviour(data, chosen, game_path=resolved_path)
         self._behaviour_original = self._behaviour
 
         self._behaviour_updating = True
@@ -285,7 +322,10 @@ class RigBehaviourMixin:
             return
         pab = self._behaviour_rig.currentText()
         self._behaviour = RigBehaviour(
-            document=self._behaviour.document, pab=pab, original=self._behaviour.original
+            document=self._behaviour.document,
+            pab=pab,
+            original=self._behaviour.original,
+            game_path=self._behaviour.game_path,
         )
         self._refresh_behaviour_sections()
 
@@ -307,7 +347,7 @@ class RigBehaviourMixin:
         self._behaviour_disabled.setVisible(bool(off))
 
         header = (
-            f"{GAME_PATH} — {len(rig.document.settings):,} settings over "
+            f"{rig.game_path or GAME_PATH} — {len(rig.document.settings):,} settings over "
             f"{len(rig.document.keys())} skeletons; {len(rig.settings)} apply to "
             f"{rig.pab or 'any rig'}"
         )

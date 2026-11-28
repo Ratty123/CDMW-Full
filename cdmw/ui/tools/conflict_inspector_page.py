@@ -374,6 +374,41 @@ class ConflictInspectorPage(QWidget):
         self._set_status(self.tr("Merging the table recipes..."))
         self.jobs.start("merge", job, commits=True)
 
+    def merge_ship_recipes(self, handoff) -> None:
+        """Merge shipped/mod ship-part overrides from several DMM mods into one new mod."""
+
+        if self.scan is None or not str(self._get_game_root() or "").strip():
+            self._set_status(self.tr("Set the game folder first: ship parts are merged against its catalogue."), True)
+            return
+        parent = QFileDialog.getExistingDirectory(self, self.tr("Choose where the merged ship-part mod goes"))
+        if not parent:
+            return
+        title, ok = QInputDialog.getText(self, self.tr("Merge Ship-Part Mods"),
+                                         self.tr("Name the compatibility mod:"), text=self.tr("Merged ship parts"))
+        if not ok or not title.strip():
+            return
+        scan, game = self.scan, str(self._get_game_root() or "").strip()
+        keys = [mod.key for mod in scan.inventory.mods if mod.folder is not None and str(mod.folder) in handoff.targets]
+
+        def job(stop, log):
+            from cdmw.services.dmm_conflict_service import ship_recipe_merge
+            from cdmw.services.ship_parts_service import (
+                ShipPartsSource, export_ship_mod, load_ship_catalog, plan_ship_mod,
+            )
+
+            merged = ship_recipe_merge(scan, keys)
+            if merged.conflicts:
+                return "merge", ("blocked", tuple(c.text for c in merged.conflicts))
+            source = ShipPartsSource.from_game_root(Path(game))
+            catalog = load_ship_catalog(source, stop_event=stop, on_progress=log)
+            plan = plan_ship_mod(source, catalog, merged.recipe, stop_event=stop)
+            export = export_ship_mod(plan, source, parent=Path(parent), title=title,
+                                     game_root=Path(game), stop_event=stop, on_log=log)
+            return "merge", ("written", (str(export.folder),))
+
+        self._set_status(self.tr("Merging the ship-part recipes..."))
+        self.jobs.start("merge", job, commits=True)
+
     def _copy_steps(self) -> None:
         if self.scan is not None:
             QApplication.clipboard().setText("\n".join(self.scan.guidance()))

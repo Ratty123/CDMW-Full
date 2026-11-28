@@ -5,6 +5,7 @@ import threading
 import pytest
 
 from cdmw.core.archive_format import parse_archive_pamt
+from cdmw.core.mod_export_history import mod_metadata_path
 from cdmw.services.new_item_provenance import StaleNewItemSource
 from cdmw.services.new_item_service import NewItemService
 from cdmw.workers.new_item_workers import list_archive_entries, snapshot_task
@@ -80,7 +81,8 @@ def test_unchanged_authoring_exports_with_original_index_witness(tmp_path, route
     assert expected in plan.source_revision.indexes
     plan.source_revision.validate()
     result = service.export_loose(plan, tmp_path / 'output', manager='CDUMM')
-    assert (tmp_path / 'output/new-item.json').is_file()
+    assert not (tmp_path / 'output/new-item.json').exists()
+    assert mod_metadata_path(tmp_path / 'output', 'new-item.json').is_file()
     assert result is not None and pamt.read_bytes() == original
 
 

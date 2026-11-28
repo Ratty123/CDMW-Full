@@ -238,7 +238,11 @@ fn offscreen_layered_quad_matches_linear_reference() -> TestResult {
             false,
             [1.0, 1.0, 1.0, 0.0],
             [0.0; 4],
-            [0.5 * (96.0 / 255.0), 1.0 - 96.0 / 255.0, 0.5 * (96.0 / 255.0)],
+            [
+                0.5 * (96.0 / 255.0),
+                1.0 - 96.0 / 255.0,
+                0.5 * (96.0 / 255.0),
+            ],
         ),
     ] {
         let mut layer = MaterialLayerSet {
@@ -1161,7 +1165,14 @@ fn offscreen_ver2_symbol_moves_roughness_and_metal() -> TestResult {
     // (name, UV offset, steps, alpha weighs, material map, whether it draws)
     for (name, offset, steps, alpha, map, draws) in [
         ("steps", 0.0, [0.25_f32, 0.5], 0.0, 0.0, true),
-        ("alpha weighs, material map", 0.0, [0.0, 0.0], 1.0, 1.0, true),
+        (
+            "alpha weighs, material map",
+            0.0,
+            [0.0, 0.0],
+            1.0,
+            1.0,
+            true,
+        ),
         ("both", 0.0, [-0.25, 0.25], 1.0, 1.0, true),
         ("not tiled", 2.0, [0.25, 0.5], 0.0, 1.0, false),
     ] {
@@ -1183,9 +1194,12 @@ fn offscreen_ver2_symbol_moves_roughness_and_metal() -> TestResult {
         layer.textures[0] = Some(texture([255, 0, 0, 255], TextureRole::LayerMask)?);
         layer.textures[1] = Some(texture([128, 128, 128, 255], TextureRole::BaseColor)?);
         layer.textures[3] = Some(texture([255, 128, 100, 255], TextureRole::Material)?);
-        layer.textures[BLEND_SLOT] =
-            Some(texture([150, 40, 30, emblem_alpha], TextureRole::BaseColor)?);
-        layer.textures[BLEND_MATERIAL_SLOT] = Some(texture(symbol_material, TextureRole::Material)?);
+        layer.textures[BLEND_SLOT] = Some(texture(
+            [150, 40, 30, emblem_alpha],
+            TextureRole::BaseColor,
+        )?);
+        layer.textures[BLEND_MATERIAL_SLOT] =
+            Some(texture(symbol_material, TextureRole::Material)?);
         layer.uniform.layers[0] = LayerEntryUniform {
             dye: [1.0, 1.0, 1.0, 0.0],
             affine: [1.0, 0.0, 0.0, 1.0],
@@ -1225,8 +1239,10 @@ fn offscreen_ver2_symbol_moves_roughness_and_metal() -> TestResult {
         let take = weight * map;
         let rough = 128.0 / 255.0;
         let metal = 100.0 / 255.0;
-        let roughness = (rough + weight * steps[0] + take * (30.0 / 255.0 - rough)).clamp(0.045, 1.0);
-        let metalness = (metal + weight * steps[1] + take * (220.0 / 255.0 - metal)).clamp(0.0, 1.0);
+        let roughness =
+            (rough + weight * steps[0] + take * (30.0 / 255.0 - rough)).clamp(0.045, 1.0);
+        let metalness =
+            (metal + weight * steps[1] + take * (220.0 / 255.0 - metal)).clamp(0.0, 1.0);
         assert!(
             (f32::from(pixel[1]) - roughness * 255.0).abs() <= 3.0,
             "{name}: roughness {} != {}",
@@ -1546,7 +1562,10 @@ fn offscreen_layer_metal_decides_the_reflection_whatever_the_class() -> TestResu
         ))?;
         let bytes = std::fs::read(path)?;
         let pixel = &bytes[54 + (48 * 96 + 48) * 4..][..3];
-        lit.insert((class, metal), pixel.iter().map(|v| f32::from(*v)).sum::<f32>());
+        lit.insert(
+            (class, metal),
+            pixel.iter().map(|v| f32::from(*v)).sum::<f32>(),
+        );
     }
     // The texel's metal decides: a metal texel and a non-metal texel each draw
     // alike on a part classed metal and on one classed cloth (neutral studio;
@@ -4091,7 +4110,8 @@ fn pinch_smooth_and_inflate_keep_mirror_partners_symmetric_in_one_history_entry(
 }
 
 #[test]
-fn the_sculpt_control_strokes_through_the_view_like_the_brush_and_puts_the_panel_back() -> TestResult {
+fn the_sculpt_control_strokes_through_the_view_like_the_brush_and_puts_the_panel_back() -> TestResult
+{
     let mut application = symmetry_application()?;
     let (left, right, unmatched) = symmetry_handles(&application)?;
     application.viewport_rect = Some(viewport());
@@ -4100,7 +4120,11 @@ fn the_sculpt_control_strokes_through_the_view_like_the_brush_and_puts_the_panel
     let unmatched_before = mesh.vertex(unmatched).ok_or("unmatched")?.position;
     let left_before = Vec3::from_array(target);
     let radius = 48.0 * application.camera.world_units_per_pixel(viewport());
-    let panel = (application.viewport_tool, application.brush_radius, application.brush_strength);
+    let panel = (
+        application.viewport_tool,
+        application.brush_radius,
+        application.brush_strength,
+    );
     let outcome = application.apply_editor_control(
         "sculpt",
         &serde_json::json!({"tool": "inflate", "points": [target], "radius": radius, "strength": 0.3,
@@ -4108,26 +4132,51 @@ fn the_sculpt_control_strokes_through_the_view_like_the_brush_and_puts_the_panel
     );
     assert!(outcome.ok, "{}", outcome.message);
     assert_eq!(outcome.state["dabs"], 3);
-    assert!(outcome.state["vertices_reached"].as_u64().unwrap_or(0) > 0, "{}", outcome.state);
+    assert!(
+        outcome.state["vertices_reached"].as_u64().unwrap_or(0) > 0,
+        "{}",
+        outcome.state
+    );
     let mesh = application.mesh.as_ref().ok_or("mesh")?;
     let left_position = Vec3::from_array(mesh.vertex(left).ok_or("left")?.position);
     let right_position = Vec3::from_array(mesh.vertex(right).ok_or("right")?.position);
-    assert!(left_position.distance(left_before) > 1.0e-5, "the stroke did not move the surface");
+    assert!(
+        left_position.distance(left_before) > 1.0e-5,
+        "the stroke did not move the surface"
+    );
     assert!(
         (right_position.x + left_position.x).abs() < 1.0e-4
             && (right_position.y - left_position.y).abs() < 1.0e-4
             && (right_position.z - left_position.z).abs() < 1.0e-4,
         "symmetry was not kept: left={left_position:?}, right={right_position:?}"
     );
-    assert_eq!(mesh.vertex(unmatched).ok_or("unmatched")?.position, unmatched_before);
-    assert_eq!(application.history.undo_len(), 1, "one stroke is one Undo step");
-    assert_eq!((application.viewport_tool, application.brush_radius, application.brush_strength), panel);
+    assert_eq!(
+        mesh.vertex(unmatched).ok_or("unmatched")?.position,
+        unmatched_before
+    );
+    assert_eq!(
+        application.history.undo_len(),
+        1,
+        "one stroke is one Undo step"
+    );
+    assert_eq!(
+        (
+            application.viewport_tool,
+            application.brush_radius,
+            application.brush_strength
+        ),
+        panel
+    );
 
     let off_screen = application.apply_editor_control(
         "sculpt",
         &serde_json::json!({"tool": "smooth", "points": [[1.0e4, 0.0, 0.0]], "radius": radius}),
     );
-    assert!(!off_screen.ok && off_screen.message.contains("not in the 3D view"), "{}", off_screen.message);
+    assert!(
+        !off_screen.ok && off_screen.message.contains("not in the 3D view"),
+        "{}",
+        off_screen.message
+    );
     // A point on the same line of sight, far in front of the surface the brush would reach:
     // the camera looks at another side than the point, so nothing is sculpted.
     let ray = (left_position - application.camera.eye()).normalize();
@@ -4136,12 +4185,20 @@ fn the_sculpt_control_strokes_through_the_view_like_the_brush_and_puts_the_panel
         "sculpt",
         &serde_json::json!({"tool": "inflate", "points": [toward_eye.to_array()], "radius": radius}),
     );
-    assert!(!wrong_side.ok && wrong_side.message.contains("another side"), "{}", wrong_side.message);
+    assert!(
+        !wrong_side.ok && wrong_side.message.contains("another side"),
+        "{}",
+        wrong_side.message
+    );
     let too_long = application.apply_editor_control(
         "sculpt",
         &serde_json::json!({"tool": "smooth", "points": vec![left_position.to_array(); 32], "radius": radius, "dabs": 32}),
     );
-    assert!(!too_long.ok && too_long.message.contains("at most"), "{}", too_long.message);
+    assert!(
+        !too_long.ok && too_long.message.contains("at most"),
+        "{}",
+        too_long.message
+    );
     assert_eq!(application.history.undo_len(), 1);
     Ok(())
 }

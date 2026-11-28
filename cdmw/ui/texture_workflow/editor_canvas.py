@@ -599,6 +599,18 @@ class TextureEditorCanvas(QWidget):
             rect = rect.united(QRect(x0, y0, max(1, x1 - x0), max(1, y1 - y0)))
         return rect.intersected(self.rect())
 
+    def _displayed_sample_image(self, point: Tuple[int, int]) -> Optional[QImage]:
+        if self._image is None:
+            return None
+        if self._view_mode == "original" and self._original_image is not None:
+            return self._original_image
+        if self._view_mode == "split" and self._original_image is not None:
+            split_ratio = max(0.05, min(0.95, float(getattr(self, "_split_percent", 50)) / 100.0))
+            split_x = int(round(self._image.width() * split_ratio))
+            if point[0] < split_x:
+                return self._original_image
+        return self._edited_image or self._image
+
     def _emit_hover_info(self, point: Optional[Tuple[int, int]]) -> None:
         if point is None or self._image is None:
             self.hover_info_changed.emit(None)
@@ -606,7 +618,11 @@ class TextureEditorCanvas(QWidget):
         if point[0] < 0 or point[1] < 0 or point[0] >= self._image.width() or point[1] >= self._image.height():
             self.hover_info_changed.emit(None)
             return
-        pixel = QColor(self._image.pixel(point[0], point[1]))
+        source_img = self._displayed_sample_image(point)
+        if source_img is None:
+            self.hover_info_changed.emit(None)
+            return
+        pixel = source_img.pixelColor(point[0], point[1])
         self.hover_info_changed.emit(
             {
                 "x": int(point[0]),
@@ -776,9 +792,10 @@ class TextureEditorCanvas(QWidget):
         return QPoint(clamped_x, clamped_y)
 
     def _sample_color(self, point: Tuple[int, int]) -> str:
-        if self._image is None:
+        source_img = self._displayed_sample_image(point)
+        if source_img is None:
             return "#000000"
-        pixel = QColor(self._image.pixel(point[0], point[1]))
+        pixel = source_img.pixelColor(point[0], point[1])
         return pixel.name().upper()
 
     def _floating_handle_rects(self) -> Dict[str, QRectF]:

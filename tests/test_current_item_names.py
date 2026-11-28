@@ -59,3 +59,55 @@ def test_current_snapshot_and_template_search_share_all_languages(current_entrie
         rows = NewItemStudioController.template_options(controller, query, limit=None)
         assert [row[0] for row in rows] == [TEMPLATE]
         assert rows[0][2] == "Wolf's Fang"
+
+
+def test_python_item_index_reads_indexed_3840_and_dlc_layers(tmp_path, monkeypatch):
+    import struct
+    from cdmw.core.archive_format import hashlittle
+    from cdmw.core.new_item_record import text_bytes
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
+    from tests.test_prefab_binary_edit import _build as build_prefab
+
+    monkeypatch.setattr("cdmw.core.item_index._try_build_archive_item_search_index_native", lambda *a, **kw: None)
+
+    stem = "cd_dlc_blade_0001"
+    model_hash = hashlittle(stem.encode("utf-8"), 0xC5EDE)
+    str_row = struct.pack("<II B", model_hash, 12, 0) + text_bytes(stem)
+    str_head = encode_staticinfo_3840_header(4, [((model_hash).to_bytes(4, "little"), stem, 0, len(str_row))])
+    dlc_name_key = b"dlc_sunblade_name"
+    minimal_dlc_item = (
+        struct.pack("<II", 1009999, 0)
+        + b"\x07\x70\x00\x00\x00" + struct.pack("<II", 1009999, len(dlc_name_key)) + dlc_name_key
+        + b"\x0E\x00\x00" + struct.pack("<III", 1, 1, model_hash)
+        + b"\x00\x00\x00\x00"
+    )
+    dlc_item_header = encode_staticinfo_3840_header(
+        4, [((1009999).to_bytes(4, "little"), "CDI_Dlc_Blade", 0, len(minimal_dlc_item))]
+    )
+
+    base_files = current_files()
+    base_files[f"{LOC}/eng/item.paloc"] = encode_paloc([
+        LocalizationEntry(7, NAME_KEY, "Wolf's Fang"),
+        LocalizationEntry(7, "dlc_sunblade_name", "DLC Sunblade"),
+    ])
+    dlc_files = {
+        f"{STATIC_TABLE_ROOT}/iteminfo.dlc_01.staticinfobody": minimal_dlc_item,
+        f"{STATIC_TABLE_ROOT}/iteminfo.dlc_01.staticinfoheader": dlc_item_header,
+        f"{STATIC_TABLE_ROOT}/stringinfo.dlc_01.staticinfobody": str_row,
+        f"{STATIC_TABLE_ROOT}/stringinfo.dlc_01.staticinfoheader": str_head,
+        f"character/prefab/{stem}.prefab": build_prefab(path=f"character/model/{stem}.pac"),
+        f"character/model/{stem}.pac": b"PAC",
+    }
+
+    entries = [
+        *parse_archive_pamt(build_package(tmp_path / "game", base_files)),
+        *parse_archive_pamt(build_package(tmp_path / "game" / "dlc" / "dlc_01", dlc_files)),
+    ]
+    sources = _collect_archive_item_index_sources(entries)
+    assert "dlc_01" in sources.dlc_layers
+    index = build_archive_item_search_index(entries)
+    rec = next(r for r in index.items if r.item_id == 1009999)
+    assert rec.display_name == "DLC Sunblade"
+    assert rec.internal_name == "CDI_Dlc_Blade"
+    assert f"character/model/{stem}.pac" in rec.pac_files
+    assert "dlc sunblade" in index.model_base_display_names.get(stem, "").casefold()

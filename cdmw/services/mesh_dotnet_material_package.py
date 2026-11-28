@@ -777,7 +777,12 @@ def _local_combiner_path(value: object) -> str:
 
 
 def _normalized_support_channel(value: object) -> str:
-    normalized = str(value or "").strip().casefold().replace("metalness", "metallic")
+    text = str(value or "").strip().casefold()
+    if "=" in text:
+        prefix, _, remainder = text.partition("=")
+        if prefix.strip() in {"r", "g", "b", "a"} and remainder.strip():
+            text = remainder.strip()
+    normalized = text.replace("metalness", "metallic")
     normalized = {"ao": "occlusion", "glossiness": "roughness"}.get(
         normalized, normalized
     )
@@ -1040,6 +1045,31 @@ def _material_synthesis_result(
     if not generated:
         shutil.rmtree(output_dir, ignore_errors=True)
     channels = dict(raw_channels)
+    decode_modes = {
+        str(mode or "").strip().casefold()
+        for mode in tuple(getattr(combined, "decode_modes", ()) or ())
+        if str(mode or "").strip()
+    }
+    packed_material_path = str(
+        raw_channels.get("material", "") or raw_channels.get("specular", "") or ""
+    ).strip()
+    if packed_material_path and decode_modes:
+        if decode_modes & {"skin_material", "hair_material"} and "metallic" not in generated:
+            if channels.get("metallic", "") == packed_material_path:
+                channels.pop("metallic", None)
+        if (
+            decode_modes
+            & {
+                "hair_material",
+                "standard_v2_material",
+                "standard_v2_specular",
+                "material_response",
+                "static_multitextured_material",
+            }
+            and "occlusion" not in generated
+        ):
+            if channels.get("occlusion", "") == packed_material_path:
+                channels.pop("occlusion", None)
     channels.update(generated)
     synthesis_notes = _relabel_deferred_raw_channel_notes(
         tuple(getattr(combined, "notes", ()) or ()),
@@ -1480,7 +1510,12 @@ def _dotnet_submesh_material_payload(
     else:
         packaged_channels = {}
         resource_channels = {}
-    components = _dotnet_material_channel_components(source_submesh)
+    components = {
+        channel: component
+        for channel, component in _dotnet_material_channel_components(source_submesh).items()
+        if channel in resolved_channels
+        or (channel == "layer_mask" and ("layer_mask" in resolved_channels or "mask" in resolved_channels))
+    }
     for channel in generated:
         if channel in _GENERATED_LINEAR_CHANNELS and channel != "normal":
             components[channel] = "r"

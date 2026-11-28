@@ -5,7 +5,8 @@ from threading import Condition, Event
 import time
 import weakref
 
-from PySide6.QtCore import QCoreApplication, QObject, QThread, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, QTimer, Signal, Slot
+from shiboken6 import isValid
 
 
 _retained = set()
@@ -13,12 +14,54 @@ _IDLE_TIMEOUT = 0.5
 
 
 def _release(thread):
+    if not isValid(thread):
+        _retained.discard(thread)
+        return
     # finished is emitted just before native teardown. Retain until wait(0) confirms it.
     if not thread.wait(0):
         QTimer.singleShot(10, lambda: _release(thread))
         return
     _retained.discard(thread)
+    worker = getattr(thread, "_worker_reference", None)
+    if worker is not None:
+        thread._worker_reference = None
+        if hasattr(worker, "deleteLater") and isValid(worker):
+            worker.deleteLater()
     thread.deleteLater()
+
+
+class _ThreadReaper(QObject):
+    def __init__(self, thread, worker=None, parent=None) -> None:
+        super().__init__(parent)
+        self._thread = thread
+        if worker is not None:
+            thread._worker_reference = worker
+
+    @Slot()
+    def on_finished(self) -> None:
+        _release(self._thread)
+        self.deleteLater()
+
+
+def schedule_release(thread, worker=None) -> None:
+    """Connect `thread.finished` to release `thread` (and optional `worker`) on the GUI thread."""
+
+    if not isValid(thread):
+        return
+    _retained.add(thread)
+    if worker is not None:
+        thread._worker_reference = worker
+    if thread.isFinished() or thread.wait(0):
+        _release(thread)
+        return
+    app = QCoreApplication.instance()
+    if app is not None:
+        reaper = _ThreadReaper(thread, worker, app)
+        thread.finished.connect(reaper.on_finished, Qt.ConnectionType.QueuedConnection)  # type: ignore[name-defined]
+        return
+    if worker is not None:
+        thread.finished.connect(worker.deleteLater)
+    thread.finished.connect(thread.deleteLater)
 
 
 def others_busy(*, excluding: str = "") -> bool:

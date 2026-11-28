@@ -47,8 +47,8 @@ def get_archive_partial_dds_header(entry: ArchiveEntry) -> bytes:
 
 
 def _dds_bytes_per_block(dxgi_format: int, four_cc: bytes) -> Optional[int]:
-    block_8_formats = {71, 72, 80, 81}
-    block_16_formats = {74, 75, 77, 78, 83, 84, 94, 95, 96, 98, 99}
+    block_8_formats = {70, 71, 72, 79, 80, 81}
+    block_16_formats = {73, 74, 75, 76, 77, 78, 82, 83, 84, 94, 95, 96, 97, 98, 99}
     if dxgi_format in block_8_formats:
         return 8
     if dxgi_format in block_16_formats:
@@ -56,9 +56,18 @@ def _dds_bytes_per_block(dxgi_format: int, four_cc: bytes) -> Optional[int]:
     four_cc_upper = four_cc.upper()
     if four_cc_upper in {b"DXT1", b"BC4U", b"BC4S", b"ATI1"}:
         return 8
-    if four_cc_upper in {b"DXT3", b"DXT5", b"BC5U", b"BC5S", b"ATI2", b"RXGB"}:
+    if four_cc_upper in {b"DXT2", b"DXT3", b"DXT4", b"DXT5", b"BC5U", b"BC5S", b"ATI2", b"RXGB"}:
         return 16
     return None
+
+
+_DXGI_UNCOMPRESSED_BPP = {
+    2: 16, 10: 8, 11: 8, 13: 8, 16: 8, 24: 4, 25: 4,
+    28: 4, 29: 4, 30: 4, 31: 4, 34: 4, 35: 4, 41: 4, 43: 4,
+    49: 2, 51: 2, 54: 2, 56: 2, 61: 1, 62: 1, 63: 1, 65: 1,
+    87: 4, 88: 4, 91: 4, 93: 4,
+}
+_NUMERIC_FOURCC_BPP = {36: 8, 110: 8, 111: 2, 112: 4, 113: 8, 114: 4, 115: 8, 116: 16}
 
 
 def _dds_uncompressed_surface_size(
@@ -67,12 +76,24 @@ def _dds_uncompressed_surface_size(
     pf_flags: int,
     rgb_bit_count: int,
     *,
+    dxgi_format: int = 0,
+    four_cc: bytes = b"",
     pitch_or_linear_size: int = 0,
     mip_level: int = 0,
 ) -> Optional[int]:
     if width <= 0 or height <= 0:
         return None
-    if pf_flags & (DDPF_LUMINANCE | DDPF_RGB | DDPF_ALPHAPIXELS | DDPF_ALPHA):
+    bpp = _DXGI_UNCOMPRESSED_BPP.get(int(dxgi_format))
+    if bpp is None and len(four_cc) == 4:
+        bpp = _NUMERIC_FOURCC_BPP.get(struct.unpack_from("<I", four_cc, 0)[0])
+    if bpp is not None:
+        return checked_dds_surface_byte_count(
+            width,
+            height,
+            bpp,
+            label="DDS surface",
+        )
+    if pf_flags & (DDPF_LUMINANCE | DDPF_RGB | DDPF_ALPHAPIXELS | DDPF_ALPHA | 0x80000):
         if rgb_bit_count > 0 and rgb_bit_count % 8 == 0:
             return checked_dds_surface_byte_count(
                 width,
@@ -116,6 +137,8 @@ def _dds_surface_size(
         height,
         pf_flags,
         rgb_bit_count,
+        dxgi_format=dxgi_format,
+        four_cc=four_cc,
         pitch_or_linear_size=pitch_or_linear_size,
         mip_level=mip_level,
     )
@@ -237,8 +260,7 @@ def reconstruct_partial_dds(entry: ArchiveEntry, data: bytes) -> bytes:
     # The PATHC header records the packed block sizes in dwReserved1 (+32). The blocks are
     # written unpacked below, so clear those words: a loose DDS that still lists them makes
     # the game unpack plain mips again and draw noise.
-    packed_sizes_end = 40 if use_single_chunk else 48
-    output_data[32:packed_sizes_end] = bytes(packed_sizes_end - 32)
+    output_data[32:48] = bytes(16)
     for compressed_size, decompressed_size in zip(compressed_block_sizes, decompressed_block_sizes):
         if compressed_size <= 0 or decompressed_size <= 0:
             continue
@@ -332,6 +354,8 @@ def maybe_reconstruct_sparse_dds(entry: ArchiveEntry, data: bytes) -> Optional[T
         return None
     if len(data) < 128:
         raise ValueError("Sparse DDS header is truncated.")
+    if data[84:88] == b"DX10" and len(data) < 148:
+        raise ValueError("Sparse DDS DX10 header is truncated.")
     height = struct.unpack_from("<I", data, 12)[0]
     width = struct.unpack_from("<I", data, 16)[0]
     mip_count = struct.unpack_from("<I", data, 28)[0] or 1
@@ -544,6 +568,7 @@ def _decode_archive_entry_data(
             reconstructed = maybe_reconstruct_sparse_dds(entry, data)
             if reconstructed is not None:
                 data, sparse_note = reconstructed
+                decompressed = True
                 note = ",".join(part for part in [note, sparse_note] if part)
             else:
                 raise ValueError(f"Unsupported archive compression type {entry.compression_type} for {entry.path}")

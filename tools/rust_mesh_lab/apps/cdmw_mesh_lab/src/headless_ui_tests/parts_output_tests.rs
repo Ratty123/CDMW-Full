@@ -261,9 +261,15 @@ fn a_finish_asked_for_while_a_request_is_in_flight_waits_and_is_sent_after_it() 
     // The set pass on the built app (2026-11-15): Finish arrived while a selection was
     // still being recorded, the action guard dropped it, and CDMW waited for ever.
     let root = tempfile::tempdir()?;
-    let mut ui = HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1400.0, 1000.0));
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1400.0, 1000.0));
     ui.settle_layout();
-    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "finish-wait", 1, 0));
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
+        root.path().to_path_buf(),
+        "finish-wait",
+        1,
+        0,
+    ));
     ui.application.cdmw_pending_request = Some(CdmwPendingRequest {
         request_id: 1,
         event: "command_result",

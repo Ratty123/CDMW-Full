@@ -182,26 +182,48 @@ fn item_set_parts_list_shares_one_column_grid_and_shows_physics_whole() -> TestR
             }
         }
         let painted = |label: &str| {
-            ui.output.shapes.iter().find_map(|clipped| match &clipped.shape {
-                egui::Shape::Text(text)
-                    if text.galley.job.text == label
-                        && text.visual_bounding_rect().left() > right =>
-                {
-                    Some(text.galley.elided)
-                }
-                _ => None,
-            })
+            ui.output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text)
+                        if text.galley.job.text == label
+                            && text.visual_bounding_rect().left() > right =>
+                    {
+                        Some(text.galley.elided)
+                    }
+                    _ => None,
+                })
         };
         // At the default width and wider the whole badge shows; narrower, the name keeps
         // its share and the badge truncates (its tooltip has the whole text).
         if panel >= 640.0 || (panel >= 380.0 && font <= 10.0) {
-            assert_eq!(painted(long_badge), Some(false), "{case}: the badge is cut off");
+            assert_eq!(
+                painted(long_badge),
+                Some(false),
+                "{case}: the badge is cut off"
+            );
         } else {
-            assert!(painted(long_badge).is_some(), "{case}: the badge is missing");
+            assert!(
+                painted(long_badge).is_some(),
+                "{case}: the badge is missing"
+            );
         }
-        assert_eq!(painted("Physics"), Some(false), "{case}: the header is cut off");
-        assert_eq!(painted("0: Part A"), Some(false), "{case}: the part name is cut off");
-        assert_eq!(painted("Unknown physics"), None, "{case}: an uninspected part shows a badge");
+        assert_eq!(
+            painted("Physics"),
+            Some(false),
+            "{case}: the header is cut off"
+        );
+        assert_eq!(
+            painted("0: Part A"),
+            Some(false),
+            "{case}: the part name is cut off"
+        );
+        assert_eq!(
+            painted("Unknown physics"),
+            None,
+            "{case}: an uninspected part shows a badge"
+        );
     }
     Ok(())
 }

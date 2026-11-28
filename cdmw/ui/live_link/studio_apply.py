@@ -475,5 +475,17 @@ def apply_to_mesh(window, record: PromotionRecord, done: Callable[[list[str]], N
     return [f"Sending {len(commands)} change(s) to the Mesh Editor..."]
 
 
+def cancel_pending_applies() -> None:
+    """Stop any waiting Live Link studio apply timers/watchers during shutdown."""
+    for item in tuple(_NewItemApply.waiting):
+        item._drop()
+    for item in tuple(_SpeedApply.waiting):
+        item._stop()
+    for item in tuple(_RUNNING):
+        item._commands.clear()
+        item._timer.stop()
+        _RUNNING.discard(item)
+
+
 __all__ = ["MeshPromotionApplier", "TRANSPARENCY_SHADERS", "apply_new_item_values", "apply_speed", "apply_to_mesh",
-           "apply_to_new_item", "apply_to_placement", "mesh_commands", "placement_delta"]
+           "apply_to_new_item", "apply_to_placement", "cancel_pending_applies", "mesh_commands", "placement_delta"]

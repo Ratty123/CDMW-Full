@@ -39,6 +39,7 @@ class ItemRewardSet:
     skip_weight: int
     original_string: str
     compact_raw: bytes = field(default=b'', compare=False, repr=False)
+    key_layout: str | None = field(default=None, compare=False, repr=False)
 
     def with_entries(self, entries, *, key=None, name=None):
         entries = tuple(entries)

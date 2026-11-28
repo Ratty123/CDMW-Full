@@ -69,6 +69,10 @@ class CompactWorkspace(QWidget):
 
         self.rail.tool_requested.connect(self._run_tool_command)
         self.status_strip.drawer_requested.connect(self.drawer.setVisible)
+        show_errors = getattr(owner.shell, "show_error_report_dialog", None)
+        if callable(show_errors):
+            self.status_strip.errors_requested.connect(lambda: show_errors())
+            self.drawer.error_report_requested.connect(lambda: show_errors())
 
     def set_active_tool(self, tool_key: str) -> None:
         key = str(tool_key or "")
@@ -176,19 +180,19 @@ def append_compact_activity(
     source: str = "status",
     severity: str = "info",
 ) -> None:
+    import re
+
     from cdmw.ui.texture_workflow.job import TEXTURE_TOOL_ALIASES
     if tool_key in TEXTURE_TOOL_ALIASES:
         tool_key = "textures"
+    # Some tools prefix errors in their log without setting severity.
+    marker = re.match(r"^\s*(?:\[[^\]]+\]\s*)?(ERROR|FAIL(?:ED)?|WARN(?:ING)?)\b", str(message), re.I)
+    level = str(severity or "info")
+    if marker and level == "info":
+        level = "warning" if marker[1].lower().startswith("warn") else "error"
     recorder = getattr(owner.shell, "_record_runtime_event", None)
     if callable(recorder):
         try:
-            # Some tools prefix errors in their log without setting severity.
-            import re
-
-            marker = re.match(r"^\s*(?:\[[^\]]+\]\s*)?(ERROR|FAIL(?:ED)?|WARN(?:ING)?)\b", str(message), re.I)
-            level = severity
-            if marker and severity == "info":
-                level = "warning" if marker[1].lower().startswith("warn") else "error"
             recorder("tool_activity", tool_key=tool_key, source=source, severity=level, message=message)
         except Exception:
             pass
@@ -200,6 +204,23 @@ def append_compact_activity(
             source=source,
             severity=severity,
         )
+    if level.lower() == "error":
+        try:
+            from cdmw.domain.error_reporting import is_error_like_message
+            from cdmw.services.diagnostics_service import is_expected_cancellation_message
+            from cdmw.services.error_capture_service import active_error_capture
+
+            text = str(message or "").strip()
+            if text and not is_expected_cancellation_message(text) and is_error_like_message("", text):
+                active_error_capture().capture_error(
+                    kind="activity_error",
+                    title="Tool error",
+                    message=text,
+                    tool_key=tool_key,
+                    auto_popup=False,
+                )
+        except Exception:
+            pass
 
 
 def appearance_theme_target(owner: object) -> str:

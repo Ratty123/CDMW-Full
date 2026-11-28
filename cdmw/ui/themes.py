@@ -1260,6 +1260,132 @@ def _problem_report_stylesheet(theme: Dict[str, str]) -> str:
     """
 
 
+def _error_report_stylesheet(theme: Dict[str, str]) -> str:
+    return f"""
+    QDialog#ErrorReportDialog {{
+        background: {theme["window"]};
+    }}
+    QFrame#ErrorReportHeader {{
+        background: {theme["surface"]};
+        border-bottom: 1px solid {theme["border"]};
+    }}
+    QFrame#ErrorReportCard,
+    QFrame#ErrorReportContextCard {{
+        background: {theme["surface"]};
+        border: 1px solid {theme["border_strong"]};
+        border-radius: 6px;
+    }}
+    QFrame#ErrorReportGuidance {{
+        background: {theme["warning_bg"]};
+        border: 1px solid {theme["warning_border"]};
+        border-radius: 6px;
+    }}
+    QLabel#ErrorReportGuidanceText {{
+        color: {theme["warning_text"]};
+        background: transparent;
+    }}
+    QLabel#ErrorReportTitle {{
+        color: {theme["text_strong"]};
+        font-weight: 700;
+    }}
+    QLabel#ErrorReportFieldLabel {{
+        color: {theme["text_muted"]};
+        font-weight: 600;
+    }}
+    QLabel#ErrorReportFieldValue {{
+        color: {theme["text_strong"]};
+    }}
+    QLabel#ErrorReportMessage {{
+        color: {theme["text_strong"]};
+    }}
+    QLabel#ErrorReportMeta {{
+        color: {theme["text_muted"]};
+    }}
+    QLabel#ErrorReportSeverityBadge {{
+        background: {theme["error"]};
+        color: {theme["window"]};
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-weight: 700;
+    }}
+    QLabel#ErrorReportSeverityBadge[severity="warning"] {{
+        background: {theme["warning_bg"]};
+        color: {theme["warning_text"]};
+        border: 1px solid {theme["warning_border"]};
+    }}
+    QLabel#ErrorReportSeverityBadge[severity="info"] {{
+        background: {theme["accent_soft"]};
+        color: {theme["text_strong"]};
+    }}
+    QLabel#ErrorReportCodeBadge {{
+        background: {theme["surface_alt"]};
+        color: {theme["text_strong"]};
+        border: 1px solid {theme["border_strong"]};
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-weight: 600;
+    }}
+    QDialog#ErrorReportDialog QPlainTextEdit {{
+        background: {theme["field"]};
+        color: {theme["text"]};
+        border: 1px solid {theme["border_strong"]};
+        border-radius: 5px;
+        padding: 8px;
+    }}
+    QFrame#ErrorReportFooter {{
+        background: {theme["surface"]};
+        border-top: 1px solid {theme["border"]};
+    }}
+    QLabel#ErrorReportStatus {{
+        padding: 6px 14px;
+        color: {theme["text_strong"]};
+        background: {theme["accent_soft"]};
+        border-top: 1px solid {theme["border"]};
+    }}
+    QDialog#ErrorReportDialog QPushButton {{
+        min-height: 20px;
+        padding: 6px 12px;
+        border-radius: 5px;
+    }}
+    QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton {{
+        background: {theme["accent"]};
+        color: {theme["accent_text"]};
+        border: 1px solid {theme["accent"]};
+        font-weight: 600;
+    }}
+    QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:hover:enabled {{
+        background: {theme["accent_soft"]};
+        color: {theme["text_strong"]};
+    }}
+    QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:disabled {{
+        background: {theme["button_disabled"]};
+        color: {theme["button_disabled_text"]};
+        border-color: {theme["border"]};
+    }}
+    QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton {{
+        background: transparent;
+        color: {theme["text_muted"]};
+        border: 1px solid transparent;
+    }}
+    QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton:hover {{
+        background: {theme["button_hover"]};
+        color: {theme["text_strong"]};
+    }}
+    QPushButton#CompactErrorsToggle {{
+        color: {theme["error"]};
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-weight: 600;
+    }}
+    QPushButton#CompactErrorsToggle:hover {{
+        background: {theme["button_hover"]};
+        border-color: {theme["border_strong"]};
+    }}
+    """
+
+
 def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FONT_SIZE,
     data_font_size: int = DEFAULT_UI_DATA_FONT_SIZE,
     density_key: str = DEFAULT_UI_DENSITY,
@@ -1287,5 +1413,6 @@ def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FON
         _app_feedback_stylesheet(theme),
         _app_navigation_stylesheet(theme, metrics),
         _problem_report_stylesheet(theme),
+        _error_report_stylesheet(theme),
         native_tool_stylesheet(theme),
     ))

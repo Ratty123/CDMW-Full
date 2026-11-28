@@ -52,9 +52,11 @@ def rasterize_uv_coverage_mask(
         i0, i1, i2 = int(tri[0]), int(tri[1]), int(tri[2])
         if min(i0, i1, i2) < 0 or max(i0, i1, i2) >= n_verts:
             continue
-        p0 = _uv_to_pixel(uv_arr[i0, 0], uv_arr[i0, 1], w, h, v_flip=v_flip)
-        p1 = _uv_to_pixel(uv_arr[i1, 0], uv_arr[i1, 1], w, h, v_flip=v_flip)
-        p2 = _uv_to_pixel(uv_arr[i2, 0], uv_arr[i2, 1], w, h, v_flip=v_flip)
+        a, b, c = uv_arr[i0], uv_arr[i1], uv_arr[i2]
+        tile = np.floor((a + b + c) / 3.0)
+        p0 = _uv_to_pixel(a[0] - tile[0], a[1] - tile[1], w, h, v_flip=v_flip)
+        p1 = _uv_to_pixel(b[0] - tile[0], b[1] - tile[1], w, h, v_flip=v_flip)
+        p2 = _uv_to_pixel(c[0] - tile[0], c[1] - tile[1], w, h, v_flip=v_flip)
         if not all(np.isfinite(val) for pt in (p0, p1, p2) for val in pt):
             continue
         area = _edge_fn(p0[0], p0[1], p1[0], p1[1], p2[0], p2[1])
@@ -63,10 +65,10 @@ def rasterize_uv_coverage_mask(
         if area < 0.0:
             p1, p2 = p2, p1
             area = -area
-        min_x = max(0, int(np.floor(min(p0[0], p1[0], p2[0]))))
-        max_x = min(w - 1, int(np.ceil(max(p0[0], p1[0], p2[0]))))
-        min_y = max(0, int(np.floor(min(p0[1], p1[1], p2[1]))))
-        max_y = min(h - 1, int(np.ceil(max(p0[1], p1[1], p2[1]))))
+        min_x = max(-w, int(np.floor(min(p0[0], p1[0], p2[0]))))
+        max_x = min(2 * w - 1, int(np.ceil(max(p0[0], p1[0], p2[0]))))
+        min_y = max(-h, int(np.floor(min(p0[1], p1[1], p2[1]))))
+        max_y = min(2 * h - 1, int(np.ceil(max(p0[1], p1[1], p2[1]))))
         if min_x > max_x or min_y > max_y:
             continue
         xs = np.arange(min_x, max_x + 1, dtype=np.float32)[None, :]
@@ -75,7 +77,9 @@ def rasterize_uv_coverage_mask(
         w1 = (xs - p2[0]) * (p0[1] - p2[1]) - (ys - p2[1]) * (p0[0] - p2[0])
         w2 = (xs - p0[0]) * (p1[1] - p0[1]) - (ys - p0[1]) * (p1[0] - p0[0])
         inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        mask[min_y : max_y + 1, min_x : max_x + 1] |= inside
+        rows, cols = np.nonzero(inside)
+        if rows.size:
+            mask[(rows + min_y) % h, (cols + min_x) % w] = True
     return mask
 
 
@@ -95,8 +99,7 @@ def _draw_line(
     err = dx + dy
     cx, cy = x0, y0
     while True:
-        if 0 <= cx < w and 0 <= cy < h:
-            overlay[cy, cx] = rgba
+        overlay[cy % h, cx % w] = rgba
         if cx == x1 and cy == y1:
             break
         e2 = 2 * err
@@ -130,9 +133,11 @@ def rasterize_uv_wireframe(
         i0, i1, i2 = int(tri[0]), int(tri[1]), int(tri[2])
         if min(i0, i1, i2) < 0 or max(i0, i1, i2) >= n_verts:
             continue
+        a, b, c = uv_arr[i0], uv_arr[i1], uv_arr[i2]
+        tile = np.floor((a + b + c) / 3.0)
         pts = [
-            _uv_to_pixel(uv_arr[idx, 0], uv_arr[idx, 1], w, h, v_flip=v_flip)
-            for idx in (i0, i1, i2)
+            _uv_to_pixel(uv[0] - tile[0], uv[1] - tile[1], w, h, v_flip=v_flip)
+            for uv in (a, b, c)
         ]
         if not all(np.isfinite(val) for pt in pts for val in pt):
             continue
@@ -145,17 +150,30 @@ def rasterize_uv_wireframe(
     return overlay
 
 
+def _renormalize_rgb_normals(rgba_or_rgb: np.ndarray) -> np.ndarray:
+    out = rgba_or_rgb.copy()
+    vec = out[..., :3].astype(np.float32) / np.float32(127.5) - np.float32(1.0)
+    vec[..., 2] = np.maximum(vec[..., 2], np.float32(0.0))
+    length = np.linalg.norm(vec, axis=-1, keepdims=True)
+    safe = np.where(length > np.float32(1e-5), vec / np.where(length > np.float32(1e-5), length, np.float32(1.0)), np.array([0.0, 0.0, 1.0], dtype=np.float32))
+    out[..., :3] = np.clip(np.round((safe * np.float32(0.5) + np.float32(0.5)) * np.float32(255.0)), 0, 255).astype(np.uint8)
+    return out
+
+
 def dilate_uv_seams(
     image: np.ndarray,
     coverage_mask: np.ndarray,
     *,
     radius: int = 8,
     preserve_alpha: bool = False,
+    renormalize_normal: bool = False,
 ) -> np.ndarray:
     """Bleed covered UV-island pixels outward into gutter pixels up to ``radius`` steps.
 
     Covered texels remain byte-exact. When ``preserve_alpha`` is True on an RGBA
     image, only RGB channels bleed into gutter texels while original alpha stays intact.
+    When ``renormalize_normal`` is True, dilated gutter RGB texels are re-normalized
+    to unit-length tangent normals before clamping back into ``[0, 255]``.
     """
     src = np.asarray(image, dtype=np.uint8)
     mask = np.asarray(coverage_mask, dtype=bool)
@@ -202,6 +220,9 @@ def dilate_uv_seams(
 
     rounded = np.clip(np.round(work), 0.0, 255.0).astype(np.uint8)
     result = rounded[..., 0] if out.ndim == 2 else rounded
+    if renormalize_normal and result.ndim == 3 and result.shape[2] >= 3:
+        renormed = _renormalize_rgb_normals(result)
+        result[~mask] = renormed[~mask]
     if orig_alpha is not None:
         result[..., 3] = orig_alpha
     # Guarantee covered pixels stay strictly byte-exact.

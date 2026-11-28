@@ -3396,7 +3396,12 @@ fn custom_painted_pictures_fill_their_slot_and_keep_their_hint_over_them() {
     let mut root = control("page", "column", "", json!({}));
     root.children = vec![
         tabs,
-        control("info", "label", "", json!({"text":"Picture area 0.86 x 1.38 m."})),
+        control(
+            "info",
+            "label",
+            "",
+            json!({"text":"Picture area 0.86 x 1.38 m."}),
+        ),
     ];
     let state = state(root);
     apply_theme(&context, &state.theme);
@@ -3410,15 +3415,30 @@ fn custom_painted_pictures_fill_their_slot_and_keep_their_hint_over_them() {
         ),
     );
     for _ in 0..4 {
-        frame(&context, &mut view, &state, egui::vec2(960.0, 720.0), vec![]);
+        frame(
+            &context,
+            &mut view,
+            &state,
+            egui::vec2(960.0, 720.0),
+            vec![],
+        );
     }
     assert!(view.errors.is_empty(), "{:?}", view.errors);
     let front = view.rects.iter().find(|rect| rect.id == "front").unwrap();
     let hint = view.rects.iter().find(|rect| rect.id == "hint").unwrap();
     let info = view.rects.iter().find(|rect| rect.id == "info").unwrap();
-    assert!(front.rect[3] >= 500.0, "the picture fills its tab: {front:?}");
-    assert!(front.rect[2] >= 900.0, "the picture fills its tab: {front:?}");
-    assert!(front.rect[1] + front.rect[3] <= info.rect[1] + 1.0, "{front:?} {info:?}");
+    assert!(
+        front.rect[3] >= 500.0,
+        "the picture fills its tab: {front:?}"
+    );
+    assert!(
+        front.rect[2] >= 900.0,
+        "the picture fills its tab: {front:?}"
+    );
+    assert!(
+        front.rect[1] + front.rect[3] <= info.rect[1] + 1.0,
+        "{front:?} {info:?}"
+    );
     let hint_middle = hint.rect[1] + hint.rect[3] / 2.0;
     let front_middle = front.rect[1] + front.rect[3] / 2.0;
     assert!(
@@ -3444,7 +3464,13 @@ fn a_picture_that_does_not_grow_keeps_its_qt_height() {
     apply_theme(&context, &state.theme);
     let mut view = PresentationView::default();
     for _ in 0..3 {
-        frame(&context, &mut view, &state, egui::vec2(640.0, 480.0), vec![]);
+        frame(
+            &context,
+            &mut view,
+            &state,
+            egui::vec2(640.0, 480.0),
+            vec![],
+        );
     }
     assert!(view.errors.is_empty(), "{:?}", view.errors);
     let badge = view.rects.iter().find(|rect| rect.id == "badge").unwrap();
@@ -3491,17 +3517,35 @@ fn icon_rows_are_as_tall_as_their_icons_and_their_wrapped_text() {
             ),
         );
         for _ in 0..4 {
-            frame(&context, &mut view, &state, egui::vec2(window, 900.0), vec![]);
+            frame(
+                &context,
+                &mut view,
+                &state,
+                egui::vec2(window, 900.0),
+                vec![],
+            );
         }
         assert!(view.errors.is_empty(), "{:?}", view.errors);
         let table = view.rects.iter().find(|rect| rect.id == "frames").unwrap();
         let after = view.rects.iter().find(|rect| rect.id == "after").unwrap();
-        assert!(table.rect[1] + table.rect[3] <= after.rect[1] + 1.0, "{table:?} {after:?}");
+        assert!(
+            table.rect[1] + table.rect[3] <= after.rect[1] + 1.0,
+            "{table:?} {after:?}"
+        );
         heights.push(table.rect[3]);
     }
-    assert!(heights[0] < 3.0 * 76.0, "rows without icons stay one control tall: {heights:?}");
-    assert_eq!(heights[1], heights[0], "rows with small icons stay one control tall: {heights:?}");
-    assert!(heights[2] >= 3.0 * 76.0, "icon rows fit their 72 px icons: {heights:?}");
+    assert!(
+        heights[0] < 3.0 * 76.0,
+        "rows without icons stay one control tall: {heights:?}"
+    );
+    assert_eq!(
+        heights[1], heights[0],
+        "rows with small icons stay one control tall: {heights:?}"
+    );
+    assert!(
+        heights[2] >= 3.0 * 76.0,
+        "icon rows fit their 72 px icons: {heights:?}"
+    );
     assert!(
         heights[3] > heights[2] + 3.0 * 8.0,
         "a narrow list with a large font grows its rows to the wrapped text: {heights:?}"

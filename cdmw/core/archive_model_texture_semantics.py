@@ -370,12 +370,14 @@ def _infer_model_preview_texture_slot(
             return "normal"
         if any(token in normalized_hint for token in ("emissive", "emission", "illumination", "glow")):
             return "emissive"
+        if any(token in normalized_hint for token in ("hairdirection", "flow")):
+            return ""
         if any(token in normalized_hint for token in ("height", "displacement", "parallax", "pom", "ssdm", "bump")):
             return "height"
-        if any(token in normalized_hint for token in ("material", "roughness", "metallic", "metalness", "specular", "ao", "occlusion", "mask")):
-            return "material"
         if any(token in normalized_hint for token in ("basecolor", "overlaycolor", "diffuse", "albedo", "colortexture")):
             return "base"
+        if any(token in normalized_hint for token in ("material", "roughness", "metallic", "metalness", "specular", "ao", "occlusion", "mask")):
+            return "material"
     texture_type, semantic_subtype, _confidence = _resolve_model_texture_semantics(
         texture_path,
         sidecar_texts=sidecar_texts,
@@ -685,21 +687,34 @@ def _append_model_preview_material_input(
     input_item: PreviewMaterialTextureInput,
 ) -> bool:
     existing = list(getattr(mesh, "preview_material_texture_inputs", ()) or ())
-    key = (
-        str(input_item.slot_kind or "").strip().lower(),
-        str(input_item.preview_texture_path or "").strip().lower(),
-        str(input_item.source_texture_path or "").strip().lower(),
-        str(input_item.parameter_name or "").strip().lower(),
-    )
-    for item in existing:
-        existing_key = (
-            str(getattr(item, "slot_kind", "") or "").strip().lower(),
-            str(getattr(item, "preview_texture_path", "") or "").strip().lower(),
-            str(getattr(item, "source_texture_path", "") or "").strip().lower(),
-            str(getattr(item, "parameter_name", "") or "").strip().lower(),
-        )
+    slot_key = str(input_item.slot_kind or "").strip().lower()
+    preview_key = str(input_item.preview_texture_path or "").strip().lower()
+    source_key = str(input_item.source_texture_path or "").strip().lower()
+    param_key = str(input_item.parameter_name or "").strip().lower()
+    shader_key = str(getattr(input_item, "shader_family", "") or "").strip().lower()
+    base_key = (slot_key, preview_key, source_key)
+    key = (slot_key, preview_key, source_key, param_key)
+    for index, item in enumerate(existing):
+        item_slot = str(getattr(item, "slot_kind", "") or "").strip().lower()
+        item_preview = str(getattr(item, "preview_texture_path", "") or "").strip().lower()
+        item_source = str(getattr(item, "source_texture_path", "") or "").strip().lower()
+        item_param = str(getattr(item, "parameter_name", "") or "").strip().lower()
+        item_shader = str(getattr(item, "shader_family", "") or "").strip().lower()
+        existing_base_key = (item_slot, item_preview, item_source)
+        existing_key = (item_slot, item_preview, item_source, item_param)
         if existing_key == key:
             return False
+        if existing_base_key == base_key:
+            # Skip parameter-less slot-attachment fallback duplicates when a
+            # rich sidecar/shader-tagged input already owns this texture slot.
+            if not param_key and not shader_key and (item_param or item_shader):
+                return False
+            # Replace an earlier bare slot-attachment entry when an explicit
+            # parameter/shader-tagged input arrives for the same texture slot.
+            if (param_key or shader_key) and not item_param and not item_shader:
+                existing[index] = input_item
+                mesh.preview_material_texture_inputs = tuple(existing)
+                return True
     existing.append(input_item)
     mesh.preview_material_texture_inputs = tuple(existing)
     return True

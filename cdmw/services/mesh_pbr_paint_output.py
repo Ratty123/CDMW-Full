@@ -7,6 +7,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import tempfile
 import threading
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -278,8 +279,8 @@ def plan_baked_pbr_material_outputs(
             if raw_flag is not None and raw_flag.strip().lstrip("-").isdigit()
             else None
         )
-        if override.has_cutout_alpha and not render_flag:
-            render_flag = 1
+        if override.has_cutout_alpha:
+            render_flag = (render_flag or 0) | 1
 
         replacements[wrapper.submesh_name] = PlainMaterial(
             base=base_path,
@@ -329,14 +330,66 @@ def plan_baked_pbr_material_outputs(
             f"Missing material wrapper(s) in {expected_xml}: {', '.join(rewritten.missing)}"
         )
 
+    rewritten_xml = rewritten.text
+    rgb_settings = _rgb_emission_settings(outputs)
+    if rgb_settings:
+        from cdmw.core.pac_xml_emission import rewrite_rgb_emission
+
+        rewritten_xml = rewrite_rgb_emission(rewritten_xml, rgb_settings)
+
     return BakedPbrMaterialPlan(
         xml_entry=xml_entry,
         xml_path=expected_xml,
-        rewritten_xml_text=rewritten.text,
+        rewritten_xml_text=rewritten_xml,
         outputs=tuple(outputs),
         blocked=tuple(blocked),
         notes=tuple(notes),
     )
+
+
+def _rgb_emission_settings(outputs: Sequence[BakedPbrMaterialOutput]) -> dict[str, tuple[Any, str]]:
+    from cdmw.domain.mesh.emission import RgbGlow
+
+    return {
+        item.wrapper_submesh_name: (
+            RgbGlow(intensity=1.0, reveal=1.0, softness=0.1, inverse=False),
+            "#FFFFFFFF",
+        )
+        for item in outputs
+        if item.emissive_path
+    }
+
+
+def apply_baked_pbr_xml_patch(xml_text: str, plan: BakedPbrMaterialPlan) -> bytes:
+    """Apply baked PBR PlainMaterial wrapper rewrites onto ``xml_text``, preserving prior edits."""
+
+    if not plan.outputs:
+        return xml_text.encode("utf-8")
+    wrappers = find_material_wrappers(xml_text)
+    replacements: dict[str, PlainMaterial] = {}
+    for item in plan.outputs:
+        wrapper = next((w for w in wrappers if w.submesh_name == item.wrapper_submesh_name), None)
+        render_flag: int | None = None
+        if wrapper is not None:
+            raw_flag = wrapper.value("_renderSettingFlag")
+            if raw_flag is not None and raw_flag.strip().lstrip("-").isdigit():
+                render_flag = int(raw_flag)
+        if item.override.has_cutout_alpha:
+            render_flag = (render_flag or 0) | 1
+        replacements[item.wrapper_submesh_name] = PlainMaterial(
+            base=item.base_path,
+            normal=item.normal_path,
+            material=item.material_path,
+            emissive_texture=item.emissive_path,
+            render_flag=render_flag,
+        )
+    rewritten_xml = rewrite_materials(xml_text, replacements).text
+    rgb_settings = _rgb_emission_settings(plan.outputs)
+    if rgb_settings:
+        from cdmw.core.pac_xml_emission import rewrite_rgb_emission
+
+        rewritten_xml = rewrite_rgb_emission(rewritten_xml, rgb_settings)
+    return rewritten_xml.encode("utf-8")
 
 
 def _encode_single_dds(
@@ -350,7 +403,7 @@ def _encode_single_dds(
     stop_event: threading.Event | None = None,
     on_log: Callable[[str], None] | None = None,
 ) -> bytes:
-    from cdmw.core.texture_native import encode_dds_with_directxtex
+    from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
 
     raise_if_cancelled(stop_event, "Baked PBR texture encode cancelled.")
     h, w = int(rgba.shape[0]), int(rgba.shape[1])
@@ -362,7 +415,7 @@ def _encode_single_dds(
         width=w,
         height=h,
         mip_count=mip_count,
-        source_color_policy="ignore_srgb_metadata",
+        source_color_policy=default_png_source_color_policy(dds_format),
         on_log=on_log,
         stop_event=stop_event,
     )
@@ -389,9 +442,21 @@ def encode_baked_pbr_material_outputs(
     if plan.xml_entry is None or not plan.rewritten_xml_text:
         raise ValueError("Baked PBR plan has no target .pac_xml sidecar.")
 
+    from cdmw.core.pathc_format import PathcError, with_stored_mip_sizes
+    from cdmw.services.dmm_send import _PLAIN_DDS_FLAGS
+
     encode_fn = encoder or _encode_single_dds
-    encode_dir = Path(work_root) / "baked_pbr_encode"
-    encode_dir.mkdir(parents=True, exist_ok=True)
+    Path(work_root).mkdir(parents=True, exist_ok=True)
+    encode_dir = Path(tempfile.mkdtemp(prefix="baked_pbr_encode_", dir=str(work_root)))
+    xml_pamt = Path(plan.xml_entry.pamt_path)
+
+    def _dds_addition(target_path: str, dds_bytes: bytes) -> ArchiveAddRequest:
+        try:
+            normalized = with_stored_mip_sizes(dds_bytes)
+        except PathcError:
+            normalized = bytes(dds_bytes)
+        return ArchiveAddRequest(xml_pamt, target_path, normalized, _PLAIN_DDS_FLAGS)
+
     additions: list[ArchiveAddRequest] = []
     try:
         for index, item in enumerate(plan.outputs):
@@ -407,45 +472,50 @@ def encode_baked_pbr_material_outputs(
                 stop_event=stop_event,
                 on_log=on_log,
             )
-            additions.append(ArchiveAddRequest.from_template(plan.xml_entry, item.base_path, base_bytes))
+            additions.append(_dds_addition(item.base_path, base_bytes))
 
             mat_bytes = encode_fn(
                 encode_dir / f"p{index}_mat.png",
                 encode_dir / f"p{index}_mat.dds",
                 ov.material_rgba,
-                dds_format="BC1_UNORM",
+                dds_format="BC7_UNORM",
                 mip_count=item.mip_count,
-                rgb_only=True,
+                rgb_only=False,
                 stop_event=stop_event,
                 on_log=on_log,
             )
-            additions.append(ArchiveAddRequest.from_template(plan.xml_entry, item.material_path, mat_bytes))
+            additions.append(_dds_addition(item.material_path, mat_bytes))
 
             if item.normal_path and ov.normal_rgba is not None:
+                norm_rgba = np.asarray(ov.normal_rgba, dtype=np.uint8)
+                if ov.normal_y_inverted:
+                    norm_rgba = norm_rgba.copy()
+                    norm_rgba[:, :, 1] = 255 - norm_rgba[:, :, 1]
                 norm_bytes = encode_fn(
                     encode_dir / f"p{index}_norm.png",
                     encode_dir / f"p{index}_norm.dds",
-                    ov.normal_rgba,
+                    norm_rgba,
                     dds_format="BC5_UNORM",
                     mip_count=item.mip_count,
                     rgb_only=True,
                     stop_event=stop_event,
                     on_log=on_log,
                 )
-                additions.append(ArchiveAddRequest.from_template(plan.xml_entry, item.normal_path, norm_bytes))
+                additions.append(_dds_addition(item.normal_path, norm_bytes))
 
             if item.emissive_path and ov.emissive_rgba is not None:
+                # Set reveal alpha/max-RGB compatibility while encoding lossless sRGB color via BC7_UNORM_SRGB.
                 em_bytes = encode_fn(
                     encode_dir / f"p{index}_emissive.png",
                     encode_dir / f"p{index}_emissive.dds",
                     ov.emissive_rgba,
-                    dds_format="BC1_UNORM_SRGB",
+                    dds_format="BC7_UNORM_SRGB",
                     mip_count=item.mip_count,
                     rgb_only=True,
                     stop_event=stop_event,
                     on_log=on_log,
                 )
-                additions.append(ArchiveAddRequest.from_template(plan.xml_entry, item.emissive_path, em_bytes))
+                additions.append(_dds_addition(item.emissive_path, em_bytes))
     finally:
         if encode_dir.exists():
             shutil.rmtree(encode_dir, ignore_errors=True)

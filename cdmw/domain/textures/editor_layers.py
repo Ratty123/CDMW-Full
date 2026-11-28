@@ -236,8 +236,19 @@ def place_texture_editor_pixels(
         replacement[..., 3] = region[..., 3]
     selection = build_texture_editor_selection_mask(document.width, document.height, document.selection)
     if selection is not None:
-        alpha = selection[y:y+height, x:x+width, None].astype(np.float32) / 255
-        replacement = np.rint(region * (1-alpha) + replacement * alpha).astype(np.uint8)
+        m = selection[y:y+height, x:x+width, None].astype(np.float32) / np.float32(255.0)
+        dst_f = region.astype(np.float32)
+        src_f = replacement.astype(np.float32)
+        dst_a = dst_f[..., 3:4] / np.float32(255.0)
+        src_a = src_f[..., 3:4] / np.float32(255.0)
+        out_a = (dst_a * (np.float32(1.0) - m)) + (src_a * m)
+        safe_a = np.where(out_a > np.float32(1e-6), out_a, np.float32(1.0))
+        out_rgb = ((dst_f[..., :3] * dst_a * (np.float32(1.0) - m)) + (src_f[..., :3] * src_a * m)) / safe_a
+        fallback_rgb = (dst_f[..., :3] * (np.float32(1.0) - m)) + (src_f[..., :3] * m)
+        blended_f = np.empty_like(src_f)
+        blended_f[..., :3] = np.where(out_a > np.float32(1e-6), out_rgb, fallback_rgb)
+        blended_f[..., 3:4] = out_a * np.float32(255.0)
+        replacement = np.clip(np.rint(blended_f), 0.0, 255.0).astype(np.uint8)
     region[:] = replacement
     return bump_texture_editor_layer_revision(document, layer.layer_id), {**layer_pixels, layer.layer_id: changed}
 
@@ -346,6 +357,8 @@ def merge_texture_editor_layer_down(
         return document, layer_pixels
     top_layer = layers[current_index]
     bottom_layer = layers[current_index - 1]
+    if not top_layer.visible or not bottom_layer.visible or top_layer.locked or bottom_layer.locked:
+        return document, layer_pixels
     top_pixels = layer_pixels.get(top_layer.layer_id)
     bottom_pixels = layer_pixels.get(bottom_layer.layer_id)
     if top_pixels is None or bottom_pixels is None:
@@ -357,9 +370,18 @@ def merge_texture_editor_layer_down(
     for auxiliary_id in (bottom_layer.mask_layer_id, top_layer.mask_layer_id):
         if auxiliary_id and auxiliary_id in layer_pixels:
             merge_pixels[auxiliary_id] = layer_pixels[auxiliary_id]
+    preserve_bottom_blend = (
+        (current_index - 1) > 0
+        or str(bottom_layer.blend_mode or "normal").strip().lower() != "normal"
+    )
+    bottom_for_merge = (
+        dataclasses.replace(bottom_layer, blend_mode="normal")
+        if preserve_bottom_blend
+        else bottom_layer
+    )
     merge_document = dataclasses.replace(
         document,
-        layers=(bottom_layer, top_layer),
+        layers=(bottom_for_merge, top_layer),
         active_layer_id=bottom_layer.layer_id,
         adjustment_layers=(),
     )
@@ -372,17 +394,24 @@ def merge_texture_editor_layer_down(
         offset_x=0,
         offset_y=0,
         opacity=100,
-        blend_mode="normal",
+        blend_mode=bottom_layer.blend_mode if preserve_bottom_blend else "normal",
         mask_layer_id="",
         mask_enabled=True,
         revision=int(bottom_layer.revision) + 1,
         thumbnail_cache_key=uuid.uuid4().hex,
     )
     del layers[current_index]
+    remapped_adjustments = tuple(
+        dataclasses.replace(adj, mask_layer_id=bottom_layer.layer_id)
+        if adj.mask_layer_id == top_layer.layer_id
+        else adj
+        for adj in document.adjustment_layers
+    )
     updated_document = dataclasses.replace(
         document,
         layers=tuple(layers),
         active_layer_id=bottom_layer.layer_id,
+        adjustment_layers=remapped_adjustments,
         composite_revision=int(document.composite_revision) + 1,
     )
     referenced_auxiliary_ids = {

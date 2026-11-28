@@ -436,14 +436,11 @@ class ArmourPickerMixin:
         if self._armour_worker is not None:
             self._armour_worker.stop()
         if self._armour_thread is not None:
-            from .background import _retained, _release
+            from .background import schedule_release
             thread = self._armour_thread
             thread.setParent(None)
-            thread._worker_reference = self._armour_worker
-            _retained.add(thread)
-            thread.finished.connect(lambda: _release(thread))
+            schedule_release(thread, self._armour_worker)
+            thread.requestInterruption()
             thread.quit()
-            if thread.wait(0):
-                _release(thread)
             self._armour_thread = None
             self._armour_worker = None

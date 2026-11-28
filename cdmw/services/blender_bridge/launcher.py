@@ -149,11 +149,25 @@ def stage_addon(target_parent: Path, *, source: Path = ADDON_SOURCE, bridge_root
         try:
             final.replace(retired)
         except OSError:
-            # A running Blender may hold a file open; keep the copy it is using.
             shutil.rmtree(staging, ignore_errors=True)
             return final
+        try:
+            staging.replace(final)
+        except OSError:
+            if not final.exists() and retired.exists():
+                try:
+                    retired.replace(final)
+                except OSError:
+                    pass
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
         shutil.rmtree(retired, ignore_errors=True)
-    staging.replace(final)
+    else:
+        try:
+            staging.replace(final)
+        except OSError:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
     return final
 
 

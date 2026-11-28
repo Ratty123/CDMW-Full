@@ -291,19 +291,25 @@ def _unbound_material_reason(pending, index, wrapper=""):
             "texture or put its faces on a textured material, export again, or choose Keep Original Materials.")
 
 
-def _prune_unreferenced_generated_files(files):
-    sidecars = "\n".join(_sidecar_text(file.data).casefold() for file in files.values() if Path(file.path).suffix.lower() in {".pac_xml", ".pami"})
+def _normalized_path(value):
+    return str(value or "").replace("\\", "/").casefold()
+
+
+def _prune_unreferenced_generated_files(files, *, preserve_keys=()):
+    sidecars = "\n".join(_sidecar_text(file.data).replace("\\", "/").casefold()
+                         for file in files.values() if Path(file.path).suffix.lower() in {".pac_xml", ".pami"})
+    preserve = {_normalized_path(key) for key in preserve_keys}
     return tuple(file for key, file in sorted(files.items())
-                 if Path(file.path).suffix.lower() != ".dds" or key in sidecars)
+                 if Path(file.path).suffix.lower() != ".dds" or key in sidecars or key in preserve)
 
 
 def restore_original_materials(pending, targets):
-    files = {file.path.casefold(): file for file in pending.state.companion_files}
+    files = {_normalized_path(file.path): file for file in pending.state.companion_files}
     if not files or not any(part.material_choice == "imported" and part.part_id in targets for part in pending.state.parts):
         return pending.state.companion_files
     names = _target_material_names(pending, targets)
     for baseline in pending.state.dependencies:
-        key = baseline.path.casefold()
+        key = _normalized_path(baseline.path)
         if key not in files or Path(key).suffix not in {".pac_xml", ".pami"}:
             continue
         text, changed = _merge_material_rows(_sidecar_text(files[key].data), _sidecar_text(baseline.data), names)
@@ -312,7 +318,8 @@ def restore_original_materials(pending, targets):
                 del files[key]
             else:
                 files[key] = replace(files[key], data=text.encode("utf-8"))
-    return _prune_unreferenced_generated_files(files)
+    preserve = {_normalized_path(file.path) for file in pending.state.dependencies if _normalized_path(file.path).endswith(".dds")}
+    return _prune_unreferenced_generated_files(files, preserve_keys=preserve)
 
 
 def capture_replacement_dependencies(entry, context, stop_event=None):
@@ -366,6 +373,73 @@ def capture_replacement_dependencies(entry, context, stop_event=None):
     return tuple(result)
 
 
+def _supplement_later_variant_texture_references(state, names, by_path, by_name):
+    """Add archive texture references for wrappers that declare textures only in later variants.
+
+    The shared sidecar reader records variant 0's bindings per wrapper. A few shipped
+    PACs leave a wrapper's parameter vector empty in variant 0 and bind its textures
+    in a later ``<ModelProperty>`` variant, which would otherwise look like an untextured
+    slot and fail provenance checks on the first import.
+    """
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers
+    from cdmw.models import ArchiveModelTextureReference
+
+    covered = {
+        key
+        for reference in getattr(state, "texture_references", ()) or ()
+        if getattr(reference, "resolved_entry", None) is not None
+        for key in (
+            _folded(getattr(reference, "material_name", "")),
+            _folded(getattr(reference, "part_name", "")),
+        )
+        if key
+    }
+    missing = set(names) - covered
+    if not missing:
+        return
+    added = []
+    seen = set()
+    for sidecar_entry, sidecar_text in getattr(state, "original_sidecars_for_static", ()) or ():
+        if not _normalized_path(getattr(sidecar_entry, "path", "")).endswith(".pac_xml"):
+            continue
+        for wrapper in find_material_wrappers(sidecar_text):
+            name = _folded(wrapper.submesh_name)
+            if name not in missing:
+                continue
+            for parameter in wrapper.parameters:
+                tex = str(getattr(parameter, "texture_path", "") or "").strip()
+                if not tex:
+                    continue
+                norm = tex.replace("\\", "/").strip("/").casefold()
+                if not norm:
+                    continue
+                matches = tuple(by_path.get(norm, ())) or tuple(by_name.get(Path(norm).name, ()))
+                unique = {_normalized_path(match.path): match for match in matches}
+                if len(unique) != 1:
+                    continue
+                dedupe_key = (name, str(parameter.name or "").strip().casefold(), norm)
+                if dedupe_key in seen:
+                    continue
+                seen.add(dedupe_key)
+                resolved = next(iter(unique.values()))
+                added.append(
+                    ArchiveModelTextureReference(
+                        reference_name=tex,
+                        material_name=name,
+                        part_name=name,
+                        sidecar_parameter_name=str(parameter.name or "").strip(),
+                        sidecar_kind="pac_xml",
+                        shader_family=str(wrapper.shader or ""),
+                        resolution_status="resolved",
+                        resolved_archive_path=resolved.path,
+                        resolved_entry=resolved,
+                        usage_count=1,
+                    )
+                )
+    if added:
+        state.texture_references = (*tuple(state.texture_references), *added)
+
+
 def prepare_imported_materials(pending, targets, resource_root, stop_event=None, *, surface=None, skin_policy=None):
     """Use retained routing/conversion, but refuse every unresolved result.
 
@@ -414,15 +488,14 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
     with TemporaryDirectory(prefix="cdmw-replacement-materials-") as temporary:
         directory = Path(temporary)
         by_path, by_name = defaultdict(list), defaultdict(list)
-        previous_files = {file.path.casefold(): file for file in pending.state.companion_files}
+        previous_files = {_normalized_path(file.path): file for file in pending.state.companion_files}
         for index, baseline in enumerate(pending.state.dependencies):
-            file = previous_files.get(baseline.path.casefold(), baseline)
             item = archive_entry(baseline)
-            path = directory / f"dependency-{index}{Path(file.path).suffix}"
-            path.write_bytes(file.data)
-            item = replace(item, prepared_path=path, prepared_sha256=hashlib.sha256(file.data).hexdigest(), prepared_size=len(file.data))
-            by_path[file.path.replace("\\", "/").casefold()].append(item)
-            by_name[Path(file.path).name.casefold()].append(item)
+            path = directory / f"dependency-{index}{Path(baseline.path).suffix}"
+            path.write_bytes(baseline.data)
+            item = replace(item, prepared_path=path, prepared_sha256=hashlib.sha256(baseline.data).hexdigest(), prepared_size=len(baseline.data))
+            by_path[_normalized_path(baseline.path)].append(item)
+            by_name[Path(baseline.path).name.casefold()].append(item)
         target = archive_entry(ReplacementFile(pending.state.target_path, pending.snapshot.original_data, pending.state.target_location))
         if target is None:
             raise ValueError("Imported materials require a captured archive target identity.")
@@ -453,6 +526,7 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
         collect_mesh_import_references(state)
         state.texture_references = tuple(reference for reference in state.texture_references
                                          if _folded(reference.material_name) in names or _folded(reference.part_name) in names)
+        _supplement_later_variant_texture_references(state, names, by_path, by_name)
         configure_mesh_import_materials(state)
         payloads, report = build_static_texture_payloads(state, state.original_sidecars_for_static)
         raise_if_cancelled(stop_event, "Replacement material preparation cancelled.")
@@ -463,7 +537,7 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
         if report.errors:
             details = "; ".join(report.errors)
             raise ValueError("Imported material conversion failed: " + details)
-        outputs = {str(payload.target_path).casefold(): payload for payload in payloads}
+        outputs = {_normalized_path(payload.target_path): payload for payload in payloads}
         # Proof is a texture the import brought, bound under the part's own material
         # or object name (textures named after the object are routed by that name).
         # A flat normal CDMW generated for the target is not proof: with only that,
@@ -478,37 +552,51 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
             raise ValueError("Imported materials produced no output textures or sidecars; original-material fallback is disabled.")
         slots = [slot for slot in report.slot_mappings if _folded(slot.target_material_name) in names]
         for slot in slots:
-            target_path = str(getattr(slot, "output_texture_path", "") or "").casefold()
+            target_path = _normalized_path(getattr(slot, "output_texture_path", ""))
             if not target_path or target_path not in outputs:
                 raise ValueError(f"Missing required generated texture: {target_path or 'unresolved material slot'}")
         files = dict(previous_files)
         renames = {}
         for slot in slots:
             old = slot.output_texture_path
-            payload = outputs[old.casefold()]
+            payload = outputs[_normalized_path(old)]
             identity = hashlib.sha256(("|".join(sorted(targets)) + old).encode() + payload.payload_data).hexdigest()[:16]
             new = str(Path(old).with_name(f"{Path(old).stem}_cdmw_{identity}.dds")).replace("\\", "/")
             renames[old] = new
-            files[new.casefold()] = ReplacementFile(new, bytes(payload.payload_data))
+            files[_normalized_path(new)] = ReplacementFile(new, bytes(payload.payload_data))
         merged = False
         merged_keys = []
         for payload in payloads:
             if Path(payload.target_path).suffix.lower() not in {".pac_xml", ".pami"}:
                 continue
-            matches = by_path.get(str(payload.target_path).casefold(), ())
+            key = _normalized_path(payload.target_path)
+            matches = by_path.get(key, ())
             item = matches[0] if matches else None
-            baseline = next((text for entry, text in state.original_sidecars_for_static if entry.path.casefold() == str(payload.target_path).casefold()), None)
+            baseline = next((text for entry, text in state.original_sidecars_for_static if _normalized_path(entry.path) == key), None)
             if baseline is None:
                 raise ValueError(f"Generated material sidecar has no captured target: {payload.target_path}")
+            from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+
             donor = _sidecar_text(payload.payload_data)
-            for old, new in renames.items():
-                donor = donor.replace(old, new)
-            text, changed = _merge_material_rows(baseline, donor, names)
+            if renames:
+                renames_folded = {old.replace("\\", "/").casefold(): new for old, new in renames.items()}
+                donor = re.sub(
+                    r'(<ResourceReferencePath_ITexture\b[^>]*\b(?:_path|Path|path)=")([^"]*)(")',
+                    lambda m: m.group(1) + renames_folded.get(m.group(2).replace("\\", "/").casefold(), m.group(2)) + m.group(3),
+                    donor,
+                    flags=re.IGNORECASE,
+                )
+            if key in previous_files:
+                current, current_format = decode_pac_xml_payload(previous_files[key].data)
+            else:
+                current, current_format = baseline, None
+            text, changed = _merge_material_rows(current, donor, names)
             merged |= changed
             if changed:
-                files[str(payload.target_path).casefold()] = ReplacementFile(str(payload.target_path), text.encode("utf-8"),
-                                                                             archive_location(item) if item else None)
-                merged_keys.append(str(payload.target_path).casefold())
+                location = previous_files[key].archive_location if key in previous_files else (archive_location(item) if item else None)
+                encoded = encode_pac_xml_text(text, current_format) if current_format is not None else text.encode("utf-8")
+                files[key] = ReplacementFile(str(payload.target_path), encoded, location)
+                merged_keys.append(key)
         if not merged:
             raise ValueError("Imported materials have no proven target sidecar wrapper mapping.")
         if surface is not None:
@@ -516,12 +604,13 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
         else:
             _apply_default_surface(pending, targets, files, merged_keys, names, directory)
         _restore_own_surfaces(pending, files, merged_keys, names)
-        return _prune_unreferenced_generated_files(files)
+        preserve = {_normalized_path(file.path) for file in pending.state.dependencies if _normalized_path(file.path).endswith(".dds")}
+        return _prune_unreferenced_generated_files(files, preserve_keys=preserve)
 
 
 def _surface_folder(target_path):
     model = target_path.replace("\\", "/")
-    folder = "character/texture" if "/character/" in f"/{model}" else str(Path(model).parent).replace("\\", "/")
+    folder = "character/texture" if "/character/" in f"/{model.lower()}" else str(Path(model).parent).replace("\\", "/")
     return folder, Path(model).stem
 
 
@@ -538,19 +627,22 @@ def _apply_imported_surface(files, sidecar_keys, names, target_path, surface):
     folder, stem = _surface_folder(target_path)
     path = f"{folder}/{stem}_cdmw_surface_{roughness:03d}_{metallic:03d}.dds"
     material_path = f"{folder}/{stem}_cdmw_surface_{roughness:03d}_{metallic:03d}_sp.dds"
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+
     applied = 0
     for key in sidecar_keys:
         if not key.endswith(".pac_xml"):
             continue
         file = files[key]
-        text, changed = apply_surface_layer(_sidecar_text(file.data), names, path, material_path)
+        raw_text, source_format = decode_pac_xml_payload(file.data)
+        text, changed = apply_surface_layer(raw_text, names, path, material_path)
         if changed:
-            files[key] = replace(file, data=text.encode("utf-8"))
+            files[key] = replace(file, data=encode_pac_xml_text(text, source_format))
             applied += changed
     if not applied:
         raise ValueError("Roughness and Metallic found no replaced equipment material to apply to.")
-    files[path.casefold()] = ReplacementFile(path, surface_layer_dds(roughness / 255, metallic / 255))
-    files[material_path.casefold()] = ReplacementFile(material_path, surface_material_dds(roughness / 255, metallic / 255))
+    files[_normalized_path(path)] = ReplacementFile(path, surface_layer_dds(roughness / 255, metallic / 255))
+    files[_normalized_path(material_path)] = ReplacementFile(material_path, surface_material_dds(roughness / 255, metallic / 255))
 
 
 #: Used when neither the import nor the game part states a surface: matte, not metal.
@@ -591,15 +683,18 @@ def _restore_own_surfaces(pending, files, sidecar_keys, names):
                 red, green, blue = (surface_byte(original[kind]) for kind in ("red", "roughness", "metallic"))
                 path = f"{folder}/{stem}_cdmw_surface_{red:03d}_{green:03d}_{blue:03d}_sp.dds"
                 fragment, _ = bind_texture(fragment, {name}, parameter, path, original["item_id"])
-                files[path.casefold()] = ReplacementFile(path, surface_rgb_dds(red, green, blue))
+                files[_normalized_path(path)] = ReplacementFile(path, surface_rgb_dds(red, green, blue))
         return fragment, None
+
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
 
     for key in sidecar_keys:
         if not key.endswith(".pac_xml"):
             continue
         file = files[key]
-        text, _ = edit_material_variants_indexed(_sidecar_text(file.data), edit)
-        files[key] = replace(file, data=text.encode("utf-8"))
+        raw_text, source_format = decode_pac_xml_payload(file.data)
+        text, _ = edit_material_variants_indexed(raw_text, edit)
+        files[key] = replace(file, data=encode_pac_xml_text(text, source_format))
 
 
 def _apply_default_surface(pending, targets, files, sidecar_keys, names, directory):
@@ -649,7 +744,7 @@ def _apply_default_surface(pending, targets, files, sidecar_keys, names, directo
             roughness, metallic = (surface_byte(values[kind][1]) for kind in ("roughness", "metallic"))
             path = f"{folder}/{stem}_cdmw_surface_{roughness:03d}_{metallic:03d}{'_sp' if material else ''}.dds"
             data = (surface_material_dds if material else surface_layer_dds)(roughness / 255, metallic / 255)
-        files[path.casefold()] = ReplacementFile(path, data)
+        files[_normalized_path(path)] = ReplacementFile(path, data)
         return path
 
     def edit(index, fragment):
@@ -668,12 +763,15 @@ def _apply_default_surface(pending, targets, files, sidecar_keys, names, directo
                                                  paths.get((name, True), ""))
         return fragment, None
 
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+
     for key in sidecar_keys:
         if not key.endswith(".pac_xml"):
             continue
         file = files[key]
-        text, _ = edit_material_variants_indexed(_sidecar_text(file.data), edit)
-        files[key] = replace(file, data=text.encode("utf-8"))
+        raw_text, source_format = decode_pac_xml_payload(file.data)
+        text, _ = edit_material_variants_indexed(raw_text, edit)
+        files[key] = replace(file, data=encode_pac_xml_text(text, source_format))
 
 
 def _wrapper_source_materials(pending, targets):
@@ -707,7 +805,17 @@ def _merged_surface_inputs(inputs, materials):
 def _map_mean(value):
     if value[0] == "value":
         return float(value[1])
-    return _image_channel_means(value[1], value[2])[0]
+    scale = float(value[3]) if len(value) > 3 else 1.0
+    if value[0] == "luma_map":
+        image = _source_image(value[1])
+        image.thumbnail((256, 256))
+        luma = image.convert("L")
+        mean = sum(v * count for v, count in enumerate(luma.histogram())) / max(1, luma.width * luma.height) / 255
+        return max(0.0, min(1.0, mean * scale))
+    raw_mean = _image_channel_means(value[1], value[2])[0] * scale
+    if value[0] == "inv_map":
+        return max(0.0, min(1.0, 1.0 - raw_mean))
+    return max(0.0, min(1.0, raw_mean))
 
 
 def _variant_means(originals, index):
@@ -733,8 +841,8 @@ def _original_surface_means(pending, names):
 
 
 def _fragment_surface_means(pending, fragment, names):
-    from PIL import Image
     from cdmw.core.pac_xml_standard_material import find_material_wrappers
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
     files = {file.path.replace("\\", "/").casefold(): file for file in pending.state.dependencies}
     result = {}
@@ -750,11 +858,11 @@ def _fragment_surface_means(pending, fragment, names):
             if texture is None:
                 continue
             try:
-                with Image.open(io.BytesIO(texture.data)) as image:
+                with open_image_with_dds_fallback(texture.data, slot_kind="material") as image:
                     image.thumbnail((256, 256))
                     rgb = image.convert("RGB")
             except (OSError, ValueError, NotImplementedError):
-                # Pillow does not decode every DXGI format; such a surface is left unread.
+                # Skip surfaces unreadable by both Pillow and DirectXTex.
                 continue
             red, green, blue = (sum(value * count for value, count in enumerate(rgb.getchannel(c).histogram()))
                                 / max(1, rgb.width * rgb.height) / 255 for c in "RGB")
@@ -819,8 +927,18 @@ def _packed_material_dds(values, dds_format, directory):
 
     images = {}
     for kind, value in values.items():
-        if value[0] == "map":
-            images[kind] = _source_image(value[1], directory).convert("RGB").getchannel(value[2])
+        if value[0] in {"map", "inv_map", "luma_map"}:
+            scale = float(value[3]) if len(value) > 3 else 1.0
+            loaded = _source_image(value[1], directory)
+            if value[0] == "luma_map":
+                channel = loaded.convert("L")
+            else:
+                channel = loaded.convert("RGBA").getchannel(value[2])
+            if value[0] == "inv_map":
+                channel = channel.point([max(0, min(255, round(255.0 - p * scale))) for p in range(256)])
+            elif abs(scale - 1.0) > 1e-6:
+                channel = channel.point([max(0, min(255, round(p * scale))) for p in range(256)])
+            images[kind] = channel
     size = max((image.size for image in images.values()), key=lambda size: size[0] * size[1])
     channels = []
     for kind in ("roughness", "metallic"):
@@ -834,8 +952,12 @@ def _packed_material_dds(values, dds_format, directory):
     source = directory / "cdmw_surface_sp.png"
     output = directory / "cdmw_surface_sp.dds"
     packed.save(source)
-    if not encode_dds_with_directxtex(source, output, dds_format=dds_format or "BC1_UNORM", width=size[0],
-                                      height=size[1], mip_count=max_mips_for_size(*size)) or not output.is_file():
+    from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
+
+    target_format = dds_format or "BC1_UNORM"
+    if not encode_dds_with_directxtex(source, output, dds_format=target_format, width=size[0],
+                                      height=size[1], mip_count=max_mips_for_size(*size),
+                                      source_color_policy=default_png_source_color_policy(target_format)) or not output.is_file():
         raise ValueError("The imported roughness and metallic maps could not be encoded as a game texture.")
     return output.read_bytes()
 
@@ -843,19 +965,33 @@ def _packed_material_dds(values, dds_format, directory):
 def _image_channel_means(path, channels):
     image = _source_image(path)
     image.thumbnail((256, 256))
-    rgb = image.convert("RGB")
-    stats = [sum(value * count for value, count in enumerate(rgb.getchannel(c).histogram())) / max(1, rgb.width * rgb.height)
-             for c in "RGB"]
-    return tuple(stats["RGB".index(c)] / 255 for c in channels)
+    rgba = image.convert("RGBA")
+    stats = [sum(value * count for value, count in enumerate(rgba.getchannel(c).histogram())) / max(1, rgba.width * rgba.height)
+             for c in "RGBA"]
+    return tuple(stats["RGBA".index(c)] / 255 for c in channels)
 
 
 def _source_surface_inputs(pending):
     """Each used source material's own roughness and metalness, by folded name.
 
-    A channel is ``("map", path, "R"|"G"|"B")`` for an OBJ map_Pr/map_Pm or a
-    glTF roughness/metalness map (R), or a packed metallic-roughness map (G
-    roughness, B metal); ``("value", v)`` for OBJ Pr/Pm; or None.
+    A channel is ``("map"|"inv_map"|"luma_map", path, channel, scale)`` for an
+    OBJ/glTF texture map scaled by its factor; ``("value", v)`` for scalar
+    factors; or None.
     """
+    import math
+
+    def _finite_unit_param(parameter):
+        raw = getattr(parameter, "numeric_value", None)
+        if raw is None:
+            raw = getattr(parameter, "value", None)
+        if raw is None or raw == "":
+            return None
+        try:
+            num = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return max(0.0, min(1.0, num)) if math.isfinite(num) else None
+
     used = {_folded(part.material or part.name) for part in pending.source.mesh.submeshes}
     result = {}
     source = Path(pending.source_path)
@@ -867,22 +1003,75 @@ def _source_surface_inputs(pending):
                                 {parameter.parameter_name: parameter.numeric_value for parameter in factors.get(material, ())})
                      for material in used}
     else:
-        materials = {_folded(binding.material_name): (
-            {str(role).casefold(): texture for role, texture in binding.texture_slots}, {})
-            for binding in getattr(pending.source, "material_bindings", ()) or ()
-            if _folded(binding.material_name) in used}
+        submesh_params = {}
+        submesh_slots = {}
+        for submesh in getattr(pending.source.mesh, "submeshes", ()) or ():
+            mat_key = _folded(getattr(submesh, "material", "") or getattr(submesh, "name", ""))
+            if not mat_key:
+                continue
+            p_map = submesh_params.setdefault(mat_key, {})
+            for param in getattr(submesh, "preview_material_parameters", ()) or ():
+                pname = str(getattr(param, "parameter_name", "") or "")
+                pval = _finite_unit_param(param)
+                if pname and pval is not None:
+                    p_map.setdefault(pname, pval)
+            s_map = submesh_slots.setdefault(mat_key, {})
+            for tex_in in getattr(submesh, "preview_material_texture_inputs", ()) or ():
+                subtype = str(getattr(tex_in, "semantic_subtype", "") or "").strip().casefold()
+                t_path = getattr(tex_in, "source_texture_path", "") or getattr(tex_in, "preview_texture_path", "")
+                if t_path and subtype in {"specular_glossiness", "specularglossiness", "specgloss"}:
+                    s_map.setdefault("specular_glossiness", t_path)
+        materials = {}
+        for binding in getattr(pending.source, "material_bindings", ()) or ():
+            mat_key = _folded(binding.material_name)
+            if mat_key not in used:
+                continue
+            role_map = dict(submesh_slots.get(mat_key, {}))
+            for role, texture in binding.texture_slots:
+                role_key = str(role).casefold()
+                if role_key in {"specularglossiness", "specgloss"}:
+                    role_key = "specular_glossiness"
+                role_map[role_key] = texture
+            materials[mat_key] = (role_map, dict(submesh_params.get(mat_key, {})))
+        for mat_key in used - materials.keys():
+            if mat_key in submesh_params or mat_key in submesh_slots:
+                materials[mat_key] = (dict(submesh_slots.get(mat_key, {})), dict(submesh_params.get(mat_key, {})))
     for material, (kinds, values) in materials.items():
         entry = {}
-        for key, kind, factor, channel in (("roughness", "roughness", "_roughnessFactor", "G"),
-                                           ("metallic", "metalness", "_metallicFactor", "B")):
-            if kind in kinds and Path(kinds[kind]).is_file():
-                entry[key] = ("map", Path(kinds[kind]), "R")
-            elif "material" in kinds and Path(kinds["material"]).is_file():
-                entry[key] = ("map", Path(kinds["material"]), channel)
-            elif values.get(factor) is not None:
-                entry[key] = ("value", float(values[factor]))
-            else:
-                entry[key] = None
+        r_factor = values.get("_roughnessFactor")
+        m_factor = values.get("_metallicFactor")
+        g_factor = values.get("_glossinessFactor")
+        s_factor = values.get("_specularFactor")
+        if "roughness" in kinds and Path(kinds["roughness"]).is_file():
+            entry["roughness"] = ("map", Path(kinds["roughness"]), "R", float(r_factor if r_factor is not None else 1.0))
+        elif "material" in kinds and Path(kinds["material"]).is_file():
+            entry["roughness"] = ("map", Path(kinds["material"]), "G", float(r_factor if r_factor is not None else 1.0))
+        elif "glossiness" in kinds and Path(kinds["glossiness"]).is_file():
+            entry["roughness"] = ("inv_map", Path(kinds["glossiness"]), "R", float(g_factor if g_factor is not None else 1.0))
+        elif "specular_glossiness" in kinds and Path(kinds["specular_glossiness"]).is_file():
+            entry["roughness"] = ("inv_map", Path(kinds["specular_glossiness"]), "A", float(g_factor if g_factor is not None else 1.0))
+        elif r_factor is not None:
+            entry["roughness"] = ("value", float(r_factor))
+        elif g_factor is not None:
+            entry["roughness"] = ("value", max(0.0, min(1.0, 1.0 - float(g_factor))))
+        else:
+            entry["roughness"] = None
+
+        metal_path = kinds.get("metalness") or kinds.get("metallic")
+        if metal_path and Path(metal_path).is_file():
+            entry["metallic"] = ("map", Path(metal_path), "R", float(m_factor if m_factor is not None else 1.0))
+        elif "material" in kinds and Path(kinds["material"]).is_file():
+            entry["metallic"] = ("map", Path(kinds["material"]), "B", float(m_factor if m_factor is not None else 1.0))
+        elif m_factor is not None:
+            entry["metallic"] = ("value", float(m_factor))
+        elif "specular_glossiness" in kinds and Path(kinds["specular_glossiness"]).is_file():
+            entry["metallic"] = ("luma_map", Path(kinds["specular_glossiness"]), "RGB", float(s_factor if s_factor is not None else 1.0))
+        elif "specular" in kinds and Path(kinds["specular"]).is_file():
+            entry["metallic"] = ("luma_map", Path(kinds["specular"]), "RGB", float(s_factor if s_factor is not None else 1.0))
+        elif s_factor is not None:
+            entry["metallic"] = ("value", float(s_factor))
+        else:
+            entry["metallic"] = None
         result[material] = entry
     return result
 
@@ -907,8 +1096,13 @@ def imported_surface_shared_maps(pending):
     shared = []
     for material, entry in inputs.items():
         roughness, metallic = entry["roughness"], entry["metallic"]
-        if (roughness and metallic and roughness[0] == "map" == metallic[0] and roughness[2] == metallic[2]
-                and os.path.normcase(os.path.abspath(roughness[1])) == os.path.normcase(os.path.abspath(metallic[1]))):
+        if (
+            roughness and metallic
+            and len(roughness) >= 3 and len(metallic) >= 3
+            and roughness[0] == "map" == metallic[0]
+            and roughness[2] == metallic[2]
+            and os.path.normcase(os.path.abspath(roughness[1])) == os.path.normcase(os.path.abspath(metallic[1]))
+        ):
             shared.append(names.get(material, material))
     return sorted(shared, key=str.casefold)
 

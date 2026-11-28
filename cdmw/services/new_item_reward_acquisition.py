@@ -69,7 +69,9 @@ def plan_reward_acquisition(planner):
         use_names.append(owned_use.name)
         item = changed_items.get(item_key, snapshot.rows[item_key])
         raw = replace_item_use_reference(item, use_keys, use_index, source_use_key, use_key)
-        changed_items[item_key] = parse_iteminfo_row(raw, item_keys=set(snapshot.rows), string_key=item.string_key)
+        changed_items[item_key] = parse_iteminfo_row(
+            raw, item_keys=set(snapshot.rows), string_key=item.string_key, key_layout=getattr(item, "key_layout", None),
+        )
         manifests.append({"consumer_item_key": item_key, "consumer_name": item.string_key, "use_index": use_index,
                           "source_use_key": source_use_key, "use_key": use_key, "source_reward_key": source_reward_key,
                           "reward_key": reward_key, "operations": [{"mode": edit.mode, "entry_index": edit.entry_index,
@@ -78,9 +80,11 @@ def plan_reward_acquisition(planner):
                           "sub_weight": source_reward.entries[edit.entry_index].sub_weight,
                           "conditions": source_reward.entries[edit.entry_index].condition_references} for edit in edits],
                           "use_conditions": [value.hex() for value in source_use.conditions]})
+    from cdmw.services.new_item_tables import sibling_table_pairs
     use_table = parse_pabgh_table(use_header, payload=use_body)
     if use_table.header_format == "indexed_3840":
-        next_use_idx = next_static_info_index(use_body, use_header)
+        extra_uses = sibling_table_pairs(snapshot, "itemuseinfo", use_pair, planner.table_data)
+        next_use_idx = next_static_info_index((use_body, use_header), *extra_uses)
         use_rows = [set_row_static_info_index(r, use_table.key_width, next_use_idx + i)
                     for i, r in enumerate(use_rows)]
         use_body, use_header = append_table_rows(use_body, use_header, use_rows, string_keys=use_names)
@@ -88,7 +92,8 @@ def plan_reward_acquisition(planner):
         use_body, use_header = append_table_rows(use_body, use_header, use_rows)
     reward_table = parse_pabgh_table(reward_header, payload=reward_body)
     if reward_table.header_format == "indexed_3840":
-        next_reward_idx = next_static_info_index(reward_body, reward_header)
+        extra_rewards = sibling_table_pairs(snapshot, "dropsetinfo", reward_pair, planner.table_data)
+        next_reward_idx = next_static_info_index((reward_body, reward_header), *extra_rewards)
         reward_rows = [set_row_static_info_index(r, reward_table.key_width, next_reward_idx + i)
                        for i, r in enumerate(reward_rows)]
         reward_body, reward_header = append_table_rows(reward_body, reward_header, reward_rows, string_keys=reward_names)

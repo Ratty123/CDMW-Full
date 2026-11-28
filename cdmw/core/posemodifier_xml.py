@@ -300,6 +300,8 @@ def set_setting(
 ) -> PoseModifierDocument:
     """Replace one setting's value, checking it still holds what the caller read."""
 
+    if not setting.attribute and not str(value).strip():
+        raise PoseModifierError(f"{setting.label or 'element'} value cannot be empty")
     return set_values(document, {setting.span: value}, expected={setting.span: setting.value})
 
 

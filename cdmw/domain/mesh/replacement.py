@@ -86,6 +86,21 @@ class MeshReplacementState:
                 or len(self.collision_edits) > 8):
             raise ValueError("Collision volume edits must name each source once.")
 
+    def has_mesh_replacement(self) -> bool:
+        """Whether this state modifies mesh geometry/inclusion/materials beyond standalone appearance tweaks."""
+        if self.palette_extension is not None:
+            return True
+        return any(
+            bool(
+                part.source_part_ids
+                or part.import_positions
+                or part.excluded_island_faces
+                or not part.included
+                or str(part.material_choice or "original") != "original"
+            )
+            for part in self.parts
+        )
+
 
 PART_ID_ATTRIBUTE = "_cdmw_replacement_part_id"
 REPLACEMENT_POLICY = "replacement_game_asset"

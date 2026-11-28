@@ -492,7 +492,7 @@ def _collect_preview_stats(image_path: Path) -> Optional[TexturePreviewStats]:
 
     for y in range(0, height, step_y):
         for x in range(0, width, step_x):
-            color = QColor(image.pixel(x, y))
+            color = image.pixelColor(x, y)
             r = color.red()
             g = color.green()
             b = color.blue()
@@ -1211,7 +1211,7 @@ def _sample_image_channel_stats(image_path: Path) -> Optional[Dict[str, float]]:
     count = 0
     for y in range(0, height, step_y):
         for x in range(0, width, step_x):
-            color = QColor(image.pixel(x, y))
+            color = image.pixelColor(x, y)
             r_total += color.red()
             g_total += color.green()
             b_total += color.blue()

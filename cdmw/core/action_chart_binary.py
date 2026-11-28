@@ -1545,14 +1545,21 @@ def chart_value_offset(chart: ActionChart, edit: ChartValueEdit) -> int:
     return _edit_offset(chart, edit)[0]
 
 
-def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, virtual_path: str = "") -> bytes:
-    """Write f32 values in place. Same length; only the edited 4-byte fields change."""
+def apply_chart_value_edits(
+    data: bytes,
+    edits: Iterable[ChartValueEdit],
+    *,
+    virtual_path: str = "",
+    keep_event_order: bool = False,
+) -> bytes:
+    """Write f32 values in place. Same length; only edited fields change (plus sorted instances if `keep_event_order`)."""
 
     data = bytes(data)
     chart = _require_chart(data, virtual_path)
     buffer = bytearray(data)
     touched: list[tuple[int, int]] = []
     records: dict[int, tuple[str, int]] = {}
+    reordered_animations: set[int] = set()
     for edit in edits:
         at, kind, base = _edit_offset(chart, edit)
         if kind == "int":
@@ -1577,6 +1584,8 @@ def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, vir
         struct.pack_into("<f", buffer, at, value)
         touched.append((at, 4))
         record = EDITABLE_CHART_FIELDS[edit.field][0]
+        if edit.field == "event.begin":
+            reordered_animations.add(edit.animation)
         if base >= 0:
             records[base] = (record, base)
     for record, base in records.values():
@@ -1588,6 +1597,23 @@ def apply_chart_value_edits(data: bytes, edits: Iterable[ChartValueEdit], *, vir
             start, end = (struct.unpack_from("<f", buffer, base + item)[0] for item in _PAIRS[record])
             if end < start:
                 raise ActionChartError(f"{record} at {base} would end before it starts")
+    if keep_event_order:
+        for anim_idx in sorted(reordered_animations):
+            _first, count_at, end = _animation_layout(chart, data, anim_idx)
+            count = buffer[count_at]
+            if count > 1:
+                rows = [
+                    struct.unpack_from("<ffIII", buffer, count_at + 1 + idx * FRAME_EVENT_INSTANCE_SIZE)
+                    for idx in range(count)
+                ]
+                sorted_rows = sorted(rows, key=lambda row: row[0])
+                if any(a[:3] != b[:3] or a[4] != b[4] for a, b in zip(rows, sorted_rows)):
+                    block = b"".join(
+                        struct.pack("<ffIII", begin, finish, dword, seq, cond)
+                        for seq, (begin, finish, dword, _old_seq, cond) in enumerate(sorted_rows)
+                    )
+                    buffer[count_at + 1:end] = block
+                    touched.append((count_at + 1, end - (count_at + 1)))
     patched = bytes(buffer)
     allowed = bytearray(len(data))
     for at, size in touched:

@@ -358,13 +358,15 @@ fbx_node(
                     [](std::vector<char>& out) { fbx_node(out, "ReferenceInformationType", {fbx_string("Direct")}); },
                     [&entry](std::vector<char>& out) { fbx_node(out, "UV", {fbx_f64_array(entry.second)}); },
                 });
-                fbx_node(geom_out, "Layer", {fbx_i32(entry.first)}, {
-                    [](std::vector<char>& out) { fbx_node(out, "Version", {fbx_i32(100)}); },
-                    [&entry](std::vector<char>& out) { fbx_node(out, "LayerElement", {}, {
-                        [](std::vector<char>& out) { fbx_node(out, "Type", {fbx_string("LayerElementUV")}); },
-                        [&entry](std::vector<char>& out) { fbx_node(out, "TypedIndex", {fbx_i32(entry.first)}); },
-                    }); },
-                });
+                if (entry.first != 0) {
+                    fbx_node(geom_out, "Layer", {fbx_i32(entry.first)}, {
+                        [](std::vector<char>& out) { fbx_node(out, "Version", {fbx_i32(100)}); },
+                        [&entry](std::vector<char>& out) { fbx_node(out, "LayerElement", {}, {
+                            [](std::vector<char>& out) { fbx_node(out, "Type", {fbx_string("LayerElementUV")}); },
+                            [&entry](std::vector<char>& out) { fbx_node(out, "TypedIndex", {fbx_i32(entry.first)}); },
+                        }); },
+                    });
+                }
             }
             if (!submesh.vertex_colors.empty()) fbx_node(geom_out, "LayerElementColor", {fbx_i32(0)}, {
                 [](std::vector<char>& out) { fbx_node(out, "Version", {fbx_i32(101)}); },
@@ -374,8 +376,12 @@ fbx_node(
                 [&submesh](std::vector<char>& out) {
                     auto colors = submesh.vertex_colors;
                     // FBX RGB is sRGB for Blender; alpha remains linear.
-                    for (std::size_t i = 0; i < colors.size(); ++i) if (i % 4 != 3)
-                        colors[i] = colors[i] <= 0.0031308 ? 12.92 * colors[i] : 1.055 * std::pow(colors[i], 1.0 / 2.4) - 0.055;
+                    for (std::size_t i = 0; i < colors.size(); ++i) {
+                        const double c = std::clamp(colors[i], 0.0, 1.0);
+                        colors[i] = (i % 4 == 3)
+                            ? c
+                            : (c <= 0.0031308 ? 12.92 * c : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055);
+                    }
                     fbx_node(out, "Colors", {fbx_f64_array(colors)});
                 },
             });
@@ -498,23 +504,35 @@ void write_native_fbx_texture_objects(
     long long texture_id, long long video_id, const NativeFbxTexture& texture
 ) {
     if (texture_id == 0) return;
-    fbx_node(out, "Video", {fbx_i64(video_id), fbx_string(fbx_object_name(submesh.material, "Video")), fbx_string("Clip")}, {
+    const std::string tex_base = submesh.material + "_" + (texture.semantic.empty() ? "base" : texture.semantic);
+    const std::string video_name = fbx_object_name(tex_base, "Video");
+    const std::string tex_name = fbx_object_name(tex_base, "Texture");
+    fbx_node(out, "Video", {fbx_i64(video_id), fbx_string(video_name), fbx_string("Clip")}, {
         [](std::vector<char>& node) { fbx_node(node, "Type", {fbx_string("Clip")}); },
         [&texture](std::vector<char>& node) { fbx_node(node, "Filename", {fbx_string(texture.path)}); },
         [&texture](std::vector<char>& node) { fbx_node(node, "RelativeFilename", {fbx_string(texture.path)}); },
     });
-    fbx_node(out, "Texture", {fbx_i64(texture_id), fbx_string(fbx_object_name(submesh.material, "Texture")), fbx_string("")}, {
+    fbx_node(out, "Texture", {fbx_i64(texture_id), fbx_string(tex_name), fbx_string("")}, {
         [](std::vector<char>& node) { fbx_node(node, "Type", {fbx_string("TextureVideoClip")}); },
         [](std::vector<char>& node) { fbx_node(node, "Version", {fbx_i32(202)}); },
-        [&submesh](std::vector<char>& node) { fbx_node(node, "TextureName", {fbx_string(fbx_object_name(submesh.material, "Texture"))}); },
-        [&submesh](std::vector<char>& node) { fbx_node(node, "Media", {fbx_string(fbx_object_name(submesh.material, "Video"))}); },
+        [&tex_name](std::vector<char>& node) { fbx_node(node, "TextureName", {fbx_string(tex_name)}); },
+        [&video_name](std::vector<char>& node) { fbx_node(node, "Media", {fbx_string(video_name)}); },
         [&texture](std::vector<char>& node) { fbx_node(node, "FileName", {fbx_string(texture.path)}); },
         [&texture](std::vector<char>& node) { fbx_node(node, "RelativeFilename", {fbx_string(texture.path)}); },
-        [&texture](std::vector<char>& node) { fbx_node(node, "UVSet", {fbx_string(texture.texcoord == 0 ? "UVMap" : "UVMap" + std::to_string(texture.texcoord))}); },
         [](std::vector<char>& node) { fbx_node(node, "ModelUVTranslation", {fbx_f64(0), fbx_f64(0)}); },
         [](std::vector<char>& node) { fbx_node(node, "ModelUVScaling", {fbx_f64(1), fbx_f64(1)}); },
         [](std::vector<char>& node) { fbx_node(node, "Texture_Alpha_Source", {fbx_string("None")}); },
         [](std::vector<char>& node) { fbx_node(node, "Cropping", {fbx_i32(0), fbx_i32(0), fbx_i32(0), fbx_i32(0)}); },
+        [&texture](std::vector<char>& node) {
+            fbx_node(node, "Properties70", {}, {
+                [&texture](std::vector<char>& props) {
+                    fbx_node(props, "P", {
+                        fbx_string("UVSet"), fbx_string("KString"), fbx_string(""), fbx_string(""),
+                        fbx_string(texture.texcoord == 0 ? "UVMap" : "UVMap" + std::to_string(texture.texcoord))
+                    });
+                },
+            });
+        },
     });
 }
 

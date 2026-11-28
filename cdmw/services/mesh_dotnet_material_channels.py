@@ -16,6 +16,7 @@ from cdmw.rendering.crimson_shader_registry import (
     PREVIEW_DEFAULT_METALNESS,
     PREVIEW_DEFAULT_ROUGHNESS,
     decode_crimson_texture_binding,
+    normalize_shader_family,
 )
 from cdmw.rendering.preview_tint_contract import resolve_preview_tint_contract
 
@@ -120,10 +121,38 @@ def _mean_texture_luma(path: str) -> float | None:
 # as a specular level instead would be wrong -- 0.0 is not a legal dielectric
 # reflectance, but it is the correct "not metal" value.
 _CRIMSON_PACKED_MATERIAL_COMPONENTS = {
-    "occlusion": "r",
     "roughness": "g",
     "metallic": "b",
 }
+
+
+def _crimson_packed_material_components_for_source(source: object | None) -> dict[str, str]:
+    shader_family = normalize_shader_family(
+        getattr(source, "preview_sidecar_shader_family", "") or ""
+    )
+    if not shader_family or shader_family in {"generic", "unknown", "default"}:
+        for item in tuple(getattr(source, "preview_material_texture_inputs", ()) or ()):
+            values = item if isinstance(item, Mapping) else vars(item) if hasattr(item, "__dict__") else {}
+            semantic = str(
+                values.get("semantic_type", "")
+                or values.get("slot_kind", "")
+                or getattr(item, "semantic_type", "")
+                or getattr(item, "slot_kind", "")
+                or ""
+            ).strip().lower()
+            if semantic != "material":
+                continue
+            candidate = normalize_shader_family(
+                values.get("shader_family", "") or getattr(item, "shader_family", "")
+            )
+            if candidate and candidate not in {"generic", "unknown", "default"}:
+                shader_family = candidate
+                break
+    if shader_family in {"skin", "skin_wrinkle"}:
+        return {"occlusion": "r", "roughness": "g"}
+    if shader_family in {"hair", "eye"}:
+        return {"roughness": "g"}
+    return dict(_CRIMSON_PACKED_MATERIAL_COMPONENTS)
 # Only ``_sp`` carries these parameters.  ``_ma`` (``material_mask``), ``_mg``
 # (``material_response``) and ``_m`` (``mask``) are layer selectors whose
 # channels sum to roughly one across the image, so reading them as roughness and
@@ -393,9 +422,10 @@ def _dotnet_material_channel_components(source: object | None) -> dict[str, str]
         # texture actually supplies.
         already_bound = _dotnet_material_input_channels(source)
         material_path = already_bound.get("material", "")
+        family_components = _crimson_packed_material_components_for_source(source)
         result: dict[str, str] = {
             channel: component
-            for channel, component in _CRIMSON_PACKED_MATERIAL_COMPONENTS.items()
+            for channel, component in family_components.items()
             if already_bound.get(channel, material_path) == material_path
         }
     elif subtype in {"metallic_roughness", "metallicroughness", "gltf_metallic_roughness"}:

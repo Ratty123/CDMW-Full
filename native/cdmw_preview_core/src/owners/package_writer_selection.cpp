@@ -56,16 +56,23 @@ static void select_package_batch_bindings(PackageWriteState& state, PackageBatch
     batch.detail = job_allows_texture_role(job, "detail")
         ? best_binding_for_role(state.bindings, mesh, "detail", &batch.detail_score, &state.package.rejected_texture_examples)
         : nullptr;
-    if (batch.base != nullptr && batch.base->material_wrapper_index >= 0) {
+    const TextureBinding* anchor = batch.base != nullptr ? batch.base : batch.primary_visible_layer;
+    if (anchor != nullptr && anchor->material_wrapper_index >= 0) {
         for (const TextureBinding& binding : state.bindings) {
             if (binding.source_path.empty() || binding.source_authority != "exact_sidecar"
-                || binding.sidecar_path != batch.base->sidecar_path
-                || binding.owner_wrapper_item_id != batch.base->owner_wrapper_item_id
-                || binding.material_wrapper_index != batch.base->material_wrapper_index) continue;
+                || binding.sidecar_path != anchor->sidecar_path
+                || binding.owner_wrapper_item_id != anchor->owner_wrapper_item_id
+                || binding.material_wrapper_index != anchor->material_wrapper_index) continue;
             // Explicit wrapper slots outrank a similarly named iris, mask or
             // detail map. The wrapper was already resolved against this mesh.
             const std::string parameter = normalized_key(binding.parameter_name);
-            if (parameter == "basecolortexture" && job_allows_texture_role(job, "base")) {
+            if (parameter == "basecolortexture"
+                && job_allows_texture_role(job, "base")
+                && batch.primary_visible_layer == nullptr
+                && !placeholder_visible_base_path(binding.archive_path)
+                && !placeholder_visible_base_path(binding.texture_name)
+                && !technical_for_visible_base(binding.parameter_name, binding.archive_path, binding.role)
+                && !dds_format_is_data_only_for_visible_base(binding.dds_format)) {
                 batch.base = &binding;
                 batch.base_score = material_match_score(binding, mesh, "base");
             } else if (parameter == "normaltexture" && job_allows_texture_role(job, "normal")) {

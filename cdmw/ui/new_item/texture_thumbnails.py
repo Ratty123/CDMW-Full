@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import tempfile
 import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -20,6 +21,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from cdmw.domain.cancellation import RunCancelled, raise_if_cancelled
 
 MAX_THUMBNAILS = 16
+MAX_CACHE_ENTRIES = 256
 THUMBNAIL_SIDE = 48
 
 
@@ -43,20 +45,36 @@ def thumbnail_png(data: bytes, *, stop_event=None) -> bytes:
     return buffer.getvalue()
 
 
+def _cache_key(path: str, data: bytes | None = None) -> tuple:
+    try:
+        candidate = Path(path)
+        if candidate.is_file():
+            st = candidate.stat()
+            return ("file", str(candidate), int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        pass
+    if data is not None:
+        return ("bytes", str(path), len(data))
+    return ("path", str(path))
+
+
 class _Relay(QObject):
-    ready = Signal(str, bytes)
+    ready = Signal(int, str, object, bytes)
 
 
 class _Job(QRunnable):
-    def __init__(self, paths, read: Callable[[str], bytes], relay: _Relay, stop_event: threading.Event) -> None:
+    def __init__(self, generation: int, paths, read: Callable[[str], bytes], relay: _Relay, stop_event: threading.Event) -> None:
         super().__init__()
-        self._paths, self._read, self._relay, self._stop = paths, read, relay, stop_event
+        self._generation, self._paths, self._read, self._relay, self._stop = generation, paths, read, relay, stop_event
 
     def run(self) -> None:
         for path in self._paths:
+            key = ("path", str(path))
             try:
                 raise_if_cancelled(self._stop)
-                png = thumbnail_png(self._read(path), stop_event=self._stop)
+                data = self._read(path)
+                key = _cache_key(path, data)
+                png = thumbnail_png(data, stop_event=self._stop)
             except RunCancelled:
                 return
             except Exception:  # noqa: BLE001 - a thumbnail must never break the page
@@ -64,7 +82,7 @@ class _Job(QRunnable):
             if self._stop.is_set():
                 return
             try:
-                self._relay.ready.emit(path, png)
+                self._relay.ready.emit(self._generation, path, key, png)
             except RuntimeError:  # the owner was deleted while this job ran
                 return
 
@@ -77,29 +95,57 @@ class TextureThumbnailLoader(QObject):
     def __init__(self, read: Callable[[str], bytes], parent=None) -> None:
         super().__init__(parent)
         self._read = read
-        self._cache: dict[str, bytes] = {}
+        self._cache: OrderedDict[tuple, bytes] = OrderedDict()
+        self._path_keys: dict[str, tuple] = {}
+        self._generation = 0
         self._stop = threading.Event()
         self._relay = _Relay(self)
         self._relay.ready.connect(self._keep_thumbnail)
 
     def request(self, paths: Iterable[str]) -> None:
         self.cancel()
+        self._generation += 1
+        generation = self._generation
         wanted = []
         for path in dict.fromkeys(str(path) for path in paths if path):
-            if path in self._cache:
-                self.thumbnail_ready.emit(path, self._cache[path])
-            elif len(wanted) < MAX_THUMBNAILS:
+            existing_key = self._path_keys.get(path)
+            if existing_key is not None and existing_key in self._cache:
+                candidate = Path(path)
+                stale = False
+                if existing_key[0] == "file":
+                    try:
+                        st = candidate.stat()
+                        stale = existing_key != ("file", str(candidate), int(st.st_mtime_ns), int(st.st_size))
+                    except OSError:
+                        stale = True
+                if not stale:
+                    self._cache.move_to_end(existing_key)
+                    self.thumbnail_ready.emit(path, self._cache[existing_key])
+                    continue
+            if len(wanted) < MAX_THUMBNAILS:
                 wanted.append(path)
         if wanted:
             self._stop = threading.Event()
-            QThreadPool.globalInstance().start(_Job(tuple(wanted), self._read, self._relay, self._stop))
+            QThreadPool.globalInstance().start(_Job(generation, tuple(wanted), self._read, self._relay, self._stop))
 
     def cancel(self) -> None:
+        self._generation += 1
         self._stop.set()
 
-    def _keep_thumbnail(self, path: str, png: bytes) -> None:
-        self._cache[path] = bytes(png)
-        self.thumbnail_ready.emit(path, bytes(png))
+    def _keep_thumbnail(self, generation: int, path: str, key: object, png: bytes) -> None:
+        if generation != self._generation:
+            return
+        payload = bytes(png)
+        if payload and isinstance(key, tuple):
+            self._cache[key] = payload
+            self._cache.move_to_end(key)
+            self._path_keys[path] = key
+            while len(self._cache) > MAX_CACHE_ENTRIES:
+                evicted_key, _ = self._cache.popitem(last=False)
+                for p, k in tuple(self._path_keys.items()):
+                    if k == evicted_key:
+                        self._path_keys.pop(p, None)
+        self.thumbnail_ready.emit(path, payload)
 
 
 __all__ = ["MAX_THUMBNAILS", "TextureThumbnailLoader", "thumbnail_png"]

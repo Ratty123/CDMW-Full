@@ -7,9 +7,8 @@ import time
 from pathlib import Path
 from typing import Callable, List, Optional
 
-import cv2
-
-from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, Signal, Slot
+from shiboken6 import isValid
 
 from cdmw.services.mocap_models import download_model
 from cdmw.services.mocap_tracker import (
@@ -109,6 +108,8 @@ _MAX_REVIEW_FRAMES = 1800
 def _encode_preview_jpeg(rgb) -> bytes:
     """Compact mirrored RGB preview JPEG (max 480 px wide) for post-capture In/Out scrubbing."""
 
+    import cv2
+
     h, w = rgb.shape[:2]
     if w > 480:
         nh = max(1, int(round(h * (480.0 / w))))
@@ -171,6 +172,8 @@ class _WebcamCaptureWorker(QObject):
 
     @Slot()
     def run(self) -> None:
+        import cv2
+
         cap = open_camera(self._camera_index)
         if not cap.isOpened():
             self.finished.emit(self._request_id, None, f"Could not open webcam {self._camera_index}.")
@@ -279,15 +282,33 @@ class _WebcamCaptureWorker(QObject):
 import math  # noqa: E402
 
 
+_ACTIVE_THREADS: set[QThread] = set()
+
+
+class _MocapThreadReaper(QObject):
+    def __init__(self, thread: QThread, parent: Optional[QObject] = None) -> None:
+        super().__init__(parent)
+        self._thread = thread
+
+    @Slot()
+    def on_finished(self) -> None:
+        t = self._thread
+        _ACTIVE_THREADS.discard(t)
+        if isValid(t):
+            t.deleteLater()
+        self.deleteLater()
+
+
 class MocapWorkerOwner(QObject):
     """Manages one active mocap QThread at a time with monotonic staleness & clean shutdown."""
 
-    def __init__(self, parent: QObject) -> None:
+    def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._parent = parent
         self._request_id = 0
         self._thread: Optional[QThread] = None
         self._worker: Optional[QObject] = None
+        self._stopping_threads: set[QThread] = set()
         self._stop = threading.Event()
         self._cb_dl_progress: Optional[Callable[[int, int, int], None]] = None
         self._cb_dl_finished: Optional[Callable[[int, str, str], None]] = None
@@ -296,6 +317,26 @@ class MocapWorkerOwner(QObject):
         self._cb_pose: Optional[Callable[[int, object], None]] = None
         self._cb_countdown: Optional[Callable[[int, int], None]] = None
         self._cb_seq_finished: Optional[Callable[[int, object, str], None]] = None
+
+    @Slot(QThread)
+    def _retire_thread(self, thread: QThread) -> None:
+        self._stopping_threads.discard(thread)
+        _ACTIVE_THREADS.discard(thread)
+        if self._thread is thread:
+            self._thread = None
+            self._worker = None
+        if isValid(thread):
+            thread.deleteLater()
+
+    def _prune_stopping_threads(self) -> None:
+        alive: set[QThread] = set()
+        for t in self._stopping_threads:
+            try:
+                if isValid(t) and t.isRunning():
+                    alive.add(t)
+            except RuntimeError:
+                continue
+        self._stopping_threads = alive
 
     @Slot(int, int, int)
     def _relay_dl_progress(self, req_id: int, rec: int, total: int) -> None:
@@ -335,13 +376,43 @@ class MocapWorkerOwner(QObject):
     def current_request_id(self) -> int:
         return self._request_id
 
-    def stop_active(self, *, wait_ms: int = 1500) -> None:
+    def iter_shutdown_workers(self) -> tuple[tuple[str, QThread, object], ...]:
+        self._prune_stopping_threads()
+        rows: list[tuple[str, QThread, object]] = []
+        t = self._thread
+        if t is not None and isValid(t):
+            rows.append(("mocap", t, self._worker))
+        for st in self._stopping_threads:
+            if all(st is not row[1] for row in rows):
+                rows.append(("mocap_stopping", st, None))
+        return tuple(rows)
+
+    def request_shutdown(self) -> None:
+        self._request_id += 1
+        self._stop.set()
+        for _name, t, _worker in self.iter_shutdown_workers():
+            try:
+                if isValid(t) and t.isRunning():
+                    t.requestInterruption()
+                    t.quit()
+            except RuntimeError:
+                continue
+
+    def stop_active(self, *, wait_ms: int = 0) -> None:
         self._request_id += 1
         self._stop.set()
         t = self._thread
-        if t is not None and t.isRunning():
-            t.quit()
-            t.wait(wait_ms)
+        if t is not None and isValid(t):
+            try:
+                if t.isRunning():
+                    t.requestInterruption()
+                    t.quit()
+                    if wait_ms > 0:
+                        t.wait(min(wait_ms, 50))
+                if t.isRunning():
+                    self._stopping_threads.add(t)
+            except RuntimeError:
+                pass
         self._thread = None
         self._worker = None
 
@@ -359,7 +430,7 @@ class MocapWorkerOwner(QObject):
         self._cb_dl_progress = on_progress
         self._cb_dl_finished = on_finished
         self._stop = threading.Event()
-        thread = QThread(self._parent)
+        thread = QThread()
         worker = _ModelDownloadWorker(req_id, tier_id, cache_dir, self._stop)
         self._launch(thread, worker)
         worker.progress.connect(self._relay_dl_progress, Qt.ConnectionType.QueuedConnection)
@@ -385,7 +456,7 @@ class MocapWorkerOwner(QObject):
         self._cb_vid_progress = on_progress
         self._cb_seq_finished = on_finished
         self._stop = threading.Event()
-        thread = QThread(self._parent)
+        thread = QThread()
         worker = _VideoTrackWorker(
             req_id, video_path, model_path, tier_id, start_s, end_s, self._stop, tracker_factory
         )
@@ -418,7 +489,7 @@ class MocapWorkerOwner(QObject):
         self._cb_countdown = on_countdown
         self._cb_seq_finished = on_finished
         self._stop = threading.Event()
-        thread = QThread(self._parent)
+        thread = QThread()
         worker = _WebcamCaptureWorker(
             req_id,
             camera_index,
@@ -440,7 +511,8 @@ class MocapWorkerOwner(QObject):
         return req_id
 
     def begin_webcam_recording(self, countdown_seconds: int = 3) -> bool:
-        if isinstance(self._worker, _WebcamCaptureWorker) and self._thread is not None and self._thread.isRunning():
+        t = self._thread
+        if isinstance(self._worker, _WebcamCaptureWorker) and t is not None and isValid(t) and t.isRunning():
             self._worker.begin_recording(countdown_seconds)
             return True
         return False
@@ -449,12 +521,24 @@ class MocapWorkerOwner(QObject):
         self._stop.set()
 
     def _launch(self, thread: QThread, worker: QObject) -> None:
+        _ACTIVE_THREADS.add(thread)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)  # type: ignore[attr-defined]
         worker.finished.connect(thread.quit)  # type: ignore[attr-defined]
-        thread.finished.connect(lambda t=thread, w=worker: release_worker_after_thread(t, w))
+        app = QCoreApplication.instance()
+        if app is not None:
+            reaper = _MocapThreadReaper(thread, app)
+            thread.finished.connect(reaper.on_finished, Qt.ConnectionType.QueuedConnection)  # type: ignore[attr-defined]
+        thread.finished.connect(self._retire_current_thread, Qt.ConnectionType.QueuedConnection)  # type: ignore[attr-defined]
+        release_worker_after_thread(thread, worker)
         self._thread = thread
         self._worker = worker
+
+    @Slot()
+    def _retire_current_thread(self) -> None:
+        sender = self.sender()
+        if isinstance(sender, QThread):
+            self._retire_thread(sender)
 
 
 __all__ = ["MocapWorkerOwner"]

@@ -147,11 +147,20 @@ def clean_and_limit_weights(
                     merged[gname] = merged.get(gname, 0.0) + float(elem.weight)
             if not had_entries and not merged:
                 continue
+            prev_groups = [elem.group for elem in vert.groups]
             limited = checks.limit_and_normalize(sorted(merged.items()), int(max_influences))
-            for vg in obj.vertex_groups:
-                vg.remove([vert.index])
+            keep_names = {gname for gname, _weight in limited}
+            for gid in prev_groups:
+                gname = idx_to_name.get(gid)
+                if gname and gname not in keep_names:
+                    vg = obj.vertex_groups.get(gname)
+                    if vg is not None:
+                        vg.remove([vert.index])
             for gname, weight in limited:
-                vg = obj.vertex_groups.get(gname) or obj.vertex_groups.new(name=gname)
+                vg = obj.vertex_groups.get(gname)
+                if vg is None:
+                    vg = obj.vertex_groups.new(name=gname)
+                    idx_to_name[vg.index] = vg.name
                 vg.add([vert.index], float(weight), "REPLACE")
             cleaned_verts += 1
 
@@ -259,19 +268,40 @@ def auto_bind_to_rig(
     )
 
 
+_SUFFIX_PAIRS = (
+    (".L", ".R"),
+    (".R", ".L"),
+    ("_L", "_R"),
+    ("_R", "_L"),
+    (" L", " R"),
+    (" R", " L"),
+)
+_INFIX_PAIRS = (
+    (" L ", " R "),
+    (" R ", " L "),
+    ("_L_", "_R_"),
+    ("_R_", "_L_"),
+    (".L.", ".R."),
+    (".R.", ".L."),
+)
+
+
+def _bone_side(name: str) -> str:
+    for suffix, side in ((".L", "L"), ("_L", "L"), (" L", "L"), (".R", "R"), ("_R", "R"), (" R", "R")):
+        if name.endswith(suffix):
+            return side
+    for infix, side in ((" L ", "L"), ("_L_", "L"), (".L.", "L"), (" R ", "R"), ("_R_", "R"), (".R.", "R")):
+        if infix in name:
+            return side
+    return ""
+
+
 def _pair_bone_name(name: str) -> str | None:
-    replacements = (
-        (" L ", " R "),
-        (" R ", " L "),
-        ("_L_", "_R_"),
-        ("_R_", "_L_"),
-        (".L", ".R"),
-        (".R", ".L"),
-        ("_L", "_R"),
-        ("_R", "_L"),
-    )
-    for src, dst in replacements:
-        if name.endswith(src) or src in name:
+    for src, dst in _SUFFIX_PAIRS:
+        if name.endswith(src):
+            return name[: -len(src)] + dst
+    for src, dst in _INFIX_PAIRS:
+        if src in name:
             return name.replace(src, dst, 1)
     return None
 
@@ -281,6 +311,7 @@ def mirror_weights(meshes: Iterable, *, direction: str = "L_TO_R") -> dict[str, 
 
     mirrored = 0
     src_is_left = direction == "L_TO_R"
+    src_side = "L" if src_is_left else "R"
     for obj in meshes:
         if getattr(obj, "type", "") != "MESH" or obj.data is None:
             continue
@@ -294,14 +325,14 @@ def mirror_weights(meshes: Iterable, *, direction: str = "L_TO_R") -> dict[str, 
 
         idx_to_name = {vg.index: vg.name for vg in obj.vertex_groups}
         pair_map: dict[str, str] = {}
-        for name in idx_to_name.values():
+        for name in list(idx_to_name.values()):
             mate = _pair_bone_name(name)
             if mate is None:
                 continue
-            is_left_bone = (" L " in name or "_L" in name or ".L" in name)
-            if is_left_bone == src_is_left:
+            if _bone_side(name) == src_side:
                 if obj.vertex_groups.get(mate) is None:
-                    obj.vertex_groups.new(name=mate)
+                    vg_new = obj.vertex_groups.new(name=mate)
+                    idx_to_name[vg_new.index] = vg_new.name
                 pair_map[name] = mate
 
         for vert in verts:
@@ -311,14 +342,26 @@ def mirror_weights(meshes: Iterable, *, direction: str = "L_TO_R") -> dict[str, 
                 if src_idx is None:
                     continue
                 src_vert = verts[src_idx]
-                for elem in src_vert.groups:
-                    gname = idx_to_name.get(elem.group, "")
+                src_weights = [
+                    (idx_to_name.get(elem.group, ""), float(elem.weight))
+                    for elem in src_vert.groups
+                ]
+                old_groups = [idx_to_name.get(elem.group, "") for elem in vert.groups]
+                for old_name in old_groups:
+                    if old_name:
+                        vg_old = obj.vertex_groups.get(old_name)
+                        if vg_old is not None:
+                            vg_old.remove([vert.index])
+                for gname, weight in src_weights:
                     if not gname:
                         continue
                     dst_name = pair_map.get(gname, gname if _pair_bone_name(gname) is None else "")
                     if dst_name:
-                        vg = obj.vertex_groups.get(dst_name) or obj.vertex_groups.new(name=dst_name)
-                        vg.add([vert.index], float(elem.weight), "REPLACE")
+                        vg = obj.vertex_groups.get(dst_name)
+                        if vg is None:
+                            vg = obj.vertex_groups.new(name=dst_name)
+                            idx_to_name[vg.index] = vg.name
+                        vg.add([vert.index], weight, "REPLACE")
                 mirrored += 1
     return {"vertices_mirrored": mirrored}
 

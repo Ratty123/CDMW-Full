@@ -237,3 +237,50 @@ def test_indexed_3840_index_zero_item_group_and_references_compose_cleanly():
         },
     })
     assert isinstance(refs, set)
+
+
+def test_indexed_3840_merge_deduplicates_colliding_static_info_indices():
+    import struct
+    from cdmw.core.compact_static import read_compact_layout
+    from cdmw.core.itemgroupinfo_table import parse_item_group_table
+    from cdmw.core.new_item_record import text_bytes
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header, parse_pabgh_table
+    from tests.compact_item_fixtures import group
+
+    def indexed_group(key: int, name: str, idx: int, members: list[int]) -> bytes:
+        raw = group(key, name, members)
+        gl = read_compact_layout(raw, 'itemgroupinfo')
+        return gl.data('_key') + struct.pack('<I', idx) + raw[gl.fields['_key'].end:]
+
+    def make_table(rows):
+        body = bytearray()
+        specs = []
+        for k, sk, r in rows:
+            specs.append((k.to_bytes(2, 'little'), sk, len(body), len(r)))
+            body.extend(r)
+        return bytes(body), encode_staticinfo_3840_header(2, specs)
+
+    r0 = indexed_group(18167, 'GroupBase', 0, [101])
+    b_body, b_head = make_table([(18167, 'GroupBase', r0)])
+    base = {COMPACT + 'itemgroupinfo.staticinfobody': b_body, COMPACT + 'itemgroupinfo.staticinfoheader': b_head}
+
+    r1 = indexed_group(19901, 'GroupOne', 1, [201])
+    a1_body, a1_head = make_table([(18167, 'GroupBase', r0), (19901, 'GroupOne', r1)])
+    after1 = {COMPACT + 'itemgroupinfo.staticinfobody': a1_body, COMPACT + 'itemgroupinfo.staticinfoheader': a1_head}
+
+    r2 = indexed_group(19902, 'GroupTwo', 1, [202])  # same static_info_index=1 as r1
+    a2_body, a2_head = make_table([(18167, 'GroupBase', r0), (19902, 'GroupTwo', r2)])
+    after2 = {COMPACT + 'itemgroupinfo.staticinfobody': a2_body, COMPACT + 'itemgroupinfo.staticinfoheader': a2_head}
+
+    merged = merge_overlay_files(base, after1, after2)
+    m_body = merged[COMPACT + 'itemgroupinfo.staticinfobody']
+    m_head = merged[COMPACT + 'itemgroupinfo.staticinfoheader']
+    parsed = parse_pabgh_table(m_head, payload=m_body)
+    indices = {
+        row.row_id: int.from_bytes(m_body[s + 2:s + 6], 'little')
+        for row, s, e in parsed.row_spans(len(m_body))
+    }
+    assert set(indices) == {18167, 19901, 19902}
+    assert len(set(indices.values())) == 3
+    groups = parse_item_group_table(m_body, m_head)
+    assert [g.key for g in groups] == [18167, 19902, 19901] or len(groups) == 3

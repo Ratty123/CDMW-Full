@@ -889,6 +889,23 @@ class MeshEditorRustProcessMixin:
         key = str(payload.get("key", "") or "")
         if what == "removed":
             info.pop(key, None)
+            raw_part = payload.get("part_index")
+            if raw_part is not None:
+                try:
+                    part_index = int(raw_part)
+                except (TypeError, ValueError):
+                    part_index = -1
+                overrides = getattr(self, "_baked_pbr_overrides", None)
+                if isinstance(overrides, dict) and part_index in overrides:
+                    overrides.pop(part_index, None)
+                    draft_root = self._live_texture_draft_root()
+                    if draft_root is not None:
+                        from cdmw.services.mesh_pbr_paint_output import save_baked_pbr_overrides
+
+                        save_baked_pbr_overrides(draft_root, overrides)
+                    sync_state = getattr(self, "_sync_state", None)
+                    if callable(sync_state):
+                        sync_state()
             self._pbr_paint_edit_keeper().removed(key)
             return
         if key:
@@ -1170,16 +1187,31 @@ class MeshEditorRustProcessMixin:
             if (dock is not None and row is not None)
             else pending.in_renderer
         )
-        tools.open_target(LiveTextureTarget(
-            session_id=pending.session_id,
-            source_path=pending.decoded_path,
-            source_sha256=pending.source_sha256,
-            channel=pending.role,
-            display_name=pending.file_name,
-            game_path=pending.game_path,
-            users=pending.users,
-            in_renderer=in_renderer,
-        ))
+        live_updates = getattr(self, "_live_texture_updates", None)
+        live_image = live_updates.edited_textures().get(pending.source_sha256.lower()) if live_updates is not None else None
+        open_kwargs = {"live_rgba": live_image} if live_image is not None else {}
+        try:
+            tools.open_target(LiveTextureTarget(
+                session_id=pending.session_id,
+                source_path=pending.decoded_path,
+                source_sha256=pending.source_sha256,
+                channel=pending.role,
+                display_name=pending.file_name,
+                game_path=pending.game_path,
+                users=pending.users,
+                in_renderer=in_renderer,
+            ), **open_kwargs)
+        except TypeError:
+            tools.open_target(LiveTextureTarget(
+                session_id=pending.session_id,
+                source_path=pending.decoded_path,
+                source_sha256=pending.source_sha256,
+                channel=pending.role,
+                display_name=pending.file_name,
+                game_path=pending.game_path,
+                users=pending.users,
+                in_renderer=in_renderer,
+            ))
         # Which other game files use it, searched in the background (item 5).
         check = self._shared_texture_check()
         check.search_texture_users(pending.game_path)
@@ -1266,16 +1298,28 @@ class MeshEditorRustProcessMixin:
                 png_path = root / rel
                 if not sha or not rel or not png_path.is_file():
                     continue
-                with Image.open(png_path) as raw:
-                    img = raw.convert("RGBA")
-                    source = live.sources.get(sha) or self._restored_live_texture_source(sha)
-                    original = getattr(source, "original", None) if source is not None else None
-                    if original is not None and (img.width, img.height) != (original.width, original.height):
-                        img = img.resize((original.width, original.height), Image.Resampling.LANCZOS)
-                    arr = np.ascontiguousarray(np.asarray(img, dtype=np.uint8))
+                try:
+                    with Image.open(png_path) as raw:
+                        img = raw.convert("RGBA")
+                        source = live.sources.get(sha) or self._restored_live_texture_source(sha)
+                        original = getattr(source, "original", None) if source is not None else None
+                        if original is not None and (img.width, img.height) != (original.width, original.height):
+                            img = img.resize((original.width, original.height), Image.Resampling.LANCZOS)
+                        arr = np.ascontiguousarray(np.asarray(img, dtype=np.uint8))
+                finally:
+                    try:
+                        png_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 h, w = int(arr.shape[0]), int(arr.shape[1])
                 qimg = QImage(arr.data, w, h, w * 4, QImage.Format.Format_RGBA8888).copy()
                 live.push(sha, qimg, changed=True, send_to_renderer=False)
+                try:
+                    from cdmw.ui.mesh_editor.blender_bridge_flow import forward_texture_edit
+
+                    forward_texture_edit(self, sha, qimg)
+                except Exception:
+                    pass
                 self._live_texture_keeper().edited()
                 if tools is not None and callable(getattr(tools, "sync_external_texture_edit", None)):
                     tools.sync_external_texture_edit(session_id, sha, arr, label=label)
@@ -1288,6 +1332,7 @@ class MeshEditorRustProcessMixin:
             files = payload.get("files")
             if not isinstance(files, Mapping):
                 return
+            consumed_files: list[Path] = []
 
             def _load_opt(key: str):
                 rel = str(files.get(key, "") or "")
@@ -1296,13 +1341,23 @@ class MeshEditorRustProcessMixin:
                 candidate = root / rel
                 if not candidate.is_file():
                     return None
+                consumed_files.append(candidate)
                 with Image.open(candidate) as raw:
                     return np.ascontiguousarray(np.asarray(raw.convert("RGBA"), dtype=np.uint8))
 
-            base = _load_opt("base_color")
-            mat = _load_opt("material")
-            if base is None or mat is None:
-                return
+            try:
+                base = _load_opt("base_color")
+                mat = _load_opt("material")
+                if base is None or mat is None:
+                    return
+                normal = _load_opt("normal")
+                emissive = _load_opt("emissive")
+            finally:
+                for candidate in consumed_files:
+                    try:
+                        candidate.unlink(missing_ok=True)
+                    except OSError:
+                        pass
             part_index = int(payload.get("part_index", 0) or 0)
             override = BakedPbrMaterialOverride(
                 part_index=part_index,
@@ -1311,8 +1366,8 @@ class MeshEditorRustProcessMixin:
                 resolution=int(payload.get("resolution", base.shape[1]) or base.shape[1]),
                 base_color_rgba=base,
                 material_rgba=mat,
-                normal_rgba=_load_opt("normal"),
-                emissive_rgba=_load_opt("emissive"),
+                normal_rgba=normal,
+                emissive_rgba=emissive,
                 has_cutout_alpha=bool(payload.get("has_cutout_alpha", False)),
                 normal_y_inverted=bool(payload.get("normal_y_inverted", False)),
             )
@@ -1588,10 +1643,16 @@ class MeshEditorRustProcessMixin:
         if str(event.get("command", "")).startswith("blender_bridge_") or dict(event.get("arguments") or {}).get(
                 "blender_bridge_token"):
             from cdmw.ui.mesh_editor.blender_bridge_flow import prepare_blender_bridge_event
+            self._archive_refit_picker_active = True
             try:
                 event = prepare_blender_bridge_event(self, session, event)
             except Exception as exc:
                 preparation_error = str(exc) or type(exc).__name__
+            finally:
+                self._archive_refit_picker_active = False
+            if self.standalone_rust_authoring_session is not session or self.standalone_rust_closing:
+                QTimer.singleShot(0, self._start_next_rust_protocol_worker)
+                return
         if event.get("command") in {"replacement_choose", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
             from cdmw.ui.mesh_editor.replacement_flow import prepare_replacement_event
             self._archive_refit_picker_active = True
@@ -1643,7 +1704,10 @@ class MeshEditorRustProcessMixin:
                 return
         if event.get("command") == "refit_fit_to_body":
             from cdmw.ui.mesh_editor.refit_reference_preparation import prepare_refit_fit_event
-            event = prepare_refit_fit_event(self, session, event)
+            try:
+                event = prepare_refit_fit_event(self, session, event)
+            except Exception as exc:
+                preparation_error = str(exc) or type(exc).__name__
         if event.get("command") == "cloth_collision_input" and dict(event.get("arguments") or {}).get("source") == "archive":
             from cdmw.ui.mesh_editor.cloth_collision_flow import prepare_cloth_collision_event
             self._archive_refit_picker_active = True
@@ -2350,18 +2414,26 @@ class MeshEditorRustProcessMixin:
         self.standalone_rust_process_generation += 1
         generation = self.standalone_rust_process_generation
         done = self.crash_rewrite_done
+        self._standalone_rust_crash_rewrite_active = True
 
         def rewrite() -> None:
             try:
                 session.rewrite_for_relaunch(generation)
             except Exception as exc:  # reported on the UI thread
-                done.emit(session, f"{type(exc).__name__}: {exc}")
+                try:
+                    done.emit(session, f"{type(exc).__name__}: {exc}")
+                except RuntimeError:
+                    self._standalone_rust_crash_rewrite_active = False
                 return
-            done.emit(session, "")
+            try:
+                done.emit(session, "")
+            except RuntimeError:
+                self._standalone_rust_crash_rewrite_active = False
 
         threading.Thread(target=rewrite, name="cdmw-mesh-editor-crash-rewrite", daemon=True).start()
 
     def _relaunch_rust_editor_after_crash(self, session: object, error: str) -> None:
+        self._standalone_rust_crash_rewrite_active = False
         if session is not self.standalone_rust_authoring_session or getattr(session, "closed", True):
             return
         if error:
@@ -2403,6 +2475,25 @@ class MeshEditorRustProcessMixin:
         except (AttributeError, RuntimeError, TypeError):
             entry = None
         name = str(getattr(entry, "basename", "") or getattr(entry, "path", "") or "")
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            active_error_capture().capture_error(
+                kind="native_crash",
+                title="Mesh Editor stopped unexpectedly",
+                message=(
+                    f"The 3D view of {name} stopped twice within a minute."
+                    if name
+                    else "The 3D view stopped twice within a minute."
+                ),
+                severity="critical",
+                tool_key="mesh_editor",
+                tool_label="Mesh Editor",
+                affected_file=str(getattr(entry, "path", "") or name),
+                auto_popup=False,
+            )
+        except Exception:
+            pass
         box = QMessageBox(self.window() if callable(getattr(self, "window", None)) else None)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Mesh Editor Stopped")
@@ -2526,6 +2617,8 @@ class MeshEditorRustProcessMixin:
             hair_context.cancel()
         self.standalone_rust_closing = True
         self.standalone_rust_ready = False
+        self.standalone_rust_parked = False
+        self.standalone_rust_unpark_requested = False
         picker = getattr(self, "_archive_refit_picker", None)
         if picker is not None:
             picker.request_shutdown()

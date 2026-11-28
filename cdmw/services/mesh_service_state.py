@@ -334,6 +334,7 @@ class _MeshEditSession:
     animation_constraint_evidence: dict[str, object] = field(default_factory=dict)
     socket_source: str = ""
     pose_preview_enabled: bool = False
+    pose_preview_active_cached: bool = False
     selected_bone_index: int = -1
     bone_pose_rotations: dict[int, tuple[float, float, float]] = field(default_factory=dict)
     animation_clip: MeshAnimationClip | None = None

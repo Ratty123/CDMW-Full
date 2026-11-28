@@ -110,7 +110,8 @@ impl GpuEnvironmentIbl {
             for mip in 0..ENV_MIP_COUNT {
                 let mip_w = (ENV_WIDTH >> mip).max(1);
                 let mip_h = (ENV_HEIGHT >> mip).max(1);
-                let bytes: &[u8] = bytemuck::cast_slice(&data.mips_f16[layer as usize][mip as usize]);
+                let bytes: &[u8] =
+                    bytemuck::cast_slice(&data.mips_f16[layer as usize][mip as usize]);
                 queue.write_texture(
                     wgpu::TexelCopyTextureInfo {
                         texture: &texture,
@@ -272,7 +273,11 @@ fn softbox_panel(dir: Vec3, axis: Vec3, half_tan: Vec2, radiance: Vec3) -> Vec3 
     if d <= 0.05 {
         return Vec3::ZERO;
     }
-    let ref_up = if axis.y.abs() < 0.94 { Vec3::Y } else { Vec3::Z };
+    let ref_up = if axis.y.abs() < 0.94 {
+        Vec3::Y
+    } else {
+        Vec3::Z
+    };
     let right = ref_up.cross(axis).normalize();
     let up = axis.cross(right).normalize();
     let plane = dir / d;
@@ -298,9 +303,13 @@ fn studio_panorama(dir: Vec3) -> Vec3 {
     env = env.lerp(wall_col * 1.25, horizon_band * 0.48);
 
     // Negative-fill dark flags give steel, brass, and gold realistic dark reflections.
-    let flag_a = (1.0 - (dir.x * 1.5 - dir.z * 0.65).abs()).clamp(0.0, 1.0).powf(2.6)
+    let flag_a = (1.0 - (dir.x * 1.5 - dir.z * 0.65).abs())
+        .clamp(0.0, 1.0)
+        .powf(2.6)
         * (1.0 - dir.y.abs() * 1.05).clamp(0.0, 1.0);
-    let flag_b = (1.0 - (dir.x * 0.65 + dir.z * 1.45).abs()).clamp(0.0, 1.0).powf(2.6)
+    let flag_b = (1.0 - (dir.x * 0.65 + dir.z * 1.45).abs())
+        .clamp(0.0, 1.0)
+        .powf(2.6)
         * (0.65 - dir.y).clamp(0.0, 1.0);
     let flag_mask = (flag_a + flag_b * 0.72).clamp(0.0, 1.0);
     env *= 1.0 - flag_mask * 0.76;
@@ -349,7 +358,8 @@ fn outdoor_panorama(dir: Vec3) -> Vec3 {
 
     // Earth & distant Pywel terrain bounce below the mountain ridge.
     let soil_var = fbm_clouds(Vec2::new(azimuth * 2.5, dir.y * 6.0));
-    let ground_base = Vec3::new(0.18, 0.145, 0.11).lerp(Vec3::new(0.26, 0.21, 0.155), soil_var * 0.65);
+    let ground_base =
+        Vec3::new(0.18, 0.145, 0.11).lerp(Vec3::new(0.26, 0.21, 0.155), soil_var * 0.65);
     let mountain_haze = Vec3::new(0.42, 0.45, 0.50);
     let ridge_blend = smoothstep(ridge - 0.015, ridge + 0.015, dir.y);
 
@@ -446,10 +456,10 @@ fn sh_basis(n: Vec3) -> [f32; 9] {
         0.48860251 * n.y,
         0.48860251 * n.z,
         0.48860251 * n.x,
-        1.09254843 * n.x * n.y,
-        1.09254843 * n.y * n.z,
+        1.092_548_5 * n.x * n.y,
+        1.092_548_5 * n.y * n.z,
         0.31539157 * (3.0 * n.z * n.z - 1.0),
-        1.09254843 * n.x * n.z,
+        1.092_548_5 * n.x * n.z,
         0.54627422 * (n.x * n.x - n.y * n.y),
     ]
 }
@@ -503,7 +513,9 @@ fn pack_rgba16f(texels: &[Vec3]) -> Vec<u16> {
     packed
 }
 
-fn build_layer_mips_and_sh(generator: fn(Vec3) -> Vec3) -> ([Vec<u16>; ENV_MIP_COUNT as usize], [[f32; 4]; 9]) {
+fn build_layer_mips_and_sh(
+    generator: fn(Vec3) -> Vec3,
+) -> ([Vec<u16>; ENV_MIP_COUNT as usize], [[f32; 4]; 9]) {
     let mut base = Vec::with_capacity((ENV_WIDTH * ENV_HEIGHT) as usize);
     for y in 0..ENV_HEIGHT {
         let v = (y as f32 + 0.5) / ENV_HEIGHT as f32;

@@ -297,6 +297,8 @@ def painting_open(window, _args: dict) -> dict[str, object]:
         if not panel.painting_button.isEnabled():
             return {"open": False, "waiting": "New painting... is not available now."}
         panel.painting_button.click()
+    elif not dialog._frames and not dialog._building and hasattr(dialog, "reload_frames"):
+        dialog.reload_frames()
     return painting_state(window, {})
 
 
@@ -348,6 +350,7 @@ def painting_set(window, args: dict) -> dict[str, object]:
     ``fit`` (fill or whole), ``texts`` ({language: {name, description}}), ``mod_name``,
     ``folder`` (inside the run's profile) and ``view`` (front or 3d: the preview tab)."""
 
+    from collections.abc import Mapping
     from cdmw.ui.new_item import painting_dialog
 
     dialog = _open_dialog(window)
@@ -355,55 +358,102 @@ def painting_set(window, args: dict) -> dict[str, object]:
         raise RuntimeError("The painting dialog is busy (reading the frames or building).")
     if not dialog._frames:
         raise RuntimeError("The frames are not read yet.")
+    # Pre-validate all arguments before mutating any dialog state.
     folder = _inside_profile(args["folder"], "A painting mod") if "folder" in args else None
-    if args.get("add"):
-        dialog.add_button.click()
+    select_idx: int | None = None
+    if "select" in args or "current" in args:
+        raw_idx = args.get("current", args.get("select"))
+        select_idx = int(raw_idx)
+        target_len = len(dialog._paintings) + (1 if args.get("add") else 0)
+        if not 0 <= select_idx < target_len:
+            raise ValueError(f"Painting index {select_idx} is out of range.")
+    raw_remove = args.get("remove")
+    remove_idx: int | None = None
+    remove_current = False
+    if isinstance(raw_remove, int) and not isinstance(raw_remove, bool):
+        target_len = len(dialog._paintings) + (1 if args.get("add") else 0)
+        if not 0 <= raw_remove < target_len:
+            raise ValueError(f"Painting remove index {raw_remove} is out of range.")
+        remove_idx = raw_remove
+    elif raw_remove:
+        remove_current = True
+    frame_index: int | None = None
     if "frame" in args:
         wanted = str(args["frame"])
-        index = dialog.frame.findData(wanted)
-        if index < 0:
-            index = next((row for row in range(dialog.frame.count())
-                          if Path(str(dialog.frame.itemData(row) or "")).stem.casefold() == wanted.casefold()), -1)
-        if index < 0:
+        frame_index = dialog.frame.findData(wanted)
+        if frame_index < 0:
+            frame_index = next((row for row in range(dialog.frame.count())
+                                if Path(str(dialog.frame.itemData(row) or "")).stem.casefold() == wanted.casefold()), -1)
+        if frame_index < 0:
             raise ValueError(f"No frame {wanted} is offered.")
-        dialog.frame.set_current_frame_row(index)
+    picture_path: Path | None = None
     if "picture" in args:
-        picture = Path(str(args["picture"]))
-        if not picture.is_absolute() or not picture.is_file():
+        picture_path = Path(str(args["picture"]))
+        if not picture_path.is_absolute() or not picture_path.is_file():
             raise ValueError("Give the full path of an existing picture.")
+    fit_index: int | None = None
+    if "fit" in args:
+        fit_index = dialog.fit.findData(str(args["fit"]))
+        if fit_index < 0:
+            raise ValueError("The fit is fill or whole.")
+    validated_texts: list[tuple[int, Mapping]] = []
+    if "texts" in args and args["texts"] is not None:
+        raw_texts = args["texts"]
+        if not isinstance(raw_texts, Mapping):
+            raise ValueError("texts must map language codes to {name, description}.")
+        for language, entry in raw_texts.items():
+            if not isinstance(entry, Mapping):
+                raise ValueError(f"texts[{language!r}] must be an object with name/description.")
+            lang_index = dialog.language.findData(str(language))
+            if lang_index < 0:
+                raise ValueError(f"No language {language}.")
+            validated_texts.append((lang_index, entry))
+    if "mod_name" in args and not str(args["mod_name"]).strip():
+        raise ValueError("mod_name cannot be empty.")
+    views = {"front": dialog.preview, "3d": dialog.viewport_page}
+    if "view" in args and str(args["view"]) not in views:
+        raise ValueError("The view is front or 3d.")
+
+    if args.get("add"):
+        dialog.add_button.click()
+    if select_idx is not None and dialog.painting_list.currentRow() != select_idx:
+        dialog.painting_list.setCurrentRow(select_idx)
+    if remove_idx is not None:
+        if dialog.painting_list.currentRow() != remove_idx:
+            dialog.painting_list.setCurrentRow(remove_idx)
+        if dialog.remove_button.isEnabled():
+            dialog.remove_button.click()
+    elif remove_current and dialog.remove_button.isEnabled():
+        dialog.remove_button.click()
+    if frame_index is not None:
+        dialog.frame.set_current_frame_row(frame_index)
+    if picture_path is not None:
         chooser = painting_dialog.QFileDialog
-        _ChosenPicture.path = str(picture)
+        _ChosenPicture.path = str(picture_path)
         painting_dialog.QFileDialog = _ChosenPicture
         try:
             dialog.choose_picture.click()
         finally:
             painting_dialog.QFileDialog = chooser
-    if "fit" in args:
-        index = dialog.fit.findData(str(args["fit"]))
-        if index < 0:
-            raise ValueError("The fit is fill or whole.")
-        dialog.fit.setCurrentIndex(index)
-    for language, texts in dict(args.get("texts") or {}).items():
-        index = dialog.language.findData(str(language))
-        if index < 0:
-            raise ValueError(f"No language {language}.")
-        dialog.language.setCurrentIndex(index)
+    if fit_index is not None:
+        dialog.fit.setCurrentIndex(fit_index)
+    for lang_index, texts in validated_texts:
+        dialog.language.setCurrentIndex(lang_index)
         if "name" in texts:
             # Typing emits textEdited, which the dialog listens to; setText does not.
             dialog.name.setText(str(texts["name"]))
             dialog.name.textEdited.emit(str(texts["name"]))
         if "description" in texts:
             dialog.description.setPlainText(str(texts["description"]))
-    if args.get("texts"):
+    if validated_texts:
         dialog.language.setCurrentIndex(max(0, dialog.language.findData("eng")))
+    if "loose_files" in args:
+        dialog.loose_files.setChecked(bool(args["loose_files"]))
     if "mod_name" in args:
         dialog.mod_name.setText(str(args["mod_name"]))
     if folder is not None:
         dialog.folder.setText(str(folder))
     if "view" in args:
-        views = {"front": dialog.preview, "3d": dialog.viewport_page}
-        if str(args["view"]) not in views:
-            raise ValueError("The view is front or 3d.")
         dialog.preview_tabs.setCurrentWidget(views[str(args["view"])])
     return painting_state(window, {})
 

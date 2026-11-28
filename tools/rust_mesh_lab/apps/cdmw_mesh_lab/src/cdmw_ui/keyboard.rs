@@ -327,6 +327,9 @@ impl LabApplication {
         actions: &mut Vec<UiAction>,
     ) {
         let numpad = std::mem::take(&mut self.shortcut_numpad_presses);
+        if self.cdmw_pbr_paint.stroke_in_flight || self.cdmw_pbr_paint.uv_drag_active {
+            return;
+        }
         if self.shortcut_editor.capture.is_some() {
             self.capture_shortcut(context, numpad);
             return;
@@ -559,11 +562,31 @@ impl LabApplication {
             A::YawPlus15 => actions.push(UiAction::OrbitYaw(15.0)),
             A::Undo | A::Redo => {
                 let undo = action == A::Undo;
+                let paint_active = self.cdmw_pbr_paint.is_painting_active();
+                let paint_available = paint_active
+                    && self.cdmw_pbr_paint.session.as_ref().is_some_and(|session| {
+                        if undo {
+                            session.history().can_undo()
+                        } else {
+                            session.history().can_redo()
+                        }
+                    });
                 let available = state_u64(
                     &self.cdmw_state,
                     if undo { "undo_count" } else { "redo_count" },
                 ) > 0;
-                if busy {
+                if paint_active {
+                    if !paint_available {
+                        self.status = if undo {
+                            "No paint step to undo"
+                        } else {
+                            "No paint step to redo"
+                        }
+                        .to_owned();
+                    } else {
+                        actions.push(if undo { UiAction::Undo } else { UiAction::Redo });
+                    }
+                } else if busy {
                     self.status = busy_reason.to_owned();
                 } else if !state_bool(&self.cdmw_state, "authoring_enabled") || !available {
                     self.status = if undo {

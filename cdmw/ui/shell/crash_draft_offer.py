@@ -13,6 +13,7 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
+from shiboken6 import isValid as _qt_valid
 
 #: Delay after start-up before the drafts are looked up.
 OFFER_DELAY_MS = 3000
@@ -31,6 +32,8 @@ def schedule_crash_draft_offer(window: QWidget) -> None:
 
 
 def _look_up_drafts(window: QWidget, heartbeat: dict) -> None:
+    if not _qt_valid(window) or bool(getattr(window, "_shutting_down", False)):
+        return
     from cdmw.services.crash_draft_recovery import recoverable_work_during
 
     root_getter = getattr(window, "_mesh_saved_work_root", None)
@@ -48,7 +51,12 @@ def _look_up_drafts(window: QWidget, heartbeat: dict) -> None:
             rows = recoverable_work_during(heartbeat, root)
         except (OSError, RuntimeError, TypeError, ValueError):
             rows = ()
-        signals.found.emit(tuple(rows))
+        if not _qt_valid(window) or bool(getattr(window, "_shutting_down", False)):
+            return
+        try:
+            signals.found.emit(tuple(rows))
+        except RuntimeError:
+            pass
 
     threading.Thread(target=look, name="cdmw-crash-draft-offer", daemon=True).start()
 
@@ -70,7 +78,7 @@ def crash_draft_offer_text(rows: tuple) -> str:
 def show_crash_draft_offer(window: QWidget, rows: tuple) -> QMessageBox | None:
     """Non-modal: Open Drafts & Mods on the newest draft, or not now."""
 
-    if not rows:
+    if not rows or not _qt_valid(window) or bool(getattr(window, "_shutting_down", False)):
         return None
     box = QMessageBox(window)
     box.setIcon(QMessageBox.Icon.Information)

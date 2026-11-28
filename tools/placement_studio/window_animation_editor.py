@@ -780,7 +780,7 @@ class AnimationEditorMixin:
         return int(round(self._playback.frame)) if self._playback.loaded else 0
 
     def _begin_clip_edit(self, base, label: str, entry=None, target: str = "", *,
-                         from_game: bool = False) -> None:
+                         from_game: bool = False, skeleton=None) -> None:
         from tools.paa_motion.edit import ClipEdit, body_regions
 
         self._clip_edit = ClipEdit(base)
@@ -792,13 +792,16 @@ class AnimationEditorMixin:
         self._clip_edit_rendered = None
         self._clip_edit_rendered_for = None
         self._clip_edit_pending = None
+        self._clip_edit_drag_start = None
+        self._clip_edit_combat_target = None
         self._clip_edit_label = label
         self._clip_edit_entry = entry
         self._clip_edit_target = target
         self._clip_edit_redo.clear()
         self._clip_edit_undo = []
         self._clip_edit_saved_edit = None
-        skeleton = self._editor_skeleton()
+        if skeleton is None:
+            skeleton = self._editor_skeleton()
         self._pose_bone_box.blockSignals(True)
         self._pose_bone_box.clear()
         animated = {track.name_hash for track in base.tracks if track.animated}
@@ -831,6 +834,12 @@ class AnimationEditorMixin:
         if callable(sync_footer):
             sync_footer()
 
+    def _has_unsaved_clip_edit(self) -> bool:
+        edit = getattr(self, "_clip_edit", None)
+        if edit is None or edit is getattr(self, "_clip_edit_saved_edit", None):
+            return False
+        return (not edit.is_identity) or (not getattr(self, "_clip_edit_from_game", True))
+
     def _editor_follow_character(self) -> None:
         """Close the edit when the character changes: its bones belong to the old rig.
 
@@ -845,11 +854,25 @@ class AnimationEditorMixin:
         model = getattr(session, "model", "") if session is not None else ""
         if model == self._clip_edit_model:
             return
-        changed = not self._clip_edit.is_identity
+        changed = self._has_unsaved_clip_edit()
         # Cancel, not `_stop_animation_editor`: that shuts the tasks for good, and a shut task
         # ignores every later submit, so the next edit would never render.
         self._clip_edit_timer.stop()
+        bridge_timer = getattr(self, "_bridge_poll_timer", None)
+        if bridge_timer is not None:
+            bridge_timer.stop()
+        ctrl = getattr(self, "_bridge_anim_controller", None)
+        if ctrl is not None:
+            ctrl.close()
+            self._bridge_anim_controller = None
         self._clip_edit_pending = None
+        self._clip_edit_drag_start = None
+        self._clip_edit_combat_target = None
+        self._mocap_raw_clip = None
+        self._mocap_base_clip = None
+        self._pose_clipboard = None
+        if "_mocap_cleanup_widget" in self.__dict__:
+            self._mocap_cleanup_widget.setVisible(False)
         for name in ("_clip_edit_task", "_splice_task", "_join_task", "_import_task"):
             task = getattr(self, name, None)
             if task is not None:
@@ -899,6 +922,7 @@ class AnimationEditorMixin:
         self._viewport.bone_moved.connect(self._on_bone_gizmo_moved)
         self._viewport.root_handle_dragged.connect(self._on_root_handle_dragged)
         self._viewport.reach_handle_dragged.connect(self._on_reach_handle_dragged)
+        self._viewport.drag_finished.connect(self._on_viewport_drag_finished)
 
     def _on_animation_editor_tab_changed(self) -> None:
         from .layout_util import is_current_page
@@ -987,7 +1011,11 @@ class AnimationEditorMixin:
             idx = self._pose_bone_box.findText(bone_name)
             if idx >= 0:
                 self._pose_bone_box.setCurrentIndex(idx)
-        self._set_clip_edit(edit.with_pose_key(bone.name_hash, PoseKey(frame, new_rot, cur_trans)))
+        self._clip_edit_dragging = True
+        try:
+            self._set_clip_edit(edit.with_pose_key(bone.name_hash, PoseKey(frame, new_rot, cur_trans)))
+        finally:
+            self._clip_edit_dragging = False
 
     def _on_bone_gizmo_moved(self, bone_name: str, dx: float, dy: float, dz: float) -> None:
         from tools.paa_motion.edit import PoseKey, pose_offset
@@ -1016,7 +1044,11 @@ class AnimationEditorMixin:
             idx = self._pose_bone_box.findText(bone_name)
             if idx >= 0:
                 self._pose_bone_box.setCurrentIndex(idx)
-        self._set_clip_edit(edit.with_pose_key(bone.name_hash, PoseKey(frame, cur_rot, new_trans)))
+        self._clip_edit_dragging = True
+        try:
+            self._set_clip_edit(edit.with_pose_key(bone.name_hash, PoseKey(frame, cur_rot, new_trans)))
+        finally:
+            self._clip_edit_dragging = False
 
     def _on_bone_clicked(self, name: str) -> None:
         """A joint clicked in the view: pose that bone, and reach with it if it is a hand or foot."""
@@ -1034,6 +1066,10 @@ class AnimationEditorMixin:
     def _set_clip_edit(self, edit, *, record: bool = True) -> None:
         if self._clip_edit is None or edit == self._clip_edit:
             return
+        if record and getattr(self, "_clip_edit_dragging", False):
+            if getattr(self, "_clip_edit_drag_start", None) is None:
+                self._clip_edit_drag_start = self._clip_edit
+            record = False
         if record:
             self._clip_edit_redo.clear()
             self._clip_edit_undo.append(self._clip_edit)
@@ -1043,6 +1079,20 @@ class AnimationEditorMixin:
                 record_ctx("animation")
         self._clip_edit = edit
         self._clip_edit_timer.start()
+        self._refresh_clip_edit_controls()
+
+    def _on_viewport_drag_finished(self) -> None:
+        self._clip_edit_dragging = False
+        start = getattr(self, "_clip_edit_drag_start", None)
+        self._clip_edit_drag_start = None
+        if start is None or self._clip_edit is None or self._clip_edit == start:
+            return
+        self._clip_edit_redo.clear()
+        self._clip_edit_undo.append(start)
+        del self._clip_edit_undo[:-200]
+        record_ctx = getattr(self, "_record_undo_context", None)
+        if callable(record_ctx):
+            record_ctx("animation")
         self._refresh_clip_edit_controls()
 
     def _stop_animation_editor(self) -> None:
@@ -1067,11 +1117,15 @@ class AnimationEditorMixin:
                 task.shutdown()
 
     def _undo_clip_edit(self) -> None:
+        self._clip_edit_dragging = False
+        self._clip_edit_drag_start = None
         if self._clip_edit_undo:
             self._clip_edit_redo.append(self._clip_edit)
             self._set_clip_edit(self._clip_edit_undo.pop(), record=False)
 
     def _redo_clip_edit(self) -> None:
+        self._clip_edit_dragging = False
+        self._clip_edit_drag_start = None
         if self._clip_edit_redo:
             self._clip_edit_undo.append(self._clip_edit)
             self._set_clip_edit(self._clip_edit_redo.pop(), record=False)
@@ -1101,7 +1155,7 @@ class AnimationEditorMixin:
     def _confirm_replace_edit(self) -> bool:
         """True when there is no unsaved edit, or the animator agrees to replace it."""
 
-        if self._clip_edit is None or self._clip_edit.is_identity:
+        if not self._has_unsaved_clip_edit():
             return True
         return QMessageBox.question(
             self, "Edit animation",
@@ -1203,6 +1257,9 @@ class AnimationEditorMixin:
     def _open_mocap_studio(self) -> None:
         from tools.paa_motion.retarget import is_humanoid_skeleton
 
+        stop_live = getattr(self, "_stop_live_mocap", None)
+        if callable(stop_live):
+            stop_live(hide_panel=False, restore_pose=True)
         skeleton = self._editor_skeleton()
         ok, reason = is_humanoid_skeleton(skeleton)
         if not ok:
@@ -1256,9 +1313,14 @@ class AnimationEditorMixin:
             )
 
     def _apply_mocap_result(self, clip, label: str, cleanup_options=None, *, raw_clip=None) -> None:
-        base_clip = self._clip_edit.base if self._clip_edit is not None else (
-            self._playback.clip if self._playback.loaded else None
-        )
+        if not self._confirm_replace_edit():
+            return
+        if self._clip_edit is not None and getattr(self, "_clip_edit_from_game", False):
+            base_clip = self._clip_edit.base
+        elif getattr(self, "_mocap_base_clip", None) is not None:
+            base_clip = self._mocap_base_clip
+        else:
+            base_clip = self._playback.clip if self._playback.loaded else None
         self._mocap_raw_clip = raw_clip or clip
         self._mocap_base_clip = base_clip
         if cleanup_options is not None and "_mocap_smooth_slider" in self.__dict__:
@@ -1287,6 +1349,10 @@ class AnimationEditorMixin:
             and "_combat_timeline" in self.__dict__
             and self._combat_timeline.tracks() is not None
         ):
+            self._clip_edit_combat_target = (
+                str(self._combat_path),
+                int(self._combat_timeline.tracks().animation),
+            )
             idx = self._clip_edit_scope_combo.findData("move_only")
             if idx >= 0:
                 self._clip_edit_scope_combo.setCurrentIndex(idx)
@@ -1300,7 +1366,6 @@ class AnimationEditorMixin:
         skeleton = self._editor_skeleton()
         if skeleton is None:
             return
-        from tools.paa_motion.edit import ClipEdit
         from tools.paa_motion.mocap_cleanup import MocapCleanupOptions, apply_mocap_cleanup
 
         opts = MocapCleanupOptions(
@@ -1321,8 +1386,6 @@ class AnimationEditorMixin:
             from dataclasses import replace
 
             self._set_clip_edit(replace(self._clip_edit, base=cleaned))
-        else:
-            self._set_clip_edit(ClipEdit(cleaned))
 
     def _start_blank_clip(self) -> None:
         from tools.paa_motion.edit import EditError, blank_clip
@@ -1584,6 +1647,9 @@ class AnimationEditorMixin:
                         return bytes(data)
                 except Exception:  # noqa: BLE001
                     pass
+            candidate = Path(str(raw_path or ""))
+            if candidate.is_file():
+                return candidate.read_bytes()
             return b""
 
         skeleton = self._editor_skeleton()
@@ -1621,9 +1687,13 @@ class AnimationEditorMixin:
             report = import_animation(glb_path, skeleton, template)
         except (GltfImportError, OSError, ValueError, KeyError, IndexError) as exc:
             reason = _explain(str(exc))
-            self._bridge_blender_status.setText(reason)
-            self._bridge_blender_status.setVisible(bool(reason))
+            if hasattr(self, "_bridge_blender_status"):
+                self._bridge_blender_status.setText(reason)
+                self._bridge_blender_status.setVisible(bool(reason))
             return _finish(False, reason)
+
+        if not self._confirm_replace_edit():
+            return _finish(False, translate_active_ui_text("Edit kept."))
 
         entry, kept_target = self._kept_target()
         norm_source = str(source_path or "").replace("\\", "/").strip("/").lower()
@@ -1636,13 +1706,14 @@ class AnimationEditorMixin:
                 None,
             )
         label = str(report.animation or clip_name or Path(glb_path).stem or "blender_edit")
-        self._begin_clip_edit(report.clip, label, entry, target, from_game=bool(norm_source))
+        self._begin_clip_edit(report.clip, label, entry, target, from_game=False, skeleton=skeleton)
         note = translate_active_ui_text(
             f"Imported {len(report.matched)} animated bone(s), {report.seconds:.2f} s."
         )
         self._clip_edit_status.setText(note)
-        self._bridge_blender_status.setText(note)
-        self._bridge_blender_status.setVisible(bool(note))
+        if hasattr(self, "_bridge_blender_status"):
+            self._bridge_blender_status.setText(note)
+            self._bridge_blender_status.setVisible(bool(note))
         self._sync_bridge_buttons()
         return _finish(True, note)
 
@@ -2268,7 +2339,11 @@ class AnimationEditorMixin:
         self._edit_distance.setValue(round(dist_pct, 0))
         self._edit_yaw.setValue(round(yaw, 1))
         self._clip_edit_syncing = False
-        self._on_timing_changed()
+        self._clip_edit_dragging = True
+        try:
+            self._on_timing_changed()
+        finally:
+            self._clip_edit_dragging = False
 
     def _on_reach_handle_dragged(self, dx: float, dy: float, dz: float) -> None:
         if self._clip_edit is None or not self._selected_reach_end():
@@ -2279,7 +2354,11 @@ class AnimationEditorMixin:
             delta_cm = (dx * axis[0] + dy * axis[1] + dz * axis[2]) * 100.0
             spin.setValue(round(spin.value() + delta_cm, 1))
         self._clip_edit_syncing = False
-        self._set_reach_key()
+        self._clip_edit_dragging = True
+        try:
+            self._set_reach_key()
+        finally:
+            self._clip_edit_dragging = False
 
     def _show_edited_bone(self) -> None:
         from .model import Vec3
@@ -2361,7 +2440,7 @@ class AnimationEditorMixin:
         self._clip_edit_add_button.setEnabled(bool(self._clip_edit_target))
         badge = getattr(self, "__dict__", {}).get("_moves_active_badge")
         if badge is not None:
-            if not edit.is_identity and edit is not getattr(self, "_clip_edit_saved_edit", None):
+            if self._has_unsaved_clip_edit():
                 badge.setText(translate_active_ui_text("Unsaved clip edits"))
                 badge.setVisible(True)
             elif badge.text() == translate_active_ui_text("Unsaved clip edits"):
@@ -2543,13 +2622,17 @@ class AnimationEditorMixin:
             self._when_rendered(lambda: self._write_clip_edit(path))
 
     def _write_clip_edit(self, path: str) -> None:
+        from pathlib import Path
+        from cdmw.core.protected_roots import ProtectedGameFolderWrite, check_writable
+
         data = self._rendered_bytes()
         if data is None:
             return
         try:
+            check_writable(Path(path))
             with open(path, "wb") as handle:
                 handle.write(data)
-        except OSError as exc:
+        except (ProtectedGameFolderWrite, OSError) as exc:
             QMessageBox.warning(self, "Export animation", str(exc))
             return
         self.statusBar().showMessage(f"Wrote {path}")
@@ -2587,11 +2670,16 @@ class AnimationEditorMixin:
         scope_combo = self.__dict__.get("_clip_edit_scope_combo")
         scope_mode = str(scope_combo.currentData() or "replace") if scope_combo is not None else "replace"
         if scope_mode == "move_only":
+            pinned = getattr(self, "_clip_edit_combat_target", None)
             combat_path = str(getattr(self, "_combat_path", "") or "")
             tracks = self._combat_timeline.tracks() if "_combat_timeline" in self.__dict__ else None
             if not combat_path or tracks is None:
                 self._clip_edit_status.setText(translate_active_ui_text(
                     "This move only needs a move open in Moves > Playable sets or All 558 charts."))
+                return
+            if pinned is not None and (combat_path, int(tracks.animation)) != pinned:
+                self._clip_edit_status.setText(translate_active_ui_text(
+                    "A different move is open now; reopen or re-import for this move first."))
                 return
             chart_stem = combat_path.rsplit("/", 1)[-1].split(".", 1)[0]
             stem = target[:-4] if target.lower().endswith(".paa") else target

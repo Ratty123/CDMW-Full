@@ -1,8 +1,9 @@
 """Export selected surface overrides to private DDS maps, leaving sources intact."""
 
 import hashlib
-import struct
 from pathlib import Path, PurePosixPath
+import re
+import struct
 from tempfile import TemporaryDirectory
 
 from cdmw.core.material_shader_controls import edit_material_variants
@@ -21,8 +22,8 @@ def apply_translucency_surface(text, settings, surfaces, model_path, read_textur
     if surfaces.keys() - settings.keys():
         raise ValueError("Surface overrides require translucency on the same part.")
     files, found = {}, set()
-    stem = str(PurePosixPath(model_path.replace("\\", "/").replace("/model/", "/texture/", 1)
-                            .replace("/modelproperty/", "/texture/", 1)).with_suffix(""))
+    normalized_model = re.sub(r"/modelproperty/|/model/", "/texture/", model_path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+    stem = str(PurePosixPath(normalized_model).with_suffix(""))
 
     def edit(fragment):
         # Variants repeat part names with their own maps; each derives its own override.

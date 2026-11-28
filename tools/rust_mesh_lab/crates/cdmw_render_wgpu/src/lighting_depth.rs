@@ -609,7 +609,9 @@ impl ShadowResources {
         size: [u32; 2],
         viewport: Option<[f32; 4]>,
     ) -> ShadowFrame<'_> {
-        let (light, center, radius) = mesh.lighting_bounds.fit(camera, &mesh.material_ranges, look);
+        let (light, center, radius) = mesh
+            .lighting_bounds
+            .fit(camera, &mesh.material_ranges, look);
         let enabled = settings.shadows && textured(mode) && shadow_supported(device);
         let studio_ao = camera.lighting_preset >= 3
             && settings.ambient_occlusion
@@ -637,7 +639,11 @@ impl ShadowResources {
                 0,
             ],
         };
-        queue.write_buffer(&self.shadow_uniform_buffer, 0, bytemuck::bytes_of(&parameters));
+        queue.write_buffer(
+            &self.shadow_uniform_buffer,
+            0,
+            bytemuck::bytes_of(&parameters),
+        );
         if let Some(ao_buffer) = &self.studio_ao_uniform_buffer {
             let inv_vp = Mat4::from_cols_array_2d(&camera.view_projection)
                 .inverse()
@@ -708,7 +714,11 @@ impl ShadowResources {
             if *self.shadow_cache.borrow() != Some(key) {
                 let mut light_camera = *camera;
                 light_camera.view_projection = light.to_cols_array_2d();
-                queue.write_buffer(&self.light_camera_buffer, 0, bytemuck::bytes_of(&light_camera));
+                queue.write_buffer(
+                    &self.light_camera_buffer,
+                    0,
+                    bytemuck::bytes_of(&light_camera),
+                );
                 self.record_depth(
                     encoder,
                     mesh,
@@ -743,7 +753,11 @@ impl ShadowResources {
             if *self.studio_cache.borrow() != Some(key) {
                 let mut depth_camera = *camera;
                 depth_camera.view_mode = ViewMode::BaseAlpha.shader_mode();
-                queue.write_buffer(&self.studio_camera_buffer, 0, bytemuck::bytes_of(&depth_camera));
+                queue.write_buffer(
+                    &self.studio_camera_buffer,
+                    0,
+                    bytemuck::bytes_of(&depth_camera),
+                );
                 self.record_depth(
                     encoder,
                     mesh,
@@ -984,7 +998,10 @@ impl AmbientOcclusion {
         parameters[27] = h;
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&parameters));
         let mut cache = self.cached_binding.borrow_mut();
-        if cache.as_ref().is_none_or(|(cached_id, _)| *cached_id != depth_id) {
+        if cache
+            .as_ref()
+            .is_none_or(|(cached_id, _)| *cached_id != depth_id)
+        {
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("preview ambient depth"),
                 layout: &self.layout,

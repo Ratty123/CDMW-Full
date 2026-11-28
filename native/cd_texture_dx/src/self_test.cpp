@@ -358,5 +358,225 @@ bool texture_codec_self_test(std::string& failed_component) {
         return finish(false, "rgba8_raw_refuses_gray16");
     }
 
+    for (DXGI_FORMAT fmt : {DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8X8_UNORM_SRGB}) {
+        DirectX::ScratchImage srgb_uncomp;
+        hr = srgb_uncomp.Initialize2D(fmt, 4, 4, 1, 1);
+        if (FAILED(hr)) return finish(false, "initialize_uncomp_srgb");
+        const DirectX::Image* frame = srgb_uncomp.GetImage(0, 0, 0);
+        if (!frame) return finish(false, "get_uncomp_srgb_frame");
+        for (size_t y = 0; y < frame->height; ++y) {
+            uint8_t* row = frame->pixels + y * frame->rowPitch;
+            for (size_t x = 0; x < frame->width; ++x) {
+                uint8_t* px = row + x * 4;
+                if (fmt == DXGI_FORMAT_B8G8R8X8_UNORM_SRGB) {
+                    px[0] = 64; px[1] = 128; px[2] = 200; px[3] = 0;
+                } else {
+                    px[0] = 200; px[1] = 128; px[2] = 64; px[3] = 255;
+                }
+            }
+        }
+        const fs::path dds_path = root / (fmt == DXGI_FORMAT_B8G8R8X8_UNORM_SRGB ? L"bgrx_srgb.dds" : L"rgba_srgb.dds");
+        const fs::path png_path = root / (fmt == DXGI_FORMAT_B8G8R8X8_UNORM_SRGB ? L"bgrx_srgb.png" : L"rgba_srgb.png");
+        hr = DirectX::SaveToDDSFile(srgb_uncomp.GetImages(), srgb_uncomp.GetImageCount(), srgb_uncomp.GetMetadata(), DirectX::DDS_FLAGS_NONE, dds_path.c_str());
+        if (FAILED(hr)) return finish(false, "save_uncomp_srgb_dds");
+        PreviewJob srgb_preview;
+        srgb_preview.input = dds_path.wstring();
+        srgb_preview.output = png_path.wstring();
+        srgb_preview.max_dimension = 0;
+        srgb_preview.output_pixel_type = "rgba8";
+        if (!decoded_ok(decode_preview_job(srgb_preview))) {
+            return finish(false, "decode_uncomp_srgb");
+        }
+        DirectX::ScratchImage decoded;
+        DirectX::TexMetadata dec_meta{};
+        hr = DirectX::LoadFromWICFile(
+            png_path.c_str(),
+            DirectX::WIC_FLAGS_FORCE_RGB | DirectX::WIC_FLAGS_IGNORE_SRGB,
+            &dec_meta,
+            decoded
+        );
+        if (FAILED(hr)) return finish(false, "load_uncomp_srgb_png");
+        const DirectX::Image* dec_frame = decoded.GetImage(0, 0, 0);
+        if (!dec_frame || dec_frame->format != DXGI_FORMAT_R8G8B8A8_UNORM) {
+            return finish(false, "get_dec_uncomp_srgb_frame");
+        }
+        if (dec_frame->pixels[0] != 200 || dec_frame->pixels[1] != 128 || dec_frame->pixels[2] != 64 || dec_frame->pixels[3] != 255) {
+            return finish(false, "uncomp_srgb_pixel_fidelity");
+        }
+    }
+
+    {
+        const fs::path bc7_png = root / L"bc7_srgb_src.png";
+        const fs::path bc7_dds = root / L"bc7_srgb_src.dds";
+        const fs::path bc7_out = root / L"bc7_srgb_dec.png";
+        DirectX::ScratchImage bc7_src;
+        hr = bc7_src.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, 8, 8, 1, 1);
+        if (FAILED(hr)) return finish(false, "initialize_bc7_srgb_fidelity");
+        const DirectX::Image* bc7_frame = bc7_src.GetImage(0, 0, 0);
+        if (!bc7_frame) return finish(false, "get_bc7_srgb_fidelity_frame");
+        for (size_t y = 0; y < bc7_frame->height; ++y) {
+            uint8_t* row = bc7_frame->pixels + y * bc7_frame->rowPitch;
+            for (size_t x = 0; x < bc7_frame->width; ++x) {
+                uint8_t* px = row + x * 4;
+                px[0] = 128; px[1] = 128; px[2] = 128; px[3] = 255;
+            }
+        }
+        hr = DirectX::SaveToWICFile(*bc7_frame, DirectX::WIC_FLAGS_NONE, GUID_ContainerFormatPng, bc7_png.c_str(), nullptr);
+        if (FAILED(hr)) return finish(false, "save_bc7_srgb_fidelity_src");
+        EncodeJob bc7_enc;
+        bc7_enc.input = bc7_png.wstring();
+        bc7_enc.output = bc7_dds.wstring();
+        bc7_enc.format = "BC7_UNORM_SRGB";
+        bc7_enc.mip_count = 1;
+        bc7_enc.source_color_policy = "assume_srgb";
+        if (!encoded_ok(encode_dds_job(bc7_enc))) {
+            return finish(false, "encode_bc7_srgb_fidelity");
+        }
+        PreviewJob bc7_dec;
+        bc7_dec.input = bc7_dds.wstring();
+        bc7_dec.output = bc7_out.wstring();
+        bc7_dec.max_dimension = 0;
+        bc7_dec.output_pixel_type = "rgba8";
+        if (!decoded_ok(decode_preview_job(bc7_dec))) {
+            return finish(false, "decode_bc7_srgb_fidelity");
+        }
+        DirectX::ScratchImage bc7_decoded;
+        DirectX::TexMetadata bc7_dec_meta{};
+        hr = DirectX::LoadFromWICFile(
+            bc7_out.c_str(),
+            DirectX::WIC_FLAGS_FORCE_RGB | DirectX::WIC_FLAGS_IGNORE_SRGB,
+            &bc7_dec_meta,
+            bc7_decoded
+        );
+        if (FAILED(hr)) return finish(false, "load_bc7_srgb_fidelity_png");
+        const DirectX::Image* dec_frame = bc7_decoded.GetImage(0, 0, 0);
+        if (!dec_frame || dec_frame->format != DXGI_FORMAT_R8G8B8A8_UNORM) {
+            return finish(false, "get_dec_bc7_srgb_fidelity_frame");
+        }
+        if (dec_frame->pixels[0] < 124 || dec_frame->pixels[0] > 132
+            || dec_frame->pixels[1] < 124 || dec_frame->pixels[1] > 132
+            || dec_frame->pixels[2] < 124 || dec_frame->pixels[2] > 132) {
+            return finish(false, "bc7_srgb_pixel_fidelity");
+        }
+    }
+
+    // Wave 1 C1: assume_srgb on PNG carrying gAMA=100000 (from non-sRGB DDS preview) must not double-gamma.
+    {
+        const fs::path linear_dds = root / L"gama_src.dds";
+        const fs::path gama_png = root / L"gama_100000.png";
+        const fs::path reencoded_dds = root / L"gama_assume_srgb.dds";
+        const fs::path redecoded_png = root / L"gama_redecoded.png";
+        DirectX::ScratchImage lin_img;
+        hr = lin_img.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, 8, 8, 1, 1);
+        if (FAILED(hr)) return finish(false, "init_gama_src");
+        std::memset(lin_img.GetPixels(), 128, lin_img.GetPixelsSize());
+        for (size_t i = 0; i < 64; ++i) lin_img.GetPixels()[i * 4 + 3] = 255;
+        hr = DirectX::SaveToDDSFile(lin_img.GetImages(), lin_img.GetImageCount(), lin_img.GetMetadata(), DirectX::DDS_FLAGS_NONE, linear_dds.c_str());
+        if (FAILED(hr)) return finish(false, "save_gama_dds");
+        PreviewJob dec_lin;
+        dec_lin.input = linear_dds.wstring();
+        dec_lin.output = gama_png.wstring();
+        dec_lin.max_dimension = 0;
+        if (!decoded_ok(decode_preview_job(dec_lin))) return finish(false, "decode_gama_png");
+        EncodeJob enc_srgb;
+        enc_srgb.input = gama_png.wstring();
+        enc_srgb.output = reencoded_dds.wstring();
+        enc_srgb.format = "BC7_UNORM_SRGB";
+        enc_srgb.mip_count = 1;
+        enc_srgb.source_color_policy = "assume_srgb";
+        if (!encoded_ok(encode_dds_job(enc_srgb))) return finish(false, "encode_gama_assume_srgb");
+        PreviewJob dec_srgb;
+        dec_srgb.input = reencoded_dds.wstring();
+        dec_srgb.output = redecoded_png.wstring();
+        dec_srgb.max_dimension = 0;
+        dec_srgb.srgb = "off";
+        if (!decoded_ok(decode_preview_job(dec_srgb))) return finish(false, "decode_gama_redecoded");
+        DirectX::ScratchImage checked;
+        DirectX::TexMetadata checked_meta{};
+        hr = DirectX::LoadFromWICFile(redecoded_png.c_str(), DirectX::WIC_FLAGS_FORCE_RGB | DirectX::WIC_FLAGS_IGNORE_SRGB, &checked_meta, checked);
+        const DirectX::Image* cframe = FAILED(hr) ? nullptr : checked.GetImage(0, 0, 0);
+        if (!cframe || cframe->pixels[0] < 124 || cframe->pixels[0] > 132) {
+            return finish(false, "assume_srgb_gama_100000");
+        }
+    }
+
+    // Wave 1 C2: BC5_SNORM negative/neutral/positive preservation.
+    {
+        const fs::path snorm_png = root / L"snorm_src.png";
+        const fs::path snorm_dds = root / L"snorm_out.dds";
+        const fs::path snorm_dec = root / L"snorm_dec.png";
+        DirectX::ScratchImage src;
+        hr = src.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, 4, 4, 1, 1);
+        if (FAILED(hr)) return finish(false, "init_bc5_snorm");
+        const DirectX::Image* sframe = src.GetImage(0, 0, 0);
+        for (size_t y = 0; y < 4; ++y) {
+            uint8_t* row = sframe->pixels + y * sframe->rowPitch;
+            for (size_t x = 0; x < 4; ++x) {
+                uint8_t* px = row + x * 4;
+                px[0] = (x == 0) ? 0 : ((x == 1) ? 128 : 255);
+                px[1] = 128;
+                px[2] = 255;
+                px[3] = 255;
+            }
+        }
+        hr = DirectX::SaveToWICFile(*sframe, DirectX::WIC_FLAGS_NONE, GUID_ContainerFormatPng, snorm_png.c_str(), nullptr);
+        if (FAILED(hr)) return finish(false, "save_bc5_snorm_png");
+        EncodeJob snorm_job;
+        snorm_job.input = snorm_png.wstring();
+        snorm_job.output = snorm_dds.wstring();
+        snorm_job.format = "BC5_SNORM";
+        snorm_job.mip_count = 1;
+        snorm_job.source_color_policy = "ignore_srgb_metadata";
+        if (!encoded_ok(encode_dds_job(snorm_job))) return finish(false, "encode_bc5_snorm");
+        PreviewJob snorm_preview;
+        snorm_preview.input = snorm_dds.wstring();
+        snorm_preview.output = snorm_dec.wstring();
+        snorm_preview.max_dimension = 0;
+        if (!decoded_ok(decode_preview_job(snorm_preview))) return finish(false, "decode_bc5_snorm");
+        DirectX::ScratchImage dec;
+        DirectX::TexMetadata dmeta{};
+        hr = DirectX::LoadFromWICFile(snorm_dec.c_str(), DirectX::WIC_FLAGS_FORCE_RGB | DirectX::WIC_FLAGS_IGNORE_SRGB, &dmeta, dec);
+        const DirectX::Image* dframe = FAILED(hr) ? nullptr : dec.GetImage(0, 0, 0);
+        if (!dframe || dframe->pixels[0] > 8 || dframe->pixels[4] < 120 || dframe->pixels[4] > 135 || dframe->pixels[8] < 247) {
+            return finish(false, "bc5_snorm_signed_range");
+        }
+    }
+
+    // Wave 1 H6 + H13 + M21 + L24 checks.
+    {
+        const fs::path one_png = root / L"one_by_one.png";
+        DirectX::ScratchImage one_img;
+        if (FAILED(one_img.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, 1, 1, 1, 1))) return finish(false, "init_one_by_one");
+        std::memset(one_img.GetPixels(), 200, 4);
+        if (FAILED(DirectX::SaveToWICFile(*one_img.GetImage(0, 0, 0), DirectX::WIC_FLAGS_NONE, GUID_ContainerFormatPng, one_png.c_str(), nullptr))) {
+            return finish(false, "save_one_by_one");
+        }
+        EncodeJob one_job;
+        one_job.input = one_png.wstring();
+        one_job.output = (root / L"one_by_one.dds").wstring();
+        one_job.format = "BC7_UNORM";
+        one_job.mip_count = 0;
+        const std::string one_rep = encode_dds_job(one_job);
+        if (!encoded_ok(one_rep) || one_rep.find("\"mip_count\":1") == std::string::npos) {
+            return finish(false, "one_by_one_full_mips");
+        }
+        EncodeJob uint_job = one_job;
+        uint_job.output = (root / L"uint.dds").wstring();
+        uint_job.format = "R8_UINT";
+        if (encoded_ok(encode_dds_job(uint_job))) {
+            return finish(false, "uint_format_refused");
+        }
+        EncodeJob norm_job;
+        norm_job.input = source_png.wstring();
+        norm_job.output = (root / L"norm_mips.dds").wstring();
+        norm_job.format = "BC5_UNORM";
+        norm_job.mip_count = 0;
+        norm_job.source_color_policy = "ignore_srgb_metadata";
+        norm_job.renormalize_normals = true;
+        if (!encoded_ok(encode_dds_job(norm_job))) {
+            return finish(false, "renormalize_normals");
+        }
+    }
+
     return finish(true, "");
 }

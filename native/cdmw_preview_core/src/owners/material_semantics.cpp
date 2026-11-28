@@ -300,10 +300,15 @@ static std::string normalized_key(std::string value) {
 
 static std::array<float, 4> byte4_channels(const std::string& raw_value) {
     std::array<float, 4> channels{0.0f, 0.0f, 0.0f, 0.0f};
-    if (raw_value.empty()) return channels;
+    std::string text = raw_value;
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.erase(text.begin());
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.pop_back();
+    if (text.empty() || text.front() == '-') return channels;
     try {
-        unsigned long value = std::stoul(raw_value);
-        value = std::min<unsigned long>(value, 0xFFFFFFFFul);
+        size_t consumed = 0;
+        unsigned long long value = std::stoull(text, &consumed, 0);
+        if (consumed != text.size()) return channels;
+        value = std::min<unsigned long long>(value, 0xFFFFFFFFull);
         for (int index = 0; index < 4; ++index) {
             channels[static_cast<size_t>(index)] = static_cast<float>((value >> (8 * index)) & 0xFFu) / 255.0f;
         }
@@ -476,21 +481,29 @@ static std::vector<MaterialParameterRecord> extract_material_parameters(const st
 
 static const MaterialParameterRecord* find_material_parameter(
     const std::vector<MaterialParameterRecord>& parameters,
-    std::initializer_list<const char*> names
+    std::initializer_list<const char*> names,
+    bool skip_textures = false,
+    const char* required_kind = nullptr
 ) {
     // An exact scalar must beat a texture sharing its prefix, for example
     // _emissiveIntensity after _emissiveIntensityTexture in the source vector.
     for (const MaterialParameterRecord& parameter : parameters) {
+        if (skip_textures && parameter.kind == "texture") continue;
+        if (required_kind != nullptr && parameter.kind != required_kind) continue;
         const std::string key = normalized_key(parameter.name);
         for (const char* name : names) {
             if (!key.empty() && key == normalized_key(name)) return &parameter;
         }
     }
     for (const MaterialParameterRecord& parameter : parameters) {
+        if (skip_textures && parameter.kind == "texture") continue;
+        if (required_kind != nullptr && parameter.kind != required_kind) continue;
         const std::string key = normalized_key(parameter.name);
         for (const char* name : names) {
             const std::string wanted = normalized_key(name);
-            if (!wanted.empty() && key.find(wanted) != std::string::npos) return &parameter;
+            if (wanted.empty()) continue;
+            if (key.find("scratch") != std::string::npos && wanted.find("scratch") == std::string::npos) continue;
+            if (key.find(wanted) != std::string::npos) return &parameter;
         }
     }
     return nullptr;
@@ -500,7 +513,7 @@ static bool material_parameters_enable_flag(
     const std::vector<MaterialParameterRecord>& parameters,
     std::initializer_list<const char*> names
 ) {
-    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names);
+    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names, true);
     if (parameter == nullptr) return false;
     std::string value = lower_copy(parameter->value);
     value.erase(std::remove_if(value.begin(), value.end(), [](unsigned char ch) {
@@ -518,7 +531,7 @@ static std::array<float, 4> byte4_parameter_channels(
     const std::vector<MaterialParameterRecord>& parameters,
     std::initializer_list<const char*> names
 ) {
-    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names);
+    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names, true);
     if (parameter == nullptr) return {0.0f, 0.0f, 0.0f, 0.0f};
     return byte4_channels(parameter->value);
 }
@@ -528,7 +541,7 @@ static float scalar_parameter_hint(
     std::initializer_list<const char*> names,
     float fallback = 0.0f
 ) {
-    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names);
+    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names, true);
     if (parameter == nullptr) return fallback;
     if (parameter->kind == "byte4") {
         const auto channels = byte4_channels(parameter->value);
@@ -541,7 +554,7 @@ static bool material_parameter_has_scalar(
     const std::vector<MaterialParameterRecord>& parameters,
     std::initializer_list<const char*> names
 ) {
-    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names);
+    const MaterialParameterRecord* parameter = find_material_parameter(parameters, names, true);
     return parameter != nullptr && (
         parameter->has_numeric || parameter->has_integer || parameter->kind == "byte4");
 }

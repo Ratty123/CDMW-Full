@@ -25,6 +25,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 fn sha256_bytes(bytes: &[u8]) -> String {
@@ -363,11 +365,24 @@ pub(crate) struct SaveReport {
 
 /// Write a part's kept edit: tiles it does not hold yet, then its file, then remove
 /// the tiles no part's file names any more.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn write_part_edit(
     root: &Path,
     edit: &PartEdit,
     new_tiles: &BTreeMap<String, Vec<u8>>,
 ) -> Result<SaveReport, String> {
+    write_part_edit_cancellable(root, edit, new_tiles, None)
+}
+
+pub(crate) fn write_part_edit_cancellable(
+    root: &Path,
+    edit: &PartEdit,
+    new_tiles: &BTreeMap<String, Vec<u8>>,
+    cancel: Option<&AtomicBool>,
+) -> Result<SaveReport, String> {
+    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err("save cancelled".into());
+    }
     if !is_part_key(&edit.key) {
         return Err(format!("invalid part key {:?}", edit.key));
     }
@@ -380,12 +395,18 @@ pub(crate) fn write_part_edit(
     }
     let mut written = 0;
     for (name, bytes) in new_tiles {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err("save cancelled".into());
+        }
         let path = tile_path(root, name);
         if path.is_file() {
             continue;
         }
         write_atomically(&path, bytes)?;
         written += 1;
+    }
+    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err("save cancelled".into());
     }
     // Every tile the file names is on disk before the file says so.
     for name in &names {
@@ -394,6 +415,9 @@ pub(crate) fn write_part_edit(
         }
     }
     let json = serde_json::to_vec_pretty(edit).map_err(|err| err.to_string())?;
+    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err("save cancelled".into());
+    }
     write_atomically(&part_edit_path(root, &edit.key), &json)?;
     let removed = prune_unnamed_tiles(root)?;
     Ok(SaveReport {
@@ -474,6 +498,7 @@ pub(crate) fn read_baked_cache(root: &Path, name: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) type SaveOutcome = (Result<SaveReport, String>, TileNameMemo);
+pub(crate) type PaintCacheRx = (u64, String, Receiver<Result<String, String>>);
 
 /// The kept-edit state of the paint session.
 #[derive(Default)]
@@ -485,8 +510,9 @@ pub(crate) struct PbrPaintPersist {
     /// The revision seen changing, and when; a save starts once it settles.
     pub changed: Option<(u64, Instant)>,
     pub memo: Option<TileNameMemo>,
+    pub cancel_save: Option<Arc<AtomicBool>>,
     pub save_rx: Option<Receiver<SaveOutcome>>,
-    pub cache_rx: Option<Receiver<Result<String, String>>>,
+    pub cache_rx: Option<PaintCacheRx>,
     /// The cache name of the session's mesh and bake settings.
     pub cache_name: Option<String>,
     /// Why the kept layers were not put back (shown until the user paints).
@@ -496,12 +522,28 @@ pub(crate) struct PbrPaintPersist {
 }
 
 impl PbrPaintPersist {
-    /// Forget the part (its save, if one runs, still arrives).
+    pub fn cancel_pending_save(&mut self) {
+        if let Some(flag) = self.cancel_save.take() {
+            flag.store(true, Ordering::Relaxed);
+        }
+        self.save_rx = None;
+    }
+
+    pub fn cancel_and_take_save_rx(&mut self) -> Option<Receiver<SaveOutcome>> {
+        if let Some(flag) = self.cancel_save.take() {
+            flag.store(true, Ordering::Relaxed);
+        }
+        self.save_rx.take()
+    }
+
+    /// Forget the part (its save, if one runs, is cancelled before replacing the edit file).
     pub fn forget_part(&mut self) {
+        self.cancel_pending_save();
         self.key = None;
         self.identity = None;
         self.changed = None;
         self.cache_name = None;
+        self.cache_rx = None;
         self.restore_note = None;
         self.restored_layers = 0;
     }
@@ -536,6 +578,9 @@ impl PbrPaintPersist {
             return false;
         }
         let mut memo = self.memo.take().unwrap_or_default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        self.cancel_save = Some(cancel);
         let (tx, rx) = bounded(1);
         self.save_rx = Some(rx);
         self.saved_revision = revision;
@@ -557,7 +602,7 @@ impl PbrPaintPersist {
                         layer_counter,
                         layers,
                     };
-                    write_part_edit(&root, &edit, &encoded.tiles)
+                    write_part_edit_cancellable(&root, &edit, &encoded.tiles, Some(&worker_cancel))
                 }
                 None => Err("nothing to keep".into()),
             };

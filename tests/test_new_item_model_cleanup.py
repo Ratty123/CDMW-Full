@@ -237,3 +237,23 @@ def test_preview_cleanup_cannot_remove_its_root_or_external_files(tmp_path, targ
     with pytest.raises(ValueError, match="inside its output root"):
         PreviewPackageCleanup(path, root).cleanup()
     assert root.is_dir() and outside.is_dir()
+
+
+def test_iter_retained_cleanup_workers_prunes_invalidated_lanes() -> None:
+    from shiboken6 import delete, isValid
+    from cdmw.workers.new_item_cleanup_worker import (
+        ModelSourceCleanupLane,
+        _retained_cleanup_lanes,
+        iter_retained_cleanup_workers,
+    )
+
+    QApplication.instance() or QApplication([])
+    lane = ModelSourceCleanupLane(synchronous=True)
+    _retained_cleanup_lanes.add(lane)
+    try:
+        delete(lane)
+        assert not isValid(lane)
+        assert iter_retained_cleanup_workers() == ()
+        assert lane not in _retained_cleanup_lanes
+    finally:
+        _retained_cleanup_lanes.discard(lane)

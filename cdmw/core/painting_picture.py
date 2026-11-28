@@ -34,6 +34,7 @@ __all__ = [
     "compose_picture",
     "dds_size",
     "find_canvas",
+    "fit_picture_to_size",
     "full_mip_count",
     "load_picture",
     "plan_picture_texture",
@@ -62,6 +63,7 @@ class CanvasMapping:
     uv_rect: Tuple[float, float, float, float]
     size_m: Tuple[float, float]
     vertex_count: int
+    clamped_size_m: Optional[Tuple[float, float]] = None
 
     @property
     def aspect(self) -> float:
@@ -132,9 +134,16 @@ def _canvas_of(submesh) -> Optional[CanvasMapping]:
     us, vs = [u for u, _ in uvs], [v for _, v in uvs]
     rect = tuple(min(1.0, max(0.0, value)) for value in (min(us), min(vs), max(us), max(vs)))
     size = (length_u * (max(us) - min(us)), length_v * (max(vs) - min(vs)))
-    if rect[2] - rect[0] <= 0 or rect[3] - rect[1] <= 0 or size[0] <= 0 or size[1] <= 0:
+    clamped_size = (length_u * (rect[2] - rect[0]), length_v * (rect[3] - rect[1]))
+    if clamped_size[0] <= 0 or clamped_size[1] <= 0 or size[0] <= 0 or size[1] <= 0:
         return None
-    return CanvasMapping(material=str(submesh.material).strip(), uv_rect=rect, size_m=size, vertex_count=len(vertices))
+    return CanvasMapping(
+        material=str(submesh.material).strip(),
+        uv_rect=rect,
+        size_m=size,
+        vertex_count=len(vertices),
+        clamped_size_m=clamped_size,
+    )
 
 
 def find_canvas(mesh, picture_materials: Sequence[str]) -> CanvasMapping:
@@ -161,8 +170,50 @@ def plan_picture_texture(texture_size: Tuple[int, int], canvas: CanvasMapping) -
     rect = (max(0, rect[0]), max(0, rect[1]), min(width, rect[2]), min(height, rect[3]))
     if rect[2] - rect[0] < 4 or rect[3] - rect[1] < 4:
         raise PaintingPictureError("The frame's canvas covers too few texels to hold a picture.")
+    eff_size = canvas.clamped_size_m or canvas.size_m
+    eff_aspect = eff_size[0] / eff_size[1]
     return PicturePlan(width=width, height=height, mip_count=full_mip_count(width, height),
-                       dds_format=PICTURE_FORMAT, rect=rect, aspect=canvas.aspect)
+                       dds_format=PICTURE_FORMAT, rect=rect, aspect=eff_aspect)
+
+
+def _normalize_to_srgb_rgb(image):
+    import numpy as np
+    from PIL import Image, ImageCms, ImageOps
+
+    transposed = ImageOps.exif_transpose(image)
+    if transposed.mode.startswith("I;16") or transposed.mode in ("I", "F"):
+        arr = np.asarray(transposed, dtype=np.float32)
+        if transposed.mode.startswith("I;16"):
+            arr = np.clip(arr / np.float32(257.0), 0.0, 255.0)
+        elif transposed.mode == "F" and arr.size and float(np.nanmin(arr)) >= 0.0 and float(np.nanmax(arr)) <= 1.0:
+            arr = np.clip(arr * np.float32(255.0), 0.0, 255.0)
+        else:
+            lo = float(np.nanmin(arr)) if arr.size else 0.0
+            hi = float(np.nanmax(arr)) if arr.size else 0.0
+            arr = (arr - lo) * (255.0 / (hi - lo)) if hi > lo else np.clip(arr, 0.0, 255.0)
+        return Image.fromarray(np.nan_to_num(arr, nan=0.0).astype(np.uint8), "L").convert("RGB")
+    icc = transposed.info.get("icc_profile")
+    working = transposed
+    if icc and working.mode in ("RGB", "RGBA", "L", "LA"):
+        try:
+            src_profile = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+            srgb_profile = ImageCms.createProfile("sRGB")
+            out_mode = "RGBA" if working.mode == "RGBA" else "RGB"
+            working = ImageCms.profileToProfile(working, src_profile, srgb_profile, outputMode=out_mode)
+        except Exception:
+            working = transposed
+    has_alpha = working.mode in ("RGBA", "LA", "PA") or (working.mode == "P" and "transparency" in working.info)
+    if has_alpha:
+        rgba = working.convert("RGBA")
+        arr = np.asarray(rgba, dtype=np.uint8)
+        opaque = arr[..., 3] > 0
+        if np.any(opaque):
+            mean_rgb = tuple(int(round(float(arr[..., c][opaque].mean()))) for c in range(3))
+        else:
+            mean_rgb = (245, 240, 232)
+        matte = Image.new("RGBA", rgba.size, (*mean_rgb, 255))
+        return Image.alpha_composite(matte, rgba).convert("RGB")
+    return working.convert("RGB")
 
 
 def load_picture(path) -> "object":
@@ -178,7 +229,7 @@ def load_picture(path) -> "object":
     try:
         with Image.open(io.BytesIO(source.read_bytes())) as image:
             image.load()
-            picture = image.convert("RGB")
+            picture = _normalize_to_srgb_rgb(image)
     except (OSError, UnidentifiedImageError, ValueError, Image.DecompressionBombError) as exc:
         raise PaintingPictureError(f"{source.name} could not be read as a picture: {exc}") from exc
     if picture.width < 1 or picture.height < 1:
@@ -186,11 +237,18 @@ def load_picture(path) -> "object":
     return picture
 
 
+def _validate_fit(fit: str) -> str:
+    if fit not in (FIT_FILL, FIT_WHOLE):
+        raise PaintingPictureError(f"Unknown picture fit {fit!r}.")
+    return fit
+
+
 def shape_picture(picture, aspect: float, fit: str):
     """The picture cropped (fill) or padded (whole) to the canvas's physical shape."""
 
     from PIL import Image, ImageStat
 
+    _validate_fit(fit)
     width, height = picture.size
     if fit == FIT_FILL:
         if width / height > aspect:
@@ -200,8 +258,6 @@ def shape_picture(picture, aspect: float, fit: str):
         keep = max(1, round(width / aspect))
         top = (height - keep) // 2
         return picture.crop((0, top, width, top + keep))
-    if fit != FIT_WHOLE:
-        raise PaintingPictureError(f"Unknown picture fit {fit!r}.")
     if width / height > aspect:
         box = (width, max(1, round(width / aspect)))
     else:
@@ -209,6 +265,35 @@ def shape_picture(picture, aspect: float, fit: str):
     colour = tuple(int(round(value)) for value in ImageStat.Stat(picture).mean[:3])
     canvas = Image.new("RGB", box, colour)
     canvas.paste(picture, ((box[0] - width) // 2, (box[1] - height) // 2))
+    return canvas
+
+
+def fit_picture_to_size(picture, target_size: Tuple[int, int], *, fit: str = FIT_FILL, aspect: Optional[float] = None):
+    """Fit `picture` into `target_size` at target resolution, avoiding oversized padding buffers."""
+
+    from PIL import Image, ImageStat
+
+    _validate_fit(fit)
+    tw = max(1, int(target_size[0]))
+    th = max(1, int(target_size[1]))
+    eff_aspect = float(aspect) if aspect and aspect > 0 else (tw / th)
+    rgb = picture if picture.mode == "RGB" else _normalize_to_srgb_rgb(picture)
+    src_w, src_h = rgb.size
+    if src_w < 1 or src_h < 1:
+        raise PaintingPictureError("The picture has no pixels.")
+    if fit == FIT_FILL:
+        cropped = shape_picture(rgb, eff_aspect, FIT_FILL)
+        return cropped.resize((tw, th), Image.Resampling.LANCZOS)
+    if (src_w / src_h) >= eff_aspect:
+        scaled_w = tw
+        scaled_h = max(1, min(th, round(th * eff_aspect / (src_w / src_h))))
+    else:
+        scaled_h = th
+        scaled_w = max(1, min(tw, round(tw * (src_w / src_h) / eff_aspect)))
+    scaled = rgb.resize((scaled_w, scaled_h), Image.Resampling.LANCZOS)
+    colour = tuple(int(round(value)) for value in ImageStat.Stat(scaled).mean[:3])
+    canvas = Image.new("RGB", (tw, th), colour)
+    canvas.paste(scaled, ((tw - scaled_w) // 2, (th - scaled_h) // 2))
     return canvas
 
 
@@ -223,7 +308,7 @@ def compose_picture(picture, plan: PicturePlan, *, fit: str = FIT_FILL):
     from PIL import Image
 
     x0, y0, x1, y1 = plan.rect
-    shaped = shape_picture(picture.convert("RGB"), plan.aspect, fit).resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
+    shaped = fit_picture_to_size(picture, (x1 - x0, y1 - y0), fit=fit, aspect=plan.aspect)
     pixels = np.asarray(shaped, dtype=np.uint8)
     full = np.pad(pixels, ((y0, plan.height - y1), (x0, plan.width - x1), (0, 0)), mode="edge")
     alpha = np.full(full.shape[:2] + (1,), 255, dtype=np.uint8)

@@ -12,10 +12,13 @@ from cdmw.ui.main_window import MainWindow
 from cdmw.ui.shell.app_context import AppContext
 
 
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
 @pytest.mark.parametrize("variant", ["legacy", "compact_rail"])
-def test_mod_management_navigation_opens_and_repackage_stays_retired(tmp_path, variant):
-    app = QApplication.instance() or QApplication([])
-    font, palette, stylesheet = app.font(), app.palette(), app.styleSheet()
+def test_mod_management_navigation_opens_and_repackage_stays_retired(tmp_path, variant, app, preserve_app_appearance):
     settings = create_settings(settings_file_path=tmp_path / "navigation.cfg")
     settings.setValue("ui/shell_variant", variant)
     settings.setValue("ui/active_tool_key", "archive_browser")
@@ -44,7 +47,4 @@ def test_mod_management_navigation_opens_and_repackage_stays_retired(tmp_path, v
         window._finalize_close()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        app.setPalette(palette)
-        app.setStyleSheet(stylesheet)
-        app.setFont(font)
         app.processEvents()

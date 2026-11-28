@@ -45,10 +45,16 @@ def load_settings_index(snapshot, *, stop_event=None):
     available = snapshot.sources.tables if snapshot.sources is not None else {}
     unavailable = tuple(name for name in ('itemuseinfo', 'dropsetinfo', 'skillinfo') if name not in available)
     from cdmw.services.new_item_tables import row_metadata
+    import inspect
+
+    accepts_key_layout = any(
+        p.name == "key_layout" or p.kind == inspect.Parameter.VAR_KEYWORD
+        for p in inspect.signature(read_item_use_layout).parameters.values()
+    )
     for key, (raw, sk, kl) in (row_metadata(snapshot, 'itemuseinfo', stop_event=stop_event) if 'itemuseinfo' in available else {}).items():
         raise_if_cancelled(stop_event)
         try:
-            layout = read_item_use_layout(raw, key_layout=kl)
+            layout = read_item_use_layout(raw, key_layout=kl) if accepts_key_layout else read_item_use_layout(raw)
             name = Cursor(layout.data('_stringKey')).text() if '_stringKey' in layout.fields else sk
             actions.append((key, name, layout.variants[0]))
         except (RecordError, UnicodeError):
@@ -162,17 +168,17 @@ def validate_settings_dependencies(settings, snapshot, *, stop_event=None):
         load_use_action(snapshot, key, stop_event=stop_event)
 
 
-def inherited_settings(settings, raw):
+def inherited_settings(settings, raw, *, key_layout=None):
     from cdmw.core.iteminfo_settings import read_item_settings
     from cdmw.domain.new_item.item_settings import SETTINGS_FIELDS
-    template, _quantities = read_item_settings(raw)
+    template, _quantities = read_item_settings(raw, key_layout=key_layout)
     return replace(settings, **{name: getattr(template, name) for name in SETTINGS_FIELDS
                                 if name != 'quantities' and getattr(settings, name) is None})
 
 
-def validate_stat_dependencies(raw, snapshot, *, stop_event=None):
+def validate_stat_dependencies(raw, snapshot, *, stop_event=None, key_layout=None):
     from cdmw.core.iteminfo_stats import read_item_stats
-    statistics, skills = read_item_stats(raw)
+    statistics, skills = read_item_stats(raw, key_layout=key_layout)
     for row in statistics:
         raise_if_cancelled(stop_event)
         if row.key == 0:
@@ -185,9 +191,9 @@ def validate_stat_dependencies(raw, snapshot, *, stop_event=None):
         _reference(snapshot, 'skillinfo', skill.skill_key, stop_event=stop_event)
 
 
-def validate_inventory_dependencies(raw, snapshot, *, stop_event=None):
+def validate_inventory_dependencies(raw, snapshot, *, stop_event=None, key_layout=None):
     from cdmw.core.iteminfo_inventory import read_item_inventory
-    settings = read_item_inventory(raw)
+    settings = read_item_inventory(raw, key_layout=key_layout)
     for key in settings.material_items:
         raise_if_cancelled(stop_event)
         item = snapshot.rows.get(key)

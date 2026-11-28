@@ -233,7 +233,7 @@ class NewItemTaskControllerMixin:
 
     def start_plan(self) -> bool:
         if self._persist_identities and any(
-            peer is not self and peer.busy and peer._lane == "plan"
+            peer is not self and peer.busy and peer._lane in {"plan", "paintings"}
             for peer in self._live_identity_peers()
         ):
             self.status_message.emit("Another Create New Item workspace is building a plan. Wait for it to finish before allocating another item.", True)
@@ -475,11 +475,22 @@ class NewItemTaskControllerMixin:
         loose_files: bool = False,
     ) -> bool:
         """Build the requested paintings into a DMM mod folder (an earlier painting mod is extended)."""
+        if self._persist_identities and any(
+            peer is not self and peer.busy and peer._lane in {"plan", "paintings"}
+            for peer in self._live_identity_peers()
+        ):
+            self.status_message.emit("Another Create New Item workspace is allocating items. Wait for it to finish before building paintings.", True)
+            return False
+        if self.busy:
+            self.status_message.emit(f"Still busy with the previous step ({self._lane}); wait for it to finish.", True)
+            return False
         snapshot = self.snapshot
         if snapshot is None:
             on_error("Read the archives first.")
             return False
         requests = tuple(requests)
+        if self._persist_identities:
+            self._load_issued_identities()
         # Numbers handed to other mods this computer wrote, so a painting never reuses them.
         reserved = tuple(self.issued_keys)
         def task(log, stop):

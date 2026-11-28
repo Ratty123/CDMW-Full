@@ -579,6 +579,24 @@ def _authored_record(
     return bytes(record)
 
 
+def _skin_row_differs_from_derived(
+    edited: SubMesh,
+    vertex_index: int,
+    derived_slots: Sequence[int],
+    derived_weights: Sequence[float],
+) -> bool:
+    if not (0 <= vertex_index < len(edited.bone_indices) and vertex_index < len(edited.bone_weights)):
+        return False
+    live = [(int(s), float(w)) for s, w in zip(edited.bone_indices[vertex_index], edited.bone_weights[vertex_index]) if float(w) > 0.0]
+    live_map: dict[int, float] = {}
+    for slot, weight in live:
+        live_map[slot] = live_map.get(slot, 0.0) + weight
+    derived_map = {int(s): float(w) for s, w in zip(derived_slots, derived_weights) if float(w) > 0.0}
+    if set(live_map) != set(derived_map):
+        return True
+    return any(abs(live_map[s] - derived_map[s]) > (1.0 / 255.0 + 1e-4) for s in live_map)
+
+
 def _lod0_records_for_submesh(
     original: SubMesh,
     edited: SubMesh,
@@ -615,6 +633,14 @@ def _lod0_records_for_submesh(
         reference_slots: tuple[int, ...] = ()
         if skinned and origin.derived:
             reference_slots, reference_weights = derived_skin_row(parent_records, origin.weights)
+            if skin_weights_authorized and _skin_row_differs_from_derived(
+                edited, index, reference_slots, reference_weights,
+            ):
+                live = [(slot, weight) for slot, weight in zip(
+                    edited.bone_indices[index], edited.bone_weights[index],
+                ) if weight > 0.0]
+                reference_slots = tuple(slot for slot, _ in live)
+                reference_weights = tuple(weight for _, weight in live)
             influence_union_width = max(influence_union_width, len(reference_slots))
             skin = (reference_slots, reference_weights)
         elif skinned and skin_weights_authorized:
@@ -705,15 +731,37 @@ def build_pac_topology_rebuild(
     changed_skin = False
     for original, edited in zip(original_mesh.submeshes, edited_mesh.submeshes):
         provenance = getattr(edited, "topology_provenance", None)
-        parents = (tuple(origin.direct_parent for origin in provenance.vertex_origins)
-                   if provenance is not None else tuple(range(len(edited.vertices))))
-        for index, parent in enumerate(parents):
-            if (0 <= parent < len(original.bone_indices) and parent < len(original.bone_weights)
-                    and index < len(edited.bone_indices) and index < len(edited.bone_weights)
-                    and (tuple(edited.bone_indices[index]), tuple(edited.bone_weights[index]))
-                    != (tuple(original.bone_indices[parent]), tuple(original.bone_weights[parent]))):
-                changed_skin = True
-                break
+        if provenance is not None and _submesh_is_skinned(original):
+            has_derived = any(origin.derived for origin in provenance.vertex_origins)
+            records = _original_records(original, original_data) if has_derived else ()
+            for index, origin in enumerate(provenance.vertex_origins):
+                if not (index < len(edited.bone_indices) and index < len(edited.bone_weights)):
+                    continue
+                if origin.derived:
+                    parent_records = [records[parent] for parent in origin.parents]
+                    derived_slots, derived_weights = derived_skin_row(parent_records, origin.weights)
+                    if _skin_row_differs_from_derived(edited, index, derived_slots, derived_weights):
+                        changed_skin = True
+                        break
+                else:
+                    parent = origin.direct_parent
+                    if (0 <= parent < len(original.bone_indices) and parent < len(original.bone_weights)
+                            and (tuple(edited.bone_indices[index]), tuple(edited.bone_weights[index]))
+                            != (tuple(original.bone_indices[parent]), tuple(original.bone_weights[parent]))):
+                        changed_skin = True
+                        break
+        else:
+            parents = (tuple(origin.direct_parent for origin in provenance.vertex_origins)
+                       if provenance is not None else tuple(range(len(edited.vertices))))
+            for index, parent in enumerate(parents):
+                if (0 <= parent < len(original.bone_indices) and parent < len(original.bone_weights)
+                        and index < len(edited.bone_indices) and index < len(edited.bone_weights)
+                        and (tuple(edited.bone_indices[index]), tuple(edited.bone_weights[index]))
+                        != (tuple(original.bone_indices[parent]), tuple(original.bone_weights[parent]))):
+                    changed_skin = True
+                    break
+        if changed_skin:
+            break
     if skin_targets or changed_skin:
         # The topology writer must never discard an authored skin edit or trust
         # rows merely because a cleanup operation is present.

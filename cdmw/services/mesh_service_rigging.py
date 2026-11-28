@@ -65,6 +65,12 @@ def _with_session_export_lock(method):
     return locked
 
 
+def _sync_pose_preview_cached(session: _MeshEditSession) -> bool:
+    active = bool(getattr(session, "pose_preview_enabled", False) and _effective_pose_rotations(session))
+    session.pose_preview_active_cached = active
+    return active
+
+
 class MeshRiggingServiceMixin:
     @_with_session_export_lock
     def set_skeleton_resolution_reason(self, session_id: str, reason: str) -> None:
@@ -139,6 +145,7 @@ class MeshRiggingServiceMixin:
         session = self._session(session_id)
         _require_clean_python_skeleton_state(session)
         session.pose_preview_enabled = bool(enabled)
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -177,6 +184,7 @@ class MeshRiggingServiceMixin:
             current[2] + delta[2],
         )
         session.pose_preview_enabled = True
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -187,6 +195,15 @@ class MeshRiggingServiceMixin:
         session.animation_clip = None
         session.animation_playback_enabled = False
         session.animation_time_seconds = 0.0
+        session.pose_preview_active_cached = False
+        return self.skeleton_summary(session_id)
+
+    @_with_session_export_lock
+    def reset_pose_rotations_only(self, session_id: str) -> MeshSkeletonSummary:
+        session = self._session(session_id)
+        _require_clean_python_skeleton_state(session)
+        session.bone_pose_rotations.clear()
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -198,6 +215,7 @@ class MeshRiggingServiceMixin:
         session.animation_clip = clip
         session.animation_time_seconds = 0.0
         session.animation_playback_enabled = False
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -207,6 +225,7 @@ class MeshRiggingServiceMixin:
         session.animation_clip = None
         session.animation_playback_enabled = False
         session.animation_time_seconds = 0.0
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -216,6 +235,7 @@ class MeshRiggingServiceMixin:
         session.animation_playback_enabled = bool(enabled and summary.animation_playback.ready)
         if session.animation_playback_enabled:
             session.pose_preview_enabled = True
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -240,6 +260,7 @@ class MeshRiggingServiceMixin:
         if session.animation_clip is not None and self.skeleton_summary(session_id).animation_playback.ready:
             session.animation_playback_enabled = True
             session.pose_preview_enabled = True
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -250,6 +271,7 @@ class MeshRiggingServiceMixin:
         session.animation_time_seconds = duration * _coerce_fraction(fraction)
         if summary.animation_playback.ready:
             session.pose_preview_enabled = True
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock
@@ -283,6 +305,7 @@ class MeshRiggingServiceMixin:
         if session.animation_clip is not None and self.skeleton_summary(session_id).animation_playback.ready:
             session.animation_playback_enabled = True
             session.pose_preview_enabled = True
+        _sync_pose_preview_cached(session)
         return self.skeleton_summary(session_id)
 
     @_with_session_export_lock

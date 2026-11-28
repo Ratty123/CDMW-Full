@@ -160,41 +160,45 @@ impl MeshParticles {
                 }
             };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("indexed lightning particles"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_effect_mesh"),
-                compilation_options: Default::default(),
-                buffers: &[Some(EffectMeshVertex::layout())],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_effect_mesh"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: if hdr { super::effect_hdr::HDR_FORMAT } else { format },
-                    blend: Some(blend),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                cull_mode: None,
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: wgpu::MultisampleState {
-                count: samples,
-                ..Default::default()
-            },
-            multiview_mask: None,
-            cache: None,
+                label: Some("indexed lightning particles"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_effect_mesh"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(EffectMeshVertex::layout())],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_effect_mesh"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: if hdr {
+                            super::effect_hdr::HDR_FORMAT
+                        } else {
+                            format
+                        },
+                        blend: Some(blend),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(false),
+                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: wgpu::MultisampleState {
+                    count: samples,
+                    ..Default::default()
+                },
+                multiview_mask: None,
+                cache: None,
             })
         };
         Self {
@@ -237,7 +241,11 @@ impl MeshParticles {
         hdr: bool,
     ) {
         let mesh = &self.resources.meshes[mesh_index];
-        pass.set_pipeline(if hdr { &self.hdr_pipeline } else { &self.pipeline });
+        pass.set_pipeline(if hdr {
+            &self.hdr_pipeline
+        } else {
+            &self.pipeline
+        });
         pass.set_bind_group(0, camera, &[]);
         pass.set_bind_group(1, texture, &[]);
         pass.set_bind_group(2, depth, &[]);

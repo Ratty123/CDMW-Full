@@ -88,33 +88,44 @@ class AnimationBlenderBridgeController:
                     alive=self.alive,
                 )
             link = self.link
+            prior_status = link.status
             reuse = link.status.state == "connected" and self.alive(link.status.blender_pid)
             link.begin_export()
             generation = link.next_generation()
 
         folder = link.root / "packages" / f"{generation:04d}"
         staging = folder.with_name(folder.name + ".staging")
-        if staging.exists():
-            shutil.rmtree(staging)
-        staging.mkdir(parents=True, exist_ok=True)
-        glb_path = staging / "animation.glb"
-        write_glb(glb_path, skeleton, clip, name=clean_name)
+        try:
+            if staging.exists():
+                shutil.rmtree(staging)
+            staging.mkdir(parents=True, exist_ok=True)
+            glb_path = staging / "animation.glb"
+            write_glb(glb_path, skeleton, clip, name=clean_name)
 
-        package: dict[str, Any] = {
-            "schema": PACKAGE_SCHEMA,
-            "kind": "animation",
-            "generation": int(generation),
-            "source": clean_name,
-            "clip_name": clean_name,
-            "frame_start": 0,
-            "frame_end": max(1, int(getattr(clip, "last_frame", 1) or 1)),
-            "assets": [{"asset_id": "animation", "stem": stem, "glb": "animation.glb"}],
-            "parts": [],
-        }
-        atomic_write_json(staging / "package.json", package)
-        if folder.exists():
-            shutil.rmtree(folder)
-        staging.replace(folder)
+            package: dict[str, Any] = {
+                "schema": PACKAGE_SCHEMA,
+                "kind": "animation",
+                "generation": int(generation),
+                "source": clean_name,
+                "clip_name": clean_name,
+                "frame_start": 0,
+                "frame_end": max(1, int(getattr(clip, "last_frame", 1) or 1)),
+                "assets": [{"asset_id": "animation", "stem": stem, "glb": "animation.glb"}],
+                "parts": [],
+            }
+            atomic_write_json(staging / "package.json", package)
+            if folder.exists():
+                shutil.rmtree(folder)
+            staging.replace(folder)
+        except Exception as exc:  # noqa: BLE001
+            shutil.rmtree(staging, ignore_errors=True)
+            with self._lock:
+                if reuse:
+                    link.status = prior_status
+                else:
+                    link._advance("fault", reason=str(exc))
+                self.message = str(exc)
+            raise
 
         files = [
             protocol.file_ref(link.root, folder / "package.json", role="package"),
@@ -136,12 +147,13 @@ class AnimationBlenderBridgeController:
                 }
             link.mark_launch()
 
-        staged_addon = launcher.stage_addon(link.root / "addon", bridge_root=link.bridge_root)
-        command = launcher.launch_command(blender_exe, staged_addon / "launch.py", link.root, link.link_id)
         try:
+            staged_addon = launcher.stage_addon(link.root / "addon", bridge_root=link.bridge_root)
+            command = launcher.launch_command(blender_exe, staged_addon / "launch.py", link.root, link.link_id)
             pid = self._launch(command)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
+                link._advance("fault", reason=str(exc))
                 self.message = str(exc)
             raise BlenderBridgeAnimationError(str(exc)) from exc
 
@@ -162,6 +174,7 @@ class AnimationBlenderBridgeController:
                 return []
             link = self.link
             events = link.poll()
+            out = []
             for event in events:
                 kind = event.get("kind")
                 if kind == "hello":
@@ -171,9 +184,25 @@ class AnimationBlenderBridgeController:
                     self.message = "Clip loaded in Blender. Animate and click Send Animation to CDMW."
                 elif kind == "return_ready" and event.get("route") == "animation" and link.return_waiting is not None:
                     self._stage_return_locked(link, link.return_waiting)
+                elif kind == "export_request":
+                    body = event.get("body") or {}
+                    mode = str(body.get("mode", "game_file") or "game_file")
+                    msg = "Use Send Animation to CDMW to apply clip edits back into Clip Editor."
+                    link.mailbox.send("export_result", {
+                        "request_id": body.get("request_id", int(event["seq"])),
+                        "ok": False,
+                        "mode": mode,
+                        "output_path": "",
+                        "message": msg,
+                        "warnings": [],
+                    })
+                    self.message = msg
+                    out.append({"kind": "export_failed", "mode": mode, "output_path": "", "text": msg})
+                    continue
                 elif kind in {"faulted", "blender_missing", "blender_closed"}:
                     self.message = str(event.get("text", ""))
-            return events
+                out.append(event)
+            return out
 
     def _stage_return_locked(self, link: CdmwLink, message: dict[str, Any]) -> None:
         seq = int(message["seq"])

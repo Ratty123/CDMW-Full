@@ -58,8 +58,15 @@ class TextureJobReviewMixin:
             asset = self.job.assets[key]
             session = asset.session
             if session is not None:
+                from cdmw.ui.texture_workflow.editor_floating_state import with_composited_floating_selection
+
                 destination = Path(editor.workspace_root) / "review" / key / (Path(session.label).stem + ".png")
-                snapshots.append((key, destination, deepcopy(session.document), copy_texture_editor_layer_pixels(session.layer_pixels), asset.source_binding, None))
+                doc_snap, px_snap = with_composited_floating_selection(
+                    deepcopy(session.document),
+                    copy_texture_editor_layer_pixels(session.layer_pixels),
+                    session.floating_pixels,
+                )
+                snapshots.append((key, destination, doc_snap, px_snap, asset.source_binding, None))
             elif asset.source_path is not None:
                 snapshots.append((key, asset.source_path, None, None, asset.source_binding, None))
             elif asset.package_path is not None:

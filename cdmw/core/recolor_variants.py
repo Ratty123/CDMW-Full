@@ -30,7 +30,7 @@ from cdmw.core.texture_pipeline.inspection import parse_dds, read_png_dimensions
 from cdmw.core.texture_pipeline.preview import ensure_dds_display_preview_png
 from cdmw.domain.textures.output import max_mips_for_size
 from cdmw.core.texture_editor import apply_texture_editor_recolor, save_rgba_array_png
-from cdmw.core.texture_native import encode_dds_with_directxtex
+from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
 from cdmw.core.temp_cache import app_temp_cache_path, request_app_temp_cache_prune
 from cdmw.core.upscale_profiles import copy_mod_ready_loose_tree, infer_texture_semantics, is_technical_texture_type
 from cdmw.modding.working_mod_recipe import analyze_working_mod_package
@@ -753,21 +753,23 @@ def _template_from_dict(data: Mapping[str, object]) -> RecolorVariantTemplate:
 
 
 def _rule_from_dict(data: Mapping[str, object]) -> RecolorVariantRule:
-    return RecolorVariantRule(
-        rule_id=str(data.get("rule_id") or uuid.uuid4().hex[:12]),
-        label=str(data.get("label") or "Rule"),
-        enabled=_json_bool(data.get("enabled", True), True),
-        target_kind=str(data.get("target_kind") or "texture_slot"),
-        slot_kind=str(data.get("slot_kind") or ""),
-        filename_glob=str(data.get("filename_glob") or "*.dds"),
-        parameter_name=str(data.get("parameter_name") or "*"),
-        operation=str(data.get("operation") or "tint"),
-        source_color=_normalize_hex_color(str(data.get("source_color") or "#808080"), "#808080"),
-        target_color=_normalize_hex_color(str(data.get("target_color") or "#C85A30"), "#C85A30"),
-        tolerance=max(0, min(255, int(data.get("tolerance") or 48))),
-        strength=max(1, min(100, int(data.get("strength") or 100))),
-        preserve_luminance=_json_bool(data.get("preserve_luminance", True), True),
-    )
+        raw_tolerance = data.get("tolerance")
+        raw_strength = data.get("strength")
+        return RecolorVariantRule(
+            rule_id=str(data.get("rule_id") or uuid.uuid4().hex[:12]),
+            label=str(data.get("label") or "Rule"),
+            enabled=_json_bool(data.get("enabled", True), True),
+            target_kind=str(data.get("target_kind") or "texture_slot"),
+            slot_kind=str(data.get("slot_kind") or ""),
+            filename_glob=str(data.get("filename_glob") or "*.dds"),
+            parameter_name=str(data.get("parameter_name") or "*"),
+            operation=str(data.get("operation") or "tint"),
+            source_color=_normalize_hex_color(str(data.get("source_color") or "#808080"), "#808080"),
+            target_color=_normalize_hex_color(str(data.get("target_color") or "#C85A30"), "#C85A30"),
+            tolerance=max(0, min(255, int(48 if raw_tolerance is None or raw_tolerance == "" else raw_tolerance))),
+            strength=max(0, min(100, int(100 if raw_strength is None or raw_strength == "" else raw_strength))),
+            preserve_luminance=_json_bool(data.get("preserve_luminance", True), True),
+        )
 
 
 def _list_package_members(
@@ -1049,7 +1051,7 @@ def _texture_editor_settings_for_recolor_rule(rule: RecolorVariantRule) -> Textu
         recolor_source_hex=rule.source_color,
         recolor_target_hex=rule.target_color,
         recolor_tolerance=max(0, min(255, int(rule.tolerance))),
-        recolor_strength=max(1, min(100, int(rule.strength))),
+        recolor_strength=max(0, min(100, int(rule.strength))),
         recolor_preserve_luminance=bool(rule.preserve_luminance),
     )
 
@@ -1083,7 +1085,8 @@ def _apply_texture_rule_to_dds(
     edited_png = scratch_root / f"{dds_path.stem}_recolor.png"
     save_rgba_array_png(edited, edited_png)
     output_width, output_height = read_png_dimensions(edited_png)
-    mip_count = max(1, int(dds_info.mip_count or max_mips_for_size(output_width, output_height)))
+    max_mips = max_mips_for_size(dds_info.width, dds_info.height)
+    mip_count = max(1, min(max_mips, int(dds_info.mip_count or max_mips)))
     native_report = encode_dds_with_directxtex(
         edited_png,
         dds_path,
@@ -1091,6 +1094,8 @@ def _apply_texture_rule_to_dds(
         width=dds_info.width,
         height=dds_info.height,
         mip_count=mip_count,
+        source_color_policy=default_png_source_color_policy(dds_info.dds_format),
+        mip_alpha_policy="default" if dds_info.dds_format.upper().endswith("_SRGB") else "separate",
         stop_event=stop_event,
     )
     if native_report and dds_path.exists() and dds_path.stat().st_size > 0:
@@ -1117,8 +1122,40 @@ def _apply_material_color_rules(
         value_match = _VALUE_ATTR_RE.search(attrs_text)
         if value_match is None:
             return match.group(0)
-        alpha = _parse_hex_rgba(value_match.group("value"))[3] if _parse_hex_rgba(value_match.group("value")) else ""
-        new_color = _normalize_hex_color(rule.target_color, "#C85A30", alpha=alpha)
+        parsed = _parse_hex_rgba(value_match.group("value"))
+        if not parsed:
+            return match.group(0)
+        orig_r, orig_g, orig_b, alpha = parsed
+        target_parsed = _parse_hex_rgba(_normalize_hex_color(rule.target_color, "#C85A30"))
+        if not target_parsed:
+            return match.group(0)
+        tgt_r, tgt_g, tgt_b, _ = target_parsed
+        strength = max(0, min(100, int(rule.strength))) / 100.0
+        if strength <= 0.0:
+            return match.group(0)
+        weight = strength
+        if str(rule.operation or "").strip().lower() == "replace_color":
+            src_parsed = _parse_hex_rgba(_normalize_hex_color(rule.source_color, "#808080"))
+            if not src_parsed:
+                return match.group(0)
+            src_r, src_g, src_b, _ = src_parsed
+            dist = ((orig_r - src_r) ** 2 + (orig_g - src_g) ** 2 + (orig_b - src_b) ** 2) ** 0.5
+            tol = max(0, min(255, int(rule.tolerance)))
+            if tol == 0:
+                if dist > 0.0:
+                    return match.group(0)
+                falloff = 1.0
+            else:
+                if dist > float(tol):
+                    return match.group(0)
+                falloff = max(0.0, 1.0 - dist / float(tol))
+                if falloff <= 0.0:
+                    return match.group(0)
+            weight = strength * falloff
+        out_r = max(0, min(255, int(round(orig_r + (tgt_r - orig_r) * weight))))
+        out_g = max(0, min(255, int(round(orig_g + (tgt_g - orig_g) * weight))))
+        out_b = max(0, min(255, int(round(orig_b + (tgt_b - orig_b) * weight))))
+        new_color = f"#{out_r:02x}{out_g:02x}{out_b:02x}{alpha}"
         changed.append(parameter_name)
         start, end = value_match.span("value")
         updated_attrs = attrs_text[:start] + new_color + attrs_text[end:]

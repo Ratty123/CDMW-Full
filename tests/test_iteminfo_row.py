@@ -578,6 +578,84 @@ class VanillaItemInfoTests(unittest.TestCase):
             checked += 1
         self.assertGreater(checked, 6000)
 
+    def test_attachment_iteminfo_and_equipment_bonuses_accept_indexed_3840(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from cdmw.core.archive_attachment_iteminfo import (
+            AttachmentEquipTypeRecord,
+            _attachment_iteminfo_behavior_records_for_hashes,
+        )
+        from cdmw.core.archive_format import hashlittle
+        from cdmw.core.new_item_record import text_bytes
+        from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
+        from cdmw.services.new_item_equipment_bonuses import load_equipment_bonuses
+        from cdmw.services.new_item_snapshot import TablePair
+
+        equip_hash = equip_type_key("OneHandSword")
+        model_hash = hashlittle(b"cd_idx_sword_0001", 0xC5EDE)
+        item_row = bytearray(struct.pack("<II B", 1005001, 42, 0))
+        item_row += struct.pack("<I", model_hash)
+        item_row += struct.pack("<I", equip_hash)
+        item_header = encode_staticinfo_3840_header(
+            4, [((1005001).to_bytes(4, "little"), "IndexedSword", 0, len(item_row))]
+        )
+        records, err = _attachment_iteminfo_behavior_records_for_hashes(
+            bytes(item_row),
+            item_header,
+            [AttachmentEquipTypeRecord(row_index=0, row_id=equip_hash, name="OneHandSword")],
+            [model_hash],
+        )
+        self.assertEqual(err, "", err)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].internal_name, "IndexedSword")
+        self.assertEqual(records[0].item_id, 1005001)
+
+        # Indexed buffinfo row decoded via row_metadata (string_key in header, _staticInfoIndex in body).
+        effect = b"\x00\x02" + bytes(34) + text_bytes("Owned bonus") + bytes(73)
+        buff_row = (
+            struct.pack("<II", 77, 0)
+            + b"\x00\x01"
+            + bytes(15)
+            + struct.pack("<iiI", 0, 1, 1)
+            + struct.pack("<i", 1)
+            + effect
+            + bytes(4)
+        )
+        buff_header = encode_staticinfo_3840_header(
+            4, [((77).to_bytes(4, "little"), "IdxBuff", 0, len(buff_row))]
+        )
+        fake_item = parse_iteminfo_row(build_row())
+        fake_item = fake_item.__class__(
+            **{
+                **{f.name: getattr(fake_item, f.name) for f in fake_item.__dataclass_fields__.values()},
+                "equip_type_key": equip_hash,
+                "enchant_levels": (
+                    fake_item.enchant_levels[0].__class__(
+                        **{
+                            **{f.name: getattr(fake_item.enchant_levels[0], f.name) for f in fake_item.enchant_levels[0].__dataclass_fields__.values()},
+                            "equip_buffs": (77,),
+                            "equip_buff_extras": (1,),
+                        }
+                    ),
+                ),
+            }
+        )
+        body_entry = SimpleNamespace(path="gamedata/binarystaticinfo__/bin/buffinfo.staticinfobody")
+        head_entry = SimpleNamespace(path="gamedata/binarystaticinfo__/bin/buffinfo.staticinfoheader")
+        snap = SimpleNamespace(
+            sources=SimpleNamespace(tables={"buffinfo": (body_entry, head_entry)}),
+            rows={fake_item.key: fake_item},
+            metadata_pairs={},
+            row_sources={},
+            _authoring_indexes={},
+            payload=lambda p: buff_row if p.endswith("body") else buff_header,
+            item_names=lambda: {fake_item.key: "Sword"},
+        )
+        bonus_index = load_equipment_bonuses(snap)
+        self.assertEqual(bonus_index.buffs[77].name, "IdxBuff")
+        self.assertFalse(bonus_index.unsupported)
+
 
 if __name__ == "__main__":
     unittest.main()

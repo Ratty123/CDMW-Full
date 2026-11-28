@@ -40,7 +40,10 @@ impl EffectDepthCache {
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&parameters));
         {
             let mut cache = self.cached_binding.borrow_mut();
-            if cache.as_ref().is_none_or(|(cached_id, _)| *cached_id != depth_id) {
+            if cache
+                .as_ref()
+                .is_none_or(|(cached_id, _)| *cached_id != depth_id)
+            {
                 let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("effect depth reconstruction"),
                     layout,

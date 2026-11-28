@@ -7,7 +7,7 @@ import json
 import time
 import weakref
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QProcess, QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QByteArray, QElapsedTimer, QEvent, QProcess, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
@@ -65,7 +65,7 @@ class RustNewItemStudioTab(QWidget):
     _input_received = Signal(object)
 
     def __init__(self, parent=None, *, window=None, service=None, workflow=None,
-                 tool_key="new_item_studio", title="Create New Item"):
+                 tool_key="new_item_studio", title="Create New Item", show_live_link=True):
         super().__init__(parent)
         self.setObjectName(tool_key)
         self._window = window
@@ -110,20 +110,24 @@ class RustNewItemStudioTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
-        from cdmw.ui.live_link.pick_button import PickFromGameButton
+        if show_live_link:
+            # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
+            from cdmw.ui.live_link.pick_button import PickFromGameButton
 
-        self.live_link_pick_button = PickFromGameButton("new_item", shell=window)
-        live_link_row = QHBoxLayout()
-        live_link_row.setContentsMargins(8, 4, 8, 0)
-        live_link_row.addStretch(1)
-        live_link_row.addWidget(self.live_link_pick_button)
-        from cdmw.ui.live_link.preview import PreviewInLiveEditButton
-        from cdmw.ui.live_link.studio_previews import new_item_model_spec
+            self.live_link_pick_button = PickFromGameButton("new_item", shell=window)
+            live_link_row = QHBoxLayout()
+            live_link_row.setContentsMargins(8, 4, 8, 0)
+            live_link_row.addStretch(1)
+            live_link_row.addWidget(self.live_link_pick_button)
+            from cdmw.ui.live_link.preview import PreviewInLiveEditButton
+            from cdmw.ui.live_link.studio_previews import new_item_model_spec
 
-        self.live_link_preview_button = PreviewInLiveEditButton(lambda: new_item_model_spec(self), op="import")
-        live_link_row.addWidget(self.live_link_preview_button)
-        layout.addLayout(live_link_row)
+            self.live_link_preview_button = PreviewInLiveEditButton(lambda: new_item_model_spec(self), op="import")
+            live_link_row.addWidget(self.live_link_preview_button)
+            layout.addLayout(live_link_row)
+        else:
+            self.live_link_pick_button = None
+            self.live_link_preview_button = None
         self._host = RustMeshEditorHostFrame()
         self._host.setObjectName("NewItemRustHost")
         self._host.show_loading(f"Preparing {title}…")
@@ -146,6 +150,8 @@ class RustNewItemStudioTab(QWidget):
 
     def prefill_template(self, key):
         self.workflow.prefill_template(key)
+        self._state_fingerprint = b""
+        self._publish_state()
 
     def open_ship_parts(self, item_key=None, *, mode="override"):
         self.workflow.open_ship_parts(item_key, mode=mode)
@@ -159,9 +165,13 @@ class RustNewItemStudioTab(QWidget):
 
     def open_model_source(self, path):
         self.workflow.open_model_source(path)
+        self._state_fingerprint = b""
+        self._publish_state()
 
     def continue_item_package(self, launch):
         self.workflow.continue_item_package(launch)
+        self._state_fingerprint = b""
+        self._publish_state()
 
     def prewarm(self):
         """Prepare the template workspace and renderer after shell startup."""
@@ -322,7 +332,9 @@ class RustNewItemStudioTab(QWidget):
     @Slot()
     def _read_stderr(self):
         if self._process is not None:
-            self._stderr = (self._stderr + bytes(self._process.readAllStandardError()).decode("utf-8", errors="replace"))[-8000:]
+            raw = self._process.readAllStandardError()
+            if isinstance(raw, (QByteArray, bytes, bytearray, memoryview)):
+                self._stderr = (self._stderr + bytes(raw).decode("utf-8", errors="replace"))[-8000:]
 
     @Slot()
     def _read_stdout(self):
@@ -504,6 +516,8 @@ class RustNewItemStudioTab(QWidget):
         return len(recent) < 3
 
     def _schedule_device_reset_recovery(self):
+        if self._closed or getattr(self._window, "_shutting_down", False):
+            return
         now = time.monotonic()
         self._device_resets = [stamp for stamp in self._device_resets if now - stamp < 60] + [now]
         self._restart_pending = False
@@ -517,6 +531,8 @@ class RustNewItemStudioTab(QWidget):
         window; the interface cannot keep drawing, but the workspace state lives here.
         A few resets a minute are recovered; more fall through to the Retry message.
         """
+        if self._closed or getattr(self._window, "_shutting_down", False):
+            return False
         combined = f"{self._stderr}\n{self._last_failure}"
         has_reset_sign = any(sign in combined for sign in _DEVICE_RESET_SIGNS)
         if not has_reset_sign and not (was_page_channel and (exit_code != 0 or not self._first_frame_ready)):

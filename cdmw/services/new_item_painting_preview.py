@@ -81,8 +81,11 @@ def composed_picture_png(frame, picture, fit: str, folder: Path) -> Path:
         composed = compose_picture(load_picture(source), plan, fit=fit)
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(target.stem + f".{os.getpid()}.{threading.get_ident()}.part.png")
-        composed.save(partial)
-        os.replace(partial, target)
+        try:
+            composed.save(partial)
+            os.replace(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
     _prune(target.parent, target)
     return target
 
@@ -116,8 +119,11 @@ def _bind_missing_frame_textures(model, canvas_material: str, pami_text: str, te
         if entry is None:
             continue
         raise_if_cancelled(stop_event, "The 3D view was cancelled.")
+        from cdmw.domain.cancellation import RunCancelled
         try:
             mesh.preview_texture_path = str(texture_preview(entry, stop_event=stop_event))
+        except RunCancelled:
+            raise
         except Exception:  # noqa: BLE001 - the part keeps its plain colour, as before
             continue
         mesh.preview_texture_image = None

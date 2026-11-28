@@ -33,7 +33,10 @@ Unedited mappings retain the donor's material and flags. Preserved appearance
 edits keep compatible same-part dye wiring. An RGB mask changes only its proven
 texture parameter, never an inferred or fuzzy material binding.
 """
-    source_text, target_text = source.decode("utf-8-sig"), target.decode("utf-8-sig")
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+
+    source_text = source.decode("utf-8-sig")
+    target_text, target_format = decode_pac_xml_payload(target)
     source_properties = {int(match.group(1)): match.group(2) for match in _PROPERTY.finditer(source_text)}
     selected = {entry.target_submesh:entry for entry in assignments}
     seen = set()
@@ -82,6 +85,6 @@ texture parameter, never an inferred or fuzzy material binding.
         raise ValueError("Every dye assignment must name an exact target material submesh")
     for start,end,text in sorted(edits,reverse=True):
         target_text = target_text[:start]+text+target_text[end:]
-    result = target_text.encode("utf-8")
+    result = encode_pac_xml_text(target_text, target_format)
     material_dye_bindings(result)
     return result

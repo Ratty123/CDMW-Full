@@ -286,6 +286,7 @@ class BridgeSession:
             self.last_result = dict(body)
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
+                textures.refresh_pixel_hashes(blender_io.tagged_parts(self.link_id))
                 self.baseline = self._fingerprints()
                 self.touched = set()
                 self.sync = "in_sync"
@@ -458,6 +459,8 @@ class BridgeSession:
 
     # -- dirty tracking --------------------------------------------------------
     def _fingerprints(self) -> dict[str, str]:
+        from . import textures
+
         rows: dict[str, hashlib._Hash] = {}
         for obj in blender_io.tagged_parts(self.link_id):
             # Keyed by worn-set piece, so only the pieces the artist touched go back.
@@ -466,10 +469,31 @@ class BridgeSession:
             coords = [0.0] * (len(mesh.vertices) * 3)
             mesh.vertices.foreach_get("co", coords)
             digest.update(struct.pack(f"<{len(coords)}f", *coords))
-            digest.update(str(len(mesh.polygons)).encode())
+            poly_verts = [v for poly in mesh.polygons for v in poly.vertices]
+            digest.update(struct.pack(f"<{len(poly_verts)}I", *poly_verts))
+            for uv_layer in tuple(mesh.uv_layers)[:2]:
+                uv_data = [0.0] * (len(mesh.loops) * 2)
+                if len(uv_layer.data) == len(mesh.loops):
+                    uv_layer.data.foreach_get("uv", uv_data)
+                digest.update(struct.pack(f"<{len(uv_data)}f", *uv_data))
+            try:
+                normals = [c for n in mesh.corner_normals for c in n.vector]
+            except AttributeError:
+                normals = [c for loop in mesh.loops for c in loop.normal]
+            digest.update(struct.pack(f"<{len(normals)}f", *normals))
+            matrix_vals = [float(v) for col in obj.matrix_world for v in col]
+            digest.update(struct.pack(f"<{len(matrix_vals)}f", *matrix_vals))
+            if getattr(mesh, "shape_keys", None):
+                sk = [(k.name, float(k.value)) for k in mesh.shape_keys.key_blocks]
+                digest.update(repr(sk).encode())
             for vertex in mesh.vertices:
                 digest.update(b"".join(struct.pack("<If", g.group, g.weight) for g in vertex.groups))
             digest.update(repr([tuple(m.type for m in obj.modifiers)]).encode())
+            tex_state = {
+                role: (textures._hash(img), bool(getattr(img, "is_dirty", False)))
+                for role, img in sorted(textures.role_images(obj).items())
+            }
+            digest.update(repr(sorted(tex_state.items())).encode())
         return {asset: value.hexdigest() for asset, value in rows.items()}
 
     def dirty_assets(self) -> list[str]:
@@ -543,12 +567,17 @@ class BridgeSession:
             "dmm_mods_root": str(dmm_mods_root or ""),
         })
 
-    def detect_export_context(self, preferred_asset_id: str = "") -> dict[str, Any]:
+    def detect_export_context(self, preferred_asset_id: str = "", *, inspect_mesh: bool = True) -> dict[str, Any]:
         """Auto-detect what artist work is selected/edited and choose the safest route."""
 
         if self.package.get("kind") == "animation" or (self.active_animation and self._active_is_animation()):
             anim_meta = self.active_animation or self.package
-            anim_summary = self.check("animation")
+            if inspect_mesh:
+                anim_summary = self.check("animation")
+                ready = not anim_summary["blocked"]
+                issues = list(anim_summary.get("findings") or ())
+            else:
+                ready, issues = True, []
             return {
                 "kind": "animation",
                 "route": "animation",
@@ -557,8 +586,8 @@ class BridgeSession:
                 "asset_id": str(anim_meta.get("asset_id") or "animation"),
                 "source_path": str(anim_meta.get("source_path") or ""),
                 "skeleton_path": str(anim_meta.get("skeleton_path") or ""),
-                "ready": not anim_summary["blocked"],
-                "issues": list(anim_summary.get("findings") or ()),
+                "ready": ready,
+                "issues": issues,
                 "session_kind": self.link_kind,
             }
 
@@ -567,17 +596,31 @@ class BridgeSession:
         if target_id:
             parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
         if parts:
+            info = self.pulled_assets.get(target_id or "", {})
+            label = str(info.get("stem") or parts[0].get("cdmw_node_name") or parts[0].name)
+            asset_id = str(target_id or (parts[0].get("cdmw_asset_id") or ""))
+            source_path = str(info.get("source_path") or parts[0].get("cdmw_source_path") or "")
+            if not inspect_mesh:
+                return {
+                    "kind": "mesh_edit",
+                    "route": "edit",
+                    "label": label,
+                    "mode_label": "Mesh Edit / Replacement",
+                    "asset_id": asset_id,
+                    "source_path": source_path,
+                    "ready": True,
+                    "issues": [],
+                    "session_kind": self.link_kind,
+                }
             edit_summary = self.check("edit", asset_id=target_id)
             if not edit_summary["blocked"]:
-                info = self.pulled_assets.get(target_id or "", {})
-                label = str(info.get("stem") or parts[0].get("cdmw_node_name") or parts[0].name)
                 return {
                     "kind": "mesh_edit",
                     "route": "edit",
                     "label": label,
                     "mode_label": "Exact Edit (keeps cloth & weights)",
-                    "asset_id": str(target_id or (parts[0].get("cdmw_asset_id") or "")),
-                    "source_path": str(info.get("source_path") or parts[0].get("cdmw_source_path") or ""),
+                    "asset_id": asset_id,
+                    "source_path": source_path,
                     "ready": True,
                     "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
@@ -587,16 +630,14 @@ class BridgeSession:
                 c in {"TOPOLOGY_CHANGED", "ID_MISSING", "ID_INVALID", "UV_SEAM_ADDED"}
                 for c in edit_summary.get("blocking_codes", ())
             )
-            info = self.pulled_assets.get(target_id or "", {})
-            label = str(info.get("stem") or parts[0].get("cdmw_node_name") or parts[0].name)
             if topo_only:
                 return {
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
                     "mode_label": "Full Replacement (topology changed)",
-                    "asset_id": str(target_id or (parts[0].get("cdmw_asset_id") or "")),
-                    "source_path": str(info.get("source_path") or parts[0].get("cdmw_source_path") or ""),
+                    "asset_id": asset_id,
+                    "source_path": source_path,
                     "ready": not rep_summary["blocked"],
                     "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
@@ -606,8 +647,8 @@ class BridgeSession:
                 "route": "edit",
                 "label": label,
                 "mode_label": "Needs Quick Fix before Export",
-                "asset_id": str(target_id or (parts[0].get("cdmw_asset_id") or "")),
-                "source_path": str(info.get("source_path") or parts[0].get("cdmw_source_path") or ""),
+                "asset_id": asset_id,
+                "source_path": source_path,
                 "ready": False,
                 "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                 "session_kind": self.link_kind,
@@ -615,7 +656,12 @@ class BridgeSession:
 
         models = blender_io.user_models(self.link_id)
         if models:
-            new_summary = self.check("new_item")
+            if inspect_mesh:
+                new_summary = self.check("new_item")
+                ready = not new_summary["blocked"]
+                issues = [f for f in new_summary.get("findings", ()) if f.get("severity") != checks.INFO]
+            else:
+                ready, issues = True, []
             return {
                 "kind": "new_item",
                 "route": "new_item",
@@ -623,13 +669,18 @@ class BridgeSession:
                 "mode_label": "Custom Model (Create New Item)",
                 "asset_id": "model",
                 "source_path": "",
-                "ready": not new_summary["blocked"],
-                "issues": [f for f in new_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                "ready": ready,
+                "issues": issues,
                 "session_kind": self.link_kind,
             }
 
         if self.active_animation:
-            anim_summary = self.check("animation")
+            if inspect_mesh:
+                anim_summary = self.check("animation")
+                ready = not anim_summary["blocked"]
+                issues = list(anim_summary.get("findings") or ())
+            else:
+                ready, issues = True, []
             return {
                 "kind": "animation",
                 "route": "animation",
@@ -638,8 +689,8 @@ class BridgeSession:
                 "asset_id": str(self.active_animation.get("asset_id") or "animation"),
                 "source_path": str(self.active_animation.get("source_path") or ""),
                 "skeleton_path": str(self.active_animation.get("skeleton_path") or ""),
-                "ready": not anim_summary["blocked"],
-                "issues": list(anim_summary.get("findings") or ()),
+                "ready": ready,
+                "issues": issues,
                 "session_kind": self.link_kind,
             }
 
@@ -721,7 +772,12 @@ class BridgeSession:
 
         self.export_pending = True
         self.last_export_result = {}
-        return self.mailbox.send("export_request", {
+        export_warnings: list[str] = []
+        if route != "animation" and textures.has_changed_textures(parts):
+            export_warnings.append(
+                "Modified Blender textures are not included in geometry-only direct export; use Send with Include textures to update textures."
+            )
+        payload = {
             "request_id": req_id,
             "mode": str(mode),
             "route": route,
@@ -732,7 +788,10 @@ class BridgeSession:
             "clip_name": str(ctx.get("label") or ""),
             "skeleton_path": str(ctx.get("skeleton_path") or ""),
             "files": [protocol.file_ref(self.root, glb_out, role="asset", asset_id=aid)],
-        })
+        }
+        if export_warnings:
+            payload["warnings"] = export_warnings
+        return self.mailbox.send("export_request", payload)
 
     # -- sending -----------------------------------------------------------------
     def worn_set(self) -> bool:
@@ -929,12 +988,12 @@ def open_link(link_root: Path | str, link_id: str) -> BridgeSession:
 
 
 def on_depsgraph_update(scene, depsgraph) -> None:
-    """Mark the pieces whose tagged objects changed geometry (registered by `ui.register`)."""
+    """Mark the pieces whose tagged objects changed geometry or transforms (registered by `ui.register`)."""
 
     if not _sessions:
         return
     for update in depsgraph.updates:
-        if not update.is_updated_geometry:
+        if not update.is_updated_geometry and not getattr(update, "is_updated_transform", False):
             continue
         datablock = getattr(update.id, "original", update.id)
         objects = [datablock] if isinstance(datablock, bpy.types.Object) else [
@@ -962,10 +1021,19 @@ def _auto_connect_hub() -> bool:
     return target is not None
 
 
+_daemon_proc = None
+
+
 def _maybe_start_daemon() -> None:
-    global _last_daemon_start, _daemon_starting
+    global _last_daemon_start, _daemon_starting, _daemon_proc
     from . import ui
 
+    if _daemon_proc is not None:
+        if _daemon_proc.poll() is None:
+            _daemon_starting = True
+            return
+        _daemon_proc = None
+        _daemon_starting = False
     now = time.time()
     if now - _last_daemon_start < DAEMON_RETRY_SECONDS:
         return
@@ -1000,9 +1068,10 @@ def _maybe_start_daemon() -> None:
         kwargs["start_new_session"] = True
     _last_daemon_start = now
     try:
-        subprocess.Popen(cmd, **kwargs)
+        _daemon_proc = subprocess.Popen(cmd, **kwargs)
         _daemon_starting = True
     except OSError:
+        _daemon_proc = None
         _daemon_starting = False
 
 

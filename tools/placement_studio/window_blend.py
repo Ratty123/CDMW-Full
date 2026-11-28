@@ -104,32 +104,68 @@ class BlendSpaceMixin:
             self._blend_table.setRowCount(0)
             return
         self._blend_path, self._blend_data, self._blend_rows = path, data, rows
+        self._blend_shipped = [row.value for row in rows]
+        draft = self._motion_draft()
+        held = draft.blend.get(path.lower()) if draft is not None else None
+        queued_map = {
+            (str(item["owner"]), str(item["member"]), int(item["index"]), int(item["element"])): item["value"]
+            for item in (held.edits if held else ())
+        }
         self._blend_table.setRowCount(len(rows))
         for position, row in enumerate(rows):
             for column, text in enumerate((row.owner, str(row.index), row.member, str(row.element))):
                 item = QTableWidgetItem(text)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self._blend_table.setItem(position, column, item)
-            value = row.value
+            value = queued_map.get((row.owner, row.member, int(row.index), int(row.element)), row.value)
             self._blend_table.setItem(position, 4, QTableWidgetItem(
                 str(value).lower() if isinstance(value, bool) else (f"{value:.6g}" if isinstance(value, float) else str(value))))
         self._blend_status.setText(f"{len(rows)} stored value(s). Change a value, then Add to Your mod.")
 
-    def _changed_blend_edits(self) -> list:
+    @staticmethod
+    def _values_equal(left: object, right: object) -> bool:
+        import struct
+
+        if isinstance(left, bool) or isinstance(right, bool):
+            return bool(left) is bool(right)
+        if isinstance(left, float) or isinstance(right, float):
+            return struct.pack("<f", float(left)) == struct.pack("<f", float(right))
+        return left == right
+
+    def _changed_blend_edits(self) -> tuple[list, list]:
         from tools.placement_studio.motionblending import BlendEdit
 
         edits = []
+        reverts = []
+        shipped = getattr(self, "_blend_shipped", None) or [row.value for row in self._blend_rows]
+        draft = self._motion_draft()
+        held = draft.blend.get(self._blend_path.lower()) if (draft is not None and self._blend_path) else None
+        queued_keys = {
+            (str(item["owner"]), str(item["member"]), int(item["index"]), int(item["element"]))
+            for item in (held.edits if held else ())
+        }
         for position, row in enumerate(self._blend_rows):
             text = self._blend_table.item(position, 4).text().strip()
-            if isinstance(row.value, bool):
-                value = text.lower() in ("1", "true", "yes", "on")
-            elif isinstance(row.value, float):
+            orig = shipped[position]
+            if isinstance(orig, bool):
+                low = text.lower()
+                if low in ("1", "true", "yes", "on"):
+                    value: object = True
+                elif low in ("0", "false", "no", "off"):
+                    value = False
+                else:
+                    raise ValueError(f"Expected true or false for {row.member}, got {text!r}")
+            elif isinstance(orig, float):
                 value = float(text)
             else:
                 value = int(text, 0)
-            if value != row.value:
+            key = (row.owner, row.member, int(row.index), int(row.element))
+            if self._values_equal(value, orig):
+                if key in queued_keys:
+                    reverts.append(key)
+            else:
                 edits.append(BlendEdit(row.owner, row.member, value, row.index, row.element))
-        return edits
+        return edits, reverts
 
     def _queue_blend_edits(self) -> None:
         from cdmw.services.motionblending_edit_service import MotionBlendEditError, edit_motionblending
@@ -139,21 +175,31 @@ class BlendSpaceMixin:
             self._blend_status.setText("Blend space edits need CDMW's game archives to be saved.")
             return
         try:
-            edits = self._changed_blend_edits()
+            edits, reverts = self._changed_blend_edits()
             held = draft.blend.get(self._blend_path.lower())
-            queued = [_blend_edit(item) for item in (held.edits if held else ())]
-            edit_motionblending(self._blend_data, self._blend_path, queued + edits)  # refuse now, not on save
+            revert_set = set(reverts)
+            queued = [
+                _blend_edit(item) for item in (held.edits if held else ())
+                if (str(item["owner"]), str(item["member"]), int(item["index"]), int(item["element"])) not in revert_set
+            ]
+            if queued or edits:
+                edit_motionblending(self._blend_data, self._blend_path, queued + edits)  # refuse now, not on save
         except (ValueError, MotionBlendEditError) as exc:
             self._blend_status.setText(f"Not added: {exc}")
             return
-        if not edits:
+        if not edits and not reverts:
             self._blend_status.setText("No value was changed.")
             return
+        for owner, member, index, element in reverts:
+            draft.remove_blend_edit(self._blend_path, owner, member, index, element)
         for edit in edits:
             draft.add_blend_edit(self._blend_path, self._blend_path.rsplit("/", 1)[-1], {
                 "owner": edit.owner, "member": edit.member, "value": edit.value, "index": edit.index,
                 "element": edit.element})
-        self._blend_status.setText(f"{len(edits)} change(s) added to Your mod.")
+        if reverts and not edits:
+            self._blend_status.setText(f"Reverted {len(reverts)} value(s) to shipped.")
+        else:
+            self._blend_status.setText(f"{len(edits)} change(s) added to Your mod.")
 
 
 def _blend_edit(item):

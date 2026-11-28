@@ -61,7 +61,10 @@ from cdmw.ui.texture_workflow.editor_export_tasks import (
     preview_texture_editor_native_dds_task,
     save_texture_editor_project_task,
 )
-from cdmw.ui.texture_workflow.editor_floating_state import texture_editor_snapshot_floating_pixels
+from cdmw.ui.texture_workflow.editor_floating_state import (
+    texture_editor_snapshot_floating_pixels,
+    with_composited_floating_selection,
+)
 from cdmw.ui.texture_workflow.editor_selection_state import current_texture_editor_selection_bounds
 from cdmw.ui.texture_workflow.editor_session import (
     create_texture_editor_session,
@@ -84,6 +87,7 @@ class TextureEditorFileIoUiMixin:
 
     def _refresh_native_dds_format_options(self) -> None:
         current = str(self.native_dds_format_combo.currentData() or "")
+        current_mip = str(self.native_dds_mip_combo.currentData() or "")
         preset = texture_editor_dds_preset(self._selected_native_dds_preset_key())
         self.native_dds_format_combo.blockSignals(True)
         self.native_dds_format_combo.clear()
@@ -94,7 +98,50 @@ class TextureEditorFileIoUiMixin:
             index = self.native_dds_format_combo.findData(preset.default_format)
         self.native_dds_format_combo.setCurrentIndex(max(0, index))
         self.native_dds_format_combo.blockSignals(False)
+
+        self.native_dds_mip_combo.blockSignals(True)
+        self.native_dds_mip_combo.clear()
+        self.native_dds_mip_combo.addItem("Preset Mips", "")
+        mip_labels = {"full": "Full Mips", "single": "Single Mip"}
+        for mode in preset.allowed_mip_modes:
+            self.native_dds_mip_combo.addItem(mip_labels.get(mode, mode.title()), mode)
+        mip_index = self.native_dds_mip_combo.findData(current_mip)
+        self.native_dds_mip_combo.setCurrentIndex(max(0, mip_index))
+        self.native_dds_mip_combo.blockSignals(False)
         self.native_dds_status_label.setText(native_texture_editor_backend_status_text())
+
+    def _sync_native_dds_preset_for_document(self) -> None:
+        document = getattr(self, "document", None)
+        if document is None:
+            return
+        binding = document.source_binding
+        tex_type = str(getattr(binding, "texture_type", "") or "").strip().lower()
+        orig_fmt = str(getattr(binding, "original_dds_format", "") or "").strip().upper()
+        if tex_type == "normal" or orig_fmt.startswith("BC5"):
+            preset_key = "normal"
+        elif tex_type == "emissive":
+            preset_key = "emissive"
+        elif tex_type in {"ui", "icon"}:
+            preset_key = "ui_icon"
+        elif tex_type in {"height", "displacement"} or orig_fmt.startswith(("R8_", "R16_")):
+            preset_key = "height_scalar"
+        elif tex_type in {"mask", "roughness", "metalness", "ao", "vector", "material"} or (
+            orig_fmt and not orig_fmt.endswith("_SRGB") and orig_fmt.startswith("BC7")
+        ):
+            preset_key = "mask_packed"
+        else:
+            preset_key = "base_color"
+        preset_idx = self.native_dds_preset_combo.findData(preset_key)
+        if preset_idx >= 0:
+            self.native_dds_preset_combo.blockSignals(True)
+            self.native_dds_preset_combo.setCurrentIndex(preset_idx)
+            self.native_dds_preset_combo.blockSignals(False)
+        self._refresh_native_dds_format_options()
+        if orig_fmt:
+            fmt_idx = self.native_dds_format_combo.findData(orig_fmt)
+            if fmt_idx >= 0:
+                self.native_dds_format_combo.setCurrentIndex(fmt_idx)
+
     def _handle_native_dds_preset_changed(self, *_args: object) -> None:
         self._refresh_native_dds_format_options()
     def _native_dds_options(self, output_path: Path, *, overwrite: bool = True) -> TextureEditorNativeDdsOptions:
@@ -104,7 +151,7 @@ class TextureEditorFileIoUiMixin:
             dds_format=str(self.native_dds_format_combo.currentData() or ""),
             mip_mode=str(self.native_dds_mip_combo.currentData() or ""),
             overwrite=overwrite,
-            preview_max_dimension=max(1024, int(max(getattr(self.document, "width", 1), getattr(self.document, "height", 1)))),
+            preview_max_dimension=1024,
             temp_root=Path(self.workspace_root) / "native_temp",
         )
     def _emit_native_dds_ready(self, path: Path, *, commit_mode: str) -> None:
@@ -140,8 +187,12 @@ class TextureEditorFileIoUiMixin:
             return
         output_path = Path(output_path_text).expanduser().resolve()
         self._last_save_dir = str(output_path.parent)
-        document = dataclasses.replace(self.document)
-        layer_pixels = copy_texture_editor_layer_pixels(self.layer_pixels)
+        document, layer_pixels = with_composited_floating_selection(
+            dataclasses.replace(self.document),
+            copy_texture_editor_layer_pixels(self.layer_pixels),
+            texture_editor_snapshot_floating_pixels(self._floating_pixels),
+        )
+        document = dataclasses.replace(document)
         padding = int(self.atlas_padding_spin.value())
         trim_transparent = bool(self.atlas_trim_checkbox.isChecked())
         def _task() -> object:
@@ -177,8 +228,12 @@ class TextureEditorFileIoUiMixin:
     def export_grid_slices_to(self, output_dir: Path, *, report_result=None, new_folder=False) -> None:
         output_dir = output_dir.expanduser().resolve()
         self._last_save_dir = str(output_dir)
-        document = dataclasses.replace(self.document)
-        layer_pixels = copy_texture_editor_layer_pixels(self.layer_pixels)
+        document, layer_pixels = with_composited_floating_selection(
+            dataclasses.replace(self.document),
+            copy_texture_editor_layer_pixels(self.layer_pixels),
+            texture_editor_snapshot_floating_pixels(self._floating_pixels),
+        )
+        document = dataclasses.replace(document)
         cell_size = int(self.grid_size_spin.value())
         padding = int(self.atlas_padding_spin.value())
         trim_transparent = bool(self.atlas_trim_checkbox.isChecked())
@@ -232,7 +287,7 @@ class TextureEditorFileIoUiMixin:
             self,
             "Open image or DDS for Texture Editor",
             self._last_open_dir,
-            "Supported files (*.png *.dds *.jpg *.jpeg *.bmp *.tga *.webp);;All files (*.*)",
+            "Supported files (*.png *.dds *.jpg *.jpeg *.bmp *.tga *.webp *.tif *.tiff);;All files (*.*)",
         )
         if not file_path:
             return
@@ -432,6 +487,7 @@ class TextureEditorFileIoUiMixin:
                 return
             _kind, _req_id, resolved_source, document, layer_pixels, session = result  # type: ignore[misc]
             self._create_session(document, layer_pixels, label=document.title, session=session)
+            self._sync_native_dds_preset_for_document()
             self._push_history(texture_editor_open_source_history_label())
             self._set_status(texture_editor_open_source_status_text(resolved_source), False)
 
@@ -462,6 +518,7 @@ class TextureEditorFileIoUiMixin:
         def _handle_open_project(result: object) -> None:
             document, layer_pixels, floating_pixels = result  # type: ignore[misc]
             self._create_session(document, layer_pixels, label=document.title)
+            self._sync_native_dds_preset_for_document()
             self._floating_pixels = None if floating_pixels is None else floating_pixels.copy()
             self._floating_mask = None if self._floating_pixels is None else self._floating_pixels[..., 3].copy()
             self._push_history(texture_editor_open_project_history_label())
@@ -516,8 +573,11 @@ class TextureEditorFileIoUiMixin:
     def _export_workspace_png(self, suffix: str, *, on_ready: Optional[Callable[[Path], None]] = None) -> None:
         if self.document is None:
             return
-        document = dataclasses.replace(self.document)
-        layer_pixels = copy_texture_editor_layer_pixels(self.layer_pixels)
+        document, layer_pixels = with_composited_floating_selection(
+            dataclasses.replace(self.document),
+            copy_texture_editor_layer_pixels(self.layer_pixels),
+            texture_editor_snapshot_floating_pixels(self._floating_pixels),
+        )
 
         def _task() -> object:
             return export_texture_editor_workspace_png_task(document, layer_pixels, self.workspace_root, suffix)
@@ -548,8 +608,11 @@ class TextureEditorFileIoUiMixin:
 
     def export_png_to(self, file_path: Path, *, report_result=None) -> None:
         self._last_save_dir = str(Path(file_path).expanduser().resolve().parent)
-        document = dataclasses.replace(self.document)
-        layer_pixels = copy_texture_editor_layer_pixels(self.layer_pixels)
+        document, layer_pixels = with_composited_floating_selection(
+            dataclasses.replace(self.document),
+            copy_texture_editor_layer_pixels(self.layer_pixels),
+            texture_editor_snapshot_floating_pixels(self._floating_pixels),
+        )
 
         def _task() -> object:
             return export_texture_editor_flattened_png_task(document, layer_pixels, Path(file_path))
@@ -581,8 +644,11 @@ class TextureEditorFileIoUiMixin:
     def export_dds_to(self, file_path: Path, *, report_result=None) -> None:
         output_path = Path(file_path).expanduser().resolve()
         self._last_save_dir = str(output_path.parent)
-        document = dataclasses.replace(self.document)
-        layer_pixels = copy_texture_editor_layer_pixels(self.layer_pixels)
+        document, layer_pixels = with_composited_floating_selection(
+            dataclasses.replace(self.document),
+            copy_texture_editor_layer_pixels(self.layer_pixels),
+            texture_editor_snapshot_floating_pixels(self._floating_pixels),
+        )
         options = self._native_dds_options(output_path)
 
         def _task() -> object:
@@ -609,8 +675,11 @@ class TextureEditorFileIoUiMixin:
             return
         preset_key = self._selected_native_dds_preset_key()
         output_path = texture_editor_compressed_preview_dds_path(self.document, self.workspace_root, preset_key)
-        document = dataclasses.replace(self.document)
-        layer_pixels = copy_texture_editor_layer_pixels(self.layer_pixels)
+        document, layer_pixels = with_composited_floating_selection(
+            dataclasses.replace(self.document),
+            copy_texture_editor_layer_pixels(self.layer_pixels),
+            texture_editor_snapshot_floating_pixels(self._floating_pixels),
+        )
         options = self._native_dds_options(output_path)
 
         def _task() -> object:

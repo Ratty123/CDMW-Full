@@ -21,6 +21,7 @@ _SLOT_KEYS = {
     "emission": "emissiveTexture", "emissive": "emissiveTexture",
     "roughness": "roughnessTexture", "metallic": "metallicTexture",
     "specular": "specularTexture", "opacity": "opacityTexture", "alpha": "opacityTexture",
+    "transparency": "opacityTexture",
 }
 
 
@@ -33,7 +34,7 @@ def _number(value, default):
 
 
 def _is_two_channel_dds(path: Path) -> bool:
-    """BC5 (ATI2), legacy or DX10 header, including the typeless DXGI code."""
+    """BC5 (ATI2) or R8G8, legacy or DX10 header, including the typeless DXGI code."""
     try:
         with path.open("rb") as stream:
             header = stream.read(148)
@@ -44,7 +45,7 @@ def _is_two_channel_dds(path: Path) -> bool:
     four_cc = header[84:88]
     if four_cc in {b"ATI2", b"BC5U", b"BC5S"}:
         return True
-    return four_cc == b"DX10" and len(header) >= 132 and int.from_bytes(header[128:132], "little") in {82, 83, 84}
+    return four_cc == b"DX10" and len(header) >= 132 and int.from_bytes(header[128:132], "little") in {49, 51, 82, 83, 84}
 
 
 def _with_reconstructed_normal_z(image):
@@ -57,6 +58,61 @@ def _with_reconstructed_normal_z(image):
     pixels[:, :, 2] = np.clip(np.rint((z + 1.0) * 127.5), 0, 255)
     pixels[:, :, 3] = 255
     return Image.fromarray(pixels.astype(np.uint8), "RGBA")
+
+
+def _flip_green_rgba(image):
+    """Invert the green channel (DirectX -Y <-> OpenGL +Y tangent normal)."""
+    import numpy as np
+    from PIL import Image
+    pixels = np.asarray(image.convert("RGBA"), dtype=np.uint8).copy()
+    pixels[:, :, 1] = 255 - pixels[:, :, 1]
+    return Image.fromarray(pixels, "RGBA")
+
+
+def _decode_non_png_to_rgba(source: Path, raw: bytes, *, is_normal: bool):
+    from tempfile import TemporaryDirectory
+    from PIL import Image
+
+    if source.suffix.lower() == ".dds" and source.is_file():
+        try:
+            from cdmw.core.texture_native import decode_dds_preview_with_directxtex
+            with TemporaryDirectory(prefix="cdmw-interchange-dds-") as tmp_dir:
+                png = Path(tmp_dir) / "decoded.png"
+                decoded_report = decode_dds_preview_with_directxtex(
+                    source,
+                    png,
+                    max_dimension=0,
+                    slot_kind="normal" if is_normal else "base",
+                    normal_space="green_up" if is_normal else "directx",
+                )
+                if decoded_report and png.is_file():
+                    with Image.open(png) as img:
+                        img.load()
+                        decoded = img.convert("RGBA")
+                    if is_normal and _is_two_channel_dds(source):
+                        decoded = _with_reconstructed_normal_z(decoded)
+                    return decoded
+        except Exception:  # noqa: BLE001 - fall back to Pillow for synthetic test fixtures
+            pass
+    with Image.open(io.BytesIO(raw)) as image:
+        decoded = image.convert("RGBA")
+    if is_normal:
+        if _is_two_channel_dds(source):
+            decoded = _with_reconstructed_normal_z(decoded)
+        if source.suffix.lower() == ".dds":
+            decoded = _flip_green_rgba(decoded)
+    return decoded
+
+
+_ALPHA_MODE_MAP = {
+    "opaque": "OPAQUE",
+    "mask": "MASK",
+    "cutout": "MASK",
+    "alpha_test": "MASK",
+    "alphatest": "MASK",
+    "blend": "BLEND",
+    "translucent": "BLEND",
+}
 
 
 def interchange_material(submesh) -> dict:
@@ -88,15 +144,27 @@ def interchange_material(submesh) -> dict:
     source_color = getattr(submesh, "preview_color", ()) or ()
     rgba = color(("baseColorFactor", "diffuseFactor"), source_color[:3] if len(source_color) >= 3 else (0.8, 0.8, 0.8))
     rgba.append(scalar(("gltfBaseColorAlphaFactor", "gltfDiffuseAlphaFactor", "opacity", "alpha"), 1.0))
+    raw_alpha = str(getattr(submesh, "preview_alpha_mode", "OPAQUE") or "OPAQUE").strip().lower()
+    alpha_mode = _ALPHA_MODE_MAP.get(raw_alpha, "OPAQUE")
     result = {
         "pbrMetallicRoughness": {"baseColorFactor": rgba,
                                  "metallicFactor": scalar(("metallicFactor", "metallic", "metalness"), 0.0),
                                  "roughnessFactor": scalar(("roughnessFactor", "roughness"), 0.5)},
         "emissiveFactor": color(("emissiveColor", "emissionColor", "emissiveFactor"), (0.0, 0.0, 0.0)),
-        "alphaMode": str(getattr(submesh, "preview_alpha_mode", "OPAQUE") or "OPAQUE"),
+        "alphaMode": alpha_mode,
         "doubleSided": bool(getattr(submesh, "preview_double_sided", False)),
         "textures": {},
     }
+    if alpha_mode == "MASK":
+        cutoff = scalar(("alphaCutoff", "gltfAlphaCutoff", "alphaThreshold"), None)
+        if cutoff is None:
+            overrides = getattr(submesh, "preview_native_material_overrides", None) or {}
+            if isinstance(overrides, dict):
+                raw_cutoff = overrides.get("alpha_cutoff", overrides.get("alpha_threshold"))
+                if raw_cutoff is not None:
+                    cutoff = _number(raw_cutoff, None)
+        if cutoff is not None:
+            result["alphaCutoff"] = max(0.0, min(1.0, float(cutoff)))
     strength = scalar(("emissiveStrength", "emissionStrength", "gltfEmissiveStrength"), 1.0)
     if strength != 1.0:
         result["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": strength}}
@@ -104,13 +172,19 @@ def interchange_material(submesh) -> dict:
     for row in getattr(submesh, "texture_slots", ()) or ():
         if isinstance(row, (tuple, list)) and len(row) >= 2:
             kind, path = str(row[0]), str(row[1])
-            key = _SLOT_KEYS.get(kind.replace("_", "").casefold())
+            normalized_kind = kind.replace("_", "").casefold()
+            key = _SLOT_KEYS.get(normalized_kind)
             if key and path:
-                slots[key] = {"path": path, "texCoord": 0}
+                entry = {"path": path, "texCoord": 0}
+                if key == "opacityTexture" and normalized_kind == "transparency":
+                    entry["invert"] = True
+                slots.setdefault(key, entry)
+    has_game_sidecar_inputs = False
     for row in getattr(submesh, "preview_material_texture_inputs", ()) or ():
         if str(getattr(row, "sidecar_kind", "") or getattr(row, "sidecar_path", "") or ""):
             # Game sidecar inputs (detail normals, masks, layers) are carried by the
             # resolved preview maps below and the companion's protected channels.
+            has_game_sidecar_inputs = True
             continue
         kind = str(getattr(row, "semantic_subtype", "") or getattr(row, "semantic_type", "") or "")
         parameter = str(getattr(row, "parameter_name", ""))
@@ -125,7 +199,10 @@ def interchange_material(submesh) -> dict:
         texcoord = next((flag.partition(":")[2] for flag in getattr(row, "blend_flags", ()) or ()
                          if str(flag).startswith("texcoord:")), "0")
         if key and path and key not in slots:
-            slots[key] = {"path": path, "texCoord": int(texcoord) if texcoord.isdigit() else 0}
+            entry = {"path": path, "texCoord": int(texcoord) if texcoord.isdigit() else 0}
+            if key == "opacityTexture" and kind.replace("_", "").casefold() == "transparency":
+                entry["invert"] = True
+            slots[key] = entry
     # The preview's one material map is the strongest of an imported model's
     # separate roughness or metallic maps, not glTF's packed map: when those were
     # found above, _pack_standard_textures builds the packed map from them. A game
@@ -143,15 +220,32 @@ def interchange_material(submesh) -> dict:
     if "baseColorTexture" not in slots and getattr(submesh, "texture", ""):
         slots["baseColorTexture"] = {"path": str(submesh.texture), "texCoord": 0}
     if "normalTexture" in slots and "scale" not in slots["normalTexture"]:
+        normal_path_lower = str(slots["normalTexture"].get("path", "") or "").lower()
         strength = float(getattr(submesh, "preview_normal_texture_strength", 0.0) or 0.0)
-        slots["normalTexture"]["scale"] = scalar(("normalScale", "normalStrength", "gltfNormalScale"), strength if strength else 1.0)
-    # glTF multiplies a map by its factor. A separate scalar map with no stated
-    # factor (an MTL map_Pm/map_Pr without Pm/Pr) must not be scaled away.
+        fallback_scale = 1.0 if (has_game_sidecar_inputs or normal_path_lower.endswith(".dds") or not strength) else strength
+        slots["normalTexture"]["scale"] = scalar(
+            ("normalScale", "normalStrength", "gltfNormalScale", "gltfTextureScale_normal", "gltfTextureScale"),
+            fallback_scale,
+        )
+    # glTF multiplies each texture by its scalar factor. Avoid default 0.8/0.5/0.0
+    # preview fallbacks wiping out textured metalness, emission, roughness, or albedo.
     pbr = result["pbrMetallicRoughness"]
-    for key, names, factor in (("metallicTexture", ("metallicFactor", "metallic", "metalness"), "metallicFactor"),
-                               ("roughnessTexture", ("roughnessFactor", "roughness"), "roughnessFactor")):
-        if key in slots and not any(name.casefold() in parameters for name in names):
-            pbr[factor] = 1.0
+    if ("metallicTexture" in slots or "metallicRoughnessTexture" in slots) and not any(
+        name.casefold() in parameters for name in ("metallicFactor", "metallic", "metalness")
+    ):
+        pbr["metallicFactor"] = 1.0
+    if ("roughnessTexture" in slots or "metallicRoughnessTexture" in slots) and not any(
+        name.casefold() in parameters for name in ("roughnessFactor", "roughness")
+    ):
+        pbr["roughnessFactor"] = 1.0
+    if "baseColorTexture" in slots and len(source_color) < 3 and not any(
+        name.casefold() in parameters for name in ("baseColorFactor", "diffuseFactor")
+    ):
+        pbr["baseColorFactor"] = [1.0, 1.0, 1.0, pbr["baseColorFactor"][3]]
+    if "emissiveTexture" in slots and not any(
+        name.casefold() in parameters for name in ("emissiveColor", "emissionColor", "emissiveFactor")
+    ):
+        result["emissiveFactor"] = [1.0, 1.0, 1.0]
     return result
 
 
@@ -183,16 +277,14 @@ def prepare_interchange_material(submesh, output_dir: Path, source_dir: Path | N
         info["original_path"] = target.relative_to(output_dir).as_posix()
         material["_cdmw_texture_sources"][reference] = info["original_path"]
         if source.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
-            from PIL import Image
-            with Image.open(io.BytesIO(raw)) as image:
-                converted = io.BytesIO()
-                decoded = image.convert("RGBA")
-                if key == "normalTexture" and _is_two_channel_dds(source):
-                    decoded = _with_reconstructed_normal_z(decoded)
-                decoded.save(converted, format="PNG")
+            converted = io.BytesIO()
+            decoded = _decode_non_png_to_rgba(source, raw, is_normal=(key == "normalTexture"))
+            decoded.save(converted, format="PNG")
             target = target.with_suffix(".png")
             atomic_write_bytes(target, converted.getvalue())
             companions.append(str(target))
+            if key == "normalTexture" and source.suffix.lower() == ".dds":
+                info["normal_space"] = "opengl"
         info["path"] = target.relative_to(output_dir).as_posix()
     packed = material.get("textures", {}).get("metallicRoughnessTexture", {})
     if packed.get("path") and not packed.get("missing"):
@@ -327,6 +419,9 @@ def _pack_standard_textures(material: dict, output_dir: Path) -> list[str]:
         infos = [i for i in (base, opacity) if i]
         compatible(infos)
         alpha = image(opacity).getchannel("R")
+        if opacity.get("invert"):
+            from PIL import ImageOps
+            alpha = ImageOps.invert(alpha)
         rgba = image(base) if base else Image.new("RGBA", alpha.size, (255, 255, 255, 255))
         from PIL import ImageChops
         rgba.putalpha(ImageChops.multiply(rgba.getchannel("A"), alpha.resize(rgba.size)))
@@ -334,6 +429,8 @@ def _pack_standard_textures(material: dict, output_dir: Path) -> list[str]:
         # The original opacity input remains on disk and in the source sidecar;
         # the packed base alpha now carries its contribution exactly once.
         textures.pop("opacityTexture", None)
+        if material.get("alphaMode", "OPAQUE") == "OPAQUE":
+            material["alphaMode"] = "BLEND"
     return files
 
 
@@ -365,8 +462,8 @@ def prepare_legacy_material(material: dict, output_dir: Path) -> tuple[dict, lis
     files = []
     rgba = list(pbr.get("baseColorFactor", (1.0, 1.0, 1.0, 1.0)))
     emission = list(material.get("emissiveFactor", (0, 0, 0)))
-    strength = material.get("extensions", {}).get("KHR_materials_emissive_strength", {}).get("emissiveStrength", 1.0)
-    factors = {"baseColorTexture": rgba, "emissiveTexture": [v * strength for v in emission] + [1.0],
+    # Keep intensity above one as a material property, not clipped pixels.
+    factors = {"baseColorTexture": rgba, "emissiveTexture": emission + [1.0],
                "roughnessTexture": [pbr.get("roughnessFactor", 1.0)] * 4,
                "metallicTexture": [pbr.get("metallicFactor", 1.0)] * 4}
     for key, values in factors.items():
@@ -374,39 +471,46 @@ def prepare_legacy_material(material: dict, output_dir: Path) -> tuple[dict, lis
         if not info.get("path") or info.get("missing"):
             continue
         source = output_dir / info["path"]
-        with Image.open(source) as image:
-            image = image.convert("RGBA")
-        if key == "baseColorTexture" and material.get("alphaMode", "OPAQUE") == "OPAQUE":
-            image.putalpha(255)
+        with Image.open(source) as loaded:
+            has_alpha = loaded.mode in {"RGBA", "LA", "PA"} or (loaded.mode == "P" and "transparency" in loaded.info)
+            image = loaded.convert("RGBA")
+        is_base = key == "baseColorTexture"
+        alpha_mode = material.get("alphaMode", "OPAQUE")
+        needs_alpha_strip = False
+        if is_base and alpha_mode == "OPAQUE":
+            if has_alpha and image.getchannel("A").getextrema() != (255, 255):
+                image.putalpha(255)
+                needs_alpha_strip = True
             values = values[:3] + [1.0]
-        if key == "emissiveTexture":
-            # Keep intensity above one as a material property, not clipped pixels.
-            values = emission + [1.0]
-        channels = dict(zip("RGBA", image.split()))
-        for channel, factor in zip("RGBA", values):
-            if factor == 1.0:
-                continue
-            color = key in {"baseColorTexture", "emissiveTexture"} and channel != "A"
-            def scale(value):
-                value /= 255.0
-                if color:
-                    value = value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-                value = max(0.0, min(1.0, value * float(factor)))
-                if color:
-                    value = value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1.0 / 2.4) - 0.055
-                return round(value * 255)
-            channels[channel] = channels[channel].point([scale(i) for i in range(256)])
-        image = Image.merge("RGBA", tuple(channels[channel] for channel in "RGBA"))
-        token = hashlib.sha256(json.dumps(values).encode()).hexdigest()[:10]
-        target = source.with_name(f"{source.stem}-legacy-{token}.png")
-        encoded = io.BytesIO()
-        image.save(encoded, format="PNG")
-        atomic_write_bytes(target, encoded.getvalue())
-        files.append(str(target))
-        info["path"] = target.relative_to(output_dir).as_posix()
-        if key == "baseColorTexture":
+        all_unity = all(abs(float(f) - 1.0) <= 1e-6 for f in values)
+        if not all_unity or needs_alpha_strip:
+            channels = dict(zip("RGBA", image.split()))
+            for channel, factor in zip("RGBA", values):
+                if abs(float(factor) - 1.0) <= 1e-6:
+                    continue
+                color = key in {"baseColorTexture", "emissiveTexture"} and channel != "A"
+                def scale(value):
+                    value /= 255.0
+                    if color:
+                        value = value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+                    value = max(0.0, min(1.0, value * float(factor)))
+                    if color:
+                        value = value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1.0 / 2.4) - 0.055
+                    return round(value * 255)
+                channels[channel] = channels[channel].point([scale(i) for i in range(256)])
+            image = Image.merge("RGBA", tuple(channels[channel] for channel in "RGBA"))
+            token = hashlib.sha256(json.dumps(values).encode()).hexdigest()[:10]
+            target = source.with_name(f"{source.stem}-legacy-{token}.png")
+            encoded = io.BytesIO()
+            image.save(encoded, format="PNG")
+            atomic_write_bytes(target, encoded.getvalue())
+            files.append(str(target))
+            info["path"] = target.relative_to(output_dir).as_posix()
+        else:
+            target = source
+        if is_base:
             pbr["baseColorFactor"] = [1.0] * 4
-            if material.get("alphaMode", "OPAQUE") != "OPAQUE":
+            if alpha_mode != "OPAQUE":
                 alpha_path = target.with_name(target.stem + "-alpha.png")
                 alpha = image.getchannel("A")
                 alpha_rgba = Image.merge("RGBA", (alpha, alpha, alpha, alpha))

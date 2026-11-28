@@ -799,23 +799,23 @@ impl ApplicationHandler for Application {
         if self.gpu_recovery.take_due(Instant::now())
             && let Some(window) = self.window.clone()
         {
-            let restored = self.make_standalone_renderer(window.clone()).and_then(
-                |mut renderer| {
-                    renderer.restore_egui_font_atlas(self.context.fonts(|fonts| fonts.image()));
-                    for (id, color) in &self.cached_images {
-                        self.view.textures.insert(
-                            id.clone(),
-                            self.context.load_texture(
-                                id,
-                                color.clone(),
-                                egui::TextureOptions::LINEAR,
-                            ),
-                        );
-                    }
-                    renderer.check_health()?;
-                    Ok(renderer)
-                },
-            );
+            let restored =
+                self.make_standalone_renderer(window.clone())
+                    .and_then(|mut renderer| {
+                        renderer.restore_egui_font_atlas(self.context.fonts(|fonts| fonts.image()));
+                        for (id, color) in &self.cached_images {
+                            self.view.textures.insert(
+                                id.clone(),
+                                self.context.load_texture(
+                                    id,
+                                    color.clone(),
+                                    egui::TextureOptions::LINEAR,
+                                ),
+                            );
+                        }
+                        renderer.check_health()?;
+                        Ok(renderer)
+                    });
             match restored {
                 Ok(renderer) => {
                     self.renderer = Some(renderer);

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+import threading
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer
+from shiboken6 import isValid
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -33,7 +35,11 @@ from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
 from cdmw.ui.texture_workflow.pbr_studio.state import (
     PBR_STUDIO_CHANNELS,
     PbrStudioState,
+    _clone_document,
     compute_layout_overlap,
+    export_packed_pbr_set,
+    load_image_rgba8,
+    load_mesh_uvs,
     overlap_warning_text,
 )
 
@@ -58,13 +64,22 @@ class PbrStudioWidget(QWidget):
         self._overlap_timer = QTimer(self)
         self._overlap_timer.setInterval(OVERLAP_POLL_MS)
         self._overlap_timer.timeout.connect(self._collect_uv_overlap)
+        self._slider_undo_pushed = False
+        self._io_executor: Optional[ThreadPoolExecutor] = None
+        self._io_future: Optional[Future] = None
+        self._io_meta: tuple[object, ...] = ()
+        self._io_stop_event = threading.Event()
+        self._io_timer = QTimer(self)
+        self._io_timer.setInterval(OVERLAP_POLL_MS)
+        self._io_timer.timeout.connect(self._collect_io_result)
         self.setObjectName("PbrStudioWidget")
 
         root = QVBoxLayout(self)
         root.setContentsMargins(6, 6, 6, 6)
         root.setSpacing(6)
         root.addLayout(self._build_toolbar())
-        root.addWidget(self._build_main_splitter(), stretch=1)
+        self._main_splitter = self._build_main_splitter()
+        root.addWidget(self._main_splitter, stretch=1)
 
         self.overlap_warning_label = QLabel()
         self.overlap_warning_label.setObjectName("pbr_studio_overlap_warning")
@@ -160,6 +175,11 @@ class PbrStudioWidget(QWidget):
         self.uv_overlap_check.toggled.connect(self._on_uv_overlap_toggled)
         view_form.addRow(self.uv_overlap_check)
 
+        self.normal_y_invert_check = QCheckBox("Flip Normal Y (DX/GL)")
+        self.normal_y_invert_check.setChecked(self.state.normal_y_inverted)
+        self.normal_y_invert_check.toggled.connect(self._on_normal_y_inverted_toggled)
+        view_form.addRow(self.normal_y_invert_check)
+
         self.dilation_spin = QSpinBox()
         self.dilation_spin.setRange(0, 64)
         self.dilation_spin.setValue(self.state.seam_dilation_px)
@@ -243,10 +263,12 @@ class PbrStudioWidget(QWidget):
         self.blend_mode_combo = QComboBox()
         for mode in SUPPORTED_BLEND_MODES:
             self.blend_mode_combo.addItem(mode, mode)
-        self.blend_mode_combo.currentIndexChanged.connect(self._on_layer_props_changed)
+        self.blend_mode_combo.currentIndexChanged.connect(self._on_blend_mode_changed)
         props_form.addRow("Blend Mode", self.blend_mode_combo)
 
         self.layer_opacity_slider = self._make_slider(0, 100, 100, self._on_layer_props_changed)
+        self.layer_opacity_slider.sliderPressed.connect(self._on_slider_pressed)
+        self.layer_opacity_slider.sliderReleased.connect(self._on_slider_released)
         props_form.addRow("Opacity", self.layer_opacity_slider)
 
         self.fill_color_button = QPushButton("Pick Fill Color")
@@ -254,8 +276,12 @@ class PbrStudioWidget(QWidget):
         props_form.addRow("Fill Color", self.fill_color_button)
 
         self.fill_roughness_slider = self._make_slider(0, 100, 45, self._on_fill_values_changed)
+        self.fill_roughness_slider.sliderPressed.connect(self._on_slider_pressed)
+        self.fill_roughness_slider.sliderReleased.connect(self._on_slider_released)
         props_form.addRow("Fill Roughness", self.fill_roughness_slider)
         self.fill_metalness_slider = self._make_slider(0, 100, 0, self._on_fill_values_changed)
+        self.fill_metalness_slider.sliderPressed.connect(self._on_slider_pressed)
+        self.fill_metalness_slider.sliderReleased.connect(self._on_slider_released)
         props_form.addRow("Fill Metalness", self.fill_metalness_slider)
         layout.addWidget(props_box)
         return panel
@@ -318,7 +344,9 @@ class PbrStudioWidget(QWidget):
             if layer is None:
                 return
             self.layer_visible_check.setChecked(layer.visible)
-            mode = layer.channel_blend_modes.get("base_color", "normal")
+            active_ch = "normal" if self.state.view_channel == "normal" else "base_color"
+            fallback_mode = "reoriented_normal" if active_ch == "normal" else "normal"
+            mode = layer.channel_blend_modes.get(active_ch, fallback_mode)
             idx = self.blend_mode_combo.findData(mode)
             if idx >= 0:
                 self.blend_mode_combo.setCurrentIndex(idx)
@@ -348,8 +376,9 @@ class PbrStudioWidget(QWidget):
 
     def _on_stroke_moved(self, u: float, v: float) -> None:
         pts = [self._last_uv, (u, v)] if self._last_uv is not None else [(u, v)]
+        skip_first = self._last_uv is not None
         self._last_uv = (u, v)
-        if self.state.paint_stroke_uv(pts):
+        if self.state.paint_stroke_uv(pts, skip_first=skip_first):
             self._refresh_canvas()
 
     def _on_stroke_finished(self) -> None:
@@ -360,7 +389,12 @@ class PbrStudioWidget(QWidget):
         data = self.channel_combo.currentData()
         if data:
             self.state.view_channel = str(data)
+            self._refresh_layer_props()
             self._refresh_canvas()
+
+    def _on_normal_y_inverted_toggled(self, checked: bool) -> None:
+        self.state.normal_y_inverted = bool(checked)
+        self._refresh_canvas()
 
     def _on_uv_wireframe_toggled(self, checked: bool) -> None:
         self.state.show_uv_wireframe = bool(checked)
@@ -421,7 +455,7 @@ class PbrStudioWidget(QWidget):
         self.overlap_warning_label.setVisible(bool(text))
 
     def shutdown_uv_overlap(self) -> None:
-        """Stop the overlap worker (it finishes the layout it is counting)."""
+        """Stop the overlap and file-I/O workers."""
         self._overlap_timer.stop()
         if self._overlap_future is not None:
             self._overlap_future.cancel()
@@ -430,10 +464,14 @@ class PbrStudioWidget(QWidget):
         if self._overlap_executor is not None:
             self._overlap_executor.shutdown(wait=False, cancel_futures=True)
             self._overlap_executor = None
-
-    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
-        self.shutdown_uv_overlap()
-        super().closeEvent(event)
+        self._io_timer.stop()
+        if self._io_future is not None:
+            self._io_future.cancel()
+        self._io_future = None
+        self._io_meta = ()
+        if self._io_executor is not None:
+            self._io_executor.shutdown(wait=False, cancel_futures=True)
+            self._io_executor = None
 
     def _on_dilation_changed(self, value: int) -> None:
         self.state.seam_dilation_px = int(value)
@@ -484,18 +522,42 @@ class PbrStudioWidget(QWidget):
             self.state.active_layer_id = str(item.data(Qt.UserRole) or "")
             self._refresh_layer_props()
 
+    def _on_slider_pressed(self) -> None:
+        if not self._syncing_ui and self.state.active_layer() is not None:
+            self.state.push_undo()
+            self._slider_undo_pushed = True
+
+    def _on_slider_released(self) -> None:
+        self._slider_undo_pushed = False
+
     def _on_layer_props_changed(self) -> None:
         if self._syncing_ui:
             return
         layer = self.state.active_layer()
         if layer is None:
             return
-        self.state.push_undo()
+        if not self._slider_undo_pushed:
+            self.state.push_undo()
         layer.visible = self.layer_visible_check.isChecked()
         layer.opacity = float(self.layer_opacity_slider.value()) / 100.0
+        self._refresh_layer_list()
+        self._refresh_canvas()
+
+    def _on_blend_mode_changed(self) -> None:
+        if self._syncing_ui:
+            return
+        layer = self.state.active_layer()
+        if layer is None:
+            return
+        if not self._slider_undo_pushed:
+            self.state.push_undo()
         mode = str(self.blend_mode_combo.currentData() or "normal")
-        for ch in ("base_color", "roughness", "metalness", "normal", "ao", "height"):
-            layer.channel_blend_modes[ch] = mode
+        if self.state.view_channel == "normal":
+            layer.channel_blend_modes["normal"] = mode
+        else:
+            safe_mode = "normal" if mode == "reoriented_normal" else mode
+            for ch in ("base_color", "roughness", "metalness", "ao", "height"):
+                layer.channel_blend_modes[ch] = safe_mode
         self._refresh_layer_list()
         self._refresh_canvas()
 
@@ -505,6 +567,8 @@ class PbrStudioWidget(QWidget):
         layer = self.state.active_layer()
         if layer is None or layer.kind != "fill":
             return
+        if not self._slider_undo_pushed:
+            self.state.push_undo()
         layer.fill_values["roughness"] = (float(self.fill_roughness_slider.value()) / 100.0,)
         layer.fill_values["metalness"] = (float(self.fill_metalness_slider.value()) / 100.0,)
         self._refresh_canvas()
@@ -541,6 +605,81 @@ class PbrStudioWidget(QWidget):
         self._request_uv_overlap()
         self._refresh_status("Loaded demo PBR texture set")
 
+    def _set_io_busy(self, busy: bool) -> None:
+        enabled = not busy
+        for btn in (
+            self.demo_button,
+            self.open_albedo_button,
+            self.open_material_button,
+            self.open_normal_button,
+            self.open_uv_mesh_button,
+            self.export_button,
+            self.open_3d_button,
+            self.undo_button,
+            self.redo_button,
+        ):
+            btn.setEnabled(enabled)
+        splitter = getattr(self, "_main_splitter", None)
+        if splitter is not None and isValid(splitter):
+            splitter.setEnabled(enabled)
+
+    def _submit_io(self, fn, meta: tuple[object, ...], busy_status: str) -> None:
+        if self._io_future is not None and not self._io_future.done():
+            self._refresh_status("Another PBR Studio file operation is still running.")
+            return
+        if self._io_executor is None:
+            self._io_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pbr-studio-io")
+        self._io_stop_event.clear()
+        self._io_meta = meta
+        self._set_io_busy(True)
+        self._refresh_status(busy_status)
+        self._io_future = self._io_executor.submit(fn)
+        self._io_timer.start()
+
+    def _collect_io_result(self) -> None:
+        future = self._io_future
+        if future is None:
+            self._io_timer.stop()
+            return
+        if not future.done():
+            return
+        self._io_timer.stop()
+        self._io_future = None
+        meta = self._io_meta
+        self._io_meta = ()
+        if not isValid(self) or self._io_stop_event.is_set():
+            return
+        self._set_io_busy(False)
+        kind = meta[0] if meta else ""
+        try:
+            result = future.result()
+        except Exception as exc:
+            if kind == "map":
+                QMessageBox.warning(self, "PBR Studio", f"Could not load the {meta[1]} texture: {exc}")
+            elif kind == "mesh":
+                QMessageBox.warning(self, "PBR Studio", f"Could not load UV mesh: {exc}")
+            elif kind == "export":
+                QMessageBox.warning(self, "PBR Studio", f"Export failed: {exc}")
+            self._refresh_status(f"Failed: {exc}")
+            return
+        if kind == "map":
+            role, map_path, rgba = result
+            self.state.apply_loaded_maps({role: (map_path, rgba)})
+            self._sync_all_views()
+            self._request_uv_overlap()
+            self._refresh_status(f"Loaded {meta[1]}: {meta[2]}")
+        elif kind == "mesh":
+            mesh_path, uvs, faces = result
+            tri_count = self.state.apply_loaded_mesh_uvs(mesh_path, uvs, faces)
+            self._refresh_canvas()
+            self._request_uv_overlap()
+            self._refresh_status(f"Loaded UV layout ({tri_count} tris)")
+        elif kind == "export":
+            status = f"Exported {len(result)} packed file(s) to {meta[1]}"
+            if "material_dds" in result or "material_png" in result:
+                status += " · Note: Standard shaders read _materialTexture; Ver2 shaders use _detailMaterialMask parameters."
+            self._refresh_status(status)
+
     def _open_map_dialog(self, role: str) -> None:
         # The role is a load_packed_maps keyword, never shown: the user sees its label.
         label = "Base Color" if role == "albedo" else "Material" if role == "material" else "Normal"
@@ -554,14 +693,12 @@ class PbrStudioWidget(QWidget):
         )
         if not selected:
             return
-        try:
-            kwargs = {f"{role}_path": Path(selected)}
-            self.state.load_packed_maps(**kwargs)
-            self._sync_all_views()
-            self._request_uv_overlap()
-            self._refresh_status(f"Loaded {label}: {Path(selected).name}")
-        except Exception as exc:
-            QMessageBox.warning(self, "PBR Studio", f"Could not load the {label} texture: {exc}")
+        path = Path(selected)
+        self._submit_io(
+            lambda: (role, path, load_image_rgba8(path)),
+            ("map", label, path.name),
+            f"Loading {label}: {path.name}...",
+        )
 
     def _open_uv_mesh_dialog(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
@@ -572,23 +709,34 @@ class PbrStudioWidget(QWidget):
         )
         if not selected:
             return
-        try:
-            tri_count = self.state.load_mesh_uv_file(Path(selected))
-            self._refresh_canvas()
-            self._request_uv_overlap()
-            self._refresh_status(f"Loaded UV layout ({tri_count} tris)")
-        except Exception as exc:
-            QMessageBox.warning(self, "PBR Studio", f"Could not load UV mesh: {exc}")
+        path = Path(selected)
+        self._submit_io(
+            lambda: (path, *load_mesh_uvs(path)),
+            ("mesh", path.name),
+            f"Loading UV mesh: {path.name}...",
+        )
 
     def _export_dialog(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Export Packed PBR Set Folder")
         if not folder:
             return
-        try:
-            written = self.state.export_packed_set(Path(folder))
-            self._refresh_status(f"Exported {len(written)} packed file(s) to {folder}")
-        except Exception as exc:
-            QMessageBox.warning(self, "PBR Studio", f"Export failed: {exc}")
+        out_path = Path(folder)
+        doc_snapshot = _clone_document(self.state.document)
+        uvs_snapshot = tuple(self.state.uvs)
+        faces_snapshot = tuple(self.state.faces)
+        dilation_px = int(self.state.seam_dilation_px)
+        self._submit_io(
+            lambda: export_packed_pbr_set(
+                doc_snapshot,
+                out_path,
+                "pbr_studio_export",
+                uvs=uvs_snapshot,
+                faces=faces_snapshot,
+                dilation_px=dilation_px,
+            ),
+            ("export", folder),
+            f"Exporting packed PBR set to {out_path.name}...",
+        )
 
     def _open_in_mesh_editor(self) -> None:
         if self.shell is None or not hasattr(self.shell, "_activate_tool_key"):
@@ -603,3 +751,11 @@ class PbrStudioWidget(QWidget):
         if widget is not None and hasattr(widget, "open_mesh_file_session_async"):
             widget.open_mesh_file_session_async(self.state.mesh_path)
             self._refresh_status(f"Opened {self.state.mesh_path.name} in 3D Mesh Editor")
+
+    def shutdown(self) -> None:
+        self._io_stop_event.set()
+        self.shutdown_uv_overlap()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self.shutdown()
+        super().closeEvent(event)

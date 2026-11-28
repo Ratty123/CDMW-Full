@@ -38,6 +38,7 @@ class BlenderBridgeHub:
         dmm_mods_root: str = "",
         on_config_update: Callable[[dict[str, Any]], None] | None = None,
         live_preview_handler: Callable[[dict[str, Any]], str] | None = None,
+        defer_live_preview: bool = False,
         clock: Callable[[], float] = time.time,
         alive: Callable[[int], bool] = pid_alive,
     ) -> None:
@@ -50,6 +51,7 @@ class BlenderBridgeHub:
         self.dmm_mods_root = str(dmm_mods_root or "")
         self.on_config_update = on_config_update
         self.live_preview_handler = live_preview_handler
+        self.defer_live_preview = bool(defer_live_preview)
         self._lock = threading.RLock()
         self.link = CdmwLink(self.workspace, HUB_STEM, asset_label="CDMW (Blender-first)", clock=clock, alive=alive)
         self.link.begin_export()
@@ -273,11 +275,12 @@ class BlenderBridgeHub:
             extras=extras,
         )
         pkg = self.link.load_package_json(generation)
+        packaged_sidecar = self.link.private_root / "packages" / f"{int(generation):04d}" / f"{prepared.asset_id}.glb.meta.json"
         self.pulled_assets[prepared.asset_id] = {
             "asset_id": prepared.asset_id,
             "stem": resolved["stem"],
             "source_path": resolved["source_path"],
-            "sidecar": str(resolved["sidecar"]),
+            "sidecar": str(packaged_sidecar if packaged_sidecar.is_file() else resolved["sidecar"]),
             "local_file": bool(local_file),
             "generation": generation,
             "package": pkg,
@@ -340,12 +343,13 @@ class BlenderBridgeHub:
         sidecars = dict(resolved.get("sidecars") or {})
         for prep in prepared_list:
             aid = prep.asset_id
+            packaged_sidecar = self.link.private_root / "packages" / f"{int(generation):04d}" / f"{aid}.glb.meta.json"
             self.pulled_assets[aid] = {
                 "asset_id": aid,
                 "stem": asset_stems.get(aid, prep.stem),
                 "character_stem": resolved["character_stem"],
                 "source_path": asset_sources.get(aid, resolved["source_path"]),
-                "sidecar": str(sidecars.get(aid) or ""),
+                "sidecar": str(packaged_sidecar if packaged_sidecar.is_file() else (sidecars.get(aid) or "")),
                 "generation": generation,
                 "package": pkg,
             }
@@ -493,6 +497,8 @@ class BlenderBridgeHub:
             }
 
         if mode == "live_preview":
+            if self.defer_live_preview:
+                return {"kind": "live_preview_requested", "request_id": request_id, "body": dict(body)}
             if callable(self.live_preview_handler):
                 try:
                     problem = str(self.live_preview_handler(dict(body)) or "")
@@ -555,7 +561,7 @@ class BlenderBridgeHub:
             rel_path = str(entry.path) if entry is not None else (Path(source_path).name or "animation.paa")
         else:
             pulled = self.pulled_assets.get(asset_id) or {}
-            source_path = source_path or str(pulled.get("source_path") or "")
+            source_path = str(pulled.get("source_path") or source_path or "")
             sidecar_str = str(pulled.get("sidecar") or "")
             sidecar_path = Path(sidecar_str) if sidecar_str and Path(sidecar_str).is_file() else None
             if not source_path:
@@ -625,10 +631,23 @@ class BlenderBridgeHub:
         reply = write_package(self.link.root, self.link.private_root, generation, [], sidecars={},
                               extras={"kind": "rig", "target": target, "rig_bones": bones, "request_seq": int(seq)},
                               reference_glb=glb)
-        self.package = self.link.load_package_json(generation)
-        self.link.publish_package({**reply, "kind": "rig", "target": target}, self.package, mesh_revision=0)
+        rig_package = self.link.load_package_json(generation)
+        self.link.publish_package({**reply, "kind": "rig", "target": target}, rig_package, mesh_revision=0)
         self.message = f"Sent the {target} rig and reference body to Blender."
         return {"kind": "rig_sent", "target": target, "bones": len(bones)}
+
+    def complete_live_preview(self, request_id: int, problem: str = "") -> None:
+        with self._lock:
+            msg = str(problem or "Updated Live Edit preview in game.")
+            self.link.mailbox.send("export_result", {
+                "request_id": int(request_id),
+                "ok": not bool(problem),
+                "mode": "live_preview",
+                "output_path": "",
+                "message": msg,
+                "warnings": [],
+            })
+            self.message = msg
 
     def _refuse_pull(self, generation: int, target: str, reason: str) -> dict[str, Any]:
         self.link.mailbox.send("package_ready", {"generation": generation, "files": [], "kind": "rig",

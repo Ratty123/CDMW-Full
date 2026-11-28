@@ -582,8 +582,9 @@ pub fn prepare_snapshot(
             }
             // Authored tangents turn with the part, as the positions do.
             if let Some(tangent) = snapshot.tangents.get_mut(snapshot_index) {
-                let turned = (Mat3::from_mat4(matrix) * Vec3::new(tangent[0], tangent[1], tangent[2]))
-                    .normalize_or_zero();
+                let turned = (Mat3::from_mat4(matrix)
+                    * Vec3::new(tangent[0], tangent[1], tangent[2]))
+                .normalize_or_zero();
                 tangent[0] = turned.x;
                 tangent[1] = turned.y;
                 tangent[2] = turned.z;
@@ -845,14 +846,29 @@ mod tests {
         let mesh = WorkingMesh::from_document(&document).unwrap();
         let geometry = PreviewGeometry::from_mesh(&mesh);
         let scene = serde_json::json!({});
-        let (plain, _) = prepare_snapshot(&mesh, &geometry, &scene, &serde_json::json!({}), "read_only", 1);
+        let (plain, _) = prepare_snapshot(
+            &mesh,
+            &geometry,
+            &scene,
+            &serde_json::json!({}),
+            "read_only",
+            1,
+        );
         assert!(!plain.tangents.is_empty());
-        assert!(plain.tangents.iter().all(|t| (t[0] - 1.0).abs() < 1.0e-5 && t[3] > 0.0));
+        assert!(
+            plain
+                .tangents
+                .iter()
+                .all(|t| (t[0] - 1.0).abs() < 1.0e-5 && t[3] > 0.0)
+        );
         // A quarter turn about Z takes +X to +Y.
         let turned = serde_json::json!({"part_transforms":{"0":{"rotation_degrees":[0,0,90]}}});
         let (snapshot, _) = prepare_snapshot(&mesh, &geometry, &scene, &turned, "read_only", 2);
         for tangent in &snapshot.tangents {
-            assert!(Vec3::new(tangent[0], tangent[1], tangent[2]).abs_diff_eq(Vec3::Y, 1.0e-4), "{tangent:?}");
+            assert!(
+                Vec3::new(tangent[0], tangent[1], tangent[2]).abs_diff_eq(Vec3::Y, 1.0e-4),
+                "{tangent:?}"
+            );
             assert!(tangent[3] > 0.0);
         }
         let flipped = serde_json::json!({"uv":{"flip_v":true}});

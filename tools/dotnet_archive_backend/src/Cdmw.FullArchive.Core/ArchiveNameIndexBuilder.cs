@@ -43,6 +43,7 @@ internal static class ArchiveNameIndexBuilder
         ("por-br", "localizationstring_por-br"),
         ("zho-tw", "localizationstring_zho-tw"),
         ("zho-cn", "localizationstring_zho-cn"),
+        ("ara", "localizationstring_ara"),
     ];
 
     private static readonly string[] ModelHashSuffixes =
@@ -112,6 +113,32 @@ internal static class ArchiveNameIndexBuilder
             return ArchiveNameIndex.Unavailable("iteminfo.pabgb was not found in archive package 0008.");
         }
 
+        var prefabHashes = new Dictionary<uint, string>();
+        if (sources.StringInfo is not null && sources.StringInfoHeader is not null)
+        {
+            var archivedPrefabStems = CollectArchivedPrefabStems(session, cancellationToken);
+            if (archivedPrefabStems.Count > 0)
+            {
+                var baseStrings = ParseStringInfoPrefabHashes(
+                    DecodeSource(native, sources.StringInfo, cancellationToken),
+                    DecodeSource(native, sources.StringInfoHeader, cancellationToken),
+                    archivedPrefabStems,
+                    cancellationToken);
+                foreach (var (hash, stem) in baseStrings) prefabHashes[hash] = stem;
+                foreach (var layer in sources.DlcLayers)
+                {
+                    if (layer.StringInfo is null || layer.StringInfoHeader is null) continue;
+                    foreach (var (hash, stem) in ParseStringInfoPrefabHashes(
+                        DecodeSource(native, layer.StringInfo, cancellationToken),
+                        DecodeSource(native, layer.StringInfoHeader, cancellationToken),
+                        archivedPrefabStems,
+                        cancellationToken))
+                    {
+                        prefabHashes[hash] = stem;
+                    }
+                }
+            }
+        }
         var stringHashes = sources.StringInfo is null
             ? new Dictionary<uint, string>()
             : ParseStringInfo(
@@ -128,7 +155,8 @@ internal static class ArchiveNameIndexBuilder
                 itemInfoData,
                 DecodeSource(native, sources.ItemInfoHeader, cancellationToken),
                 stringHashes,
-                cancellationToken);
+                cancellationToken,
+                prefabHashes);
         records ??= ParseItemInfo(itemInfoData, stringHashes, cancellationToken);
         // Each DLC adds its own ItemInfo and StringInfo layers and names its new items
         // only in its own `item.dlc_NN.paloc`; a row it shares with the base replaces it.
@@ -146,7 +174,8 @@ internal static class ArchiveNameIndexBuilder
                 DecodeSource(native, layer.ItemInfo, cancellationToken),
                 DecodeSource(native, layer.ItemInfoHeader, cancellationToken),
                 stringHashes,
-                cancellationToken);
+                cancellationToken,
+                prefabHashes);
             if (dlcRecords is not null) MergeLayerRecords(records, dlcRecords);
         }
         if (records.Count == 0)
@@ -199,6 +228,13 @@ internal static class ArchiveNameIndexBuilder
             .SelectMany(static record => record.PrefabHashes)
             .ToHashSet();
         var resolvedModels = ResolveModelHashes(session, wantedModelHashes, cancellationToken, progress);
+        foreach (var hash in wantedModelHashes)
+        {
+            if (prefabHashes.TryGetValue(hash, out var stem) && !string.IsNullOrEmpty(stem))
+            {
+                resolvedModels.TryAdd(hash, stem);
+            }
+        }
         var prefabCandidates = records
             .SelectMany(record => record.PrefabHashes
                 .Select(hash => resolvedModels.GetValueOrDefault(hash) ?? string.Empty)
@@ -399,6 +435,49 @@ internal static class ArchiveNameIndexBuilder
         }
         if (written != output.Length) throw new InvalidDataException("PALOC decoded size does not match its payload");
         return output;
+    }
+
+    private static HashSet<string> CollectArchivedPrefabStems(ArchiveSession session, CancellationToken cancellationToken)
+    {
+        var stems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entryIds = ArchiveCatalogInventory.EntryIds(session, [".prefab"], cancellationToken);
+        for (var i = 0; i < entryIds.Length; i++)
+        {
+            if ((i & 0x1FFF) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var stem = Path.GetFileNameWithoutExtension(session.ReadEntry(entryIds[i]).Path);
+            if (stem.Length > 0 && !stem.Equals("cd_t9999_empty", StringComparison.OrdinalIgnoreCase)) stems.Add(stem);
+        }
+        return stems;
+    }
+
+    internal static Dictionary<uint, string> ParseStringInfoPrefabHashes(
+        byte[] data,
+        byte[] header,
+        IReadOnlySet<string> archivedPrefabStems,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<uint, string>();
+        if (header.Length == 0 || archivedPrefabStems.Count == 0) return result;
+        var directory = ResolvePabghDirectory(header, data, TableKeyLayout.PrefixFourZeros);
+        if (directory is null) return result;
+        for (var index = 0; index < directory.Count; index++)
+        {
+            if ((index & 0x3FF) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var row = directory[index];
+            var start = checked((int)row.Offset);
+            var end = row.Size > 0
+                ? checked(start + row.Size)
+                : (index + 1 < directory.Count ? checked((int)directory[index + 1].Offset) : data.Length);
+            if (end > data.Length || end - start < 13 || data[start + 8] != 0) continue;
+            var length = ReadUInt32(data, start + 9);
+            if (length != (uint)(end - start - 13)) continue;
+            var text = Encoding.UTF8.GetString(data, start + 13, (int)length).TrimEnd('\0');
+            if (!archivedPrefabStems.Contains(text)) continue;
+            var key = ReadUInt32(data, start + row.KeyOffset);
+            if (key == HashLittle(Encoding.UTF8.GetBytes(text), NameHashSeed))
+                result[key] = text.ToLowerInvariant();
+        }
+        return result;
     }
 
     internal static Dictionary<uint, string> ParseStringInfo(
@@ -678,11 +757,12 @@ internal static class ArchiveNameIndexBuilder
     /// Read item rows using the `.pabgh` row directory for exact boundaries. Recall is
     /// the row count, where the marker scan below recovers 4,142 of the 6,508 shipped rows.
     /// </summary>
-    private static List<ItemRecord>? ParseItemInfoRows(
+    internal static List<ItemRecord>? ParseItemInfoRows(
         byte[] data,
         byte[] header,
         IReadOnlyDictionary<uint, string> stringInfoHashes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<uint, string>? prefabHashesByKey = null)
     {
         var directory = ResolvePabghDirectory(header, data, TableKeyLayout.Named);
         if (directory is null)
@@ -719,32 +799,49 @@ internal static class ArchiveNameIndexBuilder
 
             var prefabHashes = new List<uint>();
             var seenPrefabHashes = new HashSet<uint>();
-            var hashScan = rowStart;
-            while (hashScan + 15 < rowEnd && prefabHashes.Count < MaximumPrefabHashes)
+            if ((row.Indexed3840 || row.KeyOffset != 0) && prefabHashesByKey is { Count: > 0 })
             {
-                if (data[hashScan] is not (0x0E or 0x0F or 0x10))
+                var scanStart = row.Indexed3840
+                    ? Math.Min(rowStart + 9, rowEnd)
+                    : Math.Min(rowStart + row.KeyOffset + 4, rowEnd);
+                for (var hashScan = scanStart; hashScan + 4 <= rowEnd && prefabHashes.Count < MaximumPrefabHashes; hashScan++)
                 {
-                    hashScan++;
-                    continue;
-                }
-                var firstCount = ReadUInt32(data, hashScan + 3);
-                var secondCount = ReadUInt32(data, hashScan + 7);
-                var listEnd = hashScan + 11L + secondCount * 4L;
-                if (firstCount is not (> 0 and <= MaximumPrefabListCount) ||
-                    secondCount is not (> 0 and <= MaximumPrefabListCount) || listEnd > rowEnd)
-                {
-                    hashScan++;
-                    continue;
-                }
-                for (var hashIndex = 0; hashIndex < secondCount; hashIndex++)
-                {
-                    var value = ReadUInt32(data, checked(hashScan + 11 + (int)hashIndex * 4));
-                    if (value != 0 && seenPrefabHashes.Add(value))
+                    var value = ReadUInt32(data, hashScan);
+                    if (value != 0 && prefabHashesByKey.ContainsKey(value) && seenPrefabHashes.Add(value))
                     {
                         prefabHashes.Add(value);
                     }
                 }
-                hashScan = checked((int)listEnd);
+            }
+            else
+            {
+                var hashScan = rowStart;
+                while (hashScan + 15 < rowEnd && prefabHashes.Count < MaximumPrefabHashes)
+                {
+                    if (data[hashScan] is not (0x0E or 0x0F or 0x10))
+                    {
+                        hashScan++;
+                        continue;
+                    }
+                    var firstCount = ReadUInt32(data, hashScan + 3);
+                    var secondCount = ReadUInt32(data, hashScan + 7);
+                    var listEnd = hashScan + 11L + secondCount * 4L;
+                    if (firstCount is not (> 0 and <= MaximumPrefabListCount) ||
+                        secondCount is not (> 0 and <= MaximumPrefabListCount) || listEnd > rowEnd)
+                    {
+                        hashScan++;
+                        continue;
+                    }
+                    for (var hashIndex = 0; hashIndex < secondCount; hashIndex++)
+                    {
+                        var value = ReadUInt32(data, checked(hashScan + 11 + (int)hashIndex * 4));
+                        if (value != 0 && seenPrefabHashes.Add(value))
+                        {
+                            prefabHashes.Add(value);
+                        }
+                    }
+                    hashScan = checked((int)listEnd);
+                }
             }
 
             var relatedModels = new List<string>();

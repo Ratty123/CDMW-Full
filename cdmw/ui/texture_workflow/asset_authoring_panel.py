@@ -275,7 +275,7 @@ class TextureWorkflowAssetAuthoringPanelMixin:
         thread.started.connect(worker.run)
         worker.completed.connect(self._handle_openimageio_task_complete)
         worker.cancelled.connect(self._handle_openimageio_task_cancelled)
-        worker.error.connect(self.shell._handle_worker_error)
+        worker.error.connect(self._handle_openimageio_task_error)
         worker.finished.connect(thread.quit)
         from cdmw.workers.thread_lifetime import release_worker_after_thread
         release_worker_after_thread(thread, worker)
@@ -300,6 +300,13 @@ class TextureWorkflowAssetAuthoringPanelMixin:
         self.openimageio_status_label.setText(message)
         self.openimageio_report_view.setPlainText(message)
         self._handle_build_cancelled(message)
+
+    def _handle_openimageio_task_error(self, message: str) -> None:
+        text = str(message or "OpenImageIO failed.")
+        self.openimageio_status_label.setText(text)
+        self.openimageio_report_view.setPlainText(text)
+        self.current_file_value.setText("Failed")
+        self.shell._handle_worker_error(text)
 
 
 __all__ = [

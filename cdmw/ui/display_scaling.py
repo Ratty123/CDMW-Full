@@ -230,6 +230,9 @@ def fit_window_to_screen(window: QWidget, available: QRect | None = None) -> Non
                 scroll = scrollable_content(body, root)
                 outer.addWidget(scroll)
                 root._display_overflow_scroll = scroll
+                if root.isVisible():
+                    body.show()
+                    scroll.show()
             root.setMinimumSize(0, 0)
             window.setMinimumSize(0, 0)
             root.layout().activate()

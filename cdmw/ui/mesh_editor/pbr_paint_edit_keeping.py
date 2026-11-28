@@ -11,6 +11,9 @@ starts (``seed``): starting 3D PBR Paint on the part shows them again.
 
 from __future__ import annotations
 
+import shutil
+import tempfile
+import threading
 from pathlib import Path
 from typing import Callable
 
@@ -24,7 +27,7 @@ WAIT_FOR_DRAFT_TRIES = 20
 
 
 class _Signals(QObject):
-    kept = Signal(int, object)  # generation, PbrPaintKeepResult or Exception
+    kept = Signal(int, object, object)  # generation, removed_keys, PbrPaintKeepResult or Exception
     seeded = Signal(int, object)
 
 
@@ -58,10 +61,71 @@ class PbrPaintEditKeeper(QObject):
         self._again = False
         self._wait_tries = 0
         self._text = ""
+        self._staged_session_root: Path | None = None
+        self._staged_lock = threading.Lock()
+        self._staged_refcounts: dict[Path, int] = {}
+        self._staged_retired: set[Path] = set()
         #: Parts the editor discarded (Reset Paint), to remove from the draft too.
         self._removed: set[str] = set()
         #: What the last save to the draft reported, for the AI inspection tools.
         self.last_result: object = None
+
+    def _acquire_staged_root(self, session: Path) -> Path | None:
+        with self._staged_lock:
+            staged = self._staged_session_root
+            if staged is None or session != staged:
+                return None
+            self._staged_refcounts[staged] = self._staged_refcounts.get(staged, 0) + 1
+            return staged
+
+    def _release_staged_root(self, staged: Path | None) -> None:
+        if staged is None:
+            return
+        should_remove = False
+        with self._staged_lock:
+            remaining = self._staged_refcounts.get(staged, 0) - 1
+            if remaining > 0:
+                self._staged_refcounts[staged] = remaining
+            else:
+                self._staged_refcounts.pop(staged, None)
+                if staged in self._staged_retired:
+                    self._staged_retired.discard(staged)
+                    should_remove = True
+        if should_remove:
+            shutil.rmtree(staged, ignore_errors=True)
+
+    def _cleanup_staged_root(self) -> None:
+        with self._staged_lock:
+            staged = self._staged_session_root
+            self._staged_session_root = None
+            if staged is None:
+                return
+            if self._staged_refcounts.get(staged, 0) > 0:
+                self._staged_retired.add(staged)
+                return
+        shutil.rmtree(staged, ignore_errors=True)
+
+    def stage_session_edit_before_dispose(self, session_root: Path | None) -> None:
+        """Preserve unkept 3D PBR Paint files before ``session_root`` is disposed."""
+        if not self._unkept or session_root is None:
+            return
+        from cdmw.services.mesh_pbr_paint_edit import CACHE_DIRNAME, EDIT_DIRNAME
+
+        src = Path(session_root)
+        if not (src / EDIT_DIRNAME).is_dir() and not (src / CACHE_DIRNAME).is_dir():
+            return
+        self._cleanup_staged_root()
+        stage = Path(tempfile.mkdtemp(prefix="cdmw-pbr-stage-"))
+        try:
+            for name in (EDIT_DIRNAME, CACHE_DIRNAME):
+                folder = src / name
+                if folder.is_dir():
+                    shutil.copytree(folder, stage / name, dirs_exist_ok=True)
+        except OSError:
+            shutil.rmtree(stage, ignore_errors=True)
+            return
+        with self._staged_lock:
+            self._staged_session_root = stage
 
     # ----- state ------------------------------------------------------------
     def unkept(self) -> bool:
@@ -85,6 +149,7 @@ class PbrPaintEditKeeper(QObject):
         self._again = False
         self._wait_tries = 0
         self.last_result = None
+        self._cleanup_staged_root()
         self._show_kept_text("")
 
     # ----- saving -----------------------------------------------------------
@@ -128,36 +193,44 @@ class PbrPaintEditKeeper(QObject):
         self._saving = True
         generation, signals = self._generation, self._signals
         removed, self._removed = set(self._removed), set()
+        staged_lease = self._acquire_staged_root(session)
 
         def work() -> None:
             from cdmw.services.mesh_pbr_paint_edit import keep_session_edit, remove_kept_parts
 
+            result: object = None
             try:
-                remove_kept_parts(draft, removed)
-                result: object = keep_session_edit(session, draft)
-            except (OSError, ValueError) as exc:
+                if generation == self._generation:
+                    remove_kept_parts(draft, removed)
+                    result = keep_session_edit(session, draft)
+            except Exception as exc:  # noqa: BLE001
                 result = exc
-            try:
-                signals.kept.emit(generation, result)
-            except RuntimeError:
-                pass
+            finally:
+                self._release_staged_root(staged_lease)
+                try:
+                    signals.kept.emit(generation, removed, result)
+                except RuntimeError:
+                    pass
 
         self._pool.start(_Job(work))
 
-    def _on_kept(self, generation: int, result: object) -> None:
+    def _on_kept(self, generation: int, removed: object, result: object) -> None:
         self._saving = False
-        if generation != self._generation:
-            return
-        if isinstance(result, Exception):
-            self.status.emit(f"The 3D PBR Paint layers could not be kept in the draft: {result}", True)
-        else:
-            self.last_result = result
-            for problem in getattr(result, "problems", ()):
-                self.status.emit(f"A 3D PBR Paint part was not kept: {problem}", True)
-            if not getattr(result, "problems", ()):
-                self._unkept = False
-                # Nothing left to keep (every part was reset): say nothing.
-                self._show_kept_text(KEPT_TEXT if getattr(result, "parts", 0) else "")
+        if generation == self._generation:
+            if isinstance(result, Exception):
+                if isinstance(removed, (set, list, tuple)):
+                    self._removed.update(str(item) for item in removed if item)
+                self.status.emit(f"The 3D PBR Paint layers could not be kept in the draft: {result}", True)
+            else:
+                self.last_result = result
+                for problem in getattr(result, "problems", ()):
+                    self.status.emit(f"A 3D PBR Paint part was not kept: {problem}", True)
+                if not getattr(result, "problems", ()):
+                    self._unkept = False
+                    # Nothing left to keep (every part was reset): say nothing.
+                    self._show_kept_text(KEPT_TEXT if getattr(result, "parts", 0) else "")
+                    if not self._again:
+                        self._cleanup_staged_root()
         if self._again:
             self._again = False
             self._unkept = True
@@ -208,6 +281,8 @@ class PbrPaintEditKeeper(QObject):
             session_path = Path(session) if session is not None and Path(session).is_dir() else None
         except (OSError, TypeError, ValueError):
             session_path = None
+        if session_path is None and self._staged_session_root is not None and self._staged_session_root.is_dir():
+            session_path = self._staged_session_root
         return session_path, self._draft_root()
 
 

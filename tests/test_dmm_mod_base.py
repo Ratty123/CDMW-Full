@@ -277,3 +277,29 @@ def test_loose_files_dmm_export_and_bidirectional_carry_forward(tmp_path):
     assert not (folder / "0036").exists()
     assert all((folder / p).is_file() for p in new_prefabs)
     assert all((folder / p).is_file() for p in fourth.new_paths if p.endswith(".prefab"))
+
+
+def test_loose_export_excludes_papgt_from_compat_and_flags_loose_dds(tmp_path):
+    from cdmw.core.archive_format import parse_archive_pamt
+    from cdmw.core.mod_compatibility import COMPATIBILITY_FILE, read_compatibility
+    from cdmw.core.mod_export_history import mod_metadata_path
+    from cdmw.services.dmm_send import _PLAIN_DDS_FLAGS
+    from cdmw.services.mod_update_service import prepare_mod_update
+
+    service, snapshot, read, first = _own_model_setup(tmp_path)
+    folder = tmp_path / "loose-dds"
+    service.export_loose(first, folder, manager="DMM", loose_files=True)
+    compat_path = mod_metadata_path(folder, COMPATIBILITY_FILE)
+    assert compat_path.is_file()
+    compat = json.loads(compat_path.read_text(encoding="utf-8"))
+    assert all(row["path"] != "meta/0.papgt" for row in compat["files"])
+    entries = [snapshot.entries[p] for p in snapshot.entries]
+    assert prepare_mod_update(folder, (tmp_path / "game"), entries=entries, read_entry=read).can_update
+
+    # Switching from loose -> packed carries loose .dds with _PLAIN_DDS_FLAGS (0x201).
+    loose_tex = folder / "character" / "texture" / "loose_only.dds"
+    loose_tex.parent.mkdir(parents=True, exist_ok=True)
+    loose_tex.write_bytes(b"DDS " + bytes(124))
+    service.export_loose(first, folder, manager="DMM", replace_existing=True, loose_files=False)
+    packaged = {e.path: e for e in parse_archive_pamt(folder / "0036" / "0.pamt")}
+    assert packaged["character/texture/loose_only.dds"].flags == _PLAIN_DDS_FLAGS

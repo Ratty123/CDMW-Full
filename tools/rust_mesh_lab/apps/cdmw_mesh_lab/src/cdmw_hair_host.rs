@@ -3,10 +3,19 @@
 //! button has. Edits are prepared in the background as after a click; the answer says
 //! whether one is still being prepared or saved (`preparing`, `saving`).
 use super::*;
-use crate::cdmw_host_controls::{ControlOutcome, control_action, control_bool, control_ids, control_number};
+use crate::cdmw_host_controls::{
+    ControlOutcome, control_action, control_bool, control_ids, control_number,
+};
 
 /// The Motion panel's movement tests, in its menu's order.
-pub(super) const MOVEMENT_TESTS: [&str; 6] = ["still", "turn", "nod", "head_and_shoulders", "body_sway", "wind"];
+pub(super) const MOVEMENT_TESTS: [&str; 6] = [
+    "still",
+    "turn",
+    "nod",
+    "head_and_shoulders",
+    "body_sway",
+    "wind",
+];
 
 /// The most locks one answer lists: a protocol line holds at most 256 KiB
 /// (DOTNET_PROTOCOL_LINE_LIMIT on CDMW's side). `state` pages through the rest.
@@ -14,8 +23,22 @@ pub(super) const LISTED_LOCKS: usize = 400;
 
 /// Hair's actions CDMW may name, besides `state`.
 pub(super) const HAIR_HOST_ACTIONS: [&str; 16] = [
-    "select_locks", "prepare", "empty", "fill", "lock_uv", "rigid", "rebind", "convert", "settings",
-    "settle", "reset", "name", "delete", "motion", "display", "state",
+    "select_locks",
+    "prepare",
+    "empty",
+    "fill",
+    "lock_uv",
+    "rigid",
+    "rebind",
+    "convert",
+    "settings",
+    "settle",
+    "reset",
+    "name",
+    "delete",
+    "motion",
+    "display",
+    "state",
 ];
 
 fn preset_named(name: &str) -> Option<Preset> {
@@ -31,10 +54,17 @@ fn preset_named(name: &str) -> Option<Preset> {
 impl LabApplication {
     pub(crate) fn hair_host_control(&mut self, arguments: &Value) -> ControlOutcome {
         let action = control_action(arguments).to_owned();
-        let result = if action == "state" { Ok(()) } else { self.hair_host_action(&action, arguments) };
+        let result = if action == "state" {
+            Ok(())
+        } else {
+            self.hair_host_action(&action, arguments)
+        };
         // Only a read lists the locks; an edit's answer says how many there are.
         let listed = (action == "state").then(|| {
-            arguments.get("lock_offset").and_then(Value::as_u64).unwrap_or(0) as usize
+            arguments
+                .get("lock_offset")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize
         });
         let state = self.hair_host_state(listed);
         match result {
@@ -45,7 +75,10 @@ impl LabApplication {
 
     fn hair_host_action(&mut self, action: &str, a: &Value) -> Result<(), String> {
         if !HAIR_HOST_ACTIONS.contains(&action) {
-            return Err(format!("Hair has no action {action}; its actions are {}.", HAIR_HOST_ACTIONS.join(", ")));
+            return Err(format!(
+                "Hair has no action {action}; its actions are {}.",
+                HAIR_HOST_ACTIONS.join(", ")
+            ));
         }
         let Some(state) = self.hair.state.as_ref() else {
             return Err("Open a hairstyle with Hair Tools first.".into());
@@ -59,14 +92,18 @@ impl LabApplication {
         if let Some(ids) = control_ids(a, "lock_ids")? {
             let known: HashSet<u64> = state.locks.iter().map(|lock| lock.id).collect();
             if let Some(missing) = ids.iter().find(|id| !known.contains(id)) {
-                return Err(format!("This hairstyle has no lock {missing}; the hair state lists its locks."));
+                return Err(format!(
+                    "This hairstyle has no lock {missing}; the hair state lists its locks."
+                ));
             }
             self.hair.selected = ids.iter().map(|id| *id as usize).collect();
         }
         let hair_action = match action {
             "select_locks" => {
                 if a.get("lock_ids").is_none() {
-                    return Err("select_locks needs lock_ids (an empty list clears the selection).".into());
+                    return Err(
+                        "select_locks needs lock_ids (an empty list clears the selection).".into(),
+                    );
                 }
                 return Ok(());
             }
@@ -91,7 +128,9 @@ impl LabApplication {
                 return Err("Starter shapes create new hair in Create hairstyle.".into());
             }
             "rebind" if !unrebound => {
-                return Err("Rebind to changed head is offered after the head reference changed.".into());
+                return Err(
+                    "Rebind to changed head is offered after the head reference changed.".into(),
+                );
             }
             "prepare" => HairAction::Prepare,
             "empty" => HairAction::Empty,
@@ -103,7 +142,8 @@ impl LabApplication {
             "delete" => HairAction::DeleteGuides,
             "fill" => {
                 let name = a.get("preset").and_then(Value::as_str).unwrap_or("");
-                let preset = preset_named(name).ok_or("fill needs preset: cropped, bob, long or ponytail")?;
+                let preset = preset_named(name)
+                    .ok_or("fill needs preset: cropped, bob, long or ponytail")?;
                 if let Some(length) = control_number(a, "length", 0.08, 0.60)? {
                     self.hair.preset_length = length;
                 }
@@ -143,7 +183,11 @@ impl LabApplication {
                 HairAction::LockUv(rect)
             }
             "name" => {
-                let name = a.get("style_name").and_then(Value::as_str).map(str::trim).unwrap_or("");
+                let name = a
+                    .get("style_name")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .unwrap_or("");
                 if name.is_empty() || name.chars().count() > 64 {
                     return Err("name needs style_name, 1 to 64 characters.".into());
                 }
@@ -200,7 +244,12 @@ impl LabApplication {
                 .and_then(|values| {
                     values
                         .iter()
-                        .map(|value| value.as_f64().map(|v| v as f32).filter(|v| v.is_finite() && (-30.0..=30.0).contains(v)))
+                        .map(|value| {
+                            value
+                                .as_f64()
+                                .map(|v| v as f32)
+                                .filter(|v| v.is_finite() && (-30.0..=30.0).contains(v))
+                        })
                         .collect::<Option<Vec<_>>>()
                 })
                 .ok_or("wind takes three numbers from -30 to 30")?;
@@ -222,7 +271,11 @@ impl LabApplication {
     /// The panel as CDMW reads it: the locks and sections, the selection, the values
     /// the actions use, the motion preview and whether an edit is still on its way.
     pub(crate) fn hair_host_state(&mut self, listed: Option<usize>) -> Value {
-        let motion_unavailable = if self.hair.state.is_some() { self.hair_motion_reason().err() } else { None };
+        let motion_unavailable = if self.hair.state.is_some() {
+            self.hair_motion_reason().err()
+        } else {
+            None
+        };
         let Some(state) = self.hair.state.as_ref() else {
             return json!({"active": false});
         };
@@ -311,7 +364,11 @@ mod tests {
         assert!(!edit.ok);
         assert!(edit.message.contains("Hair Tools"), "{}", edit.message);
         let unknown = app.apply_editor_control("hair", &json!({"action": "comb"}));
-        assert!(!unknown.ok && unknown.message.contains("no action comb"), "{}", unknown.message);
+        assert!(
+            !unknown.ok && unknown.message.contains("no action comb"),
+            "{}",
+            unknown.message
+        );
         let other = app.apply_editor_control("session", &json!({}));
         assert!(!other.ok);
     }
@@ -319,12 +376,22 @@ mod tests {
     #[test]
     fn hair_control_selects_locks_and_changes_their_width_as_the_panel_does() {
         let (mut app, _rect) = ready_hair_app();
-        let state = app.apply_editor_control("hair", &json!({"action": "state"})).state;
+        let state = app
+            .apply_editor_control("hair", &json!({"action": "state"}))
+            .state;
         let id = state["locks"][0]["id"].as_u64().expect("a lock");
         // A lock this hairstyle does not have is refused and selects nothing.
-        let missing = app.apply_editor_control("hair", &json!({"action": "select_locks", "lock_ids": [u64::MAX]}));
-        assert!(!missing.ok && missing.message.contains("no lock"), "{}", missing.message);
-        let selected = app.apply_editor_control("hair", &json!({"action": "select_locks", "lock_ids": [id]}));
+        let missing = app.apply_editor_control(
+            "hair",
+            &json!({"action": "select_locks", "lock_ids": [u64::MAX]}),
+        );
+        assert!(
+            !missing.ok && missing.message.contains("no lock"),
+            "{}",
+            missing.message
+        );
+        let selected =
+            app.apply_editor_control("hair", &json!({"action": "select_locks", "lock_ids": [id]}));
         assert!(selected.ok, "{}", selected.message);
         assert_eq!(selected.state["selected_locks"], json!([id]));
         // Settings needs a value; then it is one prepared edit, as Apply to selected locks.
@@ -339,7 +406,16 @@ mod tests {
         assert_eq!(changed.state["preparing"], true);
         assert_eq!(changed.state["panel"]["density"], 4);
         settle(&mut app);
-        let lock = app.hair.state.as_ref().unwrap().locks.iter().find(|lock| lock.id == id).unwrap().clone();
+        let lock = app
+            .hair
+            .state
+            .as_ref()
+            .unwrap()
+            .locks
+            .iter()
+            .find(|lock| lock.id == id)
+            .unwrap()
+            .clone();
         assert!((lock.width_scale - 1.5).abs() < 0.001);
         assert_eq!(lock.cards, 4);
     }
@@ -351,12 +427,19 @@ mod tests {
         assert!(total > 0);
         let read = app.apply_editor_control("hair", &json!({"action": "state"}));
         assert_eq!(read.state["locks_total"], total);
-        assert_eq!(read.state["locks"].as_array().unwrap().len(), total.min(LISTED_LOCKS));
-        let past = app.apply_editor_control("hair", &json!({"action": "state", "lock_offset": total + 5}));
+        assert_eq!(
+            read.state["locks"].as_array().unwrap().len(),
+            total.min(LISTED_LOCKS)
+        );
+        let past = app.apply_editor_control(
+            "hair",
+            &json!({"action": "state", "lock_offset": total + 5}),
+        );
         assert_eq!(past.state["locks"], json!([]));
         assert_eq!(past.state["locks_offset"], total);
         // An edit's answer carries the counts only, so a large hairstyle never fills a line.
-        let display = app.apply_editor_control("hair", &json!({"action": "display", "show_guides": true}));
+        let display =
+            app.apply_editor_control("hair", &json!({"action": "display", "show_guides": true}));
         assert!(display.ok);
         assert_eq!(display.state["locks"], json!([]));
         assert_eq!(display.state["locks_total"], total);
@@ -383,7 +466,11 @@ mod tests {
         app.hair.selected.clear();
         let rigid = app.apply_editor_control("hair", &json!({"action": "rigid"}));
         assert!(!rigid.ok);
-        assert!(rigid.message.contains("Select the scalp sections"), "{}", rigid.message);
+        assert!(
+            rigid.message.contains("Select the scalp sections"),
+            "{}",
+            rigid.message
+        );
         // Settle before any motion: refused as its disabled button is.
         let settle_first = app.apply_editor_control("hair", &json!({"action": "settle"}));
         assert!(!settle_first.ok);
@@ -397,7 +484,10 @@ mod tests {
             &json!({"action": "display", "show_guides": true, "show_collisions": true, "show_reference": false}),
         );
         assert!(shown.ok, "{}", shown.message);
-        assert_eq!(shown.state["display"], json!({"show_reference": false, "show_guides": true, "show_collisions": true}));
+        assert_eq!(
+            shown.state["display"],
+            json!({"show_reference": false, "show_guides": true, "show_collisions": true})
+        );
         let motion = app.apply_editor_control(
             "hair",
             &json!({"action": "motion", "test": "nod", "damping": 4.0, "gravity": -5.0, "wind": [1.0, 0.0, -2.0]}),
@@ -412,7 +502,10 @@ mod tests {
         assert!(paused.ok && !app.hair.playing);
         let reset = app.apply_editor_control("hair", &json!({"action": "reset"}));
         assert!(reset.ok, "{}", reset.message);
-        let named = app.apply_editor_control("hair", &json!({"action": "name", "style_name": "Wind swept"}));
+        let named = app.apply_editor_control(
+            "hair",
+            &json!({"action": "name", "style_name": "Wind swept"}),
+        );
         assert!(named.ok, "{}", named.message);
         settle(&mut app);
         assert_eq!(app.hair.state.as_ref().unwrap().style_name, "Wind swept");

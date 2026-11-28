@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
@@ -25,6 +25,8 @@ from cdmw.ui.log_view import LiveLogBinding
 
 
 class CompactActivityDrawer(QFrame):
+    error_report_requested = Signal()
+
     def __init__(self, history: ActivityHistory, parent: QWidget | None = None, *,
                  ai_activity: AiActivityModel | None = None) -> None:
         super().__init__(parent)
@@ -57,6 +59,11 @@ class CompactActivityDrawer(QFrame):
         self.clear_button.setObjectName("CompactDrawerClearButton")
         self.copy_button = QPushButton("Copy")
         self.copy_button.setObjectName("CompactDrawerCopyButton")
+        self.error_report_button = QPushButton("Error Report...")
+        self.error_report_button.setObjectName("CompactDrawerErrorReportButton")
+        self.error_report_button.clicked.connect(self.error_report_requested.emit)
+        self.error_report_button.hide()
+        top_row.addWidget(self.error_report_button)
         top_row.addWidget(self.clear_button)
         top_row.addWidget(self.copy_button)
         layout.addLayout(top_row)
@@ -212,6 +219,12 @@ class CompactActivityDrawer(QFrame):
                 app.clipboard().setText(text)
         else:
             self._tool_adapter.copy()
+
+    def set_error_count(self, count: int) -> None:
+        total = max(0, int(count or 0))
+        self.error_report_button.setVisible(total > 0)
+        if total > 0:
+            self.error_report_button.setText(f"Error Report ({total})...")
 
     def _update_action_state(self, *_args: object) -> None:
         if self._current_is_activity() or self._current_is_ai_connection():

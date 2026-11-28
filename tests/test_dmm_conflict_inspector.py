@@ -379,3 +379,16 @@ def test_a_mod_whose_files_cannot_be_listed_gets_a_banner(loadout):
     loadout.save()
     inventory = loadout.inventory()
     assert any("could not list any game file of Empty" in line for line in inventory.banners)
+
+
+def test_mod_management_conflict_handoff_routes_ship_merge() -> None:
+    from types import SimpleNamespace
+    from cdmw.ui.tools.mod_management import ModManagementTab
+
+    called = []
+    handoff = SimpleNamespace(kind=rules.HANDOFF_SHIP_MERGE, targets=("A", "B"))
+    stub = SimpleNamespace(
+        conflicts_page=SimpleNamespace(merge_ship_recipes=lambda h: called.append(h)),
+    )
+    ModManagementTab._conflict_handoff(stub, handoff)
+    assert called == [handoff]

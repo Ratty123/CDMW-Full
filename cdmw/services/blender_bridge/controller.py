@@ -21,7 +21,7 @@ from cdmw.domain.mesh.blender_bridge import (
 )
 
 from . import launcher
-from .link import CdmwLink, pid_alive
+from .link import CdmwLink, LinkStatus, pid_alive
 from .package import pac_part_facts, prepare_asset_glb, write_package
 from .returns import ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return
 
@@ -46,6 +46,7 @@ class _HubReturnLinkAdapter:
         self.private_root = hub_link.private_root
         self.bridge_root = hub_link.bridge_root
         self.link_id = hub_link.link_id
+        self.mailbox = getattr(hub_link, "mailbox", None)
         self.package = dict(package)
         self.status = LinkStatus(state="connected", since=time.time())
         self.blender_dirty = False
@@ -121,6 +122,8 @@ class BlenderBridgeController:
 
     # -- Edit in Blender --------------------------------------------------------------
     def edit_in_blender(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        import copy
+
         blender = str(args.get("_blender", "") or "")
         enabled, reason = edit_in_blender_availability(self.availability_facts(authoring, blender=blender))
         if not enabled:
@@ -136,31 +139,52 @@ class BlenderBridgeController:
             if not isinstance(self.link, CdmwLink) or self.link.status.state in {"closed", "faulted"}:
                 self.link = CdmwLink(self.workspace, stem, asset_label=stem, clock=self.clock, alive=self.alive)
             link = self.link
+            prior_status = link.status
             reuse = link.status.state == "connected" and self.alive(link.status.blender_pid)
             link.begin_export()
             generation = link.next_generation()
-        export_dir = link.private_root / "export" / f"{generation:04d}"
-        result = export_editable_mesh(service, session_id, export_dir, name=self.asset_id, formats=("glb",),
-                                      stop_event=stop_event)
-        authoring._raise_if_cancelled(stop_event)
-        glb = Path(result["mesh_path"])
-        prepared = prepare_asset_glb(glb.read_bytes(), asset_id=self.asset_id, stem=stem,
-                                     part_facts=self._part_facts(authoring, working, session))
-        revision = int(service.session_view(session_id).revision)
-        extras: dict[str, Any] = {"mesh_revision": revision, "source": stem,
-                                  "pieces": self._pieces(session, prepared.parts)}
-        poses = self._poses(working, session)
-        if poses is not None:
-            extras["test_poses"] = poses
-        start = weight_paint_start(args, session)
-        if start is not None:
-            # The Rig page's Paint Weights in Blender...: Blender opens in Weight Paint on the
-            # active bone's vertex group. The package is still the bind pose.
-            extras["start"] = start
-        body = write_package(link.root, link.private_root, generation, [prepared],
-                             sidecars={self.asset_id: Path(result["metadata_path"])}, extras=extras)
+        try:
+            export_dir = link.private_root / "export" / f"{generation:04d}"
+            result = export_editable_mesh(service, session_id, export_dir, name=self.asset_id, formats=("glb",),
+                                          stop_event=stop_event)
+            authoring._raise_if_cancelled(stop_event)
+            working_for_facts = working
+            if getattr(session, "output_policy", "") == "free_edit" and getattr(session, "geometry_layers", None):
+                from cdmw.services import mesh_service
+
+                visible = set(mesh_service._visible_geometry_layer_indices(session))
+                if len(visible) < len(getattr(working, "submeshes", ()) or ()):
+                    working_for_facts = copy.copy(working)
+                    working_for_facts.submeshes = [
+                        sub for idx, sub in enumerate(working.submeshes) if idx in visible
+                    ]
+            glb = Path(result["mesh_path"])
+            prepared = prepare_asset_glb(glb.read_bytes(), asset_id=self.asset_id, stem=stem,
+                                         part_facts=self._part_facts(authoring, working_for_facts, session))
+            revision = int(service.session_view(session_id).revision)
+            extras: dict[str, Any] = {"mesh_revision": revision, "source": stem,
+                                      "pieces": self._pieces(session, prepared.parts)}
+            poses = self._poses(working, session)
+            if poses is not None:
+                extras["test_poses"] = poses
+            start = weight_paint_start(args, session)
+            if start is not None:
+                # The Rig page's Paint Weights in Blender...: Blender opens in Weight Paint on the
+                # active bone's vertex group. The package is still the bind pose.
+                extras["start"] = start
+            body = write_package(link.root, link.private_root, generation, [prepared],
+                                 sidecars={self.asset_id: Path(result["metadata_path"])}, extras=extras)
+        except Exception as exc:  # noqa: BLE001
+            with self._lock:
+                if reuse:
+                    link.status = prior_status
+                else:
+                    link._advance("fault", reason=str(exc))
+                self.message = str(exc)
+            raise
         with self._lock:
             link.publish_package(body, link.load_package_json(generation), mesh_revision=revision)
+            self._notified_cdmw_revision = revision
             self.staged, self.review, self.pending_cloth_drop = None, None, False
             if reuse:
                 self.message = "Sent the current mesh to the open Blender."
@@ -170,11 +194,17 @@ class BlenderBridgeController:
                 self.message = "Waiting for a Blender with CDMW Bridge to connect."
                 return {"blender_bridge": self.state(), "launched": False}
             link.mark_launch()
-        if not blender:
-            raise BlenderBridgeError("Choose Blender's program first (Install / Update Bridge in Blender).")
-        staged_addon = launcher.stage_addon(link.root / "addon", bridge_root=link.bridge_root)
-        command = launcher.launch_command(blender, staged_addon / "launch.py", link.root, link.link_id)
-        pid = self._launch(command)
+        try:
+            if not blender:
+                raise BlenderBridgeError("Choose Blender's program first (Install / Update Bridge in Blender).")
+            staged_addon = launcher.stage_addon(link.root / "addon", bridge_root=link.bridge_root)
+            command = launcher.launch_command(blender, staged_addon / "launch.py", link.root, link.link_id)
+            pid = self._launch(command)
+        except Exception as exc:  # noqa: BLE001
+            with self._lock:
+                link._advance("fault", reason=str(exc))
+                self.message = str(exc)
+            raise
         with self._lock:
             link.mark_launched(pid)
             self.message = "Starting Blender..."
@@ -232,19 +262,38 @@ class BlenderBridgeController:
         return facts
 
     # -- polling ------------------------------------------------------------------------
+    def _handle_export_request_locked(self, link, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        mode = str(body.get("mode", "game_file") or "game_file")
+        request_id = body.get("request_id", int(seq))
+        link.mailbox.send("export_result", {
+            "request_id": request_id,
+            "ok": False,
+            "mode": mode,
+            "output_path": "",
+            "message": "Direct export from an Edit in Blender session uses Open in CDMW -> Build Mod.",
+            "warnings": [],
+        })
+        self.message = "Use Open in CDMW -> Build Mod to export from Edit in Blender."
+        return {"kind": "export_failed", "mode": mode, "output_path": "", "text": self.message}
+
     def poll(self) -> list[dict[str, Any]]:
         with self._lock:
             if self.link is None:
                 return []
             events = self.link.poll()
+            out = []
             for event in events:
                 if event["kind"] == "hello":
                     self.blender_version = str(event.get("blender", ""))
                     self.version_note = str(event.get("note", ""))
                     self.message = f"Blender {self.blender_version} connected."
+                elif event["kind"] == "export_request":
+                    out.append(self._handle_export_request_locked(self.link, event["seq"], event["body"]))
+                    continue
                 elif event["kind"] in {"faulted", "blender_missing", "blender_closed"}:
                     self.message = str(event.get("text", ""))
-            return events
+                out.append(event)
+            return out
 
     # -- Review / Apply -------------------------------------------------------------------
     def review_return(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
@@ -256,8 +305,11 @@ class BlenderBridgeController:
             if link is None or message is None:
                 raise BlenderBridgeError("Blender has not sent anything to review.")
             dirty = message["body"].get("dirty_pieces")
-            if message["body"].get("route") == "edit" and isinstance(dirty, list) and not dirty and len(
-                    {str(p.get("piece")) for p in link.package.get("parts", ())}) > 1:
+            has_textures = bool(message["body"].get("include_textures")) or any(
+                ref.get("role") == "texture" for ref in (message["body"].get("files") or ())
+            )
+            if (message["body"].get("route") == "edit" and isinstance(dirty, list) and not dirty and not has_textures
+                    and len({str(p.get("piece")) for p in link.package.get("parts", ())}) > 1):
                 link.send_result("discarded", seq=int(message["seq"]), reasons=["No piece changed in Blender."])
                 self.message = "Blender sent the set back unchanged; nothing to apply."
                 return {"blender_bridge": self.state(), "outcome": "discarded"}
@@ -501,6 +553,14 @@ class BlenderBridgeController:
             waiting = link.return_waiting if link is not None else None
             cdmw_changed = bool(link is not None and mesh_revision is not None
                                 and link.cdmw_changed_since_send(mesh_revision))
+            if (cdmw_changed and link is not None and status is not None and status.state == "connected"
+                    and hasattr(link, "notify_cdmw_changed")
+                    and int(mesh_revision) != getattr(self, "_notified_cdmw_revision", -1)):
+                try:
+                    link.notify_cdmw_changed(int(mesh_revision))
+                    self._notified_cdmw_revision = int(mesh_revision)
+                except OSError:
+                    pass
             sync = sync_state(blender_dirty=bool(link and link.blender_dirty), cdmw_changed=cdmw_changed,
                               return_waiting=waiting is not None)
             review = self.review

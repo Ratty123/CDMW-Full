@@ -69,6 +69,30 @@ pub(super) fn has_non_black_emissive(rgba8: &[u8]) -> bool {
     rgba8.chunks_exact(4).any(|px| (px[0] | px[1] | px[2]) != 0)
 }
 
+fn prune_old_apply_pngs(dir: &Path, current_sequence: u64) {
+    let cutoff = current_sequence.saturating_sub(8);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.ends_with(".png") {
+            continue;
+        }
+        let Some(seq) = name
+            .strip_prefix('r')
+            .and_then(|rest| rest.split_once('_'))
+            .and_then(|(digits, _)| digits.parse::<u64>().ok())
+        else {
+            continue;
+        };
+        if seq < cutoff {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn write_apply_png(
     session_root: &Path,
     rel_name: &str,
@@ -119,6 +143,7 @@ pub(super) fn build_direct_textures_apply_payload(
             "height": height,
         }));
     }
+    prune_old_apply_pngs(&session_root.join("pbr_paint_apply"), sequence);
     Ok(json!({
         "apply_mode": "direct_textures",
         "part_index": part_index,
@@ -177,6 +202,7 @@ pub(super) fn build_baked_pbr_apply_payload(
         )?;
         files.insert("emissive".to_owned(), Value::String(em_rel));
     }
+    prune_old_apply_pngs(&session_root.join("pbr_paint_apply"), sequence);
 
     Ok(json!({
         "apply_mode": "baked_plain_pbr",

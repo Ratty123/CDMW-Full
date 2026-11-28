@@ -7,10 +7,13 @@ use thiserror::Error;
 pub const DDS_MAX_DIMENSION: u32 = 16_384;
 pub const DDS_MAX_PAYLOAD_BYTES: usize = 512 * 1024 * 1024;
 pub const MATERIAL_SIDECAR_MAX_BYTES: usize = 16 * 1024 * 1024;
+const DDPF_ALPHA: u32 = 0x0000_0002;
 const DDPF_FOURCC: u32 = 0x0000_0004;
 const DDPF_ALPHAPIXELS: u32 = 0x0000_0001;
 const DDPF_RGB: u32 = 0x0000_0040;
 const DDPF_LUMINANCE: u32 = 0x0002_0000;
+const DDS_RESOURCE_DIMENSION_TEXTURE2D: u32 = 3;
+const DDS_RESOURCE_MISC_TEXTURECUBE: u32 = 0x0000_0004;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -119,6 +122,17 @@ pub enum ColorSpace {
     Linear,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DdsAlphaMode {
+    #[default]
+    Unknown,
+    Straight,
+    Premultiplied,
+    Opaque,
+    Custom,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DdsFormat {
     Bc1Unorm,
@@ -136,12 +150,22 @@ pub enum DdsFormat {
     Bc7Unorm,
     Bc7Srgb,
     R8Unorm,
+    R8Snorm,
+    A8Unorm,
     Rg8Unorm,
+    Rg8Snorm,
     Rgba8Unorm,
+    Rgba8Snorm,
     Rgba8Srgb,
     Bgra8Unorm,
     Bgra8Srgb,
+    Bgrx8Unorm,
+    Bgrx8Srgb,
+    R16Float,
+    Rg16Float,
     Rgba16Float,
+    R32Float,
+    Rg32Float,
     Rgba32Float,
     Unknown { four_cc: String, dxgi: Option<u32> },
 }
@@ -154,11 +178,19 @@ pub struct DdsMetadata {
     pub mip_count: u32,
     pub array_size: u32,
     pub is_cube: bool,
+    #[serde(default)]
+    pub alpha_mode: DdsAlphaMode,
+    #[serde(default = "default_resource_dimension")]
+    pub resource_dimension: u32,
     pub format: DdsFormat,
     pub color_space: ColorSpace,
     pub source_sha256: String,
     pub payload_offset: usize,
     pub warnings: Vec<String>,
+}
+
+fn default_resource_dimension() -> u32 {
+    DDS_RESOURCE_DIMENSION_TEXTURE2D
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,7 +318,12 @@ fn plan_inspected_upload(
     bytes: &[u8],
     metadata: DdsMetadata,
 ) -> Result<DdsUploadPlan, TextureError> {
-    if metadata.depth != 1 || metadata.array_size != 1 || metadata.is_cube {
+    if metadata.depth != 1
+        || metadata.array_size != 1
+        || metadata.is_cube
+        || (metadata.resource_dimension != 0
+            && metadata.resource_dimension != DDS_RESOURCE_DIMENSION_TEXTURE2D)
+    {
         return Err(TextureError::UnsupportedUpload);
     }
     let (block_width, block_height, bytes_per_block) = format_block(&metadata.format)?;
@@ -333,7 +370,7 @@ fn plan_inspected_upload(
 pub fn decode_dds_rgba8(bytes: &[u8], role: TextureRole) -> Result<DecodedRgba8, TextureError> {
     let plan = plan_2d_upload(bytes, role)?;
     let level = plan.levels.first().ok_or(TextureError::TruncatedPayload)?;
-    decode_planned_mip(bytes, &plan.metadata, level)
+    decode_planned_mip_with_role(bytes, &plan.metadata, level, role)
 }
 
 /// Decode the first DDS mip into RGBA8 for bytes whose SHA-256 was already verified.
@@ -344,7 +381,7 @@ pub fn decode_dds_rgba8_with_verified_sha256(
 ) -> Result<DecodedRgba8, TextureError> {
     let plan = plan_2d_upload_with_verified_sha256(bytes, role, sha256)?;
     let level = plan.levels.first().ok_or(TextureError::TruncatedPayload)?;
-    decode_planned_mip(bytes, &plan.metadata, level)
+    decode_planned_mip_with_role(bytes, &plan.metadata, level, role)
 }
 
 /// Alpha-weighted linear luminance, decoding only the first mip at most 64px.
@@ -423,6 +460,43 @@ fn decode_planned_mip(
     metadata: &DdsMetadata,
     level: &DdsMipLevel,
 ) -> Result<DecodedRgba8, TextureError> {
+    decode_planned_mip_with_role(bytes, metadata, level, TextureRole::Unknown)
+}
+
+fn reconstruct_normal_z_u8(r: u8, g: u8) -> u8 {
+    let nx = (f32::from(r) / 255.0) * 2.0 - 1.0;
+    let ny = (f32::from(g) / 255.0) * 2.0 - 1.0;
+    let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+    ((nz * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+fn hdr_float_to_display_u8(value: f32) -> u8 {
+    if !value.is_finite() || value <= 0.0 {
+        return 0;
+    }
+    let tm = value / (1.0 + value);
+    let srgb = if tm <= 0.003_130_8 {
+        tm * 12.92
+    } else {
+        1.055 * tm.powf(1.0 / 2.4) - 0.055
+    };
+    (srgb.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+fn float_component_to_u8(value: f32, hdr_display: bool) -> u8 {
+    if hdr_display {
+        hdr_float_to_display_u8(value)
+    } else {
+        float_to_unorm8(value)
+    }
+}
+
+fn decode_planned_mip_with_role(
+    bytes: &[u8],
+    metadata: &DdsMetadata,
+    level: &DdsMipLevel,
+    role: TextureRole,
+) -> Result<DecodedRgba8, TextureError> {
     let pixel_count = usize::try_from(level.width)
         .ok()
         .and_then(|width| {
@@ -441,6 +515,15 @@ fn decode_planned_mip(
     let source = bytes
         .get(level.byte_offset..level.byte_offset.saturating_add(level.byte_length))
         .ok_or(TextureError::TruncatedPayload)?;
+    let reconstruct_normal_z = matches!(
+        role,
+        TextureRole::Normal | TextureRole::ShaderNormal | TextureRole::SkinDetailNormal
+    );
+    let hdr_display = matches!(
+        role,
+        TextureRole::BaseColor | TextureRole::Emissive | TextureRole::Unknown
+    );
+    let opaque_alpha = metadata.alpha_mode == DdsAlphaMode::Opaque;
 
     match metadata.format {
         DdsFormat::Bc1Unorm | DdsFormat::Bc1Srgb => decode_rgba_blocks(
@@ -487,6 +570,7 @@ fn decode_planned_mip(
             level.width,
             level.height,
             matches!(metadata.format, DdsFormat::Bc5Snorm),
+            reconstruct_normal_z,
             &mut pixels,
         )?,
         DdsFormat::Bc6hUnsignedFloat | DdsFormat::Bc6hSignedFloat => decode_bc6_blocks(
@@ -494,6 +578,7 @@ fn decode_planned_mip(
             level.width,
             level.height,
             matches!(metadata.format, DdsFormat::Bc6hSignedFloat),
+            hdr_display,
             &mut pixels,
         )?,
         DdsFormat::R8Unorm => {
@@ -501,36 +586,150 @@ fn decode_planned_mip(
                 destination.copy_from_slice(&[value, value, value, 255]);
             }
         }
-        DdsFormat::Rg8Unorm => {
-            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(2)) {
-                destination.copy_from_slice(&[value[0], value[1], 0, 255]);
+        DdsFormat::R8Snorm => {
+            for (destination, &byte) in pixels.chunks_exact_mut(4).zip(source.iter()) {
+                let s = ((byte as i8 as f32) / 127.0).clamp(-1.0, 1.0) * 0.5 + 0.5;
+                let v = float_to_unorm8(s);
+                destination.copy_from_slice(&[v, v, v, 255]);
             }
         }
-        DdsFormat::Rgba8Unorm | DdsFormat::Rgba8Srgb => pixels.copy_from_slice(source),
+        DdsFormat::A8Unorm => {
+            for (destination, &alpha) in pixels.chunks_exact_mut(4).zip(source.iter()) {
+                destination.copy_from_slice(&[255, 255, 255, alpha]);
+            }
+        }
+        DdsFormat::Rg8Unorm => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(2)) {
+                let b = if reconstruct_normal_z {
+                    reconstruct_normal_z_u8(value[0], value[1])
+                } else {
+                    0
+                };
+                destination.copy_from_slice(&[value[0], value[1], b, 255]);
+            }
+        }
+        DdsFormat::Rg8Snorm => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(2)) {
+                let r =
+                    float_to_unorm8(((value[0] as i8 as f32) / 127.0).clamp(-1.0, 1.0) * 0.5 + 0.5);
+                let g =
+                    float_to_unorm8(((value[1] as i8 as f32) / 127.0).clamp(-1.0, 1.0) * 0.5 + 0.5);
+                let b = if reconstruct_normal_z {
+                    reconstruct_normal_z_u8(r, g)
+                } else {
+                    0
+                };
+                destination.copy_from_slice(&[r, g, b, 255]);
+            }
+        }
+        DdsFormat::Rgba8Unorm | DdsFormat::Rgba8Srgb => {
+            pixels.copy_from_slice(source);
+            if opaque_alpha {
+                for destination in pixels.chunks_exact_mut(4) {
+                    destination[3] = 255;
+                }
+            }
+        }
+        DdsFormat::Rgba8Snorm => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+                for (out, &byte) in destination.iter_mut().zip(value.iter()) {
+                    let s = ((byte as i8 as f32) / 127.0).clamp(-1.0, 1.0) * 0.5 + 0.5;
+                    *out = float_to_unorm8(s);
+                }
+            }
+        }
         DdsFormat::Bgra8Unorm | DdsFormat::Bgra8Srgb => {
             for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
-                destination.copy_from_slice(&[value[2], value[1], value[0], value[3]]);
+                destination.copy_from_slice(&[
+                    value[2],
+                    value[1],
+                    value[0],
+                    if opaque_alpha { 255 } else { value[3] },
+                ]);
+            }
+        }
+        DdsFormat::Bgrx8Unorm | DdsFormat::Bgrx8Srgb => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+                destination.copy_from_slice(&[value[2], value[1], value[0], 255]);
+            }
+        }
+        DdsFormat::R16Float => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(2)) {
+                let v = half_to_f32(u16::from_le_bytes([value[0], value[1]]));
+                let c = float_component_to_u8(v, hdr_display);
+                destination.copy_from_slice(&[c, c, c, 255]);
+            }
+        }
+        DdsFormat::Rg16Float => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+                let r = float_component_to_u8(
+                    half_to_f32(u16::from_le_bytes([value[0], value[1]])),
+                    hdr_display,
+                );
+                let g = float_component_to_u8(
+                    half_to_f32(u16::from_le_bytes([value[2], value[3]])),
+                    hdr_display,
+                );
+                let b = if reconstruct_normal_z {
+                    reconstruct_normal_z_u8(r, g)
+                } else {
+                    0
+                };
+                destination.copy_from_slice(&[r, g, b, 255]);
             }
         }
         DdsFormat::Rgba16Float => {
             for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(8)) {
-                for (component, output) in destination.iter_mut().enumerate() {
+                for component in 0..3 {
                     let bits = u16::from_le_bytes([value[component * 2], value[component * 2 + 1]]);
-                    *output = float_to_unorm8(half_to_f32(bits));
+                    destination[component] = float_component_to_u8(half_to_f32(bits), hdr_display);
                 }
+                let alpha_bits = u16::from_le_bytes([value[6], value[7]]);
+                destination[3] = float_to_unorm8(half_to_f32(alpha_bits));
+            }
+        }
+        DdsFormat::R32Float => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+                let v = f32::from_le_bytes([value[0], value[1], value[2], value[3]]);
+                let c = float_component_to_u8(v, hdr_display);
+                destination.copy_from_slice(&[c, c, c, 255]);
+            }
+        }
+        DdsFormat::Rg32Float => {
+            for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(8)) {
+                let r = float_component_to_u8(
+                    f32::from_le_bytes([value[0], value[1], value[2], value[3]]),
+                    hdr_display,
+                );
+                let g = float_component_to_u8(
+                    f32::from_le_bytes([value[4], value[5], value[6], value[7]]),
+                    hdr_display,
+                );
+                let b = if reconstruct_normal_z {
+                    reconstruct_normal_z_u8(r, g)
+                } else {
+                    0
+                };
+                destination.copy_from_slice(&[r, g, b, 255]);
             }
         }
         DdsFormat::Rgba32Float => {
             for (destination, value) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(16)) {
-                for (component, output) in destination.iter_mut().enumerate() {
+                for (component, dst) in destination.iter_mut().enumerate().take(3) {
                     let offset = component * 4;
-                    *output = float_to_unorm8(f32::from_le_bytes([
-                        value[offset],
-                        value[offset + 1],
-                        value[offset + 2],
-                        value[offset + 3],
-                    ]));
+                    *dst = float_component_to_u8(
+                        f32::from_le_bytes([
+                            value[offset],
+                            value[offset + 1],
+                            value[offset + 2],
+                            value[offset + 3],
+                        ]),
+                        hdr_display,
+                    );
                 }
+                destination[3] = float_to_unorm8(f32::from_le_bytes([
+                    value[12], value[13], value[14], value[15],
+                ]));
             }
         }
         DdsFormat::Unknown { .. } => return Err(TextureError::UnsupportedDecode),
@@ -652,7 +851,14 @@ pub fn encode_rgba8_mipmapped_dds(
                         let index = ((sy * w + sx) * 4) as usize;
                         let alpha = f32::from(source[index + 3]) / 255.0;
                         for channel in 0..3 {
-                            let value = linear[usize::from(source[index + channel])];
+                            let value = if normal && channel == 2 && source[index + 2] == 0 {
+                                let nx = linear[usize::from(source[index])] * 2.0 - 1.0;
+                                let ny = linear[usize::from(source[index + 1])] * 2.0 - 1.0;
+                                let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+                                nz * 0.5 + 0.5
+                            } else {
+                                linear[usize::from(source[index + channel])]
+                            };
                             sum[channel] += if color { value * alpha } else { value };
                         }
                         sum[3] += alpha;
@@ -753,6 +959,7 @@ fn decode_bc5_blocks(
     width: u32,
     height: u32,
     signed: bool,
+    reconstruct_z: bool,
     pixels: &mut [u8],
 ) -> Result<(), TextureError> {
     decode_scalar_blocks(source, width, height, 16, pixels, |block, tile| {
@@ -769,7 +976,14 @@ fn decode_bc5_blocks(
             } else {
                 value[1]
             };
-            destination.copy_from_slice(&[float_to_unorm8(red), float_to_unorm8(green), 0, 255]);
+            let r = float_to_unorm8(red);
+            let g = float_to_unorm8(green);
+            let b = if reconstruct_z {
+                reconstruct_normal_z_u8(r, g)
+            } else {
+                0
+            };
+            destination.copy_from_slice(&[r, g, b, 255]);
         }
     })
 }
@@ -779,6 +993,7 @@ fn decode_bc6_blocks(
     width: u32,
     height: u32,
     signed: bool,
+    hdr_display: bool,
     pixels: &mut [u8],
 ) -> Result<(), TextureError> {
     decode_scalar_blocks(source, width, height, 16, pixels, |block, tile| {
@@ -786,9 +1001,9 @@ fn decode_bc6_blocks(
         bcdec_rs::bc6h_float(block, &mut values, 4 * 3, signed);
         for (destination, value) in tile.chunks_exact_mut(4).zip(values.chunks_exact(3)) {
             destination.copy_from_slice(&[
-                float_to_unorm8(value[0]),
-                float_to_unorm8(value[1]),
-                float_to_unorm8(value[2]),
+                float_component_to_u8(value[0], hdr_display),
+                float_component_to_u8(value[1], hdr_display),
+                float_component_to_u8(value[2], hdr_display),
                 255,
             ]);
         }
@@ -925,19 +1140,38 @@ fn inspect_dds_internal(
     let caps2 = read_u32(bytes, 112)?;
     let pixel_format_flags = read_u32(bytes, 80)?;
     let four_cc_bytes = bytes.get(84..88).ok_or(TextureError::Truncated)?;
+    let four_cc_code = read_u32(bytes, 84)?;
     let four_cc = String::from_utf8_lossy(four_cc_bytes).into_owned();
-    let is_dx10 = four_cc_bytes == b"DX10";
-    let (dxgi, array_size, payload_offset) = if is_dx10 {
+    let is_dx10 = (pixel_format_flags & DDPF_FOURCC) != 0 && four_cc_bytes == b"DX10";
+    let (dxgi, resource_dimension, misc_flag, array_size, alpha_mode, payload_offset) = if is_dx10 {
         if bytes.len() < 148 {
             return Err(TextureError::Truncated);
         }
+        let raw_alpha_mode = read_u32(bytes, 144)? & 0x7;
+        let alpha_mode = match raw_alpha_mode {
+            1 => DdsAlphaMode::Straight,
+            2 => DdsAlphaMode::Premultiplied,
+            3 => DdsAlphaMode::Opaque,
+            4 => DdsAlphaMode::Custom,
+            _ => DdsAlphaMode::Unknown,
+        };
         (
             Some(read_u32(bytes, 128)?),
+            read_u32(bytes, 132)?,
+            read_u32(bytes, 136)?,
             read_u32(bytes, 140)?.max(1),
+            alpha_mode,
             148,
         )
     } else {
-        (None, 1, 128)
+        (
+            None,
+            DDS_RESOURCE_DIMENSION_TEXTURE2D,
+            0,
+            1,
+            DdsAlphaMode::Unknown,
+            128,
+        )
     };
     let rgb_bit_count = read_u32(bytes, 88)?;
     let red_mask = read_u32(bytes, 92)?;
@@ -953,6 +1187,12 @@ fn inspect_dds_internal(
         && green_mask == 0
         && blue_mask == 0
         && alpha_mask == 0;
+    let legacy_a8 = !is_dx10
+        && pixel_format_flags & DDPF_FOURCC == 0
+        && pixel_format_flags & DDPF_ALPHA != 0
+        && four_cc_bytes == [0, 0, 0, 0]
+        && rgb_bit_count == 8
+        && alpha_mask == 0x0000_00ff;
     let legacy_rgba8 = !is_dx10
         && pixel_format_flags & DDPF_FOURCC == 0
         && pixel_format_flags & (DDPF_RGB | DDPF_ALPHAPIXELS) == DDPF_RGB | DDPF_ALPHAPIXELS
@@ -962,6 +1202,14 @@ fn inspect_dds_internal(
         && green_mask == 0x0000_ff00
         && blue_mask == 0x00ff_0000
         && alpha_mask == 0xff00_0000;
+    let legacy_xbgr8 = !is_dx10
+        && pixel_format_flags & DDPF_FOURCC == 0
+        && pixel_format_flags & (DDPF_RGB | DDPF_ALPHAPIXELS) == DDPF_RGB
+        && four_cc_bytes == [0, 0, 0, 0]
+        && rgb_bit_count == 32
+        && red_mask == 0x0000_00ff
+        && green_mask == 0x0000_ff00
+        && blue_mask == 0x00ff_0000;
     let legacy_bgra8 = !is_dx10
         && pixel_format_flags & DDPF_FOURCC == 0
         && pixel_format_flags & (DDPF_RGB | DDPF_ALPHAPIXELS) == DDPF_RGB | DDPF_ALPHAPIXELS
@@ -971,14 +1219,36 @@ fn inspect_dds_internal(
         && green_mask == 0x0000_ff00
         && blue_mask == 0x0000_00ff
         && alpha_mask == 0xff00_0000;
+    let legacy_xrgb8 = !is_dx10
+        && pixel_format_flags & DDPF_FOURCC == 0
+        && pixel_format_flags & (DDPF_RGB | DDPF_ALPHAPIXELS) == DDPF_RGB
+        && four_cc_bytes == [0, 0, 0, 0]
+        && rgb_bit_count == 32
+        && red_mask == 0x00ff_0000
+        && green_mask == 0x0000_ff00
+        && blue_mask == 0x0000_00ff;
+    let alpha_mode = if legacy_xbgr8 || legacy_xrgb8 {
+        DdsAlphaMode::Opaque
+    } else {
+        alpha_mode
+    };
     let format = if legacy_l8 {
         DdsFormat::R8Unorm
-    } else if legacy_rgba8 {
+    } else if legacy_a8 {
+        DdsFormat::A8Unorm
+    } else if legacy_rgba8 || legacy_xbgr8 {
         DdsFormat::Rgba8Unorm
     } else if legacy_bgra8 {
         DdsFormat::Bgra8Unorm
+    } else if legacy_xrgb8 {
+        DdsFormat::Bgrx8Unorm
     } else {
-        map_format(&four_cc, dxgi)
+        map_format(
+            &four_cc,
+            (pixel_format_flags & DDPF_FOURCC) != 0,
+            four_cc_code,
+            dxgi,
+        )
     };
     let header_is_srgb = matches!(
         format,
@@ -988,6 +1258,7 @@ fn inspect_dds_internal(
             | DdsFormat::Bc7Srgb
             | DdsFormat::Rgba8Srgb
             | DdsFormat::Bgra8Srgb
+            | DdsFormat::Bgrx8Srgb
     );
     let color_space = match role {
         // Colour slots also carry scalar particle/emissive masks, and shipped
@@ -1004,8 +1275,16 @@ fn inspect_dds_internal(
                     | DdsFormat::Bc6hUnsignedFloat
                     | DdsFormat::Bc6hSignedFloat
                     | DdsFormat::R8Unorm
+                    | DdsFormat::R8Snorm
+                    | DdsFormat::A8Unorm
                     | DdsFormat::Rg8Unorm
+                    | DdsFormat::Rg8Snorm
+                    | DdsFormat::Rgba8Snorm
+                    | DdsFormat::R16Float
+                    | DdsFormat::Rg16Float
                     | DdsFormat::Rgba16Float
+                    | DdsFormat::R32Float
+                    | DdsFormat::Rg32Float
                     | DdsFormat::Rgba32Float
             ) =>
         {
@@ -1046,7 +1325,10 @@ fn inspect_dds_internal(
         depth,
         mip_count,
         array_size,
-        is_cube: caps2 & 0x0000_fe00 != 0,
+        is_cube: (caps2 & 0x0000_fe00 != 0)
+            || (is_dx10 && (misc_flag & DDS_RESOURCE_MISC_TEXTURECUBE) != 0),
+        alpha_mode,
+        resource_dimension,
         format,
         color_space,
         source_sha256: verified_sha256.map_or_else(|| sha256_bytes(bytes), str::to_ascii_lowercase),
@@ -1513,15 +1795,23 @@ fn validate_dimensions(width: u32, height: u32, mip_count: u32) -> Result<(), Te
     Ok(())
 }
 
-fn map_format(four_cc: &str, dxgi: Option<u32>) -> DdsFormat {
+fn map_format(four_cc: &str, has_four_cc: bool, four_cc_code: u32, dxgi: Option<u32>) -> DdsFormat {
     if let Some(value) = dxgi {
         return match value {
             2 => DdsFormat::Rgba32Float,
             10 => DdsFormat::Rgba16Float,
+            16 => DdsFormat::Rg32Float,
             28 => DdsFormat::Rgba8Unorm,
             29 => DdsFormat::Rgba8Srgb,
+            31 => DdsFormat::Rgba8Snorm,
+            34 => DdsFormat::Rg16Float,
+            41 => DdsFormat::R32Float,
             49 => DdsFormat::Rg8Unorm,
+            51 => DdsFormat::Rg8Snorm,
+            54 => DdsFormat::R16Float,
             61 => DdsFormat::R8Unorm,
+            63 => DdsFormat::R8Snorm,
+            65 => DdsFormat::A8Unorm,
             71 => DdsFormat::Bc1Unorm,
             72 => DdsFormat::Bc1Srgb,
             74 => DdsFormat::Bc2Unorm,
@@ -1533,7 +1823,9 @@ fn map_format(four_cc: &str, dxgi: Option<u32>) -> DdsFormat {
             83 => DdsFormat::Bc5Unorm,
             84 => DdsFormat::Bc5Snorm,
             87 => DdsFormat::Bgra8Unorm,
+            88 => DdsFormat::Bgrx8Unorm,
             91 => DdsFormat::Bgra8Srgb,
+            93 => DdsFormat::Bgrx8Srgb,
             95 => DdsFormat::Bc6hUnsignedFloat,
             96 => DdsFormat::Bc6hSignedFloat,
             98 => DdsFormat::Bc7Unorm,
@@ -1544,10 +1836,21 @@ fn map_format(four_cc: &str, dxgi: Option<u32>) -> DdsFormat {
             },
         };
     }
+    if has_four_cc {
+        match four_cc_code {
+            111 => return DdsFormat::R16Float,
+            112 => return DdsFormat::Rg16Float,
+            113 => return DdsFormat::Rgba16Float,
+            114 => return DdsFormat::R32Float,
+            115 => return DdsFormat::Rg32Float,
+            116 => return DdsFormat::Rgba32Float,
+            _ => {}
+        }
+    }
     match four_cc.trim_end_matches('\0') {
         "DXT1" => DdsFormat::Bc1Unorm,
-        "DXT3" => DdsFormat::Bc2Unorm,
-        "DXT5" => DdsFormat::Bc3Unorm,
+        "DXT2" | "DXT3" => DdsFormat::Bc2Unorm,
+        "DXT4" | "DXT5" => DdsFormat::Bc3Unorm,
         "ATI1" | "BC4U" => DdsFormat::Bc4Unorm,
         "BC4S" => DdsFormat::Bc4Snorm,
         "ATI2" | "BC5U" => DdsFormat::Bc5Unorm,
@@ -1574,13 +1877,18 @@ fn format_block(format: &DdsFormat) -> Result<(u32, u32, u32), TextureError> {
         | DdsFormat::Bc6hSignedFloat
         | DdsFormat::Bc7Unorm
         | DdsFormat::Bc7Srgb => Ok((4, 4, 16)),
-        DdsFormat::R8Unorm => Ok((1, 1, 1)),
-        DdsFormat::Rg8Unorm => Ok((1, 1, 2)),
+        DdsFormat::R8Unorm | DdsFormat::R8Snorm | DdsFormat::A8Unorm => Ok((1, 1, 1)),
+        DdsFormat::Rg8Unorm | DdsFormat::Rg8Snorm | DdsFormat::R16Float => Ok((1, 1, 2)),
         DdsFormat::Rgba8Unorm
+        | DdsFormat::Rgba8Snorm
         | DdsFormat::Rgba8Srgb
         | DdsFormat::Bgra8Unorm
-        | DdsFormat::Bgra8Srgb => Ok((1, 1, 4)),
-        DdsFormat::Rgba16Float => Ok((1, 1, 8)),
+        | DdsFormat::Bgra8Srgb
+        | DdsFormat::Bgrx8Unorm
+        | DdsFormat::Bgrx8Srgb
+        | DdsFormat::Rg16Float
+        | DdsFormat::R32Float => Ok((1, 1, 4)),
+        DdsFormat::Rgba16Float | DdsFormat::Rg32Float => Ok((1, 1, 8)),
         DdsFormat::Rgba32Float => Ok((1, 1, 16)),
         DdsFormat::Unknown { .. } => Err(TextureError::UnsupportedUpload),
     }
@@ -1604,8 +1912,10 @@ pub mod synthetic {
         write_u32(&mut bytes, 16, 2);
         write_u32(&mut bytes, 28, 1);
         write_u32(&mut bytes, 76, 32);
+        write_u32(&mut bytes, 80, 4);
         write_text(&mut bytes, 84, b"DX10");
         write_u32(&mut bytes, 128, 28);
+        write_u32(&mut bytes, 132, 3);
         write_u32(&mut bytes, 140, 1);
         let pixels: [u8; 16] = [
             230, 70, 70, 255, 60, 180, 230, 255, 60, 180, 230, 255, 230, 70, 70, 255,
@@ -1693,7 +2003,10 @@ mod tests {
             pixel.copy_from_slice(&[0, 0, 0, 255]);
         }
         let bytes = encode_rgba8_dds(128, 128, &pixels, TextureRole::BaseColor)?;
-        assert!(dds_mean_luminance(&bytes).is_err(), "no mip of 64px or less");
+        assert!(
+            dds_mean_luminance(&bytes).is_err(),
+            "no mip of 64px or less"
+        );
         assert!((dds_mean_luminance_of_any_size(&bytes)? - 0.5).abs() < 1e-3);
         // A texture with a small mip keeps the existing mean.
         let bytes =
@@ -1715,10 +2028,12 @@ mod tests {
         write(&mut bytes, 16, 4);
         write(&mut bytes, 28, 1);
         write(&mut bytes, 76, 32);
+        write(&mut bytes, 80, DDPF_FOURCC);
         if let Some(slot) = bytes.get_mut(84..88) {
             slot.copy_from_slice(b"DX10");
         }
         write(&mut bytes, 128, dxgi);
+        write(&mut bytes, 132, 3);
         write(&mut bytes, 140, 1);
         bytes
     }
@@ -2198,6 +2513,70 @@ mod tests {
             MaterialParameterConfidence::Incomplete
         );
         assert_eq!(sidecar.parameters[5].raw_value, None);
+        Ok(())
+    }
+
+    #[test]
+    fn bc5_and_rg8_reconstruct_tangent_z_for_normal_roles_only() -> Result<(), TextureError> {
+        let mut rg8 = dds_dx10(49); // R8G8_UNORM 4x4
+        write(&mut rg8, 12, 2);
+        write(&mut rg8, 16, 2);
+        rg8.resize(148 + 8, 0);
+        rg8[148..156].copy_from_slice(&[128, 128, 191, 128, 128, 128, 128, 128]);
+        let decoded_norm = decode_dds_rgba8(&rg8, TextureRole::Normal)?;
+        assert_eq!(&decoded_norm.pixels[..4], &[128, 128, 255, 255]);
+        assert!(
+            decoded_norm.pixels[6] > 220 && decoded_norm.pixels[6] < 250,
+            "tilted RG8 normal must reconstruct unit Z, got {}",
+            decoded_norm.pixels[6]
+        );
+        let decoded_unk = decode_dds_rgba8(&rg8, TextureRole::Unknown)?;
+        assert_eq!(decoded_unk.pixels[2], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn dx10_misc_flags_alpha_mode_and_extended_formats_are_parsed() -> Result<(), TextureError> {
+        let mut cube = dds_dx10(71);
+        write(&mut cube, 136, 0x4); // DDS_RESOURCE_MISC_TEXTURECUBE
+        write(&mut cube, 144, 0x2); // Premultiplied
+        let meta = inspect_dds(&cube, TextureRole::BaseColor)?;
+        assert!(meta.is_cube);
+        assert_eq!(meta.alpha_mode, DdsAlphaMode::Premultiplied);
+        assert!(matches!(
+            plan_2d_upload(&cube, TextureRole::BaseColor),
+            Err(TextureError::UnsupportedUpload)
+        ));
+
+        let mut tex3d = dds_dx10(28);
+        write(&mut tex3d, 132, 4); // TEXTURE3D
+        assert!(matches!(
+            plan_2d_upload(&tex3d, TextureRole::BaseColor),
+            Err(TextureError::UnsupportedUpload)
+        ));
+
+        let mut bgrx = dds_dx10(88);
+        write(&mut bgrx, 12, 1);
+        write(&mut bgrx, 16, 1);
+        bgrx.resize(148 + 4, 0);
+        bgrx[148..152].copy_from_slice(&[10, 20, 30, 0]);
+        let dec_bgrx = decode_dds_rgba8(&bgrx, TextureRole::Unknown)?;
+        assert_eq!(dec_bgrx.pixels, vec![30, 20, 10, 255]);
+
+        let mut hdr = dds_dx10(2); // R32G32B32A32_FLOAT
+        write(&mut hdr, 12, 1);
+        write(&mut hdr, 16, 1);
+        hdr.resize(148 + 16, 0);
+        for (i, val) in [2.0_f32, 2.0, 2.0, 1.0].into_iter().enumerate() {
+            hdr[148 + i * 4..148 + (i + 1) * 4].copy_from_slice(&val.to_le_bytes());
+        }
+        let dec_hdr = decode_dds_rgba8(&hdr, TextureRole::BaseColor)?;
+        // HDR 2.0 -> Reinhard 2/3 -> sRGB (~213)
+        assert!(
+            dec_hdr.pixels[0] > 200 && dec_hdr.pixels[0] < 225,
+            "hdr={}",
+            dec_hdr.pixels[0]
+        );
         Ok(())
     }
 

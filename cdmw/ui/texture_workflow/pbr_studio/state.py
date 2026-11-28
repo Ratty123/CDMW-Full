@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +11,9 @@ from uuid import uuid4
 
 import numpy as np
 from PIL import Image
+
+from cdmw.domain.textures.editor_composite import _resize_rgba_premultiplied
+from cdmw.domain.textures.output import max_mips_for_size
 
 from cdmw.domain.textures.texture_set import (
     PBR_CHANNELS,
@@ -108,16 +112,24 @@ def _decode_uncompressed_rgba8_dds(path: Path) -> Optional[np.ndarray]:
 
 
 def load_image_rgba8(path: Path | str) -> np.ndarray:
-    """Load PNG/TGA/BMP/JPG or DDS into an (H, W, 4) uint8 RGBA array."""
+    """Load PNG/TGA/BMP/JPG or DDS into an (H, W, 4) uint8 RGBA array at native resolution."""
     src = Path(path).expanduser().resolve()
     if src.suffix.lower() == ".dds":
         uncompressed = _decode_uncompressed_rgba8_dds(src)
         if uncompressed is not None:
             return uncompressed
         try:
+            from cdmw.core.texture_native_rgba import decode_dds_rgba8_with_directxtex
+
+            arr = decode_dds_rgba8_with_directxtex(src)
+            if arr is not None:
+                return np.asarray(arr, dtype=np.uint8).copy()
+        except Exception:
+            pass
+        try:
             from cdmw.core.texture_native import ensure_native_dds_preview_png
 
-            png_path = ensure_native_dds_preview_png(src, max_dimension=4096)
+            png_path = ensure_native_dds_preview_png(src, max_dimension=0)
             if png_path is not None and Path(png_path).is_file():
                 with Image.open(png_path) as img:
                     return np.asarray(img.convert("RGBA"), dtype=np.uint8).copy()
@@ -128,7 +140,13 @@ def load_image_rgba8(path: Path | str) -> np.ndarray:
         return np.asarray(img.convert("RGBA"), dtype=np.uint8).copy()
 
 
-def write_rgba8_dds(path: Path | str, rgba: np.ndarray, *, srgb: bool = False) -> None:
+def write_rgba8_dds(
+    path: Path | str,
+    rgba: np.ndarray,
+    *,
+    srgb: bool = False,
+    alpha_mode: int = 1,
+) -> None:
     """Write a standard DX10 uncompressed R8G8B8A8 DDS texture."""
     arr = np.ascontiguousarray(rgba, dtype=np.uint8)
     if arr.ndim != 3 or arr.shape[2] != 4:
@@ -147,9 +165,12 @@ def write_rgba8_dds(path: Path | str, rgba: np.ndarray, *, srgb: bool = False) -
         3,  # D3D10_RESOURCE_DIMENSION_TEXTURE2D
         0,
         1,
-        1,  # DDS_ALPHA_MODE_STRAIGHT
+        int(alpha_mode) if srgb else 0,
     )
-    out_path = Path(path)
+    out_path = Path(path).expanduser().resolve()
+    from cdmw.core.protected_roots import check_writable
+
+    check_writable(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(bytes(header) + dx10 + arr.tobytes())
 
@@ -319,11 +340,17 @@ def _clone_document(doc: TextureSetDocument) -> TextureSetDocument:
 def _match_size_rgba(rgba: np.ndarray, width: int, height: int) -> np.ndarray:
     if rgba.shape[1] == width and rgba.shape[0] == height:
         return rgba
-    resized = Image.fromarray(rgba, mode="RGBA").resize((width, height), Image.Resampling.BILINEAR)
-    return np.asarray(resized, dtype=np.uint8)
+    interp = "area" if (width < rgba.shape[1] or height < rgba.shape[0]) else "linear"
+    return _resize_rgba_premultiplied(rgba, width, height, interp)
 
 
-def _render_pbr_preview_rgba(composited: Mapping[str, np.ndarray], width: int, height: int) -> np.ndarray:
+def _render_pbr_preview_rgba(
+    composited: Mapping[str, np.ndarray],
+    width: int,
+    height: int,
+    *,
+    normal_y_inverted: bool = False,
+) -> np.ndarray:
     base_u8 = composited.get("base_color")
     if base_u8 is None:
         return np.full((height, width, 4), 128, dtype=np.uint8)
@@ -336,6 +363,9 @@ def _render_pbr_preview_rgba(composited: Mapping[str, np.ndarray], width: int, h
 
     if "normal" in composited:
         nrm = composited["normal"][..., :3].astype(np.float32) / np.float32(127.5) - np.float32(1.0)
+        if normal_y_inverted:
+            nrm = nrm.copy()
+            nrm[..., 1] = -nrm[..., 1]
         nlen = np.linalg.norm(nrm, axis=-1, keepdims=True)
         nrm = np.where(nlen > 1e-5, nrm / np.where(nlen > 1e-5, nlen, 1.0), np.array([0.0, 0.0, 1.0], dtype=np.float32))
     else:
@@ -364,6 +394,18 @@ def _render_pbr_preview_rgba(composited: Mapping[str, np.ndarray], width: int, h
     return out
 
 
+_EXPORT_DDS_SPECS: Dict[str, Tuple[str, str, str]] = {
+    "albedo": ("BC7_UNORM_SRGB", "assume_srgb", "default"),
+    "material": ("BC7_UNORM", "ignore_srgb_metadata", "separate"),
+    "normal": ("BC5_UNORM", "ignore_srgb_metadata", "separate"),
+    "ao": ("BC4_UNORM", "ignore_srgb_metadata", "separate"),
+    "height": ("BC4_UNORM", "ignore_srgb_metadata", "separate"),
+    "opacity": ("BC4_UNORM", "ignore_srgb_metadata", "separate"),
+    "layer_mask": ("BC4_UNORM", "ignore_srgb_metadata", "separate"),
+    "emissive": ("BC7_UNORM_SRGB", "assume_srgb", "default"),
+}
+
+
 def export_packed_pbr_set(
     doc: TextureSetDocument,
     out_dir: Path | str,
@@ -374,24 +416,36 @@ def export_packed_pbr_set(
     dilation_px: int = 0,
     export_dds: bool = True,
     export_png: bool = True,
+    compressed: bool = True,
 ) -> Dict[str, Path]:
     """Composite, apply seam dilation per channel, pack into CDMW DDS roles, and export files."""
     composited = composite_texture_set(doc)
     steps = max(0, int(dilation_px))
+    coverage: Optional[np.ndarray] = None
     if steps > 0 and uvs and faces:
         uv_arr = np.asarray(uvs, dtype=np.float32)
         idx_arr = np.asarray(faces, dtype=np.int64).reshape(-1)
-        coverage = rasterize_uv_coverage_mask(doc.width, doc.height, uv_arr, idx_arr)
-        if np.any(coverage):
+        candidate_coverage = rasterize_uv_coverage_mask(doc.width, doc.height, uv_arr, idx_arr)
+        if np.any(candidate_coverage):
+            coverage = candidate_coverage
             for ch, arr in list(composited.items()):
                 composited[ch] = dilate_uv_seams(
                     arr,
                     coverage,
                     radius=steps,
                     preserve_alpha=(ch == "base_color"),
+                    renormalize_normal=(ch == "normal"),
                 )
-    packed = pack_texture_set_to_maps(doc, composited)
+    packed = pack_texture_set_to_maps(
+        doc,
+        composited,
+        coverage_mask=coverage,
+        dilation_px=steps,
+    )
     target_dir = Path(out_dir).expanduser().resolve()
+    from cdmw.core.protected_roots import check_writable
+
+    check_writable(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
     clean_stem = str(stem or "pbr_studio").strip() or "pbr_studio"
     suffix_map = {
@@ -400,21 +454,61 @@ def export_packed_pbr_set(
         "normal": "_normal",
         "ao": "_ao",
         "height": "_height",
+        "emissive": "_emissive",
+        "opacity": "_opacity",
+        "layer_mask": "_layerMask",
     }
-    written: Dict[str, Path] = {}
+    planned_outputs: list[tuple[str, str, np.ndarray]] = []
     for key, arr in packed.items():
         if key not in suffix_map:
             continue
         rgba = arr if arr.ndim == 3 else np.dstack([arr, arr, arr, np.full_like(arr, 255)])
         role_stem = f"{clean_stem}{suffix_map[key]}"
         if export_png:
-            png_path = target_dir / f"{role_stem}.png"
-            Image.fromarray(rgba, mode="RGBA").save(png_path)
-            written[f"{key}_png"] = png_path
+            check_writable(target_dir / f"{role_stem}.png")
         if export_dds:
-            dds_path = target_dir / f"{role_stem}.dds"
-            write_rgba8_dds(dds_path, rgba, srgb=(key == "albedo"))
-            written[f"{key}_dds"] = dds_path
+            check_writable(target_dir / f"{role_stem}.dds")
+        planned_outputs.append((key, role_stem, rgba))
+
+    from cdmw.core.texture_native import encode_dds_with_directxtex, find_directxtex_texture_binary
+
+    use_native = bool(export_dds and compressed and find_directxtex_texture_binary() is not None)
+    mip_count = max_mips_for_size(doc.width, doc.height)
+    written: Dict[str, Path] = {}
+    with tempfile.TemporaryDirectory(prefix="cdmw-pbr-export-") as temp_dir:
+        temp_root = Path(temp_dir)
+        for key, role_stem, rgba in planned_outputs:
+            png_for_dds: Optional[Path] = None
+            if export_png:
+                png_path = target_dir / f"{role_stem}.png"
+                Image.fromarray(rgba, mode="RGBA").save(png_path)
+                written[f"{key}_png"] = png_path
+                png_for_dds = png_path
+            if export_dds:
+                dds_path = target_dir / f"{role_stem}.dds"
+                if use_native:
+                    if png_for_dds is None:
+                        png_for_dds = temp_root / f"{role_stem}.png"
+                        Image.fromarray(rgba, mode="RGBA").save(png_for_dds)
+                    dds_fmt, color_policy, alpha_policy = _EXPORT_DDS_SPECS.get(
+                        key, ("BC7_UNORM", "ignore_srgb_metadata", "separate")
+                    )
+                    report = encode_dds_with_directxtex(
+                        png_for_dds,
+                        dds_path,
+                        dds_format=dds_fmt,
+                        width=doc.width,
+                        height=doc.height,
+                        mip_count=mip_count,
+                        overwrite=True,
+                        source_color_policy=color_policy,
+                        mip_alpha_policy=alpha_policy,
+                    )
+                    if not report or not dds_path.is_file():
+                        raise RuntimeError(f"Native DirectXTex DDS encode failed for '{key}'.")
+                else:
+                    write_rgba8_dds(dds_path, rgba, srgb=(key in {"albedo", "emissive"}))
+                written[f"{key}_dds"] = dds_path
     return written
 
 
@@ -438,6 +532,7 @@ class PbrStudioState:
         self._max_history = max(4, int(max_history))
         self.brush = PbrStudioBrush()
         self.view_channel: str = "pbr_preview"
+        self.normal_y_inverted: bool = False
         self.show_uv_wireframe: bool = True
         self.show_uv_overlap: bool = False
         self.uv_layout_revision: int = 0
@@ -470,6 +565,109 @@ class PbrStudioState:
         self._wireframe_cache = None
         self._new_uv_layout()
 
+    def _resize_existing_layers(
+        self,
+        layers: Sequence[TextureSetLayer],
+        target_w: int,
+        target_h: int,
+    ) -> List[TextureSetLayer]:
+        preserved: List[TextureSetLayer] = []
+        for layer in layers:
+            next_pixels: Dict[str, np.ndarray] = {}
+            for ch, arr in layer.channel_pixels.items():
+                if arr.shape[1] == target_w and arr.shape[0] == target_h:
+                    next_pixels[ch] = arr.copy()
+                else:
+                    src_u8 = np.clip(np.round(arr * np.float32(255.0)), 0.0, 255.0).astype(np.uint8)
+                    interp = "area" if (target_w < arr.shape[1] or target_h < arr.shape[0]) else "linear"
+                    res_u8 = _resize_rgba_premultiplied(src_u8, target_w, target_h, interp)
+                    next_pixels[ch] = res_u8.astype(np.float32) / np.float32(255.0)
+            next_mask = None
+            if layer.mask is not None:
+                if layer.mask.shape[1] == target_w and layer.mask.shape[0] == target_h:
+                    next_mask = layer.mask.copy()
+                else:
+                    mask_u8 = np.clip(np.round(layer.mask * np.float32(255.0)), 0.0, 255.0).astype(np.uint8)
+                    interp = "area" if (target_w < layer.mask.shape[1] or target_h < layer.mask.shape[0]) else "linear"
+                    next_mask = _resize_rgba_premultiplied(mask_u8, target_w, target_h, interp).astype(np.float32) / np.float32(255.0)
+            preserved.append(
+                TextureSetLayer(
+                    layer_id=layer.layer_id,
+                    name=layer.name,
+                    kind=layer.kind,
+                    visible=layer.visible,
+                    opacity=float(layer.opacity),
+                    enabled_channels=frozenset(layer.enabled_channels),
+                    channel_blend_modes=dict(layer.channel_blend_modes),
+                    fill_values={k: tuple(v) for k, v in layer.fill_values.items()},
+                    channel_pixels=next_pixels,
+                    mask=next_mask,
+                    mask_enabled=bool(layer.mask_enabled),
+                    mask_inverted=bool(layer.mask_inverted),
+                )
+            )
+        return preserved
+
+    def apply_loaded_maps(self, loaded_maps: Mapping[str, Tuple[Path, np.ndarray]]) -> None:
+        """Apply already-decoded image buffers onto session state on the UI thread."""
+        if not loaded_maps:
+            raise ValueError("Select at least one albedo, material, or normal texture map.")
+        loaded: Dict[str, np.ndarray] = {}
+        first_size: Optional[Tuple[int, int]] = None
+        for role, (path, rgba) in loaded_maps.items():
+            arr = np.asarray(rgba, dtype=np.uint8).copy()
+            if first_size is None:
+                first_size = (int(arr.shape[1]), int(arr.shape[0]))
+            loaded[role] = arr
+            self.source_paths[role] = Path(path)
+
+        # Keep existing working resolution if another user map is already loaded,
+        # otherwise adopt the largest loaded map dimension so higher-res base color is not shrunk.
+        if self.document is not None and any(r not in loaded for r in self.document.source_maps):
+            w = max(int(self.document.width), max(int(arr.shape[1]) for arr in loaded.values()))
+            h = max(int(self.document.height), max(int(arr.shape[0]) for arr in loaded.values()))
+        else:
+            w = max(int(arr.shape[1]) for arr in loaded.values())
+            h = max(int(arr.shape[0]) for arr in loaded.values())
+
+        sources: Dict[str, np.ndarray] = {}
+        for role in tuple(dict.fromkeys([*tuple(self.document.source_maps.keys() if self.document is not None else ()), *loaded.keys()])):
+            if role in loaded:
+                sources[role] = _match_size_rgba(loaded[role], w, h)
+            elif self.document is not None and role in self.document.source_maps:
+                sources[role] = _match_size_rgba(self.document.source_maps[role].copy(), w, h)
+
+        two_ch_normal = (
+            ("normal" in loaded and bool(np.all(loaded["normal"][..., 2] == 0)))
+            or (
+                "normal" not in loaded
+                and "normal" in sources
+                and self.document is not None
+                and bool(self.document.two_channel_normal)
+            )
+        )
+        doc = unpack_packed_maps_to_texture_set(w, h, sources, two_channel_normal=two_ch_normal)
+        had_existing = self.document is not None and bool(self.document.layers)
+        if had_existing:
+            self.push_undo()
+            doc.layers.extend(self._resize_existing_layers(self.document.layers, w, h))
+        else:
+            doc.layers.append(
+                TextureSetLayer(
+                    layer_id=f"layer-{uuid4().hex[:8]}",
+                    name="Paint Layer 1",
+                    kind="paint",
+                    visible=True,
+                    opacity=1.0,
+                    enabled_channels=frozenset({"base_color", "roughness", "metalness"}),
+                )
+            )
+        self.document = doc
+        self._ensure_valid_active_layer()
+        self._wireframe_key = None
+        self._wireframe_cache = None
+        self._new_uv_layout()
+
     def load_packed_maps(
         self,
         *,
@@ -477,48 +675,20 @@ class PbrStudioState:
         material_path: Optional[Path] = None,
         normal_path: Optional[Path] = None,
     ) -> None:
-        sources: Dict[str, np.ndarray] = {}
-        target_size: Optional[Tuple[int, int]] = None
         paths_map = {"albedo": albedo_path, "material": material_path, "normal": normal_path}
-        loaded: Dict[str, np.ndarray] = {}
+        loaded_maps: Dict[str, Tuple[Path, np.ndarray]] = {}
         for role, p in paths_map.items():
             if p is None:
                 continue
-            rgba = load_image_rgba8(p)
-            if target_size is None:
-                target_size = (int(rgba.shape[1]), int(rgba.shape[0]))
-            loaded[role] = rgba
-            self.source_paths[role] = Path(p)
-        if not loaded or target_size is None:
-            raise ValueError("Select at least one albedo, material, or normal texture map.")
-        w, h = target_size
-        # Keep untouched maps from existing document if already matching resolution
-        for role in ("albedo", "material", "normal"):
-            if role in loaded:
-                sources[role] = _match_size_rgba(loaded[role], w, h)
-            elif role in self.document.source_maps and (self.document.width, self.document.height) == (w, h):
-                sources[role] = self.document.source_maps[role].copy()
-        doc = unpack_packed_maps_to_texture_set(w, h, sources)
-        doc.layers.append(
-            TextureSetLayer(
-                layer_id=f"layer-{uuid4().hex[:8]}",
-                name="Paint Layer 1",
-                kind="paint",
-                visible=True,
-                opacity=1.0,
-                enabled_channels=frozenset({"base_color", "roughness", "metalness"}),
-            )
-        )
-        self.document = doc
-        self.active_layer_id = doc.layers[0].layer_id
-        self.undo_stack.clear()
-        self.redo_stack.clear()
-        self._wireframe_key = None
-        self._wireframe_cache = None
-        self._new_uv_layout()
+            loaded_maps[role] = (Path(p), load_image_rgba8(p))
+        self.apply_loaded_maps(loaded_maps)
 
-    def load_mesh_uv_file(self, path: Path | str) -> int:
-        uvs, faces = load_mesh_uvs(path)
+    def apply_loaded_mesh_uvs(
+        self,
+        path: Path | str,
+        uvs: List[Tuple[float, float]],
+        faces: List[Tuple[int, int, int]],
+    ) -> int:
         self.uvs = uvs
         self.faces = faces
         self.mesh_path = Path(path).expanduser().resolve()
@@ -526,6 +696,10 @@ class PbrStudioState:
         self._wireframe_cache = None
         self._new_uv_layout()
         return len(faces)
+
+    def load_mesh_uv_file(self, path: Path | str) -> int:
+        uvs, faces = load_mesh_uvs(path)
+        return self.apply_loaded_mesh_uvs(path, uvs, faces)
 
     def _new_uv_layout(self) -> None:
         self.uv_layout_revision += 1
@@ -669,8 +843,8 @@ class PbrStudioState:
         """Stamp one circular multi-channel brush dab at normalized UV coordinates."""
         w, h = self.document.width, self.document.height
         radius = max(1.0, float(self.brush.radius_px))
-        cx = float(u) * float(w - 1)
-        cy = float(v) * float(h - 1)
+        cx = float(u) * float(w) - 0.5
+        cy = float(v) * float(h) - 0.5
         x0 = max(0, int(np.floor(cx - radius - 1.0)))
         x1 = min(w - 1, int(np.ceil(cx + radius + 1.0)))
         y0 = max(0, int(np.floor(cy - radius - 1.0)))
@@ -718,21 +892,30 @@ class PbrStudioState:
             patch[..., 3] = np.clip(out_a, 0.0, 1.0)
         return True
 
-    def paint_stroke_uv(self, points: Sequence[Tuple[float, float]]) -> bool:
+    def paint_stroke_uv(
+        self,
+        points: Sequence[Tuple[float, float]],
+        *,
+        skip_first: bool = False,
+    ) -> bool:
         if not points:
             return False
+        w, h = max(1, int(self.document.width)), max(1, int(self.document.height))
         touched = False
-        prev_x, prev_y = points[0][0] * (self.document.width - 1), points[0][1] * (self.document.height - 1)
-        touched |= self.paint_dab_uv(points[0][0], points[0][1])
+        prev_x = points[0][0] * float(w) - 0.5
+        prev_y = points[0][1] * float(h) - 0.5
+        if not skip_first:
+            touched |= self.paint_dab_uv(points[0][0], points[0][1])
         step = max(1.0, self.brush.radius_px * 0.35)
         for u, v in points[1:]:
-            nx, ny = u * (self.document.width - 1), v * (self.document.height - 1)
+            nx = u * float(w) - 0.5
+            ny = v * float(h) - 0.5
             dist = float(np.hypot(nx - prev_x, ny - prev_y))
             n_steps = max(1, int(np.ceil(dist / step)))
             for s in range(1, n_steps + 1):
                 t = s / n_steps
-                iu = (prev_x + (nx - prev_x) * t) / max(1, self.document.width - 1)
-                iv = (prev_y + (ny - prev_y) * t) / max(1, self.document.height - 1)
+                iu = ((prev_x + (nx - prev_x) * t) + 0.5) / float(w)
+                iv = ((prev_y + (ny - prev_y) * t) + 0.5) / float(h)
                 touched |= self.paint_dab_uv(iu, iv)
             prev_x, prev_y = nx, ny
         return touched
@@ -743,7 +926,7 @@ class PbrStudioState:
         w, h = self.document.width, self.document.height
         composited = composite_texture_set(self.document)
         if view == "pbr_preview":
-            out = _render_pbr_preview_rgba(composited, w, h)
+            out = _render_pbr_preview_rgba(composited, w, h, normal_y_inverted=self.normal_y_inverted)
         elif view in composited:
             arr = composited[view]
             if arr.ndim == 2:
@@ -751,7 +934,7 @@ class PbrStudioState:
             else:
                 out = arr.copy()
         else:
-            out = _render_pbr_preview_rgba(composited, w, h)
+            out = _render_pbr_preview_rgba(composited, w, h, normal_y_inverted=self.normal_y_inverted)
 
         if self.show_uv_wireframe and self.uvs and self.faces:
             key = (w, h, len(self.uvs), len(self.faces))

@@ -24,6 +24,7 @@ class SceneImportResult:
     material_bindings: tuple[ImportedMaterialBinding, ...] = ()
     external_audit: Optional[ExternalModelAudit] = None
     uv_bake_report: Optional[dict[str, object]] = None
+    uvs_v_flipped: bool = False
 
 
 @dataclass(slots=True, frozen=True)

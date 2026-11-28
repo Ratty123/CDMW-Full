@@ -144,11 +144,8 @@ fn hair_presets_create_distinct_geometry_and_keep_references_outside_output() {
         assert_eq!(result.state.guides.len(), 256);
         // 256 guides x 16 points x 6 cards fit one PAC part at one card
         // section per segment, leaving room for drawn locks.
-        assert_eq!(
-            result.document.lods[0].submeshes[0].positions.len(),
-            49_152
-        );
-        assert!(49_152 < hair::MAX_PART_VERTICES);
+        assert_eq!(result.document.lods[0].submeshes[0].positions.len(), 49_152);
+        assert!(result.document.lods[0].submeshes[0].positions.len() < hair::MAX_PART_VERTICES);
         let scene = build_scene(&result.document, &result.state, true, None, 1);
         assert_eq!(
             scene.frame.positions.len(),
@@ -1215,7 +1212,11 @@ fn hair_long_draw_keeps_tip_at_pointer_and_balanced_segments() {
     let guide = &state.guides[0];
     // A long stroke keeps detail, but fewer points than the old fixed 64 so
     // drawn locks do not exhaust the PAC part's vertex budget.
-    assert!((32..hair::MAX_POINTS).contains(&guide.points.len()), "{}", guide.points.len());
+    assert!(
+        (32..hair::MAX_POINTS).contains(&guide.points.len()),
+        "{}",
+        guide.points.len()
+    );
     assert!(Vec3::from(guide.points[0]).distance(state.scalp.point(&guide.root).unwrap()) < 1e-6);
     let projected_tip = app
         .camera
@@ -5184,9 +5185,18 @@ fn hair_hybrid_draw_on_existing_preserves_donor_and_simulates() {
     app.hair.pending_preset = false;
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
     app.viewport_rect = Some(rect);
-    app.camera.set_standard_view(crate::camera::StandardView::Top);
+    app.camera
+        .set_standard_view(crate::camera::StandardView::Top);
     app.camera.frame_positions_in_viewport(
-        app.hair.state.as_ref().unwrap().scalp.positions.iter().copied().map(Vec3::from),
+        app.hair
+            .state
+            .as_ref()
+            .unwrap()
+            .scalp
+            .positions
+            .iter()
+            .copied()
+            .map(Vec3::from),
         rect,
     );
     app.render_hair();
@@ -5201,14 +5211,35 @@ fn hair_hybrid_draw_on_existing_preserves_donor_and_simulates() {
             / 3.0
     };
     let point = app.camera.project(center, rect).unwrap().screen;
-    app.dispatch_hair_pointer(ViewportPointerEvent::PrimaryPressed(point), rect, false, false, false);
-    app.dispatch_hair_pointer(ViewportPointerEvent::PrimaryMoved(point + Vec2::new(40.0, 80.0)), rect, false, false, false);
-    app.dispatch_hair_pointer(ViewportPointerEvent::PrimaryReleased(point + Vec2::new(40.0, 80.0)), rect, false, false, false);
+    app.dispatch_hair_pointer(
+        ViewportPointerEvent::PrimaryPressed(point),
+        rect,
+        false,
+        false,
+        false,
+    );
+    app.dispatch_hair_pointer(
+        ViewportPointerEvent::PrimaryMoved(point + Vec2::new(40.0, 80.0)),
+        rect,
+        false,
+        false,
+        false,
+    );
+    app.dispatch_hair_pointer(
+        ViewportPointerEvent::PrimaryReleased(point + Vec2::new(40.0, 80.0)),
+        rect,
+        false,
+        false,
+        false,
+    );
     await_hair(&mut app);
 
     let after = app.hair.state.as_ref().unwrap();
     assert!(
-        after.locks.iter().any(|l| l.kind == LockKind::Rigid && l.vertices == vec![0, 1, 2, 3]),
+        after
+            .locks
+            .iter()
+            .any(|l| l.kind == LockKind::Rigid && l.vertices == vec![0, 1, 2, 3]),
         "feedback: {}",
         app.hair.feedback
     );
@@ -5216,12 +5247,26 @@ fn hair_hybrid_draw_on_existing_preserves_donor_and_simulates() {
         .locks
         .iter()
         .find(|l| l.kind == LockKind::Generated)
-        .unwrap_or_else(|| panic!("missing drawn hybrid lock (feedback: {}, drawing_len: {}, guides: {})", app.hair.feedback, app.hair.drawing.len(), after.guides.len()));
+        .unwrap_or_else(|| {
+            panic!(
+                "missing drawn hybrid lock (feedback: {}, drawing_len: {}, guides: {})",
+                app.hair.feedback,
+                app.hair.drawing.len(),
+                after.guides.len()
+            )
+        });
     assert!(!drawn.vertices.is_empty() && drawn.vertices.iter().all(|&v| v >= 4));
     let submesh = &app.hair.preview.as_ref().unwrap().lods[0].submeshes[0];
     assert_eq!(&submesh.source_vertex_indices[..4], &[0, 1, 2, 3]);
-    assert!(submesh.source_vertex_indices[4..].iter().all(|&src| src == -1));
-    assert_eq!(after.vertex_sources.get(&0), Some(&submesh.source_vertex_indices));
+    assert!(
+        submesh.source_vertex_indices[4..]
+            .iter()
+            .all(|&src| src == -1)
+    );
+    assert_eq!(
+        after.vertex_sources.get(&0),
+        Some(&submesh.source_vertex_indices)
+    );
     assert!(Simulation::new(after).is_ok());
     assert!(app.hair_motion_reason().is_ok());
 }
@@ -5272,8 +5317,18 @@ fn hair_setup_starter_shape_fill_populates_generated_group_and_keeps_scalp_cap()
 
     let after = app.hair.state.as_ref().unwrap();
     assert!(!after.guides.is_empty());
-    assert!(after.locks.iter().any(|l| l.part == 0 && l.kind == LockKind::Generated && !l.vertices.is_empty()));
-    assert!(after.locks.iter().any(|l| l.part == 1 && l.kind == LockKind::Rigid && l.vertices == vec![0, 1, 2]));
+    assert!(
+        after
+            .locks
+            .iter()
+            .any(|l| l.part == 0 && l.kind == LockKind::Generated && !l.vertices.is_empty())
+    );
+    assert!(
+        after
+            .locks
+            .iter()
+            .any(|l| l.part == 1 && l.kind == LockKind::Rigid && l.vertices == vec![0, 1, 2])
+    );
     let doc = app.document.as_ref().unwrap();
     assert!(!doc.lods[0].submeshes[0].positions.is_empty());
     assert_eq!(doc.lods[0].submeshes[1].positions.len(), 3);
@@ -5282,7 +5337,9 @@ fn hair_setup_starter_shape_fill_populates_generated_group_and_keeps_scalp_cap()
 #[test]
 fn hair_draw_point_count_follows_stroke_length_within_budget() {
     let line = |length: f32| -> Vec<[f32; 3]> {
-        (0..=100).map(|i| [0.0, length * i as f32 / 100.0, 0.0]).collect()
+        (0..=100)
+            .map(|i| [0.0, length * i as f32 / 100.0, 0.0])
+            .collect()
     };
     // Short and medium locks no longer cost the full 64-point budget.
     assert_eq!(input::draw_point_count(&line(0.05), 0.01), 32);
@@ -5305,7 +5362,11 @@ fn converted_hair_keeps_bust_reference_and_appearance_controls() {
         "texture_slots":[{"role":"base_color","path":"a.dds"}],"textures":["a.dds"]},
         "replacement":{"comparison":"edit"}});
     app.hydrate_hair(Some(state.clone()));
-    assert!(!app.cdmw_reference_pieces.iter().any(|p| p.index == HAIR_REFERENCE_PIECE));
+    assert!(
+        !app.cdmw_reference_pieces
+            .iter()
+            .any(|p| p.index == HAIR_REFERENCE_PIECE)
+    );
     state.converted = true;
     state.revision += 1;
     app.hydrate_hair(Some(state.clone()));
@@ -5320,13 +5381,20 @@ fn converted_hair_keeps_bust_reference_and_appearance_controls() {
     piece.visible = false;
     state.revision += 1;
     app.hydrate_hair(Some(state.clone()));
-    assert!(app.cdmw_reference_pieces.iter().any(|p| p.index == HAIR_REFERENCE_PIECE && !p.visible));
+    assert!(
+        app.cdmw_reference_pieces
+            .iter()
+            .any(|p| p.index == HAIR_REFERENCE_PIECE && !p.visible)
+    );
     // Hair colour and DDS editing stay available after conversion.
     let ctx = egui::Context::default();
     let mut actions = vec![];
     let mut output = ctx.run_ui(
         egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 900.0))),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 900.0),
+            )),
             ..Default::default()
         },
         |ui| app.draw_hair_controls(ui, &mut actions),
@@ -5341,13 +5409,22 @@ fn converted_hair_keeps_bust_reference_and_appearance_controls() {
             _ => None,
         })
         .collect();
-    assert!(labels.iter().any(|l| l.contains("Converted to ordinary mesh")), "{labels:?}");
+    assert!(
+        labels
+            .iter()
+            .any(|l| l.contains("Converted to ordinary mesh")),
+        "{labels:?}"
+    );
     assert!(labels.iter().any(|l| l == "Appearance"), "{labels:?}");
     // Undo back to editable hair removes the piece; the hair scene draws the bust.
     state.converted = false;
     state.revision += 1;
     app.hydrate_hair(Some(state));
-    assert!(!app.cdmw_reference_pieces.iter().any(|p| p.index == HAIR_REFERENCE_PIECE));
+    assert!(
+        !app.cdmw_reference_pieces
+            .iter()
+            .any(|p| p.index == HAIR_REFERENCE_PIECE)
+    );
 }
 
 #[test]
@@ -5357,4 +5434,47 @@ fn hybrid_budget_counts_only_surviving_original_vertices() {
     document.lods[0].submeshes[0].source_vertex_indices = vec![0, 1, -1];
     let reserved = geometry::reserved_original_vertices(&state, &document);
     assert_eq!(reserved.get(&0), Some(&2));
+}
+
+#[test]
+fn failed_hair_job_preserves_previous_acknowledged_revision() {
+    let (mut state, document) = fixture();
+    let root = tempfile::tempdir().unwrap();
+    let bridge = CdmwBridge::for_test(root.path().to_path_buf(), "hair-fail-ack", 1, 0);
+    let mut app = LabApplication::new_cdmw(bridge, document.clone(), None).unwrap();
+    state.revision = 7;
+    app.hair.state = Some(state.clone());
+    app.hair.acknowledged = Some((state.clone(), document.clone()));
+    app.hair.generation = 8;
+
+    let mut candidate = state;
+    candidate.revision = 8;
+    app.hair.inflight = Some(PreparedHair {
+        state: candidate,
+        document,
+        label: "Edit".to_owned(),
+        milliseconds: 0.0,
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    tx.send(Err("failed build".to_owned())).unwrap();
+    let handle = std::thread::spawn(|| {});
+    while !handle.is_finished() {
+        std::thread::yield_now();
+    }
+    app.hair.job = Some(HairJob {
+        revision: 8,
+        drawing: false,
+        retained_bytes: 0,
+        cancel: Arc::new(AtomicBool::new(false)),
+        receiver: rx,
+        handle,
+    });
+
+    app.poll_hair();
+    assert_eq!(
+        app.hair.acknowledged.as_ref().map(|(s, _)| s.revision),
+        Some(7),
+        "failed hair job must not advance acknowledged state"
+    );
+    assert_eq!(app.hair.state.as_ref().map(|s| s.revision), Some(7));
 }

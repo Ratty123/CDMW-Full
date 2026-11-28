@@ -1111,9 +1111,9 @@ def _visible_color_channel_mapping(
     if not _texture_expected_role_classes(texture).intersection({"base_color", "emissive"}):
         return ()
     if channel_order == "bgra":
-        return (("B", "red"), ("G", "green"), ("R", "blue"), ("A", "alpha"))
+        return (("B", "blue"), ("G", "green"), ("R", "red"), ("A", "alpha"))
     if channel_order == "bgrx":
-        return (("B", "red"), ("G", "green"), ("R", "blue"), ("X", "unused"))
+        return (("B", "blue"), ("G", "green"), ("R", "red"), ("X", "unused"))
     return (("R", "red"), ("G", "green"), ("B", "blue"), ("A", "alpha"))
 
 
@@ -1126,6 +1126,8 @@ def _packed_mask_channel_mapping(texture: Mapping[str, object]) -> tuple[tuple[s
         " ".join(str(value or "") for value in tuple(texture.get("bound_parameters", ()) or ())),
     ]
     text = re.sub(r"[^a-z0-9]+", "", " ".join(parts).replace("\\", "/").lower())
+    if "detailmaterialmask" in text:
+        return (("R", "ao_or_mask"), ("G", "roughness"), ("B", "metallic"), ("A", "alpha"))
     if "detail" in text or text.endswith("mg") or "detailmask" in text:
         return (("R", "detail_or_grime"), ("G", "detail_or_grime"), ("B", "detail_or_grime"), ("A", "alpha"))
     if "specular" in text or "gloss" in text:

@@ -264,7 +264,11 @@ def _generations(kind):
     from cdmw.core import compact_static
 
     if kind == "dropsetinfo":
-        return ((compact_static._DROPSET_BASE, {}), (compact_static._DROPSET_3663, {}))
+        return (
+            (compact_static._DROPSET_BASE, {}),
+            (compact_static._DROPSET_3663, {}),
+            *((program, overrides) for label, program, overrides in compact_static.table_generations("dropsetinfo") if label == "3840"),
+        )
     return tuple((program, overrides) for _label, program, overrides in compact_static.table_generations(kind))
 
 

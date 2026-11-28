@@ -120,6 +120,34 @@ def _group(before, after, current, where, key_layout=None):
         subgroups=_value(b.subgroups, a.subgroups, c.subgroups, where)))
 
 
+def _housing_group(b, a, c, where, key_layout=None):
+    from cdmw.core.compact_static import field_bytes, read_compact_layout
+    from cdmw.core.item_layout import replace_layout_fields
+    from cdmw.core.painting_records import housing_group_members
+
+    b_members = housing_group_members(b, key_layout=key_layout)
+    a_members = housing_group_members(a, key_layout=key_layout)
+    c_members = housing_group_members(c, key_layout=key_layout)
+    merged_members = _records(b_members, a_members, c_members, lambda key: key, where)
+
+    def _strip_members(raw_row: bytes) -> bytes:
+        layout = read_compact_layout(raw_row, "housingobjectgroupinfo", key_layout=key_layout)
+        empty = struct.pack("<I", 0)
+        return replace_layout_fields(
+            layout, {"_housingObjectInfoList": field_bytes(layout, "_housingObjectInfoList", empty)}
+        ).raw
+
+    # Preserve non-list fields and raise OverlayConflict when both layers changed them differently.
+    base_raw = _shaped((b, a, c), _strip_members, where)
+    if merged_members or base_raw != c:
+        layout = read_compact_layout(base_raw, "housingobjectgroupinfo", key_layout=key_layout)
+        data = struct.pack("<I", len(merged_members)) + b"".join(struct.pack("<H", v) for v in merged_members)
+        return replace_layout_fields(
+            layout, {"_housingObjectInfoList": field_bytes(layout, "_housingObjectInfoList", data)}
+        ).raw
+    return base_raw
+
+
 def _row(before, after, current, where, path, compact=False, key_layout=None):
     try:
         return _value(before, after, current, where)
@@ -132,6 +160,8 @@ def _row(before, after, current, where, path, compact=False, key_layout=None):
             return _store(before, after, current, where, layout, key_layout=key_layout)
         if name == 'itemgroupinfo':
             return _group(before, after, current, where, key_layout=key_layout)
+        if name == 'housingobjectgroupinfo':
+            return _housing_group(before, after, current, where, key_layout=key_layout)
         raise
 
 
@@ -160,6 +190,29 @@ def _table_pair(before, after, current, path, head):
                    f"{path} [record {int.from_bytes(key, 'little')}]", path, compact, key_layout=c[0].key_layout)
         return (key, raw) if raw is not None else None
     rows = _records(b[1], a[1], c[1], lambda r: r[0], path, merge)
+    if c[0].header_format == 'indexed_3840':
+        from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header, set_row_static_info_index
+        key_width = c[0].key_width
+        kept_keys = {k for k, _ in b[1]} | {k for k, _ in c[1]}
+        used_indices = {
+            struct.unpack_from('<I', raw, key_width)[0]
+            for key, raw in rows
+            if key in kept_keys and len(raw) >= key_width + 4
+        }
+        next_index = max(used_indices, default=-1) + 1
+        deduped = []
+        for key, raw in rows:
+            if key not in kept_keys and len(raw) >= key_width + 4:
+                idx = struct.unpack_from('<I', raw, key_width)[0]
+                if idx in used_indices:
+                    raw = set_row_static_info_index(raw, key_width, next_index)
+                    idx = next_index
+                    next_index += 1
+                else:
+                    next_index = max(next_index, idx + 1)
+                used_indices.add(idx)
+            deduped.append((key, raw))
+        rows = tuple(deduped)
     offsets, payload = {}, bytearray()
     for key, raw in rows:
         offsets[key] = len(payload)
@@ -169,7 +222,6 @@ def _table_pair(before, after, current, path, head):
     ordered = [key for key in ordered if key in offsets]
     count_width = c[0].header_size
     if c[0].header_format == 'indexed_3840':
-        from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
         by_key = {row.key: row.string_key for table, _ in (c, a) for row in table.rows}
         entries = [(key, by_key.get(key, ''), offsets[key], len(dict(rows)[key])) for key in ordered]
         header = encode_staticinfo_3840_header(count_width, entries)

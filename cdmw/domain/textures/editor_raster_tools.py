@@ -17,7 +17,28 @@ from cdmw.domain.textures.editor_composite import (
     flatten_texture_editor_layers,
 )
 from cdmw.domain.textures.editor_selection_masks import build_texture_editor_selection_mask
-from cdmw.models import TextureEditorDocument, TextureEditorToolSettings
+from cdmw.models import TextureEditorDocument, TextureEditorLayer, TextureEditorToolSettings
+
+
+def _resolve_editable_layer(
+    document: TextureEditorDocument,
+    layer_pixels: Dict[str, np.ndarray],
+) -> Tuple[Optional[TextureEditorLayer], bool]:
+    active_id = document.active_layer_id
+    if not active_id or active_id not in layer_pixels:
+        return None, False
+    direct = next((layer for layer in document.layers if layer.layer_id == active_id), None)
+    if direct is not None:
+        return direct, False
+    owner = next((layer for layer in document.layers if layer.mask_layer_id == active_id), None)
+    return owner, owner is not None
+
+
+def _mask_rgba_from_values(values: np.ndarray, template: np.ndarray) -> np.ndarray:
+    clipped = np.clip(np.round(values), 0.0, 255.0).astype(np.uint8)
+    out = np.empty_like(template)
+    out[..., :] = clipped[..., None]
+    return out
 
 
 def _blend_gradient_color(
@@ -88,14 +109,16 @@ def apply_texture_editor_recolor(
     # pixels' uint8 (where it wrapped and matched nearly every pixel), and a 4K texture
     # is not walked pixel by pixel on the window thread.
     rgb = rgba[..., :3].astype(np.float32)
-    weight = np.where(rgba[..., 3] > 0, np.float32(strength), np.float32(0.0))
+    has_color = (rgba[..., 3] > 0) | np.any(rgba[..., :3] > 0, axis=2)
+    weight = np.where(has_color, np.float32(strength), np.float32(0.0))
     if selection_mask is not None:
         weight = weight * (np.asarray(selection_mask, dtype=np.float32) / 255.0)
     if settings.recolor_mode == "replace_color":
-        if tolerance <= 0.0:
-            return rgba
         distance = np.sqrt(np.sum((rgb - np.asarray(source_rgb, dtype=np.float32)) ** 2, axis=2))
-        weight = weight * np.clip(1.0 - distance / np.float32(tolerance), 0.0, 1.0)
+        if tolerance <= 0.0:
+            weight = weight * (distance == 0.0).astype(np.float32)
+        else:
+            weight = weight * np.clip(1.0 - distance / np.float32(tolerance), 0.0, 1.0)
     if not np.any(weight > 0.0):
         return rgba
     target = np.asarray(target_rgb, dtype=np.float32)
@@ -115,9 +138,7 @@ def apply_texture_editor_fill(
     *,
     source_snapshot: Optional[np.ndarray] = None,
 ) -> Dict[str, np.ndarray]:
-    if not document.active_layer_id or document.active_layer_id not in layer_pixels:
-        return layer_pixels
-    active_layer = next((layer for layer in document.layers if layer.layer_id == document.active_layer_id), None)
+    active_layer, editing_mask = _resolve_editable_layer(document, layer_pixels)
     if active_layer is None or active_layer.locked:
         return layer_pixels
     if point[0] < 0 or point[1] < 0 or point[0] >= document.width or point[1] >= document.height:
@@ -149,14 +170,17 @@ def apply_texture_editor_fill(
 
     tolerance = max(0, min(255, int(getattr(tool_settings, "fill_tolerance", 24))))
     contiguous = bool(getattr(tool_settings, "fill_contiguous", True))
-    sample_rgb = sample_canvas[..., :3]
-    seed = sample_rgb[point[1], point[0]].astype(np.int16)
+    seed_rgba = sample_canvas[point[1], point[0]].astype(np.int16)
 
     if contiguous:
-        flood_mask = image_ops.flood_fill_mask_only(sample_rgb, (int(point[0]), int(point[1])), tolerance)
-        fill_mask = flood_mask[1:-1, 1:-1].astype(np.float32) / 255.0
+        within_tol = np.max(np.abs(sample_canvas.astype(np.int16) - seed_rgba[None, None, :]), axis=2) <= tolerance
+        seeds = np.zeros(sample_canvas.shape[:2], dtype=bool)
+        seeds[point[1], point[0]] = bool(within_tol[point[1], point[0]])
+        h_links = within_tol[:, :-1] & within_tol[:, 1:]
+        v_links = within_tol[:-1, :] & within_tol[1:, :]
+        fill_mask = image_ops._reach(seeds, h_links, v_links, None, False).astype(np.float32)
     else:
-        difference = np.max(np.abs(sample_rgb.astype(np.int16) - seed[None, None, :]), axis=2)
+        difference = np.max(np.abs(sample_canvas.astype(np.int16) - seed_rgba[None, None, :]), axis=2)
         fill_mask = (difference <= tolerance).astype(np.float32)
 
     if selection_mask is not None:
@@ -168,15 +192,23 @@ def apply_texture_editor_fill(
     if not np.any(local_fill > 0.0):
         return updated
     region = active[sy0:sy1, sx0:sx1]
-    blended = _blend_constant_color(
-        region,
-        np.clip(local_fill * strength, 0.0, 1.0),
-        color_rgb,
-        mode=getattr(tool_settings, "paint_blend_mode", "normal"),
-    )
-    blended = _apply_channel_edit_locks(document, region, blended)
-    if active_layer.alpha_locked:
-        blended[..., 3] = region[..., 3]
+    if editing_mask:
+        fill_luma = np.float32(0.299 * color_rgb[0] + 0.587 * color_rgb[1] + 0.114 * color_rgb[2])
+        factor = np.clip(local_fill * strength, 0.0, 1.0)
+        blended = _mask_rgba_from_values(
+            region[..., 3].astype(np.float32) * (1.0 - factor) + fill_luma * factor,
+            region,
+        )
+    else:
+        blended = _blend_constant_color(
+            region,
+            np.clip(local_fill * strength, 0.0, 1.0),
+            color_rgb,
+            mode=getattr(tool_settings, "paint_blend_mode", "normal"),
+        )
+        blended = _apply_channel_edit_locks(document, region, blended)
+        if active_layer.alpha_locked:
+            blended[..., 3] = region[..., 3]
     active[sy0:sy1, sx0:sx1] = blended
     updated[document.active_layer_id] = active
     return updated
@@ -188,9 +220,7 @@ def apply_texture_editor_gradient(
     start_point: Tuple[int, int],
     end_point: Tuple[int, int],
 ) -> Dict[str, np.ndarray]:
-    if not document.active_layer_id or document.active_layer_id not in layer_pixels:
-        return layer_pixels
-    active_layer = next((layer for layer in document.layers if layer.layer_id == document.active_layer_id), None)
+    active_layer, editing_mask = _resolve_editable_layer(document, layer_pixels)
     if active_layer is None or active_layer.locked:
         return layer_pixels
     active = layer_pixels[document.active_layer_id].copy()
@@ -227,15 +257,24 @@ def apply_texture_editor_gradient(
     gradient_rgba = np.zeros_like(region)
     gradient_rgba[..., :3] = _blend_gradient_color(start_rgb, end_rgb, amount)
     gradient_rgba[..., 3] = np.clip(np.round(local_selection * (max(0.0, min(1.0, tool_settings.opacity / 100.0)) * 255.0)), 0.0, 255.0).astype(np.uint8)
-    blended = _blend_layer_region(
-        region,
-        gradient_rgba,
-        opacity=100,
-        mode=getattr(tool_settings, "paint_blend_mode", "normal"),
-    )
-    blended = _apply_channel_edit_locks(document, region, blended)
-    if active_layer.alpha_locked:
-        blended[..., 3] = region[..., 3]
+    if editing_mask:
+        grad_rgb = gradient_rgba[..., :3].astype(np.float32)
+        grad_luma = grad_rgb[..., 0] * 0.299 + grad_rgb[..., 1] * 0.587 + grad_rgb[..., 2] * 0.114
+        factor = gradient_rgba[..., 3].astype(np.float32) / np.float32(255.0)
+        blended = _mask_rgba_from_values(
+            region[..., 3].astype(np.float32) * (1.0 - factor) + grad_luma * factor,
+            region,
+        )
+    else:
+        blended = _blend_layer_region(
+            region,
+            gradient_rgba,
+            opacity=100,
+            mode=getattr(tool_settings, "paint_blend_mode", "normal"),
+        )
+        blended = _apply_channel_edit_locks(document, region, blended)
+        if active_layer.alpha_locked:
+            blended[..., 3] = region[..., 3]
     active[sy0:sy1, sx0:sx1] = blended
     updated[document.active_layer_id] = active
     return updated
@@ -249,9 +288,7 @@ def apply_texture_editor_patch(
     delta_y: int,
     source_snapshot: Optional[np.ndarray] = None,
 ) -> Dict[str, np.ndarray]:
-    if not document.active_layer_id or document.active_layer_id not in layer_pixels:
-        return layer_pixels
-    active_layer = next((layer for layer in document.layers if layer.layer_id == document.active_layer_id), None)
+    active_layer, editing_mask = _resolve_editable_layer(document, layer_pixels)
     if active_layer is None or active_layer.locked:
         return layer_pixels
     selection_mask = build_texture_editor_selection_mask(document.width, document.height, document.selection)
@@ -298,9 +335,12 @@ def apply_texture_editor_patch(
     local_mask = selection_mask[region_y0:region_y0 + height, region_x0:region_x0 + width].astype(np.float32) / 255.0
     blend_strength = max(0.0, min(1.0, getattr(tool_settings, "patch_blend", 70) / 100.0))
     blended = _blend_patch(target_region, source_patch, np.clip(local_mask * blend_strength, 0.0, 1.0))
-    blended = _apply_channel_edit_locks(document, target_region, blended)
-    if active_layer.alpha_locked:
-        blended[..., 3] = target_region[..., 3]
+    if editing_mask:
+        blended = _mask_rgba_from_values(blended[..., 3], target_region)
+    else:
+        blended = _apply_channel_edit_locks(document, target_region, blended)
+        if active_layer.alpha_locked:
+            blended[..., 3] = target_region[..., 3]
     active[local_y0:local_y0 + height, local_x0:local_x0 + width] = blended
     updated[document.active_layer_id] = active
     return updated

@@ -115,7 +115,9 @@ def route_speed_page(shell: object, page: str) -> None:
 
     from cdmw.ui.shell.lazy_tool_tab import LazyToolTab
 
-    key = PAGE_HOSTS.get(page, PAGE_HOSTS["animation"])
+    key = PAGE_HOSTS.get(page)
+    if key is None:
+        return
     activate = getattr(shell, "_activate_tool_key", None)
     if callable(activate):
         activate(key)

@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from PIL import Image
+
 from cdmw.core.archive_media_preview import (
     build_loose_archive_preview_assets,
     ensure_archive_preview_source,
@@ -21,10 +23,11 @@ from cdmw.core.texture_pipeline.planning import (
     _build_loose_sidecar_index,
     _collect_loose_sidecar_texts,
 )
+from cdmw.domain.textures.original_output import original_texture_output
 from cdmw.domain.textures.output import max_mips_for_size
 from cdmw.core.texture_pipeline.inspection import parse_dds, read_png_dimensions
 from cdmw.core.texture_pipeline.preview import ensure_dds_display_preview_png
-from cdmw.core.texture_native import encode_dds_with_directxtex
+from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
 from cdmw.core.realesrgan_ncnn import (
     build_realesrgan_ncnn_command,
     parse_realesrgan_ncnn_extra_args,
@@ -604,8 +607,11 @@ def _prepare_processing_png(
             on_log=on_log,
         )
         shutil.copy2(normalized_png, target_png)
-    else:
+    elif source_path.suffix.lower() == ".png":
         shutil.copy2(source_path, target_png)
+    else:
+        with Image.open(source_path) as image:
+            image.convert("RGBA").save(target_png, format="PNG")
     return target_png
 
 
@@ -776,8 +782,51 @@ def build_replace_assistant_package(
             package_label = matched.package_root or (matched.archive_entry.pamt_path.parent.name if matched.archive_entry else "package")
 
             try:
+                output_dir = stage_root / package_label / original_rel.parent
+                output_dir.mkdir(parents=True, exist_ok=True)
+                built_output_path = output_dir / f"{target_stem}.dds"
                 input_suffix = source_path.suffix.lower()
                 source_kind = "dds" if input_suffix == ".dds" else "png"
+
+                if source_kind == "dds" and options.build_mode == "rebuild_only":
+                    source_info = parse_dds(source_path)
+                    if options.size_mode == "match_original":
+                        expected_width, expected_height = dds_info.width, dds_info.height
+                    else:
+                        expected_width, expected_height = source_info.width, source_info.height
+                    if int(dds_info.mip_count or 1) >= max_mips_for_size(dds_info.width, dds_info.height):
+                        expected_mips = max_mips_for_size(expected_width, expected_height)
+                    else:
+                        expected_mips = max(1, min(int(dds_info.mip_count or 1), max_mips_for_size(expected_width, expected_height)))
+                    if (
+                        source_info.dds_format.strip().upper() == dds_info.dds_format.strip().upper()
+                        and (source_info.width, source_info.height) == (expected_width, expected_height)
+                        and int(source_info.mip_count or 1) == expected_mips
+                        and source_info.layout_kind == dds_info.layout_kind
+                    ):
+                        shutil.copy2(source_path, built_output_path)
+                        built_items += 1
+                        if on_log:
+                            on_log(
+                                f"[{index}/{total_items}] PASSTHROUGH {original_rel.as_posix()} (exact DDS match, no re-encode)"
+                            )
+                        review_items.append(
+                            ReplaceAssistantReviewItem(
+                                source_path=source_path,
+                                relative_path=Path(package_label) / Path(original_rel.as_posix()),
+                                output_dds_path=built_output_path,
+                                original_dds_path=target_original,
+                                build_mode=options.build_mode,
+                                size_mode=options.size_mode,
+                            )
+                        )
+                        if on_progress:
+                            on_progress(index, total_items, f"{index} / {total_items} items")
+                        continue
+
+                # Validate target editability before decoding/upscaling so unsupported targets fail fast cleanly.
+                original_texture_output(dds_info)
+
                 normalized_png = _prepare_processing_png(
                     source_path,
                     source_kind=source_kind,
@@ -835,34 +884,32 @@ def build_replace_assistant_package(
                             correction_plan=correction_plan,
                         )
 
-                output_dir = stage_root / package_label / original_rel.parent
-                output_dir.mkdir(parents=True, exist_ok=True)
                 output_width, output_height = read_png_dimensions(processed_png)
                 if options.size_mode == "match_original":
                     resize_width = dds_info.width
                     resize_height = dds_info.height
                     output_width = dds_info.width
                     output_height = dds_info.height
-                    resize_to_dimensions = True
                 else:
                     resize_width = None
                     resize_height = None
-                    resize_to_dimensions = False
-                mip_count = max_mips_for_size(output_width, output_height)
+                spec = original_texture_output(dds_info, width=output_width, height=output_height)
+                mip_count = spec.mip_count
                 if on_log:
                     mode = "UPSCALE+REBUILD" if options.build_mode == "upscale_then_rebuild" else "REBUILD"
                     on_log(
                         f"[{index}/{total_items}] {mode} {original_rel.as_posix()} -> format={dds_info.dds_format} "
                         f"mips={mip_count} output={output_width}x{output_height}"
                     )
-                built_output_path = output_dir / f"{target_stem}.dds"
                 native_report = encode_dds_with_directxtex(
                     processed_png,
                     built_output_path,
-                    dds_format=dds_info.dds_format,
+                    dds_format=spec.dds_format,
                     width=resize_width or 0,
                     height=resize_height or 0,
                     mip_count=mip_count,
+                    source_color_policy=default_png_source_color_policy(spec.dds_format),
+                    mip_alpha_policy="default" if spec.srgb else "separate",
                     stop_event=stop_event,
                 )
                 if native_report and built_output_path.exists() and built_output_path.stat().st_size > 0:

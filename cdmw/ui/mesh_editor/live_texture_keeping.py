@@ -23,8 +23,8 @@ WAIT_FOR_DRAFT_TRIES = 20
 
 
 class _Signals(QObject):
-    saved = Signal(object, object, str)  # draft root, {key: edits}, error
-    restored = Signal(object, object)  # draft root, restored edits
+    saved = Signal(int, object, object, str)  # generation, draft root, {key: edits}, error
+    restored = Signal(int, object, object)  # generation, draft root, restored edits
 
 
 class _Job(QRunnable):
@@ -146,29 +146,28 @@ class LiveTextureKeeper(QObject):
                         live_key=live_key, role=role, game_path=game_path,
                         rgba=np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4).copy(),
                         original_format=original_format))
-                if generation != self._generation:
-                    return
-                save_live_edits(root, edits)
-                forget_live_edits(root, forget)
-            except OSError as exc:
+                if generation == self._generation:
+                    save_live_edits(root, edits)
+                    forget_live_edits(root, forget)
+            except Exception as exc:  # noqa: BLE001
                 error = str(exc)
-            if generation != self._generation:
-                return
-            try:
-                signals.saved.emit(root, counts, error)
-            except RuntimeError:
-                pass
+            finally:
+                try:
+                    signals.saved.emit(generation, root, counts, error)
+                except RuntimeError:
+                    pass
 
         self._pool.start(_Job(work))
 
-    def _on_saved(self, _root: object, counts: object, error: str) -> None:
+    def _on_saved(self, generation: int, _root: object, counts: object, error: str) -> None:
         self._saving = False
-        if error:
-            self.status.emit(error, True)
-        else:
-            for key, count in dict(counts).items():
-                self._live.mark_kept(key, count)
-        self.kept_changed.emit(self.kept_text())
+        if generation == self._generation:
+            if error:
+                self.status.emit(error, True)
+            else:
+                for key, count in dict(counts).items():
+                    self._live.mark_kept(key, count)
+            self.kept_changed.emit(self.kept_text())
         if self._again:
             self._again = False
             self.save_now()
@@ -180,7 +179,7 @@ class LiveTextureKeeper(QObject):
 
         if not (Path(root) / "textures" / "manifest.json").is_file():
             return False
-        signals = self._signals
+        generation, signals = self._generation, self._signals
 
         def work() -> None:
             from cdmw.services.mesh_live_texture_drafts import restore_live_edits
@@ -190,15 +189,15 @@ class LiveTextureKeeper(QObject):
             except (OSError, ValueError) as exc:
                 restored = exc
             try:
-                signals.restored.emit(root, restored)
+                signals.restored.emit(generation, root, restored)
             except RuntimeError:
                 pass
 
         self._pool.start(_Job(work))
         return True
 
-    def _on_restored(self, root: object, restored: object) -> None:
-        if self._draft_root() != Path(root):
+    def _on_restored(self, generation: int, root: object, restored: object) -> None:
+        if generation != self._generation or self._draft_root() != Path(root):
             return  # another draft opened meanwhile
         if isinstance(restored, Exception):
             self.status.emit(f"The texture edits kept in this draft could not be read: {restored}", True)

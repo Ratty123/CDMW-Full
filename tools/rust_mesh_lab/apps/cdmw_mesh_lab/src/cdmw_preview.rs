@@ -996,9 +996,12 @@ impl PreviewApplication {
 
     /// This process's device, for another window or an off-screen capture (P4 V5).
     pub(crate) fn shared_gpu(&self) -> Option<cdmw_render_wgpu::SharedGpu> {
-        self.device
-            .get()
-            .or_else(|| self.renderer.as_ref().map(WindowRenderer::shared_gpu))
+        self.device.get().filter(|gpu| !gpu.faulted()).or_else(|| {
+            self.renderer
+                .as_ref()
+                .map(WindowRenderer::shared_gpu)
+                .filter(|gpu| !gpu.faulted())
+        })
     }
 
     pub(crate) fn lend_view(&mut self) -> Result<LentView, String> {
@@ -2623,7 +2626,9 @@ impl PreviewApplication {
                             .renderer
                             .as_mut()
                             .and_then(|renderer| {
-                                renderer.add_effect_texture_pair(texture_index, secondary).ok()
+                                renderer
+                                    .add_effect_texture_pair(texture_index, secondary)
+                                    .ok()
                             })
                             .unwrap_or(texture_index),
                         None => texture_index,
@@ -4726,7 +4731,6 @@ fn grid_plane_axes(grid: &Value) -> (Vec3, Vec3) {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5722,13 +5726,18 @@ mod follow_tests {
         let mut blade = part("blade", 0.0);
         blade.tangents = vec![[0.0, 1.0, 0.0, 1.0]; 3];
         let preview = document(vec![blade]);
-        let edit = WorkingMesh::from_document_lod(&document(vec![part("blade", 5.0)]), 0).expect("edit mesh");
+        let edit = WorkingMesh::from_document_lod(&document(vec![part("blade", 5.0)]), 0)
+            .expect("edit mesh");
         let followed = followed_document(&preview, 0, &[(0, 0)], &edit).expect("followed");
         let followed_part = &followed.lods[0].submeshes[0];
         assert!(
-            followed_part.tangents.is_empty() || followed_part.tangents.len() == followed_part.positions.len(),
+            followed_part.tangents.is_empty()
+                || followed_part.tangents.len() == followed_part.positions.len(),
             "tangents match the followed geometry"
         );
-        assert!(followed_part.tangents.iter().all(|t| t[1] != 1.0), "old tangents are not kept");
+        assert!(
+            followed_part.tangents.iter().all(|t| t[1] != 1.0),
+            "old tangents are not kept"
+        );
     }
 }

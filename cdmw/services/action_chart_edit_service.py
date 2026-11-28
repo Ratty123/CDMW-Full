@@ -480,6 +480,7 @@ def iter_value_rows(chart: ActionChart, data: bytes) -> Iterator[ChartValueRow]:
     yield chart_rate_row(chart)
     for index in range(len(chart.animations)):
         yield from animation_value_rows(chart, data, index)
+    yield from chart_record_rows(chart, data)
 
 
 def event_sound_names(chart: ActionChart, data: bytes, ref, names=None) -> tuple[tuple[str, int, str], ...]:
@@ -570,8 +571,17 @@ def _event_probe_changed(before: ActionChart, after: ActionChart, original: byte
     probes = [(offset, 2) for _role, offset, _table in FRAME_EVENT_REFERENCES.get(old_event.kind, ())]
     if old_event.kind == MODEL_ATTACHMENT_SOCKET_KIND:
         probes += [(12, 4), (26, 1)]
-    return any(original[old_event.offset + at:old_event.offset + at + size]
-               != edited[new_event.offset + at:new_event.offset + at + size] for at, size in probes)
+    if any(original[old_event.offset + at:old_event.offset + at + size]
+           != edited[new_event.offset + at:new_event.offset + at + size] for at, size in probes):
+        return True
+    if old_event.kind in COMBAT_EVENT_KINDS:
+        try:
+            old_combat = event_values(original, old_event)
+            new_combat = event_values(edited, new_event)
+        except (ActionChartError, IndexError, ValueError, struct.error):
+            return False
+        return old_combat != new_combat
+    return False
 
 
 def compare_charts(original: bytes, edited: bytes, *, virtual_path: str) -> ActionChartChanges:
@@ -621,7 +631,7 @@ def compare_charts(original: bytes, edited: bytes, *, virtual_path: str) -> Acti
     values = tuple(
         ValueChange(row, old.value)
         for old, row in zip(iter_value_rows(before, original), iter_value_rows(after, edited))
-        if not _same_f32(old.value, row.value)
+        if not _same_value(old.value, row.value)
     )
     return ActionChartChanges(tuple(strings), tuple(resources), tuple(events), values, tuple(appended))
 

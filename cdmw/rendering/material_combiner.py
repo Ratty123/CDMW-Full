@@ -383,7 +383,6 @@ def _prepare_height_support_maps(
             continue
         if _image_exceeds_dimension(image, support_map_max_dimension):
             notes.append(f"support maps capped:{support_map_max_dimension}px")
-        height_image = image
         height_source, contrast = _generate_height_map(
             image,
             output_dir,
@@ -753,9 +752,9 @@ def combine_preview_material(
         hint_labels: list[str] = []
         if any(_material_decode_output_flags(mode)):
             channel = _layer_channel(item)
-            if _material_parameter_channel_hint(item, channel, "metallic", "metalness", "scratchmetallic") > 0.02:
+            if _material_parameter_channel_hint(item, channel, "metallic", "metalness") > 0.02:
                 hint_labels.append("metallic")
-            if _material_parameter_channel_hint(item, channel, "roughness", "scratchroughness") > 0.02:
+            if _material_parameter_channel_hint(item, channel, "roughness") > 0.02:
                 hint_labels.append("roughness")
             if _material_parameter_hint(item, "specular", "specularamount") > 0.02:
                 hint_labels.append("specular")

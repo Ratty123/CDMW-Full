@@ -231,7 +231,7 @@ class CombatInspectorMixin:
         if bar.source == "animationSpeedInfoArray" and "speed.rate" in fields:
             form = kit.Form()
             spin = QDoubleSpinBox()
-            spin.setRange(0.05, 10.0)
+            spin.setRange(0.05, 100.0)
             spin.setSingleStep(0.05)
             spin.setDecimals(2)
             spin.setSuffix("x")
@@ -496,11 +496,13 @@ class CombatInspectorMixin:
                 f"Shared by {users} moves — 'Only this move' copies it first." if users > 1 else ""
             )
             self._combat_apply_all.setText(f"Apply to all ({users})" if users > 1 else "Apply to all")
+            self._combat_start_spin.setMinimum(-1.0 if bar.source == "event" else 0.0)
+            self._combat_end_spin.setMinimum(-1.0 if bar.source == "event" else 0.0)
             self._combat_start_spin.setEnabled(bool(bar.begin_field))
-            self._combat_start_spin.setValue(max(0.0, float(bar.begin)))
+            self._combat_start_spin.setValue(float(bar.begin))
             has_end = bool(bar.end_field and bar.end is not None)
             self._combat_end_spin.setEnabled(has_end)
-            self._combat_end_spin.setValue(max(0.0, float(bar.end)) if has_end else max(0.0, float(bar.begin)))
+            self._combat_end_spin.setValue(float(bar.end) if has_end else float(bar.begin))
             self._combat_apply_timing_button.setEnabled(bool(bar.begin_field))
 
             from cdmw.core.action_chart_binary import FRAME_EVENT_FIELD_HINTS

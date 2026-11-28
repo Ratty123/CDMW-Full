@@ -35,17 +35,25 @@ class NewItemShipControllerMixin:
             return self._ship_parts
         return None
 
-    def start_ship_catalog(self, on_done: Callable[[object], None], on_error: Callable[[str], None]) -> bool:
+    def start_ship_catalog(
+        self,
+        on_done: Callable[[object], None],
+        on_error: Callable[[str], None],
+        *,
+        force: bool = False,
+        on_cancel: Optional[Callable[[], None]] = None,
+    ) -> bool:
         """Read every DLC ship part and its gimmick graph (once per snapshot)."""
 
         snapshot = self.snapshot
         if snapshot is None:
             on_error("Read the archives first.")
             return False
-        ready = self.ship_parts()
-        if ready is not None:
-            on_done(ready)
-            return True
+        if not force:
+            ready = self.ship_parts()
+            if ready is not None:
+                on_done(ready)
+                return True
 
         def task(log, stop):
             from cdmw.services.ship_parts_service import ShipPartsSource, load_ship_catalog
@@ -58,7 +66,8 @@ class NewItemShipControllerMixin:
                 self._ship_parts, self._ship_parts_snapshot = result, snapshot
             on_done(result)
 
-        return self._run("ship_parts", task, done, on_error)
+        cancel_cb = on_cancel if on_cancel is not None else (lambda: on_error("Cancelled."))
+        return self._run("ship_parts", task, done, on_error, on_cancel=cancel_cb)
 
     def ship_preview_source(self, part, gimmick: int = 0):
         """`(stop_event) -> ParsedMesh` of the assembled part, for the viewport's own worker."""
@@ -98,7 +107,7 @@ class NewItemShipControllerMixin:
         return self._run("ship_parts", task, on_done, on_error)
 
     def start_ship_build(self, request, parent, title: str, on_done: Callable[[object], None],
-                         on_error: Callable[[str], None]) -> bool:
+                         on_error: Callable[[str], None], *, on_cancel: Optional[Callable[[], None]] = None) -> bool:
         """Plan the new ship part and write it as the DMM mod `title` under `parent`."""
 
         ready = self.ship_parts()
@@ -107,6 +116,8 @@ class NewItemShipControllerMixin:
             return False
         source, catalog = ready
         reserved = tuple(self.issued_keys)
+        pkg_root = getattr(self.snapshot, "package_root", None)
+        game_root = Path(pkg_root) if pkg_root else None
 
         def task(log, stop):
             from cdmw.services.new_item_ship_parts import build_ship_clone
@@ -115,7 +126,8 @@ class NewItemShipControllerMixin:
             plan = build_ship_clone(source, catalog, request, reserved_keys=reserved, title=title, stop_event=stop)
             for line in plan.summary:
                 log(line)
-            return plan, export_ship_mod(plan, source, parent=Path(parent), title=title, on_log=log, stop_event=stop)
+            return plan, export_ship_mod(plan, source, parent=Path(parent), title=title, game_root=game_root,
+                                         on_log=log, stop_event=stop)
 
         def done(result):
             plan = result[0]
@@ -125,13 +137,14 @@ class NewItemShipControllerMixin:
                     self.remember_issued_identity(int(key))
             on_done(result)
 
-        return self._run("ship_parts", task, done, on_error, publishes_result=True)
+        return self._run("ship_parts", task, done, on_error, on_cancel=on_cancel, publishes_result=True)
 
     def start_ship_override_export(self, recipe, parent: Path, title: str, on_done: Callable[[object], None],
                                    on_error: Callable[[str], None], *,
                                    earlier_clones: Optional[dict] = None,
                                    author: str = "", version: str = "1.0",
-                                   description: str = "") -> bool:
+                                   description: str = "",
+                                   on_cancel: Optional[Callable[[], None]] = None) -> bool:
         """Plan and write ship-part overrides (`ShipRecipe`) as a DMM mod on the worker lane."""
 
         ready = self.ship_parts()
@@ -140,19 +153,32 @@ class NewItemShipControllerMixin:
             return False
         source, catalog = ready
         clones = dict(earlier_clones or {})
+        reserved = tuple(self.issued_keys)
+        pkg_root = getattr(self.snapshot, "package_root", None)
+        game_root = Path(pkg_root) if pkg_root else None
 
         def task(log, stop):
             from cdmw.services.ship_parts_service import export_ship_mod, plan_ship_mod
 
             log(f"Ship Parts (experimental): writing {title}")
-            built = plan_ship_mod(source, catalog, recipe, earlier_clones=clones, stop_event=stop)
+            built = plan_ship_mod(source, catalog, recipe, reserved_keys=reserved,
+                                  earlier_clones=clones, stop_event=stop)
             for line in built.summary:
                 log(line)
             return built, export_ship_mod(built, source, parent=Path(parent), title=title,
                                            author=author, version=version, description=description,
-                                           on_log=log, stop_event=stop)
+                                           game_root=game_root, on_log=log, stop_event=stop)
 
-        return self._run("ship_parts", task, on_done, on_error, publishes_result=True)
+        def done(result):
+            built = result[0]
+            for record in dict(getattr(built, "clones", None) or {}).values():
+                if record.get("item_key") is not None:
+                    self.remember_issued_identity(int(record["item_key"]))
+                for key in dict(record.get("gimmicks") or {}).values():
+                    self.remember_issued_identity(int(key))
+            on_done(result)
+
+        return self._run("ship_parts", task, done, on_error, on_cancel=on_cancel, publishes_result=True)
 
     def refuse_ship_package(self) -> bool:
         """True (and says why) when the current template is a ship part, which never becomes a `.cdmw`."""

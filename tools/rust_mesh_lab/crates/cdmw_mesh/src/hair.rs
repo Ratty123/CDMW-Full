@@ -1049,11 +1049,7 @@ pub fn generate_cached(
                         mesh.positions.push(p.to_array());
                         mesh.normals.push(normal.to_array());
                         mesh.uvs.push([
-                            if edge < 0.0 {
-                                uv_rect[0]
-                            } else {
-                                uv_rect[2]
-                            },
+                            if edge < 0.0 { uv_rect[0] } else { uv_rect[2] },
                             uv_rect[1] + (uv_rect[3] - uv_rect[1]) * t,
                         ]);
                         mesh.bindings.push(VertexBinding {
@@ -2376,7 +2372,10 @@ mod tests {
         s.bindings.clear();
         s.guides.clear();
         let error = locks::readiness(&s, &[(0, 5)]).unwrap_err().to_string();
-        assert!(error.contains("Motion preview needs grooming guides"), "{error}");
+        assert!(
+            error.contains("Motion preview needs grooming guides"),
+            "{error}"
+        );
     }
     #[test]
     fn hair_reference_change_requires_explicit_rebind() {

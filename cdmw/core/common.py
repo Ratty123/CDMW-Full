@@ -406,6 +406,7 @@ def run_process_with_cancellation(
     timeout_warning_interval_seconds: float = 30.0,
     on_timeout_warning: Optional[Callable[[float], None]] = None,
     *,
+    cwd: Optional[str] = None,
     background: bool = False,
 ) -> Tuple[int, str, str]:
     env: Optional[Dict[str, str]] = None
@@ -424,6 +425,7 @@ def run_process_with_cancellation(
         popen_kwargs["creationflags"] |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
     proc = subprocess.Popen(
         list(cmd),
+        cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

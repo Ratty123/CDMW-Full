@@ -135,9 +135,23 @@ class MeshEditorDirectOutputMixin:
         from cdmw.services.local_mesh_source import has_inferred_game_path, is_local_mesh_entry
 
         if is_local_mesh_entry(entry) and not has_inferred_game_path(entry):
+            controller = getattr(self, "standalone_controller", None)
+            mesh_service = getattr(controller, "mesh_service", None)
+            active_id = getattr(controller, "active_session_id", None)
+            session_obj = None
+            if mesh_service is not None and active_id:
+                try:
+                    session_obj = mesh_service._session(active_id)
+                except KeyError:
+                    session_obj = None
+            fmt = str(
+                getattr(getattr(session_obj, "working_mesh", None), "format", "")
+                or Path(str(getattr(entry, "path", "") or "")).suffix.lstrip(".")
+            ).strip().lower()
+            alt_action = "Export PAC As…" if fmt == "pac" else "Export Mesh File"
             message = (
                 "This loose mesh has no game-relative path, so Build Mod cannot place it in a DMM mod folder. "
-                "Use Export PAC As… to save the edited PAC, or place the file inside a game-path folder structure."
+                f"Use {alt_action} to save the edited file, or place the file inside a game-path folder structure."
             )
             self.status_message_requested.emit(message, True)
             _tab.QMessageBox.warning(self, "Build Mod", message)
@@ -165,6 +179,12 @@ class MeshEditorDirectOutputMixin:
         revision = self.standalone_export_validation_revision
         hair = controller.mesh_service._session(controller.active_session_id).hair_state
         if hair is not None:
+            hair_texture_plan = self._live_texture_plan() if hasattr(self, "_live_texture_plan") else None
+            if self._edited_textures_blocked(hair_texture_plan):
+                return
+            hair_baked_plan = self._baked_pbr_plan(entry) if hasattr(self, "_baked_pbr_plan") else None
+            if self._baked_pbr_blocked(hair_baked_plan):
+                return
             hair_payload = hair.payload
             template = hair_payload["template"]
             character = str(template.get("character") or "Damiane")
@@ -201,6 +221,12 @@ class MeshEditorDirectOutputMixin:
                 dmm_mods = dialog.dmm_mods_dir()
             finally:
                 dialog.deleteLater()
+            hair_export_mode = {
+                "hair_add": "add_additive",
+                "hair_add_full": "add_full",
+                "hair_replace_loose": "replace_loose",
+            }.get(output_choice, "add_additive")
+            is_hair_textures_only = bool(textures_only and hair_export_mode == "replace_loose")
             current_target = self._current_target_entry()
             if (
                 self.standalone_controller is not controller
@@ -208,7 +234,7 @@ class MeshEditorDirectOutputMixin:
                 or current_target is None
                 or current_target.identity != entry.identity
                 or self.standalone_export_validation_revision != revision
-                or not self._standalone_export_validation_ok()
+                or not (is_hair_textures_only or self._standalone_export_validation_ok())
             ):
                 self.status_message_requested.emit(
                     "The hairstyle changed while choosing output. Validate it again before building.", True,
@@ -227,11 +253,6 @@ class MeshEditorDirectOutputMixin:
                     reserved.add(str(output_root).lower())
                     output_root = find_available_output_path(output_path, reserved)
                 send_to_dmm_mods = None
-            hair_export_mode = {
-                "hair_add": "add_additive",
-                "hair_add_full": "add_full",
-                "hair_replace_loose": "replace_loose",
-            }.get(output_choice, "add_additive")
             self._start_mesh_direct_output_worker(
                 kind,
                 entry,
@@ -245,6 +266,9 @@ class MeshEditorDirectOutputMixin:
                 hair_target_stem=hair_target_stem,
                 hair_custom_icon_path=hair_custom_icon,
                 send_to_dmm_mods=send_to_dmm_mods,
+                texture_outputs=hair_texture_plan.outputs if hair_texture_plan is not None else (),
+                baked_pbr_plan=hair_baked_plan,
+                textures_only=is_hair_textures_only,
             )
             return
         bodies, named = self._mesh_mod_body_entries(controller, entry)
@@ -413,8 +437,11 @@ class MeshEditorDirectOutputMixin:
             from cdmw.core.archive_extraction import read_archive_entry_data
             from cdmw.core.equipment_visibility import SHRINK_PATH
             from cdmw.domain.archives.filters import archive_entry_game_root
+            from cdmw.services.local_mesh_source import is_local_mesh_entry
             from cdmw.services.mesh_layer_visibility import mounted_entries
 
+            if is_local_mesh_entry(game_entry):
+                raise ValueError("Standalone local mesh entries have no game archive descriptor.")
             key = SHRINK_PATH.casefold()
             found = mounted_entries(archive_entry_game_root(game_entry), lambda path: path == key,
                                     stop_event=stop_event)

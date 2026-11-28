@@ -358,13 +358,15 @@ def test_blender_no_edit_game_mesh_rebuild_is_byte_identical(tmp_path, source_fo
 
 
 @pytest.mark.parametrize("exchange_format", ["fbx", "glb"])
-def test_blender_position_and_weight_edits_change_only_owned_pac_bytes(tmp_path, exchange_format):
+def test_blender_position_and_weight_edits_change_only_owned_pac_bytes(tmp_path, exchange_format, monkeypatch):
     from tests.test_static_skin_weight_export import _skinned_pac
     from tests.test_archive_mesh_export_fidelity import _entry
     from cdmw.modding.skeleton_parser import Bone, Skeleton
     from cdmw.modding.mesh_parser import parse_pac, PAC_SKIN_WEIGHT_OFFSET, PAC_SKIN_INFLUENCES, PAC_SKIN_SLOT_GROUPS
     from cdmw.modding.mesh_pac_builder import _pack_pac_normal
     from cdmw.core.archive_mesh_import_preview import build_mesh_import_preview
+
+    monkeypatch.setattr("cdmw.services.fbx_blender_conversion.configured_blender", blender_executable)
 
     raw, original = _skinned_pac()
     raw = bytearray(raw)

@@ -97,6 +97,9 @@ _TEXTURE_SUFFIXES: tuple[tuple[str, str, str], ...] = (
     ("normal", "SkinDetailNormalTexture", ""),
     ("normal", "ParallaxNormalTex", ""),
     ("normal", "Normal_GreenUp", "green_up"),
+    ("normal", "Normal_OpenGL", "green_up"),
+    ("normal", "Normal_OGL", "green_up"),
+    ("normal", "Normal_GL", "green_up"),
     ("normal", "Normal_DirectX", "directx"),
     ("normal", "Normal_DX", "directx"),
     ("normal", "Normal", ""),
@@ -131,10 +134,10 @@ _TEXTURE_SUFFIXES: tuple[tuple[str, str, str], ...] = (
     ("roughness", "Roughnes", "roughness"),
     ("roughness", "Rough", "roughness"),
     ("roughness", "Rgh", "roughness"),
-    ("roughness", "Gloss", "roughness"),
-    ("roughness", "Gls", "roughness"),
-    ("roughness", "Smooth", "roughness"),
-    ("roughness", "Smoothness", "roughness"),
+    ("glossiness", "Gloss", "glossiness"),
+    ("glossiness", "Gls", "glossiness"),
+    ("glossiness", "Smooth", "glossiness"),
+    ("glossiness", "Smoothness", "glossiness"),
     ("roughness", "Rou", "roughness"),
     ("roughness", "Ro", "roughness"),
     ("ao", "Mixed_AO", "ao"),
@@ -201,14 +204,6 @@ _TEXTURE_SUFFIXES: tuple[tuple[str, str, str], ...] = (
     ("material", "Sp", "material"),
     ("material", "Spec", "material"),
     ("material", "Specular", "material"),
-    ("material", "Gloss", "material"),
-    ("material", "Gls", "material"),
-    ("material", "Smooth", "material"),
-    ("material", "Smoothness", "material"),
-    ("material", "Orm", "material"),
-    ("material", "Rma", "material"),
-    ("material", "Mra", "material"),
-    ("material", "Arm", "material"),
     ("material", "Opacity", "material"),
     ("material", "Alpha", "material"),
     ("material", "Op", "material"),
@@ -380,6 +375,7 @@ def _attach_source_texture_reference_base_slots(
         semantic_subtype: str = "",
         packed_channels: Sequence[str] = (),
         source_authority: str = "metadata",
+        is_gltf_source: bool = False,
     ) -> None:
         normalized_slot = _normalize_source_texture_slot_kind(slot_kind)
         if not material_name or not normalized_slot:
@@ -436,16 +432,33 @@ def _attach_source_texture_reference_base_slots(
                     existing.slot_kind,
                 )
         if should_replace:
+            resolved_normal_space = ""
+            if normalized_slot == "normal":
+                from .material_texture_payloads import _normal_space_for_source_path
+
+                resolved_normal_space = _normal_space_for_source_path(matched_path)
+                if not resolved_normal_space and existing is not None and _paths_match(existing.source_path, matched_path):
+                    resolved_normal_space = str(getattr(existing, "normal_space", "") or "")
+                if not resolved_normal_space and is_gltf_source:
+                    resolved_normal_space = "green_up"
             texture_set.slots[normalized_slot] = ReplacementTextureSlot(
                 material_name=material_name,
                 slot_kind=normalized_slot,
                 source_path=matched_path,
-                normal_space="",
+                normal_space=resolved_normal_space,
                 semantic_subtype=str(semantic_subtype or ""),
                 packed_channels=tuple(str(channel or "").strip().lower() for channel in tuple(packed_channels or ()) if str(channel or "").strip()),
                 source_authority=new_authority,
             )
         elif existing is not None and _paths_match(existing.source_path, matched_path):
+            if normalized_slot == "normal" and not existing.normal_space:
+                from .material_texture_payloads import _normal_space_for_source_path
+
+                detected_normal_space = _normal_space_for_source_path(matched_path)
+                if detected_normal_space:
+                    existing.normal_space = detected_normal_space
+                elif is_gltf_source:
+                    existing.normal_space = "green_up"
             if semantic_subtype and not existing.semantic_subtype:
                 existing.semantic_subtype = str(semantic_subtype or "")
             if packed_channels and not existing.packed_channels:
@@ -510,6 +523,7 @@ def _attach_source_texture_reference_base_slots(
                 semantic_subtype=semantic_subtype,
                 packed_channels=tuple(getattr(texture_input, "packed_channels", ()) or ()),
                 source_authority=authority,
+                is_gltf_source=(confidence == "gltf"),
             )
         texture_set = grouped.get(material_name.lower())
         base = texture_set.slots.get("base") if texture_set is not None else None
@@ -888,7 +902,7 @@ def _normalize_source_texture_slot_kind(slot_kind: str) -> str:
         "specular_gloss": "material",
         "specgloss": "material",
         "metallic": "metallic",
-        "metalness": "metalness",
+        "metalness": "metallic",
         "specular": "specular",
         "gloss": "glossiness",
         "glossiness": "glossiness",

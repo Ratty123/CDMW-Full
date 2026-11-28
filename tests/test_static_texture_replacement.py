@@ -3050,7 +3050,7 @@ class StaticTextureReplacementTests(unittest.TestCase):
         self.assertEqual({"character/texture/new_base.dds", "character/texture/new_ma.dds"}, used_paths)
         self.assertIn('StringItemID="_overlayColorTexture" ItemID="3936485985222654"', patched)
         self.assertIn('StringItemID="_baseColorTexture"', patched)
-        self.assertIn('ItemID="0" _name="_baseColorTexture"', patched)
+        self.assertIn('ItemID="2" _name="_baseColorTexture"', patched)
         self.assertIn("character/texture/new_base.dds", patched)
         self.assertIn('StringItemID="_detailMaskTexture" ItemID="2838988925698046"', patched)
         self.assertIn("character/texture/new_ma.dds", patched)
@@ -3506,7 +3506,7 @@ class StaticTextureReplacementTests(unittest.TestCase):
             },
             used_paths,
         )
-        self.assertIn('StringItemID="_normalTexture" ItemID="6"', patched)
+        self.assertIn('StringItemID="_normalTexture" ItemID="5"', patched)
         self.assertIn('StringItemID="_colorBlendingMaskTexture" ItemID="3936485985222654"', patched)
         self.assertIn('StringItemID="_detailMaskTexture" ItemID="2838988925698046"', patched)
 
@@ -4195,6 +4195,7 @@ class StaticTextureReplacementTests(unittest.TestCase):
             "edge_relief_strength": 40,
             "edge_relief_source": "generate_source",
             "global_gloss_reduction": -20.0,
+            "gloss_reduction_mode": "cd_smoothness_low",
             "accent_glow_strength": 60,
             "accent_glow_intensity_max": 8.0,
         }

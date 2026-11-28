@@ -183,6 +183,21 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(len(rebuilt), len(parse_paloc(ENGLISH)))
         self.assertIn("engaged in combat", rebuilt.entries[2].text)
 
+    def test_source_container_is_preserved_through_apply_and_changed_files(self) -> None:
+        from tests.test_paloc_container import wrapped
+
+        container_bytes = wrapped(ENGLISH)
+        cat = load_catalogue(container_bytes, "eng")
+        self.assertTrue(cat.source_containers)
+        self.assertTrue(cat.set_text(0, "Greymanes ride at noon."))
+        changed = cat.changed_files()
+        payload = next(iter(changed.values()))
+        self.assertTrue(payload.startswith(b"paloc"))
+        applied = cat.apply()
+        self.assertTrue(applied.source_container)
+        self.assertEqual(applied.source_container, next(iter(cat.source_containers.values())))
+        self.assertEqual(parse_paloc(payload).entries[0].text, "Greymanes ride at noon.")
+
 
 class ModelTests(unittest.TestCase):
     @classmethod

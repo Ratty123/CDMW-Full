@@ -18,10 +18,23 @@ def _arguments() -> dict:
     return values
 
 
+def _staged_version(here: Path) -> str:
+    import re
+
+    manifest = here / "blender_manifest.toml"
+    try:
+        text = manifest.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
+    return match.group(1) if match else ""
+
+
 def _bridge_module():
     import bpy
 
     here = Path(__file__).resolve().parent
+    expected_version = _staged_version(here)
     has_v3 = (
         hasattr(bpy.types, "CDMW_PT_bridge")
         and hasattr(bpy.types, "CDMW_PT_import")
@@ -29,24 +42,33 @@ def _bridge_module():
         and hasattr(bpy.types, "CDMW_PT_export")
         and hasattr(bpy.types, "CDMW_OT_import_popup")
     )
-    if has_v3:
+    if has_v3 and expected_version:
         for name, module in list(sys.modules.items()):
-            if name.endswith("cdmw_blender_bridge") and getattr(module, "ADDON_VERSION", "") == "3.0.0":
-                return module
+            if (name == "cdmw_blender_bridge" or name.endswith(".cdmw_blender_bridge")) and getattr(module, "ADDON_VERSION", "") == expected_version:
+                mod_file = getattr(module, "__file__", "") or ""
+                if mod_file:
+                    return module
     if hasattr(bpy.types, "CDMW_PT_bridge"):
-        # Replace an older installed extension copy for this session so staged v3 UI is active.
+        # Replace an older or stale installed extension copy for this session so staged UI is active.
         for name, module in list(sys.modules.items()):
-            if name.endswith("cdmw_blender_bridge") and hasattr(module, "unregister"):
+            if (name == "cdmw_blender_bridge" or name.endswith(".cdmw_blender_bridge")) and hasattr(module, "unregister"):
                 try:
                     module.unregister()
                 except Exception:  # noqa: BLE001
                     pass
-        for name in list(sys.modules):
-            if name == "cdmw_blender_bridge" or name.startswith("cdmw_blender_bridge.") or name.endswith(".cdmw_blender_bridge"):
-                sys.modules.pop(name, None)
+    for name in list(sys.modules):
+        if (
+            name == "cdmw_blender_bridge"
+            or name.startswith("cdmw_blender_bridge.")
+            or name.endswith(".cdmw_blender_bridge")
+            or ".cdmw_blender_bridge." in name
+        ):
+            sys.modules.pop(name, None)
 
-    if str(here.parent) not in sys.path:
-        sys.path.insert(0, str(here.parent))
+    parent_str = str(here.parent)
+    if parent_str in sys.path:
+        sys.path.remove(parent_str)
+    sys.path.insert(0, parent_str)
     import cdmw_blender_bridge
 
     if not hasattr(bpy.types, "CDMW_PT_bridge"):

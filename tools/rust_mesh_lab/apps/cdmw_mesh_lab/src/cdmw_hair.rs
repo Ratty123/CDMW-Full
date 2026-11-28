@@ -255,12 +255,12 @@ pub(super) enum HairAction {
 #[path = "cdmw_hair_geometry.rs"]
 mod geometry;
 use geometry::prepare;
+#[path = "cdmw_hair_host.rs"]
+mod host;
 #[path = "cdmw_hair_input.rs"]
 mod input;
 #[path = "cdmw_hair_motion.rs"]
 mod motion;
-#[path = "cdmw_hair_host.rs"]
-mod host;
 
 fn normals(positions: &[[f32; 3]], indices: &[u32], output: &mut Vec<[f32; 3]>) {
     output.resize(positions.len(), [0.0; 3]);
@@ -532,9 +532,11 @@ impl LabApplication {
 
     pub(super) fn hair_draw_input_ready(&self) -> bool {
         matches!(self.hair.tool, Some(HairTool::Guide | HairTool::Paint))
-            && self.hair.state.as_ref().is_some_and(|state| {
-                !state.converted && !state.groups.is_empty()
-            })
+            && self
+                .hair
+                .state
+                .as_ref()
+                .is_some_and(|state| !state.converted && !state.groups.is_empty())
             && self.hair.pending_history.is_empty()
             && !self.hair.pending_finish
             && self.hair_has_edit_capacity()
@@ -701,10 +703,6 @@ impl LabApplication {
                         self.hair.queued.clear();
                         self.hair.publications.clear();
                         self.hair.pending_history.clear();
-                        if let Some(pending) = &self.hair.inflight {
-                            self.hair.acknowledged =
-                                Some((pending.state.clone(), pending.document.clone()));
-                        }
                         if let Some((state, document)) = &self.hair.acknowledged {
                             self.hair.state = Some(state.clone());
                             self.hair.preview = Some(document.clone());
@@ -862,12 +860,7 @@ impl LabApplication {
                         .groups
                         .iter()
                         .find(|g| g.id == self.hair.group && g.mode == GroupMode::Generated)
-                        .or_else(|| {
-                            state
-                                .groups
-                                .iter()
-                                .find(|g| g.mode == GroupMode::Generated)
-                        })
+                        .or_else(|| state.groups.iter().find(|g| g.mode == GroupMode::Generated))
                         .ok_or("Starter shapes create new hair in Create hairstyle.")?;
                     operation = Preparation::Fill(
                         group.id,
@@ -877,18 +870,26 @@ impl LabApplication {
                 }
                 HairAction::LockUv(uv_rect) => {
                     if selected.is_empty() {
-                        return Err("Select generated hair locks before changing their strand card UV.".into());
+                        return Err(
+                            "Select generated hair locks before changing their strand card UV."
+                                .into(),
+                        );
                     }
                     let mut touched = false;
                     for lock in state.locks.iter_mut().filter(|l| selected.contains(&l.id)) {
                         if lock.kind != LockKind::Generated {
-                            return Err("Strand card UV strips apply only to generated hair locks.".into());
+                            return Err(
+                                "Strand card UV strips apply only to generated hair locks.".into(),
+                            );
                         }
                         lock.uv_rect = uv_rect;
                         touched = true;
                     }
                     if !touched {
-                        return Err("Select generated hair locks before changing their strand card UV.".into());
+                        return Err(
+                            "Select generated hair locks before changing their strand card UV."
+                                .into(),
+                        );
                     }
                     operation = Preparation::Generate;
                 }
@@ -1108,8 +1109,9 @@ impl LabApplication {
     }
 
     fn draw_hair_colour_controls(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        let color_available = self.cdmw_state["hair"]["texture_slots"].as_array().is_some_and(|slots|
-            slots.iter().any(|slot| slot["role"] == "base_color"));
+        let color_available = self.cdmw_state["hair"]["texture_slots"]
+            .as_array()
+            .is_some_and(|slots| slots.iter().any(|slot| slot["role"] == "base_color"));
         ui.horizontal(|ui| {
             ui.label(crate::localization::tr("Hair color"));
             ui.color_edit_button_srgb(&mut self.hair.color);
@@ -1124,25 +1126,67 @@ impl LabApplication {
     }
 
     fn draw_hair_texture_controls(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        let textures:Vec<_>=self.cdmw_state["hair"]["textures"].as_array().into_iter().flatten().filter_map(|v|v.as_str().map(String::from)).collect();
+        let textures: Vec<_> = self.cdmw_state["hair"]["textures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect();
         if !textures.is_empty() {
-            self.hair.texture_index=self.hair.texture_index.min(textures.len()-1);
+            self.hair.texture_index = self.hair.texture_index.min(textures.len() - 1);
             let texture_label = ui.label(crate::localization::tr("Texture to edit"));
             ui.weak(crate::localization::tr("All material DDS files are used together."))
                 .on_hover_text(crate::localization::tr("This choice selects one file for editing. It does not disable the other textures or change the material slots used by exported hair."));
-            egui::ComboBox::from_id_salt("Hair texture").width(ui.available_width()).truncate()
-                .selected_text(textures[self.hair.texture_index].rsplit('/').next().unwrap_or("DDS")).show_ui(ui,|ui| {
-                for (i,path) in textures.iter().enumerate(){ui.selectable_value(&mut self.hair.texture_index,i,path.rsplit('/').next().unwrap_or(path));}
-            }).response.labelled_by(texture_label.id).on_hover_text(&textures[self.hair.texture_index]);
+            egui::ComboBox::from_id_salt("Hair texture")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(
+                    textures[self.hair.texture_index]
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or("DDS"),
+                )
+                .show_ui(ui, |ui| {
+                    for (i, path) in textures.iter().enumerate() {
+                        ui.selectable_value(
+                            &mut self.hair.texture_index,
+                            i,
+                            path.rsplit('/').next().unwrap_or(path),
+                        );
+                    }
+                })
+                .response
+                .labelled_by(texture_label.id)
+                .on_hover_text(&textures[self.hair.texture_index]);
             if let Some(slots) = self.cdmw_state["hair"]["texture_slots"].as_array() {
-                for slot in slots.iter().filter(|slot| slot["path"].as_str() == Some(textures[self.hair.texture_index].as_str())) {
-                    let parameter = slot["parameter"].as_str().filter(|s| !s.is_empty()).unwrap_or("Unspecified slot");
-                    ui.label(crate::localization::tr(parameter)).on_hover_text(slot["material"].as_str().unwrap_or(""));
-                    if slot["available"] != true { ui.colored_label(crate::cdmw_ui::cdmw_readable(ui, Color32::LIGHT_RED), crate::localization::tr("Missing DDS")); }
+                for slot in slots.iter().filter(|slot| {
+                    slot["path"].as_str() == Some(textures[self.hair.texture_index].as_str())
+                }) {
+                    let parameter = slot["parameter"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("Unspecified slot");
+                    ui.label(crate::localization::tr(parameter))
+                        .on_hover_text(slot["material"].as_str().unwrap_or(""));
+                    if slot["available"] != true {
+                        ui.colored_label(
+                            crate::cdmw_ui::cdmw_readable(ui, Color32::LIGHT_RED),
+                            crate::localization::tr("Missing DDS"),
+                        );
+                    }
                 }
             }
-            for (title,command) in [("Open in Texture Editor","hair_texture_export"),("Apply edited DDS…","hair_texture")] {
-                if ui.button(crate::localization::tr(title)).clicked(){actions.push(UiAction::CdmwCommand{command,arguments:json!({"texture_path":textures[self.hair.texture_index]}),label:"Hair texture"});}
+            for (title, command) in [
+                ("Open in Texture Editor", "hair_texture_export"),
+                ("Apply edited DDS…", "hair_texture"),
+            ] {
+                if ui.button(crate::localization::tr(title)).clicked() {
+                    actions.push(UiAction::CdmwCommand {
+                        command,
+                        arguments: json!({"texture_path":textures[self.hair.texture_index]}),
+                        label: "Hair texture",
+                    });
+                }
             }
         }
     }
@@ -1194,7 +1238,16 @@ impl LabApplication {
         let groups_meta: Vec<(u32, u32, String, f32, u32, [f32; 4])> = state
             .groups
             .iter()
-            .map(|g| (g.id, g.part, g.name.clone(), g.width, g.cards_per_guide, g.uv_rect))
+            .map(|g| {
+                (
+                    g.id,
+                    g.part,
+                    g.name.clone(),
+                    g.width,
+                    g.cards_per_guide,
+                    g.uv_rect,
+                )
+            })
             .collect();
         let unrebound = state.bound_reference != state.scalp.identity;
         let active_group_part = groups_meta
@@ -1208,7 +1261,9 @@ impl LabApplication {
             .filter(|l| self.hair.selected.contains(&(l.id as usize)))
             .map(|l| (l.part, l.kind, l.uv_rect))
             .collect();
-        let supported = selected_locks_meta.iter().all(|(_, kind, _)| *kind == LockKind::Generated);
+        let supported = selected_locks_meta
+            .iter()
+            .all(|(_, kind, _)| *kind == LockKind::Generated);
         let selected_single_part = selected_locks_meta
             .first()
             .map(|(part, ..)| *part)
@@ -1420,8 +1475,10 @@ impl LabApplication {
                         }
                     });
                 }
-                if has_existing {
-                    if ui.button(crate::localization::tr("Prepare existing hair sections")).clicked(){actions.push(UiAction::Hair(HairAction::Prepare));}
+                if has_existing
+                    && ui.button(crate::localization::tr("Prepare existing hair sections")).clicked()
+                {
+                    actions.push(UiAction::Hair(HairAction::Prepare));
                 }
                 if ui.button(crate::localization::tr("Change references…")).clicked(){actions.push(UiAction::CdmwCommand{command:"hair_begin",arguments:json!({"change_references":true}),label:"Change hair references"});}
                 if ui
@@ -1690,9 +1747,10 @@ fn hair_snapshot_bytes(state: &HairState, document: &MeshDocument) -> usize {
         .filter_map(|(gi, guide)| {
             let group = state.groups.iter().find(|g| g.id == guide.group)?;
             let is_gen = group.mode == GroupMode::Generated
-                || state.locks.iter().any(|l| {
-                    l.guide == Some(gi as u32) && l.kind == LockKind::Generated
-                });
+                || state
+                    .locks
+                    .iter()
+                    .any(|l| l.guide == Some(gi as u32) && l.kind == LockKind::Generated);
             if !is_gen {
                 return None;
             }

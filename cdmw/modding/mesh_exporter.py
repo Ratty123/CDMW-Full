@@ -960,9 +960,13 @@ def _fbx_extra_geometry(buf, part):
                                ("ReferenceInformationType", "Direct")):
                 _fbx_node(out, key, [value])
             # Blender's FBX reader expects sRGB RGB values; alpha stays linear.
-            _fbx_node(out, "Colors", [[float(v) if axis == 3 else
-                      12.92 * float(v) if v <= 0.0031308 else 1.055 * float(v) ** (1.0 / 2.4) - 0.055
-                      for row in part.vertex_colors for axis, v in enumerate(row)]])
+            _fbx_node(out, "Colors", [[
+                      c if axis == 3 else (
+                          12.92 * c if c <= 0.0031308 else 1.055 * c ** (1.0 / 2.4) - 0.055
+                      )
+                      for row in part.vertex_colors
+                      for axis, v in enumerate(row)
+                      for c in (max(0.0, min(1.0, float(v))),)]])
         _fbx_node(buf, "LayerElementColor", [0], children=[colors])
 
 

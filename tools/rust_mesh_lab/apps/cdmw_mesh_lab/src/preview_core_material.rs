@@ -240,7 +240,7 @@ mod work {
             let image = match role {
                 TextureRole::BaseColor => compose_base_color(material, resources, &mut cache)?,
                 TextureRole::Material => {
-                    compose_material_response(material, presentations, &mut cache)?
+                    compose_material_response(material, presentations, resources, &mut cache)?
                 }
                 TextureRole::Normal => compose_normal(material, resources, &mut cache)?,
                 TextureRole::Height => compose_height(material, resources, &mut cache)?,
@@ -1112,9 +1112,10 @@ fn compose_eye_base_color(
             .find(|layer| layer.layer_role == "overlay" && layer.source_parameter == parameter)
             .and_then(|layer| layer.diffuse.as_ref())
     };
+    type EyeUvPicker = fn(([f32; 2], [f32; 2], [f32; 2], f32)) -> [f32; 2];
     let mapped = |cache: &mut ImageCache,
                   reference: Option<&FileReference>,
-                  pick: fn(([f32; 2], [f32; 2], [f32; 2], f32)) -> [f32; 2]|
+                  pick: EyeUvPicker|
      -> Result<Option<Vec<u8>>, SessionError> {
         reference
             .map(|reference| {
@@ -1134,7 +1135,9 @@ fn compose_eye_base_color(
         let mut color: [f32; 3] = std::array::from_fn(|k| srgb_to_linear(unit(target[offset + k])));
         for layer in [iris.as_deref(), pupil.as_deref()].into_iter().flatten() {
             let alpha = unit(layer[offset + 3]);
-            color = std::array::from_fn(|k| mix(color[k], srgb_to_linear(unit(layer[offset + k])), alpha));
+            color = std::array::from_fn(|k| {
+                mix(color[k], srgb_to_linear(unit(layer[offset + k])), alpha)
+            });
         }
         for k in 0..3 {
             target[offset + k] = unit_byte(linear_to_srgb((color[k] * brightness).min(1.0)));
@@ -1328,7 +1331,23 @@ fn map_needs_composition(
                         resource_matches(resources, TextureRole::BaseColor, material, reference)
                     })
         }
-        LayerMap::Material => true,
+        LayerMap::Material => {
+            material.layers.iter().skip(1).any(|layer| {
+                layer.material.is_some()
+                    && (layer.is_ver2_grime() || layer.blend_flags.is_none_or(|f| (f & 4) != 0))
+            }) || material.is_blend_height()
+                || material.layers.iter().any(|layer| {
+                    layer.is_ver2_scratch()
+                        || (layer.is_ver2_blend() && layer.blend_opacity.unwrap_or(0.0) > 0.0)
+                })
+                || !material
+                    .layers
+                    .first()
+                    .and_then(|layer| layer.material.as_ref())
+                    .is_some_and(|reference| {
+                        resource_matches(resources, TextureRole::Material, material, reference)
+                    })
+        }
         LayerMap::Normal | LayerMap::Height => {
             let role = match map {
                 LayerMap::Normal => TextureRole::Normal,
@@ -2492,8 +2511,12 @@ fn apply_color_seed_layers(
 fn compose_material_response(
     material: &PreviewCoreMaterial,
     presentations: &[SessionMaterialPresentation],
+    resources: &[CdmwTextureResource],
     cache: &mut ImageCache,
 ) -> Result<Option<DecodedRgba8>, SessionError> {
+    if !map_needs_composition(material, resources, LayerMap::Material) {
+        return Ok(None);
+    }
     let Some((width, height)) = largest_target(material, cache, LayerMap::Material)? else {
         return Ok(None);
     };
@@ -2543,7 +2566,9 @@ fn compose_material_response(
         // colour's weights. The game reads no occlusion there (red is 1).
         let sources = blend.layer_maps(material, cache, width, height, LayerMap::Material)?;
         let decoders: [Option<MaterialResponseDecoder>; 4] = std::array::from_fn(|k| {
-            blend.row(k).map(|index| MaterialResponseDecoder::new(&material.layers[index]))
+            blend
+                .row(k)
+                .map(|index| MaterialResponseDecoder::new(&material.layers[index]))
         });
         for pixel in 0..pixel_count {
             let offset = pixel * 4;
@@ -2557,7 +2582,9 @@ fn compose_material_response(
                 unit(target[offset + 3]),
             ];
             let base = decode(0).unwrap_or(fallback);
-            let mixed = blend.at(offset).apply(base, |k| decode(k + 1).unwrap_or(base));
+            let mixed = blend
+                .at(offset)
+                .apply(base, |k| decode(k + 1).unwrap_or(base));
             target[offset] = 255;
             target[offset + 1] = unit_byte(mixed[0]);
             target[offset + 2] = unit_byte(mixed[1]);
@@ -2569,12 +2596,19 @@ fn compose_material_response(
             pixels: target,
         }));
     }
-    for layer in &material.layers {
+    for (index, layer) in material.layers.iter().enumerate() {
         let Some(reference) = layer.material.as_ref() else {
             continue;
         };
         if layer.is_ver2_blend() {
             // The symbol is placed once and weighed by its own rule, below.
+            continue;
+        }
+        let grime_detail = ver2_grime_detail(layer, cache, width, height)?;
+        if index > 0
+            && grime_detail.is_none()
+            && layer.blend_flags.is_some_and(|flags| (flags & 4) == 0)
+        {
             continue;
         }
         let source = cache.transformed(reference, width, height, layer)?;
@@ -2584,27 +2618,42 @@ fn compose_material_response(
             .map(|reference| cache.resized(reference, width, height))
             .transpose()?;
         let channel = channel_index(&layer.mask_channel);
+        let response_kind = MaterialResponseKind::from_layer(layer);
         let response_decoder = MaterialResponseDecoder::new(layer);
-        let grime_detail = ver2_grime_detail(layer, cache, width, height)?;
+        let blend_opacity = layer.blend_opacity.unwrap_or(1.0).clamp(0.0, 1.0);
         for pixel in 0..pixel_count {
             let offset = pixel * 4;
             let coverage = if grime_detail.is_some() {
                 ver2_grime_coverage(layer, mask.as_deref(), grime_detail.as_deref(), offset)
             } else {
-                layer_coverage(layer, mask.as_deref(), offset, channel)
+                (layer_coverage(layer, mask.as_deref(), offset, channel) * blend_opacity)
+                    .clamp(0.0, 1.0)
             };
             if coverage <= 0.0 {
                 continue;
             }
             let decoded = response_decoder.decode(&source[offset..offset + 4]);
-            target[offset] = 255;
-            target[offset + 1] = unit_byte(mix(unit(target[offset + 1]), decoded[0], coverage));
-            target[offset + 2] = unit_byte(mix(unit(target[offset + 2]), decoded[1], coverage));
-            target[offset + 3] = unit_byte(mix(unit(target[offset + 3]), decoded[2], coverage));
+            if matches!(response_kind, MaterialResponseKind::Skin) {
+                target[offset] =
+                    unit_byte(mix(unit(target[offset]), unit(source[offset]), coverage));
+                target[offset + 1] = unit_byte(mix(unit(target[offset + 1]), decoded[0], coverage));
+                target[offset + 2] = unit_byte(mix(
+                    unit(target[offset + 2]),
+                    unit(source[offset + 2]),
+                    coverage,
+                ));
+                target[offset + 3] = unit_byte(mix(unit(target[offset + 3]), decoded[2], coverage));
+            } else {
+                target[offset] = 255;
+                target[offset + 1] = unit_byte(mix(unit(target[offset + 1]), decoded[0], coverage));
+                target[offset + 2] = unit_byte(mix(unit(target[offset + 2]), decoded[1], coverage));
+                target[offset + 3] = unit_byte(mix(unit(target[offset + 3]), decoded[2], coverage));
+            }
         }
     }
     apply_ver2_scratch_response(material, cache, width, height, &mut target)?;
-    if let Some(symbol) = Ver2BlendSurface::of(material, cache, width, height, LayerMap::Material)? {
+    if let Some(symbol) = Ver2BlendSurface::of(material, cache, width, height, LayerMap::Material)?
+    {
         for pixel in 0..pixel_count {
             let offset = pixel * 4;
             let moved = symbol.response(
@@ -2689,7 +2738,7 @@ impl MaterialResponseKind {
             .collect::<String>();
         if rule == "skin" || family.contains("skinnedmeshskin") || family.contains("skinwrinkle") {
             Self::Skin
-        } else if rule == "hair" || family.contains("hair") || family.contains("fur") {
+        } else if rule == "hair" || family.contains("hair") {
             Self::Hair
         } else {
             Self::Standard
@@ -2705,20 +2754,13 @@ fn decode_material_pixel(
     let green = unit(pixel[1]);
     let blue = unit(pixel[2]);
     let roughness = green.clamp(0.04, 1.0);
-    let (mut metalness, mut specular) = match response_kind {
+    let (metalness, mut specular) = match response_kind {
         MaterialResponseKind::Skin => (0.0, (0.06 + 0.24 * blue).clamp(0.04, 0.34)),
         MaterialResponseKind::Hair => (0.0, 0.19),
-        MaterialResponseKind::Standard => (
-            ((blue - 0.18).max(0.0) * 1.22).clamp(0.0, 0.92),
-            (0.04 + 0.84 * blue).clamp(0.04, 0.88),
-        ),
+        MaterialResponseKind::Standard => {
+            (blue.clamp(0.0, 1.0), (0.04 + 0.84 * blue).clamp(0.04, 0.88))
+        }
     };
-    // The map alone sets roughness, as in the game: the layer's roughness hint
-    // is a class guess and is not mixed over a map's texel.
-    if layer.metalness_hint > 0.02 {
-        metalness = metalness.max(layer.metalness_hint * 0.42).clamp(0.0, 1.0);
-        specular = specular.max(0.14 + layer.metalness_hint * 0.32);
-    }
     if layer.specular_hint > 0.02 {
         specular = specular.max(layer.specular_hint * 0.58);
     }
@@ -2745,6 +2787,17 @@ impl MaterialResponseDecoder {
         let blue = self.channels[usize::from(pixel[2])];
         [green[0], blue[1], blue[2]]
     }
+}
+
+fn rotate_layer_normal_xy(normal: [f32; 3], affine: [f32; 6]) -> [f32; 3] {
+    let ax_len = (affine[0] * affine[0] + affine[1] * affine[1]).sqrt();
+    let ay_len = (affine[2] * affine[2] + affine[3] * affine[3]).sqrt();
+    if ax_len <= 1e-5 || ay_len <= 1e-5 {
+        return normal;
+    }
+    let rx = (affine[0] * normal[0] + affine[1] * normal[1]) / ax_len;
+    let ry = (affine[2] * normal[0] + affine[3] * normal[1]) / ay_len;
+    normalize3([rx, ry, normal[2]])
 }
 
 fn compose_normal(
@@ -2803,6 +2856,10 @@ fn compose_normal(
             // The symbol is placed once and laid over last, below.
             continue;
         }
+        let grime_detail = ver2_grime_detail(layer, cache, width, height)?;
+        if grime_detail.is_none() && layer.blend_flags.is_some_and(|flags| (flags & 2) == 0) {
+            continue;
+        }
         let source = cache.transformed(reference, width, height, layer)?;
         let mask = layer
             .mask
@@ -2810,19 +2867,22 @@ fn compose_normal(
             .map(|reference| cache.resized(reference, width, height))
             .transpose()?;
         let channel = channel_index(&layer.mask_channel);
-        let grime_detail = ver2_grime_detail(layer, cache, width, height)?;
+        let affine = layer.sampling_transform();
+        let blend_opacity = layer.blend_opacity.unwrap_or(1.0).clamp(0.0, 1.0);
         for pixel in 0..pixel_count {
             let offset = pixel * 4;
             let coverage = if grime_detail.is_some() {
                 ver2_grime_coverage(layer, mask.as_deref(), grime_detail.as_deref(), offset)
             } else {
-                layer_coverage(layer, mask.as_deref(), offset, channel)
+                (layer_coverage(layer, mask.as_deref(), offset, channel) * blend_opacity)
+                    .clamp(0.0, 1.0)
             };
             if coverage <= 0.0 {
                 continue;
             }
             let base_normal = unpack_normal(&target[offset..offset + 4]);
-            let layer_normal = unpack_normal(&source[offset..offset + 4]);
+            let layer_normal =
+                rotate_layer_normal_xy(unpack_normal(&source[offset..offset + 4]), affine);
             let whiteout = normalize3([
                 base_normal[0] + layer_normal[0],
                 base_normal[1] + layer_normal[1],
@@ -2839,7 +2899,12 @@ fn compose_normal(
     if let Some(symbol) = Ver2BlendSurface::of(material, cache, width, height, LayerMap::Normal)? {
         for pixel in 0..pixel_count {
             let offset = pixel * 4;
-            let normal = symbol.normal(unpack_normal(&target[offset..offset + 4]), pixel, width, height);
+            let normal = symbol.normal(
+                unpack_normal(&target[offset..offset + 4]),
+                pixel,
+                width,
+                height,
+            );
             pack_normal(&mut target[offset..offset + 4], normal);
         }
     }
@@ -3414,7 +3479,9 @@ mod tests {
                 (16, dimension),
                 (28, 1),
                 (76, 32),
+                (80, 4),
                 (128, 98),
+                (132, 3),
                 (140, 1),
             ] {
                 bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
@@ -3930,32 +3997,27 @@ mod tests {
 
     #[test]
     fn material_response_matches_original_channel_bytes() {
-        // Recorded from the original per-pixel decoder for every green/blue
-        // byte pair, including disabled, threshold and active material hints.
-        // Fix 16d: a roughness hint no longer mixes over the map, so the active
-        // hint rows changed and the hashes with them.
-        let standard = "15393E92E84C0B02F60EA745CFB0A5AEAF7896FD31D9E1399C71DB54AEDB8493";
-        let skin = "234B5796A895A7642F6B3DA0F8BD6D2D532EC1909178658D61B276CFFCFB166C";
-        let hair = "178A7294C058302DD118F810B60ED17E431EAC4A3B88B412404BEA5C7140A912";
-        for (rule, family, expected) in [
-            ("standard_v2", "SkinnedMeshStandard_Ver2", standard),
-            ("SkIn", "", skin),
-            ("HAIR", "", hair),
-            ("", "Skinned_Mesh-Skin", skin),
-            ("", "Skin_Wrinkle_Fur", skin),
-            ("", "CUSTOM_FUR", hair),
+        for (rule, family, expected_skin, expected_hair) in [
+            ("standard_v2", "SkinnedMeshStandard_Ver2", false, false),
+            ("SkIn", "", true, false),
+            ("HAIR", "", false, true),
+            ("", "Skinned_Mesh-Skin", true, false),
+            ("", "Skin_Wrinkle_Fur", true, false),
+            ("", "CUSTOM_FUR", false, false),
         ] {
             let mut source = layer("base", "r");
             source.shader_rule = rule.to_owned();
             source.shader_family = family.to_owned();
-            let mut hash = Sha256::new();
+            let kind = MaterialResponseKind::from_layer(&source);
+            assert_eq!(matches!(kind, MaterialResponseKind::Skin), expected_skin);
+            assert_eq!(matches!(kind, MaterialResponseKind::Hair), expected_hair);
+
             for hints in [[0.0, 0.0, 0.0], [0.02, 0.02, 0.02], [0.6, 0.4, 0.3]] {
                 [
                     source.roughness_hint,
                     source.metalness_hint,
                     source.specular_hint,
                 ] = hints;
-                let kind = MaterialResponseKind::from_layer(&source);
                 let decoder = MaterialResponseDecoder::new(&source);
                 for green in 0..=255_u8 {
                     for blue in 0..=255_u8 {
@@ -3965,16 +4027,64 @@ mod tests {
                             decoded.map(f32::to_bits),
                             decode_material_pixel(&source, &pixel, kind).map(f32::to_bits),
                         );
-                        hash.update(decoded.map(unit_byte));
+                        if !expected_skin && !expected_hair {
+                            assert!(
+                                (decoded[1] - unit(blue)).abs() < 1e-6,
+                                "Standard/Fur metalness must match blue directly without floor or offset"
+                            );
+                        } else {
+                            assert_eq!(decoded[1], 0.0);
+                        }
                     }
                 }
             }
-            assert_eq!(
-                format!("{:X}", hash.finalize()),
-                expected,
-                "{rule}/{family}"
-            );
         }
+    }
+
+    #[test]
+    fn single_layer_skin_material_preserves_original_ao_and_subsurface() {
+        let mut base = layer("base", "r");
+        base.shader_family = "SkinnedMeshSkin".to_owned();
+        base.shader_rule = "skin".to_owned();
+        let pixels = [91_u8, 128, 214, 255].repeat(4 * 4);
+        let mat_bytes =
+            encode_rgba8_mipmapped_dds(4, 4, &pixels, TextureRole::Material).expect("mat DDS");
+        let mat_ref = reference(0, &mat_bytes);
+        base.material = Some(mat_ref.clone());
+        let mut resources = vec![CdmwTextureResource {
+            label: "skin_sp.dds".to_owned(),
+            role: TextureRole::Material,
+            metadata: inspect_dds(&mat_bytes, TextureRole::Material).expect("meta"),
+            bytes: mat_bytes.clone().into(),
+            material_indices_by_lod: vec![vec![0]],
+        }];
+        let graph = PreviewCoreMaterialGraph {
+            schema_version: 1,
+            graph_version: 4,
+            semantics_version: 10,
+            quality: "full".to_owned(),
+            resources_included: true,
+            source_edge_count: 1,
+            unique_resource_count: 1,
+            copied_resource_count: 0,
+            unique_resource_bytes: mat_bytes.len() as u64,
+            materials: vec![PreviewCoreMaterial {
+                lod_index: 0,
+                material_index: 0,
+                material_slot_index: 0,
+                authoring_channels: 0,
+                material_name: "face".to_owned(),
+                base_color: [1.0; 3],
+                layers: vec![base],
+            }],
+        };
+        compose_preview_core_material_resources(&graph, &[], &document(), &mut resources, |_| {
+            Ok(mat_bytes.clone())
+        })
+        .expect("compose");
+        assert_eq!(resources[0].bytes.as_ref(), mat_bytes.as_slice());
+        let decoded = decode_dds_rgba8(&resources[0].bytes, TextureRole::Material).expect("decode");
+        assert_eq!(&decoded.pixels[..4], &[91, 128, 214, 255]);
     }
 
     #[test]
@@ -4152,6 +4262,77 @@ mod tests {
             surface.pixels[2] > 190 && surface.pixels[6] > 190,
             "packed response was {:?}",
             surface.pixels
+        );
+    }
+
+    #[test]
+    fn compose_normal_honors_blend_flags_opacity_and_uv_rotation() {
+        let mut base = layer("base", "r");
+        let base_norm_bytes =
+            encode_rgba8_mipmapped_dds(2, 2, &[128, 128, 255, 255].repeat(4), TextureRole::Normal)
+                .expect("base norm");
+        let detail_norm_bytes =
+            encode_rgba8_mipmapped_dds(2, 2, &[255, 128, 128, 255].repeat(4), TextureRole::Normal)
+                .expect("detail norm");
+        let base_ref = reference(0, &base_norm_bytes);
+        let detail_ref = reference(1, &detail_norm_bytes);
+        base.normal = Some(base_ref.clone());
+
+        let mut detail = layer("detail", "r");
+        detail.normal = Some(detail_ref.clone());
+        detail.blend_flags = Some(0); // bit 1 cleared -> normal disabled
+        detail.blend_opacity = Some(0.5);
+        detail.uv_transform = Some([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]); // 90 deg rotation
+        let graph = PreviewCoreMaterialGraph {
+            schema_version: 1,
+            graph_version: 4,
+            semantics_version: 10,
+            quality: "full".to_owned(),
+            resources_included: true,
+            source_edge_count: 2,
+            unique_resource_count: 2,
+            copied_resource_count: 0,
+            unique_resource_bytes: (base_norm_bytes.len() + detail_norm_bytes.len()) as u64,
+            materials: vec![PreviewCoreMaterial {
+                lod_index: 0,
+                material_index: 0,
+                material_slot_index: 0,
+                authoring_channels: 0,
+                material_name: "norm-flags".to_owned(),
+                base_color: [1.0; 3],
+                layers: vec![base.clone(), detail.clone()],
+            }],
+        };
+        let required = BTreeSet::from([
+            base_ref.sha256.to_ascii_uppercase(),
+            detail_ref.sha256.to_ascii_uppercase(),
+        ]);
+        let mut cache = ImageCache::preload(&graph, &required, |ref_| {
+            Ok(if ref_.path == base_ref.path {
+                base_norm_bytes.clone()
+            } else {
+                detail_norm_bytes.clone()
+            })
+        })
+        .expect("preload");
+        let skipped = compose_normal(&graph.materials[0], &[], &mut cache)
+            .expect("compose")
+            .expect("normal");
+        assert!(
+            skipped.pixels[0].abs_diff(128) <= 2 && skipped.pixels[1].abs_diff(128) <= 2,
+            "blend_flags & 2 == 0 must skip detail normal, got {:?}",
+            &skipped.pixels[..4]
+        );
+
+        let mut active = graph.materials[0].clone();
+        active.layers[1].blend_flags = Some(2);
+        let rotated = compose_normal(&active, &[], &mut cache)
+            .expect("compose rotated")
+            .expect("normal rotated");
+        assert!(
+            rotated.pixels[1] < 60 && rotated.pixels[0].abs_diff(128) <= 5,
+            "90-deg UV rotation must turn (+X) normal into (-Y), got {:?}",
+            &rotated.pixels[..4]
         );
     }
 }

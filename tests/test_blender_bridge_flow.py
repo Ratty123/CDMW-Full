@@ -372,3 +372,45 @@ def test_settings_blender_bridge_shows_version_update_hint(tmp_path, app, monkey
     meta.write_text(json.dumps({"addon_version": launcher.addon_version()}), encoding="utf-8")
     widget.refresh_blender_bridge_setup()
     assert f"v{launcher.addon_version()} installed" in widget.blender_bridge_status_label.text()
+
+
+def test_send_to_create_new_item_unwraps_rust_tab_and_defers_live_preview(tmp_path, app, monkeypatch) -> None:
+    started = []
+    panel = SimpleNamespace(
+        import_skin_policy=SimpleNamespace(findData=lambda _v: 0, setCurrentIndex=lambda _i: None, currentData=lambda: "preserve"),
+        import_model=SimpleNamespace(setChecked=lambda _v: None),
+        _start_import=lambda path, pol: started.append((path.name, pol)),
+    )
+    workflow = SimpleNamespace(_panels_built=True, controller=SimpleNamespace(busy=False), model_panel=panel)
+    rust_wrapper = SimpleNamespace(workflow=workflow, widget_if_created=lambda: None)
+    import cdmw.ui.shell.lazy_tool_tab as lazy
+
+    monkeypatch.setattr(lazy, "created_tool_widget", lambda _t: rust_wrapper)
+    window = SimpleNamespace(shell=SimpleNamespace(new_item_studio_tab=rust_wrapper))
+    done = []
+    err = flow.send_to_create_new_item(window, tmp_path / "rust_model.glb", on_complete=lambda ok, msg: done.append((ok, msg)))
+    assert err == ""
+    assert started == [("rust_model.glb", "preserve")]
+    assert done == [(True, "")]
+
+    # Hub defer_live_preview handles live_preview_requested on GUI receiver thread.
+    flow.stop_hub()
+    hub = flow.ensure_hub_for_window(SimpleNamespace(blender_bridge_workspace=tmp_path / "ws_lp", set_status_message=lambda *a, **kw: None))
+    try:
+        assert hub.defer_live_preview is True
+        sent_results = []
+        hub.complete_live_preview = lambda req_id, problem="": sent_results.append((req_id, problem))
+        monkeypatch.setattr(flow, "_hub_live_preview", lambda: "")
+        flow._HUB.receiver.changed(1, {"events": [{"kind": "live_preview_requested", "request_id": 12}]})
+        assert sent_results == [(12, "")]
+    finally:
+        thread = flow._HUB.thread
+        flow.stop_hub()
+        if thread is not None:
+            _pump(app, thread.isFinished)
+        from PySide6.QtCore import QEvent
+        from cdmw.workers import thread_lifetime
+
+        _pump(app, lambda: thread_lifetime._reaper is None or thread_lifetime._reaper.held_count() == 0)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()

@@ -268,6 +268,39 @@ pub fn apply_3d_stroke(
         };
         let mut sym_coverage: HashMap<u32, f32> = HashMap::new();
         mirrored_pass.accumulate(&stamp_centers, true, &mut sym_coverage);
+        if sym_coverage.is_empty()
+            && flow > 0.0
+            && opacity > 0.0
+            && gbuffer.width > 0
+            && gbuffer.height > 0
+        {
+            for p in &stamp_centers {
+                let mirrored_pos = glam::Vec3::new(-p.x, p.y, p.z);
+                if let Some((u, v, _)) = mirrored_pass
+                    .camera
+                    .project_world_to_screen(mirrored_pos)
+                    .and_then(|[sx, sy]| {
+                        let (orig, dir) = mirrored_pass.camera.screen_to_ray(sx, sy);
+                        bvh.raycast(orig, dir, camera.near.max(1e-4), camera.far)
+                    })
+                    .map(|hit| {
+                        let u = hit.uv.x.rem_euclid(1.0);
+                        let raw_v = if gbuffer.v_flip {
+                            1.0 - hit.uv.y
+                        } else {
+                            hit.uv.y
+                        };
+                        (u, raw_v.rem_euclid(1.0), hit.normal)
+                    })
+                {
+                    let px = ((u * gbuffer.width as f32).floor() as u32).min(gbuffer.width - 1);
+                    let py = ((v * gbuffer.height as f32).floor() as u32).min(gbuffer.height - 1);
+                    let tidx = py * gbuffer.width + px;
+                    let entry = sym_coverage.entry(tidx).or_insert(0.0);
+                    *entry = (*entry + (1.0 - *entry) * flow).min(opacity);
+                }
+            }
+        }
         for (tidx, w) in sym_coverage {
             let entry = coverage.entry(tidx).or_insert(0.0);
             *entry = (*entry).max(w);
@@ -350,6 +383,368 @@ pub fn apply_2d_uv_stroke(
         texels_touched: coverage.len(),
         dirty_tiles,
     })
+}
+
+pub(crate) fn step_live_3d_stroke(
+    camera: &PaintCamera,
+    bvh: &MeshBvh,
+    gbuffer: &UvGBuffer,
+    pre_layer: &Layer,
+    dst_layer: &mut Layer,
+    brush: &PaintBrush,
+    prev_world: &mut Option<Vec3>,
+    spacing_remainder: &mut f32,
+    stroke_coverage: &mut HashMap<u32, f32>,
+    screen_point: [f32; 2],
+) -> Result<StrokeOutcome, PaintError> {
+    if brush.world_radius <= 0.0 {
+        return Err(PaintError::InvalidBrush(
+            "world_radius must be positive".to_owned(),
+        ));
+    }
+    let (origin, dir) = camera.screen_to_ray(screen_point[0], screen_point[1]);
+    let hit = if dir.length_squared() <= 1e-12 {
+        None
+    } else {
+        bvh.raycast(origin, dir, camera.near.max(1e-4), camera.far)
+    };
+    let Some(hit) = hit else {
+        *prev_world = None;
+        *spacing_remainder = 0.0;
+        return Ok(StrokeOutcome {
+            stamps_applied: 0,
+            texels_touched: 0,
+            dirty_tiles: Vec::new(),
+        });
+    };
+
+    let step = (brush.spacing.max(0.05) * brush.world_radius).max(1e-4);
+    let mut stamp_centers = Vec::new();
+    if let Some(prev) = *prev_world {
+        let delta = hit.position - prev;
+        let len = delta.length();
+        if len > 1e-6 {
+            let mut d = if *spacing_remainder > 1e-6 {
+                *spacing_remainder
+            } else {
+                step
+            };
+            while d <= len {
+                stamp_centers.push(prev + delta * (d / len));
+                d += step;
+            }
+            *spacing_remainder = (d - len).max(0.0);
+        }
+    } else {
+        stamp_centers.push(hit.position);
+        *spacing_remainder = step;
+    }
+    *prev_world = Some(hit.position);
+
+    let opacity = brush.opacity.clamp(0.0, 1.0);
+    let flow = brush.flow.clamp(0.0, 1.0);
+    let mut step_cov: HashMap<u32, f32> = HashMap::new();
+    let pass = StampPass {
+        camera,
+        bvh,
+        gbuffer,
+        brush,
+        opacity,
+        flow,
+    };
+    pass.accumulate(&stamp_centers, false, &mut step_cov);
+
+    if step_cov.is_empty()
+        && !stamp_centers.is_empty()
+        && stroke_coverage.is_empty()
+        && flow > 0.0
+        && opacity > 0.0
+        && gbuffer.width > 0
+        && gbuffer.height > 0
+        && hit.uv.x.is_finite()
+        && hit.uv.y.is_finite()
+    {
+        let eye = Vec3::from_array(camera.eye);
+        let to_eye = (eye - hit.position).normalize_or_zero();
+        if !brush.backface_cull || hit.normal.dot(to_eye) > 0.0 {
+            let u = hit.uv.x.rem_euclid(1.0);
+            let raw_v = if gbuffer.v_flip {
+                1.0 - hit.uv.y
+            } else {
+                hit.uv.y
+            };
+            let v = raw_v.rem_euclid(1.0);
+            let px = ((u * gbuffer.width as f32).floor() as u32).min(gbuffer.width - 1);
+            let py = ((v * gbuffer.height as f32).floor() as u32).min(gbuffer.height - 1);
+            step_cov.insert(py * gbuffer.width + px, flow.min(opacity));
+        }
+    }
+
+    if brush.symmetry_x && !stamp_centers.is_empty() {
+        let mirrored_camera = PaintCamera {
+            eye: [-camera.eye[0], camera.eye[1], camera.eye[2]],
+            target: [-camera.target[0], camera.target[1], camera.target[2]],
+            ..*camera
+        };
+        let mirrored_pass = StampPass {
+            camera: &mirrored_camera,
+            ..pass
+        };
+        let mut sym_cov: HashMap<u32, f32> = HashMap::new();
+        mirrored_pass.accumulate(&stamp_centers, true, &mut sym_cov);
+        for (tidx, w) in sym_cov {
+            let entry = step_cov.entry(tidx).or_insert(0.0);
+            *entry = (*entry).max(w);
+        }
+    }
+
+    let mut changed_cov: HashMap<u32, f32> = HashMap::new();
+    for (tidx, w) in step_cov {
+        if w <= 0.0 {
+            continue;
+        }
+        let entry = stroke_coverage.entry(tidx).or_insert(0.0);
+        let next = (*entry).max((*entry + (1.0 - *entry) * w).min(opacity));
+        if (next - *entry).abs() > 1e-6 || (*entry == 0.0 && next > 0.0) {
+            *entry = next;
+            changed_cov.insert(tidx, next);
+        }
+    }
+
+    let dirty_tiles = commit_stroke_coverage_from_base(
+        gbuffer.width,
+        gbuffer.height,
+        pre_layer,
+        dst_layer,
+        brush,
+        &changed_cov,
+    )?;
+    Ok(StrokeOutcome {
+        stamps_applied: stamp_centers.len(),
+        texels_touched: changed_cov.len(),
+        dirty_tiles,
+    })
+}
+
+pub(crate) fn step_live_2d_stroke(
+    width: u32,
+    height: u32,
+    v_flip: bool,
+    pre_layer: &Layer,
+    dst_layer: &mut Layer,
+    brush: &PaintBrush,
+    prev_px: &mut Option<Vec2>,
+    spacing_remainder: &mut f32,
+    stroke_coverage: &mut HashMap<u32, f32>,
+    uv_point: [f32; 2],
+) -> Result<StrokeOutcome, PaintError> {
+    if brush.uv_radius_px <= 0.0 {
+        return Err(PaintError::InvalidBrush(
+            "uv_radius_px must be positive".to_owned(),
+        ));
+    }
+    let vv = if v_flip {
+        1.0 - uv_point[1]
+    } else {
+        uv_point[1]
+    };
+    let cur = Vec2::new(uv_point[0] * width as f32 - 0.5, vv * height as f32 - 0.5);
+    let step = (brush.spacing.max(0.05) * brush.uv_radius_px).max(0.5);
+    let mut stamp_centers = Vec::new();
+    if let Some(prev) = *prev_px {
+        let delta = cur - prev;
+        let len = delta.length();
+        if len > 1e-6 {
+            let mut d = if *spacing_remainder > 1e-6 {
+                *spacing_remainder
+            } else {
+                step
+            };
+            while d <= len {
+                stamp_centers.push(prev + delta * (d / len));
+                d += step;
+            }
+            *spacing_remainder = (d - len).max(0.0);
+        }
+    } else {
+        stamp_centers.push(cur);
+        *spacing_remainder = step;
+    }
+    *prev_px = Some(cur);
+
+    let radius = brush.uv_radius_px;
+    let r_ceil = radius.ceil() as i32;
+    let opacity = brush.opacity.clamp(0.0, 1.0);
+    let flow = brush.flow.clamp(0.0, 1.0);
+    let mut changed_cov: HashMap<u32, f32> = HashMap::new();
+
+    for center in &stamp_centers {
+        let min_x = (center.x.floor() as i32 - r_ceil).max(0);
+        let max_x = (center.x.ceil() as i32 + r_ceil).min(width as i32 - 1);
+        let min_y = (center.y.floor() as i32 - r_ceil).max(0);
+        let max_y = (center.y.ceil() as i32 + r_ceil).min(height as i32 - 1);
+        for py in min_y..=max_y {
+            for px in min_x..=max_x {
+                let dist = (Vec2::new(px as f32, py as f32) - *center).length();
+                if dist > radius {
+                    continue;
+                }
+                let falloff = brush_falloff(dist / radius, brush.hardness);
+                if falloff <= 0.0 {
+                    continue;
+                }
+                let tidx = (py as u32) * width + (px as u32);
+                let stamp_alpha = flow * falloff;
+                let entry = stroke_coverage.entry(tidx).or_insert(0.0);
+                let next = (*entry).max((*entry + (1.0 - *entry) * stamp_alpha).min(opacity));
+                if (next - *entry).abs() > 1e-6 || (*entry == 0.0 && next > 0.0) {
+                    *entry = next;
+                    changed_cov.insert(tidx, next);
+                }
+            }
+        }
+    }
+
+    let dirty_tiles =
+        commit_stroke_coverage_from_base(width, height, pre_layer, dst_layer, brush, &changed_cov)?;
+    Ok(StrokeOutcome {
+        stamps_applied: stamp_centers.len(),
+        texels_touched: changed_cov.len(),
+        dirty_tiles,
+    })
+}
+
+pub(crate) fn commit_stroke_coverage_from_base(
+    width: u32,
+    height: u32,
+    pre_layer: &Layer,
+    dst_layer: &mut Layer,
+    brush: &PaintBrush,
+    coverage: &HashMap<u32, f32>,
+) -> Result<Vec<DirtyTileRect>, PaintError> {
+    if coverage.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut dirty_coords: BTreeSet<(u32, u32)> = BTreeSet::new();
+
+    if brush.paint_mask {
+        let mask_val = if brush.erase {
+            0.0_f32
+        } else {
+            brush
+                .channels
+                .values()
+                .next()
+                .map_or(1.0_f32, |v| v[0].clamp(0.0, 1.0))
+        };
+        let pre_mask = match &pre_layer.mask {
+            Some(MaskGenerator::PaintMask(img)) => Some(img),
+            _ => None,
+        };
+        let mask_img = match &mut dst_layer.mask {
+            Some(MaskGenerator::PaintMask(existing)) => existing,
+            _ => {
+                dst_layer.mask = Some(MaskGenerator::PaintMask(Mask16TileImage::new_filled(
+                    width,
+                    height,
+                    [65_535],
+                )?));
+                match dst_layer.mask.as_mut() {
+                    Some(MaskGenerator::PaintMask(img)) => img,
+                    _ => unreachable!(),
+                }
+            }
+        };
+        for (&tidx, &weight) in coverage {
+            if weight <= 0.0 {
+                continue;
+            }
+            let x = tidx % width;
+            let y = tidx / width;
+            let dst = pre_mask.map_or(1.0_f32, |img| u16_to_f32(img.get_pixel(x, y)[0]));
+            let blended = dst * (1.0 - weight) + mask_val * weight;
+            mask_img.set_pixel(x, y, [f32_to_u16(blended)]);
+            dirty_coords.insert((x / TILE_SIZE, y / TILE_SIZE));
+        }
+    } else {
+        let LayerKind::Paint {
+            channels: pre_channels,
+        } = &pre_layer.kind
+        else {
+            return Err(PaintError::InvalidLayer(
+                "pre-stroke layer is not a paint layer".to_owned(),
+            ));
+        };
+        let LayerKind::Paint { channels } = &mut dst_layer.kind else {
+            return Err(PaintError::InvalidLayer(
+                "target layer is not a paint layer".to_owned(),
+            ));
+        };
+        if brush.erase {
+            let erase_all = brush.channels.is_empty();
+            for (ch, tile_img) in channels.iter_mut() {
+                if !erase_all && !brush.channels.contains_key(ch) {
+                    continue;
+                }
+                let Some(pre_img) = pre_channels.get(ch) else {
+                    continue;
+                };
+                for (&tidx, &weight) in coverage {
+                    if weight <= 0.0 {
+                        continue;
+                    }
+                    let x = tidx % width;
+                    let y = tidx / width;
+                    let dst = pre_img.get_pixel(x, y).map(u16_to_f32);
+                    if dst[3] <= 0.0 {
+                        continue;
+                    }
+                    let out_a = (dst[3] * (1.0 - weight.clamp(0.0, 1.0))).clamp(0.0, 1.0);
+                    tile_img.set_pixel(x, y, [dst[0], dst[1], dst[2], out_a].map(f32_to_u16));
+                    dirty_coords.insert((x / TILE_SIZE, y / TILE_SIZE));
+                }
+            }
+        } else {
+            for (&ch, &color) in &brush.channels {
+                let pre_img = pre_channels.get(&ch);
+                let tile_img = match channels.get_mut(&ch) {
+                    Some(existing) => existing,
+                    None => {
+                        channels.insert(ch, Rgba16TileImage::new_empty(width, height)?);
+                        channels.get_mut(&ch).expect("inserted channel")
+                    }
+                };
+                for (&tidx, &weight) in coverage {
+                    if weight <= 0.0 {
+                        continue;
+                    }
+                    let x = tidx % width;
+                    let y = tidx / width;
+                    let dst = pre_img.map_or([0.0; 4], |img| img.get_pixel(x, y).map(u16_to_f32));
+                    let out_px = source_over(dst, color, weight);
+                    tile_img.set_pixel(x, y, out_px.map(f32_to_u16));
+                    dirty_coords.insert((x / TILE_SIZE, y / TILE_SIZE));
+                }
+            }
+        }
+    }
+
+    let dirty_rects = dirty_coords
+        .into_iter()
+        .map(|(tx, ty)| {
+            let x = tx * TILE_SIZE;
+            let y = ty * TILE_SIZE;
+            DirtyTileRect {
+                tx,
+                ty,
+                x,
+                y,
+                width: (width.saturating_sub(x)).min(TILE_SIZE),
+                height: (height.saturating_sub(y)).min(TILE_SIZE),
+            }
+        })
+        .collect();
+    Ok(dirty_rects)
 }
 
 /// Straight-alpha source-over of `color` at `weight` coverage onto `dst`.

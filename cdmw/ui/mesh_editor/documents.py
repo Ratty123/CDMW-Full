@@ -144,10 +144,10 @@ class MeshDocumentsView(QWidget):
     def open_new_document(self) -> QWidget | None:
         """A new document for another mesh, or None when the budget is full.
 
-        The shown document keeps its edit; only an empty one is reused.
+        The shown document keeps its edit; only an empty one without unkept edits or active tasks is reused.
         """
 
-        empty = next((document for document in self._documents if not _has_session(document)), None)
+        empty = next((document for document in self._documents if not is_occupied_for_document_reuse(document)), None)
         if empty is not None:
             self.set_active(self.index_of(empty))
             return empty
@@ -378,6 +378,32 @@ def _has_session(document: QWidget) -> bool:
         return bool(has()) if callable(has) else False
     except (AttributeError, RuntimeError, TypeError):
         return False
+
+
+def is_occupied_for_document_reuse(document: QWidget) -> bool:
+    """True when ``document`` owns a session, active task, queued open, or unkept edits."""
+    if _has_session(document):
+        return True
+    if bool(getattr(document, "standalone_rust_parked", False)):
+        return True
+    task_active = getattr(document, "_rust_editor_task_active", None)
+    try:
+        if callable(task_active) and bool(task_active()):
+            return True
+    except (AttributeError, RuntimeError, TypeError):
+        return True
+    for attr in ("archive_session_load_thread", "standalone_file_load_thread", "archive_session_open_pending"):
+        if getattr(document, attr, None) is not None:
+            return True
+    live = getattr(document, "_live_texture_updates", None)
+    if live is not None and (live.edited_textures() or live.unkept()):
+        return True
+    pbr_keeper = getattr(document, "_pbr_paint_edit_keeping", None)
+    if pbr_keeper is not None and callable(getattr(pbr_keeper, "unkept", None)) and pbr_keeper.unkept():
+        return True
+    if getattr(document, "_baked_pbr_overrides", None):
+        return True
+    return False
 
 
 def document_label(document: QWidget) -> str:

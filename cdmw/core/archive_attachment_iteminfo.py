@@ -154,11 +154,11 @@ def _attachment_iteminfo_behavior_records_for_hashes(
     equip_records: Sequence[AttachmentEquipTypeRecord],
     model_hashes: Sequence[int],
 ) -> Tuple[Tuple[AttachmentItemInfoBehaviorRecord, ...], str]:
+    payload = bytes(iteminfo_data or b"")
     try:
-        table = parse_pabgh_table(iteminfo_header_data)
+        table = parse_pabgh_table(iteminfo_header_data, payload=payload)
     except Exception as exc:
         return (), f"ItemInfo header could not be parsed: {exc}"
-    payload = bytes(iteminfo_data or b"")
     wanted_hashes = tuple(dict.fromkeys(int(value) & 0xFFFFFFFF for value in tuple(model_hashes or ())))
     if not payload or not wanted_hashes:
         return (), "No ItemInfo data or model hashes were available."
@@ -229,7 +229,7 @@ def _attachment_iteminfo_behavior_records_for_hashes(
         records.append(
             AttachmentItemInfoBehaviorRecord(
                 item_id=item_id,
-                internal_name=_attachment_length_prefixed_text_at(payload, row_offset + 4, max_length=512),
+                internal_name=str(getattr(row, "string_key", "") or "").strip() or _attachment_length_prefixed_text_at(payload, row_offset + 4, max_length=512),
                 row_index=row_index,
                 row_offset=row_offset,
                 row_end=row_end,
@@ -444,7 +444,7 @@ def build_universal_twohand_sword_iteminfo_behavior_patch(
             blocking_reason="Universal 2H sword behavior needs iteminfo.pabgb data.",
         )
     try:
-        table = parse_pabgh_table(iteminfo_header_data)
+        table = parse_pabgh_table(iteminfo_header_data, payload=payload)
     except Exception as exc:
         return AttachmentUniversalItemInfoBehaviorPatchResult(
             data=payload,
@@ -556,7 +556,7 @@ def build_universal_twohand_sword_iteminfo_behavior_patch(
         item_id = 0
         if row_offset + 4 <= len(payload):
             item_id = struct.unpack_from("<I", payload, row_offset)[0]
-        internal_name = _attachment_length_prefixed_text_at(payload, row_offset + 4, max_length=512)
+        internal_name = str(getattr(row, "string_key", "") or "").strip() or _attachment_length_prefixed_text_at(payload, row_offset + 4, max_length=512)
         proof_lines.append(
             "row "
             f"{int(getattr(row, 'index', index) or index)} item {item_id} {internal_name or '-'} "
@@ -659,7 +659,7 @@ def build_universal_twohand_sword_true_onehand_iteminfo_patch(
             blocking_reason="Universal true 1H sword behavior needs iteminfo.pabgb data.",
         )
     try:
-        table = parse_pabgh_table(iteminfo_header_data)
+        table = parse_pabgh_table(iteminfo_header_data, payload=payload)
     except Exception as exc:
         return AttachmentUniversalItemInfoBehaviorPatchResult(
             data=payload,
@@ -817,7 +817,7 @@ def build_universal_twohand_sword_true_onehand_iteminfo_patch(
         item_id = 0
         if row_offset + 4 <= len(payload):
             item_id = struct.unpack_from("<I", payload, row_offset)[0]
-        internal_name = _attachment_length_prefixed_text_at(payload, row_offset + 4, max_length=512)
+        internal_name = str(getattr(row, "string_key", "") or "").strip() or _attachment_length_prefixed_text_at(payload, row_offset + 4, max_length=512)
         proof_lines.append(
             "row "
             f"{int(getattr(row, 'index', index) or index)} item {item_id} {internal_name or '-'} "

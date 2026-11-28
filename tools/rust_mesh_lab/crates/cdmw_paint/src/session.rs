@@ -1,7 +1,10 @@
 //! Stateful 3D/2D painting session with CoW history, dirty-tile composition, and JSONL dispatch.
 
 use crate::PaintError;
-use crate::brush::{PaintBrush, StrokeOutcome, apply_2d_uv_stroke, apply_3d_stroke};
+use crate::brush::{
+    PaintBrush, StrokeOutcome, apply_2d_uv_stroke, apply_3d_stroke, step_live_2d_stroke,
+    step_live_3d_stroke,
+};
 use crate::camera::PaintCamera;
 use crate::protocol::{PAINT_PROTOCOL_VERSION, PaintCommand, PaintResponse};
 use cdmw_bake::{BakeConfig, MeshBvh, UvGBuffer, bake_mesh_maps};
@@ -12,7 +15,8 @@ use cdmw_texel::{
     MaskGenerator, NoiseParams, ProjectionMode, Rgba16TileImage, TILE_SIZE, TexelHistory,
     TextureSetStack, dilate_rgba16, pack_crimson_desert_material_rgba8, u16_to_f32, u16_to_u8,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use glam::{Vec2, Vec3};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const DEFAULT_MAX_HISTORY: usize = 64;
 
@@ -29,7 +33,10 @@ pub struct PackedExportMaps {
 
 struct LiveStrokeState {
     pre_stroke_stack: TextureSetStack,
-    last_point: Option<[f32; 2]>,
+    last_world_point: Option<Vec3>,
+    last_uv_px: Option<Vec2>,
+    spacing_remainder: f32,
+    stroke_coverage: HashMap<u32, f32>,
     touched_any: bool,
 }
 
@@ -268,9 +275,15 @@ impl PaintSession {
     }
 
     pub fn begin_live_stroke(&mut self) {
+        if self.live_stroke.is_some() {
+            let _ = self.cancel_live_stroke();
+        }
         self.live_stroke = Some(LiveStrokeState {
             pre_stroke_stack: self.stack.clone(),
-            last_point: None,
+            last_world_point: None,
+            last_uv_px: None,
+            spacing_remainder: 0.0,
+            stroke_coverage: HashMap::new(),
             touched_any: false,
         });
     }
@@ -284,25 +297,43 @@ impl PaintSession {
         if self.live_stroke.is_none() {
             self.begin_live_stroke();
         }
-        let points = match self.live_stroke.as_ref().and_then(|s| s.last_point) {
-            Some(prev) => vec![prev, screen_point],
-            None => vec![screen_point],
-        };
-        let target = self
-            .stack
-            .layers
-            .iter_mut()
-            .find(|layer| layer.id == brush.target_layer_id)
-            .ok_or_else(|| {
-                PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
-            })?;
-        let outcome = apply_3d_stroke(camera, &self.bvh, &self.uv_gbuffer, target, brush, &points)?;
-        if let Some(live) = self.live_stroke.as_mut() {
-            live.last_point = Some(screen_point);
-            if outcome.texels_touched > 0 {
+        let outcome = {
+            let Some(live) = self.live_stroke.as_mut() else {
+                unreachable!();
+            };
+            let pre_layer = live
+                .pre_stroke_stack
+                .layers
+                .iter()
+                .find(|layer| layer.id == brush.target_layer_id)
+                .ok_or_else(|| {
+                    PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
+                })?;
+            let target = self
+                .stack
+                .layers
+                .iter_mut()
+                .find(|layer| layer.id == brush.target_layer_id)
+                .ok_or_else(|| {
+                    PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
+                })?;
+            let out = step_live_3d_stroke(
+                camera,
+                &self.bvh,
+                &self.uv_gbuffer,
+                pre_layer,
+                target,
+                brush,
+                &mut live.last_world_point,
+                &mut live.spacing_remainder,
+                &mut live.stroke_coverage,
+                screen_point,
+            )?;
+            if out.texels_touched > 0 {
                 live.touched_any = true;
             }
-        }
+            out
+        };
         if outcome.texels_touched > 0 {
             let channels = self.stack.active_channels();
             self.stack.compose_dirty_into(
@@ -325,28 +356,46 @@ impl PaintSession {
         if self.live_stroke.is_none() {
             self.begin_live_stroke();
         }
-        let points = match self.live_stroke.as_ref().and_then(|s| s.last_point) {
-            Some(prev) => vec![prev, uv_point],
-            None => vec![uv_point],
-        };
         let width = self.stack.width;
         let height = self.stack.height;
         let v_flip = self.uv_gbuffer.v_flip;
-        let target = self
-            .stack
-            .layers
-            .iter_mut()
-            .find(|layer| layer.id == brush.target_layer_id)
-            .ok_or_else(|| {
-                PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
-            })?;
-        let outcome = apply_2d_uv_stroke(width, height, v_flip, target, brush, &points)?;
-        if let Some(live) = self.live_stroke.as_mut() {
-            live.last_point = Some(uv_point);
-            if outcome.texels_touched > 0 {
+        let outcome = {
+            let Some(live) = self.live_stroke.as_mut() else {
+                unreachable!();
+            };
+            let pre_layer = live
+                .pre_stroke_stack
+                .layers
+                .iter()
+                .find(|layer| layer.id == brush.target_layer_id)
+                .ok_or_else(|| {
+                    PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
+                })?;
+            let target = self
+                .stack
+                .layers
+                .iter_mut()
+                .find(|layer| layer.id == brush.target_layer_id)
+                .ok_or_else(|| {
+                    PaintError::InvalidLayer(format!("unknown layer '{}'", brush.target_layer_id))
+                })?;
+            let out = step_live_2d_stroke(
+                width,
+                height,
+                v_flip,
+                pre_layer,
+                target,
+                brush,
+                &mut live.last_uv_px,
+                &mut live.spacing_remainder,
+                &mut live.stroke_coverage,
+                uv_point,
+            )?;
+            if out.texels_touched > 0 {
                 live.touched_any = true;
             }
-        }
+            out
+        };
         if outcome.texels_touched > 0 {
             let channels = self.stack.active_channels();
             self.stack.compose_dirty_into(
@@ -477,6 +526,9 @@ impl PaintSession {
     }
 
     pub fn undo(&mut self) -> Result<Vec<DirtyTileRect>, PaintError> {
+        if self.live_stroke.is_some() {
+            let _ = self.cancel_live_stroke();
+        }
         let prev = self.stack.clone();
         let target = self
             .history
@@ -489,6 +541,9 @@ impl PaintSession {
     }
 
     pub fn redo(&mut self) -> Result<Vec<DirtyTileRect>, PaintError> {
+        if self.live_stroke.is_some() {
+            let _ = self.cancel_live_stroke();
+        }
         let prev = self.stack.clone();
         let target = self
             .history
@@ -498,6 +553,26 @@ impl PaintSession {
         let dirty = self.apply_restored_stack(&prev, target)?;
         self.mark_full_dirty();
         Ok(dirty)
+    }
+
+    pub fn refresh_geometry_preserving_stack(
+        &mut self,
+        snapshot: DrawSnapshot,
+    ) -> Result<(), PaintError> {
+        let bvh = MeshBvh::build(&snapshot)?;
+        let v_flip = self.uv_gbuffer.v_flip;
+        let uv_gbuffer = UvGBuffer::build(&bvh, self.stack.width, self.stack.height, v_flip)?;
+        if self.live_stroke.is_some() {
+            let _ = self.cancel_live_stroke();
+        }
+        self.snapshot = snapshot;
+        self.bvh = bvh;
+        self.uv_gbuffer = uv_gbuffer;
+        self.baked = None;
+        self.cached_composite = self.stack.compose_all(None)?;
+        self.mark_full_dirty();
+        self.revision += 1;
+        Ok(())
     }
 
     pub fn compose_dirty(
@@ -789,7 +864,7 @@ impl PaintSession {
 
         let normal_rgba8 = match self.cached_composite.get(&ChannelId::Normal) {
             Some(img) => {
-                let dilated = dilate_rgba16(img, mask, dilation_radius, false)?;
+                let dilated = cdmw_texel::tile::dilate_normal_rgba16(img, mask, dilation_radius)?;
                 Some(dilated.to_rgba8())
             }
             None => None,
@@ -990,13 +1065,26 @@ impl PaintSession {
         target.height_to_normal = self.stack.height_to_normal;
         // A channel the restored stack no longer paints (the first stroke created it) is
         // recomposed too, back to its default, instead of keeping the undone pixels.
-        let mut channels = target.active_channels();
+        let target_active = target.active_channels();
+        let mut channels = target_active.clone();
         for ch in prev.active_channels() {
             if !channels.contains(&ch) {
                 channels.push(ch);
             }
         }
-        if let Some(dirty) = diff_single_paint_layer_tiles(prev, &target) {
+        let keep_restored_channel = |ch: &ChannelId| {
+            target_active.contains(ch)
+                || matches!(
+                    ch,
+                    ChannelId::BaseColor | ChannelId::Roughness | ChannelId::Metalness
+                )
+        };
+        if let Some(mut dirty) = diff_single_paint_layer_tiles(prev, &target) {
+            if prev.synthesizes_normal() {
+                dirty = prev.widen_dirty_tiles(&dirty);
+            } else if target.synthesizes_normal() {
+                dirty = target.widen_dirty_tiles(&dirty);
+            }
             if !dirty.is_empty() {
                 target.compose_dirty_into(
                     &mut self.cached_composite,
@@ -1005,11 +1093,13 @@ impl PaintSession {
                     self.baked.as_ref(),
                 )?;
             }
+            self.cached_composite
+                .retain(|ch, _| keep_restored_channel(ch));
             self.stack = target;
             self.revision += 1;
             return Ok(dirty);
         }
-        let next_comp = target.compose_tiles(&channels, None, self.baked.as_ref())?;
+        let mut next_comp = target.compose_tiles(&channels, None, self.baked.as_ref())?;
         let mut dirty_set = BTreeSet::new();
         for (ch, img) in &next_comp {
             let diff = match self.cached_composite.get(ch) {
@@ -1024,6 +1114,7 @@ impl PaintSession {
                 dirty_set.insert((rect.tx, rect.ty, rect));
             }
         }
+        next_comp.retain(|ch, _| keep_restored_channel(ch));
         self.cached_composite = next_comp;
         self.stack = target;
         self.revision += 1;
@@ -1132,4 +1223,361 @@ fn diff_single_paint_layer_tiles(
         }
     }
     Some(dirty.into_values().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cdmw_bake::BakeConfig;
+    use cdmw_mesh::DrawSnapshot;
+
+    fn unit_quad_snapshot() -> DrawSnapshot {
+        DrawSnapshot {
+            mesh_identity: 1,
+            draw_revision: 1,
+            topology_generation: 1,
+            positions: vec![
+                [-1.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+            ],
+            normals: vec![[0.0, 0.0, 1.0]; 4],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            shader_masks: Vec::new(),
+            tangents: Vec::new(),
+            indices: vec![0, 1, 2, 0, 2, 3],
+            triangle_materials: vec![0, 0],
+            selected_vertices: Vec::new(),
+            fingerprint: "unit-quad".to_owned(),
+        }
+    }
+
+    fn make_brush(channels: BTreeMap<ChannelId, [f32; 4]>) -> PaintBrush {
+        PaintBrush {
+            world_radius: 0.5,
+            uv_radius_px: 4.0,
+            hardness: 1.0,
+            opacity: 1.0,
+            flow: 1.0,
+            spacing: 0.25,
+            backface_cull: false,
+            occlusion_cull: false,
+            channels,
+            target_layer_id: "paint_1".to_owned(),
+            paint_mask: false,
+            erase: false,
+            symmetry_x: false,
+        }
+    }
+
+    fn flat_session() -> PaintSession {
+        let albedo = vec![128u8; 16 * 16 * 4];
+        let stack = TextureSetStack::from_crimson_desert_maps(16, 16, Some(&albedo), None, None)
+            .expect("stack");
+        let mut session = PaintSession::new(unit_quad_snapshot(), stack, false).expect("session");
+        session
+            .add_paint_layer(
+                "paint_1".to_owned(),
+                "Paint 1".to_owned(),
+                BTreeMap::new(),
+                1.0,
+            )
+            .expect("paint layer");
+        session
+    }
+
+    #[test]
+    fn cancel_live_stroke_restores_layer_without_pushing_history_or_mutating_composite() {
+        let mut session = flat_session();
+        let before = session
+            .cached_composite()
+            .get(&ChannelId::BaseColor)
+            .unwrap()
+            .to_rgba8();
+        let history_before = session.history.index();
+
+        let mut channels = BTreeMap::new();
+        channels.insert(ChannelId::BaseColor, [1.0, 0.0, 0.0, 1.0]);
+        let brush = make_brush(channels);
+
+        session.begin_live_stroke();
+        session
+            .continue_live_stroke_2d(&brush, [0.5, 0.5])
+            .expect("continue");
+        let mid = session
+            .cached_composite()
+            .get(&ChannelId::BaseColor)
+            .unwrap()
+            .to_rgba8();
+        assert_ne!(before, mid);
+
+        assert!(session.cancel_live_stroke().expect("cancel"));
+        assert_eq!(session.history.index(), history_before);
+        let after = session
+            .cached_composite()
+            .get(&ChannelId::BaseColor)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(before, after);
+
+        // Calling undo while a live stroke is active cancels it (and then undoes any committed layer step).
+        session.begin_live_stroke();
+        session
+            .continue_live_stroke_2d(&brush, [0.5, 0.5])
+            .expect("continue 2");
+        let _ = session
+            .undo()
+            .expect("cancel live stroke and undo paint_1 creation");
+        assert!(matches!(session.undo(), Err(PaintError::NothingToUndo)));
+        let after_undo = session
+            .cached_composite()
+            .get(&ChannelId::BaseColor)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(before, after_undo);
+    }
+
+    #[test]
+    fn continuous_live_2d_stroke_respects_opacity_cap_instead_of_restamping() {
+        let mut session = flat_session();
+        let mut channels = BTreeMap::new();
+        channels.insert(ChannelId::BaseColor, [1.0, 0.0, 0.0, 1.0]);
+        let mut brush = make_brush(channels);
+        brush.opacity = 0.25;
+        brush.flow = 0.5;
+
+        session.begin_live_stroke();
+        for i in 0..8 {
+            let u = 0.2 + (i as f32) * 0.04;
+            session
+                .continue_live_stroke_2d(&brush, [u, 0.5])
+                .expect("step");
+        }
+        assert!(session.end_live_stroke());
+
+        let layer = session
+            .stack()
+            .layers
+            .iter()
+            .find(|l| l.id == "paint_1")
+            .expect("layer");
+        let ch = match &layer.kind {
+            LayerKind::Paint { channels } => channels.get(&ChannelId::BaseColor).expect("base"),
+            _ => unreachable!(),
+        };
+        let mut max_alpha = 0_u16;
+        for px in ch.to_rgba8().chunks_exact(4) {
+            max_alpha = max_alpha.max(u16::from(px[3]));
+        }
+        // Opacity = 0.25 => max alpha ~ 64/255 (never saturates to 255 despite overlapping steps).
+        assert!(max_alpha > 10 && max_alpha <= 72, "max_alpha={max_alpha}");
+    }
+
+    #[test]
+    fn undo_after_disabling_height_to_normal_prunes_stale_synthesized_normal() {
+        let mut session = flat_session();
+        session
+            .set_height_to_normal(Some(cdmw_texel::HeightToNormal::default()))
+            .expect("h2n on");
+        let mut channels = BTreeMap::new();
+        channels.insert(ChannelId::Height, [1.0, 1.0, 1.0, 1.0]);
+        let brush = make_brush(channels);
+
+        session.begin_live_stroke();
+        session
+            .continue_live_stroke_2d(&brush, [0.5, 0.5])
+            .expect("dab");
+        assert!(session.end_live_stroke());
+        assert!(session.cached_composite().contains_key(&ChannelId::Normal));
+
+        session.undo().expect("undo");
+        assert!(
+            !session.cached_composite().contains_key(&ChannelId::Normal),
+            "synthesized normal must be pruned after undoing only height layer"
+        );
+        let _ = BakeConfig::default();
+    }
+
+    #[test]
+    fn refresh_geometry_preserving_stack_updates_snapshot_and_keeps_layers() {
+        let mut session = flat_session();
+        let mut channels = BTreeMap::new();
+        channels.insert(ChannelId::BaseColor, [0.05, 0.8, 0.1, 1.0]);
+        let brush = make_brush(channels);
+        session.begin_live_stroke();
+        session
+            .continue_live_stroke_2d(&brush, [0.5, 0.5])
+            .expect("dab");
+        assert!(session.end_live_stroke());
+
+        let mut moved = unit_quad_snapshot();
+        moved.positions[0][2] = 0.5;
+        moved.draw_revision = 2;
+        moved.topology_generation = 2;
+        session
+            .refresh_geometry_preserving_stack(moved)
+            .expect("refresh");
+        assert_eq!(session.snapshot().draw_revision, 2);
+        assert!(session.stack().layers.iter().any(|l| l.id == "paint_1"));
+    }
+
+    #[test]
+    fn decreasing_opacity_mid_stroke_does_not_thin_painted_coverage() {
+        let mut session = flat_session();
+        let mut channels = BTreeMap::new();
+        channels.insert(ChannelId::BaseColor, [1.0, 0.0, 0.0, 1.0]);
+        let mut brush = make_brush(channels);
+        brush.uv_radius_px = 4.0;
+        brush.opacity = 0.9;
+        brush.flow = 1.0;
+        session.begin_live_stroke();
+        session
+            .continue_live_stroke_2d(&brush, [0.5, 0.5])
+            .expect("step1");
+        brush.opacity = 0.2;
+        session
+            .continue_live_stroke_2d(&brush, [0.5, 0.5])
+            .expect("step2");
+        assert!(session.end_live_stroke());
+        let layer = session
+            .stack()
+            .layers
+            .iter()
+            .find(|l| l.id == "paint_1")
+            .expect("layer");
+        let ch = match &layer.kind {
+            LayerKind::Paint { channels } => channels.get(&ChannelId::BaseColor).expect("base"),
+            _ => unreachable!(),
+        };
+        let max_alpha = ch
+            .to_rgba8()
+            .chunks_exact(4)
+            .map(|px| px[3])
+            .max()
+            .unwrap_or(0);
+        assert!(
+            max_alpha >= 210,
+            "expected >=210 alpha preserved, got {max_alpha}"
+        );
+    }
+
+    #[test]
+    fn live_3d_first_click_uses_single_texel_fallback_and_keeps_decreasing_opacity() {
+        let mut session = flat_session();
+        let camera = PaintCamera {
+            eye: [0.0, 0.0, 2.0],
+            target: [0.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            fov_y_radians: std::f32::consts::FRAC_PI_4,
+            near: 0.1,
+            far: 100.0,
+            viewport_width: 256,
+            viewport_height: 256,
+        };
+        let mut channels = BTreeMap::new();
+        channels.insert(ChannelId::BaseColor, [0.0, 1.0, 0.0, 1.0]);
+        let mut brush = make_brush(channels);
+        brush.world_radius = 0.0001;
+        brush.opacity = 0.9;
+        brush.flow = 1.0;
+
+        session.begin_live_stroke();
+        let first = session
+            .continue_live_stroke_3d(&camera, &brush, [128.0, 128.0])
+            .expect("first click");
+        assert!(
+            first.texels_touched >= 1,
+            "single-texel fallback must hit on click"
+        );
+        brush.opacity = 0.2;
+        session
+            .continue_live_stroke_3d(&camera, &brush, [128.0, 128.0])
+            .expect("lower pressure step");
+        assert!(session.end_live_stroke());
+        let layer = session
+            .stack()
+            .layers
+            .iter()
+            .find(|l| l.id == "paint_1")
+            .expect("layer");
+        let ch = match &layer.kind {
+            LayerKind::Paint { channels } => channels.get(&ChannelId::BaseColor).expect("base"),
+            _ => unreachable!(),
+        };
+        let max_alpha = ch
+            .to_rgba8()
+            .chunks_exact(4)
+            .map(|px| px[3])
+            .max()
+            .unwrap_or(0);
+        assert!(
+            max_alpha >= 210,
+            "expected >=210 alpha preserved, got {max_alpha}"
+        );
+    }
+
+    #[test]
+    fn refresh_geometry_preserving_stack_is_atomic_on_error_and_rebuilds_composite() {
+        let mut session = flat_session();
+        let mut bad = unit_quad_snapshot();
+        bad.indices.clear();
+        session.begin_live_stroke();
+        assert!(session.refresh_geometry_preserving_stack(bad).is_err());
+        assert!(session.live_stroke.is_some());
+        assert_eq!(session.snapshot().draw_revision, 1);
+
+        let before_rev = session.revision();
+        let mut moved = unit_quad_snapshot();
+        moved.positions[0][2] = 0.25;
+        moved.draw_revision = 5;
+        session
+            .refresh_geometry_preserving_stack(moved)
+            .expect("valid refresh");
+        assert!(session.revision() > before_rev);
+        assert!(session.live_stroke.is_none());
+    }
+
+    #[test]
+    fn undo_prunes_newly_created_non_normal_channels_from_cached_composite() {
+        let mut session = flat_session();
+        assert!(
+            !session
+                .cached_composite()
+                .contains_key(&ChannelId::Emissive)
+        );
+        let mut em_img =
+            Rgba16TileImage::new_filled(16, 16, ChannelId::Emissive.default_pixel_u16())
+                .expect("emissive image");
+        em_img.set_pixel(4, 4, [65_535, 0, 0, 65_535]);
+        let next_stack = {
+            let mut s = session.stack().clone();
+            s.layers.push(cdmw_texel::Layer {
+                id: "paint_em".to_owned(),
+                name: "Emissive".to_owned(),
+                visible: true,
+                opacity: 1.0,
+                kind: LayerKind::Paint {
+                    channels: BTreeMap::from([(ChannelId::Emissive, em_img)]),
+                },
+                channel_blends: BTreeMap::new(),
+                mask: None,
+                mask_enabled: true,
+            });
+            s
+        };
+        session.commit_stack(next_stack, None).expect("commit");
+        assert!(
+            session
+                .cached_composite()
+                .contains_key(&ChannelId::Emissive)
+        );
+        session.undo().expect("undo");
+        assert!(
+            !session
+                .cached_composite()
+                .contains_key(&ChannelId::Emissive),
+            "undone Emissive channel must be pruned from cached_composite"
+        );
+    }
 }

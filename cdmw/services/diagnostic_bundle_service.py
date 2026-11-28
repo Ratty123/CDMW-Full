@@ -50,6 +50,8 @@ class DiagnosticBundleRequest:
     crash_context_json: str = "{}"
     text_search_entries: tuple[tuple[str, str], ...] = ()
     documentation_files: tuple[Path, ...] = ()
+    error_incidents_json: str = "[]"
+    session_steps_text: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +234,10 @@ def build_diagnostic_bundle(
             for archive_name, text in request.text_search_entries:
                 raise_if_cancelled(stop_event, "Diagnostic bundle export stopped by user.")
                 archive.writestr(archive_name, text)
+            if request.error_incidents_json and request.error_incidents_json != "[]":
+                archive.writestr("error_incidents.json", request.error_incidents_json)
+            if request.session_steps_text:
+                archive.writestr("steps_taken.txt", request.session_steps_text)
 
         raise_if_cancelled(stop_event, "Diagnostic bundle export stopped by user.")
         os.replace(staged_path, target)

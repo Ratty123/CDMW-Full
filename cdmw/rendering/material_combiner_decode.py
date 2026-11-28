@@ -61,7 +61,7 @@ def _decode_mode_for_input(input_item: PreviewMaterialTextureInput) -> str:
             return "skin_detail_mask"
         if parameter_key == "masktexture":
             return "skin_detail_mask"
-    if any(marker in shader_key for marker in ("skinnedmeshanimalhair", "skinnedmeshhairstandard", "skinnedmeshhair", "skinnedmeshfur")):
+    if any(marker in shader_key for marker in ("skinnedmeshanimalhair", "skinnedmeshhairstandard", "skinnedmeshhair")):
         if parameter_key in {"materialtexture", "masktexture", "flowtexture"}:
             return "hair_material"
     if (
@@ -127,8 +127,8 @@ def _decode_mode_for_input(input_item: PreviewMaterialTextureInput) -> str:
         return "metallic"
     if last_token in {"ao", "occlusion"}:
         return "ao"
-    if last_token == "ma" and subtype not in {"orm", "rma", "mra", "arm"}:
-        return "material_mask"
+    if last_token == "ma" and subtype not in {"material_mask", "orm", "rma", "mra", "arm"}:
+        return "color_blending_mask"
     if last_token == "mg":
         return "detail_mask"
     if subtype in {"opacity", "opacity_mask", "alpha"}:
@@ -197,7 +197,7 @@ def _material_decode_output_flags(decode_mode: str) -> Tuple[bool, bool, bool, b
     if mode == "diagnostic":
         return False, False, False, False
     if mode == "skin_material":
-        return False, True, False, True
+        return True, True, False, True
     if mode == "skin_detail_mask":
         return False, False, False, False
     if mode == "standard_v2_mask":
@@ -208,8 +208,8 @@ def _material_decode_output_flags(decode_mode: str) -> Tuple[bool, bool, bool, b
         return False, True, True, True
     if mode == "standard_v2_detail":
         return False, False, False, False
-    if mode == "static_multitextured_material":
-        return True, True, True, True
+    if mode in {"static_multitextured_material", "material_response"}:
+        return False, True, True, True
     if mode == "hair_material":
         return False, True, False, True
     if mode == "roughness":
@@ -218,7 +218,7 @@ def _material_decode_output_flags(decode_mode: str) -> Tuple[bool, bool, bool, b
         return False, True, True, True
     if mode == "metallic_roughness":
         return False, True, True, True
-    if mode in {"orm", "arm", "rma", "mra", "material_mask", "material_response"}:
+    if mode in {"orm", "arm", "rma", "mra", "material_mask"}:
         return True, True, True, True
     if mode in {"detail_mask", "packed_mask", "generic"}:
         return False, True, False, True
@@ -239,6 +239,7 @@ def _material_slot_priority(decode_mode: str, slot_name: str) -> int:
             "material_response": 58,
             "standard_v2_mask": 80,
             "standard_v2_material": 72,
+            "skin_material": 72,
             "static_multitextured_material": 62,
         },
         "roughness": {
@@ -537,16 +538,25 @@ _AFFINE_DECODE_MODES: dict[str, dict[str, Tuple[str, float, float, float, float]
         "metalness": ("b_minus_18", 0.0, 1.22, 0.0, 0.92),
         "specular": ("b", 0.04, 0.84, 0.04, 0.88),
     },
-    # Skin reads all three channels.  R is the subsurface term and the preview
-    # has no scattering lobe, so it is dropped rather than folded into occlusion.
-    # G is *direct* roughness -- the shader routes it to the same target channel
-    # every other family does -- not the inverted gloss this used to assume.
-    # B is metalness, and measures ~0.00 flat across the shipped human skin maps.
+    # Skin `_sp`: R is ambient occlusion, G is direct roughness, B is subsurface
+    # (never metal). Specular stays at calibrated dielectric F0 (0.04).
     "skin_material": {
+        "ao": ("r", 0.0, 1.0, 0.25, 1.0),
+        "roughness": ("g", 0.0, 1.0, 0.04, 1.0),
+        "metalness": ("one", 0.0, 0.0, 0.0, 0.0),
+        "specular": ("one", 0.04, 0.0, 0.04, 0.04),
+    },
+    "material_response": {
         "ao": ("one", 1.0, 0.0, 1.0, 1.0),
         "roughness": ("g", 0.0, 1.0, 0.04, 1.0),
-        "metalness": ("b", 0.0, 1.0, 0.0, 0.92),
-        "specular": ("b", 0.06, 0.24, 0.04, 0.34),
+        "metalness": ("b", 0.0, 1.0, 0.0, 1.0),
+        "specular": ("b", 0.04, 0.84, 0.04, 0.88),
+    },
+    "static_multitextured_material": {
+        "ao": ("one", 1.0, 0.0, 1.0, 1.0),
+        "roughness": ("g", 0.0, 1.0, 0.04, 1.0),
+        "metalness": ("b", 0.0, 1.0, 0.0, 1.0),
+        "specular": ("b", 0.04, 0.84, 0.04, 0.88),
     },
     # Hair samples G alone; R and B are dead in every hair shader.
     "hair_material": {
@@ -690,11 +700,6 @@ def decode_material_sample(
         # instead of starting above it.
         specular = _clamp(0.04 + (b * 0.40), 0.04, 0.46)
         metalness = _clamp(b * 0.28, 0.0, 0.55)
-    elif mode == "material_response":
-        ao = _clamp(1.0 - (r * 0.20), 0.70, 1.0)
-        roughness = _clamp(0.16 + ((1.0 - g) * 0.72), 0.08, 0.96)
-        specular = _clamp(0.04 + (max(b, a) * 0.50), 0.04, 0.62)
-        metalness = _clamp((b * 0.24) + (a * 0.16), 0.0, 0.58)
     elif mode == "skin_detail_mask":
         ao = _clamp(1.0 - (r * 0.08), 0.86, 1.0)
         roughness = _clamp(0.46 + (average * 0.28), 0.32, 0.88)
@@ -716,11 +721,6 @@ def decode_material_sample(
         # rather than an `_sp`, and its channel meanings are not established, so
         # only the term that is provably a constant is removed.
         specular = _clamp(0.04 + (variance * 0.36), 0.04, 0.50)
-    elif mode == "static_multitextured_material":
-        ao = _clamp(1.0 - (r * 0.18), 0.70, 1.0)
-        roughness = _clamp(0.18 + ((1.0 - g) * 0.62), 0.08, 0.96)
-        metalness = _clamp(max(0.0, b - 0.28) * 0.42, 0.0, 0.46)
-        specular = _clamp(0.10 + (max(b, a) * 0.34) + (variance * 0.10), 0.05, 0.58)
     elif mode in {"packed_mask", "detail_mask"}:
         ao = _clamp(1.0 - (r * 0.18), 0.78, 1.0)
         roughness = _clamp(0.24 + (g * 0.56), 0.10, 0.96)
@@ -844,11 +844,6 @@ def decode_material_arrays(np, red, green, blue, alpha, decode_mode: str):
         roughness = clamp(0.28 + (g * 0.56), 0.10, 0.96)
         specular = clamp(0.04 + (b * 0.40), 0.04, 0.46)
         metalness = clamp(b * 0.28, 0.0, 0.55)
-    elif mode == "material_response":
-        ao = clamp(1.0 - (r * 0.20), 0.70, 1.0)
-        roughness = clamp(0.16 + ((1.0 - g) * 0.72), 0.08, 0.96)
-        specular = clamp(0.04 + (np.maximum(b, a) * 0.50), 0.04, 0.62)
-        metalness = clamp((b * 0.24) + (a * 0.16), 0.0, 0.58)
     elif mode == "skin_detail_mask":
         ao = clamp(1.0 - (r * 0.08), 0.86, 1.0)
         roughness = clamp(0.46 + (average * 0.28), 0.32, 0.88)
@@ -864,11 +859,6 @@ def decode_material_arrays(np, red, green, blue, alpha, decode_mode: str):
         roughness = clamp(0.28 + (average * 0.52), 0.10, 0.96)
         metalness = clamp(np.maximum(0.0, b - r) * 0.32, 0.0, 0.44)
         specular = clamp(0.04 + (variance * 0.36), 0.04, 0.50)
-    elif mode == "static_multitextured_material":
-        ao = clamp(1.0 - (r * 0.18), 0.70, 1.0)
-        roughness = clamp(0.18 + ((1.0 - g) * 0.62), 0.08, 0.96)
-        metalness = clamp(np.maximum(0.0, b - 0.28) * 0.42, 0.0, 0.46)
-        specular = clamp(0.10 + (np.maximum(b, a) * 0.34) + (variance * 0.10), 0.05, 0.58)
     elif mode in {"packed_mask", "detail_mask"}:
         ao = clamp(1.0 - (r * 0.18), 0.78, 1.0)
         roughness = clamp(0.24 + (g * 0.56), 0.10, 0.96)

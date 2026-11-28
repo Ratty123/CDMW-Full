@@ -353,12 +353,12 @@ def test_raw_support_map_channels_do_not_block_the_material_compile(
     assert binding["resolved_channels"]["height"] == str(height_dds)
     assert binding["raw_resolved_channels"]["material"] == str(material_dds)
     assert binding["resolved_channels"]["material"] == str(material_dds)
-    for channel in ("occlusion", "roughness", "metallic"):
+    for channel in ("roughness", "metallic"):
         assert binding["raw_resolved_channels"][channel] == str(material_dds)
         assert binding["resolved_channels"][channel] == str(material_dds)
         assert channel in binding["resource_channels"]
+    assert "occlusion" not in binding["resolved_channels"]
     assert binding["channel_components"] == {
-        "occlusion": "r",
         "roughness": "g",
         "metallic": "b",
     }

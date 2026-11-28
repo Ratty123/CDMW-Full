@@ -645,11 +645,13 @@ mod tests {
             ..material
         };
         assert_eq!(alpha_test.gpu(false).1[1], -0.001);
-        assert!(!EffectParticleMaterial {
-            dissolve: f32::NAN,
-            ..material
-        }
-        .is_finite());
+        assert!(
+            !EffectParticleMaterial {
+                dissolve: f32::NAN,
+                ..material
+            }
+            .is_finite()
+        );
     }
 
     #[test]

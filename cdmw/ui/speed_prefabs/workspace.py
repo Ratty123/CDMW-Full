@@ -336,8 +336,8 @@ class SpeedPrefabsWorkspace(QWidget):
     def show_page(self, page: str) -> None:
         if page not in self.PAGES:
             return
+        self._page = page
         if page in self._detached:
-            self._page = page
             if self._page_router is not None:
                 self._page_router(page)
             self.page_shown(page)

@@ -202,6 +202,8 @@ def _ship_page(call, *, show=True):
         slot = studio.stack.widget(studio.page_keys.index(PAGE))
         found = slot.fill() if hasattr(slot, "fill") else slot
     if found is None:
+        if hasattr(workflow, "open_ship_parts") and ws is None:
+            raise ToolError(UNAVAILABLE, "Create New Item is still loading its archives; try again shortly.")
         raise ToolError(UNAVAILABLE, "The Ship Parts page could not be built.")
     return found
 

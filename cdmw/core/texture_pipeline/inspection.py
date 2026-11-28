@@ -9,6 +9,7 @@ from cdmw.constants import (
     DDS_MAGIC,
     DDPF_ALPHA,
     DDPF_ALPHAPIXELS,
+    DDPF_BUMPDUDV,
     DDPF_FOURCC,
     DDPF_LUMINANCE,
     DDPF_RGB,
@@ -133,6 +134,15 @@ def parse_dds(dds_path: Path) -> DdsInfo:
     a_mask = read_u32_le(header, 100)
 
     dds_format: Optional[str] = None
+    is_dx10 = False
+    dx10_alpha_mode = "unknown"
+    layout_kind = ""
+    depth = read_u32_le(header, 20)
+    caps2 = read_u32_le(header, 108)
+    if caps2 & 0x200:
+        layout_kind = "cubemap"
+    elif (caps2 & 0x200000) or depth > 1:
+        layout_kind = "volume texture"
 
     has_alpha = bool(pf_flags & (DDPF_ALPHAPIXELS | DDPF_ALPHA))
 
@@ -140,8 +150,23 @@ def parse_dds(dds_path: Path) -> DdsInfo:
         if fourcc == b"DX10":
             if len(blob) < 148:
                 raise ValueError("DDS declares DX10 header, but file is too small.")
+            is_dx10 = True
             dx10 = blob[128:148]
             dxgi_format = read_u32_le(dx10, 0)
+            resource_dim = read_u32_le(dx10, 4)
+            misc_flag = read_u32_le(dx10, 8)
+            array_size = read_u32_le(dx10, 12)
+            alpha_raw = read_u32_le(dx10, 16)
+            dx10_alpha_mode = {0: "unknown", 1: "straight", 2: "premultiplied", 3: "opaque", 4: "custom"}.get(alpha_raw, "unknown")
+            if not layout_kind:
+                if misc_flag & 0x4:
+                    layout_kind = "cubemap"
+                elif resource_dim == 4:
+                    layout_kind = "volume texture"
+                elif resource_dim == 2:
+                    layout_kind = "1d texture"
+                elif array_size > 1:
+                    layout_kind = "texture array"
             dds_format = DXGI_TO_DDS_FORMAT.get(dxgi_format)
             if not dds_format:
                 raise ValueError(f"Unsupported DXGI format: {dxgi_format}")
@@ -155,14 +180,22 @@ def parse_dds(dds_path: Path) -> DdsInfo:
                 raise ValueError(
                     f"Unsupported legacy FOURCC format: {pretty_fourcc!r} (numeric={read_u32_le(fourcc, 0)})"
                 )
+    elif pf_flags & DDPF_BUMPDUDV:
+        if rgb_bit_count == 32 and (r_mask, g_mask, b_mask, a_mask) == (0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000):
+            dds_format = "R8G8B8A8_SNORM"
+        elif rgb_bit_count == 16 and (r_mask, g_mask, b_mask, a_mask) == (0x000000FF, 0x0000FF00, 0x00000000, 0x00000000):
+            dds_format = "R8G8_SNORM"
+        else:
+            raise ValueError(
+                "Unsupported DDPF_BUMPDUDV mask combination: "
+                f"bits={rgb_bit_count} R={r_mask:#010x} G={g_mask:#010x} B={b_mask:#010x} A={a_mask:#010x}"
+            )
     elif pf_flags & DDPF_RGB:
         if rgb_bit_count == 32:
-            if (r_mask, g_mask, b_mask, a_mask) == (
-                0x000000FF,
-                0x0000FF00,
-                0x00FF0000,
-                0xFF000000,
-            ):
+            if (r_mask, g_mask, b_mask, a_mask) in {
+                (0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000),
+                (0x000000FF, 0x0000FF00, 0x00FF0000, 0x00000000),
+            }:
                 dds_format = "R8G8B8A8_UNORM"
             elif (r_mask, g_mask, b_mask, a_mask) == (
                 0x00FF0000,
@@ -178,11 +211,30 @@ def parse_dds(dds_path: Path) -> DdsInfo:
                 0x00000000,
             ):
                 dds_format = "B8G8R8X8_UNORM"
+            elif (r_mask, g_mask, b_mask, a_mask) == (
+                0x0000FFFF,
+                0xFFFF0000,
+                0x00000000,
+                0x00000000,
+            ):
+                dds_format = "R16G16_UNORM"
             else:
                 raise ValueError(
                     "Unsupported 32-bit RGB mask combination: "
                     f"R={r_mask:#010x} G={g_mask:#010x} B={b_mask:#010x} A={a_mask:#010x}"
                 )
+        elif rgb_bit_count == 24:
+            if (r_mask, g_mask, b_mask, a_mask) == (0x00FF0000, 0x0000FF00, 0x000000FF, 0x00000000):
+                dds_format = "B8G8R8_UNORM"
+            elif (r_mask, g_mask, b_mask, a_mask) == (0x000000FF, 0x0000FF00, 0x00FF0000, 0x00000000):
+                dds_format = "R8G8B8_UNORM"
+            else:
+                raise ValueError(
+                    "Unsupported 24-bit RGB mask combination: "
+                    f"R={r_mask:#010x} G={g_mask:#010x} B={b_mask:#010x} A={a_mask:#010x}"
+                )
+        elif rgb_bit_count == 8 and (r_mask, g_mask, b_mask, a_mask) == (0x000000FF, 0x00000000, 0x00000000, 0x00000000):
+            dds_format = "R8_UNORM"
         else:
             raise ValueError(f"Unsupported uncompressed RGB bit depth: {rgb_bit_count}")
     elif pf_flags & DDPF_LUMINANCE:
@@ -205,6 +257,7 @@ def parse_dds(dds_path: Path) -> DdsInfo:
     if dds_format in _DDS_ALPHA_CAPABLE_FORMATS:
         has_alpha = True
 
+    fmt_upper = dds_format.upper()
     return DdsInfo(
         width=width,
         height=height,
@@ -213,23 +266,39 @@ def parse_dds(dds_path: Path) -> DdsInfo:
         source_path=dds_path,
         has_alpha=has_alpha,
         colorspace_intent=_dds_colorspace_intent_from_format(dds_format),
-        precision_sensitive=("FLOAT" in dds_format.upper() or "SNORM" in dds_format.upper()),
+        precision_sensitive=(
+            "FLOAT" in fmt_upper
+            or "SNORM" in fmt_upper
+            or "UINT" in fmt_upper
+            or "SINT" in fmt_upper
+            or fmt_upper.startswith(("R16_", "R16G16_", "R16G16B16A16_", "R32", "R10G10B10A2"))
+        ),
+        is_dx10=is_dx10,
+        dx10_alpha_mode=dx10_alpha_mode,
+        layout_kind=layout_kind,
     )
 
 
 _CRIMSON_DDS_BLOCK_BYTES_BY_DXGI: Dict[int, int] = {
+    70: 8,
     71: 8,
     72: 8,
+    73: 16,
     74: 16,
     75: 16,
+    76: 16,
     77: 16,
     78: 16,
+    79: 8,
     80: 8,
     81: 8,
+    82: 16,
     83: 16,
     84: 16,
+    94: 16,
     95: 16,
     96: 16,
+    97: 16,
     98: 16,
     99: 16,
 }
@@ -238,12 +307,23 @@ _CRIMSON_DDS_BLOCK_BYTES_BY_FOURCC: Dict[bytes, int] = {
     b"BC4U": 8,
     b"BC4S": 8,
     b"ATI1": 8,
+    b"DXT2": 16,
     b"DXT3": 16,
+    b"DXT4": 16,
     b"DXT5": 16,
     b"BC5U": 16,
     b"BC5S": 16,
     b"ATI2": 16,
     b"RXGB": 16,
+}
+_CRIMSON_DDS_UNCOMPRESSED_BPP_BY_DXGI: Dict[int, int] = {
+    2: 16, 10: 8, 11: 8, 13: 8, 16: 8, 24: 4, 25: 4,
+    28: 4, 29: 4, 30: 4, 31: 4, 34: 4, 35: 4, 41: 4, 43: 4,
+    49: 2, 51: 2, 54: 2, 56: 2, 61: 1, 62: 1, 63: 1, 65: 1,
+    87: 4, 88: 4, 91: 4, 93: 4,
+}
+_CRIMSON_DDS_UNCOMPRESSED_BPP_BY_NUMERIC_FOURCC: Dict[int, int] = {
+    36: 8, 110: 8, 111: 2, 112: 4, 113: 8, 114: 4, 115: 8, 116: 16,
 }
 _CRIMSON_DDS_LAST4_BC1_DXGI = frozenset({71, 72})
 _CRIMSON_DDS_LAST4_BC2_BC3_BC7_DXGI = frozenset({74, 75, 77, 78, 98, 99})
@@ -273,22 +353,27 @@ def _crimson_dds_expected_payload_size(
     mip_count: int,
     block_bytes: Optional[int],
     rgb_bit_count: int = 0,
+    depth: int = 1,
+    slice_count: int = 1,
 ) -> int:
     levels = max(1, int(mip_count or 1))
-    total = 0
+    total_per_slice = 0
     current_width = max(1, int(width or 0))
     current_height = max(1, int(height or 0))
+    current_depth = max(1, int(depth or 1))
     for _level in range(levels):
         if block_bytes:
-            total += max(1, (current_width + 3) // 4) * max(1, (current_height + 3) // 4) * int(block_bytes)
+            level_bytes = max(1, (current_width + 3) // 4) * max(1, (current_height + 3) // 4) * int(block_bytes)
         elif rgb_bit_count:
             bytes_per_pixel = max(1, (int(rgb_bit_count) + 7) // 8)
-            total += current_width * current_height * bytes_per_pixel
+            level_bytes = current_width * current_height * bytes_per_pixel
         else:
             return 0
+        total_per_slice += level_bytes * current_depth
         current_width = max(1, current_width // 2)
         current_height = max(1, current_height // 2)
-    return total
+        current_depth = max(1, current_depth // 2)
+    return total_per_slice * max(1, int(slice_count or 1))
 
 
 def validate_dds_payload_size(
@@ -310,18 +395,34 @@ def validate_dds_payload_size(
     rgb_bit_count = read_u32_le(header, 84)
     width = read_u32_le(header, 12)
     height = read_u32_le(header, 8)
+    depth = max(1, read_u32_le(header, 20) or 1)
     mip_count = max(1, read_u32_le(header, 24) or 1)
+    caps2 = read_u32_le(header, 108)
     is_dx10 = bool((pf_flags & DDPF_FOURCC) and fourcc == b"DX10")
     if is_dx10 and len(blob) < 148:
         return False, "DDS declares DX10 metadata, but the DX10 header is missing.", len(blob), 148
     dxgi_format = read_u32_le(blob, 128) if is_dx10 else 0
+    array_size = max(1, read_u32_le(blob, 140) or 1) if is_dx10 else 1
+    misc_flag = read_u32_le(blob, 136) if is_dx10 else 0
+    is_cube = bool((caps2 & 0x200) or (misc_flag & 0x4))
+    slice_count = array_size * (6 if is_cube else 1)
     block_bytes = _crimson_dds_format_block_bytes(dxgi_format, fourcc)
+    effective_bpp = 0
+    if not block_bytes:
+        if is_dx10:
+            effective_bpp = _CRIMSON_DDS_UNCOMPRESSED_BPP_BY_DXGI.get(dxgi_format, 0)
+        elif (pf_flags & DDPF_FOURCC) and len(fourcc) == 4:
+            effective_bpp = _CRIMSON_DDS_UNCOMPRESSED_BPP_BY_NUMERIC_FOURCC.get(read_u32_le(fourcc, 0), 0)
+        if not effective_bpp:
+            effective_bpp = max(0, (int(rgb_bit_count) + 7) // 8) if rgb_bit_count else 0
     payload_size = _crimson_dds_expected_payload_size(
         width=width,
         height=height,
         mip_count=mip_count,
         block_bytes=block_bytes,
-        rgb_bit_count=rgb_bit_count if not block_bytes else 0,
+        rgb_bit_count=effective_bpp * 8 if not block_bytes else 0,
+        depth=depth,
+        slice_count=slice_count,
     )
     if payload_size <= 0:
         return True, "DDS payload size could not be proven for this format.", len(blob), len(blob)

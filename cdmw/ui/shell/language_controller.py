@@ -62,6 +62,16 @@ class LanguageControllerMixin:
         translation_applied = bool(getattr(self, "_ui_translation_applied", False))
         if self.ui_localizer.language_code != "en" or translation_applied:
             self.ui_localizer.apply(self)
+            apply_registered = getattr(self.ui_localizer, "apply_registered_roots", None)
+            if callable(apply_registered):
+                apply_registered()
+            for tab_attr in ("new_item_studio_tab", "mod_management_tab"):
+                tab_widget = created_tool_widget(getattr(self, tab_attr, None))
+                if tab_widget is not None and hasattr(tab_widget, "_state_fingerprint"):
+                    tab_widget._state_fingerprint = b""
+                    push_state = getattr(tab_widget, "_push_state", None)
+                    if callable(push_state):
+                        push_state()
             self._ui_translation_applied = True
         else:
             mark_source_tree_current = getattr(

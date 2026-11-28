@@ -26,6 +26,7 @@ from cdmw.domain.archives.attachments import (
 )
 from cdmw.domain.part_names import LEGACY_PART_PREFIX, is_part_role_name, part_name_like
 from cdmw.core.archive_binary_preview import _binary_sidecar_schema_declarations
+from cdmw.core.pa_xml import parse_pa_xml
 
 def _parse_socket_float_tuple(value: str) -> Tuple[float, ...]:
     values: List[float] = []
@@ -51,7 +52,7 @@ def parse_socket_bone_data_xml(text: str, source_path: str = "") -> AttachmentSo
     transforms, and StackEquipInfo groupings used by weapon/armor placement.
     """
     try:
-        root = ET.fromstring(str(text or ""))
+        root = parse_pa_xml(str(text or ""))
     except Exception:
         return AttachmentSocketDocument(source_path=source_path)
 

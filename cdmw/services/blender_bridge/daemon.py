@@ -109,8 +109,9 @@ class SimpleArchiveIndex:
 def _default_archive_loader(game_root: Path) -> tuple[SimpleArchiveIndex, Callable[[Any], bytes]]:
     from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_scan_cache import scan_archive_entries_cached
+    from cdmw.domain.workspace import workspace_paths
 
-    cache_root = _app_root_dir() / "workspace" / "cache" / "archive_scan"
+    cache_root = workspace_paths(_app_root_dir())["archive_cache_root"] / "archive_scan"
     cache_root.mkdir(parents=True, exist_ok=True)
     entries, _src, _path, _timings = scan_archive_entries_cached(Path(game_root), cache_root)
     index = SimpleArchiveIndex(entries)
@@ -153,8 +154,12 @@ def run_bridge_daemon(
             # A CDMW GUI Hub is already live in this workspace; never compete with it.
             return 0
 
+    from cdmw.core import protected_roots
+
     cfg_game, cfg_dmm = read_saved_paths()
     active_game: Path | None = Path(game_root) if game_root else cfg_game
+    if active_game is not None and active_game.is_dir():
+        protected_roots.add_game_root(active_game)
     active_dmm: Path | None = Path(dmm_mods_root) if dmm_mods_root else cfg_dmm
     loader = archive_loader or _default_archive_loader
 
@@ -195,6 +200,7 @@ def run_bridge_daemon(
             state["dmm_mods_root"] = Path(new_dmm)
             changed = True
         if new_game and Path(new_game).is_dir():
+            protected_roots.add_game_root(Path(new_game))
             state["game_root"] = Path(new_game)
             hub.game_root = new_game
             _begin_load(Path(new_game), hub)
@@ -222,7 +228,22 @@ def run_bridge_daemon(
     try:
         while max_polls is None or polls < int(max_polls):
             polls += 1
+            if polls % 10 == 0:
+                if any(
+                    row.get("kind") == "hub" and row.get("link_id") != hub.link.link_id
+                    for row in registry.live_links(bridge_root, alive)
+                ):
+                    break
             events = hub.poll()
+            for ev in events:
+                kind = ev.get("kind")
+                msg = "Headless bridge daemon cannot apply Blender edits; open CDMW Desktop to accept returned changes."
+                if kind == "hub_mesh_return_ready":
+                    hub.complete_mesh_return(int(ev["seq"]), outcome="refused", reasons=[msg])
+                elif kind == "new_item_ready":
+                    hub.complete_new_item(accepted=False, reason=msg)
+                elif kind == "hub_animation_return_ready":
+                    hub.complete_animation_return(int(ev["seq"]), outcome="refused", reasons=[msg])
             if events or hub.link.status.state == "connected":
                 last_active = clock()
             if clock() - last_active >= float(idle_seconds):

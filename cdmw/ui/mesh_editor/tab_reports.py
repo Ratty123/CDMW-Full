@@ -355,7 +355,18 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         if not (self._standalone_export_validation_ok() or developer_override):
             self.status_message_requested.emit("Run validation successfully before rebuilding a patched asset.", True)
             return
-        default_name = f"{Path(self.standalone_mesh_label or 'mesh').stem or 'mesh'}_rebuilt.pac"
+        fmt = "pac"
+        controller = getattr(self, "standalone_controller", None)
+        service = getattr(controller, "mesh_service", None)
+        session_id = getattr(controller, "active_session_id", "")
+        if service is not None and session_id:
+            try:
+                mesh_fmt = str(service._session(session_id).working_mesh.format or "").strip().lower()
+                if mesh_fmt in {"pac", "pam", "pamlod"}:
+                    fmt = mesh_fmt
+            except (AttributeError, KeyError):
+                pass
+        default_name = f"{Path(self.standalone_mesh_label or 'mesh').stem or 'mesh'}_rebuilt.{fmt}"
         start_dir = str(self.settings.value("mesh_editor/last_rebuild_asset_dir", "") or "").strip()
         default_path = str(Path(start_dir) / default_name) if start_dir else default_name
         target, _selected_filter = _tab.QFileDialog.getSaveFileName(
@@ -366,6 +377,20 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         )
         if not target:
             return
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+        current_target = self._current_target_entry()
+        if is_local_mesh_entry(current_target) and getattr(current_target, "prepared_path", None) is not None:
+            try:
+                if Path(target).resolve() == Path(current_target.prepared_path).resolve():
+                    _tab.QMessageBox.warning(
+                        self,
+                        "Export Mesh File",
+                        "Choose a new filename or folder so the original loose mesh file is not overwritten.",
+                    )
+                    return
+            except OSError:
+                pass
         self.settings.setValue("mesh_editor/last_rebuild_asset_dir", str(Path(target).parent))
         kwargs: dict[str, object] = {"output_path": target, "action_text": "patched asset rebuild"}
         if developer_override:

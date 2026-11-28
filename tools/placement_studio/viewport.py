@@ -1059,9 +1059,10 @@ class SkeletonViewport(GizmoMixin, QWidget):
         if sx is None:
             return ""
         distance = _np.hypot(sx - point.x(), sy - point.y())
-        distance = _np.where(depth > 0.02, distance, _np.inf)
+        valid = _np.isfinite(distance) & (depth > 0.02)
+        distance = _np.where(valid, distance, _np.inf)
         best = float(distance.min())
-        if best > 10.0:
+        if not _np.isfinite(best) or best > 10.0:
             return ""
         close = _np.flatnonzero(distance <= best + 3.0)
         return bones[int(close[_np.argmin(depth[close])])].name

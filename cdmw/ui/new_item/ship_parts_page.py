@@ -277,6 +277,7 @@ class ShipPartsPage(QWidget):
 
     def set_recipe(self, recipe: ShipRecipe, message: str = "") -> None:
         self.recipe = recipe
+        self._refill()
         self._part_chosen()
         self._save_draft()
         self._update_buttons()

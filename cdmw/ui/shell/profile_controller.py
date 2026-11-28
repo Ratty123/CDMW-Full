@@ -513,16 +513,18 @@ class ProfileControllerMixin:
             self.set_status_message(str(exc), error=True)
             self.append_log(f"ERROR: {exc}")
 
-    def show_problem_report_dialog(self) -> None:
+    def show_problem_report_dialog(self, *, prefill: dict[str, str] | None = None) -> None:
         from cdmw.ui.shell.problem_report_dialog import ProblemReportDialog
 
         dialog = getattr(self, "_problem_report_dialog", None)
         if dialog is not None:
+            if prefill and hasattr(dialog, "apply_prefill"):
+                dialog.apply_prefill(prefill)
             dialog.show()
             dialog.raise_()
             dialog.activateWindow()
             return
-        dialog = ProblemReportDialog(self._problem_report_snapshot(), self)
+        dialog = ProblemReportDialog(self._problem_report_snapshot(), self, prefill=prefill)
         self._problem_report_dialog = dialog
         dialog.finished.connect(lambda _result: setattr(self, "_problem_report_dialog", None))
         dialog.show()
@@ -603,6 +605,26 @@ class ProfileControllerMixin:
         if text_search_tab is not None:
             text_search_entries = tuple(text_search_tab.diagnostic_entries().items())
         project_root = Path(__file__).parents[3]
+        error_incidents_json = "[]"
+        session_steps_text = ""
+        try:
+            from cdmw.domain.error_reporting import format_steps_text, incident_to_dict
+            from cdmw.services.error_capture_service import active_error_capture
+
+            capture = active_error_capture()
+            redactor = capture.make_redactor()
+            incidents = capture.incidents()
+            if incidents:
+                error_incidents_json = json.dumps(
+                    [incident_to_dict(item, redact_fn=redactor) for item in incidents],
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            steps = capture.recent_steps()
+            if steps:
+                session_steps_text = format_steps_text(steps, redact_fn=redactor)
+        except Exception:
+            pass
         return DiagnosticBundleRequest(
             target=target,
             app_title=APP_TITLE,
@@ -622,6 +644,8 @@ class ProfileControllerMixin:
                 project_root / "THIRD_PARTY_NOTICES.md",
                 project_root / "LICENSE",
             ),
+            error_incidents_json=error_incidents_json,
+            session_steps_text=session_steps_text,
         )
 
     def _diagnostic_context_snapshot(self) -> Dict[str, object]:
@@ -649,6 +673,22 @@ class ProfileControllerMixin:
         context["previous_session_unclean"] = bool(getattr(self, "_previous_session_unclean", False))
         context["theme"] = str(getattr(self, "current_theme_key", ""))
         context["language"] = str(getattr(getattr(self, "ui_localizer", None), "language_code", ""))
+        try:
+            from cdmw.domain.error_reporting import format_steps_text, incident_to_dict
+            from cdmw.services.error_capture_service import active_error_capture
+
+            capture = active_error_capture()
+            redactor = capture.make_redactor()
+            steps = capture.recent_steps(limit=15)
+            if steps:
+                context["recent_user_steps"] = format_steps_text(steps, redact_fn=redactor)
+            incidents = capture.incidents()
+            if incidents:
+                context["recent_error_incidents"] = [
+                    incident_to_dict(item, redact_fn=redactor) for item in incidents[:5]
+                ]
+        except Exception:
+            pass
         for name in ("worker_thread", "archive_preview_thread", "archive_scan_thread"):
             owner = self if name == "worker_thread" else self.archive
             thread = getattr(owner, name, None)

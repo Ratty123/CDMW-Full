@@ -1455,10 +1455,12 @@ def _parse_xmlish_preview_root(text: str) -> Optional[ET.Element]:
     stripped = str(text or "").strip()
     if not stripped:
         return None
+    from cdmw.core.pa_xml import parse_pa_xml
+
     candidates = (stripped, f"<ArchivePreviewRoot>{stripped}</ArchivePreviewRoot>")
     for candidate in candidates:
         try:
-            return ET.fromstring(candidate)
+            return parse_pa_xml(candidate)
         except ET.ParseError:
             continue
     return None

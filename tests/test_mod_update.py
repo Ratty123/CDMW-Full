@@ -350,3 +350,32 @@ def test_comparison_task_reports_measured_stages(tmp_path):
         assert measured and all(0 <= current <= total and total > 0 for current, total in measured)
     assert any(current == total > 0 and detail == "File comparison complete." for current, total, detail in progress)
     assert progress[-1] == (0, 0, "Verifying the game build and compared data...")
+
+
+def test_dlc_layer_candidates_and_operations_file_survive_update(tmp_path):
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+    from cdmw.services.mod_update_service import _reader_context
+
+    original, _snapshot, entries, folder = exported(tmp_path, "DMM")
+    ops_payload = json.dumps({
+        "format": 3,
+        "modinfo": {"title": "Ops", "requires_dlc": True},
+        "targets": [{"file": "storeinfo.pabgb", "intents": []}],
+    }, indent=2) + "\n"
+    (folder / OPERATIONS_FILE).write_text(ops_payload, encoding="utf-8")
+
+    # Verify _reader_context prefers higher DLC layer over base even when base appears first.
+    probe_game = tmp_path / "probe-game"
+    base_pamt = build_package(probe_game, {"character/shared.pac": b"base-bytes"})
+    dlc_pamt = build_package(probe_game / "dlc" / "dlc_01", {"character/shared.pac": b"dlc-bytes"})
+    mixed_entries = [*parse_archive_pamt(base_pamt), *parse_archive_pamt(dlc_pamt)]
+    _tr, _h, _l, cur = _reader_context(probe_game.resolve(), mixed_entries, None, None)
+    assert cur("character/shared.pac") == b"dlc-bytes"
+
+    # Full update retains OPERATIONS_FILE in staging & result.metadata_files.
+    plan = prepare_mod_update(folder, tmp_path / "game", entries=entries)
+    assert any(name == OPERATIONS_FILE for name, _data in plan.operations_files)
+    assert any(path.name == OPERATIONS_FILE for path, _digest in plan.loose_hashes)
+    updated = export_updated_mod(plan, tmp_path / "updated-ops")
+    assert OPERATIONS_FILE in updated.metadata_files
+    assert (updated.package_root / OPERATIONS_FILE).read_text(encoding="utf-8") == ops_payload

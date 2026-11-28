@@ -102,9 +102,19 @@ def test_pbr_studio_widget_demo_channels_brush_undo_and_layers(tmp_path: Path) -
         assert written["normal_dds"].is_file()
         assert written["albedo_png"].is_file()
 
+        from cdmw.core.texture_pipeline.inspection import parse_dds
+
+        exported_mat_png = load_image_rgba8(written["material_png"])
+        assert np.array_equal(exported_mat_png[..., 0], orig_material[..., 0])
+        assert np.array_equal(exported_mat_png[..., 3], orig_material[..., 3])
+        mat_info = parse_dds(written["material_dds"])
+        assert mat_info.dds_format == "BC7_UNORM"
+        assert mat_info.mip_count == 9
         exported_mat = load_image_rgba8(written["material_dds"])
-        assert np.array_equal(exported_mat[..., 0], orig_material[..., 0])
-        assert np.array_equal(exported_mat[..., 3], orig_material[..., 3])
+        r_diff = np.abs(exported_mat[..., 0].astype(int) - orig_material[..., 0].astype(int))
+        a_diff = np.abs(exported_mat[..., 3].astype(int) - orig_material[..., 3].astype(int))
+        assert int(np.max(r_diff)) <= 6 and float(np.mean(r_diff)) <= 1.0
+        assert int(np.max(a_diff)) <= 6 and float(np.mean(a_diff)) <= 1.0
         assert not np.array_equal(exported_mat[..., 1], orig_material[..., 1])
         # Verify seam dilation filled gutter corner pixel (0, 0) beyond UV island [0.12..0.88]
         exported_albedo = load_image_rgba8(written["albedo_dds"])

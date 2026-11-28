@@ -98,6 +98,23 @@ class XmlTextEncodingTests(unittest.TestCase):
         self.assertIn(KOREAN_LABEL, encoded.decode("cp949"))
         self.assertIn("Pelvis_L_Socket", encoded.decode("cp949"))
 
+    def test_pa_xml_expands_anonymous_closes_and_maps_offsets(self) -> None:
+        from cdmw.core.pa_xml import expand_anonymous_closes, parse_pa_xml, to_original_offset
+        from tools.placement_studio.xmldoc import XmlDocument
+
+        raw = b'<Root><Group Name="A"><Nested Value="1"/></><Other/></Root>'
+        expanded, exp_ends, cum_deltas = expand_anonymous_closes(raw)
+        self.assertEqual(expanded, b'<Root><Group Name="A"><Nested Value="1"/></Group><Other/></Root>')
+        other_expanded = expanded.index(b"<Other/>")
+        self.assertEqual(raw[to_original_offset(other_expanded, 0, exp_ends, cum_deltas):], b"<Other/></Root>")
+        root = parse_pa_xml(raw)
+        self.assertEqual([child.tag for child in root], ["Group", "Other"])
+        doc = XmlDocument("<Root><Group><Inner><Sub/></><Tail/></></Root>")
+        span = doc.container_body("Group")
+        self.assertIsNotNone(span)
+        start, end = span
+        self.assertEqual(doc.text[start:end], "<Inner><Sub/></><Tail/>")
+
 
 if __name__ == "__main__":
     unittest.main()

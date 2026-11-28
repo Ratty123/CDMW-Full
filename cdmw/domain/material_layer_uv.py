@@ -10,13 +10,22 @@ from collections.abc import Iterable, Mapping
 IDENTITY_UV_TRANSFORM = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
 
-def _byte4(value: object) -> tuple[float, ...]:
+def _parse_uint32(value: object) -> int | None:
     text = str(value).strip() if value is not None else ""
-    if not re.fullmatch(r"[+-]?\d+", text):
-        return ()
+    if not re.fullmatch(r"[+-]?(?:0[xX][0-9a-fA-F]+|\d+)", text):
+        return None
     try:
-        integer = max(0, min(0xFFFFFFFF, int(text)))
+        integer = int(text, 0)
     except ValueError:
+        return None
+    if integer < 0:
+        return None
+    return min(0xFFFFFFFF, integer)
+
+
+def _byte4(value: object) -> tuple[float, ...]:
+    integer = _parse_uint32(value)
+    if integer is None:
         return ()
     return tuple(((integer >> (8 * index)) & 255) / 255.0 for index in range(4))
 
@@ -104,10 +113,9 @@ def pac_blend_layer_uv_transform(
             if len(parts) == 4:
                 rotation = parts[3]
         elif key in {"dyeingblendtexturetranslation", "colorblendingoptionbitflag"}:
-            text = str(value).strip() if value is not None else ""
-            if not re.fullmatch(r"\d+", text):
+            integer = _parse_uint32(value)
+            if integer is None:
                 continue
-            integer = min(0xFFFFFFFF, int(text))
             if key == "colorblendingoptionbitflag":
                 mirror = integer
             else:
@@ -160,12 +168,12 @@ def pac_blend_layer_surface(
             if len(parts) == 4:
                 rotation = parts[3]
         elif key in {"colorblendingflag", "colorblendingoptionbitflag"}:
-            text = str(value).strip() if value is not None else ""
-            if re.fullmatch(r"\d+", text):
+            parsed = _parse_uint32(value)
+            if parsed is not None:
                 if key == "colorblendingflag":
-                    flag = min(0xFFFFFFFF, int(text))
+                    flag = parsed
                 else:
-                    option = min(0xFFFFFFFF, int(text))
+                    option = parsed
     flags = ((flag >> 12) & 7) | (8 if option & 64 else 0)
     return flags, (steps[0], steps[1], rotation * (2.0 * math.pi) - math.pi)
 
@@ -212,9 +220,9 @@ def pac_grime_blend_bytes(
     for name, value in parameters:
         key = "".join(character for character in str(name).casefold() if character.isalnum())
         if key in {range_key, blend_key}:
-            text = str(value).strip() if value is not None else ""
-            if re.fullmatch(r"\d+", text):
-                found[key] = min(0xFFFFFFFF, int(text))
+            parsed = _parse_uint32(value)
+            if parsed is not None:
+                found[key] = parsed
     if range_key not in found or blend_key not in found:
         return None
     shift = 16 if channel == "g" else 0
@@ -239,9 +247,9 @@ def pac_scratch_bytes(
     for name, value in parameters:
         key = "".join(character for character in str(name).casefold() if character.isalnum())
         if key in {"scratchroughness", "scratchmetallic"}:
-            text = str(value).strip() if value is not None else ""
-            if re.fullmatch(r"\d+", text):
-                found[key] = (min(0xFFFFFFFF, int(text)) >> (8 * index)) & 255
+            parsed = _parse_uint32(value)
+            if parsed is not None:
+                found[key] = (parsed >> (8 * index)) & 255
     if not found:
         return None
     return found.get("scratchroughness", 127), found.get("scratchmetallic", 127)

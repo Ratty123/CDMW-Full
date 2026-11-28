@@ -252,11 +252,12 @@ def audit_references(plan, snapshot, *, stop_event=None):
     item_pair = snapshot.iteminfo
     final_body = plan.loose_files.get(item_pair.payload_entry.path, item_pair.payload)
     final_header = plan.loose_files.get(item_pair.header_entry.path, item_pair.header)
+    item_table = parse_pabgh_table(final_header, payload=final_body)
     final_row = next((final_body[start:end] for directory, start, end in
-        parse_pabgh_table(final_header, payload=final_body).row_spans(len(final_body))
+        item_table.row_spans(len(final_body))
         if directory.row_id == int(plan.spec.item_key)), None)
     try:
-        layout = read_item_layout(final_row)
+        layout = read_item_layout(final_row, key_layout=item_table.key_layout)
     except RecordError:
         layout = None
     if layout is not None:

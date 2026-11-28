@@ -338,30 +338,81 @@ class AssetAuthoringService:
             "can_run": True,
         }
 
+    def _run_openimageio_subprocess(
+        self,
+        argv: tuple[str, ...],
+        *,
+        cwd: str,
+        timeout_s: float | None,
+        stop_event: object = None,
+    ) -> tuple[int, str, str]:
+        if stop_event is None:
+            completed = subprocess.run(
+                argv,
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                check=False,
+            )
+            return completed.returncode, completed.stdout, completed.stderr
+        from cdmw.core.common import run_process_with_cancellation
+
+        return run_process_with_cancellation(
+            argv,
+            stop_event=stop_event,  # type: ignore[arg-type]
+            timeout_seconds=timeout_s,
+            cwd=cwd,
+        )
+
     def run_openimageio_metadata(
         self,
         source_path: Path | str,
         configured_paths: Mapping[str, object] | None = None,
-        timeout_s: float | None = None,
+        timeout_s: float | None = 120.0,
+        *,
+        stop_event: object = None,
     ) -> dict[str, object]:
+        from cdmw.core.common import ProcessTimeoutExpired
+        from cdmw.domain.cancellation import RunCancelled
+
         command = self.openimageio_metadata_command(source_path, configured_paths)
         if not command.get("can_run"):
             return command
-        completed = subprocess.run(
-            tuple(str(part) for part in command["argv"]),
-            cwd=str(Path(source_path).expanduser().parent),
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            check=False,
-        )
+        argv = tuple(str(part) for part in command["argv"])
+        cwd = str(Path(source_path).expanduser().parent)
+        try:
+            returncode, stdout, stderr = self._run_openimageio_subprocess(
+                argv,
+                cwd=cwd,
+                timeout_s=timeout_s,
+                stop_event=stop_event,
+            )
+        except RunCancelled as exc:
+            return {
+                **command,
+                "status": "cancelled",
+                "returncode": None,
+                "stdout": "",
+                "stderr": str(exc),
+                "metadata": {},
+            }
+        except (OSError, subprocess.TimeoutExpired, ProcessTimeoutExpired) as exc:
+            return {
+                **command,
+                "status": "failed",
+                "returncode": None,
+                "stdout": "",
+                "stderr": str(exc),
+                "metadata": {},
+            }
         return {
             **command,
-            "status": "ok" if completed.returncode == 0 else "failed",
-            "returncode": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-            "metadata": _openimageio_metadata_from_output(completed.stdout, completed.stderr),
+            "status": "ok" if returncode == 0 else "failed",
+            "returncode": returncode,
+            "stdout": stdout,
+            "stderr": stderr,
+            "metadata": _openimageio_metadata_from_output(stdout, stderr),
         }
 
     def openimageio_convert_command(
@@ -405,26 +456,48 @@ class AssetAuthoringService:
         source_path: Path | str,
         output_path: Path | str,
         configured_paths: Mapping[str, object] | None = None,
-        timeout_s: float | None = None,
+        timeout_s: float | None = 120.0,
+        *,
+        stop_event: object = None,
     ) -> dict[str, object]:
+        from cdmw.core.common import ProcessTimeoutExpired
+        from cdmw.domain.cancellation import RunCancelled
+
         command = self.openimageio_convert_command(source_path, output_path, configured_paths)
         if not command.get("can_run"):
             return command
         Path(output_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        completed = subprocess.run(
-            tuple(str(part) for part in command["argv"]),
-            cwd=str(Path(output_path).expanduser().parent),
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            check=False,
-        )
+        argv = tuple(str(part) for part in command["argv"])
+        cwd = str(Path(output_path).expanduser().parent)
+        try:
+            returncode, stdout, stderr = self._run_openimageio_subprocess(
+                argv,
+                cwd=cwd,
+                timeout_s=timeout_s,
+                stop_event=stop_event,
+            )
+        except RunCancelled as exc:
+            return {
+                **command,
+                "status": "cancelled",
+                "returncode": None,
+                "stdout": "",
+                "stderr": str(exc),
+            }
+        except (OSError, subprocess.TimeoutExpired, ProcessTimeoutExpired) as exc:
+            return {
+                **command,
+                "status": "failed",
+                "returncode": None,
+                "stdout": "",
+                "stderr": str(exc),
+            }
         return {
             **command,
-            "status": "ok" if completed.returncode == 0 else "failed",
-            "returncode": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
+            "status": "ok" if returncode == 0 else "failed",
+            "returncode": returncode,
+            "stdout": stdout,
+            "stderr": stderr,
         }
 
     def openimageio_diff_command(
@@ -498,14 +571,18 @@ class AssetAuthoringService:
         left_path: Path | str,
         right_path: Path | str,
         configured_paths: Mapping[str, object] | None = None,
-        timeout_s: float | None = None,
+        timeout_s: float | None = 120.0,
         *,
         fail_threshold: float | None = None,
         fail_percent: float | None = None,
         hard_fail_threshold: float | None = None,
         difference_output_path: Path | str | None = None,
         difference_scale: float = 1.0,
+        stop_event: object = None,
     ) -> dict[str, object]:
+        from cdmw.core.common import ProcessTimeoutExpired
+        from cdmw.domain.cancellation import RunCancelled
+
         command = self.openimageio_diff_command(
             left_path,
             right_path,
@@ -521,16 +598,26 @@ class AssetAuthoringService:
         output_text = str(command.get("difference_output_path", "") or "").strip()
         if output_text:
             Path(output_text).parent.mkdir(parents=True, exist_ok=True)
+        argv = tuple(str(part) for part in command["argv"])
+        cwd = str(Path(left_path).expanduser().parent)
         try:
-            completed = subprocess.run(
-                tuple(str(part) for part in command["argv"]),
-                cwd=str(Path(left_path).expanduser().parent),
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-                check=False,
+            returncode, stdout, stderr = self._run_openimageio_subprocess(
+                argv,
+                cwd=cwd,
+                timeout_s=timeout_s,
+                stop_event=stop_event,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except RunCancelled as exc:
+            return {
+                **command,
+                "status": "cancelled",
+                "returncode": None,
+                "stdout": "",
+                "stderr": str(exc),
+                "metrics": {},
+                "difference_output_written": False,
+            }
+        except (OSError, subprocess.TimeoutExpired, ProcessTimeoutExpired) as exc:
             return {
                 **command,
                 "status": "failed",
@@ -540,9 +627,9 @@ class AssetAuthoringService:
                 "metrics": {},
                 "difference_output_written": False,
             }
-        metrics = _openimageio_diff_metrics(completed.stdout, completed.stderr)
+        metrics = _openimageio_diff_metrics(stdout, stderr)
         metric_result = str(metrics.get("result", "") or "")
-        if completed.returncode == 0:
+        if returncode == 0:
             status = "ok"
         elif metric_result == "warning":
             status = "ok"
@@ -553,9 +640,9 @@ class AssetAuthoringService:
         return {
             **command,
             "status": status,
-            "returncode": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
+            "returncode": returncode,
+            "stdout": stdout,
+            "stderr": stderr,
             "metrics": metrics,
             "difference_output_written": bool(output_text and Path(output_text).is_file()),
         }

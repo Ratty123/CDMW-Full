@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import hashlib
+import re
 import threading
 
 from cdmw.domain.cancellation import raise_if_cancelled
@@ -103,14 +104,22 @@ def bake_template_translucency(snapshot, text, model_path, settings, *, on_log=N
 
 def bake_template_skin_glow(snapshot, text, model_path, settings, *, on_log=None, on_progress=None, stop_event=None):
     """Convert skin's diffuse/normal/surface inputs before using equipment emission."""
+    from cdmw.core.material_shader_controls import edit_material_variants
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
 
     settings = {wrapper_key(name): value for name, value in settings.items()}
-    selected = [row for row in find_material_wrappers(text)
-                if wrapper_key(row.submesh_name) in settings
-                and row.shader in {"SkinnedMeshSkin", "SkinnedMeshSkin_Ver2"}]
-    return _bake_template_materials(snapshot, text, model_path, selected, {}, purpose="glow",
-        on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+
+    def bake(fragment):
+        selected = [row for row in find_material_wrappers(fragment)
+                    if wrapper_key(row.submesh_name) in settings
+                    and row.shader in {"SkinnedMeshSkin", "SkinnedMeshSkin_Ver2"}]
+        fragment, textures, notes = _bake_template_materials(snapshot, fragment, model_path, selected, {}, purpose="glow",
+            on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+        return fragment, (textures, notes)
+
+    text, results = edit_material_variants(text, bake)
+    textures = {path: data for files, _ in results for path, data in files.items()}
+    return text, textures, tuple(dict.fromkeys(note for _, notes in results for note in notes))
 
 
 def _bake_template_materials(snapshot, text, model_path, selected, settings, *, purpose,
@@ -181,7 +190,14 @@ def _bake_template_materials(snapshot, text, model_path, selected, settings, *, 
                 _BAKE_CACHE_LOCK.release()
             raise_if_cancelled(stop_event)
             identity = hashlib.sha256(wrapper_key(row.submesh_name).encode() + source_hash).hexdigest()[:12]
-            stem = str(PurePosixPath(model_path.replace("character/model/", "character/texture/")).with_suffix(""))
+            normalized_model = re.sub(
+                r"/modelproperty/|/model/",
+                "/texture/",
+                model_path.replace("\\", "/"),
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            stem = str(PurePosixPath(normalized_model).with_suffix(""))
             paths = {}
             for role, data in maps.items():
                 path = f"{stem}_cdmw_{suffix}_{identity}_{role}.dds"

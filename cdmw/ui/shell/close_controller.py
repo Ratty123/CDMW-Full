@@ -32,6 +32,7 @@ WORKER_TAB_NAMES = (
     "format_explorer_tab",
     "translation_studio_tab",
     "new_item_studio_tab",
+    "speed_prefabs_tab",
     "settings_tab",
     "game_tables_tab",
 )
@@ -39,10 +40,16 @@ WORKER_TAB_NAMES = (
 
 def register_transient_worker_controller(owner: object, controller: object) -> None:
     """Make modeless-dialog workers visible to the shell close lifecycle."""
+    if owner is None:
+        return
     references = list(getattr(owner, "_transient_worker_controller_refs", ()))
     references = [reference for reference in references if reference() is not None]
-    references.append(weakref.ref(controller))
-    setattr(owner, "_transient_worker_controller_refs", references)
+    if not any(reference() is controller for reference in references):
+        references.append(weakref.ref(controller))
+    try:
+        setattr(owner, "_transient_worker_controller_refs", references)
+    except AttributeError:
+        return
 
 
 def iter_transient_shutdown_workers(
@@ -493,8 +500,8 @@ class CloseControllerMixin:
         self.archive.archive_item_icon_preload_queue.clear()
         self.archive.archive_item_icon_priority_queue.clear()
         self.archive.archive_item_icon_visible_warmup_remaining = 0
-        self.archive._shutdown_archive_isolated_renderer_host()
         self._request_tracked_workers_to_stop()
+        self.archive._shutdown_archive_isolated_renderer_host()
         archive_backend = getattr(self.archive, "archive_backend_client", None)
         shutdown_backend = getattr(archive_backend, "shutdown", None)
         if callable(shutdown_backend):
@@ -519,6 +526,9 @@ class CloseControllerMixin:
             return
         self._close_finalized = True
         self._record_close_event("close_finalize", close_phase="finalize")
+        shutdown_errors = getattr(self, "_shutdown_error_reporting", None)
+        if callable(shutdown_errors):
+            shutdown_errors()
         stop_preimport = getattr(self, "_stop_idle_module_preimport", None)
         if callable(stop_preimport):
             stop_preimport()

@@ -314,6 +314,28 @@ def rewrite_emission(text: str, settings: Mapping[str, Tuple[str, str, float]]) 
     return text
 
 
+def _append_parameters_row(block: str, row: str, newline: str, indent: str = "") -> str:
+    """Insert a parameter row into `<Vector Name="_parameters">`, expanding self-closing vectors."""
+    header = re.search(r'<Vector\b[^>]*\bName=["\']_parameters["\'][^>]*>', block)
+    if header is None:
+        position = block.rfind("</Vector>")
+        if position < 0:
+            raise PacXmlMaterialError("The material has no editable parameter vector.")
+        return block[:position] + row + newline + indent + block[position:]
+    if header.group().endswith("/>"):
+        return block[:header.start()] + header.group()[:-2] + ">" + newline + row + newline + "</Vector>" + block[header.end():]
+    depth = 1
+    for tag in re.finditer(r'<(/?)Vector\b[^>]*>', block[header.end():]):
+        if tag.group(1):
+            depth -= 1
+        elif not tag.group().endswith("/>"):
+            depth += 1
+        if depth == 0:
+            end = header.end() + tag.start()
+            return block[:end] + row + newline + indent + block[end:]
+    raise PacXmlMaterialError("The material parameter vector is incomplete.")
+
+
 def rewrite_translucency(text: str, settings: Mapping[str, Tuple[float, float]], *,
                          material_paths: Mapping[str, str] | None = None) -> str:
     """Edit only selected shaders and absorption, retaining every other parameter."""
@@ -347,12 +369,9 @@ def rewrite_translucency(text: str, settings: Mapping[str, Tuple[float, float]],
                            "", block, flags=re.S)
             index = max((int(i) for i in re.findall(r'\bIndex="(\d+)"', block)), default=-1) + 1
             path = escape(material_paths[name], {'"': '&quot;'})
-            row = (f'<MaterialParameterTexture StringItemID="_materialTexture" ItemID="0" _name="_materialTexture" Index="{index}">'
+            row = (f'<MaterialParameterTexture StringItemID="_materialTexture" ItemID="6" _name="_materialTexture" Index="{index}">'
                    f'<ResourceReferencePath_ITexture Name="_value" _path="{path}"/></MaterialParameterTexture>')
-            position = block.rfind("</Vector>")
-            if position < 0:
-                raise PacXmlMaterialError("The material has no editable parameter vector.")
-            block = block[:position] + row + newline + block[position:]
+            block = _append_parameters_row(block, row, newline)
         for parameter, item_id, value in (
             ("_thickness", "3214133184954366", settings[name][0]),
             ("_extinctionCoefficient", "3161969463918590", settings[name][1]),
@@ -362,10 +381,7 @@ def rewrite_translucency(text: str, settings: Mapping[str, Tuple[float, float]],
             used = [int(index) for index in re.findall(r'\bIndex="(\d+)"', block)]
             row = (f'<MaterialParameterFloat StringItemID="{parameter}" ItemID="{item_id}" '
                    f'_name="{parameter}" _value="{value:.6f}" Index="{max(used, default=-1) + 1}"/>')
-            position = block.rfind("</Vector>")
-            if position < 0:
-                raise PacXmlMaterialError("The material has no editable parameter vector.")
-            block = block[:position] + row + newline + wrapper.indent + "\t" + block[position:]
+            block = _append_parameters_row(block, row, newline, wrapper.indent + "\t")
         edits.append((wrapper.start, wrapper.end, block))
     if settings.keys() - found:
         raise PacXmlMaterialError("Translucency material bindings were not found: " + ", ".join(sorted(settings.keys() - found)))

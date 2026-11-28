@@ -17,6 +17,13 @@ def table_pairs(snapshot, name):
     return pairs
 
 
+def sibling_table_pairs(snapshot, name, pair, read_pair):
+    """Return `(body, header)` payloads for every layer of table `name` other than `pair`."""
+    if snapshot is None or getattr(snapshot, 'sources', None) is None:
+        return ()
+    return tuple(read_pair(sibling) for sibling in table_pairs(snapshot, name) if sibling is not pair)
+
+
 def table_rows(snapshot, name, *, stop_event=None, key_width=None):
     rows, origins = {}, {}
     row_names = {}

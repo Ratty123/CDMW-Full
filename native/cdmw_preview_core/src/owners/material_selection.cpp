@@ -96,11 +96,23 @@ static bool support_binding_rejected_before_scoring(
         return true;
     }
     const std::string layer_role = lower_copy(binding.layer_role);
+    const std::string packed_lower = lower_copy(binding.packed_channels);
+    const std::string texture_family_key = normalized_texture_family_key(
+        binding.texture_name.empty() ? binding.archive_path : binding.texture_name);
+    const bool own_family_unsuffixed_detail_material =
+        layer_role == "detail"
+        && binding.layer_channel.empty()
+        && packed_lower.find("g=roughness") != std::string::npos
+        && texture_family_key.find("texturelayer") == std::string::npos
+        && base_binding_texture_family_matches_mesh(binding, mesh);
     const bool layer_scoped_response =
-        layer_role == "damage" || layer_role == "detail"
-        || layer_role == "grime" || layer_role == "dye"
-        || layer_role == "overlay" || layer_role == "layer"
-        || lower_copy(binding.packed_channels).find("layer:") != std::string::npos;
+        !own_family_unsuffixed_detail_material
+        && (
+            layer_role == "damage" || layer_role == "detail"
+            || layer_role == "grime" || layer_role == "dye"
+            || layer_role == "overlay" || layer_role == "layer"
+            || packed_lower.find("layer:") != std::string::npos
+        );
     if ((desired_role == "material" || desired_role == "specular")
         && layer_scoped_response) {
         // The full Rust path composites this response through the exact layer
@@ -222,7 +234,7 @@ static const TextureBinding* best_binding_for_role(
             // authored _materialTexture earns so a real one still wins.
             const bool own_family_material_response =
                 (layer_role == "damage" || layer_role == "detail" || layer_role == "grime")
-                && binding.packed_channels.rfind("layer:material_response", 0) == 0
+                && binding.packed_channels.find("g=roughness") != std::string::npos
                 && texture_family_key.find("texturelayer") == std::string::npos
                 && base_binding_texture_family_matches_mesh(binding, mesh);
             if (own_family_material_response) {

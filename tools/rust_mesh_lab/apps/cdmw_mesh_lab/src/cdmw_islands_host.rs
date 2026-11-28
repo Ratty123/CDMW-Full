@@ -9,18 +9,32 @@ use crate::cdmw_host_controls::{ControlOutcome, control_action, control_bool};
 pub(super) const LISTED_ISLANDS: usize = 1500;
 
 /// The islands' actions CDMW may name.
-pub(super) const ISLAND_HOST_ACTIONS: [&str; 7] =
-    ["state", "select", "select_many", "visibility", "isolate", "show_all", "colours"];
+pub(super) const ISLAND_HOST_ACTIONS: [&str; 7] = [
+    "state",
+    "select",
+    "select_many",
+    "visibility",
+    "isolate",
+    "show_all",
+    "colours",
+];
 
 impl LabApplication {
     pub(crate) fn islands_host_control(&mut self, arguments: &Value) -> ControlOutcome {
         let action = control_action(arguments).to_owned();
-        let result = if action == "state" { Ok(()) } else { self.islands_host_action(&action, arguments) };
+        let result = if action == "state" {
+            Ok(())
+        } else {
+            self.islands_host_action(&action, arguments)
+        };
         // A read may name one part and where to start; an edit's answer lists the part it
         // named (or every part, from the first island).
         let part = arguments.get("part").and_then(Value::as_u64);
         let offset = if action == "state" {
-            arguments.get("island_offset").and_then(Value::as_u64).unwrap_or(0) as usize
+            arguments
+                .get("island_offset")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize
         } else {
             0
         };
@@ -33,16 +47,28 @@ impl LabApplication {
 
     /// The faces of island `island` (its row number in the list) of part `part`.
     fn host_island_faces(&self, part: u64, island: u64) -> Result<(u32, Vec<u32>), String> {
-        let parts = self.cdmw_state["mesh_islands"]["parts"].as_array().cloned().unwrap_or_default();
+        let parts = self.cdmw_state["mesh_islands"]["parts"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         let row = parts
             .iter()
             .find(|row| row["index"].as_u64() == Some(part))
-            .ok_or_else(|| format!("The Mesh islands list has no part {part}; the islands state lists its parts."))?;
+            .ok_or_else(|| {
+                format!(
+                    "The Mesh islands list has no part {part}; the islands state lists its parts."
+                )
+            })?;
         let islands = row["islands"].as_array().cloned().unwrap_or_default();
         let faces = islands
             .get(island as usize)
             .map(island_faces)
-            .ok_or_else(|| format!("Part {part} has islands 0 to {}.", islands.len().saturating_sub(1)))?;
+            .ok_or_else(|| {
+                format!(
+                    "Part {part} has islands 0 to {}.",
+                    islands.len().saturating_sub(1)
+                )
+            })?;
         if faces.is_empty() {
             return Err(format!("Island {island} of part {part} has no faces."));
         }
@@ -50,18 +76,27 @@ impl LabApplication {
     }
 
     fn host_island_of(&self, value: &Value) -> Result<(u32, Vec<u32>), String> {
-        let part = value.get("part").and_then(Value::as_u64).ok_or("Name the island's part (a part number).")?;
-        let island = value.get("island").and_then(Value::as_u64).ok_or("Name the island (its number in the part).")?;
+        let part = value
+            .get("part")
+            .and_then(Value::as_u64)
+            .ok_or("Name the island's part (a part number).")?;
+        let island = value
+            .get("island")
+            .and_then(Value::as_u64)
+            .ok_or("Name the island (its number in the part).")?;
         self.host_island_faces(part, island)
     }
 
     fn islands_host_action(&mut self, action: &str, a: &Value) -> Result<(), String> {
         if !ISLAND_HOST_ACTIONS.contains(&action) {
-            return Err(format!("The islands have no action {action}; their actions are {}.",
-                               ISLAND_HOST_ACTIONS.join(", ")));
+            return Err(format!(
+                "The islands have no action {action}; their actions are {}.",
+                ISLAND_HOST_ACTIONS.join(", ")
+            ));
         }
         if action == "colours" {
-            let enabled = control_bool(a, "enabled")?.ok_or("colours needs enabled (true or false).")?;
+            let enabled =
+                control_bool(a, "enabled")?.ok_or("colours needs enabled (true or false).")?;
             let available = self.cdmw_state["mesh_islands"]["color_faces"].is_array();
             let shown = self.view_mode == ViewMode::PartId && self.cdmw_island_colours;
             if enabled && !available && !shown {
@@ -72,9 +107,13 @@ impl LabApplication {
         }
         // As the list: disabled while a request is pending and outside Edit comparison.
         if self.cdmw_busy() {
-            return Err("The Mesh Editor is working on the last request; try again in a moment.".into());
+            return Err(
+                "The Mesh Editor is working on the last request; try again in a moment.".into(),
+            );
         }
-        let editing = self.cdmw_state["replacement"]["comparison"].as_str().is_none_or(|mode| mode == "edit");
+        let editing = self.cdmw_state["replacement"]["comparison"]
+            .as_str()
+            .is_none_or(|mode| mode == "edit");
         if !editing {
             return Err("Mesh islands are edited in the Edit comparison view only.".into());
         }
@@ -84,14 +123,25 @@ impl LabApplication {
                 UiAction::SelectIsland { part, faces }
             }
             "select_many" => {
-                let rows = a.get("islands").and_then(Value::as_array).ok_or("select_many needs islands: [{part, island}].")?;
-                let islands = rows.iter().map(|row| self.host_island_of(row)).collect::<Result<Vec<_>, _>>()?;
+                let rows = a
+                    .get("islands")
+                    .and_then(Value::as_array)
+                    .ok_or("select_many needs islands: [{part, island}].")?;
+                let islands = rows
+                    .iter()
+                    .map(|row| self.host_island_of(row))
+                    .collect::<Result<Vec<_>, _>>()?;
                 UiAction::SelectIslands(islands)
             }
             "visibility" => {
                 let (part, faces) = self.host_island_of(a)?;
-                let visible = control_bool(a, "visible")?.ok_or("visibility needs visible (true or false).")?;
-                UiAction::SetIslandVisibility { part, faces, visible }
+                let visible = control_bool(a, "visible")?
+                    .ok_or("visibility needs visible (true or false).")?;
+                UiAction::SetIslandVisibility {
+                    part,
+                    faces,
+                    visible,
+                }
             }
             "isolate" => {
                 let (part, faces) = self.host_island_of(a)?;
@@ -112,9 +162,11 @@ impl LabApplication {
             .as_ref()
             .into_iter()
             .flat_map(|mesh| {
-                mesh.selection.faces.iter().filter_map(|handle| match mesh.face(*handle)?.provenance {
-                    Provenance::Source { submesh, element } => Some((submesh, element)),
-                    _ => None,
+                mesh.selection.faces.iter().filter_map(|handle| {
+                    match mesh.face(*handle)?.provenance {
+                        Provenance::Source { submesh, element } => Some((submesh, element)),
+                        _ => None,
+                    }
                 })
             })
             .collect();
@@ -141,8 +193,12 @@ impl LabApplication {
                     .take(take)
                     .map(|(index, island)| {
                         let faces = island_faces(island);
-                        let hidden = self.cdmw_hidden_islands.iter().any(|h| h.part == part && h.faces == faces);
-                        let chosen = !faces.is_empty() && faces.iter().all(|face| selected.contains(&(part, *face)));
+                        let hidden = self
+                            .cdmw_hidden_islands
+                            .iter()
+                            .any(|h| h.part == part && h.faces == faces);
+                        let chosen = !faces.is_empty()
+                            && faces.iter().all(|face| selected.contains(&(part, *face)));
                         json!({"island": index, "faces": faces.len(), "first_face": faces.first(),
                                "shown": !hidden, "selected": chosen,
                                "included": island["included"].as_bool().unwrap_or(true)})
@@ -152,7 +208,9 @@ impl LabApplication {
                        "reason": row["reason"], "islands_total": all.len(), "islands": islands})
             })
             .collect();
-        let editing = self.cdmw_state["replacement"]["comparison"].as_str().is_none_or(|mode| mode == "edit");
+        let editing = self.cdmw_state["replacement"]["comparison"]
+            .as_str()
+            .is_none_or(|mode| mode == "edit");
         json!({
             "parts": parts,
             "island_offset": offset,

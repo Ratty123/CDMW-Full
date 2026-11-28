@@ -197,8 +197,12 @@ def archive_entry_package_group(entry: ArchiveEntry) -> str:
     A DLC ships folders with the same numbers as the base game's, so the bare
     folder name alone cannot say which copy a manifest row or cache key means.
     """
+    from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+    if is_local_mesh_entry(entry):
+        return "local"
     pamt_path = getattr(entry, "pamt_path", None)
-    if pamt_path is None:
+    if pamt_path is None or not str(pamt_path).strip():
         return ""
     folder = Path(str(pamt_path)).parent
     if str(folder.parent.parent.name or "").casefold() == "dlc":
@@ -208,7 +212,12 @@ def archive_entry_package_group(entry: ArchiveEntry) -> str:
 
 def archive_entry_game_root(entry: ArchiveEntry) -> Path:
     """The install that holds the entry: two levels above a base group, four above a DLC's."""
-    root = Path(str(getattr(entry, "pamt_path", ""))).resolve().parent.parent
+    from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+    pamt_raw = str(getattr(entry, "pamt_path", "") or "").strip()
+    if is_local_mesh_entry(entry) or not pamt_raw:
+        raise ValueError("Standalone local mesh entries have no game archive root.")
+    root = Path(pamt_raw).resolve().parent.parent
     return root.parent.parent if str(root.parent.name or "").casefold() == "dlc" else root
 
 

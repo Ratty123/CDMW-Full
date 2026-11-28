@@ -3,7 +3,11 @@ use super::*;
 
 impl LabApplication {
     /// Draws the section and says whether it is (still partly) open.
-    pub(super) fn draw_cdmw_emission(&self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) -> bool {
+    pub(super) fn draw_cdmw_emission(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+    ) -> bool {
         let Some(state) = self.cdmw_state.get("emission") else {
             return false;
         };

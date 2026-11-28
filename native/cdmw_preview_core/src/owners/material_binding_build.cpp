@@ -567,18 +567,18 @@ static TextureBinding make_sidecar_texture_binding(
     binding.alpha_test_enabled = material_parameters_enable_flag(
         ref.material_parameters, {"AlphaTest", "AlphaClip", "AlphaCutout", "Cutout", "_alphaTest"});
     binding.roughness_hint_present = material_parameter_has_scalar(
-        ref.material_parameters, {"roughness", "scratchRoughness"});
+        ref.material_parameters, {"roughness"});
     binding.metalness_hint_present = material_parameter_has_scalar(
-        ref.material_parameters, {"metallic", "metalness", "scratchMetallic"});
+        ref.material_parameters, {"metallic", "metalness"});
     binding.specular_hint_present = material_parameter_has_scalar(
         ref.material_parameters, {"specular", "specularAmount"});
     binding.height_scale_hint_present = material_parameter_has_scalar(
         ref.material_parameters,
         {"screenSpaceDisplacementScale", "detailScreenSpaceDisplacementScale", "heightIntensity"});
     binding.roughness_hint = std::clamp(scalar_parameter_hint(
-        ref.material_parameters, {"roughness", "scratchRoughness"}, 0.0f), 0.0f, 1.0f);
+        ref.material_parameters, {"roughness"}, 0.0f), 0.0f, 1.0f);
     binding.metalness_hint = std::clamp(scalar_parameter_hint(
-        ref.material_parameters, {"metallic", "metalness", "scratchMetallic"}, 0.0f), 0.0f, 1.0f);
+        ref.material_parameters, {"metallic", "metalness"}, 0.0f), 0.0f, 1.0f);
     binding.specular_hint = std::clamp(scalar_parameter_hint(
         ref.material_parameters, {"specular", "specularAmount"}, 0.0f), 0.0f, 1.0f);
     binding.height_scale_hint = std::clamp(scalar_parameter_hint(ref.material_parameters,
@@ -587,7 +587,9 @@ static TextureBinding make_sidecar_texture_binding(
         {"emissiveIntensity", "emissiveAmount", "emissivePower", "glowIntensity"}, 0.0f), 0.0f, 32.0f);
     if (const MaterialParameterRecord* emissive_color = find_material_parameter(
         ref.material_parameters,
-        {"emissiveColor", "emissiveTintColor", "glowColor", "emissiveLightColor"})) {
+        {"emissiveColor", "emissiveTintColor", "glowColor", "emissiveLightColor"},
+        true,
+        "color")) {
         if (emissive_color->kind == "color") {
             const auto value = color_parameter_value(emissive_color->value);
             binding.emissive_color = {

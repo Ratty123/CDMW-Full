@@ -539,10 +539,13 @@ class NewItemService:
         except NewItemInstallRefused:
             game_root = None
         source_root = Path(existing_root) if existing_root is not None else root
-        if plan.manifest.get("previous_items") and (source_root / "manifest.json").is_file():
-            # Adding an item does not rename the mod it is added to.
+        has_prior = bool(plan.manifest.get("previous_items") or plan.manifest.get("paintings"))
+        if has_prior and (source_root / "manifest.json").is_file():
+            # Adding an item or painting does not rename the mod it is added to unless the caller supplied a new title.
             from cdmw.services.dmm_send import existing_mod_title
-            info = replace(info, title=existing_mod_title(source_root))
+            existing_title = existing_mod_title(source_root)
+            if existing_title and (not plan.manifest.get("paintings") or info.title in ("", "Custom paintings")):
+                info = replace(info, title=existing_title)
         group = _existing_archive_group(source_root)
         carried_plan, prior_loose_paths, retired_overlap = _carry_forward_mod_folder(
             plan, source_root, stop_event=stop_event
@@ -609,8 +612,8 @@ class NewItemService:
         if loose_files:
             written_lower = {str(p).replace("\\", "/").strip("/").casefold() for p in written.paths}
             for rel_loose in sorted(prior_loose_paths):
-                norm_loose = rel_loose.removeprefix("files/") if rel_loose.casefold().startswith("files/") else rel_loose
-                if norm_loose.casefold() not in written_lower:
+                rel_norm = str(rel_loose).replace("\\", "/").strip("/").casefold()
+                if rel_norm not in written_lower:
                     old_loose = safe_archive_output_path(
                         root, rel_loose,
                         error_message="The previous loose file escapes the mod package.",
@@ -653,9 +656,10 @@ class NewItemService:
             # file it again for the bytes that are published.
             from cdmw.core.mod_compatibility import write_compatibility
 
+            retired_meta = {"meta/0.pathc", "meta/0.papgt"} if loose_files else {"meta/0.pathc"}
             write_compatibility(root, replace(compatibility,
-                files=tuple(row for row in compatibility.files if row["path"] != "meta/0.pathc"),
-                originals={path: data for path, data in compatibility.originals.items() if path != "meta/0.pathc"}),
+                files=tuple(row for row in compatibility.files if str(row.get("path", "")).casefold() not in retired_meta),
+                originals={path: data for path, data in compatibility.originals.items() if str(path).casefold() not in retired_meta}),
                 stop_event=stop_event)
         return NewItemExportResult(
             package_root=root,
@@ -831,12 +835,14 @@ def _carry_forward_mod_folder(
                 retired_overlap = True
                 continue
         entry = item.entry
+        from cdmw.services.dmm_send import _PLAIN_DDS_FLAGS
+        default_flags = _PLAIN_DDS_FLAGS if game_path.lower().endswith(".dds") and payload[:4] == b"DDS " else 0
         carried.append(
             ArchiveAddRequest(
                 pamt_path=Path(entry.pamt_path) if entry is not None else Path(),
                 path=game_path,
                 payload_data=bytes(payload),
-                flags=int(entry.flags) if entry is not None else 0,
+                flags=int(entry.flags) if entry is not None else default_flags,
             )
         )
     updated_plan = replace(plan, additions=tuple(carried) + tuple(plan.additions)) if carried else plan

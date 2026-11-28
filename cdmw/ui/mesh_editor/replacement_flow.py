@@ -27,6 +27,10 @@ def _dialog_parent(tab):
 def prepare_replacement_event(tab, session, event):
     global source_path_override
     args = dict(event.get("arguments") or {})
+    is_choose_command = event.get("command") in {"replacement_choose", "hair_import_custom"}
+    chosen_override = None
+    if is_choose_command:
+        chosen_override, source_path_override = source_path_override, None
     state = session.shadow_service._session(session.shadow_session_id).replacement_state
     if event.get("command") in {"replacement_islands", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours", "replacement_guides", "replacement_cloth", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle"} and state is not None:
         # Drafts retain the original target and exact profile dependencies. They
@@ -50,9 +54,9 @@ def prepare_replacement_event(tab, session, event):
         # or another file's set that lists this model without its textures.
         args["_archive_dependencies"] = (getattr(tab, "archive_session_dependencies", None)
                                          or archive_workflow_dependency_context(owner, target))
-    if event.get("command") in {"replacement_choose", "hair_import_custom"}:
+    if is_choose_command:
         title = "Import Custom Hair Mesh" if event.get("command") == "hair_import_custom" else "Import Replacement"
-        path, source_path_override = source_path_override, None
+        path = chosen_override
         if path is None and event.get("command") == "hair_import_custom" and args.get("source_path"):
             # The file an AI connection gave with the command, in place of the chooser.
             path = _given_hair_mesh(args.pop("source_path"))

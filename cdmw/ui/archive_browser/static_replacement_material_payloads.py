@@ -112,11 +112,9 @@ def apply_source_material_texture_overrides_to_texture_sets(
         )
         normal_space = ""
         if slot_kind == "normal":
-            stem = source_path.stem.lower()
-            if "green_up" in stem:
-                normal_space = "green_up"
-            elif "directx" in stem or "_dx" in stem:
-                normal_space = "directx"
+            from cdmw.modding.material_texture_payloads import _normal_space_for_source_path
+
+            normal_space = _normal_space_for_source_path(source_path)
         texture_set.slots[slot_kind] = ReplacementTextureSlot(
             material_name=texture_set.material_name,
             slot_kind=slot_kind,

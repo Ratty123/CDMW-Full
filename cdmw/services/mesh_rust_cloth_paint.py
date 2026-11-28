@@ -87,18 +87,19 @@ def run_cloth_paint_command(authoring, args: Mapping[str, object]) -> dict[str, 
             vertices.setdefault(int(index), set()).update(range(len(submeshes[int(index)].vertices)))
     if not any(vertices.values()):
         raise RustMeshValidationError("Select one or more vertices before painting cloth.")
-    previous = session.selection
-    session.selection = MeshEditSelection.from_maps(
-        vertices_by_submesh={index: tuple(sorted(rows)) for index, rows in vertices.items() if rows})
-    try:
-        changed = authoring.shadow_service.set_selected_vertex_cloth_paint(
-            authoring.shadow_session_id, args.get("value"))
-    except ValueError as exc:
-        session.selection = previous
-        raise RustMeshValidationError(str(exc)) from exc
-    except Exception:
-        session.selection = previous
-        raise
+    with session.export_lock:
+        previous = session.selection
+        session.selection = MeshEditSelection.from_maps(
+            vertices_by_submesh={index: tuple(sorted(rows)) for index, rows in vertices.items() if rows})
+        try:
+            changed = authoring.shadow_service.set_selected_vertex_cloth_paint(
+                authoring.shadow_session_id, args.get("value"))
+        except ValueError as exc:
+            session.selection = previous
+            raise RustMeshValidationError(str(exc)) from exc
+        except Exception:
+            session.selection = previous
+            raise
     return {"changed_vertex_count": changed}
 
 
@@ -129,17 +130,18 @@ def run_cloth_pin_command(authoring, args: Mapping[str, object]) -> dict[str, ob
             vertices.setdefault(int(index), set()).update(range(len(submeshes[int(index)].vertices)))
     if not any(vertices.values()):
         raise RustMeshValidationError("Select one or more vertices before pinning cloth.")
-    previous = session.selection
-    session.selection = MeshEditSelection.from_maps(
-        vertices_by_submesh={index: tuple(sorted(rows)) for index, rows in vertices.items() if rows})
-    try:
-        changed = authoring.shadow_service.set_selected_vertex_cloth_pin(authoring.shadow_session_id, pinned)
-    except ValueError as exc:
-        session.selection = previous
-        raise RustMeshValidationError(str(exc)) from exc
-    except Exception:
-        session.selection = previous
-        raise
+    with session.export_lock:
+        previous = session.selection
+        session.selection = MeshEditSelection.from_maps(
+            vertices_by_submesh={index: tuple(sorted(rows)) for index, rows in vertices.items() if rows})
+        try:
+            changed = authoring.shadow_service.set_selected_vertex_cloth_pin(authoring.shadow_session_id, pinned)
+        except ValueError as exc:
+            session.selection = previous
+            raise RustMeshValidationError(str(exc)) from exc
+        except Exception:
+            session.selection = previous
+            raise
     return {"changed_vertex_count": changed}
 
 

@@ -322,6 +322,8 @@ class ModManagementTab(QWidget):
             pass
         elif kind == rules.HANDOFF_CDPATCH_MERGE:
             self.conflicts_page.merge_recipes(handoff)
+        elif kind == rules.HANDOFF_SHIP_MERGE:
+            self.conflicts_page.merge_ship_recipes(handoff)
         elif kind == rules.HANDOFF_PROJECT_PRIORITY:
             opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
             if callable(opener):

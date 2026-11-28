@@ -224,3 +224,20 @@ def test_rust_workspace_navigation_filter_and_scoped_activity(tmp_path, monkeypa
         repackage_owner.deleteLater()
 
 
+def test_rust_mod_management_hides_new_item_live_link_controls():
+    from unittest.mock import patch
+    from cdmw.ui.new_item.rust_ui_tab import RustNewItemStudioTab
+    from cdmw.ui.tools.rust_mod_management import RustModManagementTab
+
+    app = QApplication.instance() or QApplication([])
+    with patch.object(RustNewItemStudioTab, '_start_prepare'):
+        tab = RustModManagementTab()
+        try:
+            assert tab.live_link_pick_button is None
+            assert tab.live_link_preview_button is None
+        finally:
+            tab.request_shutdown()
+            tab.deleteLater()
+            app.processEvents()
+
+

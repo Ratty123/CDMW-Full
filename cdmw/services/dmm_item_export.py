@@ -6,6 +6,7 @@ admits only additive existing-model items, never arbitrary binary row edits.
 from collections import Counter
 from dataclasses import replace
 from pathlib import PurePosixPath
+import struct
 
 from cdmw.core.dmm_item_fields import item_patches, stock_value
 from cdmw.core.item_recipe_table import parse_item_recipe, encode_item_recipe
@@ -14,6 +15,7 @@ from cdmw.core.itemgroupinfo_table import parse_item_group_row, encode_item_grou
 from cdmw.core.new_item_record import RecordError
 from cdmw.core.paloc_format import parse_paloc
 from cdmw.core.storeinfo_table import parse_store_row, encode_store_row, encode_stock_entry
+from cdmw.core.structured_binary_editor import set_row_static_info_index
 from cdmw.domain.archives.overlay_merge import _table
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.new_item.spec import ModelSource, IconSource
@@ -25,7 +27,8 @@ SOURCE_FOLDER = 'cdmw-source'
 
 def _table_rows(body, header):
     table, records = _table(body, header)
-    return table.key_layout, {int.from_bytes(key, 'little'): raw for key, raw in records}
+    string_keys = {int.from_bytes(row.key, 'little'): row.string_key for row in table.rows}
+    return table.key_layout, {int.from_bytes(key, 'little'): raw for key, raw in records}, string_keys
 
 
 def _rows(body, header):
@@ -52,22 +55,28 @@ def _recipe_values(row):
         result_drop_info_list=list(row.reward_keys), additional_drop_info_list=list(row.additional_reward_keys))
 
 
-def _recipe_patches(before, after, *, key_layout=None):
-    source, final = parse_item_recipe(before, key_layout=key_layout), parse_item_recipe(after, key_layout=key_layout)
+def _recipe_patches(before, after, *, key_layout=None, source_string_key=None, final_string_key=None):
+    source = parse_item_recipe(before, name=str(source_string_key or ''), key_layout=key_layout)
+    final = parse_item_recipe(after, name=str(final_string_key or ''), key_layout=key_layout)
     supported = ('key', 'name', 'tool_key', 'knowledge_key', 'ingredients', 'group_ingredients',
                  'reward_keys', 'additional_reward_keys')
-    if encode_item_recipe(replace(source, **{name: getattr(final, name) for name in supported})) != after:
+    encoded = encode_item_recipe(replace(source, **{name: getattr(final, name) for name in supported}))
+    if key_layout == 'indexed' and len(after) >= 8 and len(encoded) >= 8:
+        encoded = set_row_static_info_index(encoded, 4, struct.unpack_from('<I', after, 4)[0])
+    if encoded != after:
         raise RecordError('DMM V3: unsupported refinement recipe changes.')
     return _patches(_recipe_values(source), _recipe_values(final))
 
 
-def _reward_inline_conditions(row, index, entry):
+def _reward_inline_conditions(row, index, entry, *, key_layout=None):
     if not entry.compact_condition_bytes:
+        if key_layout == 'indexed':
+            return (None, None, None)
         return entry.condition_references[:3]
     if entry.compact_condition_bytes == b'\x00\x00\x00':
         return (None, None, None)
     from cdmw.core.compact_static import read_compact_layout
-    layout = read_compact_layout(row.compact_raw, 'dropsetinfo', key_layout='indexed')
+    layout = read_compact_layout(row.compact_raw, 'dropsetinfo', key_layout=key_layout or 'indexed')
     by_name = {m.name: m.span for m in layout.members
                if m.owner == 'DropInfoData' and m.path[:1] == ('_list',) and len(m.path) > 1 and m.path[1] == index}
     from cdmw.core.dmm_item_fields import _inline_condition_value
@@ -75,11 +84,11 @@ def _reward_inline_conditions(row, index, entry):
                  for name in ('_ownerConditionInfo', '_playerConditionInfo', '_gimmickCachedTargetConditionInfo'))
 
 
-def _reward_values(row):
+def _reward_values(row, *, key_layout=None):
     # dmm-parser 9778425d672b names the 2.05 DropInfoData byte raw_58.
     entries = []
     for index, r in enumerate(row.entries):
-        c1, c2, c3 = _reward_inline_conditions(row, index, r)
+        c1, c2, c3 = _reward_inline_conditions(row, index, r, key_layout=key_layout)
         entries.append(dict(raw_at_120=r.item_key, dispatch_tag=0,
             lookup_4=c1, lookup_6=c2, lookup_8=c3, raw_12=r.condition_references[3],
             raw_16=r.weight, raw_32=r.sub_weight, raw_40=r.minimum, raw_48=r.maximum,
@@ -89,12 +98,16 @@ def _reward_values(row):
         total_drop_rate=row.total_weight, original_string=row.original_string)
 
 
-def _reward_patches(before, after, *, key_layout=None):
-    source, final = parse_item_reward_set(before, key_layout=key_layout), parse_item_reward_set(after, key_layout=key_layout)
-    if encode_item_reward_set(replace(source, key=final.key, name=final.name, entries=final.entries,
-            total_weight=final.total_weight, original_string=final.original_string)) != after:
+def _reward_patches(before, after, *, key_layout=None, source_string_key=None, final_string_key=None):
+    source = parse_item_reward_set(before, name=str(source_string_key or ''), key_layout=key_layout)
+    final = parse_item_reward_set(after, name=str(final_string_key or ''), key_layout=key_layout)
+    encoded = encode_item_reward_set(replace(source, key=final.key, name=final.name, entries=final.entries,
+            total_weight=final.total_weight, original_string=final.original_string))
+    if key_layout == 'indexed' and len(after) >= 8 and len(encoded) >= 8:
+        encoded = set_row_static_info_index(encoded, 4, struct.unpack_from('<I', after, 4)[0])
+    if encoded != after:
         raise RecordError('DMM V3: unsupported reward policy changes.')
-    return _patches(_reward_values(source), _reward_values(final))
+    return _patches(_reward_values(source, key_layout=key_layout), _reward_values(final, key_layout=key_layout))
 
 
 def _group_intents(before, after, owned, *, key_layout=None):
@@ -108,8 +121,19 @@ def _group_intents(before, after, owned, *, key_layout=None):
     return [dict(op='array_union', key=source.key, field='item_info_list', new=additions)] if additions else []
 
 
+def _parse_store_for_v3(raw, *, key_layout=None):
+    layouts = ('compact',) if key_layout in ('named', 'indexed') else ('compact', 'current') if key_layout is None else ('current',)
+    last_exc = None
+    for store_layout in layouts:
+        try:
+            return parse_store_row(raw, layout=store_layout, key_layout=key_layout)
+        except ValueError as exc:
+            last_exc = exc
+    raise RecordError(str(last_exc or 'DMM V3: unsupported store row layout.')) from last_exc
+
+
 def _stock_intents(before, after, owned, *, key_layout=None):
-    source, final = (parse_store_row(raw, layout='current', key_layout=key_layout) for raw in (before, after))
+    source, final = (_parse_store_for_v3(raw, key_layout=key_layout) for raw in (before, after))
     if encode_store_row(replace(source, entries=final.entries, buyable_count=final.buyable_count,
                                 sellable_count=final.sellable_count)) != after:
         raise RecordError('DMM V3: unsupported shop policy changes.')
@@ -148,23 +172,61 @@ def build_field_json(export, title, *, stop_event=None):
     files = {path: data for path, data, _flags in export.files}
     if len(files) != len(export.files) or set(files) != set(export.originals):
         raise RecordError('DMM V3: incomplete source/output inventory.')
-    tables, table_layouts, locales, handled = {}, {}, {}, set()
-    for path in files:
+    tables, table_layouts, table_string_keys, seen_stems, locales, handled = {}, {}, {}, {}, {}, set()
+    def _table_sort_key(path_item: str) -> tuple[int, str]:
+        p = PurePosixPath(path_item)
+        if path_item.endswith(('.staticinfobody', '.staticinfoheader')):
+            stem = p.name.rsplit('.staticinfo', 1)[0]
+            return (0 if '.' not in stem else 1, path_item)
+        return (2, path_item)
+
+    for path in sorted(files, key=_table_sort_key):
         raise_if_cancelled(stop_event)
         if export.originals[path] is None:
             raise RecordError('DMM V3 requires existing models and icons; new resources are unsupported.')
         name = PurePosixPath(path).name
         if path.endswith('.staticinfobody'):
-            family = name.split('.')[0]
+            stem = name[:-len('.staticinfobody')]
+            family = stem.split('.')[0]
             if family not in ('iteminfo', 'multichangeinfo', 'dropsetinfo', 'storeinfo', 'itemgroupinfo'):
                 raise RecordError(f'DMM V3: unsupported table {family}.')
             header = path[:-len('.staticinfobody')] + '.staticinfoheader'
-            if header not in files or export.originals[header] is None or family in tables:
+            if header not in files or export.originals[header] is None:
                 raise RecordError('DMM V3: missing or ambiguous table source.')
-            source_layout, source_rows = _table_rows(export.originals[path], export.originals[header])
-            final_layout, final_rows = _table_rows(files[path], files[header])
-            tables[family] = (source_rows, final_rows)
-            table_layouts[family] = final_layout or source_layout
+            seen = seen_stems.setdefault(family, set())
+            if stem in seen:
+                raise RecordError('DMM V3: missing or ambiguous table source.')
+            seen.add(stem)
+            source_layout, source_rows, source_sk = _table_rows(export.originals[path], export.originals[header])
+            final_layout, final_rows, final_sk = _table_rows(files[path], files[header])
+            if family not in tables:
+                tables[family] = (dict(source_rows), dict(final_rows))
+                table_layouts[family] = final_layout or source_layout
+                table_string_keys[family] = (dict(source_sk), dict(final_sk))
+            else:
+                merged_src, merged_dst = tables[family]
+                merged_src_sk, merged_dst_sk = table_string_keys[family]
+                for key, after_raw in final_rows.items():
+                    before_raw = source_rows.get(key)
+                    if before_raw == after_raw and key in merged_src:
+                        continue
+                    if key in merged_src and merged_src[key] != merged_dst.get(key):
+                        raise RecordError(f'DMM V3: conflicting layer edits for {family} record {key}.')
+                    if key not in merged_src and key in merged_dst and merged_dst[key] != after_raw:
+                        raise RecordError(f'DMM V3: conflicting layer edits for {family} record {key}.')
+                    if before_raw is not None:
+                        merged_src[key] = before_raw
+                    else:
+                        merged_src.pop(key, None)
+                    merged_dst[key] = after_raw
+                for key in set(source_rows) - set(final_rows):
+                    if key in merged_src and key in merged_dst and merged_src[key] == merged_dst[key]:
+                        merged_dst.pop(key, None)
+                    elif key not in merged_src:
+                        merged_src[key] = source_rows[key]
+                merged_src_sk.update(source_sk)
+                merged_dst_sk.update(final_sk)
+                table_layouts[family] = final_layout or source_layout or table_layouts[family]
             handled.update((path, header))
         elif path.endswith('.paloc'):
             # New split item tables and the legacy localization target have the
@@ -216,7 +278,12 @@ def build_field_json(export, title, *, stop_event=None):
             parts = symbol.split(':')
             if len(parts) != 3 or parts[0] != 'recipe' or 'multichangeinfo' not in tables:
                 raise RecordError('DMM V3: unsupported owned reward symbol.')
-            recipe = parse_item_recipe(tables['multichangeinfo'][0][int(parts[1])], key_layout=table_layouts.get('multichangeinfo'))
+            recipe_key = int(parts[1])
+            recipe = parse_item_recipe(
+                tables['multichangeinfo'][0][recipe_key],
+                name=table_string_keys.get('multichangeinfo', ({}, {}))[0].get(recipe_key, ''),
+                key_layout=table_layouts.get('multichangeinfo'),
+            )
             rewards = recipe.reward_keys + recipe.additional_reward_keys
             index = int(parts[2])
             if not 0 <= index < len(rewards):
@@ -229,6 +296,7 @@ def build_field_json(export, title, *, stop_event=None):
         if family not in tables:
             continue
         source, final = tables[family]
+        source_sk, final_sk = table_string_keys.get(family, ({}, {}))
         family_layout = table_layouts.get(family)
         if set(source) - set(final):
             raise RecordError('DMM V3 cannot remove source records.')
@@ -250,7 +318,17 @@ def build_field_json(export, title, *, stop_event=None):
                     raise RecordError(f'DMM V3: no witnessed donor for {family} record {key}.')
                 lower = {'iteminfo': item_patches, 'multichangeinfo': _recipe_patches,
                          'dropsetinfo': _reward_patches}[family]
-                intents.append(_clone(donor, key, lower(source[donor], final[key], key_layout=family_layout)))
+                intents.append(_clone(
+                    donor,
+                    key,
+                    lower(
+                        source[donor],
+                        final[key],
+                        key_layout=family_layout,
+                        source_string_key=source_sk.get(donor, ''),
+                        final_string_key=final_sk.get(key, ''),
+                    ),
+                ))
         if intents:
             targets.append(dict(file=family + '.pabgb', intents=intents))
     for language, (source, final) in sorted(locales.items()):

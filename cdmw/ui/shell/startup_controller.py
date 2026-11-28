@@ -274,7 +274,7 @@ class StartupPromptMixin:
         splash = getattr(self, "_startup_splash_window", None)
         self._startup_splash_released = True
         self._startup_splash_release_pending = False
-        if not self.archive.archive_remote_query_pending and self.worker_thread is None:
+        if not getattr(self.archive, "archive_remote_query_pending", False) and self.worker_thread is None:
             self.archive.archive_startup_index_warmup_required = False
         self._record_startup_prompt_event("splash_released")
         if (

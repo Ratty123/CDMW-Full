@@ -288,8 +288,10 @@ def _build_mapped_replacement_mesh(
                     skin_surfaces[key] = _template_skin_surface(original_mesh, target)
                 skin_target = skin_surfaces[key]
             ensure_final_target_skin_weights(merged, skin_target, target_index=target_index, summary=getattr(options, "_skin_weight_transfer_summary", None))
-        section_label = str(section.target_submesh_name or "").strip()
+        raw_section_name = str(section.target_submesh_name or "")
+        section_label = raw_section_name.strip()
         if section_label:
+            preserved_name = target.name if target.name and section_label == str(target.name).strip() else section_label
             if bool(getattr(options, "complete_external_swap", False)):
                 # Complete PAC swaps use source-owned material authority, but
                 # the PAC draw ABI itself must stay original.  The sidecar
@@ -300,10 +302,10 @@ def _build_mapped_replacement_mesh(
                 merged.texture = target.name or target.material or section_label
                 setattr(merged, "source_owned_sidecar_name", section_label)
             elif not merged.material:
-                merged.name = section_label
-                merged.material = section_label
+                merged.name = preserved_name
+                merged.material = preserved_name
             else:
-                merged.name = section_label
+                merged.name = preserved_name
         if enforce_vertex_limit and len(merged.vertices) > _STATIC_REPLACEMENT_VERTEX_LIMIT:
             raise ValueError(
                 f"Static replacement target {target_index} has {len(merged.vertices):,} vertices; "

@@ -186,7 +186,9 @@ def _preview(call):
             "size_after": len(edited), "written": False}
 
 
+@_errors
 def _queue(call):
+    from cdmw.core.action_chart_binary import check_chart_invariants, decode_action_chart
     from cdmw.mcp.rail_actions import ui
 
     args = call.arguments
@@ -194,8 +196,11 @@ def _queue(call):
     edits = list(args.get("edits") or ())
     if not edits:
         raise ToolError(INVALID_ARGUMENTS, "Give at least one edit.")
+    draft = _draft()
+    expected_revision = draft.revision
     try:
-        _edited, checked = _apply(path, _view(path, data, True), edits)  # the whole batch, before any is queued
+        edited, checked = _apply(path, _view(path, data, True), edits)  # the whole batch, before any is queued
+        check_chart_invariants(decode_action_chart(edited, virtual_path=path), edited)
     except Exception as exc:  # noqa: BLE001 - a refused batch queues nothing
         if isinstance(exc, ToolError):
             raise
@@ -203,9 +208,9 @@ def _queue(call):
     label = str(args.get("label") or path.rsplit("/", 1)[-1])
 
     def operation():
-        draft = _draft()
-        for edit in checked:
-            draft.add_combat_edit(path, label, edit)
+        if draft.revision != expected_revision:
+            raise ToolError(INVALID_ARGUMENTS, "The Motion & Combat draft changed while preparing edits; retry.")
+        draft.add_combat_edits(path, label, checked)
         entry = draft.combat.get(path.lower())
         return {"queued": len(checked), "chart_edits": len(entry.edits) if entry else 0,
                 "note": "Saved with Motion & Combat > Your mod; nothing is written yet."}
@@ -213,6 +218,7 @@ def _queue(call):
     return ui(call, operation)
 
 
+@_errors
 def _draft_state(call):
     draft = _draft()
     return {"speed": [entry.to_data() for entry in draft.speed_entries()],
@@ -221,6 +227,7 @@ def _draft_state(call):
             "load_error": draft.load_error}
 
 
+@_errors
 def _discard(call):
     from cdmw.mcp.rail_actions import ui
 

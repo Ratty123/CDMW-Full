@@ -81,6 +81,8 @@ class ShipPartWorkspace(QWidget):
         self._retired: List[object] = []
         self._catalog = None
         self._building = False
+        self._catalog_loading = False
+        self._closing = False
         self._wanted_key: Optional[int] = None
         self._override_wanted_key: Optional[int] = None
         self._override_page = None
@@ -212,9 +214,11 @@ class ShipPartWorkspace(QWidget):
         self._ship_mode_stack.addWidget(clone_container)
         self._override_placeholder = QWidget(self._ship_mode_stack)
         self._ship_mode_stack.addWidget(self._override_placeholder)
+        self._log_connected = False
         log_message = getattr(controller, "log_message", None)
         if log_message is not None:
             log_message.connect(self._log_line)
+            self._log_connected = True
         self._set_building(False)
 
     def _handle_close(self) -> None:
@@ -383,14 +387,33 @@ class ShipPartWorkspace(QWidget):
         self.reload()
 
     def reload(self, *, force: bool = False) -> None:
+        self._catalog_loading = True
         self.status.setText("Reading the DLC ship parts...")
         if self._override_page is not None:
             self._override_page.show_loading()
         start = getattr(self._controller, "start_ship_catalog", None)
         if callable(start):
-            start(self._catalog_ready, self._catalog_failed)
+            import inspect
+
+            try:
+                accepts_force = "force" in inspect.signature(start).parameters
+            except (TypeError, ValueError):
+                accepts_force = False
+            started = start(self._catalog_ready, self._catalog_failed, force=force) if accepts_force else start(
+                self._catalog_ready, self._catalog_failed
+            )
+            if started is False:
+                self._catalog_loading = False
+                if self._override_page is not None:
+                    self._override_page.show_load_error("Create New Item is busy; try reloading ship parts again.")
+                return
+            return
+        self._catalog_loading = False
+        if self._override_page is not None:
+            self._override_page.show_load_error("Ship catalogue loader is unavailable.")
 
     def _catalog_ready(self, result) -> None:
+        self._catalog_loading = False
         _source, self._catalog = result
         count = len(self._catalog.parts)
         self.status.setText(f"{count} ship parts. Choose one to copy.")
@@ -402,6 +425,7 @@ class ShipPartWorkspace(QWidget):
                 self._override_wanted_key = None
 
     def _catalog_failed(self, message: str) -> None:
+        self._catalog_loading = False
         self.status.setText(f"The ship parts could not be read: {message}")
         if self._override_page is not None:
             self._override_page.show_load_error(f"The ship parts could not be read: {message}")
@@ -513,6 +537,19 @@ class ShipPartWorkspace(QWidget):
             yield from self._override_page.iter_shutdown_workers()
 
     def request_shutdown(self) -> None:
+        self._closing = True
+        self._find_timer.stop()
+        if self._log_connected:
+            log_message = getattr(self._controller, "log_message", None)
+            if log_message is not None:
+                try:
+                    log_message.disconnect(self._log_line)
+                except (RuntimeError, TypeError):
+                    pass
+                finally:
+                    self._log_connected = False
+            else:
+                self._log_connected = False
         if self._override_page is not None:
             self._override_page.shutdown()
         viewport, self._viewport = self._viewport, None
@@ -666,8 +703,20 @@ class ShipPartWorkspace(QWidget):
         title = self.mod_title.text().strip() or request.names["eng"]
         self._set_building(True)
         self.status.setText(f"Building {title}...")
-        if not self._controller.start_ship_build(request, Path(parent), title, self._built, self._build_failed):
+        start = self._controller.start_ship_build
+        import inspect
+
+        try:
+            accepts_cancel = "on_cancel" in inspect.signature(start).parameters
+        except (TypeError, ValueError):
+            accepts_cancel = False
+        kwargs = {"on_cancel": self._build_cancelled} if accepts_cancel else {}
+        if not start(request, Path(parent), title, self._built, self._build_failed, **kwargs):
             self._set_building(False)
+
+    def _build_cancelled(self) -> None:
+        self._set_building(False)
+        self.status.setText("Ship part build cancelled.")
 
     def _built(self, result) -> None:
         plan, export = result
@@ -676,14 +725,14 @@ class ShipPartWorkspace(QWidget):
                          for record in plan.clones.values())
         self.status.setText(f"Wrote {export.folder} ({keys}). Add it in DMM and enable it. Untested in game.")
         for line in (*plan.summary, *plan.warnings):
-            self._log_line(line)
+            self._append_log_line(line)
         if plan.warnings:
             self.log_toggle.setChecked(True)
 
     def _build_failed(self, message: str) -> None:
         self._set_building(False)
         self.status.setText(f"The ship part could not be built: {message}")
-        self._log_line(message)
+        self._append_log_line(message)
         self.log_toggle.setChecked(True)
 
     def _set_building(self, building: bool) -> None:
@@ -695,7 +744,7 @@ class ShipPartWorkspace(QWidget):
         self.log.setVisible(bool(checked))
         self.log_toggle.setText("Build log ▾" if checked else "Build log ▸")
 
-    def _log_line(self, line: str) -> None:
+    def _append_log_line(self, line: str) -> None:
         text = str(line).strip()
         if not text:
             return
@@ -703,6 +752,11 @@ class ShipPartWorkspace(QWidget):
             self.status.setText(text)
             return
         self.log.appendPlainText(text)
+
+    def _log_line(self, line: str) -> None:
+        if not self._building and not self._catalog_loading:
+            return
+        self._append_log_line(line)
 
 
 class ShipPartDialog(QDialog):

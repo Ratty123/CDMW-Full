@@ -78,14 +78,14 @@ def stat_list_spans(layout):
     return tuple(result)
 
 
-def read_item_stats(raw):
-    layout = read_item_layout(raw)
+def read_item_stats(raw, *, key_layout=None):
+    layout = read_item_layout(raw, key_layout=key_layout)
     return item_stat_entries(layout), equipment_passive_skills(layout)
 
 
-def set_item_stats(raw, settings):
+def set_item_stats(raw, settings, *, key_layout=None):
     encode_stat_settings(settings)
-    layout = read_item_layout(raw)
+    layout = read_item_layout(raw, key_layout=key_layout)
     if settings.passive_skills is not None:
         data = struct.pack('<I', len(settings.passive_skills)) + b''.join(
             struct.pack('<II', skill.skill_key, skill.level) for skill in settings.passive_skills)

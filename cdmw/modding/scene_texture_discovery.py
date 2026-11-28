@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
@@ -406,10 +407,22 @@ def _obj_map_reference_from_parts(parts: Sequence[str]) -> str:
     return " ".join(output).strip().strip('"')
 
 
+def _obj_map_option_float(parts: Sequence[str], option_name: str) -> Optional[float]:
+    target = option_name.lower()
+    for idx, item in enumerate(parts):
+        if item.lower() == target and idx + 1 < len(parts):
+            try:
+                value = float(parts[idx + 1])
+                return value if math.isfinite(value) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+    return None
+
+
 def _obj_material_texture_slots(obj_path: Path) -> dict[str, tuple[SceneMaterialTextureSlot, ...]]:
     texture_kind_by_key = {
         "map_kd": "base",
-        "map_ka": "base",
+        "map_ka": "ao",
         "map_bump": "normal",
         "bump": "normal",
         "norm": "normal",
@@ -453,6 +466,11 @@ def _obj_material_texture_slots(obj_path: Path) -> dict[str, tuple[SceneMaterial
                     if resolved is None:
                         continue
                     slot_kind = texture_kind_by_key[key]
+                    slot_parameters: tuple[PreviewMaterialParameterInput, ...] = ()
+                    if slot_kind == "normal":
+                        bm_scale = _obj_map_option_float(parts[1:], "-bm")
+                        if bm_scale is not None:
+                            slot_parameters = (_scene_preview_float_parameter("_gltfTextureScale", max(0.0, bm_scale)),)
                     output.setdefault(current_material, []).append(
                         _scene_material_slot(
                             slot_kind,
@@ -476,7 +494,9 @@ def _obj_material_texture_slots(obj_path: Path) -> dict[str, tuple[SceneMaterial
                                 "map_orm": "_objMapOrm",
                                 "map_pbr": "_objMapPbr",
                             }.get(key, ""),
+                            semantic_subtype="transparency" if key == "map_tr" else "",
                             source="obj_mtl",
+                            parameters=slot_parameters,
                             reference_path=reference,
                         )
                     )
@@ -497,13 +517,17 @@ def _obj_material_parameters(obj_path: Path) -> dict[str, tuple[PreviewMaterialP
         except (TypeError, ValueError, OverflowError):
             return None
 
-    def parse_color(parts: Sequence[str]) -> tuple[float, float, float]:
+    def parse_raw_color(parts: Sequence[str]) -> tuple[float, float, float]:
         if len(parts) < 3:
             return ()
         try:
-            return tuple(max(0.0, min(1.0, float(value))) for value in parts[:3])  # type: ignore[return-value]
+            return tuple(max(0.0, float(value)) for value in parts[:3])  # type: ignore[return-value]
         except (TypeError, ValueError, OverflowError):
             return ()
+
+    def parse_color(parts: Sequence[str]) -> tuple[float, float, float]:
+        raw = parse_raw_color(parts)
+        return tuple(min(1.0, value) for value in raw) if raw else ()  # type: ignore[return-value]
 
     def add_parameter(material: str, parameter: Optional[PreviewMaterialParameterInput]) -> None:
         if parameter is not None:
@@ -534,14 +558,23 @@ def _obj_material_parameters(obj_path: Path) -> dict[str, tuple[PreviewMaterialP
                     elif key == "ks":
                         add_parameter(current_material, _scene_preview_color_parameter("_specularColorFactor", parse_color(values)))
                     elif key == "ke":
-                        color = parse_color(values)
-                        add_parameter(current_material, _scene_preview_color_parameter("_emissiveColor", color))
-                        if color and any(component > 0.003 for component in color):
-                            add_parameter(current_material, _scene_preview_float_parameter("_emissiveIntensity", 1.0))
+                        raw_color = parse_raw_color(values)
+                        if raw_color:
+                            peak = max(raw_color)
+                            if peak > 1.0:
+                                color = tuple(max(0.0, min(1.0, c / peak)) for c in raw_color)
+                                add_parameter(current_material, _scene_preview_color_parameter("_emissiveColor", color))
+                                add_parameter(current_material, _scene_preview_float_parameter("_emissiveIntensity", peak))
+                            else:
+                                color = tuple(min(1.0, c) for c in raw_color)
+                                add_parameter(current_material, _scene_preview_color_parameter("_emissiveColor", color))
+                                if any(component > 0.003 for component in color):
+                                    add_parameter(current_material, _scene_preview_float_parameter("_emissiveIntensity", 1.0))
                     elif key == "ns":
                         numeric = parse_float(values)
                         if numeric is not None:
-                            add_parameter(current_material, _scene_preview_float_parameter("_glossinessFactor", max(0.0, min(1.0, numeric / 1000.0))))
+                            roughness = max(0.0, min(1.0, math.sqrt(2.0 / (max(0.0, numeric) + 2.0))))
+                            add_parameter(current_material, _scene_preview_float_parameter("_glossinessFactor", 1.0 - roughness))
                     elif key in {"pr", "roughness"}:
                         numeric = parse_float(values)
                         if numeric is not None:

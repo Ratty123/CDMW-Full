@@ -246,3 +246,45 @@ def test_legacy_partial_rows_refuse_v3_without_disabling_existing_exports(tmp_pa
     with pytest.raises(ValueError, match='complete ItemInfo layout'):
         export_merged_mod(prepare_independent_mod_merge(root, dmm_v3=True), tmp_path / 'unsupported-v3', dmm_v3=True)
     assert not (tmp_path / 'unsupported-v3').exists()
+
+
+def test_indexed_3840_item_patches_string_key_cleared_optional_and_equip_passive_buffs():
+    from cdmw.core.compact_static import field_payload
+    from cdmw.core.dmm_item_fields import enchant
+    from cdmw.core.item_layout import read_item_layout, replace_layout_fields
+    from cdmw.core.new_item_record import Cursor, RecordError
+    from tests.compact_item_fixtures import item as compact_item
+    from tests.test_iteminfo_patch_3732 import patched as patched_3732
+    from tests.test_iteminfo_patch_layout import patched as patched_3527
+
+    compact_raw = patched_3732(patched_3527(compact_item()))
+    layout = read_item_layout(compact_raw, generation='compact')
+    idx_raw = layout.data('_key') + struct.pack('<I', 7) + compact_raw[layout.fields['_key'].end:]
+    idx_raw_other = layout.data('_key') + struct.pack('<I', 99) + compact_raw[layout.fields['_key'].end:]
+
+    assert item_patches(idx_raw, idx_raw_other, key_layout='indexed',
+                        source_string_key='SourceSword', final_string_key='SourceSword') == []
+    sk_patches = item_patches(idx_raw, idx_raw_other, key_layout='indexed',
+                              source_string_key='SourceSword', final_string_key='CDI_Indexed')
+    assert sk_patches == [{'path': 'string_key', 'new': 'CDI_Indexed'}]
+
+    # Cleared optional _dropDefaultData
+    idx_layout = read_item_layout(idx_raw, key_layout='indexed')
+    cleared_drop = replace_layout_fields(idx_layout, {'_dropDefaultData': b'\x00'}).raw
+    drop_patches = item_patches(idx_raw, cleared_drop, key_layout='indexed',
+                                source_string_key='SourceSword', final_string_key='SourceSword')
+    assert drop_patches == [{'path': 'drop_default_data', 'new': None}]
+
+    # Compact _equipPassiveBuffs in enchant(..., generation='compact')
+    ench_list = field_payload(idx_layout, '_enchantDataList')
+    reader = Cursor(ench_list)
+    assert reader.count() >= 1
+    parsed_enchant = enchant(reader, generation='compact')
+    assert parsed_enchant['equip_buffs'] == []
+    assert 'unk_u32_112' in parsed_enchant
+
+    # Non-empty compact _equipPassiveBuffs refuses explicitly.
+    nonempty_buf = bytearray(ench_list[4:reader.pos])
+    nonempty_buf[-8:-4] = struct.pack('<I', 1)
+    with pytest.raises(RecordError, match='equipment passive buffs'):
+        enchant(Cursor(bytes(nonempty_buf) + struct.pack('<Q', 0)), generation='compact')

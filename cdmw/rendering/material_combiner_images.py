@@ -69,6 +69,34 @@ def _byte(value: float) -> int:
     return max(0, min(255, int(round(_clamp(value) * 255.0))))
 
 
+def _srgb_to_linear_scalar(value: float) -> float:
+    clamped = _clamp(value)
+    return clamped / 12.92 if clamped <= 0.04045 else ((clamped + 0.055) / 1.055) ** 2.4
+
+
+def _linear_to_srgb_scalar(value: float) -> float:
+    clamped = _clamp(value)
+    return clamped * 12.92 if clamped <= 0.0031308 else (1.055 * (clamped ** (1.0 / 2.4))) - 0.055
+
+
+def _srgb_to_linear_array(numpy, values):
+    clamped = numpy.clip(values, 0.0, 1.0)
+    return numpy.where(
+        clamped <= 0.04045,
+        clamped / 12.92,
+        numpy.power((clamped + 0.055) / 1.055, 2.4),
+    )
+
+
+def _linear_to_srgb_array(numpy, values):
+    clamped = numpy.clip(values, 0.0, 1.0)
+    return numpy.where(
+        clamped <= 0.0031308,
+        clamped * 12.92,
+        (1.055 * numpy.power(numpy.maximum(clamped, 1e-12), 1.0 / 2.4)) - 0.055,
+    )
+
+
 def _source_url_local_path(source_url: str) -> str:
     normalized = str(source_url or "").strip()
     if not normalized:
@@ -452,9 +480,9 @@ def _initialize_synthesized_albedo_target(
             color = first_image.pixelColor(x, y)
             red, green, blue = color.redF(), color.greenF(), color.blueF()
             if tint:
-                red *= tint[0]
-                green *= tint[1]
-                blue *= tint[2]
+                red = _linear_to_srgb_scalar(_srgb_to_linear_scalar(red) * _srgb_to_linear_scalar(tint[0]))
+                green = _linear_to_srgb_scalar(_srgb_to_linear_scalar(green) * _srgb_to_linear_scalar(tint[1]))
+                blue = _linear_to_srgb_scalar(_srgb_to_linear_scalar(blue) * _srgb_to_linear_scalar(tint[2]))
             target.setPixelColor(
                 x,
                 y,
@@ -499,7 +527,10 @@ def _seed_target_from_layer(
     if source_view is None or target_view is None:
         return None
     tint_values = (
-        numpy.array([float(value) for value in tint[:3]], dtype=numpy.float64)
+        _srgb_to_linear_array(
+            numpy,
+            numpy.array([float(value) for value in tint[:3]], dtype=numpy.float64),
+        )
         if tint
         else None
     )
@@ -514,7 +545,7 @@ def _seed_target_from_layer(
                 source_bytes[:, :, :3].astype(numpy.float32) / numpy.float32(255.0)
             ).astype(numpy.float64)
             if tint_values is not None:
-                rgb *= tint_values
+                rgb = _linear_to_srgb_array(numpy, _srgb_to_linear_array(numpy, rgb) * tint_values)
             output = _numpy_write_row_chunk(
                 numpy,
                 target_view,
@@ -586,7 +617,7 @@ def _apply_albedo_selector_dye(
                     seeded = tuple(
                         sum(
                             (
-                                float(color_blending_tints[channel][component])
+                                _srgb_to_linear_scalar(float(color_blending_tints[channel][component]))
                                 if len(tuple(color_blending_tints[channel] or ())) >= 3
                                 else 0.0
                             )
@@ -597,10 +628,15 @@ def _apply_albedo_selector_dye(
                     )
                     coverage = _clamp(total)
                     base = target.pixelColor(x, y)
+                    base_lin = (
+                        _srgb_to_linear_scalar(base.redF()),
+                        _srgb_to_linear_scalar(base.greenF()),
+                        _srgb_to_linear_scalar(base.blueF()),
+                    )
                     source_luma = (
-                        base.redF() * 0.2126
-                        + base.greenF() * 0.7152
-                        + base.blueF() * 0.0722
+                        base_lin[0] * 0.2126
+                        + base_lin[1] * 0.7152
+                        + base_lin[2] * 0.0722
                     )
                     reference_luma = sum(
                         selector_reference_lumas[channel] * normalized[channel]
@@ -616,9 +652,9 @@ def _apply_albedo_selector_dye(
                         x,
                         y,
                         QColor(
-                            _byte((base.redF() * (1.0 - coverage)) + (seeded[0] * coverage)),
-                            _byte((base.greenF() * (1.0 - coverage)) + (seeded[1] * coverage)),
-                            _byte((base.blueF() * (1.0 - coverage)) + (seeded[2] * coverage)),
+                            _byte(_linear_to_srgb_scalar((base_lin[0] * (1.0 - coverage)) + (seeded[0] * coverage))),
+                            _byte(_linear_to_srgb_scalar((base_lin[1] * (1.0 - coverage)) + (seeded[1] * coverage))),
+                            _byte(_linear_to_srgb_scalar((base_lin[2] * (1.0 - coverage)) + (seeded[2] * coverage))),
                             base.alpha() if preserve_base_alpha else 255,
                         ),
                     )
@@ -789,50 +825,53 @@ def _generate_synthesized_albedo_map(
                 base = target.pixelColor(x, y)
                 overlay = layer.pixelColor(x, y)
                 alpha = _clamp(weight * _mask_alpha(mask, x, y, channel=channel))
-                red = overlay.redF()
-                green = overlay.greenF()
-                blue = overlay.blueF()
+                base_r = _srgb_to_linear_scalar(base.redF())
+                base_g = _srgb_to_linear_scalar(base.greenF())
+                base_b = _srgb_to_linear_scalar(base.blueF())
+                red = _srgb_to_linear_scalar(overlay.redF())
+                green = _srgb_to_linear_scalar(overlay.greenF())
+                blue = _srgb_to_linear_scalar(overlay.blueF())
                 if role == "detail" and tint:
                     # Detail dye colors are channel-local PAC authority.  Keep
                     # them behind the detail-mask channel instead of promoting
                     # them to a global tint or discarding them after the RGB
                     # selector seeds the base surface.
-                    luma = _clamp((0.299 * red) + (0.587 * green) + (0.114 * blue))
+                    luma = _clamp((0.2126 * red) + (0.7152 * green) + (0.0722 * blue))
                     modulation = 0.82 + (0.36 * luma)
-                    tinted = tuple(_clamp(float(component) * modulation) for component in tint[:3])
+                    tinted = tuple(_clamp(_srgb_to_linear_scalar(float(component)) * modulation) for component in tint[:3])
                     dye_alpha = alpha * (
                         _clamp(float(tint[3])) if len(tint) >= 4 else 1.0
                     )
-                    out_r = (base.redF() * (1.0 - dye_alpha)) + (tinted[0] * dye_alpha)
-                    out_g = (base.greenF() * (1.0 - dye_alpha)) + (tinted[1] * dye_alpha)
-                    out_b = (base.blueF() * (1.0 - dye_alpha)) + (tinted[2] * dye_alpha)
+                    out_r = (base_r * (1.0 - dye_alpha)) + (tinted[0] * dye_alpha)
+                    out_g = (base_g * (1.0 - dye_alpha)) + (tinted[1] * dye_alpha)
+                    out_b = (base_b * (1.0 - dye_alpha)) + (tinted[2] * dye_alpha)
                     masked_detail_dye_tint_applied = True
                 elif color_blending_seed_applied and role in {"grime", "layer", "damage"}:
                     # These auxiliary overlays add micro-variation behind the
                     # selector dye. Detail diffuse is intentionally excluded:
                     # with no exact detail dye, the shipped shader retains the
                     # sampled detail RGB instead of reducing it to luminance.
-                    luma = _clamp((0.299 * red) + (0.587 * green) + (0.114 * blue))
+                    luma = _clamp((0.2126 * red) + (0.7152 * green) + (0.0722 * blue))
                     modulation = 0.82 + (0.36 * luma)
                     factor = (1.0 - alpha) + (modulation * alpha)
-                    out_r = _clamp(base.redF() * factor)
-                    out_g = _clamp(base.greenF() * factor)
-                    out_b = _clamp(base.blueF() * factor)
+                    out_r = _clamp(base_r * factor)
+                    out_g = _clamp(base_g * factor)
+                    out_b = _clamp(base_b * factor)
                 else:
                     if tint:
-                        red *= tint[0]
-                        green *= tint[1]
-                        blue *= tint[2]
-                    out_r = (base.redF() * (1.0 - alpha)) + (_clamp(red) * alpha)
-                    out_g = (base.greenF() * (1.0 - alpha)) + (_clamp(green) * alpha)
-                    out_b = (base.blueF() * (1.0 - alpha)) + (_clamp(blue) * alpha)
+                        red *= _srgb_to_linear_scalar(float(tint[0]))
+                        green *= _srgb_to_linear_scalar(float(tint[1]))
+                        blue *= _srgb_to_linear_scalar(float(tint[2]))
+                    out_r = (base_r * (1.0 - alpha)) + (_clamp(red) * alpha)
+                    out_g = (base_g * (1.0 - alpha)) + (_clamp(green) * alpha)
+                    out_b = (base_b * (1.0 - alpha)) + (_clamp(blue) * alpha)
                 target.setPixelColor(
                     x,
                     y,
                     QColor(
-                        _byte(out_r),
-                        _byte(out_g),
-                        _byte(out_b),
+                        _byte(_linear_to_srgb_scalar(out_r)),
+                        _byte(_linear_to_srgb_scalar(out_g)),
+                        _byte(_linear_to_srgb_scalar(out_b)),
                         base.alpha() if preserve_base_alpha else 255,
                     ),
                 )
@@ -870,9 +909,9 @@ def _selector_reference_lumas(target, selector_mask, *, cancelled=None):
         for x in range(int(target.width())):
             base = target.pixelColor(x, y)
             source_luma = (
-                base.redF() * 0.2126
-                + base.greenF() * 0.7152
-                + base.blueF() * 0.0722
+                _srgb_to_linear_scalar(base.redF()) * 0.2126
+                + _srgb_to_linear_scalar(base.greenF()) * 0.7152
+                + _srgb_to_linear_scalar(base.blueF()) * 0.0722
             )
             if source_luma <= 1.0 / 255.0:
                 continue
@@ -912,7 +951,7 @@ def _selector_tint_palette(numpy, tints):
             if len(color) < 3:
                 continue
             palette[channel, :] = [
-                _clamp(float(component)) for component in color[:3]
+                _srgb_to_linear_scalar(float(component)) for component in color[:3]
             ]
     except (TypeError, ValueError, OverflowError):
         return None
@@ -975,13 +1014,14 @@ def _blend_selector_tints(
             base = _numpy_rgba_row_chunk(
                 numpy, base_view, base_stride, width, row_start, row_count
             )
+            base_lin = _srgb_to_linear_array(numpy, base[:, :, :3])
             weights = _numpy_rgba_row_chunk(
                 numpy, selector_view, selector_stride, width, row_start, row_count
             )[:, :, :3] * channel_strengths
             source_luma = (
-                base[:, :, 0] * 0.2126
-                + base[:, :, 1] * 0.7152
-                + base[:, :, 2] * 0.0722
+                base_lin[:, :, 0] * 0.2126
+                + base_lin[:, :, 1] * 0.7152
+                + base_lin[:, :, 2] * 0.0722
             )
             visible = source_luma > (1.0 / 255.0)
             visible_weights = weights * visible[:, :, None]
@@ -1011,9 +1051,10 @@ def _blend_selector_tints(
             base_bytes = _numpy_rgba_byte_rows(
                 numpy, base_view, base_stride, width, row_start, row_count
             )
-            base = (
-                base_bytes.astype(numpy.float32) / numpy.float32(255.0)
-            ).astype(numpy.float64)
+            base = _srgb_to_linear_array(
+                numpy,
+                (base_bytes[:, :, :3].astype(numpy.float32) / numpy.float32(255.0)).astype(numpy.float64),
+            )
             weights = _numpy_rgba_row_chunk(
                 numpy, selector_view, selector_stride, width, row_start, row_count
             )[:, :, :3] * channel_strengths
@@ -1046,8 +1087,8 @@ def _blend_selector_tints(
             )
             seeded *= detail_scale[:, :, None]
             coverage = numpy.clip(total, 0.0, 1.0)[:, :, None]
-            mixed = (base[:, :, :3] * (1.0 - coverage)) + (seeded * coverage)
-            out = numpy.where(live[:, :, None], mixed, base[:, :, :3])
+            mixed = (base * (1.0 - coverage)) + (seeded * coverage)
+            out = numpy.where(live[:, :, None], _linear_to_srgb_array(numpy, mixed), (base_bytes[:, :, :3].astype(numpy.float32) / numpy.float32(255.0)).astype(numpy.float64))
             result_bytes = _numpy_write_row_chunk(
                 numpy,
                 result_view,
@@ -1121,10 +1162,16 @@ def _compose_albedo_layer(
     tinted_detail = False
     dye_values = None
     if role == "detail" and tint:
-        dye_values = numpy.array([float(value) for value in tint[:3]], dtype=numpy.float64)
+        dye_values = _srgb_to_linear_array(
+            numpy,
+            numpy.array([float(value) for value in tint[:3]], dtype=numpy.float64),
+        )
         tinted_detail = True
     tint_values = (
-        numpy.array([float(value) for value in tint[:3]], dtype=numpy.float64)
+        _srgb_to_linear_array(
+            numpy,
+            numpy.array([float(value) for value in tint[:3]], dtype=numpy.float64),
+        )
         if tint
         else None
     )
@@ -1135,11 +1182,15 @@ def _compose_albedo_layer(
             base_bytes = _numpy_rgba_byte_rows(
                 numpy, base_view, base_stride, width, row_start, row_count
             )
-            base = (
-                base_bytes.astype(numpy.float32) / numpy.float32(255.0)
-            ).astype(numpy.float64)
-            over = _numpy_rgba_row_chunk(
-                numpy, layer_view, layer_stride, width, row_start, row_count
+            base_lin = _srgb_to_linear_array(
+                numpy,
+                (base_bytes[:, :, :3].astype(numpy.float32) / numpy.float32(255.0)).astype(numpy.float64),
+            )
+            over_lin = _srgb_to_linear_array(
+                numpy,
+                _numpy_rgba_row_chunk(
+                    numpy, layer_view, layer_stride, width, row_start, row_count
+                )[:, :, :3],
             )
             if mask_view is None:
                 mask_alpha = numpy.ones((row_count, width), dtype=numpy.float64)
@@ -1148,26 +1199,27 @@ def _compose_albedo_layer(
                     numpy, mask_view, mask_stride, width, row_start, row_count
                 )[:, :, _LAYER_CHANNEL_INDEX.get(channel, 0)]
             alpha = numpy.clip(float(weight) * mask_alpha, 0.0, 1.0)[:, :, None]
-            red, green, blue = over[:, :, 0], over[:, :, 1], over[:, :, 2]
+            red, green, blue = over_lin[:, :, 0], over_lin[:, :, 1], over_lin[:, :, 2]
             if dye_values is not None:
                 dye_strength = (
                     _clamp(float(tint[3])) if len(tint) >= 4 else 1.0
                 )
                 alpha = alpha * dye_strength
-                luma = numpy.clip((0.299 * red) + (0.587 * green) + (0.114 * blue), 0.0, 1.0)
+                luma = numpy.clip((0.2126 * red) + (0.7152 * green) + (0.0722 * blue), 0.0, 1.0)
                 modulation = (0.82 + (0.36 * luma))[:, :, None]
                 dye = numpy.clip(dye_values * modulation, 0.0, 1.0)
-                out = (base[:, :, :3] * (1.0 - alpha)) + (dye * alpha)
+                out_lin = (base_lin * (1.0 - alpha)) + (dye * alpha)
             elif color_blending_seed_applied and role in {"grime", "layer", "damage"}:
-                luma = numpy.clip((0.299 * red) + (0.587 * green) + (0.114 * blue), 0.0, 1.0)
+                luma = numpy.clip((0.2126 * red) + (0.7152 * green) + (0.0722 * blue), 0.0, 1.0)
                 modulation = (0.82 + (0.36 * luma))[:, :, None]
                 factor = (1.0 - alpha) + (modulation * alpha)
-                out = numpy.clip(base[:, :, :3] * factor, 0.0, 1.0)
+                out_lin = numpy.clip(base_lin * factor, 0.0, 1.0)
             else:
-                overlay = over[:, :, :3]
+                overlay = over_lin
                 if tint_values is not None:
                     overlay = overlay * tint_values
-                out = (base[:, :, :3] * (1.0 - alpha)) + (numpy.clip(overlay, 0.0, 1.0) * alpha)
+                out_lin = (base_lin * (1.0 - alpha)) + (numpy.clip(overlay, 0.0, 1.0) * alpha)
+            out = _linear_to_srgb_array(numpy, out_lin)
             result_bytes = _numpy_write_row_chunk(
                 numpy,
                 result_view,
@@ -1734,7 +1786,7 @@ def _vectorised_material_maps(
     # The affine modes keep their established float32 channel decode. The
     # specular mode and every formula mode decode bytes straight to doubles,
     # exactly as the scalar loop does, so their texels stay identical.
-    exact_decode = affine is None or mode == "specular"
+    exact_decode = affine is None or mode in {"specular", "skin_material", "material_response", "static_multitextured_material"}
 
     metal_cap, spec_cap, roughness_floor = _nonmetal_response_limits(surface_category)
     mask_channel_index = _LAYER_CHANNEL_INDEX.get(mask_channel, 0)
@@ -1918,8 +1970,8 @@ def _resolve_material_surface_hints(decode_mode, input_item, surface_category, f
     specular_hint = 0.0
     if apply_sidecar_hints and input_item is not None:
         channel = _layer_channel(input_item)
-        metallic_hint = _material_parameter_channel_hint(input_item, channel, "metallic", "metalness", "scratchmetallic")
-        roughness_hint = _material_parameter_channel_hint(input_item, channel, "roughness", "scratchroughness")
+        metallic_hint = _material_parameter_channel_hint(input_item, channel, "metallic", "metalness")
+        roughness_hint = _material_parameter_channel_hint(input_item, channel, "roughness")
         specular_hint = _material_parameter_hint(input_item, "specular", "specularamount")
     return mode, force_nonmetal_skin, surface_category, force_nonmetal_surface, preserve_authored_metal_islands, apply_sidecar_hints, metallic_hint, roughness_hint, specular_hint
 
@@ -1962,15 +2014,18 @@ def _generate_material_maps(
     source = _support_source_image(image, flip_vertical=flip_vertical, max_dimension=max_dimension)
     if source.isNull():
         return (), ("", "", "", "")
+    mask_source = QImage()
+    if layer_mask is not None and not layer_mask.isNull():
+        mask_source = _support_source_image(layer_mask, flip_vertical=flip_vertical, max_dimension=max_dimension)
+    canvas_sources = [source] if mask_source.isNull() else [source, mask_source]
+    canvas = _largest_meaningful_image_size(canvas_sources, max_dimension=max_dimension)
     source = _apply_pac_layer_sampling_transform(
         source,
         input_item,
         flip_vertical=flip_vertical,
         cancelled=cancelled,
+        output_size=_layer_bake_size(source, input_item, canvas) if canvas.isValid() else None,
     )
-    mask_source = QImage()
-    if layer_mask is not None and not layer_mask.isNull():
-        mask_source = _support_source_image(layer_mask, flip_vertical=flip_vertical, max_dimension=max_dimension)
     if prefer_largest_source_domain and not mask_source.isNull():
         target_size = _largest_meaningful_image_size(
             (source, mask_source),

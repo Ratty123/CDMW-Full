@@ -80,21 +80,41 @@ def without_override(overrides, material: str, parameter: str):
     return tuple(entry for entry in overrides if (_fold(entry[0]), entry[1]) != (_fold(material), parameter))
 
 
-def apply_texture_overrides(planner, payload: bytes, overrides) -> Tuple[bytes, set]:
-    """Bind the overrides whose material this `.pac_xml` has; returns (payload, applied keys)."""
+def apply_texture_overrides(
+    planner,
+    payload: bytes,
+    overrides,
+    *,
+    pre_rename_paths=None,
+    fallback_template=None,
+) -> Tuple[bytes, set]:
+    """Bind the overrides whose material this `.pac_xml` has per variant; returns (payload, applied keys)."""
 
-    from cdmw.core.pac_xml_surface_layer import bind_texture
+    from cdmw.core.material_shader_controls import _write_parameter, edit_material_variants
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers
     from cdmw.core.pathc_format import PathcError, validate_dds_payload
     from cdmw.core.shader_texture_store import read_texture
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
     from cdmw.services.new_item_planning import NewItemPlanError
     from cdmw.services.new_item_resource_copies import private_texture_path
 
-    text = bytes(payload).decode("utf-8")
+    text, source_format = decode_pac_xml_payload(bytes(payload))
     rows = {(_fold(row.material), row.parameter): row for row in material_texture_rows(text)}
+    pre_rename = {str(k).replace("\\", "/").casefold(): str(v) for k, v in (pre_rename_paths or {}).items()}
+    sibling_dds_entry = None
+    for row in rows.values():
+        candidate_pre = pre_rename.get(row.path.replace("\\", "/").casefold(), "")
+        for cand in (row.path, candidate_pre):
+            if cand and cand.lower().endswith(".dds") and planner.snapshot.has_entry(cand):
+                sibling_dds_entry = planner.snapshot.entry(cand)
+                break
+        if sibling_dds_entry is not None:
+            break
     applied = set()
     added = getattr(planner, "texture_override_files", None)
     if added is None:
         added = planner.texture_override_files = {}
+    targets_by_key = {}
     for material, parameter, digest in overrides:
         key = (_fold(material), parameter)
         row = rows.get(key)
@@ -113,15 +133,43 @@ def apply_texture_overrides(planner, payload: bytes, overrides) -> Tuple[bytes, 
         target = added.get((key, digest))
         if target is None:
             target = private_texture_path(f"{planner.new_stem}_t{len(added):02d}", row.path)
-            if not planner.snapshot.has_entry(row.path):
+            template_path = row.path if planner.snapshot.has_entry(row.path) else pre_rename.get(row.path.replace("\\", "/").casefold(), "")
+            if template_path and planner.snapshot.has_entry(template_path):
+                template_entry = planner.snapshot.entry(template_path)
+            elif sibling_dds_entry is not None:
+                template_entry = sibling_dds_entry
+            elif fallback_template is not None:
+                template_entry = fallback_template
+            else:
                 raise NewItemPlanError(f"{material}'s source texture {row.path} is not in the archives.")
-            planner.add(planner.snapshot.entry(row.path), target, data, f"Texture override: {material} {parameter}")
+            planner.add(template_entry, target, data, f"Texture override: {material} {parameter}")
             added[(key, digest)] = target
-        text, count = bind_texture(text, {row.material}, parameter, target, row.item_id)
-        if not count:
-            raise NewItemPlanError(f"The replacement {parameter} could not be bound on {material}.")
-        applied.add(key)
-    return text.encode("utf-8"), applied
+        targets_by_key[key] = target
+
+    if not targets_by_key:
+        return payload, applied
+
+    def edit_variant(fragment: str):
+        for wrapper in reversed(find_material_wrappers(fragment)):
+            mat_key = _fold(wrapper.submesh_name)
+            params_by_name = {
+                param.name: param for param in wrapper.parameters if param.kind == "Texture" and param.texture_path
+            }
+            block = fragment[wrapper.start:wrapper.end]
+            edited = False
+            for (k_mat, parameter), target in targets_by_key.items():
+                if k_mat != mat_key or parameter not in params_by_name:
+                    continue
+                own_param = params_by_name[parameter]
+                block = _write_parameter(block, parameter, "Texture", target, own_param.item_id, static=False)
+                applied.add((k_mat, parameter))
+                edited = True
+            if edited:
+                fragment = fragment[:wrapper.start] + block + fragment[wrapper.end:]
+        return fragment, None
+
+    text, _ = edit_material_variants(text, edit_variant)
+    return encode_pac_xml_text(text, source_format), applied
 
 
 __all__ = [

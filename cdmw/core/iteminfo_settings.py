@@ -55,8 +55,8 @@ def item_quantities(layout):
     return tuple(quantities)
 
 
-def read_item_settings(raw):
-    layout = read_item_layout(raw)
+def read_item_settings(raw, *, key_layout=None):
+    layout = read_item_layout(raw, key_layout=key_layout)
     values = {}
     for name, field in POLICY_FIELDS.items():
         if field not in layout.fields:
@@ -79,9 +79,9 @@ def read_item_settings(raw):
     return ItemSettings(**values), item_quantities(layout)
 
 
-def set_item_settings(raw, settings):
+def set_item_settings(raw, settings, *, key_layout=None):
     encode_settings(settings)  # Closed shape and strict integer/boolean validation.
-    layout = read_item_layout(raw)
+    layout = read_item_layout(raw, key_layout=key_layout)
     changes = {}
     for name, field in POLICY_FIELDS.items():
         value = getattr(settings, name)

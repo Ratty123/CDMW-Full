@@ -151,6 +151,7 @@ def test_a_layer_coloured_material_without_a_base_texture_gets_a_constant_colour
     with pytest.raises(ValueError, match="base colour"):
         rewrite_shader_controls(source, (("Blade", ShaderControls("SkinnedMeshGlass", (), rebuild=True)),))
     edited, _ = rewrite_shader_controls(source, (("Blade", forced()),))
-    _shader, _values, textures = control_material_sources(edited)["blade"]
-    assert textures["_baseColorTexture"] == "texture/nonetexture0xffd1c1b2.dds"
+    _shader, values, textures = control_material_sources(edited)["blade"]
+    assert textures["_baseColorTexture"] == "texture/nonetexture0xffffffff.dds"
+    assert values["_dyeingColor"].casefold() == "#d1c1b2ff"
     assert textures["_heightTexture"].endswith("shirt_disp.dds")

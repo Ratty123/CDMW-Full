@@ -364,3 +364,34 @@ def test_unproven_texture_registry_changes_are_refused(tmp_path, damage):
         (folders[0] / "meta/0.pathc").write_bytes(encode_pathc(registry))
     plan = prepare_mod_merge(folders, tmp_path / "game", entries=entries)
     assert any("meta/0.pathc" in issue for issue in plan.conflicts), plan.conflicts
+
+
+def test_merge_dmm_operations_bumps_colliding_stock_index_and_preserves_requires_dlc(tmp_path):
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+    from cdmw.services.mod_merge_service import _merge_dmm_operations
+
+    f1, f2, staging = tmp_path / "mod1", tmp_path / "mod2", tmp_path / "staging"
+    for d in (f1, f2, staging):
+        d.mkdir()
+    doc1 = {
+        "format": 3,
+        "modinfo": {"title": "M1", "requires_dlc": True},
+        "targets": [{"file": "storeinfo.pabgb", "intents": [
+            {"op": "array_append", "key": 6600, "field": "stock_data_list", "new": {"value": {"raw_q": 9001, "raw_d": 5}}}
+        ]}],
+    }
+    doc2 = {
+        "format": 3,
+        "modinfo": {"title": "M2"},
+        "targets": [{"file": "storeinfo.pabgb", "intents": [
+            {"op": "array_append", "key": 6600, "field": "stock_data_list", "new": {"value": {"raw_q": 9002, "raw_d": 5}}}
+        ]}],
+    }
+    (f1 / OPERATIONS_FILE).write_text(json.dumps(doc1), encoding="utf-8")
+    (f2 / OPERATIONS_FILE).write_text(json.dumps(doc2), encoding="utf-8")
+    written = _merge_dmm_operations((f1, f2), staging, "Merged")
+    assert written == (OPERATIONS_FILE,)
+    merged = json.loads((staging / OPERATIONS_FILE).read_text(encoding="utf-8"))
+    assert merged["modinfo"]["requires_dlc"] is True
+    intents = merged["targets"][0]["intents"]
+    assert [i["new"]["value"]["raw_d"] for i in intents] == [5, 6]

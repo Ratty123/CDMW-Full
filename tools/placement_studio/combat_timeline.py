@@ -220,8 +220,8 @@ class CombatTimeline(QWidget):
         self._visible_rows_cache = rows
 
     @staticmethod
-    def _bar_key(bar: Bar) -> tuple[str, int, str, float]:
-        return (bar.source, bar.item, bar.track, bar.begin)
+    def _bar_key(bar: Bar) -> tuple[str, int, str]:
+        return (bar.source, bar.item, bar.track)
 
     def tracks(self) -> Optional[CombatTracks]:
         return self._tracks
@@ -318,11 +318,16 @@ class CombatTimeline(QWidget):
             if not self._track_visible(bar.track):
                 continue
             rect = self.bar_rect(bar)
-            if not rect.adjusted(-EDGE_GRAB_PX, 0, EDGE_GRAB_PX, 0).contains(point):
+            edge = (
+                min(float(EDGE_GRAB_PX), max(1.0, rect.width() / 4.0))
+                if (bar.begin_field and bar.end_field and bar.end is not None)
+                else float(EDGE_GRAB_PX)
+            )
+            if not rect.adjusted(-edge, 0, edge, 0).contains(point):
                 continue
-            if bar.begin_field and abs(point.x() - rect.left()) <= EDGE_GRAB_PX:
+            if bar.begin_field and abs(point.x() - rect.left()) <= edge:
                 return bar, "begin"
-            if bar.end_field and bar.end is not None and abs(point.x() - rect.right()) <= EDGE_GRAB_PX:
+            if bar.end_field and bar.end is not None and abs(point.x() - rect.right()) <= edge:
                 return bar, "end"
             if rect.contains(point):
                 return bar, "body"

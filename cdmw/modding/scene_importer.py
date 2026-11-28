@@ -287,11 +287,40 @@ def import_scene_mesh_with_report(
             stop_event=stop_event,
         )
     if suffix == ".dae":
+        from .scene_material_audit import ImportedMaterialBinding
+
         mesh = import_dae(source_path)
         raise_if_cancelled(stop_event, "Scene import cancelled.")
         discovered_textures = discover_scene_texture_files(source_path, mesh)
         raise_if_cancelled(stop_event, "Scene import cancelled.")
         attached_slots = _attach_sibling_material_texture_slots(mesh, discovered_textures)
+        dae_bindings: list[ImportedMaterialBinding] = []
+        for sm_index, submesh in enumerate(getattr(mesh, "submeshes", ()) or ()):
+            mat_name = str(getattr(submesh, "material", "") or getattr(submesh, "name", "") or "").strip()
+            slot_pairs: list[tuple[str, Path]] = []
+            seen_slots: set[tuple[str, str]] = set()
+            for role, tex_path in tuple(getattr(submesh, "texture_slots", ()) or ()):
+                text_path = str(tex_path or "").strip()
+                if role and text_path and (role, text_path) not in seen_slots:
+                    seen_slots.add((role, text_path))
+                    slot_pairs.append((str(role), Path(text_path)))
+            for tex_in in tuple(getattr(submesh, "preview_material_texture_inputs", ()) or ()):
+                role = str(getattr(tex_in, "slot_kind", "") or "").strip()
+                text_path = str(getattr(tex_in, "source_texture_path", "") or getattr(tex_in, "preview_texture_path", "") or "").strip()
+                if role and text_path and (role, text_path) not in seen_slots:
+                    seen_slots.add((role, text_path))
+                    slot_pairs.append((role, Path(text_path)))
+            if mat_name or slot_pairs:
+                dae_bindings.append(
+                    ImportedMaterialBinding(
+                        submesh_index=sm_index,
+                        submesh_name=str(getattr(submesh, "name", "") or ""),
+                        material_name=mat_name,
+                        alpha_mode=str(getattr(submesh, "preview_alpha_mode", "") or ""),
+                        double_sided=bool(getattr(submesh, "preview_double_sided", False)),
+                        texture_slots=tuple(slot_pairs),
+                    )
+                )
         diagnostics = (
             (f"Attached {attached_slots:,} sibling DAE texture support slot(s) by filename fallback.",)
             if attached_slots
@@ -300,7 +329,12 @@ def import_scene_mesh_with_report(
         return ensure_external_scene_uvs(
             _result_with_external_audit(
                 source_path,
-                SceneImportResult(mesh=mesh, diagnostics=diagnostics, discovered_texture_files=discovered_textures),
+                SceneImportResult(
+                    mesh=mesh,
+                    diagnostics=diagnostics,
+                    discovered_texture_files=discovered_textures,
+                    material_bindings=tuple(dae_bindings),
+                ),
                 enabled=include_external_audit,
             ),
             source_path,
@@ -313,6 +347,7 @@ def import_scene_mesh_with_report(
                                    tolerate_missing_texture_files=tolerate_missing_texture_files, stop_event=stop_event)
     if suffix == ".fbx":
         return _import_fbx_result(source_path, blender_path=blender_path, preserve_authoring=preserve_authoring,
+                                  preserve_skinning=preserve_skinning,
                                   include_external_audit=include_external_audit, tolerate_missing_texture_files=tolerate_missing_texture_files, stop_event=stop_event)
     if suffix in LOCAL_ARCHIVE_MESH_IMPORT_EXTENSIONS:
         source_data = source_path.read_bytes()
@@ -399,20 +434,22 @@ def _import_gltf_result(source_path, *, preserve_authoring, preserve_skinning, i
     from .mesh_glb_interchange import _load_glb_roundtrip_sidecar
     from .mesh_obj_importer import roundtrip_companion_path
     sidecar = _load_glb_roundtrip_sidecar(source_path) if roundtrip_companion_path(source_path) is not None else None
+    effective_preserve = bool(preserve_authoring or sidecar is not None)
     result = import_gltf(
         source_path,
         include_external_audit=include_external_audit,
         tolerate_missing_texture_files=tolerate_missing_texture_files,
         stop_event=stop_event,
-        preserve_authoring=preserve_authoring or sidecar is not None,
+        preserve_authoring=effective_preserve,
         preserve_skinning=preserve_skinning,
     )
     raise_if_cancelled(stop_event, "Scene import cancelled.")
     if sidecar is not None:
         _attach_scene_roundtrip_companion(result, sidecar, source_path.name)
-    if preserve_authoring:
-        return result
-    return ensure_external_scene_uvs(result, source_path, stop_event=stop_event)
+    if not preserve_authoring:
+        result = ensure_external_scene_uvs(result, source_path, stop_event=stop_event)
+    result.uvs_v_flipped = not effective_preserve
+    return result
 
 
 def _attach_scene_roundtrip_companion(result, sidecar, source_name):
@@ -437,18 +474,20 @@ def _attach_scene_roundtrip_companion(result, sidecar, source_name):
     result.discovered_texture_files = tuple(_dedupe_paths(paths))
 
 
-def _import_fbx_result(source_path, *, blender_path, preserve_authoring, include_external_audit, tolerate_missing_texture_files, stop_event):
+def _import_fbx_result(source_path, *, blender_path, preserve_authoring, preserve_skinning=False, include_external_audit, tolerate_missing_texture_files, stop_event):
     import hashlib
     import tempfile
-    from cdmw.services.fbx_blender_conversion import configured_blender, convert_fbx_to_glb
+    from cdmw.services.fbx_blender_conversion import configured_blender, convert_fbx_to_glb, copy_loose_textures
     from .mesh_glb_interchange import _load_glb_roundtrip_sidecar
     from .mesh_obj_importer import roundtrip_companion_path
     sidecar = _load_glb_roundtrip_sidecar(source_path) if roundtrip_companion_path(source_path) is not None else None
     cache = Path(tempfile.gettempdir()) / "cdmw_fbx_import" / hashlib.sha256(source_path.read_bytes()).hexdigest()
+    copy_loose_textures(source_path.parent, cache, stop_event)
     conversion = convert_fbx_to_glb(source_path, blender_path or configured_blender(), output_dir=cache, stop_event=stop_event)
     result = import_gltf(conversion.glb, include_external_audit=include_external_audit,
                          tolerate_missing_texture_files=tolerate_missing_texture_files, stop_event=stop_event,
-                         preserve_authoring=preserve_authoring or sidecar is not None)
+                         preserve_authoring=preserve_authoring or sidecar is not None,
+                         preserve_skinning=preserve_skinning)
     result.mesh.path = str(source_path)
     result.mesh.format = "fbx"
     result.diagnostics = (conversion.summary(source_path),) + tuple(result.diagnostics)

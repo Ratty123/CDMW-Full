@@ -63,3 +63,61 @@ def test_a_model_sidecar_keeps_the_textures_past_the_preview_limit(tmp_path: Pat
     textures = {binding.texture_path.replace("\\", "/").lower() for binding in bindings}
     assert "character/texture/early_layer.dds" in textures
     assert "character/texture/cd_texturelayer_002_0023.dds" in textures
+
+
+def test_sidecar_parse_cache_distinguishes_prepared_overrides_by_sha256(tmp_path: Path):
+    import hashlib
+
+    first_xml = _wrapper("armour", "character/texture/first_diff.dds").encode("utf-8")
+    second_xml = _wrapper("armour", "character/texture/second_diff.dds").encode("utf-8")
+    first_prepared = tmp_path / "first.pac_xml"
+    second_prepared = tmp_path / "second.pac_xml"
+    first_prepared.write_bytes(first_xml)
+    second_prepared.write_bytes(second_xml)
+
+    stock_pamt = tmp_path / "0.pamt"
+    stock_paz = tmp_path / "0.paz"
+    base_kwargs = dict(
+        path="character/modelproperty/shared_armour.pac_xml",
+        pamt_path=stock_pamt,
+        paz_file=stock_paz,
+        offset=128,
+        comp_size=len(first_xml),
+        orig_size=len(first_xml),
+        flags=0,
+        paz_index=0,
+    )
+    first_entry = ArchiveEntry(
+        **base_kwargs,
+        prepared_path=first_prepared,
+        prepared_sha256=hashlib.sha256(first_xml).hexdigest(),
+        prepared_size=len(first_xml),
+    )
+    second_entry = ArchiveEntry(
+        **base_kwargs,
+        prepared_path=second_prepared,
+        prepared_sha256=hashlib.sha256(second_xml).hexdigest(),
+        prepared_size=len(second_xml),
+    )
+
+    with archive_model_references._MODEL_SIDECAR_PARSE_CACHE_LOCK:
+        archive_model_references._MODEL_SIDECAR_PARSE_CACHE.clear()
+
+    first_bindings, *_ = archive_model_references._extract_model_sidecar_entry_bindings_cached(first_entry)
+    second_bindings, *_ = archive_model_references._extract_model_sidecar_entry_bindings_cached(second_entry)
+    assert {b.texture_path for b in first_bindings} == {"character/texture/first_diff.dds"}
+    assert {b.texture_path for b in second_bindings} == {"character/texture/second_diff.dds"}
+
+    # Mutating a prepared override without prepared_sha256 must also invalidate by file stat.
+    unhashed = tmp_path / "unhashed.pac_xml"
+    third_xml = _wrapper("armour", "character/texture/third_diff.dds").encode("utf-8")
+    unhashed.write_bytes(third_xml)
+    unhashed_entry = ArchiveEntry(**base_kwargs, prepared_path=unhashed, prepared_size=len(third_xml))
+    third_bindings, *_ = archive_model_references._extract_model_sidecar_entry_bindings_cached(unhashed_entry)
+    assert {b.texture_path for b in third_bindings} == {"character/texture/third_diff.dds"}
+
+    fourth_xml = _wrapper("armour", "character/texture/fourth_longer_diff.dds").encode("utf-8")
+    unhashed.write_bytes(fourth_xml)
+    unhashed_updated = ArchiveEntry(**base_kwargs, prepared_path=unhashed, prepared_size=len(fourth_xml))
+    fourth_bindings, *_ = archive_model_references._extract_model_sidecar_entry_bindings_cached(unhashed_updated)
+    assert {b.texture_path for b in fourth_bindings} == {"character/texture/fourth_longer_diff.dds"}

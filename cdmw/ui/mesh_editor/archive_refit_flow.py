@@ -13,15 +13,18 @@ def merged_body_dependencies(target_dependencies, staged):
     from types import MappingProxyType
 
     added = (staged.entry, *staged.companions)
-    by_path = {key: tuple(values) for key, values in dict(target_dependencies.entries_by_normalized_path).items()}
-    by_name = {key: tuple(values) for key, values in dict(target_dependencies.entries_by_basename).items()}
+    base_by_path = dict(getattr(target_dependencies, "entries_by_normalized_path", {}) or {})
+    base_by_name = dict(getattr(target_dependencies, "entries_by_basename", {}) or {})
+    by_path = {key: tuple(values) for key, values in base_by_path.items()}
+    by_name = {key: tuple(values) for key, values in base_by_name.items()}
     for entry in reversed(added):
         key = str(entry.path).replace("\\", "/").strip("/").casefold()
         by_path[key] = (entry, *by_path.get(key, ()))
         by_name[entry.basename.casefold()] = (entry, *by_name.get(entry.basename.casefold(), ()))
+    base_entries = tuple(getattr(target_dependencies, "entries", ()) or ())
     return ArchiveWorkflowDependencyContext(
         selected_entry=staged.entry,
-        entries=(*added, *tuple(target_dependencies.entries)),
+        entries=(*added, *base_entries),
         entries_by_normalized_path=MappingProxyType(by_path),
         entries_by_basename=MappingProxyType(by_name),
         remote=bool(getattr(target_dependencies, "remote", False)),
@@ -59,8 +62,6 @@ class ArchiveRefitPickerController(ReplaceFromArchiveFlowController):
         )
         if choice.kind == "archive":
             return None
-        if dependencies is None:
-            raise ValueError("Open a game archive mesh before loading a DMM or local body")
         return choice.staged.entry, merged_body_dependencies(dependencies, choice.staged)
 
     def _other_body_source(self, target_entry, source: str):

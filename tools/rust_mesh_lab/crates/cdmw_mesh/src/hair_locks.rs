@@ -271,7 +271,9 @@ pub fn synchronize_generated(state: &mut HairState) {
         .collect();
     let mut ownership: BTreeMap<(u32, u32), Vec<u32>> = BTreeMap::new();
     for binding in &state.bindings {
-        if generated.contains(&binding.part) || hybrid_guides.contains(&(binding.part, binding.guide)) {
+        if generated.contains(&binding.part)
+            || hybrid_guides.contains(&(binding.part, binding.guide))
+        {
             ownership
                 .entry((binding.part, binding.guide))
                 .or_default()

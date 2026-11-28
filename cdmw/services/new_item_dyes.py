@@ -123,7 +123,9 @@ def read_dye_mask(snapshot, path, *, expected_revision=_NO_REVISION):
     if snapshot.provenance:
         snapshot.provenance.pin_file(path)
     from cdmw.core.dds_native import inspect_dds_native
-    inspect_dds_native(data)
+    info = inspect_dds_native(data)
+    if info.reason or not info.mip_levels:
+        raise ValueError(info.reason or f"Invalid DDS dye mask: {path}")
     return data
 
 
@@ -210,12 +212,29 @@ def plan_variant_dye(planner,old_model,new_model,material,choice,imported):
     from cdmw.services.new_item_variants import xml_path
     source_material = snapshot.payload(xml_path(old_model))
     masks = {}
+    dye_template_entry = None
     for ordinal,assignment in enumerate(assignments or ()):
         if not assignment.mask_path:
             continue
+        if dye_template_entry is None:
+            fallback_tex_path = ""
+            try:
+                template_mask_path = next(
+                    (tex for tex in material_dye_bindings(source_material).values() if tex.textures.get("_colorBlendingMaskTexture")),
+                    None,
+                )
+                if template_mask_path is not None:
+                    fallback_tex_path = template_mask_path.textures.get("_colorBlendingMaskTexture", "")
+            except ValueError:
+                fallback_tex_path = ""
+            dye_template_entry = (
+                snapshot.entry(fallback_tex_path)
+                if fallback_tex_path and snapshot.has_entry(fallback_tex_path)
+                else snapshot.entry(old_model)
+            )
         data = read_dye_mask(snapshot, assignment.mask_path)
         target = f"character/texture/{PurePosixPath(new_model).stem}_dye{ordinal}.dds"
-        planner.add(snapshot.entry(old_model),target,data,f"Dye mask: {target}")
+        planner.add(dye_template_entry,target,data,f"Dye mask: {target}")
         masks[assignment.target_submesh] = target
     submeshes,material = prepare_dye_assignments(source,material,source_material,assignments,imported=imported,mask_paths=masks,
         preserve_materials=bool(choice and (choice.glow_parts or choice.translucency is not None or choice.shader_controls or choice.surface_settings)),
@@ -232,7 +251,9 @@ def plan_variant_dye(planner,old_model,new_model,material,choice,imported):
     if row.key in keys:
         raise ValueError("The new model's dye identity collides with an existing record.")
     if table.header_format == "indexed_3840":
-        row = replace(row, static_info_index=next_static_info_index(body, header))
+        from cdmw.services.new_item_tables import sibling_table_pairs
+        extra_pairs = sibling_table_pairs(snapshot, "partprefabdyeslotinfo", pair, planner.table_data)
+        row = replace(row, static_info_index=next_static_info_index((body, header), *extra_pairs))
         body, header = append_table_rows(body, header, [encode_prefab_dye_row(row)], string_keys=[row.string_key])
     else:
         body, header = append_table_rows(body, header, [encode_prefab_dye_row(row)])

@@ -542,6 +542,18 @@ class RuntimeDiagnosticLogHandler(logging.Handler):
                 fields["traceback"] = re.sub(r'File "([^"]+)"',
                     lambda match: f'File "{_normalize_traceback_path(match[1])}"', formatted)
             self.recorder.record(f"logging_{record.levelname.lower()}", **fields)
+            if record.levelno >= logging.ERROR or record.exc_info:
+                from cdmw.services.error_capture_service import active_error_capture
+
+                active_error_capture().record_logged_error(
+                    severity=record.levelname.lower(),
+                    component=record.name,
+                    message=str(fields["message"]),
+                    source_file=str(fields["source_file"]),
+                    source_line=int(record.lineno or 0),
+                    function=str(record.funcName or ""),
+                    traceback_text=str(fields.get("traceback", "")),
+                )
         except Exception:
             # A diagnostic failure must not replace the operation's exception.
             pass

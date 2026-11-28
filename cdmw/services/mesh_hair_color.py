@@ -7,7 +7,11 @@ import numpy as np
 from PIL import Image
 
 from cdmw.core.dds_native import inspect_dds_native
-from cdmw.core.texture_native import decode_dds_preview_with_directxtex, encode_dds_with_directxtex
+from cdmw.core.texture_native import (
+    decode_dds_preview_with_directxtex,
+    default_png_source_color_policy,
+    encode_dds_with_directxtex,
+)
 from cdmw.domain.cancellation import raise_if_cancelled
 
 
@@ -50,8 +54,11 @@ def recolor_hair_dds(data, color, stop_event):
             shade = np.minimum(luminance / reference_luminance, 1.)
             pixels[:, :, :3] = (target * shade[:, :, None] * 255.).round().astype(np.uint8)
             Image.fromarray(pixels).save(png)
-            if not encode_dds_with_directxtex(png, encoded, dds_format=info.format_name,
-                    width=mip.width, height=mip.height, mip_count=1, stop_event=stop_event):
+            if not encode_dds_with_directxtex(
+                    png, encoded, dds_format=info.format_name,
+                    width=mip.width, height=mip.height, mip_count=1,
+                    source_color_policy=default_png_source_color_policy(info.format_name),
+                    stop_event=stop_event):
                 raise ValueError("The native DDS encoder could not write the hair color texture.")
             encoded_data = encoded.read_bytes()
             encoded_info = inspect_dds_native(encoded_data)

@@ -12,7 +12,11 @@ import numpy as np
 
 from cdmw.core import image_ops
 from cdmw.domain.textures.editor_brush import texture_editor_stroke_points_for_symmetry
-from cdmw.domain.textures.editor_composite import _blend_layer_region
+from cdmw.domain.textures.editor_composite import (
+    _blend_layer_region,
+    _resize_rgba_premultiplied,
+    _warp_affine_rgba_premultiplied,
+)
 from cdmw.domain.textures.editor_layers import (
     add_texture_editor_layer,
     bump_texture_editor_layer_revision,
@@ -376,7 +380,7 @@ def clear_texture_editor_selection_from_layer_pixels(
     if local_mask.shape[:2] == (ly1 - ly0, lx1 - lx0):
         alpha = np.clip(local_mask.astype(np.float32) / 255.0, 0.0, 1.0)[..., None]
         cleared_region = updated[ly0:ly1, lx0:lx1].astype(np.float32)
-        cleared_region *= (1.0 - alpha)
+        cleared_region[..., 3:4] *= (1.0 - alpha)
         updated[ly0:ly1, lx0:lx1] = np.clip(np.round(cleared_region), 0.0, 255.0).astype(np.uint8)
     else:
         updated[ly0:ly1, lx0:lx1] = 0
@@ -420,7 +424,7 @@ def transformed_texture_editor_floating_pixels(
         new_w = max(1, int(round(pixels.shape[1] * scale_x)))
         new_h = max(1, int(round(pixels.shape[0] * scale_y)))
         interpolation = "cubic" if (new_w >= pixels.shape[1] and new_h >= pixels.shape[0]) else "area"
-        pixels = image_ops.resize(pixels, new_w, new_h, interpolation)
+        pixels = _resize_rgba_premultiplied(pixels, new_w, new_h, interpolation)
     if abs(angle) > 1e-3:
         height, width = pixels.shape[:2]
         center = (width / 2.0, height / 2.0)
@@ -431,7 +435,7 @@ def transformed_texture_editor_floating_pixels(
         bound_h = max(1, int((height * cos) + (width * sin)))
         matrix[0, 2] += (bound_w / 2.0) - center[0]
         matrix[1, 2] += (bound_h / 2.0) - center[1]
-        pixels = image_ops.warp_affine_linear(pixels, matrix, bound_w, bound_h)
+        pixels = _warp_affine_rgba_premultiplied(pixels, matrix, bound_w, bound_h)
     result = np.ascontiguousarray(pixels, dtype=np.uint8)
     result.setflags(write=False)
     _TRANSFORMED_FLOATING_CACHE[cache_key] = (floating_pixels, result)
@@ -485,6 +489,29 @@ def texture_editor_floating_committed_layer_state(
         dirty_bounds=commit_state.dirty_bounds,
         history_label=commit_state.history_label,
         status_text=commit_state.status_text,
+    )
+
+
+def with_composited_floating_selection(
+    document: TextureEditorDocument,
+    layer_pixels: Dict[str, np.ndarray],
+    floating_pixels: Optional[np.ndarray],
+) -> Tuple[TextureEditorDocument, Dict[str, np.ndarray]]:
+    """Return a non-destructive copy with active floating selection baked into layers for export."""
+
+    if document.floating_selection is None or floating_pixels is None:
+        return document, layer_pixels
+    transformed = transformed_texture_editor_floating_pixels(document.floating_selection, floating_pixels)
+    committed = texture_editor_floating_committed_layer_state(
+        dataclasses.replace(document),
+        dict(layer_pixels),
+        transformed,
+    )
+    if committed is None:
+        return document, layer_pixels
+    return (
+        dataclasses.replace(committed.document, floating_selection=None),
+        committed.layer_pixels,
     )
 
 

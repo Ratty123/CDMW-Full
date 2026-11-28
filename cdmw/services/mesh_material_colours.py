@@ -643,14 +643,33 @@ def stage_item_set_colour_preview(authoring, mesh, context, base_key):
                     tuple((asset, material, choice.to_dict()) for asset, material, choice in emissions))
         key = hashlib.sha256(repr(identity).encode()).hexdigest()[:32]
     if key not in cache:
+        from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
+        from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
+
         payload = copy.deepcopy(cache[base_key])
         payload["key"] = key
         edits = {f"{asset}|{material}": colours_to_dict(colours) for asset, material, colours in context.material_colours}
         glows = {f"{asset}|{material}": choice for asset, material, choice in emissions}
+        names_by_asset = {}
+        for asset_id, _entry, data in tuple(getattr(context, "material_colour_files", ()) or ()):
+            try:
+                text, _ = decode_pac_xml_payload(data)
+                names_by_asset[asset_id] = {wrapper_key(row.submesh_name) for row in find_material_wrappers(text)}
+            except Exception:
+                continue
         owners, glow_owners, present = {}, {}, {}
         for lod_index, level in enumerate(_mesh_lods(mesh)):
             for index, part in enumerate(level):
-                owner = f"{getattr(part, ASSET_ATTRIBUTE, '')}|{(part.name or part.material or '').strip().casefold()}"
+                asset_id = getattr(part, ASSET_ATTRIBUTE, "")
+                wrapper_names = names_by_asset.get(asset_id)
+                binding = (
+                    material_binding_name(part, wrapper_names)
+                    if wrapper_names
+                    else (
+                        getattr(part, "cdmw_native_source_submesh_name", "") or part.name or part.material or ""
+                    ).strip().casefold()
+                )
+                owner = f"{asset_id}|{binding}"
                 if owner in glows:
                     glow_owners[(lod_index, index)] = owner
                 if owner not in edits:

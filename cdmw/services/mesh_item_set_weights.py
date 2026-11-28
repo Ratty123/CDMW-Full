@@ -140,6 +140,11 @@ def edit_item_set_weights(authoring, command, args, selection):
 
     outside = args.get("_reference")
     if command == "rig_transfer_reference_weights":
+        if outside is None and args.get("source_part") is not None:
+            from cdmw.services.mesh_rust_authoring import _strict_command_index
+            src_idx = _strict_command_index(args.get("source_part"), "reference part")
+            if src_idx in selected:
+                raise ValueError("Choose a reference Part other than the Parts receiving the weights.")
         # An outside donor PAC is already named by bone; an open Part is named by its own piece's palette.
         local_args["_reference"] = (outside if isinstance(outside, ReferenceSource)
                                     else item_set_reference(session, candidate, context, args.get("source_part")))

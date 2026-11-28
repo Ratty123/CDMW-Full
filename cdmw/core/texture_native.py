@@ -55,6 +55,16 @@ _UNSUPPORTED_NATIVE_DDS_REASON = "DDS format is not a supported 2D texture forma
 _SOURCE_COLOR_POLICIES = frozenset(
     {"auto", "ignore_srgb_metadata", "assume_srgb"}
 )
+_DECODE_SRGB_POLICIES = frozenset({"auto", "srgb", "linear", "off"})
+
+
+def default_png_source_color_policy(dds_format: str) -> str:
+    """Return the DirectXTex color policy for an untagged/Pillow PNG targeting `dds_format`.
+
+    `*_SRGB` outputs take `"assume_srgb"` (pixels are already sRGB; avoid double-gamma washout).
+    Linear `*_UNORM` outputs take `"ignore_srgb_metadata"` (keep pixel bytes verbatim; avoid darkening).
+    """
+    return "assume_srgb" if str(dds_format or "").strip().upper().endswith("_SRGB") else "ignore_srgb_metadata"
 _MIP_ALPHA_POLICIES = frozenset({"default", "separate", "preserve_coverage"})
 _DDS_ALPHA_MODES = frozenset({"unknown", "straight", "premultiplied", "opaque", "custom"})
 _OUTPUT_PIXEL_TYPES = frozenset({"rgba8", "gray16"})
@@ -102,6 +112,7 @@ class NativeTextureDecodeRequest:
     output_pixel_type: str = "rgba8"
     slot_kind: str = "base"
     normal_space: str = "auto"
+    srgb: str = "auto"
 
     def __post_init__(self) -> None:
         if int(self.max_dimension) < 0:
@@ -110,6 +121,8 @@ class NativeTextureDecodeRequest:
             raise ValueError("requested_mip cannot be negative")
         if str(self.output_pixel_type).strip().lower() not in _OUTPUT_PIXEL_TYPES:
             raise ValueError(f"unsupported output pixel type: {self.output_pixel_type}")
+        if str(self.srgb or "auto").strip().lower() not in _DECODE_SRGB_POLICIES:
+            raise ValueError(f"unsupported decode srgb policy: {self.srgb}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,7 +285,7 @@ def _native_diagnostic_args() -> list[str]:
     return args
 
 
-def _dds_decode_rejection_reason(dds_path: Path) -> str:
+def _dds_decode_rejection_reason(dds_path: Path, *, requested_mip: int = 0, output_pixel_type: str = "rgba8") -> str:
     try:
         source_size = int(dds_path.stat().st_size)
         info = inspect_dds_native_path(dds_path)
@@ -284,12 +297,16 @@ def _dds_decode_rejection_reason(dds_path: Path) -> str:
         return info.reason or "DDS dimensions are invalid."
     if info.reason and info.reason != _UNSUPPORTED_NATIVE_DDS_REASON:
         return info.reason
-    decoded_bytes_per_pixel = 16 if info.compressed_family == "bc6h" or info.reason else 4
+    mip_idx = max(0, int(requested_mip))
+    mip_width = max(1, int(info.width) >> mip_idx)
+    mip_height = max(1, int(info.height) >> mip_idx)
+    decoded_bytes_per_pixel = 2 if str(output_pixel_type or "rgba8").strip().lower() == "gray16" else 4
     try:
-        checked_dds_mip_byte_counts(
-            info.width,
-            info.height,
-            info.mip_count,
+        from cdmw.core.dds_resource_limits import checked_dds_surface_byte_count
+
+        checked_dds_surface_byte_count(
+            mip_width,
+            mip_height,
             decoded_bytes_per_pixel,
             max_bytes=DDS_MAX_DECODED_BYTES,
             label="DDS decoded image",
@@ -499,6 +516,7 @@ def _decode_request_payload(
         "output": str(output_path or request.output_path),
         "max_dimension": max(0, int(request.max_dimension)),
         "slot": str(request.slot_kind or "base").strip().lower() or "base",
+        "srgb": str(request.srgb or "auto").strip().lower() or "auto",
         "normal_space": str(request.normal_space or "auto").strip().lower() or "auto",
         "requested_mip": max(0, int(request.requested_mip)),
         "output_pixel_type": str(request.output_pixel_type or "rgba8").strip().lower() or "rgba8",
@@ -599,7 +617,20 @@ def ensure_directxtex_dds_preview_pngs(
             continue
         if not dds_path.is_file():
             continue
-        rejection_reason = _dds_decode_rejection_reason(dds_path)
+        raw_max_dim = job.get("max_dimension")
+        if raw_max_dim is None:
+            raw_max_dim = job.get("max_dim")
+        max_dimension = max(0, int(raw_max_dim if raw_max_dim is not None else 4096))
+        slot_kind = str(job.get("slot_kind") or job.get("slot") or "base").strip().lower() or "base"
+        srgb = str(job.get("srgb") or "auto").strip().lower() or "auto"
+        normal_space = str(job.get("normal_space") or "auto").strip().lower() or "auto"
+        requested_mip = max(0, int(job.get("requested_mip") or job.get("mip_level") or 0))
+        output_pixel_type = str(job.get("output_pixel_type") or "rgba8").strip().lower() or "rgba8"
+        rejection_reason = _dds_decode_rejection_reason(
+            dds_path,
+            requested_mip=requested_mip,
+            output_pixel_type=output_pixel_type,
+        )
         if rejection_reason:
             _record_directxtex_failure(
                 binary=binary,
@@ -611,12 +642,6 @@ def ensure_directxtex_dds_preview_pngs(
                 reason="unsafe_dds_input",
             )
             continue
-        max_dimension = max(0, int(job.get("max_dimension") if job.get("max_dimension") is not None else job.get("max_dim") or 4096))
-        slot_kind = str(job.get("slot_kind") or job.get("slot") or "base").strip().lower() or "base"
-        srgb = str(job.get("srgb") or "auto").strip().lower() or "auto"
-        normal_space = str(job.get("normal_space") or "auto").strip().lower() or "auto"
-        requested_mip = max(0, int(job.get("requested_mip") or job.get("mip_level") or 0))
-        output_pixel_type = str(job.get("output_pixel_type") or "rgba8").strip().lower() or "rgba8"
         if output_pixel_type not in _OUTPUT_PIXEL_TYPES:
             _record_directxtex_failure(
                 binary=binary,
@@ -668,6 +693,7 @@ def ensure_directxtex_dds_preview_pngs(
                 output_pixel_type=output_pixel_type,
                 slot_kind=slot_kind,
                 normal_space=normal_space,
+                srgb=srgb,
             ),
             result_key=job_key,
             cache_key=cache_key,
@@ -768,9 +794,16 @@ def decode_dds_preview_with_directxtex(
         return None
     source_path = Path(dds_path).expanduser().resolve()
     preview_path = Path(output_png_path).expanduser().resolve()
+    from cdmw.core.protected_roots import check_writable
+
+    check_writable(preview_path)
     if not source_path.is_file():
         return None
-    rejection_reason = _dds_decode_rejection_reason(source_path)
+    rejection_reason = _dds_decode_rejection_reason(
+        source_path,
+        requested_mip=requested_mip,
+        output_pixel_type=output_pixel_type,
+    )
     if rejection_reason:
         _record_directxtex_failure(
             binary=binary,
@@ -790,6 +823,7 @@ def decode_dds_preview_with_directxtex(
         output_pixel_type=output_pixel_type,
         slot_kind=slot_kind,
         normal_space=normal_space,
+        srgb=srgb,
     )
     resolved_timeout = (
         _clamp_native_batch_timeout(float(timeout_seconds))
@@ -802,7 +836,7 @@ def decode_dds_preview_with_directxtex(
             f"|{preview_path}"
         ).encode("utf-8")
     ).hexdigest()
-    with preview_cache_locks((f"directxtex-output:{cache_key}",)):
+    with preview_cache_locks((f"directxtex-output:{preview_path}",)):
         cached_report = read_native_texture_report_sidecar(preview_path)
         if _cached_preview_is_valid(preview_path) and cached_report.get("cache_key") == cache_key:
             return cached_report
@@ -864,7 +898,7 @@ def decode_dds_preview_with_directxtex(
             item["output_path"] = str(preview_path)
             item["cache_key"] = cache_key
             try:
-                publish_preview_pair(staged, preview_path, item)
+                publish_preview_pair(staged, preview_path, item, overwrite=True)
             except (OSError, ValueError) as exc:
                 _record_directxtex_failure(
                     binary=binary,
@@ -932,7 +966,14 @@ def _encode_request_from_mapping(job: Mapping[str, object]) -> NativeTextureEnco
         dds_format=str(job.get("dds_format") or job.get("format") or "BC7_UNORM").strip().upper(),
         width=max(0, int(job.get("width") or job.get("target_width") or 0)),
         height=max(0, int(job.get("height") or job.get("target_height") or 0)),
-        mip_count=max(0, int(job.get("mip_count") if job.get("mip_count") is not None else job.get("mips") or 1)),
+        mip_count=max(
+            0,
+            int(
+                job.get("mip_count")
+                if job.get("mip_count") is not None
+                else (job.get("mips") if job.get("mips") is not None else 1)
+            ),
+        ),
         overwrite=bool(job.get("overwrite", True)),
         source_color_policy=str(job.get("source_color_policy") or "auto").strip().lower(),
         mip_alpha_policy=str(job.get("mip_alpha_policy") or "default").strip().lower(),
@@ -999,9 +1040,10 @@ def _validate_staged_dds(
     expected_height = int(request.height) or source_height
     max_mips = int(math.floor(math.log2(max(expected_width, expected_height)))) + 1
     expected_mips = max_mips if int(request.mip_count) == 0 else min(max_mips, max(1, int(request.mip_count)))
-    reported_format = str(item.get("format") or "").removeprefix("DXGI_FORMAT_").upper()
-    if reported_format != request.dds_format.upper():
-        raise ValueError(f"native DDS format mismatch: expected {request.dds_format}, got {reported_format or 'unknown'}")
+    requested_format = request.dds_format.upper().removeprefix("DXGI_FORMAT_")
+    reported_format = str(item.get("format") or "").upper().removeprefix("DXGI_FORMAT_")
+    if reported_format != requested_format:
+        raise ValueError(f"native DDS format mismatch: expected {requested_format}, got {reported_format or 'unknown'}")
     if int(item.get("width") or 0) != expected_width or int(item.get("height") or 0) != expected_height:
         raise ValueError(
             f"native DDS dimension mismatch: expected {expected_width}x{expected_height}, "
@@ -1010,6 +1052,10 @@ def _validate_staged_dds(
     if int(item.get("mip_count") or 0) != expected_mips:
         raise ValueError(f"native DDS mip mismatch: expected {expected_mips}, got {item.get('mip_count')}")
     inspected = inspect_dds_native_path(staged_path)
+    if inspected.reason and inspected.reason != _UNSUPPORTED_NATIVE_DDS_REASON:
+        raise ValueError(f"published DDS validation failed: {inspected.reason}")
+    if not inspected.reason and not inspected.mip_levels:
+        raise ValueError("published DDS payload is incomplete")
     if inspected.width != expected_width or inspected.height != expected_height or inspected.mip_count != expected_mips:
         raise ValueError("published DDS header does not match the native encode report")
     reported_dxgi = int(item.get("dxgi_format") or 0)
@@ -1017,6 +1063,12 @@ def _validate_staged_dds(
         raise ValueError(
             f"published DDS DXGI format mismatch: expected {reported_dxgi}, got {inspected.dxgi_format}"
         )
+    if inspected.format_name and not inspected.reason:
+        inspected_name = inspected.format_name.upper().removeprefix("DXGI_FORMAT_")
+        if inspected_name != requested_format:
+            raise ValueError(
+                f"published DDS format mismatch: expected {requested_format}, got {inspected_name}"
+            )
 
 
 def encode_dds_with_directxtex(
@@ -1120,6 +1172,23 @@ def encode_dds_batch_with_directxtex(
                 source_path=request.input_path,
                 retry_available=False,
                 reason="invalid_png_input",
+            )
+            continue
+        try:
+            from cdmw.core.protected_roots import ProtectedGameFolderWrite, check_writable
+
+            check_writable(request.output_path)
+        except ProtectedGameFolderWrite:
+            raise
+        except Exception as exc:
+            _record_directxtex_failure(
+                binary=binary,
+                operation="batch-encode-json",
+                returncode="rejected",
+                stderr=str(exc),
+                source_path=request.input_path,
+                retry_available=False,
+                reason="protected_path",
             )
             continue
         if request.output_path.exists() and not request.overwrite:
@@ -1364,3 +1433,66 @@ def _encode_dds_requests_with_directxtex(
         for staged in staged_paths:
             staged.unlink(missing_ok=True)
         shutil.rmtree(job_root, ignore_errors=True)
+
+
+
+def open_image_with_dds_fallback(
+    source: Path | bytes | bytearray | memoryview,
+    *,
+    temp_dir: Optional[Path] = None,
+    slot_kind: str = "material",
+):
+    """Open an image or DDS payload with Pillow, falling back to DirectXTex for DX10/DXGI formats Pillow cannot decode."""
+    import io
+    from PIL import Image
+
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        raw = bytes(source)
+        try:
+            with Image.open(io.BytesIO(raw)) as image:
+                image.load()
+                return image.copy()
+        except (NotImplementedError, OSError, ValueError, SyntaxError):
+            if raw[:4] != b"DDS ":
+                raise
+            with tempfile.TemporaryDirectory(prefix="cdmw_dds_fallback_", dir=temp_dir) as tmp:
+                dds_path = Path(tmp) / "input.dds"
+                png_path = Path(tmp) / "decoded.png"
+                dds_path.write_bytes(raw)
+                decoded = decode_dds_preview_with_directxtex(
+                    dds_path,
+                    png_path,
+                    max_dimension=0,
+                    slot_kind=slot_kind,
+                    normal_space="directx",
+                    srgb="off",
+                )
+                if decoded and png_path.is_file():
+                    with Image.open(png_path) as image:
+                        image.load()
+                        return image.copy()
+            raise
+
+    path = Path(source)
+    try:
+        with Image.open(path) as image:
+            image.load()
+            return image.copy()
+    except (NotImplementedError, OSError, ValueError, SyntaxError):
+        if path.suffix.lower() != ".dds":
+            raise
+        with tempfile.TemporaryDirectory(prefix="cdmw_dds_fallback_", dir=temp_dir) as tmp:
+            png_path = Path(tmp) / "decoded.png"
+            decoded = decode_dds_preview_with_directxtex(
+                path,
+                png_path,
+                max_dimension=0,
+                slot_kind=slot_kind,
+                normal_space="directx",
+                srgb="off",
+            )
+            if decoded and png_path.is_file():
+                with Image.open(png_path) as image:
+                    image.load()
+                    return image.copy()
+        raise

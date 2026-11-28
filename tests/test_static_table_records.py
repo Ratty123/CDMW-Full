@@ -404,3 +404,14 @@ def test_typed_values_read_signed_and_float_storage():
     assert typed_value(FieldRule("int", 8, -1, 1, ""), (1 << 64) - 10000) == -10000
     assert typed_value(FieldRule("uint", 8, 0, 1, ""), 5) == 5
     assert typed_value(FieldRule("float32", 4, 0, 1, ""), struct.unpack("<I", struct.pack("<f", 0.5))[0]) == 0.5
+
+
+def test_dropsetinfo_generations_include_3840():
+    from cdmw.core import compact_static
+    from cdmw.core.static_table_records import _generations, proven_scalar_rules
+
+    gens = _generations("dropsetinfo")
+    assert len(gens) >= 3
+    assert any(label == "3840" for label, _prog, _ov in compact_static.table_generations("dropsetinfo"))
+    fields, members = proven_scalar_rules("dropsetinfo")
+    assert isinstance(fields, object) and isinstance(members, object)

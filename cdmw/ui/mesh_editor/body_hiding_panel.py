@@ -33,6 +33,8 @@ class BodyHidingPanel(QGroupBox):
         layout = QVBoxLayout(self)
         self.enabled_box = QCheckBox(self.tr("Use another shipped shrink tag for this outfit"), self)
         self.enabled_box.setObjectName("mesh_refit_body_hiding_enabled")
+        if choice is not None and self.enabled_box.isEnabled():
+            self.enabled_box.setChecked(True)
         layout.addWidget(self.enabled_box)
         hint = QLabel(self.tr(
             "Changes only this outfit's prefabs, so it never conflicts with another mod's shrink rules. "
@@ -107,7 +109,6 @@ class BodyHidingPanel(QGroupBox):
         initial = self._initial
         if initial is not None and initial.tag in self._rules:
             self.select_tag(initial.tag)
-            self.enabled_box.setChecked(True)
             self.custom.setChecked(initial.custom)
             self._fill_lists(initial)
         else:
@@ -185,10 +186,10 @@ class BodyHidingPanel(QGroupBox):
         Until the shipped tags have loaded, a stored choice (from a draft or an AI
         connection) stands as it is, so a quick Build never drops or erases it.
         """
-        if not self._rules:
-            return self._initial
         if not self.enabled_box.isChecked():
             return None
+        if not self._rules:
+            return self._initial
         rule = self.current_rule()
         if rule is None:
             raise ValueError("Choose a shipped shrink tag, or turn Body hiding off.")

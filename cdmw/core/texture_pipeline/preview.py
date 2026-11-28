@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from cdmw.core.common import raise_if_cancelled
+from cdmw.core.texture_decode_cache import preview_png_is_valid
 from cdmw.core.texture_legacy_compat import resolve_deprecated_preview_source
 from cdmw.core.texture_pipeline.inspection import describe_png_color_type, parse_dds, read_png_header_info
 from cdmw.models import ComparePreviewPaneResult, DdsInfo, NormalizedConfig, RunCancelled, TextureProcessingPlan
@@ -193,8 +194,14 @@ def stage_dds_to_pngs(
         should_skip = False
         if target_png.exists():
             try:
-                should_skip = target_png.stat().st_mtime_ns >= dds_path.stat().st_mtime_ns and target_png.stat().st_size > 0
-            except OSError:
+                is_newer = target_png.stat().st_mtime_ns >= dds_path.stat().st_mtime_ns
+                if is_newer and preview_png_is_valid(target_png):
+                    _w, _h, bit_depth, color_type = read_png_header_info(target_png)
+                    if str(entry.path_kind or "").strip().lower() == "technical_high_precision_path":
+                        should_skip = _validate_high_precision_staged_png(target_png, entry) is None
+                    else:
+                        should_skip = bit_depth == 8 or color_type in {2, 6}
+            except (OSError, ValueError):
                 should_skip = False
 
         if should_skip:

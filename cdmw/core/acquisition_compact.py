@@ -45,18 +45,19 @@ def parse_compact_recipe(raw, *, name="", key_layout=None):
     presentation = layout.data('_description') + b''.join(layout.data(f) for f in
         ('_groupStringInfo','_subGroupStringInfo','_enchantRecipeDesc')) + layout.data('_complteDescription')
     resolved_name = Cursor(layout.data('_stringKey')).text() if '_stringKey' in layout.fields else str(name or '')
+    resolved_kl = 'indexed' if '_staticInfoIndex' in layout.fields else key_layout
     return ItemRecipe(layout.integer('_key',width=4), resolved_name,
         layout.integer('_craftToolInfo',width=2),layout.integer('_itemConsumeType',width=1),
         (RecipeElementalStatus(elemental,bytes(13)),) if elemental else (),
         layout.integer('_needKnowledgeInfo',width=4),Cursor(layout.data('_craftTagName')).text(),
         b''.join(layout.data(f) for f in RECIPE_FLAGS),tuple(ingredients),groups,layout.data('_name'),presentation,
-        counted_integers(layout,'_resultDropInfoList'),counted_integers(layout,'_additionalDropInfoList'),raw)
+        counted_integers(layout,'_resultDropInfoList'),counted_integers(layout,'_additionalDropInfoList'),raw,resolved_kl)
 
 
 def encode_compact_recipe(row):
-    layout = read_compact_layout(row.compact_raw, 'multichangeinfo')
+    layout = read_compact_layout(row.compact_raw, 'multichangeinfo', key_layout=row.key_layout)
     indexed = '_staticInfoIndex' in layout.fields
-    key_layout = 'indexed' if indexed else None
+    key_layout = 'indexed' if indexed else row.key_layout
     source = parse_compact_recipe(row.compact_raw, name=row.name, key_layout=key_layout)
     if row == source:
         return row.compact_raw
@@ -139,16 +140,17 @@ def parse_compact_reward(raw, *, name="", key_layout=None):
         entries.append(ItemReward(item,weight,sub,low,high,level,conditions,extra,cond_bytes))
     cursor.finish()
     resolved_name = Cursor(layout.data('_stringKey')).text() if '_stringKey' in layout.fields else str(name or '')
+    resolved_kl = 'indexed' if indexed else key_layout
     return ItemRewardSet(layout.integer('_key',width=4),resolved_name,
         b''.join(layout.data(field) for field,_ in REWARD_POLICY),tuple(entries),layout.data('_needWeight'),
         layout.integer('_totalDropRate',width=8),layout.integer('_rollDiceSkipRate',width=8),
-        Cursor(layout.data('_originalString')).text(),raw)
+        Cursor(layout.data('_originalString')).text(),raw,resolved_kl)
 
 
 def encode_compact_reward(row):
-    layout = read_compact_layout(row.compact_raw, 'dropsetinfo')
+    layout = read_compact_layout(row.compact_raw, 'dropsetinfo', key_layout=row.key_layout)
     indexed = '_staticInfoIndex' in layout.fields
-    key_layout = 'indexed' if indexed else None
+    key_layout = 'indexed' if indexed else row.key_layout
     source = parse_compact_reward(row.compact_raw, name=row.name, key_layout=key_layout)
     if row == source:
         return row.compact_raw

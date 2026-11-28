@@ -19,6 +19,7 @@ def retained_mod_folder_tools(monkeypatch):
 @pytest.fixture
 def preserve_app_appearance(app):
     """A test that opens the whole shell must not theme later standalone widgets."""
+    from cdmw.ui.app_event_hub import remove_app_event_filter
     from cdmw.ui.shell.theme_controller import _DATA_FONT_CLASS_NAMES, _INSTALLED_CLASS_FONTS_ATTRIBUTE, _UI_FONT_CLASS_NAMES
 
     font, palette, stylesheet = app.font(), app.palette(), app.styleSheet()
@@ -27,6 +28,7 @@ def preserve_app_appearance(app):
     properties = {name: app.property(name) for name in ("_cdmw_theme_key", "_cdmw_ui_density", "_cdmw_layout_scale")}
     registered = getattr(app, _INSTALLED_CLASS_FONTS_ATTRIBUTE, None)
     registered = dict(registered) if registered is not None else None
+    had_display_scaling = getattr(app, "_cdmw_display_scaling", None)
     yield
     app.setStyleSheet(stylesheet)
     app.setPalette(palette)
@@ -37,6 +39,14 @@ def preserve_app_appearance(app):
     for name, value in properties.items():
         app.setProperty(name, value)
     setattr(app, _INSTALLED_CLASS_FONTS_ATTRIBUTE, registered)
+    current_scaling = getattr(app, "_cdmw_display_scaling", None)
+    if current_scaling is not None and current_scaling is not had_display_scaling:
+        remove_app_event_filter(app, current_scaling)
+        for timer_attr in ("_timer", "_window_timer"):
+            timer = getattr(current_scaling, timer_attr, None)
+            if timer is not None:
+                timer.stop()
+        setattr(app, "_cdmw_display_scaling", had_display_scaling)
 
 
 @pytest.fixture(autouse=True)

@@ -47,10 +47,18 @@ def recolour_glow_pixels(image, colour, regions):
 
 def encode_glow_surface(payload, colour_hex, regions, *, part_name, stop_event=None):
     from PIL import Image
+    from cdmw.core.dds_native import inspect_dds_native
     from cdmw.core.texture_native import ensure_directxtex_dds_preview_png, encode_dds_with_directxtex
     from cdmw.domain.textures.output import max_mips_for_size
 
     raise_if_cancelled(stop_event)
+    use_srgb = False
+    if payload.startswith(b"DDS "):
+        src_info = inspect_dds_native(payload)
+        use_srgb = bool(not src_info.reason and src_info.srgb)
+    dds_format = "BC7_UNORM_SRGB" if use_srgb else "BC7_UNORM"
+    color_policy = "assume_srgb" if use_srgb else "ignore_srgb_metadata"
+    mip_alpha_policy = "default" if use_srgb else "separate"
     colour = tuple(int(colour_hex[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
     with TemporaryDirectory(prefix="cdmw_glow_surface_") as directory:
         root = Path(directory)
@@ -64,9 +72,9 @@ def encode_glow_surface(payload, colour_hex, regions, *, part_name, stop_event=N
             pixels = recolour_glow_pixels(image, colour, regions)
         png, dds = root / "base.png", root / "base.dds"
         pixels.save(png)
-        report = encode_dds_with_directxtex(png, dds, dds_format="BC7_UNORM",
+        report = encode_dds_with_directxtex(png, dds, dds_format=dds_format,
             width=pixels.width, height=pixels.height, mip_count=max_mips_for_size(*pixels.size),
-            source_color_policy="ignore_srgb_metadata", stop_event=stop_event)
+            source_color_policy=color_policy, mip_alpha_policy=mip_alpha_policy, stop_event=stop_event)
         pixels.close()
         raise_if_cancelled(stop_event)
         if not report or not dds.is_file() or not dds.stat().st_size:

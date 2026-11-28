@@ -320,7 +320,8 @@ class GameTableRelationService:
                     continue
                 try:
                     record = decode_record(loaded.table, layer.body[start:end], start=start,
-                                           key_width=parsed.key_width, member_rules=member_rules)
+                                           key_width=parsed.key_width, member_rules=member_rules,
+                                           key_layout=parsed.key_layout, name=directory.string_key)
                 except ValueError:
                     versions.append(LayerVersion(layer.stem, {"(row)": "not readable"}))
                     break

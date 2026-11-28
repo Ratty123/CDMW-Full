@@ -182,6 +182,8 @@ class TextureEditorNativeDdsService:
                 height=document.height,
                 mip_count=resolved.mip_count,
                 overwrite=options.overwrite,
+                source_color_policy="assume_srgb" if resolved.srgb else "ignore_srgb_metadata",
+                mip_alpha_policy=resolved.mip_alpha_policy,
                 timeout_seconds=options.timeout_seconds,
             )
         if not report:
@@ -252,6 +254,9 @@ class TextureEditorNativeDdsService:
         if texture_native.find_directxtex_texture_binary() is None:
             raise NativeTextureEditorExportError("Native DirectXTex texture backend cd-texture-dx is missing.")
         dds_path = Path(output_path).expanduser().resolve()
+        from cdmw.core.protected_roots import check_writable
+
+        check_writable(dds_path)
         # Stage beside the output (the caller's folder), not in the system temp folder.
         temp_parent = Path(temp_root).expanduser().resolve() if temp_root is not None else dds_path.parent
         temp_parent.mkdir(parents=True, exist_ok=True)
@@ -273,6 +278,7 @@ class TextureEditorNativeDdsService:
                 # say so (as the other untagged-PNG encodes do) rather than let "auto" convert them
                 # again; linear data keeps its bytes (H3 of the review).
                 source_color_policy="assume_srgb" if original.srgb else "ignore_srgb_metadata",
+                mip_alpha_policy="default" if original.srgb else "separate",
                 timeout_seconds=timeout_seconds,
             )
             if not report:
@@ -346,6 +352,7 @@ class TextureEditorNativeDdsService:
             max_dimension=max(1, int(options.preview_max_dimension or max(document.width, document.height))),
             slot_kind=_slot_kind_for_preset(options.preset_key),
             srgb="srgb" if bool(result.report.get("srgb")) else "linear",
+            normal_space="directx" if _slot_kind_for_preset(options.preset_key) == "normal" else "auto",
             timeout_seconds=options.timeout_seconds,
             temp_root=options.temp_root,
         )

@@ -86,7 +86,7 @@ def _operation_item(intent) -> Optional[int]:
     return item if isinstance(item, int) and not isinstance(item, bool) else None
 
 
-def write_operations(folder: Path, title: str, targets, *, owned_items=(), description: str = "") -> None:
+def write_operations(folder: Path, title: str, targets, *, owned_items=(), description: str = "", requires_dlc: bool = False) -> None:
     """Write shop and item group additions as DMM V3 operations beside a mod's archive.
 
     DMM applies them to the base and the DLC's rows alike; a table copy would replace
@@ -102,9 +102,12 @@ def write_operations(folder: Path, title: str, targets, *, owned_items=(), descr
         restated.setdefault(target["file"], set()).update(
             item for item in map(_operation_item, target["intents"]) if item is not None)
     existing = []
+    needs_dlc = bool(requires_dlc)
     if path.is_file():
         try:
-            existing = json.loads(path.read_text(encoding="utf-8")).get("targets") or []
+            existing_doc = json.loads(path.read_text(encoding="utf-8"))
+            existing = existing_doc.get("targets") or []
+            needs_dlc = needs_dlc or bool((existing_doc.get("modinfo") or {}).get("requires_dlc"))
         except (OSError, ValueError, AttributeError) as exc:
             raise ValueError(f"The mod's {OPERATIONS_FILE} cannot be read to add to it: {exc}") from exc
     merged: dict[str, list] = {}
@@ -124,8 +127,11 @@ def write_operations(folder: Path, title: str, targets, *, owned_items=(), descr
     if not merged:
         path.unlink(missing_ok=True)
         return
-    operations = dict(format=3, modinfo=dict(title=f"{title} (item registrations)", version="1.0.0", author="CDMW",
-                                             description=description or "Adds CDMW's parts, shop stock and item groups. Requires DMM 4.4.0 or newer."),
+    modinfo = dict(title=f"{title} (item registrations)", version="1.0.0", author="CDMW",
+                   description=description or "Adds CDMW's parts, shop stock and item groups. Requires DMM 4.4.0 or newer.")
+    if needs_dlc:
+        modinfo["requires_dlc"] = True
+    operations = dict(format=3, modinfo=modinfo,
                       targets=[dict(file=name, intents=intents) for name, intents in merged.items()])
     path.write_text(json.dumps(operations, indent=2) + "\n", encoding="utf-8")
 
@@ -310,9 +316,10 @@ def _plain_copy(path: str, data: bytes) -> bytes:
     """A private copy of a partially compressed game texture, read back whole, keeps the
     compressed mip sizes in its header; the game then reads the whole mips short and
     draws noise. DMM serves the file as it is, so its header must give the real sizes."""
-    if _PRIVATE_COPY.search(path) and data[:4] == b"DDS ":
-        from cdmw.core.pathc_format import PathcError, with_stored_mip_sizes
+    if str(path).lower().endswith(".dds") and data[:4] == b"DDS ":
+        from cdmw.core.pathc_format import PathcError, validate_dds_payload, with_stored_mip_sizes
         try:
+            validate_dds_payload(data)
             return with_stored_mip_sizes(data)
         except PathcError:
             return data

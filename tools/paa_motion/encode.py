@@ -24,6 +24,7 @@ the flags that are set; `canonical_flags` works out which those are.
 
 from __future__ import annotations
 
+import math
 import struct
 from typing import Sequence
 
@@ -63,6 +64,9 @@ def _check_keys(keys: Sequence[Key], components: int, what: str) -> None:
         previous = frame
         if len(values) != components:
             raise PaaEncodeError(f"{what} key at frame {frame} needs {components} components, got {len(values)}")
+        for value in values:
+            if not math.isfinite(float(value)):
+                raise PaaEncodeError(f"{what} key at frame {frame} has non-finite value {value!r}")
 
 
 def _encode_channel(
@@ -80,7 +84,10 @@ def _encode_channel(
             raise PaaEncodeError(f"frame {frame} does not fit a u16")
         out += struct.pack("<H", frame)
         out += filler
-        out += struct.pack(fmt, *values)
+        try:
+            out += struct.pack(fmt, *values)
+        except (OverflowError, struct.error) as exc:
+            raise PaaEncodeError(f"channel value at frame {frame} cannot be packed ({fmt}): {exc}") from exc
     return bytes(out)
 
 
@@ -163,6 +170,8 @@ def _prelude_bytes(clip: MotionClip) -> bytes:
             )
         out += bounds
     if flags & FLAG_UNIT_SCALE:
+        if not math.isfinite(float(clip.unit_scale)):
+            raise PaaEncodeError(f"clip unit_scale must be finite, got {clip.unit_scale!r}")
         out += struct.pack("<f", clip.unit_scale)
     if flags & FLAG_SKELETON_PATH:
         if carried.skeleton_path:
@@ -172,6 +181,8 @@ def _prelude_bytes(clip: MotionClip) -> bytes:
             if len(path) > 0xFF:
                 raise PaaEncodeError(f"skeleton path is {len(path)} bytes, past the u8 length")
             out += bytes([len(path)]) + path
+    if not math.isfinite(float(clip.duration)):
+        raise PaaEncodeError(f"clip duration must be finite, got {clip.duration!r}")
     out += struct.pack("<f", clip.duration)
     out += carried.prelude_gap
     return bytes(out)

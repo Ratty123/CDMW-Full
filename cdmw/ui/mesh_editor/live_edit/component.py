@@ -24,7 +24,7 @@ from cdmw.ui.mesh_editor.tab_rust_process import MeshEditorRustProcessMixin
 HOST_NAMES = (
     "_archive_refit_picker", "_archive_sidecar_indexes", "_archive_texture_indexes", "_cloth_collision_picker",
     "_current_target_entry", "_hair_context_preparation", "_hair_picker",
-    "_pending_hair_character", "_pending_hair_context",
+    "_pending_hair_character", "_pending_hair_context", "_pending_hair_keep_scalp_cap",
     "_start_archive_material_context_resolution", "_start_mesh_mod_build_requested", "_sync_state",
     "_sync_textures_panel_availability", "_texture_tools_panel", "_textures_panel", "archive_material_context_package_path",
     "archive_material_context_verified_for_rust", "archive_physics_profile_context",
@@ -77,7 +77,7 @@ STATE_NAMES = (
     "standalone_rust_process_generation", "standalone_rust_protocol_events", "standalone_rust_protocol_queue",
     "standalone_rust_protocol_request_id", "standalone_rust_protocol_status", "standalone_rust_protocol_thread",
     "standalone_rust_protocol_worker", "standalone_rust_ready", "standalone_rust_ready_timer",
-    "standalone_rust_relaunch_request", "standalone_rust_save_status_sent",
+    "standalone_rust_relaunch_request", "_standalone_rust_crash_rewrite_active", "standalone_rust_save_status_sent",
     "standalone_rust_save_status_timer", "standalone_rust_session_root", "standalone_rust_stale_sessions_swept",
     "standalone_rust_stderr_diagnostic", "standalone_rust_stderr_in_backtrace", "standalone_rust_stderr_partial",
     "standalone_rust_stderr_tail", "standalone_rust_stdout_buffer", "standalone_rust_stop_after_protocol",

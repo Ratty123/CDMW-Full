@@ -1,6 +1,7 @@
 """Source-preserving PAC_XML/PAMI edits for the decoded shader experiments."""
 from __future__ import annotations
 
+import hashlib
 import re
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
@@ -10,6 +11,47 @@ from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_
 from cdmw.domain.mesh.shader_controls import (VEIL_LAYER_FIELDS, VEIL_PRE_PATCH_FIELDS, VEIL_LAYERS_KEY, VEIL_LAYER_TRANSFORMS,
                                              VEIL_REPEAT, VEIL_OFFSET, VEIL_ROTATION, veil_layer_inputs, veil_transform_bytes, NEW_ITEM_FAMILIES, EYE_COVER, EYE_COVER_TEXTURE_FIELDS,
                                              BLENDED_SHADERS, ShaderControls, family_for, validate_choices)
+
+
+_KNOWN_PARAMETER_ITEM_IDS = {
+    "_baseColorTexture": "7",
+    "_normalTexture": "6",
+    "_materialTexture": "6",
+    "_heightTexture": "4",
+    "_maskTexture": "2",
+    "_alphaTexture": "4501334226108414",
+    "_wingFlowTex1": "2140119001002001",
+    "_wingFlowProgress": "2140119001002002",
+}
+
+
+def _unique_parameter_item_id(block: str, name: str, preferred: str) -> str:
+    params_match = re.search(r'<Vector\b[^>]*\bName=["\']_parameters["\'][^>]*>(.*?)</Vector>', block, re.S | re.I)
+    scope = params_match.group(1) if params_match else block
+    used = set(re.findall(r'\bItemID="([^"]+)"', scope))
+    candidate = preferred if (preferred and preferred != "0") else _KNOWN_PARAMETER_ITEM_IDS.get(name, "")
+    if candidate and candidate not in used:
+        return candidate
+    salt = 0
+    while True:
+        digest = hashlib.sha256(f"cdmw_param:{name}:{salt}".encode("utf-8")).digest()
+        val = int.from_bytes(digest[:7], "little") & ((1 << 50) - 1)
+        candidate = str(max(1000000, val))
+        if candidate not in used and candidate != "0":
+            return candidate
+        salt += 1
+
+
+def _parse_int_attr(element, attr: str, default: int) -> int:
+    if element is None:
+        return default
+    raw = (element.get(attr) or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw, 0)
+    except ValueError:
+        return int(float(raw))
 
 
 def _parameter_rows(block):
@@ -245,8 +287,9 @@ def _write_parameter(block, name, kind, value, item_id, *, static):
         return block[:vector.end()] + row + block[vector.end():]
     index = max((int(v) for v in re.findall(r'\bIndex="(\d+)"', block)), default=-1) + 1
     # StringItemID/_name carry the parameter identity. Preserve donor IDs where
-    # known; zero follows the existing source-driven writer for new named fields.
-    row = f'<MaterialParameter{kind} StringItemID="{name}" ItemID="{item_id}" _name="{name}"'
+    # known and guarantee a unique non-zero ItemID within _parameters.
+    resolved_item_id = _unique_parameter_item_id(block, name, str(item_id or "0"))
+    row = f'<MaterialParameter{kind} StringItemID="{name}" ItemID="{resolved_item_id}" _name="{name}"'
     row += (f' Index="{index}"><ResourceReferencePath_ITexture Name="_value" _path="{value}"/></MaterialParameterTexture>'
             if kind == "Texture" else f' _value="{value}" Index="{index}"/>')
     return append_emission_parameter(block, row)
@@ -339,12 +382,12 @@ def _rewrite_block(block, shader, controls, *, static, texture_paths=None):
             value = "#" + "".join(f"{round(v * 255):02X}" for v in numbers) + alpha
         elif field.kind in {"Byte4", "NormalizedByte4"}:
             existing = parameters.get(name)
-            raw = int(existing.get("_value", "128")) if existing is not None else 128
+            raw = _parse_int_attr(existing, "Value" if static else "_value", 128)
             byte = round(numbers[0] * 255) if field.kind == "NormalizedByte4" else int(numbers[0])
             value = str((raw & 0xFFFFFF00) | byte)
         elif field.kind == "BitFlag32":
             existing = parameters.get(name)
-            raw = int(existing.get("Value" if static else "_value", "0")) if existing is not None else 0
+            raw = _parse_int_attr(existing, "Value" if static else "_value", 0)
             value = str((raw & 0xFFFFFFFE) | int(numbers[0]))
         elif field.kind == "Int":
             value = str(int(numbers[0]))
@@ -356,15 +399,16 @@ def _rewrite_block(block, shader, controls, *, static, texture_paths=None):
         if "_eyeCoverDiffuseParameter" not in parameters and "_eyeCoverDiffuseParameter" not in controls.effective_values():
             block = _write_parameter(block, "_eyeCoverDiffuseParameter", "Byte4", "128",
                                      family.fields[0].item_id, static=False)
-        for name in ("_alphaTexture", "_materialTexture"):
+        for name, default_id in (("_alphaTexture", "4501334226108414"), ("_materialTexture", "6")):
             if name in texture_paths:
-                block = _write_parameter(block, name, "Texture", texture_paths[name], "0", static=False)
+                block = _write_parameter(block, name, "Texture", texture_paths[name], default_id, static=False)
             elif name not in parameters:
                 raise ValueError(f"EyeCover requires an explicit {name} binding; its game default uses a face texture.")
     if controls.cutout_mask is not None:
         if not texture_paths or not texture_paths.get("_wingFlowTex1"):
             raise ValueError("Painted cutouts require owned mask texture preparation.")
-        block = _write_parameter(block, "_wingFlowTex1", "Texture", texture_paths["_wingFlowTex1"], "0", static=False)
+        block = _write_parameter(block, "_wingFlowTex1", "Texture", texture_paths["_wingFlowTex1"],
+                                 _KNOWN_PARAMETER_ITEM_IDS["_wingFlowTex1"], static=False)
     if shader != family.shader:
         pattern = r'(<Common\b[^>]*\bMaterialName=)"[^"]*"' if static else r'(\b_materialName=)"[^"]*"'
         block, count = re.subn(pattern, lambda match: match[1] + f'"{family.shader}"', block, count=1)
@@ -372,7 +416,8 @@ def _rewrite_block(block, shader, controls, *, static, texture_paths=None):
             raise ValueError("Cannot identify the material shader.")
         # Explicit defaults avoid inheriting Wing's partially hidden default pose.
         if family.shader == "SkinnedMeshWing" and "_wingFlowProgress" not in controls.effective_values():
-            block = _write_parameter(block, "_wingFlowProgress", "Float", "2", "0", static=False)
+            block = _write_parameter(block, "_wingFlowProgress", "Float", "2",
+                                     _KNOWN_PARAMETER_ITEM_IDS["_wingFlowProgress"], static=False)
     # Make inherited mask dependencies visible to the package/preview resolvers.
     if family.mask and family.default_mask and family.mask not in parameters and controls.cutout_mask is None:
         block = _write_parameter(block, family.mask, "Texture", family.default_mask, "0", static=static)
@@ -384,16 +429,16 @@ def _rewrite_block(block, shader, controls, *, static, texture_paths=None):
 
 
 def _solid_base_texture(existing):
-    """A texture row naming the engine's constant colour, from the main layer colour."""
-    colour = "ff888888"
+    """Real shipped neutral white texture plus extracted layer tint colour (#RRGGBBFF)."""
+    tint_hex = None
     for name in ("_dyeingDetailLayerColorMaskR", "_tintColorR", "_dyeingColor"):
         raw = existing[name].get("_value", "") if name in existing else ""
         if re.fullmatch(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", raw):
-            colour = "ff" + raw[1:7].lower()
+            tint_hex = f"#{raw[1:7].lower()}ff"
             break
     row = ET.Element("MaterialParameterTexture")
-    ET.SubElement(row, "ResourceReferencePath_ITexture", {"Name": "_value", "_path": f"texture/nonetexture0x{colour}.dds"})
-    return row
+    ET.SubElement(row, "ResourceReferencePath_ITexture", {"Name": "_value", "_path": "texture/nonetexture0xffffffff.dds"})
+    return row, tint_hex
 
 
 def rebuild_material_layout(block, family, dropped=(), *, force=False):
@@ -417,8 +462,13 @@ def rebuild_material_layout(block, family, dropped=(), *, force=False):
         if not force:
             raise ValueError("Rebuilding needs a source material with a base colour texture.")
         # A layered material can take all its colour from detail layers. Force
-        # replace then uses the game's constant-colour texture in that layer's colour.
-        existing = {**existing, "_baseColorTexture": _solid_base_texture(existing)}
+        # replace binds shipped white nonetexture0xffffffff.dds and carries the
+        # extracted layer colour through the shader's tint parameter.
+        base_row, extracted_tint = _solid_base_texture(existing)
+        existing = {**existing, "_baseColorTexture": base_row}
+        tint_field = {"SkinnedMeshTransparency": "_dyeingColor", "SkinnedMeshGlass": "_glassColor"}.get(family.shader)
+        if extracted_tint and tint_field and tint_field not in existing:
+            existing[tint_field] = ET.Element("MaterialParameterColor", {"_value": extracted_tint})
     fields = {field.name: field for field in family.fields}
     indent = re.search(r'\n[ \t]*(?=<MaterialParameter)', vector.group("body") or "")
     indent = indent.group() if indent else ""
@@ -427,10 +477,11 @@ def rebuild_material_layout(block, family, dropped=(), *, force=False):
         old = existing.get(name)
         if kind == "Field":
             field = fields[name]
-            kind, item_id = field.kind, field.item_id
+            kind = "Byte4" if field.kind == "NormalizedByte4" else field.kind
+            item_id = field.item_id
             if old is not None:
                 value = old.get("_value", "")
-            elif kind == "Color":
+            elif field.kind == "Color":
                 value = "#" + "".join(f"{round(v * 255):02X}" for v in field.default) + "FF"
             else:
                 value = " ".join(f"{v:.9g}" for v in field.default)

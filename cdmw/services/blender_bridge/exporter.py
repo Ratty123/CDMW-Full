@@ -61,6 +61,13 @@ class BlenderDirectExporter:
             else:
                 edited_mesh = import_gltf(staged_glb, preserve_authoring=True).mesh
 
+        try:
+            from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+
+            edited_mesh = recover_returned_vertex_splits(edited_mesh, original_mesh)
+        except Exception:  # noqa: BLE001 - fall back to raw imported topology below
+            pass
+
         same_topology = len(edited_mesh.submeshes) == len(original_mesh.submeshes) and all(
             len(a.vertices) == len(b.vertices)
             and [tuple(f) for f in a.faces] == [tuple(f) for f in b.faces]
@@ -122,7 +129,12 @@ class BlenderDirectExporter:
 
     @staticmethod
     def write_game_file(output_path: Path | str, data: bytes) -> Path:
+        from cdmw.core.protected_roots import check_writable
+
         target = Path(output_path)
+        if target.suffix.lower() not in {".pac", ".pam", ".pamlod", ".paa"}:
+            raise ValueError(f"Unsupported game output file extension: {target.suffix or '<none>'}")
+        check_writable(target)
         atomic_write_bytes(target, data)
         return target
 
@@ -138,9 +150,12 @@ class BlenderDirectExporter:
 
         if not entries_payloads:
             raise ValueError("Nothing was supplied to package into a DMM mod.")
+        from cdmw.core.protected_roots import check_writable
+
         title = sanitize_mod_title(mod_title)
         root = Path(output_root)
         mod_dir = root / title
+        check_writable(mod_dir)
         mod_dir.mkdir(parents=True, exist_ok=True)
         warnings: list[str] = []
 
@@ -156,11 +171,42 @@ class BlenderDirectExporter:
                 ArchivePatchRequest(entry=entry, payload_data=data)
                 for entry, _rel, data in entries_payloads
             ]
-            export_archive_overlay_package(
+            result = export_archive_overlay_package(
                 requests,
                 package_root=mod_dir,
                 game_root=game_root,
                 for_dmm=True,
+            )
+            manifest = {
+                "format": "v1",
+                "schema_version": 1,
+                "kind": "archive_override_mod",
+                "name": title,
+                "title": title,
+                "game": "Crimson Desert",
+                "target_game": result.target_game,
+                "version": "1.0.0",
+                "author": "",
+                "description": f"Exported from Blender via CDMW ({result.file_count} file(s)).",
+                "generator": "Crimson Desert Mod Workbench - Blender Bridge",
+                "files_dir": ".",
+                "manager_targets": ["dmm"],
+                "manager_target_labels": ["Definitive Mod Manager"],
+                "structure": "archive_group",
+                "archive_group": result.group,
+                "file_count": result.file_count,
+                "overrides": list(result.paths),
+            }
+            atomic_write_json(mod_dir / "manifest.json", manifest)
+            atomic_write_json(
+                mod_dir / "modinfo.json",
+                {
+                    "name": title,
+                    "title": title,
+                    "version": "1.0.0",
+                    "author": "",
+                    "description": manifest["description"],
+                },
             )
             return mod_dir, warnings
 
@@ -173,6 +219,39 @@ class BlenderDirectExporter:
                 dest = mod_dir / clean_rel
             atomic_write_bytes(dest, data)
             manifest_files.append({"path": clean_rel, "size": len(data)})
+        overrides = [item["path"] for item in manifest_files]
+        description = f"Loose files exported from Blender via CDMW ({len(overrides)} file(s))."
+        atomic_write_json(
+            mod_dir / "manifest.json",
+            {
+                "format": "v1",
+                "schema_version": 1,
+                "kind": "archive_loose_mod",
+                "name": title,
+                "title": title,
+                "game": "Crimson Desert",
+                "version": "1.0.0",
+                "author": "",
+                "description": description,
+                "generator": "Crimson Desert Mod Workbench - Blender Bridge",
+                "files_dir": ".",
+                "manager_targets": ["dmm"],
+                "manager_target_labels": ["Definitive Mod Manager"],
+                "structure": "game_relative",
+                "file_count": len(overrides),
+                "overrides": overrides,
+            },
+        )
+        atomic_write_json(
+            mod_dir / "modinfo.json",
+            {
+                "name": title,
+                "title": title,
+                "version": "1.0.0",
+                "author": "",
+                "description": description,
+            },
+        )
         atomic_write_json(
             mod_dir / "cdmw_mod_manifest.json",
             {"title": title, "source": "blender_bridge_v3", "files": manifest_files},

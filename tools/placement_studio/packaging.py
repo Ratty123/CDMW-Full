@@ -457,10 +457,12 @@ def build_package(
 
     from cdmw.core.atomic_file import atomic_publish_directory
     from cdmw.core.mod_package import finalize_mod_package_export
+    from cdmw.core.protected_roots import check_writable
     from cdmw.domain.packages.export_policy import ModPackageExportOptions
     from cdmw.models import ModPackageInfo
 
     root = Path(out_root)
+    check_writable(root)
     _validate_destination(root, replace_existing=replace_existing)
     resolved = root.resolve()
     root.parent.mkdir(parents=True, exist_ok=True)
@@ -718,20 +720,24 @@ def build_for_operations(
             "The selected operation changes no file, so there is nothing to package"
         )
     extra = dict(extra_files or {})
-    overlap = sorted(set(extra) & set(files))
+    files_by_lower = {path.lower(): path for path in files}
+    overlap = sorted({files_by_lower[path.lower()] for path in extra if path.lower() in files_by_lower})
     if overlap:
         raise PackagingError(
             "Two kinds of change edit the same file, so they cannot share one mod: "
             + ", ".join(overlap)
         )
     files = {**files, **extra}
+    files_by_lower.update({path.lower(): path for path in extra})
     transforms = dict(file_transforms or {})
-    clash = sorted(set(transforms) & set(extra))
+    extra_lower = {path.lower() for path in extra}
+    clash = sorted(path for path in transforms if path.lower() in extra_lower)
     if clash:
         raise PackagingError(
             "Two kinds of change edit the same file, so they cannot share one mod: " + ", ".join(clash))
     for path, transform in transforms.items():
-        files[path] = transform.apply(files.get(path))
+        canonical = files_by_lower.get(path.lower(), path)
+        files[canonical] = transform.apply(files.get(canonical))
     baseline_read = _baseline_reader(baseline)
 
     def base_for(path: str) -> Optional[bytes]:
@@ -745,6 +751,7 @@ def build_for_operations(
     selected = [op for op in session.operations() if op.operation_id in set(wanted)]
     manifest = operation_manifest(selected, verdict.summary, units=units)
     from .prepared_move import digest
+    manifest["payload_paths"] = sorted(files)
     manifest["payload_sha256"] = {path: digest(data) for path, data in sorted(files.items())}
     if extra:
         manifest["other_edited_files"] = sorted(extra)

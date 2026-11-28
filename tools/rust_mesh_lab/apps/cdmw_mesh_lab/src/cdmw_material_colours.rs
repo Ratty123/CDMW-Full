@@ -18,7 +18,11 @@ pub(crate) fn hex_rgb(colour: [u8; 3]) -> String {
 impl LabApplication {
     /// The colour rows a part's PAC material already declares (tints, wear tints,
     /// dyes), edited in place. Draws the section and says whether it is open.
-    pub(super) fn draw_cdmw_material_colours(&self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) -> bool {
+    pub(super) fn draw_cdmw_material_colours(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+    ) -> bool {
         let Some(state) = self.cdmw_state.get("material_colours") else {
             return false;
         };

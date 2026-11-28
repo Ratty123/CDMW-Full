@@ -247,8 +247,10 @@ class LiveLinkController(QObject):
 
     def request_shutdown(self) -> None:
         from cdmw.services.live_link import unregister_preview_service
+        from cdmw.ui.live_link.studio_apply import cancel_pending_applies
 
         unregister_preview_service(self.preview_provider)
+        cancel_pending_applies()
         self._debounce.stop()
         self.previews.request_shutdown()
         self.poller.request_shutdown()

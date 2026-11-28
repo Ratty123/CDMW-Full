@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import hashlib
+import math
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -487,10 +488,18 @@ def _validate_field_value(field: PacXmlField, raw_value: object) -> str:
 
 
 def _normalized_replacement_value(field: PacXmlField, value: str) -> str:
-    if field.kind == "color" and field.value.startswith("#"):
-        parsed = _parse_color_components(value, field.value)
-        alpha = field.value.lstrip("#")[6:8] if len(field.value.lstrip("#")) == 8 else ""
-        return _format_hex_color(parsed, alpha)
+    if field.kind == "color":
+        if field.value.startswith("#") or not field.explicit:
+            red, green, blue, explicit_alpha = _parse_color_rgba(value, field.value)
+            if explicit_alpha is not None:
+                alpha = f"{max(0, min(255, round(explicit_alpha * 255))):02x}"
+            elif len(field.value.lstrip("#")) == 8:
+                alpha = field.value.lstrip("#")[6:8]
+            elif not field.explicit:
+                alpha = "ff"
+            else:
+                alpha = ""
+            return _format_hex_color((red, green, blue), alpha)
     if field.kind == "bool":
         normalized = value.casefold()
         if field.value.casefold() in {"true", "false"}:
@@ -648,19 +657,32 @@ def _local_name(name: str) -> str:
 def _numeric_tokens(value: str) -> tuple[float, ...]:
     tokens = [token for token in re.split(r"[\s,;]+", str(value).strip()) if token]
     try:
-        return tuple(float(token) for token in tokens)
+        parsed = tuple(float(token) for token in tokens)
     except ValueError as exc:
         raise ValueError(f"Invalid numeric value: {value}") from exc
+    if any(not math.isfinite(item) for item in parsed):
+        raise ValueError(f"Non-finite numeric value: {value}")
+    return parsed
 
 
-def _parse_color_components(value: str, original: str = "") -> tuple[float, float, float]:
+def _parse_color_rgba(value: str, original: str = "") -> tuple[float, float, float, float | None]:
     normalized = str(value).strip().lstrip("#")
-    if re.fullmatch(r"[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", normalized):
-        return tuple(int(normalized[index : index + 2], 16) / 255.0 for index in (0, 2, 4))  # type: ignore[return-value]
+    if re.fullmatch(r"[0-9a-fA-F]{8}", normalized):
+        channels = tuple(int(normalized[index : index + 2], 16) / 255.0 for index in (0, 2, 4, 6))
+        return channels[0], channels[1], channels[2], channels[3]
+    if re.fullmatch(r"[0-9a-fA-F]{6}", normalized):
+        channels = tuple(int(normalized[index : index + 2], 16) / 255.0 for index in (0, 2, 4))
+        return channels[0], channels[1], channels[2], None
     values = _numeric_tokens(value)
     if len(values) < 3:
         raise ValueError(f"Invalid color value: {value or original}")
-    return values[0], values[1], values[2]
+    alpha = values[3] if len(values) >= 4 else None
+    return values[0], values[1], values[2], alpha
+
+
+def _parse_color_components(value: str, original: str = "") -> tuple[float, float, float]:
+    red, green, blue, _alpha = _parse_color_rgba(value, original)
+    return red, green, blue
 
 
 def _format_hex_color(values: Sequence[float], alpha: str = "") -> str:

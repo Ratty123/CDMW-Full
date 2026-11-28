@@ -1793,6 +1793,28 @@ def _archive_entry_identity_signature(entry: ArchiveEntry) -> Tuple[object, ...]
         )
     except OSError:
         paz_stamp = (0, 0)
+    prepared_path_value = getattr(entry, "prepared_path", None)
+    prepared_sha256 = str(getattr(entry, "prepared_sha256", "") or "").strip().lower()
+    prepared_size = getattr(entry, "prepared_size", None)
+    prepared_stamp: Tuple[object, ...] = ()
+    if prepared_path_value is not None:
+        if prepared_sha256:
+            prepared_stamp = (
+                "prepared_sha256",
+                prepared_sha256,
+                int(prepared_size) if prepared_size is not None else -1,
+            )
+        else:
+            try:
+                prep_stat = Path(prepared_path_value).stat()
+                prepared_stamp = (
+                    "prepared_stat",
+                    str(prepared_path_value),
+                    int(prep_stat.st_size),
+                    int(getattr(prep_stat, "st_mtime_ns", int(prep_stat.st_mtime * 1_000_000_000))),
+                )
+            except OSError:
+                prepared_stamp = ("prepared_missing", str(prepared_path_value))
     return (
         str(getattr(entry, "path", "") or "").replace("\\", "/"),
         str(getattr(entry, "pamt_path", "") or ""),
@@ -1803,6 +1825,7 @@ def _archive_entry_identity_signature(entry: ArchiveEntry) -> Tuple[object, ...]
         int(getattr(entry, "orig_size", 0)),
         int(getattr(entry, "flags", 0)),
         int(getattr(entry, "paz_index", 0)),
+        prepared_stamp,
     )
 
 

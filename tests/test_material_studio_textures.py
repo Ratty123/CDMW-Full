@@ -8,6 +8,7 @@ import pytest
 
 from cdmw.core import shader_texture_store
 from cdmw.core.material_shader_controls import control_material_variants, rewrite_texture_paths
+from cdmw.core.pac_xml_surface_layer import _uniform_dds
 from cdmw.domain.mesh.replacement import MeshReplacementState, ReplacementFile, ReplacementPart
 from cdmw.domain.mesh.shader_controls import ShaderControls, catalogue_payload
 from cdmw.services.mesh_replacement_draft import load_replacement_state, save_replacement_state
@@ -17,7 +18,7 @@ from cdmw.services.mesh_shader_controls import (_with_chosen_textures, build_sha
 MESH = "character/model/1_pc/2_phw/armor/20_mask/cd_phw_01_mask_0271.pac"
 SIDECAR = "character/modelproperty/1_pc/2_phw/armor/20_mask/cd_phw_01_mask_0271.pac_xml"
 PART = "cd_phm_00_mask_0248"
-DDS = b"DDS " + bytes(124) + b"height pixels"
+DDS = _uniform_dds(128, 128, 128)
 
 
 def wrapper(pitch, with_height=True):

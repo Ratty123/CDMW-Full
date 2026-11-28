@@ -70,10 +70,12 @@ impl ToolGroupState {
         self.preparing.get(group_of(page)).map(String::as_str)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn is_preparing(&self, group: &str) -> bool {
         self.preparing.contains_key(group)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn all_ready(&self) -> bool {
         self.preparing.is_empty()
     }

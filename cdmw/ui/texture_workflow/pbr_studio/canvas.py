@@ -72,20 +72,22 @@ class PbrStudioCanvas(QWidget):
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt API
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(28, 30, 36))
-        rect = self._target_rect()
-        if not rect.isEmpty():
-            painter.fillRect(rect, QColor(42, 46, 54))
-            painter.setRenderHint(QPainter.SmoothPixmapTransform, self._zoom < 2.0)
-            painter.drawImage(rect, self._image)
-            painter.setPen(QPen(QColor(86, 94, 110), 1.0))
-            painter.drawRect(rect)
-            if self._hover_pos is not None and rect.contains(self._hover_pos):
-                tex_scale = rect.width() / max(1.0, float(self._image.width()))
-                r_px = max(2.0, self._brush_radius_px * tex_scale)
-                painter.setPen(QPen(QColor(255, 220, 125, 220), 1.5))
-                painter.drawEllipse(self._hover_pos, r_px, r_px)
-        painter.end()
+        try:
+            painter.fillRect(self.rect(), QColor(28, 30, 36))
+            rect = self._target_rect()
+            if not rect.isEmpty():
+                painter.fillRect(rect, QColor(42, 46, 54))
+                painter.setRenderHint(QPainter.SmoothPixmapTransform, self._zoom < 2.0)
+                painter.drawImage(rect, self._image)
+                painter.setPen(QPen(QColor(86, 94, 110), 1.0))
+                painter.drawRect(rect)
+                if self._hover_pos is not None and rect.contains(self._hover_pos):
+                    tex_scale = rect.width() / max(1.0, float(self._image.width()))
+                    r_px = max(2.0, self._brush_radius_px * tex_scale)
+                    painter.setPen(QPen(QColor(255, 220, 125, 220), 1.5))
+                    painter.drawEllipse(self._hover_pos, r_px, r_px)
+        finally:
+            painter.end()
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802 - Qt API
         delta = event.angleDelta().y()

@@ -176,46 +176,63 @@ def _source_driven_slots(
             override_rgb = _normalized_accent_glow_rgb(
                 getattr(texture_set, "accent_glow_color_rgb", ())
             )
-            if scale is None and saturation is None and value_max is None and not override_rgb:
+            neutral_emissive = (
+                (scale is None or abs(scale - 1.0) <= 0.0001)
+                and (saturation is None or abs(saturation - 1.0) <= 0.0001)
+                and (value_max is None or value_max >= 255)
+                and not override_rgb
+            )
+            if neutral_emissive:
                 return source_slot
+            existing_scale = float(getattr(source_slot, "base_color_scale", 1.0) or 1.0)
+            existing_saturation = float(getattr(source_slot, "base_color_saturation", 1.0) or 1.0)
+            existing_value_max = int(getattr(source_slot, "base_color_value_max", 255) or 255)
             return replace(
                 source_slot,
                 base_color_factor=override_rgb or tuple(source_slot.base_color_factor or ()),
-                base_color_scale=scale if scale is not None else 1.0,
-                base_color_lift=0,
-                base_color_gamma=1.0,
-                base_color_saturation=saturation if saturation is not None else 1.0,
-                base_color_value_max=value_max if value_max is not None else 255,
+                base_color_scale=existing_scale * (scale if scale is not None else 1.0),
+                base_color_saturation=existing_saturation * (saturation if saturation is not None else 1.0),
+                base_color_value_max=min(existing_value_max, value_max if value_max is not None else 255),
             )
         lift = _profile_base_color_lift(profile)
-        scale = _profile_optional_scale(profile, "base_color_scale")
+        p_scale = _profile_optional_scale(profile, "base_color_scale")
+        scale = 1.0 if p_scale is None else float(p_scale)
         gamma = _profile_base_color_gamma(profile)
         saturation = _profile_base_color_saturation(profile)
-        value_max = _profile_optional_byte(profile, "base_color_value_max")
+        p_value_max = _profile_optional_byte(profile, "base_color_value_max")
+        value_max = 255 if p_value_max is None else int(p_value_max)
         auto_balance = int(max(0, min(100, int(getattr(profile, "base_color_auto_balance", 0) or 0))))
         shadow_lift = int(max(0, min(100, int(getattr(profile, "base_color_shadow_lift", 0) or 0))))
         tone_contrast = normalize_tone_contrast(getattr(profile, "base_color_tone_contrast", 0.0))
         if (
             lift <= 0
-            and scale is None
+            and abs(scale - 1.0) <= 0.0001
             and abs(gamma - 1.0) <= 0.0001
             and abs(saturation - 1.0) <= 0.0001
-            and value_max is None
+            and value_max >= 255
             and auto_balance <= 0
             and shadow_lift <= 0
             and abs(tone_contrast) <= 0.0001
         ):
             return source_slot
+        existing_scale = float(getattr(source_slot, "base_color_scale", 1.0) if getattr(source_slot, "base_color_scale", None) is not None else 1.0)
+        existing_lift = int(getattr(source_slot, "base_color_lift", 0) or 0)
+        existing_gamma = float(getattr(source_slot, "base_color_gamma", 1.0) if getattr(source_slot, "base_color_gamma", None) is not None else 1.0)
+        existing_saturation = float(getattr(source_slot, "base_color_saturation", 1.0) if getattr(source_slot, "base_color_saturation", None) is not None else 1.0)
+        existing_value_max = int(getattr(source_slot, "base_color_value_max", 255) if getattr(source_slot, "base_color_value_max", None) is not None else 255)
+        existing_auto_balance = int(getattr(source_slot, "base_color_auto_balance", 0) or 0)
+        existing_shadow_lift = int(getattr(source_slot, "base_color_shadow_lift", 0) or 0)
+        existing_tone_contrast = float(getattr(source_slot, "base_color_tone_contrast", 0.0) or 0.0)
         return replace(
             source_slot,
-            base_color_scale=scale if scale is not None else 1.0,
-            base_color_lift=lift,
-            base_color_gamma=gamma,
-            base_color_saturation=saturation,
-            base_color_value_max=value_max if value_max is not None else 255,
-            base_color_auto_balance=auto_balance,
-            base_color_shadow_lift=shadow_lift,
-            base_color_tone_contrast=tone_contrast,
+            base_color_scale=existing_scale * scale,
+            base_color_lift=max(0, min(255, existing_lift + lift)),
+            base_color_gamma=existing_gamma * gamma,
+            base_color_saturation=existing_saturation * saturation,
+            base_color_value_max=min(existing_value_max, value_max),
+            base_color_auto_balance=max(existing_auto_balance, auto_balance),
+            base_color_shadow_lift=max(existing_shadow_lift, shadow_lift),
+            base_color_tone_contrast=normalize_tone_contrast(existing_tone_contrast + tone_contrast),
         )
 
     spec_gloss_base_slot = _specular_glossiness_runtime_base_slot(texture_set)
@@ -899,11 +916,11 @@ def _factor_byte(value: Optional[float], fallback: int) -> int:
 
 def _first_readable_image_size(paths: Sequence[Path]) -> Optional[tuple[int, int]]:
     try:
-        from PIL import Image
+        from cdmw.core.texture_native import open_image_with_dds_fallback
 
         for path in tuple(paths or ()):
             try:
-                with Image.open(path) as image:
+                with open_image_with_dds_fallback(path) as image:
                     width = max(1, min(4096, int(image.width)))
                     height = max(1, min(4096, int(image.height)))
                     return width, height
@@ -922,12 +939,13 @@ def _load_grayscale_channel(
     default_value: int,
 ):
     from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
     value = max(0, min(255, int(default_value)))
     if path is None:
         return Image.new("L", size, value)
     try:
-        with Image.open(path) as image:
+        with open_image_with_dds_fallback(path) as image:
             rgba = image.convert("RGBA")
             if rgba.size != size:
                 resampling = getattr(Image, "Resampling", Image).LANCZOS
@@ -946,12 +964,13 @@ def _load_rgb_luminance_channel(
     default_value: int,
 ):
     from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
     value = max(0, min(255, int(default_value)))
     if path is None:
         return Image.new("L", size, value)
     try:
-        with Image.open(path) as image:
+        with open_image_with_dds_fallback(path) as image:
             rgba = image.convert("RGBA")
             if rgba.size != size:
                 resampling = getattr(Image, "Resampling", Image).LANCZOS
@@ -1030,11 +1049,12 @@ def _complete_swap_edge_relief_support_png_path(
     if path.is_file():
         return path
     from PIL import Image, ImageChops, ImageFilter
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
     size = _first_readable_image_size((source_path,)) or (16, 16)
     if source_path.is_file():
         try:
-            with Image.open(source_path) as image:
+            with open_image_with_dds_fallback(source_path) as image:
                 rgba = image.convert("RGBA")
                 if rgba.size != size:
                     resampling = getattr(Image, "Resampling", Image).LANCZOS
@@ -1115,9 +1135,10 @@ def _profile_scalar_values(
 
 def _mean_image_channel(path: Path, channel_index: int) -> Optional[float]:
     try:
-        from PIL import Image, ImageStat
+        from PIL import ImageStat
+        from cdmw.core.texture_native import open_image_with_dds_fallback
 
-        with Image.open(path) as image:
+        with open_image_with_dds_fallback(path) as image:
             rgba = image.convert("RGBA")
             if max(rgba.size) > 512:
                 rgba.thumbnail((512, 512))
@@ -1132,9 +1153,10 @@ def _mean_image_channel(path: Path, channel_index: int) -> Optional[float]:
 
 def _mean_image_rgb_luminance(path: Path) -> Optional[float]:
     try:
-        from PIL import Image, ImageStat
+        from PIL import ImageStat
+        from cdmw.core.texture_native import open_image_with_dds_fallback
 
-        with Image.open(path) as image:
+        with open_image_with_dds_fallback(path) as image:
             rgba = image.convert("RGBA")
             if max(rgba.size) > 512:
                 rgba.thumbnail((512, 512))
@@ -1546,8 +1568,9 @@ def _specular_glossiness_runtime_base_png_path(
         return path
 
     from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
-    with Image.open(base_path) as base_image, Image.open(spec_path) as spec_image:
+    with open_image_with_dds_fallback(base_path, slot_kind="base") as base_image, open_image_with_dds_fallback(spec_path, slot_kind="material") as spec_image:
         base_rgba = base_image.convert("RGBA")
         spec_rgba = spec_image.convert("RGBA")
         if spec_rgba.size != base_rgba.size:
@@ -1657,9 +1680,10 @@ def _texture_set_accent_glow_color_hex(
             pass
     if source_slot is not None:
         try:
-            from PIL import Image, ImageStat
+            from PIL import ImageStat
+            from cdmw.core.texture_native import open_image_with_dds_fallback
 
-            with Image.open(source_slot.source_path) as image:
+            with open_image_with_dds_fallback(source_slot.source_path, slot_kind="base") as image:
                 rgba = image.convert("RGBA")
                 if max(rgba.size) > 256:
                     rgba.thumbnail((256, 256))
@@ -1778,6 +1802,10 @@ def _source_driven_texture_output_name_parts(
             source_stem,
             (
                 "normal_green_up",
+                "normal_greenup",
+                "normal_opengl",
+                "normal_ogl",
+                "normal_gl",
                 "normal_directx",
                 "normal_dx",
                 "normalmap",
@@ -2816,6 +2844,9 @@ def _build_source_driven_pac_material_payloads(
                     _warn_once(report, f"PAC XML texture contract warning: {warning}")
             except Exception:
                 pass
+        has_bom = sidecar_text.startswith("\ufeff")
+        if has_bom and not patched_text.startswith("\ufeff"):
+            patched_text = "\ufeff" + patched_text
         sidecar_payloads.append(
             TextureReplacementPayload(
                 target_path=sidecar_path,
@@ -3488,6 +3519,28 @@ def _insert_source_driven_texture_parameter(
     escaped_parameter = _escape_xml_attr(normalized_parameter)
     escaped_path = _escape_xml_attr(normalized_texture_path)
     item_id = _source_driven_parameter_item_id(normalized_parameter)
+    params_scope_match = re.search(
+        r'<Vector\b[^>]*\bName=["\']_parameters["\'][^>]*>(.*?)</Vector>',
+        wrapper_text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    used_item_ids = set(
+        re.findall(
+            r'\bItemID="([^"]+)"',
+            params_scope_match.group(1) if params_scope_match is not None else wrapper_text,
+            flags=re.IGNORECASE,
+        )
+    )
+    if item_id in used_item_ids or item_id == "0":
+        salt = 0
+        while True:
+            digest = hashlib.sha256(f"cdmw_param:{normalized_parameter}:{salt}".encode("utf-8")).digest()
+            val = int.from_bytes(digest[:7], "little") & ((1 << 50) - 1)
+            candidate = str(max(1000000, val))
+            if candidate not in used_item_ids and candidate != "0":
+                item_id = candidate
+                break
+            salt += 1
     insert_index = _next_material_parameter_index(wrapper_text)
     block = (
         f'\n{parameter_indent}<MaterialParameterTexture StringItemID="{escaped_parameter}" '

@@ -11,11 +11,21 @@ from cdmw.core.stringinfo_table import parse_stringinfo, stringinfo_index
 
 
 def archive_prefab_names(sources, *, stop_event=None):
-    if sources.stringinfo_entry is None or sources.stringinfo_header_entry is None:
+    pairs = []
+    if sources.stringinfo_entry is not None and sources.stringinfo_header_entry is not None:
+        pairs.append((sources.stringinfo_entry, sources.stringinfo_header_entry))
+    for _suffix, layer in sorted(getattr(sources, "dlc_layers", {}).items()):
+        s_entry = layer.get("stringinfo.bin")
+        s_header = layer.get("stringinfo_header.bin")
+        if s_entry is not None and s_header is not None:
+            pairs.append((s_entry, s_header))
+    if not pairs:
         return None
-    body = read_archive_entry_data(sources.stringinfo_entry, stop_event=stop_event)[0]
-    header = read_archive_entry_data(sources.stringinfo_header_entry, stop_event=stop_event)[0]
-    strings = stringinfo_index(parse_stringinfo(body, header))
+    strings = {}
+    for body_entry, header_entry in pairs:
+        body = read_archive_entry_data(body_entry, stop_event=stop_event)[0]
+        header = read_archive_entry_data(header_entry, stop_event=stop_event)[0]
+        strings.update(stringinfo_index(parse_stringinfo(body, header)))
     stems = {PurePosixPath(e.path.replace("\\", "/").lower()).stem
              for e in sources.model_entries if e.path.lower().endswith(".prefab")}
     return {key: value for key, value in strings.items() if value.lower() in stems}

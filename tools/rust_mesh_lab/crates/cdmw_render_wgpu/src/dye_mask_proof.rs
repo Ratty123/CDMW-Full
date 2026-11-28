@@ -80,6 +80,7 @@ pub async fn run_headless_dye_mask_proof() -> Result<String, RenderError> {
             view_format: uploaded.view_format,
             role,
             single_channel: uploaded.single_channel,
+            signed_normal: uploaded.signed_normal,
             material_indices_by_lod: vec![vec![0]],
         });
     }

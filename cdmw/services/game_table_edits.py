@@ -12,6 +12,8 @@ the DLC has is refused.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import struct
 import tempfile
 import threading
 from dataclasses import dataclass
@@ -225,7 +227,7 @@ def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterabl
     would drop what the DLC changed there. A row only a DLC copy has cannot reach DMM.
     """
 
-    from cdmw.core.structured_binary_editor import parse_pabgh_table, replace_table_row
+    from cdmw.core.structured_binary_editor import parse_pabgh_table, replace_table_row, set_row_static_info_index
 
     edits = [edit for edit in edits if edit.table == table]
     if not edits:
@@ -234,7 +236,17 @@ def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterabl
     if len(base) != 1:
         raise TableEditError(f"{table_label(table)} needs exactly one base table copy; found {len(base)}.")
     base = base[0]
-    base_keys = {row.row_id for row in parse_pabgh_table(base.header, payload=base.body).rows}
+    base_parsed = parse_pabgh_table(base.header, payload=base.body)
+    base_keys = {row.row_id for row in base_parsed.rows}
+    base_indices = (
+        {
+            row.row_id: struct.unpack_from("<I", base.body, start + base_parsed.key_width)[0]
+            for row, start, end in base_parsed.row_spans(len(base.body))
+            if end - start >= base_parsed.key_width + 4
+        }
+        if base_parsed.header_format == "indexed_3840"
+        else {}
+    )
     supplier: dict[int, TableLayer] = {}
     for layer in sorted((item for item in layers if not item.is_base), key=lambda item: item.stem):
         for row in parse_pabgh_table(layer.header, payload=layer.body).rows:
@@ -265,8 +277,11 @@ def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterabl
             spans = {row.row_id: (row, start, end) for row, start, end in directory.row_spans(len(edited.body))}
             for key in sorted({key for key, _target in values}):
                 row_meta, start, end = spans[key]
+                row_bytes = edited.body[start:end]
+                if base_parsed.header_format == "indexed_3840" and key in base_indices:
+                    row_bytes = set_row_static_info_index(row_bytes, base_parsed.key_width, base_indices[key])
                 body, header = replace_table_row(
-                    body, header, key, edited.body[start:end],
+                    body, header, key, row_bytes,
                     string_key=row_meta.string_key if directory.header_format == "indexed_3840" else None,
                 )
     except (StaticTableError, ValueError) as exc:

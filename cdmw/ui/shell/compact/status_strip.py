@@ -48,6 +48,7 @@ class _ElidingStatusLabel(QLabel):
 
 class CompactBottomStatusStrip(QFrame):
     drawer_requested = Signal(bool)
+    errors_requested = Signal()
 
     def __init__(
         self,
@@ -98,6 +99,15 @@ class CompactBottomStatusStrip(QFrame):
         self.snapshot_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.snapshot_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout.addWidget(self.snapshot_label, stretch=1)
+        self.errors_button = QPushButton("Errors (0)")
+        self.errors_button.setObjectName("CompactErrorsToggle")
+        self.errors_button.setFlat(True)
+        self.errors_button.setFixedHeight(24)
+        self.errors_button.setIcon(compact_line_icon("alert", self.palette()))
+        self.errors_button.setToolTip("View captured error reports, recent steps, and copyable diagnostics.")
+        self.errors_button.clicked.connect(self.errors_requested.emit)
+        self.errors_button.hide()
+        layout.addWidget(self.errors_button)
         self.activity_button = QPushButton("Activity")
         self.activity_button.setObjectName("CompactActivityToggle")
         self.activity_button.setCheckable(True)
@@ -174,8 +184,19 @@ class CompactBottomStatusStrip(QFrame):
         self.snapshot_label.setText(text)
         self.snapshot_label.setToolTip(text)
 
+    def set_error_count(self, count: int, latest_summary: str = "") -> None:
+        total = max(0, int(count or 0))
+        if total == 0:
+            self.errors_button.hide()
+            return
+        self.errors_button.setText(f"Errors ({total})")
+        tip = f"Latest error: {latest_summary}" if latest_summary else "View captured error reports."
+        self.errors_button.setToolTip(tip)
+        self.errors_button.show()
+
     def refresh_palette(self) -> None:
         self.activity_button.setIcon(compact_line_icon("activity", self.palette()))
+        self.errors_button.setIcon(compact_line_icon("alert", self.palette()))
 
 
 __all__ = ["CompactBottomStatusStrip"]

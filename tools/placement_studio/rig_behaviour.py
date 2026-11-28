@@ -32,7 +32,9 @@ from cdmw.core.posemodifier_xml import (
 
 from . import corpus
 
+COMMON_GAME_PATH = "character/descriptors/posemodifierdata/posemodifierdata_common.xml"
 GAME_PATH = "character/descriptors/posemodifierdata/posemodifierdata.xml"
+GAME_PATHS = (COMMON_GAME_PATH, GAME_PATH)
 
 #: What each section governs, in words a modder can act on. The engine's own names are
 #: accurate but tell you nothing unless you already know the system.
@@ -66,6 +68,7 @@ class RigBehaviour:
     document: PoseModifierDocument
     pab: str
     original: bytes
+    game_path: str = GAME_PATH
 
     @property
     def settings(self) -> Tuple[Setting, ...]:
@@ -109,7 +112,7 @@ class RigBehaviour:
         )
 
     def changed(self) -> Mapping[str, bytes]:
-        return changed_files(self.original, self.document, GAME_PATH)
+        return changed_files(self.original, self.document, self.game_path or GAME_PATH)
 
 
 def guide():
@@ -173,26 +176,40 @@ def guide():
     )
 
 
-def load_rig_behaviour(data: bytes, pab: str = "") -> RigBehaviour:
+def load_rig_behaviour(data: bytes, pab: str = "", *, game_path: str = GAME_PATH) -> RigBehaviour:
+    resolved_path = game_path or GAME_PATH
     return RigBehaviour(
-        document=parse_posemodifier_xml(data, name=GAME_PATH),
+        document=parse_posemodifier_xml(data, name=resolved_path),
         pab=pab,
         original=bytes(data),
+        game_path=resolved_path,
     )
 
 
-def read_from_archives(game_root: Optional[Path] = None) -> bytes:
-    """Pull the descriptor straight out of the archives."""
+def read_from_archives_with_path(game_root: Optional[Path] = None) -> Tuple[bytes, str]:
+    """Pull the descriptor straight out of the archives along with its active path."""
 
     from cdmw.core.archive_extraction import read_archive_entry_data
 
     root = Path(game_root) if game_root is not None else corpus.game_root()
     from .relationships import active_entries
+    found: dict[str, bytes] = {}
     for _package, entry in active_entries(root):
-        if corpus.normalize_game_path(entry.path) == GAME_PATH:
+        path = corpus.normalize_game_path(entry.path)
+        if path in GAME_PATHS and path not in found:
             data, _decompressed, _note = read_archive_entry_data(entry)
-            return data
-    raise PoseModifierError(f"{GAME_PATH} is not in the archives")
+            if data:
+                found[path] = data
+    for path in GAME_PATHS:
+        if found.get(path):
+            return found[path], path
+    raise PoseModifierError(f"{COMMON_GAME_PATH} (or {GAME_PATH}) is not in the archives")
+
+
+def read_from_archives(game_root: Optional[Path] = None) -> bytes:
+    """Pull the descriptor straight out of the archives."""
+
+    return read_from_archives_with_path(game_root)[0]
 
 
 def pab_for_model(model: str, known: Sequence[str]) -> Optional[str]:
@@ -218,21 +235,31 @@ def apply_edit(rig: RigBehaviour, setting: Setting, value: str) -> RigBehaviour:
     """Set one value, re-reading the document so every span stays valid."""
 
     document = set_setting(rig.document, setting, value)
-    return RigBehaviour(document=document, pab=rig.pab, original=rig.original)
+    return RigBehaviour(document=document, pab=rig.pab, original=rig.original, game_path=rig.game_path)
 
 
 def apply_scale(rig: RigBehaviour, setting: Setting, factor: float) -> RigBehaviour:
     document = scale_setting(rig.document, setting, factor)
-    return RigBehaviour(document=document, pab=rig.pab, original=rig.original)
+    return RigBehaviour(document=document, pab=rig.pab, original=rig.original, game_path=rig.game_path)
 
 
 def describe_changes(before: RigBehaviour, after: RigBehaviour) -> Tuple[str, ...]:
     """Plain lines naming what an export will contain."""
 
-    old = {s.span[0]: s for s in before.document.settings}
+    def _keyed(settings):
+        counts: dict[tuple[tuple[str, ...], str, str, str], int] = {}
+        out: dict[tuple[tuple[str, ...], str, str, str, int], Setting] = {}
+        for item in settings:
+            base = (tuple(item.keys), item.section, item.path, item.attribute)
+            idx = counts.get(base, 0)
+            counts[base] = idx + 1
+            out[(*base, idx)] = item
+        return out
+
+    old = _keyed(before.document.settings)
     lines = []
-    for setting in after.document.settings:
-        was = old.get(setting.span[0])
+    for k, setting in _keyed(after.document.settings).items():
+        was = old.get(k)
         if was is not None and was.value != setting.value:
             lines.append(f"{setting.section} {setting.label}: {was.value} -> {setting.value}")
     return tuple(lines)

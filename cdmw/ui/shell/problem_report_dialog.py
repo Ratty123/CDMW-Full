@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import time
+from collections.abc import Mapping
 from contextlib import ExitStack
 from dataclasses import asdict
 from html import escape
@@ -146,7 +147,13 @@ class ProblemReportDialog(QDialog):
     _REVIEW_PAGE = 4
     _RECEIPT_PAGE = 5
 
-    def __init__(self, snapshot: ProblemSnapshot, parent=None) -> None:
+    def __init__(
+        self,
+        snapshot: ProblemSnapshot,
+        parent=None,
+        *,
+        prefill: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setObjectName("ProblemReportDialog")
@@ -501,6 +508,41 @@ class ProblemReportDialog(QDialog):
             self.tool.setCurrentIndex(self.tool.findData(current.key))
         if current.key == "archive_browser":
             self.input_item.setText(str(context.get("selected_archive_path", "")))
+        if prefill:
+            self.apply_prefill(prefill)
+        self._questions_changed()
+        self._update_guidance()
+        self._update_buttons()
+
+    def apply_prefill(self, prefill: Mapping[str, str]) -> None:
+        """Populate form fields from a captured ErrorIncident without touching wire schema."""
+
+        if not prefill or self._sent or self._collection is not None or self._reply is not None:
+            return
+        tool_key = str(prefill.get("tool_key") or "").strip()
+        if tool_key:
+            spec = report_tool(tool_key)
+            idx = self.tool.findData(spec.key)
+            if idx >= 0:
+                self.tool.setCurrentIndex(idx)
+        ptype = str(prefill.get("problem_type") or "").strip()
+        if ptype:
+            idx = self.problem_type.findData(ptype)
+            if idx >= 0:
+                self.problem_type.setCurrentIndex(idx)
+        summary = str(prefill.get("summary") or "").strip()
+        if summary:
+            self.summary.setText(summary[:120])
+        item = str(prefill.get("input_item") or "").strip()
+        if item:
+            self.item_unknown.setChecked(False)
+            self.input_item.setText(item[:240])
+        steps = str(prefill.get("steps") or "").strip()
+        if steps:
+            self.steps.setPlainText(steps)
+        actual = str(prefill.get("actual") or "").strip()
+        if actual:
+            self.actual.setPlainText(actual)
         self._questions_changed()
         self._update_guidance()
         self._update_buttons()

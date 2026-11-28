@@ -31,13 +31,6 @@ from cdmw.services.mocap_models import (
     register_local_model,
     resolve_model_path,
 )
-from cdmw.services.mocap_tracker import (
-    PoseSequence,
-    enumerate_cameras,
-    probe_video_info,
-    read_video_preview_frame,
-)
-from cdmw.workers.mocap_worker import MocapWorkerOwner
 from tools.paa_motion.mocap_cleanup import MocapCleanupOptions
 from tools.paa_motion.mocap_cleanup import apply_mocap_cleanup
 from tools.paa_motion.retarget import retarget_landmarks_to_clip
@@ -56,12 +49,14 @@ class MocapStudioDialog(QDialog):
         base_clip=None,
         tracker_factory: Optional[Callable[[str, str], object]] = None,
         cache_dir: Optional[Path] = None,
-        camera_probe=enumerate_cameras,
+        camera_probe=None,
         parent=None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(translate_active_ui_text("Motion Capture Studio"))
         self.resize(980, 660)
+        from cdmw.workers.mocap_worker import MocapWorkerOwner
+
         self._skeleton = skeleton
         self._template = template
         self._base_clip = base_clip
@@ -72,7 +67,7 @@ class MocapStudioDialog(QDialog):
         self._local_model_overrides: dict[str, Path] = {}
         self._video_path: Optional[Path] = None
         self._video_duration = 0.0
-        self._pose_sequence: Optional[PoseSequence] = None
+        self._pose_sequence = None
         self._recording_active = False
         self._webcam_preview_active = False
         self._webcam_review_jpegs: tuple[bytes, ...] = ()
@@ -369,7 +364,12 @@ class MocapStudioDialog(QDialog):
         self._camera_combo.blockSignals(True)
         try:
             self._camera_combo.clear()
-            cams = self._camera_probe()
+            probe = self._camera_probe
+            if probe is None:
+                from cdmw.services.mocap_tracker import enumerate_cameras
+
+                probe = enumerate_cameras
+            cams = probe()
             for cam in cams:
                 self._camera_combo.addItem(cam.label, cam.index)
         finally:
@@ -433,6 +433,8 @@ class MocapStudioDialog(QDialog):
             self.load_video(Path(path))
 
     def load_video(self, path: Path | str) -> None:
+        from cdmw.services.mocap_tracker import probe_video_info, read_video_preview_frame
+
         p = Path(path)
         info = probe_video_info(p)
         self._video_path = p
@@ -456,6 +458,8 @@ class MocapStudioDialog(QDialog):
     def _on_scrub_video(self, frame_idx: int) -> None:
         if self._video_path is None:
             return
+        from cdmw.services.mocap_tracker import read_video_preview_frame
+
         bgr = read_video_preview_frame(self._video_path, frame_idx / 30.0)
         if bgr is not None:
             import cv2
@@ -568,12 +572,19 @@ class MocapStudioDialog(QDialog):
             QMessageBox.warning(self, translate_active_ui_text("Track Video"), error)
             self._sync_action_buttons()
             return
-        if seq is None:
+        if seq is None or not seq.frames:
+            self._pose_sequence = None
+            self._webcam_review_jpegs = ()
+            self._webcam_trim_widget.setVisible(False)
+            self._status_label.setText(translate_active_ui_text(
+                "No human pose was detected in the captured take."
+            ))
             self._sync_action_buttons()
             return
         self._pose_sequence = seq
         count = len(seq.frames)
         if self._source_switch.value() == "webcam":
+            self._video_path = None
             self._setup_webcam_review(seq)
             self._status_label.setText(translate_active_ui_text(
                 f"Recorded {count} frame(s). Scrub and set In / Out to cut out setup or exit movement, then click Apply to Character."
@@ -597,6 +608,7 @@ class MocapStudioDialog(QDialog):
             return
         cam_idx = int(self._camera_combo.currentData() or 0)
         countdown = int(self._countdown_combo.currentData() or 0)
+        self._video_path = None
         self._pose_sequence = None
         self._webcam_review_jpegs = ()
         self._webcam_trim_widget.setVisible(False)

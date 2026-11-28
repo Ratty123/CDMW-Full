@@ -279,6 +279,7 @@ DDPF_ALPHA = 0x2
 DDPF_FOURCC = 0x4
 DDPF_RGB = 0x40
 DDPF_LUMINANCE = 0x20000
+DDPF_BUMPDUDV = 0x80000
 
 DXGI_TO_DDS_FORMAT = {
     2: "R32G32B32A32_FLOAT",
@@ -293,13 +294,16 @@ DXGI_TO_DDS_FORMAT = {
     30: "R8G8B8A8_UINT",
     31: "R8G8B8A8_SNORM",
     34: "R16G16_FLOAT",
+    35: "R16G16_UNORM",
     41: "R32_FLOAT",
     43: "R32_UINT",
     49: "R8G8_UNORM",
+    51: "R8G8_SNORM",
     54: "R16_FLOAT",
     56: "R16_UNORM",
     61: "R8_UNORM",
     62: "R8_UINT",
+    63: "R8_SNORM",
     65: "A8_UNORM",
     71: "BC1_UNORM",
     72: "BC1_UNORM_SRGB",
@@ -323,7 +327,9 @@ DXGI_TO_DDS_FORMAT = {
 
 LEGACY_FOURCC_TO_DDS_FORMAT = {
     b"DXT1": "BC1_UNORM",
+    b"DXT2": "BC2_UNORM",
     b"DXT3": "BC2_UNORM",
+    b"DXT4": "BC3_UNORM",
     b"DXT5": "BC3_UNORM",
     b"ATI1": "BC4_UNORM",
     b"BC4U": "BC4_UNORM",
@@ -331,11 +337,13 @@ LEGACY_FOURCC_TO_DDS_FORMAT = {
     b"ATI2": "BC5_UNORM",
     b"BC5U": "BC5_UNORM",
     b"BC5S": "BC5_SNORM",
+    b"RXGB": "BC3_UNORM",
 }
 
 LEGACY_NUMERIC_FOURCC_TO_DDS_FORMAT = {
     # Legacy D3D numeric FOURCC values emitted by DirectXTex for floating-point
     # and signed-normalized DDS formats.
+    36: "R16G16B16A16_UNORM",
     110: "R16G16B16A16_SNORM",
     111: "R16_FLOAT",
     112: "R16G16_FLOAT",
@@ -353,11 +361,15 @@ SUPPORTED_DDS_FORMAT_CHOICES = (
     "R32_FLOAT",
     "R32G32_FLOAT",
     "R32G32B32A32_FLOAT",
+    "R8_UNORM",
+    "R8G8_UNORM",
+    "A8_UNORM",
     "R8G8B8A8_UNORM",
     "R8G8B8A8_UNORM_SRGB",
     "B8G8R8A8_UNORM",
     "B8G8R8A8_UNORM_SRGB",
     "B8G8R8X8_UNORM",
+    "B8G8R8X8_UNORM_SRGB",
     "BC1_UNORM",
     "BC1_UNORM_SRGB",
     "BC2_UNORM",

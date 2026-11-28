@@ -99,8 +99,10 @@ def _replacement_rules(data, kind):
     text = data.decode("utf-8-sig")
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)", text, re.I):
         raise ValueError("Unsupported character-mod XML declaration.")
+    from cdmw.core.pa_xml import parse_pa_xml
+
     text = re.sub(r"^\s*<\?xml[^?]*\?>", "", text)
-    root = ET.fromstring("<root>" + text + "</root>")
+    root = parse_pa_xml("<root>" + text + "</root>")
     group = "FemaleFitBodies" if kind == "fit" else "FemaleArmorModuleBodies"
     if not any(el.get("Name") == group for el in root.findall("PartPrefabGroup")):
         raise ValueError("The installed armor mod uses an unrecognized body-selection format.")

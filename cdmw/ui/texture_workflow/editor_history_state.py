@@ -188,6 +188,7 @@ class _PendingTextureEditorCheckpoint:
                     entry.label,
                     timestamp=float(entry.timestamp),
                     floating_pixels=state.floating_pixels,
+                    floating_mask=state.floating_mask,
                     encode_async=False,
                 )
                 with self._lock:
@@ -433,6 +434,44 @@ def _texture_editor_history_pixels_equal(
     )
 
 
+def _clone_document_for_history(document: TextureEditorDocument) -> TextureEditorDocument:
+    """Deep-copy mutable sub-structures on a TextureEditorDocument snapshot."""
+    return dataclasses.replace(
+        document,
+        source_binding=dataclasses.replace(document.source_binding),
+        selection=dataclasses.replace(document.selection),
+        adjustment_layers=tuple(
+            dataclasses.replace(adj, parameters=dict(adj.parameters))
+            for adj in document.adjustment_layers
+        ),
+    )
+
+
+def _encode_floating_mask_blob(mask: Optional[np.ndarray], *, encode_async: bool = True) -> object:
+    if mask is None:
+        return None
+    arr = np.asarray(mask, dtype=np.uint8)
+    if arr.ndim == 2:
+        rgba = np.ascontiguousarray(np.repeat(arr[..., None], 4, axis=2), dtype=np.uint8)
+    elif arr.ndim == 3 and arr.shape[2] >= 1:
+        ch = arr[..., 0] if arr.shape[2] < 4 else arr[..., 3]
+        rgba = np.ascontiguousarray(np.repeat(ch[..., None], 4, axis=2), dtype=np.uint8)
+    else:
+        return None
+    return encode_texture_editor_rgba_blob(rgba) if encode_async else _compress_texture_editor_rgba(rgba)
+
+
+def _decode_floating_mask_blob(
+    blob: object,
+    floating_pixels: Optional[np.ndarray],
+) -> Optional[np.ndarray]:
+    if blob is not None:
+        decoded = decode_texture_editor_rgba_blob(blob)
+        if decoded is not None:
+            return decoded[..., 3].copy()
+    return None if floating_pixels is None else floating_pixels[..., 3].copy()
+
+
 def build_texture_editor_checkpoint_record(
     document: TextureEditorDocument,
     layer_pixels: Dict[str, np.ndarray],
@@ -440,12 +479,13 @@ def build_texture_editor_checkpoint_record(
     *,
     timestamp: float,
     floating_pixels: Optional[np.ndarray] = None,
+    floating_mask: Optional[np.ndarray] = None,
     encode_async: bool = True,
 ) -> Dict[str, object]:
     encode = encode_texture_editor_rgba_blob if encode_async else _compress_texture_editor_rgba
     snapshot = {
         "entry": TextureEditorHistoryEntry(label=label, timestamp=timestamp),
-        "document": dataclasses.replace(document),
+        "document": _clone_document_for_history(document),
         "layer_blobs": {
             layer_id: encode(pixels)
             for layer_id, pixels in layer_pixels.items()
@@ -458,6 +498,7 @@ def build_texture_editor_checkpoint_record(
         ),
         "checkpoint": snapshot,
         "floating_pixels": None if floating_pixels is None else encode(floating_pixels),
+        "floating_mask": _encode_floating_mask_blob(floating_mask, encode_async=encode_async),
     }
 
 
@@ -477,7 +518,7 @@ def _restore_texture_editor_checkpoint(
             decoded = decode_texture_editor_rgba_blob(blob)
             if decoded is not None:
                 layer_pixels[str(layer_id)] = decoded
-    return dataclasses.replace(document), layer_pixels, entry
+    return _clone_document_for_history(document), layer_pixels, entry
 
 
 def build_texture_editor_delta_history_record(
@@ -493,6 +534,8 @@ def build_texture_editor_delta_history_record(
     tracked_layer_ids: Optional[Sequence[str]] = None,
     before_floating_pixels: Optional[np.ndarray] = None,
     after_floating_pixels: Optional[np.ndarray] = None,
+    before_floating_mask: Optional[np.ndarray] = None,
+    after_floating_mask: Optional[np.ndarray] = None,
 ) -> Dict[str, object]:
     if tracked_layer_ids is None:
         tracked_ids = texture_editor_history_tracked_layer_ids(before_document, after_document)
@@ -572,12 +615,14 @@ def build_texture_editor_delta_history_record(
     return {
         "entry": TextureEditorHistoryEntry(label=label, timestamp=command.timestamp),
         "command": dataclasses.asdict(command),
-        "before_document": dataclasses.replace(before_document),
-        "after_document": dataclasses.replace(after_document),
+        "before_document": _clone_document_for_history(before_document),
+        "after_document": _clone_document_for_history(after_document),
         "before_layers": before_blobs,
         "after_layers": after_blobs,
         "before_floating_pixels": None if before_floating_pixels is None else encode_texture_editor_rgba_blob(before_floating_pixels),
         "after_floating_pixels": None if after_floating_pixels is None else encode_texture_editor_rgba_blob(after_floating_pixels),
+        "before_floating_mask": _encode_floating_mask_blob(before_floating_mask),
+        "after_floating_mask": _encode_floating_mask_blob(after_floating_mask),
     }
 
 
@@ -686,7 +731,7 @@ def texture_editor_history_record_application_state(
         document, layer_pixels, _entry = _restore_texture_editor_checkpoint(checkpoint)
         floating_blob = record.get("floating_pixels")
         floating_pixels = decode_texture_editor_rgba_blob(floating_blob)
-        floating_mask = None if floating_pixels is None else floating_pixels[..., 3].copy()
+        floating_mask = _decode_floating_mask_blob(record.get("floating_mask"), floating_pixels)
         return TextureEditorHistoryAppliedState(
             document=document,
             layer_pixels=layer_pixels,
@@ -694,13 +739,15 @@ def texture_editor_history_record_application_state(
             floating_mask=floating_mask,
         )
     if direction == "before":
-        document = dataclasses.replace(record["before_document"])  # type: ignore[arg-type]
+        document = _clone_document_for_history(record["before_document"])  # type: ignore[arg-type]
         layer_blobs = record.get("before_layers") or {}
         floating_blob = record.get("before_floating_pixels")
+        floating_mask_blob = record.get("before_floating_mask")
     else:
-        document = dataclasses.replace(record["after_document"])  # type: ignore[arg-type]
+        document = _clone_document_for_history(record["after_document"])  # type: ignore[arg-type]
         layer_blobs = record.get("after_layers") or {}
         floating_blob = record.get("after_floating_pixels")
+        floating_mask_blob = record.get("after_floating_mask")
     layer_pixels = texture_editor_applied_history_document_state(
         document,
         current_layer_pixels,
@@ -708,7 +755,7 @@ def texture_editor_history_record_application_state(
         copy_patch_pixels=copy_patch_pixels,
     )
     floating_pixels = decode_texture_editor_rgba_blob(floating_blob)
-    floating_mask = None if floating_pixels is None else floating_pixels[..., 3].copy()
+    floating_mask = _decode_floating_mask_blob(floating_mask_blob, floating_pixels)
     return TextureEditorHistoryAppliedState(
         document=document,
         layer_pixels=layer_pixels,

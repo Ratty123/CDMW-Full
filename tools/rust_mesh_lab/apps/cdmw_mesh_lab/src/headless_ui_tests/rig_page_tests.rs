@@ -316,7 +316,10 @@ fn rig_touch_up_brush_strokes_carry_mode_strength_and_symmetry() -> TestResult {
     ui.click("L ↔ R symmetry")?;
     ui.click("Smooth weights")?;
     let stroke = ui.application.rig_brush_stroke().ok_or("brush")?;
-    assert_eq!((stroke["mode"].clone(), stroke["symmetry"].clone()), (json!("smooth"), json!(true)));
+    assert_eq!(
+        (stroke["mode"].clone(), stroke["symmetry"].clone()),
+        (json!("smooth"), json!(true))
+    );
     // Leaving the Rig page, or another selection mode, ends the brush.
     ui.application.cdmw_rail_page = None;
     assert_eq!(ui.application.rig_brush_stroke(), None);
@@ -343,20 +346,40 @@ fn rig_cleanup_buttons_dispatch_selection_commands() -> TestResult {
         ("Mirror R → L", "rig_mirror_weights"),
     ] {
         let actions = ui.actions_from_click(label)?;
-        let arguments = command_arguments(&actions, command).ok_or(format!("{label} sent no {command}"))?;
-        assert!(arguments.get("selection").is_none(), "the shared router adds the live selection");
+        let arguments =
+            command_arguments(&actions, command).ok_or(format!("{label} sent no {command}"))?;
+        assert!(
+            arguments.get("selection").is_none(),
+            "the shared router adds the live selection"
+        );
     }
     let actions = ui.actions_from_click("Mirror R → L")?;
-    assert_eq!(command_arguments(&actions, "rig_mirror_weights"), Some(&json!({"direction": "r_to_l"})));
+    assert_eq!(
+        command_arguments(&actions, "rig_mirror_weights"),
+        Some(&json!({"direction": "r_to_l"}))
+    );
     ui.click("Choose a Part")?;
     ui.click("Cape")?;
     let actions = ui.actions_from_click("Transfer from Reference")?;
-    assert_eq!(command_arguments(&actions, "rig_transfer_reference_weights"), Some(&json!({"source_part": 1})));
-    for command in ["rig_paint_stroke", "rig_smooth_weights", "rig_prune_weights", "rig_mirror_weights",
-                    "rig_transfer_reference_weights"] {
-        let routed = ui.application.cdmw_command_arguments(command, json!({}))
+    assert_eq!(
+        command_arguments(&actions, "rig_transfer_reference_weights"),
+        Some(&json!({"source_part": 1}))
+    );
+    for command in [
+        "rig_paint_stroke",
+        "rig_smooth_weights",
+        "rig_prune_weights",
+        "rig_mirror_weights",
+        "rig_transfer_reference_weights",
+    ] {
+        let routed = ui
+            .application
+            .cdmw_command_arguments(command, json!({}))
             .map_err(|error| format!("routing failed: {error}"))?;
-        assert!(routed["selection"]["vertices_by_submesh"]["0"].is_array(), "{command}");
+        assert!(
+            routed["selection"]["vertices_by_submesh"]["0"].is_array(),
+            "{command}"
+        );
     }
     Ok(())
 }
@@ -365,8 +388,17 @@ fn rig_cleanup_buttons_dispatch_selection_commands() -> TestResult {
 fn a_finished_weight_brush_stroke_is_one_host_request_not_a_local_edit() -> TestResult {
     let mut ui = rig_ui()?;
     let root = tempdir()?;
-    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "rig-brush", 1, 0));
-    ui.application.mesh.as_mut().ok_or("mesh")?.set_selection(Selection::default())?;
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
+        root.path().to_path_buf(),
+        "rig-brush",
+        1,
+        0,
+    ));
+    ui.application
+        .mesh
+        .as_mut()
+        .ok_or("mesh")?
+        .set_selection(Selection::default())?;
     ui.click("Set weight")?;
     let rectangle = ui.application.viewport_rect.ok_or("viewport")?;
     ui.application.brush_radius = 24.0;
@@ -379,13 +411,29 @@ fn a_finished_weight_brush_stroke_is_one_host_request_not_a_local_edit() -> Test
         .interaction
         .elements
         .iter()
-        .find_map(|element| matches!(element.handle, ProjectedHandle::Vertex(_)).then_some(element.position))
+        .find_map(|element| {
+            matches!(element.handle, ProjectedHandle::Vertex(_)).then_some(element.position)
+        })
         .ok_or("projected vertex")?;
-    let points = (0..5).map(|i| centre + Vec2::new(i as f32 * 4.0 - 8.0, 0.0)).collect::<Vec<_>>();
+    let points = (0..5)
+        .map(|i| centre + Vec2::new(i as f32 * 4.0 - 8.0, 0.0))
+        .collect::<Vec<_>>();
     ui.drag(&points, PointerButton::Primary);
-    let pending = ui.application.cdmw_pending_request.as_ref().ok_or("no host request")?;
+    let pending = ui
+        .application
+        .cdmw_pending_request
+        .as_ref()
+        .ok_or("no host request")?;
     assert_eq!(pending.label, "Paint weights");
-    assert!(!ui.application.mesh.as_ref().ok_or("mesh")?.selection.vertices.is_empty());
+    assert!(
+        !ui.application
+            .mesh
+            .as_ref()
+            .ok_or("mesh")?
+            .selection
+            .vertices
+            .is_empty()
+    );
     Ok(())
 }
 
@@ -404,21 +452,45 @@ fn paint_weights_in_blender_hands_the_active_bone_to_blender_bridge() -> TestRes
 fn a_playing_clip_steps_on_frames_alone_and_pause_waits_for_the_frame_in_flight() -> TestResult {
     let mut ui = rig_ui()?;
     let root = tempdir()?;
-    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "rig-clip", 1, 0));
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
+        root.path().to_path_buf(),
+        "rig-clip",
+        1,
+        0,
+    ));
     ui.application.cdmw_state["rig_pose"]["clip"]["playing"] = json!(true);
     ui.application.tick_rig_clip();
-    assert!(ui.application.cdmw_pending_request.is_none(), "the first tick only starts the clock");
+    assert!(
+        ui.application.cdmw_pending_request.is_none(),
+        "the first tick only starts the clock"
+    );
     std::thread::sleep(std::time::Duration::from_millis(200));
     ui.frame(Vec::new());
-    let pending = ui.application.cdmw_pending_request.as_ref().ok_or("no frame request")?;
+    let pending = ui
+        .application
+        .cdmw_pending_request
+        .as_ref()
+        .ok_or("no frame request")?;
     assert_eq!(pending.label, "Play clip");
     // Pause while that frame is in flight: no second request now, Pause once it lands.
     ui.click("Pause")?;
     assert!(ui.application.cdmw_rig.clip_pause_pending);
-    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Play clip"));
+    assert_eq!(
+        ui.application
+            .cdmw_pending_request
+            .as_ref()
+            .map(|p| p.label.as_str()),
+        Some("Play clip")
+    );
     ui.application.cdmw_pending_request = None;
     ui.application.tick_rig_clip();
-    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Clip playback"));
+    assert_eq!(
+        ui.application
+            .cdmw_pending_request
+            .as_ref()
+            .map(|p| p.label.as_str()),
+        Some("Clip playback")
+    );
     assert!(!ui.application.cdmw_rig.clip_pause_pending);
     Ok(())
 }
@@ -430,7 +502,10 @@ fn rig_game_archive_clip_and_donor_pac_buttons_name_their_source() -> TestResult
         {"index": 0, "name": "Body", "vertex_count": 3, "weighted_vertex_count": 3}]);
     ui.frame(Vec::new());
     let actions = ui.actions_from_click("From Game Archives...")?;
-    assert_eq!(command_arguments(&actions, "rig_clip_load"), Some(&json!({"source": "archive"})));
+    assert_eq!(
+        command_arguments(&actions, "rig_clip_load"),
+        Some(&json!({"source": "archive"}))
+    );
     // One weighted Part has no other open Part to copy from, but an outside donor still works.
     ui.reveal("Donor PAC File...")?;
     let actions = ui.actions_from_click("Donor PAC from Game Archives...")?;
@@ -439,18 +514,29 @@ fn rig_game_archive_clip_and_donor_pac_buttons_name_their_source() -> TestResult
         Some(&json!({"source": "archive"}))
     );
     let actions = ui.actions_from_click("Donor PAC File...")?;
-    assert!(actions.iter().any(|a| matches!(a, UiAction::ChooseCdmwRigDonor)));
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, UiAction::ChooseCdmwRigDonor))
+    );
     Ok(())
 }
 
 #[test]
-fn cdmw_asking_for_the_bind_pose_during_a_clip_frame_switches_the_preview_off_after_it() -> TestResult {
+fn cdmw_asking_for_the_bind_pose_during_a_clip_frame_switches_the_preview_off_after_it()
+-> TestResult {
     let mut ui = rig_ui()?;
     let root = tempdir()?;
-    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "rig-bind", 1, 0));
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
+        root.path().to_path_buf(),
+        "rig-bind",
+        1,
+        0,
+    ));
     ui.application.cdmw_state["rig_pose"]["clip"]["playing"] = json!(true);
     ui.application.cdmw_rail_page = Some(CdmwRailPage::RigWeights);
-    ui.application.submit_cdmw_command("rig_clip_step", json!({"seconds": 0.2}), "Play clip");
+    ui.application
+        .submit_cdmw_command("rig_clip_step", json!({"seconds": 0.2}), "Play clip");
     let bind_pose = || HostEvent::CdmwCommand {
         command: "rig_pose_preview",
         label: "Pose preview",
@@ -459,16 +545,32 @@ fn cdmw_asking_for_the_bind_pose_during_a_clip_frame_switches_the_preview_off_af
     // Live Link staging while a clip frame is in flight: not refused, deferred.
     ui.application.handle_cdmw_host_event(bind_pose());
     assert!(ui.application.cdmw_rig.pose_off_pending);
-    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Play clip"));
+    assert_eq!(
+        ui.application
+            .cdmw_pending_request
+            .as_ref()
+            .map(|p| p.label.as_str()),
+        Some("Play clip")
+    );
     ui.application.cdmw_pending_request = None;
     ui.application.tick_rig_clip();
-    let pending = ui.application.cdmw_pending_request.as_ref().ok_or("no pose request")?;
+    let pending = ui
+        .application
+        .cdmw_pending_request
+        .as_ref()
+        .ok_or("no pose request")?;
     assert_eq!(pending.label, "Pose preview");
     assert!(!ui.application.cdmw_rig.pose_off_pending);
     // Idle, it goes at once, as the checkbox sends it.
     ui.application.cdmw_pending_request = None;
     ui.application.handle_cdmw_host_event(bind_pose());
     assert!(!ui.application.cdmw_rig.pose_off_pending);
-    assert_eq!(ui.application.cdmw_pending_request.as_ref().map(|p| p.label.as_str()), Some("Pose preview"));
+    assert_eq!(
+        ui.application
+            .cdmw_pending_request
+            .as_ref()
+            .map(|p| p.label.as_str()),
+        Some("Pose preview")
+    );
     Ok(())
 }

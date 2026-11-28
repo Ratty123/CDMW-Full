@@ -1362,3 +1362,320 @@ def test_ver2_replacement_apply_stages_preview_and_exports_with_neutral_diffuse(
     finally:
         if not host.closed:
             host.cancel()
+
+
+def _clear_sidecar_caches():
+    from cdmw.core import archive_model_references
+
+    with archive_model_references._MODEL_SIDECAR_PARSE_CACHE_LOCK:
+        archive_model_references._MODEL_SIDECAR_PARSE_CACHE.clear()
+        archive_model_references._MODEL_SIDECAR_REFERENCE_CACHE.clear()
+
+
+@pytest.mark.parametrize("shader", ["SkinnedMeshCloth_Ver2", "SkinnedMeshStandard"])
+@pytest.mark.parametrize("surface", [None, (0.3, 0.7)])
+def test_reimporting_same_part_with_cold_sidecar_cache_and_saved_draft_succeeds(editor, tmp_path, shader, surface):
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_replacement_draft import load_replacement_state, save_replacement_state
+    from cdmw.services.mesh_replacement_materials import _prune_unreferenced_generated_files
+    from cdmw.services.mesh_replacement_output import prepare_replacement_output
+    from cdmw.services.mesh_rust_replacement_materials import prepared_replacement_material_mesh
+
+    service, session_id = editor
+    snapshot = service.capture_export_snapshot(session_id)
+    target, context, model = material_fixture(tmp_path, snapshot, normal=True, shader=shader)
+    sidecar_entry = context.entries_by_basename["replacement.pac_xml"][0]
+    if shader == "SkinnedMeshCloth_Ver2":
+        xml_text = sidecar_entry.paz_file.read_text().replace("_diffuseTexture", "_overlayColorTexture")
+        prepared = entry(tmp_path, sidecar_entry.path, xml_text.encode())
+        context.entries_by_basename[Path(prepared.path).name.casefold()] = [prepared]
+        context.entries_by_normalized_path[prepared.path.casefold()] = [prepared]
+
+    dependencies = capture_replacement_dependencies(target, context)
+    keys = [part.part_id for part in initial_replacement_state(snapshot).parts]
+    key0 = keys[0]
+
+    # Pass 1 on part 0 with explicit Blender-style textures
+    pass1_dir = tmp_path / "pass1"
+    pass1_dir.mkdir()
+    Image.new("RGBA", (8, 8), (210, 30, 60, 255)).save(pass1_dir / "PassOne_Base_color.png")
+    Image.new("RGBA", (8, 8), (128, 128, 255, 255)).save(pass1_dir / "PassOne_Normal.png")
+    pass1_model = pass1_dir / "pass1.obj"
+    pass1_model.write_text("mtllib pass1.mtl\no ImpOne\nusemtl PassOne\nv 12 3 7\nv 16 3 7\nv 12 5 8\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n")
+    pass1_model.with_suffix(".mtl").write_text("newmtl PassOne\nKd 1 1 1\nmap_Kd PassOne_Base_color.png\nmap_Bump PassOne_Normal.png\n")
+
+    pending1 = prepare_import(snapshot, pass1_model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files1 = prepare_imported_materials(pending1, (key0,), tmp_path, surface=surface)
+    mesh1, state1 = compose_import(pending1, (key0,), material_choice="imported", companion_files=files1)
+    commit_replacement(service, snapshot, mesh1, state1, label="Import Pass 1")
+
+    pass1_dds = {file.path for file in files1 if file.path.endswith(".dds")}
+    assert pass1_dds
+
+    # Round-trip through a real saved draft, then clear all sidecar caches (cold restart).
+    draft_root = tmp_path / "draft_project"
+    gen_dir = draft_root / "gen1"
+    gen_dir.mkdir(parents=True)
+    draft_payload = save_replacement_state(service.capture_export_snapshot(session_id).replacement_state, draft_root, gen_dir)
+    loaded_state = load_replacement_state(draft_payload, draft_root)
+    assert loaded_state == state1
+    _clear_sidecar_caches()
+
+    # Pass 2 re-import onto the SAME part 0 with different textures
+    pass2_dir = tmp_path / "pass2"
+    pass2_dir.mkdir()
+    Image.new("RGBA", (8, 8), (20, 170, 220, 255)).save(pass2_dir / "PassTwo_Base_color.png")
+    Image.new("RGBA", (8, 8), (140, 110, 255, 255)).save(pass2_dir / "PassTwo_Normal.png")
+    pass2_model = pass2_dir / "pass2.obj"
+    pass2_model.write_text("mtllib pass2.mtl\no ImpTwo\nusemtl PassTwo\nv 10 3 7\nv 14 3 7\nv 10 5 8\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n")
+    pass2_model.with_suffix(".mtl").write_text("newmtl PassTwo\nKd 1 1 1\nmap_Kd PassTwo_Base_color.png\nmap_Bump PassTwo_Normal.png\n")
+
+    snap2 = replace(service.capture_export_snapshot(session_id), replacement_state=loaded_state)
+    pending2 = prepare_import(snap2, pass2_model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files2 = prepare_imported_materials(pending2, (key0,), tmp_path, surface=surface)
+    mesh2, state2 = compose_import(pending2, (key0,), material_choice="imported", companion_files=files2)
+
+    xml2 = next(file.data.decode() for file in files2 if file.path.endswith(".pac_xml"))
+    replaced_part, untouched_part = xml2.split('_subMeshName="target1"')
+    assert "passtwo" in replaced_part.casefold()
+    assert "passone" not in replaced_part.casefold()
+    assert "original1.dds" in untouched_part and "original1_n.dds" in untouched_part
+
+    pass2_dds = {file.path.casefold() for file in files2 if file.path.endswith(".dds")}
+    # Pass 1 colour/normal DDS for part 0 must have been pruned.
+    assert any("passtwo" in p for p in pass2_dds)
+    assert not any("passone" in p for p in pass2_dds)
+
+    # Preview staging and output export must both succeed.
+    selected_preview = parse_mesh(snap2.original_data, target.path)
+    selected_preview.submeshes = [mesh2.submeshes[0]]
+    selected_preview.lod_levels = [selected_preview.submeshes]
+    with prepared_replacement_material_mesh(selected_preview, (*state2.dependencies, *state2.companion_files), required=True) as previewed:
+        assert getattr(previewed.submeshes[0], "preview_material_texture_inputs", ())
+
+    output = prepare_replacement_output(replace(snap2, mesh=mesh2, replacement_state=state2))
+    assert output.companion_files == tuple(files2)
+
+
+def test_reimporting_part_a_with_cold_cache_preserves_imported_part_b_and_hair_override(editor, tmp_path):
+    from cdmw.domain.mesh.replacement import ReplacementFile
+    from cdmw.services.mesh_replacement_materials import restore_original_materials
+
+    service, session_id = editor
+    snapshot = service.capture_export_snapshot(session_id)
+    target, context, model = material_fixture(tmp_path, snapshot, shader="SkinnedMeshStandard")
+    dependencies = capture_replacement_dependencies(target, context)
+    key0, key1 = (part.part_id for part in initial_replacement_state(snapshot).parts)
+
+    # 1. Import Part 0
+    pending0 = prepare_import(snapshot, model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files0 = prepare_imported_materials(pending0, (key0,), tmp_path)
+    mesh0, state0 = compose_import(pending0, (key0,), material_choice="imported", companion_files=files0)
+    commit_replacement(service, snapshot, mesh0, state0, label="Import Part 0")
+
+    # 2. Import Part 1 with a distinct colour, after clearing sidecar caches
+    _clear_sidecar_caches()
+    part1_dir = tmp_path / "part1"
+    part1_dir.mkdir()
+    Image.new("RGBA", (4, 4), (30, 200, 60, 255)).save(part1_dir / "Green_Base_color.png")
+    model1 = part1_dir / "part1.obj"
+    model1.write_text("mtllib part1.mtl\no PartOneImp\nusemtl GreenMat\nv 12 3 7\nv 16 3 7\nv 12 5 8\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n")
+    model1.with_suffix(".mtl").write_text("newmtl GreenMat\nKd 1 1 1\nmap_Kd Green_Base_color.png\n")
+
+    snap1 = service.capture_export_snapshot(session_id)
+    pending1 = prepare_import(snap1, model1, target_part_ids=(key1,), entry=target, dependencies=dependencies)
+    files1 = prepare_imported_materials(pending1, (key1,), tmp_path)
+    mesh1, state1 = compose_import(pending1, (key1,), material_choice="imported", companion_files=files1)
+    commit_replacement(service, snap1, mesh1, state1, label="Import Part 1")
+    part1_dds = {file.path for file in files1 if "green" in file.path.casefold() and file.path.endswith(".dds")}
+    assert len(part1_dds) == 1
+
+    # Inject a stock-path DDS override (simulating an edited stock/hair DDS) into companion_files.
+    snap_with_override = service.capture_export_snapshot(session_id)
+    stock_override = ReplacementFile("character/texture/original0.dds", b"DDS custom-hair-override")
+    state_with_override = replace(snap_with_override.replacement_state, companion_files=(*snap_with_override.replacement_state.companion_files, stock_override))
+    snap_with_override = replace(snap_with_override, replacement_state=state_with_override)
+
+    # 3. Re-import Part 0 with cold caches -> Part 1 and stock-path DDS override must survive.
+    _clear_sidecar_caches()
+    part0_new_dir = tmp_path / "part0_new"
+    part0_new_dir.mkdir()
+    Image.new("RGBA", (4, 4), (90, 40, 210, 255)).save(part0_new_dir / "Purple_Base_color.png")
+    model0_new = part0_new_dir / "part0_new.obj"
+    model0_new.write_text("mtllib part0_new.mtl\no PartZeroNew\nusemtl PurpleMat\nv 12 3 7\nv 16 3 7\nv 12 5 8\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n")
+    model0_new.with_suffix(".mtl").write_text("newmtl PurpleMat\nKd 1 1 1\nmap_Kd Purple_Base_color.png\n")
+
+    pending0_new = prepare_import(snap_with_override, model0_new, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files2 = prepare_imported_materials(pending0_new, (key0,), tmp_path)
+    paths2 = {file.path for file in files2}
+    assert part1_dds <= paths2
+    assert "character/texture/original0.dds" in paths2
+    assert any("purple" in path.casefold() for path in paths2)
+    xml2 = next(file.data.decode() for file in files2 if file.path.endswith(".pac_xml"))
+    part0_xml, part1_xml = xml2.split('_subMeshName="target1"')
+    assert "purple" in part0_xml.casefold() and "green" in part1_xml.casefold()
+
+    # 4. Restore Part 0 via restore_original_materials -> Part 1 and stock-path DDS override still survive.
+    mesh2, state2 = compose_import(pending0_new, (key0,), material_choice="imported", companion_files=files2)
+    snap_before_restore = replace(snap_with_override, mesh=mesh2, replacement_state=state2)
+    pending_restore = prepare_import(snap_before_restore, model0_new, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    restored_files = restore_original_materials(pending_restore, (key0,))
+    restored_paths = {file.path for file in restored_files}
+    assert part1_dds <= restored_paths
+    assert "character/texture/original0.dds" in restored_paths
+    assert not any("purple" in path.casefold() for path in restored_paths)
+
+
+def test_later_variant_only_textured_wrapper_succeeds_on_first_import(editor, tmp_path):
+    from cdmw.services.mesh_replacement_output import prepare_replacement_output
+    from cdmw.services.mesh_rust_replacement_materials import prepared_replacement_material_mesh
+    from cdmw.modding.mesh_parser import parse_mesh
+
+    service, session_id = editor
+    snapshot = service.capture_export_snapshot(session_id)
+    target, context, model = material_fixture(tmp_path, snapshot, normal=True, shader="SkinnedMeshCloth_Ver2")
+    sidecar_entry = context.entries_by_basename["replacement.pac_xml"][0]
+    xml_two_variants = (
+        "<Root>"
+        '<ModelProperty Index="0" StringItemID="Default"><Vector Name="_materialWrappers">'
+        '<SkinnedMeshMaterialWrapper _subMeshName="target0"><Material Name="_resourceMaterial" _materialName="SkinnedMeshStandard">'
+        '<Vector Name="_permutations"/><Vector Name="_parameters"/></Material></SkinnedMeshMaterialWrapper>'
+        '<SkinnedMeshMaterialWrapper _subMeshName="target1"><Material Name="_resourceMaterial" _materialName="SkinnedMeshStandard">'
+        '<Vector Name="_parameters"><MaterialParameterTexture StringItemID="_diffuseTexture" ItemID="1" _name="_diffuseTexture" Index="0">'
+        '<ResourceReferencePath_ITexture Name="_value" _path="character/texture/original1.dds"/></MaterialParameterTexture></Vector></Material></SkinnedMeshMaterialWrapper>'
+        "</Vector></ModelProperty>"
+        '<ModelProperty Index="1" StringItemID="VariantB"><Vector Name="_materialWrappers">'
+        '<SkinnedMeshMaterialWrapper _subMeshName="target0"><Material Name="_resourceMaterial" _materialName="SkinnedMeshCloth_Ver2">'
+        '<Vector Name="_parameters">'
+        '<MaterialParameterTexture StringItemID="_overlayColorTexture" ItemID="1" _name="_overlayColorTexture" Index="0"><ResourceReferencePath_ITexture Name="_value" _path="character/texture/original0.dds"/></MaterialParameterTexture>'
+        '<MaterialParameterTexture StringItemID="_normalTexture" ItemID="6" _name="_normalTexture" Index="1"><ResourceReferencePath_ITexture Name="_value" _path="character/texture/original0_n.dds"/></MaterialParameterTexture>'
+        '</Vector></Material></SkinnedMeshMaterialWrapper>'
+        '<SkinnedMeshMaterialWrapper _subMeshName="target1"><Material Name="_resourceMaterial" _materialName="SkinnedMeshStandard">'
+        '<Vector Name="_parameters"><MaterialParameterTexture StringItemID="_diffuseTexture" ItemID="1" _name="_diffuseTexture" Index="0">'
+        '<ResourceReferencePath_ITexture Name="_value" _path="character/texture/original1.dds"/></MaterialParameterTexture></Vector></Material></SkinnedMeshMaterialWrapper>'
+        "</Vector></ModelProperty>"
+        "</Root>"
+    )
+    prepared = entry(tmp_path, sidecar_entry.path, xml_two_variants.encode())
+    context.entries_by_basename[Path(prepared.path).name.casefold()] = [prepared]
+    context.entries_by_normalized_path[prepared.path.casefold()] = [prepared]
+
+    dependencies = capture_replacement_dependencies(target, context)
+    key0 = initial_replacement_state(snapshot).parts[0].part_id
+
+    _clear_sidecar_caches()
+    pending = prepare_import(snapshot, model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files1 = prepare_imported_materials(pending, (key0,), tmp_path)
+    xml1 = next(file.data.decode() for file in files1 if file.path.endswith(".pac_xml"))
+    var0, var1 = xml1.split('<ModelProperty Index="1"')
+    assert "color" in var0 and "color" in var1
+    assert "original1.dds" in var0 and "original1.dds" in var1
+
+    mesh1, state1 = compose_import(pending, (key0,), material_choice="imported", companion_files=files1)
+    commit_replacement(service, snapshot, mesh1, state1, label="Import later-variant wrapper")
+
+    # Pass 2 with cold cache must also succeed on the same later-variant-only wrapper.
+    _clear_sidecar_caches()
+    snap2 = service.capture_export_snapshot(session_id)
+    pending2 = prepare_import(snap2, model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files2 = prepare_imported_materials(pending2, (key0,), tmp_path)
+    mesh2, state2 = compose_import(pending2, (key0,), material_choice="imported", companion_files=files2)
+
+    preview_mesh = parse_mesh(snap2.original_data, target.path)
+    preview_mesh.submeshes = [mesh2.submeshes[0]]
+    preview_mesh.lod_levels = [preview_mesh.submeshes]
+    with prepared_replacement_material_mesh(preview_mesh, (*state2.dependencies, *state2.companion_files), required=True) as previewed:
+        assert getattr(previewed.submeshes[0], "preview_material_texture_inputs", ())
+    output = prepare_replacement_output(replace(snap2, mesh=mesh2, replacement_state=state2))
+    assert output.companion_files == tuple(files2)
+
+
+@pytest.mark.parametrize("suffix", ["Normal_OpenGL", "Normal_OGL", "Normal_GL"])
+def test_normal_opengl_suffix_routes_and_inverts_green_channel(editor, tmp_path, suffix):
+    from cdmw.core.texture_native import decode_dds_preview_with_directxtex
+    from cdmw.modding.material_texture_payloads import _normal_space_for_source_path
+    from cdmw.modding.material_texture_routing import group_replacement_texture_sets
+
+    assert _normal_space_for_source_path(Path(f"CD_Hel_{suffix}.png")) == "green_up"
+    # Words containing "gl" like "glove" must never be misclassified as green_up.
+    assert _normal_space_for_source_path(Path("leather_glove_normal.png")) == ""
+    assert _normal_space_for_source_path(Path("CD_Hel_Normal_DirectX.png")) == "directx"
+
+    service, session_id = editor
+    snapshot = service.capture_export_snapshot(session_id)
+    target, context, _ = material_fixture(tmp_path, snapshot, normal=True, shader="SkinnedMeshStandard")
+    dependencies = capture_replacement_dependencies(target, context)
+    key0 = initial_replacement_state(snapshot).parts[0].part_id
+
+    tex_dir = tmp_path / f"ogl_{suffix}"
+    tex_dir.mkdir()
+    base_png = tex_dir / "Armor_Base_color.png"
+    norm_png = tex_dir / f"Armor_{suffix}.png"
+    Image.new("RGBA", (8, 8), (180, 120, 90, 255)).save(base_png)
+    # Green = 220 (strong positive Y in OpenGL); after DirectX inversion, green must be near 35.
+    Image.new("RGBA", (8, 8), (128, 220, 255, 255)).save(norm_png)
+
+    grouped = group_replacement_texture_sets((base_png, norm_png))
+    assert "armor" in grouped
+    assert grouped["armor"].slots["normal"].normal_space == "green_up"
+
+    model = tex_dir / "ogl.obj"
+    model.write_text("mtllib ogl.mtl\no Helm\nusemtl Armor\nv 12 3 7\nv 16 3 7\nv 12 5 8\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n")
+    model.with_suffix(".mtl").write_text(f"newmtl Armor\nKd 1 1 1\nmap_Kd {base_png.name}\nmap_Bump {norm_png.name}\n")
+
+    pending = prepare_import(snapshot, model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+    files = prepare_imported_materials(pending, (key0,), tmp_path)
+    normal_dds = next(file for file in files if file.path.endswith(".dds") and "_n_cdmw_" in file.path)
+    dds_path = tex_dir / "out_n.dds"
+    decoded_png = tex_dir / "decoded_n.png"
+    dds_path.write_bytes(normal_dds.data)
+    decode_dds_preview_with_directxtex(
+        dds_path,
+        decoded_png,
+        max_dimension=0,
+        slot_kind="normal",
+        normal_space="directx",
+    )
+    with Image.open(decoded_png) as img:
+        _r, g, _b = img.convert("RGB").getpixel((2, 2))
+    assert g < 60, f"Expected inverted DirectX green channel near 35 for {suffix}, got {g}"
+    with Image.open(io.BytesIO(normal_dds.data)) as raw_img:
+        _r, raw_g, _b = raw_img.convert("RGB").getpixel((2, 2))
+    assert raw_g < 60, f"Expected raw BC5 DDS green channel near 35 for {suffix}, got {raw_g}"
+
+
+def test_untouched_sibling_part_with_stray_space_preserves_pac_descriptor_on_replace(editor, tmp_path):
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_replacement_output import prepare_replacement_output
+    from cdmw.services.mesh_service import MeshService
+
+    service, session_id = editor
+    base_snapshot = service.capture_export_snapshot(session_id)
+    assert b"target1" in base_snapshot.original_data
+    patched_data = base_snapshot.original_data.replace(b"target1", b" targe1")
+    mesh = parse_mesh(patched_data, base_snapshot.mesh.path)
+    mesh._cdmw_original_data = patched_data
+    assert mesh.submeshes[1].name == " targe1"
+
+    stray_service = MeshService()
+    stray_sid = stray_service.open_edit_session(mesh).session_id
+    try:
+        snapshot = stray_service.capture_export_snapshot(stray_sid)
+        target, context, model = material_fixture(tmp_path, snapshot, shader="SkinnedMeshStandard")
+        sidecar_entry = context.entries_by_basename["replacement.pac_xml"][0]
+        stray_xml = sidecar_entry.paz_file.read_text().replace('_subMeshName="target1"', '_subMeshName=" targe1"')
+        prepared_xml = entry(tmp_path, sidecar_entry.path, stray_xml.encode())
+        context.entries_by_basename[Path(prepared_xml.path).name.casefold()] = [prepared_xml]
+        context.entries_by_normalized_path[prepared_xml.path.casefold()] = [prepared_xml]
+
+        dependencies = capture_replacement_dependencies(target, context)
+        key0 = initial_replacement_state(snapshot).parts[0].part_id
+        pending = prepare_import(snapshot, model, target_part_ids=(key0,), entry=target, dependencies=dependencies)
+        files = prepare_imported_materials(pending, (key0,), tmp_path)
+        cand, state = compose_import(pending, (key0,), material_choice="imported", companion_files=files)
+        output = prepare_replacement_output(replace(snapshot, mesh=cand, replacement_state=state))
+        reparsed = parse_mesh(output.data, snapshot.mesh.path)
+        assert reparsed.submeshes[1].name == " targe1"
+        assert '_subMeshName=" targe1"' in next(f.data.decode() for f in output.companion_files if f.path.endswith(".pac_xml"))
+    finally:
+        stray_service.close_edit_session(stray_sid)

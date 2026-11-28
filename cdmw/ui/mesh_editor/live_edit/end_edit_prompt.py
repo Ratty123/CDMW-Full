@@ -214,6 +214,9 @@ def mark_discarded(tab: object) -> None:
     live = getattr(tab, "_live_texture_updates", None)
     if live is not None:
         live.clear()  # Discard drops the texture edits too
+    pbr_keeper = getattr(tab, "_pbr_paint_edit_keeping", None)
+    if pbr_keeper is not None and callable(getattr(pbr_keeper, "forget", None)):
+        pbr_keeper.forget()
 
 
 def _preparing_over_recovery(tab: object) -> bool:

@@ -63,16 +63,20 @@ def write_texture_job_input(item: TextureJobInput, destination: Path, *, stop_ev
             shutil.copy2(original, destination)
             return
         from cdmw.core.texture_pipeline.inspection import parse_dds
-        from cdmw.core.texture_native import encode_dds_with_directxtex
+        from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
+        from cdmw.domain.textures.original_output import original_texture_output
         from cdmw.services.texture_editor_service import TextureEditorService
         info = parse_dds(original)
         document = item.document
+        original_spec = original_texture_output(info, width=document.width, height=document.height)
         png_path = Path(temp_dir) / "edited.png"
         TextureEditorService.export_flattened_png(document, item.layer_pixels, png_path)
         raise_if_cancelled(stop_event, "Texture job cancelled.")
         report = encode_dds_with_directxtex(
-            png_path, destination, dds_format=info.dds_format,
-            width=document.width, height=document.height, mip_count=info.mip_count,
+            png_path, destination, dds_format=original_spec.dds_format,
+            width=original_spec.width, height=original_spec.height, mip_count=original_spec.mip_count,
+            source_color_policy=default_png_source_color_policy(original_spec.dds_format),
+            mip_alpha_policy="default" if original_spec.srgb else "separate",
             stop_event=stop_event,
         )
         if not report:

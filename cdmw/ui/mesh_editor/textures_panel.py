@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from PySide6.QtCore import QEvent, QObject, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -1007,6 +1007,9 @@ class MeshEditorTexturesPanel(QDockWidget):
         self._schedule_fit_columns()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if QCoreApplication.closingDown():
+            super().closeEvent(event)
+            return
         # The host decides: it hides the panel and remembers that the user closed it.
         event.ignore()
         self.close_requested.emit()

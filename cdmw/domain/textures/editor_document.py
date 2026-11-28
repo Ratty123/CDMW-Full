@@ -162,6 +162,43 @@ def trim_texture_editor_document_transparent_bounds(
     bounds = (int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1))
     return crop_texture_editor_document_to_bounds(document, layer_pixels, bounds)
 
+def _transform_normal_channels_flip(pixels: np.ndarray, *, horizontal: bool, vertical: bool) -> np.ndarray:
+    if pixels.ndim != 3 or pixels.shape[2] < 2:
+        return pixels
+    out = pixels.copy()
+    if horizontal:
+        out[..., 0] = (255 - out[..., 0].astype(np.int16)).astype(np.uint8)
+    if vertical:
+        out[..., 1] = (255 - out[..., 1].astype(np.int16)).astype(np.uint8)
+    return out
+
+
+def _transform_normal_channels_rotate_90(pixels: np.ndarray, *, clockwise: bool) -> np.ndarray:
+    if pixels.ndim != 3 or pixels.shape[2] < 2:
+        return pixels
+    out = pixels.copy()
+    r = out[..., 0].copy()
+    g = out[..., 1].copy()
+    if clockwise:
+        out[..., 0] = (255 - g.astype(np.int16)).astype(np.uint8)
+        out[..., 1] = r
+    else:
+        out[..., 0] = g
+        out[..., 1] = (255 - r.astype(np.int16)).astype(np.uint8)
+    return out
+
+
+def _with_bc_dimension_warning(document: TextureEditorDocument, width: int, height: int) -> str:
+    base = str(getattr(document, "technical_warning", "") or "").strip()
+    fmt = str(getattr(document.source_binding, "original_dds_format", "") or "").strip().upper()
+    if not fmt.startswith("BC") or (width % 4 == 0 and height % 4 == 0):
+        return base
+    note = f"{fmt} textures require multiple-of-4 dimensions for DDS export ({width}x{height} is not a multiple of 4)."
+    if note in base:
+        return base
+    return f"{base}\n{note}".strip() if base else note
+
+
 def flip_texture_editor_document(
     document: TextureEditorDocument,
     layer_pixels: Dict[str, np.ndarray],
@@ -171,6 +208,7 @@ def flip_texture_editor_document(
 ) -> Tuple[TextureEditorDocument, Dict[str, np.ndarray]]:
     if not horizontal and not vertical:
         return document, layer_pixels
+    is_normal = str(getattr(document.source_binding, "texture_type", "") or "").strip().lower() == "normal"
     new_pixels = dict(layer_pixels)
     new_layers: List[TextureEditorLayer] = []
     for layer in document.layers:
@@ -182,6 +220,8 @@ def flip_texture_editor_document(
             transformed = np.ascontiguousarray(np.flip(transformed, axis=1))
         if vertical:
             transformed = np.ascontiguousarray(np.flip(transformed, axis=0))
+        if is_normal:
+            transformed = _transform_normal_channels_flip(transformed, horizontal=horizontal, vertical=vertical)
         new_pixels[layer.layer_id] = transformed
         next_offset_x = int(document.width - layer.offset_x - pixels.shape[1]) if horizontal else int(layer.offset_x)
         next_offset_y = int(document.height - layer.offset_y - pixels.shape[0]) if vertical else int(layer.offset_y)
@@ -214,10 +254,22 @@ def flip_texture_editor_document(
         )
     else:
         next_selection = TextureEditorSelection(inverted=False, feather_radius=max(0, int(document.selection.feather_radius)))
+    next_floating = document.floating_selection
+    if next_floating is not None:
+        fx, fy, fw, fh = next_floating.bounds
+        nx = int(document.width - fx - fw) if horizontal else int(fx)
+        ny = int(document.height - fy - fh) if vertical else int(fy)
+        next_floating = dataclasses.replace(
+            next_floating,
+            bounds=(nx, ny, int(fw), int(fh)),
+            flip_x=bool(next_floating.flip_x) ^ bool(horizontal),
+            flip_y=bool(next_floating.flip_y) ^ bool(vertical),
+        )
     updated_document = dataclasses.replace(
         document,
         layers=tuple(new_layers),
         selection=next_selection,
+        floating_selection=next_floating,
         composite_revision=int(document.composite_revision) + 1,
     )
     return updated_document, new_pixels
@@ -231,6 +283,7 @@ def rotate_texture_editor_document_90(
     new_width = int(document.height)
     new_height = int(document.width)
     rotation_k = 3 if clockwise else 1
+    is_normal = str(getattr(document.source_binding, "texture_type", "") or "").strip().lower() == "normal"
     new_pixels = dict(layer_pixels)
     new_layers: List[TextureEditorLayer] = []
     for layer in document.layers:
@@ -238,6 +291,8 @@ def rotate_texture_editor_document_90(
         if pixels is None:
             continue
         rotated = np.ascontiguousarray(np.rot90(pixels, rotation_k))
+        if is_normal:
+            rotated = _transform_normal_channels_rotate_90(rotated, clockwise=clockwise)
         new_pixels[layer.layer_id] = rotated
         old_h, old_w = pixels.shape[:2]
         if clockwise:
@@ -267,12 +322,27 @@ def rotate_texture_editor_document_90(
         )
     else:
         next_selection = TextureEditorSelection(inverted=False, feather_radius=max(0, int(document.selection.feather_radius)))
+    next_floating = document.floating_selection
+    if next_floating is not None:
+        fx, fy, fw, fh = next_floating.bounds
+        if clockwise:
+            nx, ny = int(document.height - fy - fh), int(fx)
+            next_rot = (float(next_floating.rotation_degrees) + 90.0) % 360.0
+        else:
+            nx, ny = int(fy), int(document.width - fx - fw)
+            next_rot = (float(next_floating.rotation_degrees) - 90.0) % 360.0
+        next_floating = dataclasses.replace(
+            next_floating,
+            bounds=(nx, ny, int(fh), int(fw)),
+            rotation_degrees=next_rot,
+        )
     updated_document = dataclasses.replace(
         document,
         width=new_width,
         height=new_height,
         layers=tuple(new_layers),
         selection=next_selection,
+        floating_selection=next_floating,
         composite_revision=int(document.composite_revision) + 1,
     )
     return updated_document, new_pixels
@@ -350,6 +420,7 @@ def resize_texture_editor_document_image(
         layers=tuple(new_layers),
         selection=next_selection,
         floating_selection=next_floating,
+        technical_warning=_with_bc_dimension_warning(document, target_width, target_height),
         composite_revision=int(document.composite_revision) + 1,
     )
     return updated_document, new_pixels
@@ -424,6 +495,7 @@ def resize_texture_editor_document_canvas(
         layers=new_layers,
         selection=next_selection,
         floating_selection=next_floating,
+        technical_warning=_with_bc_dimension_warning(document, target_width, target_height),
         composite_revision=int(document.composite_revision) + 1,
     )
     return updated_document, dict(layer_pixels)

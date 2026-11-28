@@ -74,7 +74,9 @@ target_path = Path(target)
 image_search_roots = (
     source_path.parent,
     source_path.parent / "textures",
+    source_path.parent / "texture",
     source_path.parent.parent / "textures",
+    source_path.parent.parent / "texture",
     target_path.parent / "textures",
 )
 for image in bpy.data.images:
@@ -99,6 +101,37 @@ for image in bpy.data.images:
                 pass
             if image.has_data:
                 break
+for mat in bpy.data.materials:
+    if not getattr(mat, "use_nodes", False) or mat.node_tree is None:
+        continue
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        continue
+    for sock_name in ("Normal", "Roughness", "Metallic"):
+        sock = bsdf.inputs.get(sock_name)
+        if sock is None or not sock.is_linked:
+            continue
+        seen, stack = set(), [sock]
+        while stack:
+            cur = stack.pop()
+            for lk in getattr(cur, "links", ()):
+                nd = lk.from_node
+                if nd in seen:
+                    continue
+                seen.add(nd)
+                if nd.type == "TEX_IMAGE" and nd.image is not None:
+                    # Leave images also feeding color/emission in sRGB.
+                    is_color_bound = any(
+                        out_lk.to_node == bsdf and out_lk.to_socket.name in {"Base Color", "Emission Color"}
+                        for out in nd.outputs for out_lk in out.links
+                    )
+                    if not is_color_bound:
+                        try:
+                            nd.image.colorspace_settings.name = "Non-Color"
+                        except (AttributeError, TypeError):
+                            pass
+                else:
+                    stack.extend(nd.inputs)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 for obj in meshes:
     identity_uv = obj.data.uv_layers.get("CDMW_VERTEX_ID")
@@ -115,7 +148,7 @@ for obj in meshes:
         obj.data.uv_layers.remove(identity_uv)
 vertices = sum(len(o.data.vertices) for o in meshes)
 materials = sorted({s.material.name for o in meshes for s in o.material_slots if s.material})
-bpy.ops.export_scene.gltf(
+gltf_kwargs = dict(
     filepath=target,
     export_format="GLB",
     export_texcoords=True,
@@ -128,8 +161,13 @@ bpy.ops.export_scene.gltf(
     export_morph=True,
     export_animations=True,
     export_attributes=True,
-    export_vertex_color="ACTIVE",
 )
+rna_props = bpy.ops.export_scene.gltf.get_rna_type().properties
+if "export_vertex_color" in rna_props:
+    gltf_kwargs["export_vertex_color"] = "ACTIVE"
+elif "export_colors" in rna_props:
+    gltf_kwargs["export_colors"] = True
+bpy.ops.export_scene.gltf(**gltf_kwargs)
 images = sorted({i.name for i in bpy.data.images if i.users and i.has_data})
 print("CDMW_FBX_RESULT " + json.dumps({
     "objects": len(meshes),
@@ -248,6 +286,8 @@ def is_blender_executable(path: object) -> bool:
     if not str(candidate).strip() or not candidate.is_file():
         return False
     stem = candidate.stem.casefold()
+    if stem == "blender-launcher":
+        return False
     return stem == "blender" or stem.startswith("blender")
 
 
@@ -282,7 +322,6 @@ def likely_blender_executables() -> Tuple[Path, ...]:
             for child in sorted(root.iterdir(), reverse=True):
                 if child.is_dir():
                     offer(child / executable)
-                    offer(child / "blender-launcher.exe")
         except OSError:
             continue
     for directory in str(os.environ.get("PATH", "")).split(os.pathsep):
@@ -294,12 +333,15 @@ def likely_blender_executables() -> Tuple[Path, ...]:
 def describe_blender(blender: object) -> str:
     """`blender --version`'s first line, or "" when it will not run."""
 
+    from cdmw.services.blender_bridge.launcher import child_environment
+
     path = Path(str(blender or ""))
     if not is_blender_executable(path):
         return ""
     try:
         finished = subprocess.run(
             [str(path), "--version"], capture_output=True, text=True, timeout=60,
+            env=child_environment(),
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
@@ -354,9 +396,21 @@ def convert_fbx_to_glb(
         if run is not None:
             finished = run(command)
         else:
+            from cdmw.services.blender_bridge.launcher import child_environment
+
+            clean_env = child_environment()
+            env_overrides: dict[str, Optional[str]] = {
+                key: None for key in os.environ if key not in clean_env
+            }
+            for key, value in clean_env.items():
+                if os.environ.get(key) != value:
+                    env_overrides[key] = value
             try:
                 code, stdout, stderr = run_process_with_cancellation(
-                    command, stop_event=stop_event, timeout_seconds=max(10, int(timeout_seconds)),
+                    command,
+                    stop_event=stop_event,
+                    env_overrides=env_overrides,
+                    timeout_seconds=max(10, int(timeout_seconds)),
                 )
                 finished = subprocess.CompletedProcess(command, code, stdout, stderr)
             except ProcessTimeoutExpired as exc:

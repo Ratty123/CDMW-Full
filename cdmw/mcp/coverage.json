@@ -158,6 +158,10 @@
       "tool": "app.run_command",
       "class": "read"
     },
+    "shell.error_report": {
+      "tool": "app.run_command",
+      "class": "read"
+    },
     "shell.export_diagnostics": {
       "tool": "app.run_command",
       "class": "output"
@@ -3460,6 +3464,10 @@
       "command": "shell.report_problem"
     },
     {
+      "key": "menu:cdmw/ui/shell/menus.py|View Error Report...",
+      "command": "shell.error_report"
+    },
+    {
       "key": "menu:cdmw/ui/shell/menus.py|Settings",
       "command": "shell.settings"
     },
@@ -3779,6 +3787,10 @@
       "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
     },
     {
+      "key": "dialog:cdmw/ui/shell/error_report_dialog.py|ErrorReportDialog",
+      "command": "shell.error_report"
+    },
+    {
       "key": "dialog:cdmw/ui/shell/startup_dialogs.py|StartupArchivePathDialog",
       "gap": "user_only",
       "reason": "Sets the game folder every output check protects."
@@ -3833,8 +3845,24 @@
       "tool": "blender_bridge.apply"
     },
     {
+      "key": "host_command:blender_bridge_close",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "key": "host_command:blender_bridge_discard",
+      "tool": "blender_bridge.discard"
+    },
+    {
       "key": "host_command:blender_bridge_edit",
       "tool": "blender_bridge.edit"
+    },
+    {
+      "key": "host_command:blender_bridge_fast_apply",
+      "tool": "blender_bridge.fast_apply"
+    },
+    {
+      "key": "host_command:blender_bridge_install",
+      "tool": "blender_bridge.status"
     },
     {
       "key": "host_command:blender_bridge_review",
@@ -4956,6 +4984,64 @@
     {
       "key": "dialog:cdmw/ui/new_item/ship_part_dialog.py|ShipPartDialog",
       "tool": "new_item.ship_part_open"
+    },
+    {
+      "key": "dialog:tools/placement_studio/mocap_import_dialog.py|MocapImportDialog",
+      "gap": "user_only",
+      "reason": "Opens an interactive motion capture import file and joint-mapping dialog; placement.animation edits clips directly."
+    },
+    {
+      "key": "dialog:tools/placement_studio/mocap_studio_dialog.py|MocapStudioDialog",
+      "gap": "user_only",
+      "reason": "Live camera and video pose-capture studio dialog requiring user hardware interaction."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Blender Bridge...",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Apply from Blender",
+      "tool": "blender_bridge.apply"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Blank animation (Bind pose)",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Copy playing animation",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Export Blender .glb…",
+      "gap": "user_only",
+      "reason": "Opens a file chooser to export the current animation clip as GLB; placement.animation inspects and edits clips."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Hold current pose",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Import from Blender…",
+      "gap": "user_only",
+      "reason": "Opens a file chooser to import an edited animation clip from Blender; placement.animation edits clips directly."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|<label>",
+      "tool": "combat.tracks"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|<tpl.label>",
+      "tool": "combat.tracks"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|Load a chart move first",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-27: disabled placeholder menu entry with no action."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|This chart has no template events or windows to copy",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-27: disabled placeholder menu entry with no action."
     }
   ]
 }

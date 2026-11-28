@@ -443,7 +443,7 @@ def parse_paa(data: bytes, *, name: str = "") -> MotionClip:
         root_bone_count=roots,
         tracks=tuple(tracks),
         passthrough=Passthrough(
-            prelude_gap=data[table:table_at],
+            prelude_gap=data[table:table_at] if table_at >= table else b"",
             table_lead=lead_raw,
             table_filler=filler,
             trailing=trailing,
@@ -460,7 +460,7 @@ def _scan_for_tracks(data: bytes, expected: int, wide: bool, packed: bool):
     """
 
     limit = min(len(data), max(expected, _HEADER_SIZE) + 0x200)
-    for pos in range(_HEADER_SIZE + 4, limit):
+    for pos in range(max(expected, _HEADER_SIZE + 4), limit):
         for root_full in (not packed, packed):
             read = _read_tracks(data, pos, wide=wide, packed=packed, root_full=root_full)
             if read is not None:

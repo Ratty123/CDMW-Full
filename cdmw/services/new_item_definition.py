@@ -87,13 +87,20 @@ def load_definition_index(snapshot, *, stop_event=None):
                 continue
         choices[table] = tuple(sorted(named))
     compatibility, slots, descriptions, map_icons, localizations = set(), {}, [], set(), {}
+    import inspect
+
+    accepts_key_layout = any(
+        p.name == "key_layout" or p.kind == inspect.Parameter.VAR_KEYWORD
+        for p in inspect.signature(read_definition_fields).parameters.values()
+    )
     for key, row in snapshot.rows.items():
         raise_if_cancelled(stop_event)
         if row.is_blocked:
             continue
         try:
-            layout = read_item_layout(row.raw)
-            values = read_definition_fields(row.raw)
+            kl = getattr(row, "key_layout", None)
+            layout = read_item_layout(row.raw, key_layout=kl)
+            values = read_definition_fields(row.raw, key_layout=kl) if accepts_key_layout else read_definition_fields(row.raw)
             compatibility.add(values['compatibility_hash'])
             for slot in values['occupied_slots']:
                 slots.setdefault(slot['name_hash'], set()).update(slot['indexes'])
@@ -204,8 +211,8 @@ def resolve_map_icon(snapshot, key, *, stop_event=None):
     return result
 
 
-def validate_definition_dependencies(raw, snapshot, *, stop_event=None):
-    values = read_definition_fields(raw)
+def validate_definition_dependencies(raw, snapshot, *, stop_event=None, key_layout=None):
+    values = read_definition_fields(raw, key_layout=key_layout)
     for name, (_field, _width, _section, table) in NUMBERS.items():
         if table:
             _qualified_reference(snapshot, table, values[name], stop_event=stop_event)
@@ -239,18 +246,18 @@ def validate_definition_dependencies(raw, snapshot, *, stop_event=None):
             _qualified_reference(snapshot, 'iteminfo', entry['item'], stop_event=stop_event)
 
 
-def apply_definition(raw, settings, snapshot, item_key, template_key, *, stop_event=None):
+def apply_definition(raw, settings, snapshot, item_key, template_key, *, stop_event=None, key_layout=None):
     encode_definition_settings(settings)
     if settings.fields:
-        raw = set_definition_fields(raw, dict(settings.fields))
+        raw = set_definition_fields(raw, dict(settings.fields), key_layout=key_layout)
     plan = None
     text = settings.secondary_description
     if text is None:
         from cdmw.core.compact_static import field_payload
-        inherited = decode_local_string(field_payload(read_item_layout(raw),'_itemDesc2') or bytes(13))
+        inherited = decode_local_string(field_payload(read_item_layout(raw, key_layout=key_layout),'_itemDesc2') or bytes(13))
         _localization_reference(snapshot, inherited, stop_event=stop_event)
     if text is not None:
-        layout = read_item_layout(raw)
+        layout = read_item_layout(raw, key_layout=key_layout)
         if not text['texts']:
             from cdmw.core.compact_static import field_bytes
             raw = replace_layout_fields(layout, {'_itemDesc2': field_bytes(layout,'_itemDesc2',bytes(13))}).raw
@@ -258,7 +265,8 @@ def apply_definition(raw, settings, snapshot, item_key, template_key, *, stop_ev
             source_key = text['source_item'] or template_key
             _qualified_reference(snapshot, 'iteminfo', source_key, stop_event=stop_event)
             from cdmw.core.compact_static import field_payload,field_bytes
-            source = decode_local_string(field_payload(read_item_layout(snapshot.rows[source_key].raw),'_itemDesc2') or bytes(13))
+            source_row = snapshot.rows[source_key]
+            source = decode_local_string(field_payload(read_item_layout(source_row.raw, key_layout=getattr(source_row, 'key_layout', key_layout)),'_itemDesc2') or bytes(13))
             if (source['key'] >> 32 != source_key or source['text_key'] != str(source['key'])
                     or source['key'] & 0xffffffff in (0, 0x70, 0x71)):
                 raise RecordError('Choose a source item with an independent numeric secondary description.')

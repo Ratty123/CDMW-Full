@@ -213,6 +213,29 @@ mod tests {
         let dilated = dilate_rgba16(&img, &mask, 2, false)?;
         assert_eq!(dilated.get_pixel(2, 4), [50_000, 20_000, 10_000, 65_535]);
         assert_eq!(dilated.get_pixel(1, 4), [0, 0, 0, 0]);
+
+        // M12: dilating opposing sharp normals renormalizes each gutter vector to unit length.
+        let mut nimg = Rgba16TileImage::new_empty(4, 4)?;
+        let mut nmask = vec![false; 16];
+        // (+0.707, 0, +0.707) and (-0.707, 0, +0.707) average to neutral +Z.
+        nimg.set_pixel(0, 0, [55_924, 32_768, 55_924, 65_535]);
+        nimg.set_pixel(2, 0, [9_611, 32_768, 55_924, 65_535]);
+        nmask[0] = true;
+        nmask[2] = true;
+        let ndilated = tile::dilate_normal_rgba16(&nimg, &nmask, 1)?;
+        let gap = ndilated.get_pixel(1, 0);
+        let nx = u16_to_f32(gap[0]) * 2.0 - 1.0;
+        let ny = u16_to_f32(gap[1]) * 2.0 - 1.0;
+        let nz = u16_to_f32(gap[2]) * 2.0 - 1.0;
+        let len = (nx * nx + ny * ny + nz * nz).sqrt();
+        assert!(
+            (len - 1.0).abs() < 1e-3,
+            "renormalized gutter normal length={len}"
+        );
+        assert!(
+            nz > 0.9,
+            "neutral +Z when opposing X normals meet, got {nz}"
+        );
         Ok(())
     }
 }

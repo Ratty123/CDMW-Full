@@ -502,9 +502,10 @@ class MotionCombatMixin:
                     missing_keys.append(key)
         if not missing_keys:
             return
-        for key in missing_keys:
+        batch = missing_keys[:8]
+        for key in batch:
             self._sound_decoding.add(key)
-        jobs = [(key, factory(key)) for key in missing_keys[:8]]
+        jobs = [(key, factory(key)) for key in batch]
 
         def work(cancelled, _progress):
             decoded = []
@@ -519,9 +520,16 @@ class MotionCombatMixin:
                 decoded.append((key, wav))
             return decoded
 
-        self._run_combat_job("_sound_prefetch_task", "combat_sound_prefetch", work, self._combat_sounds_prefetched)
+        self._run_combat_job(
+            "_sound_prefetch_task",
+            "combat_sound_prefetch",
+            work,
+            lambda result, error, _batch=batch: self._combat_sounds_prefetched(result, error, _batch),
+        )
 
-    def _combat_sounds_prefetched(self, result, _error) -> None:
+    def _combat_sounds_prefetched(self, result, _error, batch=()) -> None:
+        for key in batch:
+            self._sound_decoding.discard(key)
         if not result:
             return
         from pathlib import Path
@@ -570,7 +578,14 @@ class MotionCombatMixin:
                     self._active_sound_effects.remove(effect)
                 effect.deleteLater()
 
+        def _cleanup_status(status) -> None:
+            if status == QSoundEffect.Status.Error:
+                if effect in self._active_sound_effects:
+                    self._active_sound_effects.remove(effect)
+                effect.deleteLater()
+
         effect.playingChanged.connect(_cleanup)
+        effect.statusChanged.connect(_cleanup_status)
         effect.play()
 
     # ── timeline ────────────────────────────────────────────────────
@@ -680,8 +695,7 @@ class MotionCombatMixin:
         except (ActionChartError, ValueError) as exc:
             self._combat_say(f"Not added: {exc}")
             return False
-        for edit in edits:
-            draft.add_combat_edit(self._combat_path, self._combat_label, edit)
+        draft.add_combat_edits(self._combat_path, self._combat_label, edits)
         self._combat_redo.pop(key, None)
         self._record_undo_context("combat")
         self._rebuild_combat(self._combat_current_animation())
@@ -812,19 +826,22 @@ class MotionCombatMixin:
             self._apply_duration_sync_end()
             return
         ratio = new_end / old_end
+        from uuid import uuid4
+
+        batch_id = f"sync-{uuid4().hex[:8]}"
         edits: list[dict] = []
         for bar in tracks.bars:
             if not bar.begin_field or bar.source == "branches":
                 continue
             b_val = round(max(0.0, float(bar.begin) * ratio), 4)
             b_edit = {"type": "value", "field": bar.begin_field, "value": b_val,
-                      "animation": anim_idx, "item": bar.item}
+                      "animation": anim_idx, "item": bar.item, "batch": batch_id}
             if bar.instant or not bar.end_field or bar.end is None:
                 edits.append(b_edit)
                 continue
             e_val = round(max(b_val, float(bar.end) * ratio), 4)
             e_edit = {"type": "value", "field": bar.end_field, "value": e_val,
-                      "animation": anim_idx, "item": bar.item}
+                      "animation": anim_idx, "item": bar.item, "batch": batch_id}
             if b_val > bar.begin:
                 edits.extend((e_edit, b_edit))
             else:
@@ -1165,7 +1182,7 @@ class MotionCombatMixin:
                         target_idx = idx
                         break
             if was_foreign or target_idx >= 0:
-                self._pending_chart_play = (clip, rate)
+                self._pending_chart_play = (clip, 1.0)
                 if was_foreign:
                     self._leave_foreign_rig()
                 if target_idx >= 0 and target_idx != self._model_box.currentIndex():
@@ -1174,11 +1191,11 @@ class MotionCombatMixin:
                     self._pending_chart_play = None
                     self._speed_preview_clip = clip
                     self._skip_combat_follow_once = True
-                    self._on_speed_move_preview(clip, rate)
+                    self._on_speed_move_preview(clip, 1.0)
                 return
             self._speed_preview_clip = clip
             self._skip_combat_follow_once = True
-            self._on_speed_move_preview(clip, rate)
+            self._on_speed_move_preview(clip, 1.0)
             return
         reader = getattr(self._services(), "read_file", None)
         if not callable(reader):
@@ -1208,6 +1225,12 @@ class MotionCombatMixin:
             return
         self._session = PlacementSession(entry.skeleton.rsplit("/", 1)[-1], hierarchy,
                                          resolver_from_baseline(self._baseline), skeleton_path=entry.skeleton)
+        stop_live = getattr(self, "_stop_live_mocap", None)
+        if callable(stop_live):
+            stop_live(hide_panel=False, restore_pose=False)
+        follow = getattr(self, "_editor_follow_character", None)
+        if callable(follow):
+            follow()
         self._foreign_rig = entry.skeleton
         if hasattr(self, "_show_bones") and not self._show_bones.isChecked():
             self._show_bones.setChecked(True)
@@ -1215,10 +1238,9 @@ class MotionCombatMixin:
         self._set_foreign_back_visible(True)
         self._refresh_scene()
         self._charts_status.setText(f"Skeleton-only: {entry.skeleton}. Carry & Fit is hidden for this rig.")
-        rate = float(getattr(self._combat_chart, "action_speed_rate", 1.0) or 1.0)
         self._speed_preview_clip = clip
         self._skip_combat_follow_once = True
-        self._on_speed_move_preview(clip, rate)
+        self._on_speed_move_preview(clip, 1.0)
 
     def _leave_foreign_rig(self) -> None:
         if not self._foreign_rig:
@@ -1243,4 +1265,4 @@ class MotionCombatMixin:
                 self._lower.setCurrentWidget(self._tab_page("animations"))
 
 
-__all__ = ["MotionCombatMixin", "NO_MIRROR", "SWEEP_SOCKET"]
+__all__ = ["MotionCombatMixin", "SWEEP_SOCKET"]

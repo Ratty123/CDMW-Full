@@ -76,13 +76,37 @@ std::vector<std::uint32_t> u32_values(const std::vector<std::uint8_t>& data, siz
 }
 
 int dds_bytes_per_block(std::uint32_t dxgi_format, const std::string& fourcc) {
-    static const std::set<std::uint32_t> block8_formats = {71u, 72u, 80u, 81u};
-    static const std::set<std::uint32_t> block16_formats = {74u, 75u, 77u, 78u, 83u, 84u, 94u, 95u, 96u, 98u, 99u};
+    static const std::set<std::uint32_t> block8_formats = {70u, 71u, 72u, 79u, 80u, 81u};
+    static const std::set<std::uint32_t> block16_formats = {73u, 74u, 75u, 76u, 77u, 78u, 82u, 83u, 84u, 94u, 95u, 96u, 97u, 98u, 99u};
     if (block8_formats.count(dxgi_format) != 0) return 8;
     if (block16_formats.count(dxgi_format) != 0) return 16;
     const auto code = lower_copy(fourcc);
     if (code == "dxt1" || code == "bc4u" || code == "bc4s" || code == "ati1") return 8;
-    if (code == "dxt3" || code == "dxt5" || code == "bc5u" || code == "bc5s" || code == "ati2" || code == "rxgb") return 16;
+    if (code == "dxt2" || code == "dxt3" || code == "dxt4" || code == "dxt5" || code == "bc5u" || code == "bc5s" || code == "ati2" || code == "rxgb") return 16;
+    return 0;
+}
+
+int dds_uncompressed_bytes_per_pixel(std::uint32_t dxgi_format, const std::string& fourcc) {
+    switch (dxgi_format) {
+    case 2u: return 16;
+    case 10u: case 11u: case 13u: case 16u: return 8;
+    case 24u: case 25u: case 28u: case 29u: case 30u: case 31u:
+    case 34u: case 35u: case 41u: case 43u: case 87u: case 88u:
+    case 91u: case 93u: return 4;
+    case 49u: case 51u: case 54u: case 56u: return 2;
+    case 61u: case 62u: case 63u: case 65u: return 1;
+    default: break;
+    }
+    if (fourcc.size() == 4) {
+        const std::uint32_t numeric = read_padded_u32(fourcc, 0);
+        switch (numeric) {
+        case 36u: case 110u: case 113u: case 115u: return 8;
+        case 111u: return 2;
+        case 112u: case 114u: return 4;
+        case 116u: return 16;
+        default: break;
+        }
+    }
     return 0;
 }
 
@@ -102,7 +126,11 @@ size_t dds_surface_size(
         const int block_height = std::max(1, (height + 3) / 4);
         return static_cast<size_t>(block_width) * static_cast<size_t>(block_height) * static_cast<size_t>(bytes_per_block);
     }
-    constexpr std::uint32_t kRawPixelFlags = 0x1u | 0x2u | 0x40u | 0x20000u;
+    const int bpp = dds_uncompressed_bytes_per_pixel(dxgi_format, fourcc);
+    if (bpp > 0) {
+        return static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(bpp);
+    }
+    constexpr std::uint32_t kRawPixelFlags = 0x1u | 0x2u | 0x40u | 0x20000u | 0x80000u;
     if ((pixel_flags & kRawPixelFlags) != 0 && rgb_bit_count > 0 && rgb_bit_count % 8u == 0) {
         return static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(rgb_bit_count / 8u);
     }
@@ -363,8 +391,7 @@ std::vector<std::uint8_t> reconstruct_partial_dds(
     output.insert(output.end(), header.begin(), header.begin() + header_size);
     // The blocks are written unpacked, so clear the packed sizes the PATHC header records
     // at +32; a loose DDS that keeps them makes the game unpack plain mips again.
-    const size_t packed_sizes_end = single_chunk ? 40u : 48u;
-    for (size_t offset = 32u; offset < packed_sizes_end; ++offset) output[offset] = 0u;
+    for (size_t offset = 32u; offset < 48u; ++offset) output[offset] = 0u;
     size_t source_offset = header_size;
     const size_t block_count = std::min(compressed_sizes.size(), decoded_sizes.size());
     for (size_t index = 0; index < block_count; ++index) {

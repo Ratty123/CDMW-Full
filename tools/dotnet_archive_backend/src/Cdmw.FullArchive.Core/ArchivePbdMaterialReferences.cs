@@ -59,7 +59,8 @@ internal static class ArchivePbdMaterialReferences
         if (text.Length > MaximumCharacters) return true;
         try
         {
-            using var reader = XmlReader.Create(new StringReader(text.TrimStart('\uFEFF')), new XmlReaderSettings
+            var expanded = ArchiveCharacterReferences.ExpandAnonymousCloses(text.TrimStart('\uFEFF'));
+            using var reader = XmlReader.Create(new StringReader(expanded), new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,
                 XmlResolver = null,

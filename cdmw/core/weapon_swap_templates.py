@@ -319,7 +319,8 @@ def build_socket_bone_weapon_swap_rows_patch(
     rows = tuple(rows or ())
     if not rows:
         return AttachmentPartInOutPatchResult(text=str(base_text or ""))
-    root = ET.fromstring(str(base_text or ""))
+    from cdmw.core.pa_xml import parse_pa_xml
+    root = parse_pa_xml(str(base_text or ""))
     socket_list = _find_socket_list(root)
     sockets_by_name = {
         str(element.attrib.get("Name", "") or "").strip().casefold(): element

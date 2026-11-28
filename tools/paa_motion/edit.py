@@ -935,8 +935,16 @@ def reduce_keys(keys: Sequence[Key], channel: str) -> Tuple[Key, ...]:
                  TRANSLATION_TOLERANCE if channel == "translation" else SCALE_TOLERANCE)
     frames = np.array([float(frame) for frame, _values in keys])
     values = np.array([tuple(values) for _frame, values in keys], dtype=float)
+    bad_rows: np.ndarray | None = None
     if rotation:
-        values /= np.linalg.norm(values, axis=1)[:, None]
+        norms = np.linalg.norm(values, axis=1)
+        bad = (~np.isfinite(norms)) | (norms <= 1e-12)
+        if np.any(bad):
+            bad_rows = bad
+            values = values.copy()
+            values[bad] = (0.0, 0.0, 0.0, 1.0)
+            norms = np.linalg.norm(values, axis=1)
+        values = values / norms[:, None]
     keep = {0, len(keys) - 1}
     starts, ends = np.array([0]), np.array([len(keys) - 1])
     # Level by level: every open segment's worst key in one pass, split where it is past the
@@ -947,6 +955,7 @@ def reduce_keys(keys: Sequence[Key], channel: str) -> Tuple[Key, ...]:
         if not len(starts):
             break
         errors, segment, index, offsets = _segment_errors(frames, values, starts, ends, rotation)
+        errors = np.where(np.isfinite(errors), errors, 0.0)
         worst = np.maximum.reduceat(errors, offsets)
         first = np.flatnonzero(errors == worst[segment])
         _segments, at = np.unique(segment[first], return_index=True)
@@ -955,7 +964,10 @@ def reduce_keys(keys: Sequence[Key], channel: str) -> Tuple[Key, ...]:
         keep.update(int(m) for m in middles)
         starts, ends = (np.concatenate((starts[split], middles)),
                         np.concatenate((middles, ends[split])))
-    kept = [keys[i] for i in sorted(keep)]
+    kept = [
+        (keys[i][0], tuple(float(v) for v in values[i])) if (bad_rows is not None and bad_rows[i]) else keys[i]
+        for i in sorted(keep)
+    ]
     # A channel that never moves needs one key, not two.
     if len(kept) == 2 and kept[0][1] == kept[1][1]:
         return (kept[0],)

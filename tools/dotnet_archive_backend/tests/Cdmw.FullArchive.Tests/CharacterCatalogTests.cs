@@ -72,6 +72,16 @@ internal static class CharacterCatalogTests
         Xml("character/modelproperty/2_mon/test_creature/creature_0001.pac_xml",
             "<!-- authored -- comment --><Mesh _subMeshName=\"creature_body_01\"/>"
             + "<Note><![CDATA[<Ignored Name=\"literal\"Other=\"text\"/>]]></Note>");
+        Xml("character/appearance/3_npc/anon_close.app_xml",
+            "<Appearance><Group><Nude Name=\"hero_body_0001\"/></></Appearance>");
+        var analyzerBytes = Encoding.UTF8.GetBytes("<Root><ConditionPartGroup Name=\"TestAnon\"><Item Value=\"1\"/></><Other/></Root>");
+        var analyzed = new Cdmw.Archive.Content.ArchiveContentAnalyzer().Analyze(
+            ".xml",
+            "character/descriptors/conditionalpartprefab/anon_close.xml",
+            analyzerBytes,
+            analyzerBytes.Length);
+        Check(analyzed.Warnings.Count == 0,
+            $"ArchiveContentAnalyzer rejected Pearl Abyss </> anonymous close: {string.Join("; ", analyzed.Warnings)}");
         Xml("character/modelproperty/2_mon/test_creature/creature_0001_00_spline.pac_xml",
             "<Mesh _subMeshName=\"creature_hair_01_spline\"/>");
         Xml("character/prefab/2_mon/test_creature/creature_nude_0001.prefabdata_xml",

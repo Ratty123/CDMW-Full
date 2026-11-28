@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shutil
 import struct
 import tempfile
@@ -271,7 +272,13 @@ def validate_hair_output(snapshot):
                 raise ValueError(f"Hair part {part + 1} has changed sections without grooming guides. Set their roots or restore the original hair before exporting.")
     dependencies = {item.path.casefold(): item.data for item in snapshot.replacement_state.dependencies}
     dependencies.update({item.path.casefold(): item.data for item in snapshot.replacement_state.companion_files})
-    material_path = state["template"]["path"].replace("character/model/", "character/modelproperty/", 1).casefold() + "_xml"
+    material_path = re.sub(
+        r"character/model/",
+        "character/modelproperty/",
+        state["template"]["path"].replace("\\", "/"),
+        count=1,
+        flags=re.IGNORECASE,
+    ).casefold() + "_xml"
     if material_path not in dependencies:
         raise ValueError("The required hair material was not captured; reopen with its archive dependencies.")
     _, textures = material_texture_paths(dependencies[material_path])
@@ -280,7 +287,9 @@ def validate_hair_output(snapshot):
     for path in textures:
         if path.casefold() not in dependencies:
             raise ValueError(f"Missing required hair texture: {path}")
-        inspect_dds_native(dependencies[path.casefold()])
+        tex_info = inspect_dds_native(dependencies[path.casefold()])
+        if tex_info.reason or not tex_info.mip_levels:
+            raise ValueError(tex_info.reason or f"Invalid hair DDS texture: {path}")
     return state
 
 
@@ -301,7 +310,11 @@ def encode_dds_like(source_path: Path | str, donor_dds: bytes, *, stop_event=Non
     the game reads it exactly like the file it replaces.
     """
     from PIL import Image
-    from cdmw.core.texture_native import decode_dds_preview_with_directxtex, encode_dds_with_directxtex
+    from cdmw.core.texture_native import (
+        decode_dds_preview_with_directxtex,
+        default_png_source_color_policy,
+        encode_dds_with_directxtex,
+    )
 
     source = Path(source_path)
     if not source.is_file() or not 1 <= source.stat().st_size <= 128 * 1024 * 1024:
@@ -343,7 +356,9 @@ def encode_dds_like(source_path: Path | str, donor_dds: bytes, *, stop_event=Non
         out_dds = root / "encoded.dds"
         if not encode_dds_with_directxtex(
             png_path, out_dds, dds_format=donor_info.format_name,
-            width=width, height=height, mip_count=mip_count, stop_event=stop_event,
+            width=width, height=height, mip_count=mip_count,
+            source_color_policy=default_png_source_color_policy(donor_info.format_name),
+            stop_event=stop_event,
         ):
             raise ValueError("The native DDS encoder could not encode this image.")
         encoded = out_dds.read_bytes()
@@ -361,7 +376,8 @@ def encode_dds_like(source_path: Path | str, donor_dds: bytes, *, stop_event=Non
 
 
 def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes, reference_tables=(), *,
-                          target_stem_override: str = "", custom_icon_dds: bytes | None = None):
+                          target_stem_override: str = "", custom_icon_dds: bytes | None = None,
+                          extra_overrides=None, extra_additions=None):
     """Immutable geometry/material/registration plan; suitable for fixture tests."""
     from cdmw.modding.mesh_parser import parse_mesh
     state = validate_hair_output(snapshot)
@@ -398,6 +414,9 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         raise ValueError("The texture registry does not round-trip exactly.")
     material_path = donor_path.replace("character/model/", "character/modelproperty/", 1) + "_xml"
     overrides = {file.path.casefold(): file.data for file in rebuilt.companion_files}
+    if extra_overrides:
+        overrides.update({str(k).replace("\\", "/").casefold(): bytes(v) for k, v in extra_overrides.items()})
+    extras = {str(k).replace("\\", "/").casefold(): bytes(v) for k, v in (extra_additions or {}).items()}
     allowed_overrides = {material_path}
     material = overrides.get(material_path, files[material_path])
     root, textures = material_texture_paths(material)
@@ -409,10 +428,17 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
     for index, path in enumerate(textures):
         key = path.replace("\\", "/").casefold()
         allowed_overrides.add(key)
-        data = overrides.get(key, files.get(key))
+        if key in overrides:
+            data = overrides[key]
+        elif key in extras:
+            data = extras[key]
+        else:
+            data = files.get(key)
         if data is None:
             raise ValueError(f"Missing required hair texture: {path}")
-        inspect_dds_native(data)
+        tex_info = inspect_dds_native(data)
+        if tex_info.reason or not tex_info.mip_levels:
+            raise ValueError(tex_info.reason or f"Invalid hair DDS texture: {path}")
         new_path = str(PurePosixPath(key).with_name(f"{new_stem}_texture_{index:02d}.dds"))
         if new_path in existing_paths:
             raise ValueError(f"Hair texture identity already exists: {new_path}")
@@ -426,9 +452,21 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         else:
             registry = register_dds(registry, new_path, data)
             texture_donors[new_path] = None
-        material = material.replace(path.encode("utf-8"), new_path.encode("utf-8"))
+        bom = b"\xef\xbb\xbf" if material.startswith(b"\xef\xbb\xbf") else b""
+        material_text = (material[len(bom):]).decode("utf-8")
+        path_attr_re = re.compile(
+            rf'(\b(?:_path|path)\s*=\s*")/?{re.escape(key)}(")',
+            flags=re.IGNORECASE,
+        )
+        material_text = path_attr_re.sub(lambda m: f"{m.group(1)}{new_path}{m.group(2)}", material_text)
+        material = bom + material_text.encode("utf-8")
         material_additions.append(HairRegistrationFile(new_path, data))
-    if overrides.keys() - allowed_overrides:
+    extra_dds_keys = {
+        str(k).replace("\\", "/").casefold()
+        for k in (extra_overrides or {})
+        if str(k).replace("\\", "/").casefold().endswith(".dds")
+    }
+    if overrides.keys() - allowed_overrides - extra_dds_keys:
         raise ValueError("Hair export contains an unregistered companion dependency.")
     if snapshot.texture_resources:
         raise ValueError("Apply DDS edits through Hair Appearance so every material reference is retained.")
@@ -438,7 +476,9 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         raise ValueError("Hair material texture references were not rewritten completely.")
     icon_donor = plan.icon_donor
     if custom_icon_dds is not None:
-        inspect_dds_native(custom_icon_dds)
+        icon_info = inspect_dds_native(custom_icon_dds)
+        if icon_info.reason or not icon_info.mip_levels:
+            raise ValueError(icon_info.reason or "Invalid custom barber icon DDS.")
         if dds_shape(custom_icon_dds) != dds_shape(files[icon_donor]):
             raise ValueError("Custom barber icon DDS format does not match this character's barber icons.")
     additions = tuple(
@@ -713,7 +753,9 @@ def export_hair_package(snapshot, rebuilt, entry, output, *, stop_event=None, on
                         use_dmm_additive_tables: bool = True,
                         target_stem_override: str = "",
                         custom_icon_path: Path | str | None = None,
-                        notes: list | None = None):
+                        notes: list | None = None,
+                        extra_overrides=None,
+                        extra_additions=None):
     """Build and reparse a complete DMM package outside the installed game.
 
     ``notes`` receives what the user must know beside the built mod.
@@ -765,11 +807,14 @@ def export_hair_package(snapshot, rebuilt, entry, output, *, stop_event=None, on
     plan, pathc, texture_donors = prepare_authored_hair(
         snapshot, rebuilt, files, entries, pathc_bytes, reference_tables=tuple(dlc_registries),
         target_stem_override=new_stem, custom_icon_dds=custom_icon_dds,
+        extra_overrides=extra_overrides, extra_additions=extra_additions,
     )
     revision = tracker.capture()
     revision.validate(stop_event)
     plan.check_sources(files)
     overrides = {file.path.casefold(): file.data for file in rebuilt.companion_files}
+    if extra_overrides:
+        overrides.update({str(k).replace("\\", "/").casefold(): bytes(v) for k, v in extra_overrides.items()})
 
     default_title = f"{profile.name} - {state['style_name']}"
     default_description = "An additional authored hairstyle. In-game selection, save/load and motion checks are pending."

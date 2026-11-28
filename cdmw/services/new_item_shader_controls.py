@@ -63,9 +63,10 @@ def shader_control_bindings(files, choices, *, result=None, scene=None):
 
 
 def rewrite_new_item_shader_controls(text, choices, model_path, read_texture, *, stop_event=None, allow_missing=False, on_log=None):
+    from cdmw.services.mesh_shader_controls import owned_texture_files
     from cdmw.services.new_item_eye_cover import prepare_eye_cover_textures
     # Validate the material contract before decoding/encoding any textures.
-    from cdmw.core.material_shader_controls import validate_source, _parameter_rows
+    from cdmw.core.material_shader_controls import _parameter_rows, rewrite_texture_paths, validate_source
     if len(text) > 16 * 1024 * 1024:
         raise ValueError("Material sidecar exceeds the supported size limit.")
     validate_choices(choices, equipment=True)
@@ -79,6 +80,16 @@ def rewrite_new_item_shader_controls(text, choices, model_path, read_texture, *,
                         _parameter_rows(text[wrapper.start:wrapper.end]), allow_bake=True)
     from cdmw.services.new_item_template_materials import bake_equipment_glass
     text, baked = bake_equipment_glass(text, choices, model_path, read_texture, stop_event=stop_event, on_log=on_log)
+    owned = owned_texture_files(choices, model_path)
+    owned_bytes = {}
+    if owned:
+        text, textured = rewrite_texture_paths(
+            text,
+            {name: {parameter: file.path for parameter, file in slots.items()} for name, slots in owned.items()},
+        )
+        for name in textured:
+            for file in owned[name].values():
+                owned_bytes[file.path] = file.data
     wrappers = [wrapper for wrapper in find_material_wrappers(text) if wrapper_key(wrapper.submesh_name) in settings]
     paths, textures = prepare_eye_cover_textures(text, choices, model_path, read_texture, stop_event=stop_event, on_log=on_log)
     from cdmw.services.transparency_masks import prepare_cutout_textures
@@ -87,6 +98,7 @@ def rewrite_new_item_shader_controls(text, choices, model_path, read_texture, *,
         paths.setdefault(start, {}).update(bindings)
     textures.update(cutout_textures)
     textures.update(baked)
+    textures.update(owned_bytes)
     # Repeated names share the user's controls, but each section owns its source
     # maps and parameter metadata. Offset-keyed textures cannot overwrite another
     # section's inherited roughness/metallic channels.

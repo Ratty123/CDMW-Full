@@ -50,6 +50,15 @@ def _dock(editor: _Editor) -> tuple[MeshEditorTextureTools, object]:
     return dock, target
 
 
+def _cleanup_dock(dock: MeshEditorTextureTools, editor: QWidget) -> None:
+    dock.show_empty()
+    dock.hide()
+    dock.deleteLater()
+    editor.close()
+    editor.deleteLater()
+    _APP.processEvents()
+
+
 def _tab(dock, history):
     sent = []
     tab = SimpleNamespace(_shared_edit_history=history, _texture_tools_panel=lambda: dock,
@@ -62,35 +71,38 @@ def _tab(dock, history):
 def test_undo_goes_to_the_mesh_or_steps_the_texture_here():
     editor = _Editor()
     dock, target = _dock(editor)
-    history = SharedEditHistory()
-    dock.shared_history = history
-    tab, sent = _tab(dock, history)
-    history.merged([{"action": "transform", "label": "Move", "state": "applied"}])
-    dock.observe_history(target)
-    editor.edit()
-    dock.observe_history(target)
+    try:
+        history = SharedEditHistory()
+        dock.shared_history = history
+        tab, sent = _tab(dock, history)
+        history.merged([{"action": "transform", "label": "Move", "state": "applied"}])
+        dock.observe_history(target)
+        editor.edit()
+        dock.observe_history(target)
 
-    # The texture edit is on top: Undo steps it here and asks the worker only for the state.
-    routed = routing.route_history_step(tab, {"event": "command_request", "command": "undo", "request_id": 4})
-    assert routed["command"] == "state" and routed["request_id"] == 4
-    assert editor.history_index == 0
-    assert history.current_history_payload()["history_cursor"] == 1
+        # The texture edit is on top: Undo steps it here and asks the worker only for the state.
+        routed = routing.route_history_step(tab, {"event": "command_request", "command": "undo", "request_id": 4})
+        assert routed["command"] == "state" and routed["request_id"] == 4
+        assert editor.history_index == 0
+        assert history.current_history_payload()["history_cursor"] == 1
 
-    # Now the mesh edit is on top: Undo goes to the worker as it is.
-    routed = routing.route_history_step(tab, {"event": "command_request", "command": "undo"})
-    assert routed["command"] == "undo"
-    fields = history.merged([{"action": "transform", "label": "Move", "state": "undone"}])
-    assert fields["history_cursor"] == 0
+        # Now the mesh edit is on top: Undo goes to the worker as it is.
+        routed = routing.route_history_step(tab, {"event": "command_request", "command": "undo"})
+        assert routed["command"] == "undo"
+        fields = history.merged([{"action": "transform", "label": "Move", "state": "undone"}])
+        assert fields["history_cursor"] == 0
 
-    # Redo: the mesh edit first, then the texture edit here.
-    assert routing.route_history_step(tab, {"event": "command_request", "command": "redo"})["command"] == "redo"
-    history.merged([{"action": "transform", "label": "Move", "state": "applied"}])
-    assert routing.route_history_step(tab, {"event": "command_request", "command": "redo"})["command"] == "state"
-    assert editor.history_index == 1
-    assert history.current_history_payload()["history_cursor"] == 2
-    # Nothing left to redo: the mesh stacks are not asked.
-    assert routing.route_history_step(tab, {"event": "command_request", "command": "redo"})["command"] == "state"
-    assert sent == []
+        # Redo: the mesh edit first, then the texture edit here.
+        assert routing.route_history_step(tab, {"event": "command_request", "command": "redo"})["command"] == "redo"
+        history.merged([{"action": "transform", "label": "Move", "state": "applied"}])
+        assert routing.route_history_step(tab, {"event": "command_request", "command": "redo"})["command"] == "state"
+        assert editor.history_index == 1
+        assert history.current_history_payload()["history_cursor"] == 2
+        # Nothing left to redo: the mesh stacks are not asked.
+        assert routing.route_history_step(tab, {"event": "command_request", "command": "redo"})["command"] == "state"
+        assert sent == []
+    finally:
+        _cleanup_dock(dock, editor)
 
 
 def test_other_requests_pass_untouched():
@@ -104,39 +116,45 @@ def test_other_requests_pass_untouched():
 def test_a_texture_edit_in_the_dock_reaches_the_editor_and_again_after_a_reply():
     editor = _Editor()
     dock, target = _dock(editor)
-    history = SharedEditHistory()
-    dock.shared_history = history
-    tab, sent = _tab(dock, history)
-    tab.standalone_rust_protocol_thread = object()  # a request is being built
-    dock.history_moved.connect(lambda: routing.texture_history_changed(tab))
-    dock.observe_history(target)
-    editor.edit()
-    dock.observe_history(target)
-    assert [m["event"] for m in sent] == ["history_update"]
-    entry = sent[0]["payload"]["history_entries"][0]
-    assert entry["label"] == "Texture edit" and entry["texture"] == "ub_d.dds"
-    routing.follow_reply(tab)
-    routing.follow_reply(tab)
-    assert [m["event"] for m in sent] == ["history_update", "history_update"]
+    try:
+        history = SharedEditHistory()
+        dock.shared_history = history
+        tab, sent = _tab(dock, history)
+        tab.standalone_rust_protocol_thread = object()  # a request is being built
+        dock.history_moved.connect(lambda: routing.texture_history_changed(tab))
+        dock.observe_history(target)
+        editor.edit()
+        dock.observe_history(target)
+        assert [m["event"] for m in sent] == ["history_update"]
+        entry = sent[0]["payload"]["history_entries"][0]
+        assert entry["label"] == "Texture edit" and entry["texture"] == "ub_d.dds"
+        routing.follow_reply(tab)
+        routing.follow_reply(tab)
+        assert [m["event"] for m in sent] == ["history_update", "history_update"]
+    finally:
+        _cleanup_dock(dock, editor)
 
 
 def test_the_dock_buttons_ask_the_editor_and_fall_back_to_the_texture():
     editor = _Editor()
     dock, _target = _dock(editor)
-    asked = []
-    dock.step_handler = lambda step: asked.append(step) or True
-    editor.edit()
-    editor.undo_button.click()
-    assert asked == ["undo"] and editor.history_index == 1
-    dock.step_handler = None
-    editor.undo_button.click()
-    assert editor.history_index == 0
-    sent = []
-    tab = SimpleNamespace(standalone_rust_ready=True, _send_rust_message=lambda m: sent.append(m) or True,
-                          _rust_host_message=lambda event, request_id, extra: {"event": event, **extra})
-    assert routing.step_from_dock(tab, "redo") is True
-    assert sent == [{"event": "run_command", "command": "session.redo"}]
-    assert routing.step_from_dock(SimpleNamespace(standalone_rust_ready=False), "undo") is False
+    try:
+        asked = []
+        dock.step_handler = lambda step: asked.append(step) or True
+        editor.edit()
+        editor.undo_button.click()
+        assert asked == ["undo"] and editor.history_index == 1
+        dock.step_handler = None
+        editor.undo_button.click()
+        assert editor.history_index == 0
+        sent = []
+        tab = SimpleNamespace(standalone_rust_ready=True, _send_rust_message=lambda m: sent.append(m) or True,
+                              _rust_host_message=lambda event, request_id, extra: {"event": event, **extra})
+        assert routing.step_from_dock(tab, "redo") is True
+        assert sent == [{"event": "run_command", "command": "session.redo"}]
+        assert routing.step_from_dock(SimpleNamespace(standalone_rust_ready=False), "undo") is False
+    finally:
+        _cleanup_dock(dock, editor)
 
 
 def test_target_keys_match_the_dock():

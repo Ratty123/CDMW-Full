@@ -54,7 +54,8 @@ def is_local_mesh_entry(entry: object) -> bool:
 def has_inferred_game_path(entry: object) -> bool:
     """True when ``entry`` maps to a game-relative virtual path rather than ``local/``."""
 
-    normalized = str(getattr(entry, "path", "") or "").replace("\\", "/").strip().lstrip("/").casefold()
+    raw = entry if isinstance(entry, str) else getattr(entry, "path", "")
+    normalized = str(raw or "").replace("\\", "/").strip().lstrip("/").casefold()
     return bool(normalized) and not normalized.startswith(LOCAL_SYNTHETIC_PREFIX)
 
 
@@ -110,6 +111,9 @@ def infer_local_mesh_virtual_path(
     parts = resolved.parts
     for index in range(1, len(parts) - 1):
         segment = str(parts[index] or "").strip().casefold()
+        prev_segment = str(parts[index - 1] or "").strip().casefold()
+        if segment == "common" and prev_segment == "steamapps":
+            continue
         if segment in _KNOWN_GAME_ROOT_DIRS:
             inferred_root = Path(*parts[:index])
             rel_posix = PurePosixPath(*parts[index:]).as_posix().strip("/")

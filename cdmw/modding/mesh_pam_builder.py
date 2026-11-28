@@ -517,7 +517,7 @@ def _serialize_pam_scan_combined_layout(
 
     result.extend(geom_data)
     result.extend(index_data)
-    new_geom_end = layout["geom_off"] + len(geom_data) + len(index_data)
+    new_geom_end = scan_start + len(geom_data) + len(index_data)
     _sync_pam_geom_size_header(result, original_data, layout["geom_off"], old_geom_end, new_geom_end)
     result.extend(original_data[old_geom_end:])
     mirror_patches = _sync_pam_header_mirrors(result, original_mesh, mesh, layout["geom_off"])

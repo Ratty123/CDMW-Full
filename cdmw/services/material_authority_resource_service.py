@@ -393,6 +393,7 @@ def _encode_owned_image_dds_batch(
                     mip_count=preset.mip_count,
                     overwrite=True,
                     source_color_policy=input_policy,
+                    mip_alpha_policy=preset.mip_alpha_policy,
                     bc7_quick=bc7_quick,
                 )
             )
@@ -470,6 +471,7 @@ def _encode_owned_dds(
         max_uncompressed_bytes=preview_uncompressed_max_bytes,
     )
     output_srgb = output_format.endswith("_SRGB")
+    source_color_policy = "assume_srgb" if output_srgb else "ignore_srgb_metadata"
     canonical_source = (
         str(source_info.format_name or "").strip().upper() == output_format
         and int(source_info.mip_count) == int(preset.mip_count)
@@ -484,6 +486,7 @@ def _encode_owned_dds(
             decoded_source,
             max_dimension=max(width, height),
             slot_kind=channel,
+            normal_space="directx",
             requested_mip=0,
             output_pixel_type="rgba8",
             timeout_seconds=60.0,
@@ -503,6 +506,7 @@ def _encode_owned_dds(
                 mip_count=preset.mip_count,
                 overwrite=True,
                 source_color_policy=source_color_policy,
+                mip_alpha_policy=preset.mip_alpha_policy,
                 timeout_seconds=60.0,
                 stop_event=stop_event,
                 # Exported textures keep the unchanged full-search request.

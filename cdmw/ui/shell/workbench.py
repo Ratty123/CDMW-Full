@@ -31,6 +31,7 @@ from cdmw.ui.shell.profile_controller import ProfileControllerMixin
 from cdmw.ui.shell.navigation_controller import NavigationControllerMixin
 from cdmw.ui.shell.dashboard_controller import DashboardControllerMixin
 from cdmw.ui.shell.model_library_bridge import ModelLibraryShellBridgeMixin
+from cdmw.ui.shell.error_controller import ErrorControllerMixin
 
 # Heavy Mesh Editor bridges are loaded on first access and attached dynamically
 # onto WorkbenchWindow (preserving every method on the real mixin class,
@@ -191,6 +192,7 @@ class WorkbenchWindow(
     NavigationControllerMixin,
     DashboardControllerMixin,
     ModelLibraryShellBridgeMixin,
+    ErrorControllerMixin,
     QMainWindow,
 ):
     def __getattr__(self, name: str):

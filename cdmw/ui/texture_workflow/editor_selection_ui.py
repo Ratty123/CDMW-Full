@@ -117,10 +117,12 @@ class TextureEditorSelectionUiMixin:
     def _schedule_selection_feather_preview(self) -> None:
         if self.document is None:
             return
+        if getattr(self, "_pending_selection_before_document", None) is None:
+            self._pending_selection_before_document = dataclasses.replace(self.document)
         if not self.selection_feather_slider.isSliderDown():
             if hasattr(self, "_selection_feather_preview_timer") and self._selection_feather_preview_timer.isActive():
                 self._selection_feather_preview_timer.stop()
-            self.preview_selection_settings()
+            self.commit_selection_settings()
             return
         timer = getattr(self, "_selection_feather_preview_timer", None)
         if timer is not None:
@@ -142,9 +144,11 @@ class TextureEditorSelectionUiMixin:
         timer = getattr(self, "_selection_feather_preview_timer", None)
         if timer is not None and timer.isActive():
             timer.stop()
+        pending_before = getattr(self, "_pending_selection_before_document", None)
+        self._pending_selection_before_document = None
         if self.document is None:
             return
-        before_document = dataclasses.replace(self.document)
+        before_document = pending_before if pending_before is not None else dataclasses.replace(self.document)
         update_state = texture_editor_selection_operation_state(
             self.document,
             action="feather",

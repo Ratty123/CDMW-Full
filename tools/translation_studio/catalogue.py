@@ -72,6 +72,7 @@ class TranslationCatalogue:
     reference_language: str = ""
     reference: Mapping[str, str] = field(default_factory=dict)
     source_ranges: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
+    source_containers: Mapping[str, bytes] = field(default_factory=dict)
     row_references: Mapping[int, str] = field(default_factory=dict)
     #: `key\0text`, case-folded, per shipped entry. Folding 291,900 lines on every
     #: keystroke took 0.3 s a search; folding them once makes the scan a plain `in`.
@@ -196,7 +197,7 @@ class TranslationCatalogue:
             entries[index] = LocalizationEntry(
                 category=entry.category, key=entry.key, text=text, reserved=entry.reserved
             )
-        return LocalizationTable(entries=tuple(entries))
+        return LocalizationTable(entries=tuple(entries), source_container=self.table.source_container)
 
     def changed_files(self) -> Mapping[str, bytes]:
         """`{game path: bytes}` for the packager, empty when nothing changed."""
@@ -206,7 +207,12 @@ class TranslationCatalogue:
         if self.source_ranges:
             entries = self.apply().entries
             return {
-                path: encode_paloc(LocalizationTable(entries=entries[start:end]))
+                path: encode_paloc(
+                    LocalizationTable(
+                        entries=entries[start:end],
+                        source_container=self.source_containers.get(path, b""),
+                    )
+                )
                 for path, (start, end) in self.source_ranges.items()
                 if any(start <= index < end for index in self.edits)
             }
@@ -228,6 +234,7 @@ def load_catalogue(data: bytes | Mapping[str, bytes], language: str) -> Translat
     if isinstance(data, Mapping):
         entries = []
         ranges = {}
+        containers = {}
         for path, payload in sorted(data.items()):
             if language_of(path) != language or ".." in path.replace("\\", "/").split("/"):
                 raise PalocFormatError(f"Language table path does not match {language}: {path}")
@@ -235,14 +242,17 @@ def load_catalogue(data: bytes | Mapping[str, bytes], language: str) -> Translat
             start = len(entries)
             entries.extend(table.entries)
             ranges[path] = (start, len(entries))
+            containers[path] = table.source_container
         return TranslationCatalogue(
             language=language, table=LocalizationTable(entries=tuple(entries)),
-            original=dict(data), source_ranges=ranges,
+            original=dict(data), source_ranges=ranges, source_containers=containers,
         )
+    table = parse_paloc(data, name=game_path_for(language))
     return TranslationCatalogue(
         language=language,
-        table=parse_paloc(data, name=game_path_for(language)),
+        table=table,
         original=bytes(data),
+        source_containers={game_path_for(language): table.source_container},
     )
 
 

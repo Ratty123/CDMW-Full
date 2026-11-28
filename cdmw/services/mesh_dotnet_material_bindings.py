@@ -669,6 +669,9 @@ def _native_material_texture_input(
     payload["slot_kind"] = str(
         payload.get("slot_kind") or value.get("slot") or "material"
     ).strip()
+    payload["sidecar_kind"] = (
+        str(payload.get("sidecar_kind", "") or "").strip().lstrip(".").casefold()
+    )
     source_path = _native_material_transport_path(value)
     if source_path:
         for field_name in ("source_dds_path", "preview_texture_path"):

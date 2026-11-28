@@ -60,7 +60,8 @@ fn layer_dye(color: vec3<f32>, dye: vec4<f32>, mean: f32, opacity: f32) -> vec3<
 
 fn layer_normal(sampled: vec3<f32>, layer: LayerEntry) -> vec3<f32> {
     let signed = layer.properties.w == 2.0;
-    let xy = select(sampled.xy * 2.0 - vec2<f32>(1.0), sampled.xy, signed);
+    var xy = select(sampled.xy * 2.0 - vec2<f32>(1.0), sampled.xy, signed);
+    if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u { xy.y = -xy.y; }
     let z = select(sampled.z * 2.0 - 1.0, sqrt(max(1.0-dot(xy,xy),0.0)), layer.properties.w > 0.0);
     // Each row of the placement is the angle's row over that axis's scale, so
     // each is divided by its own length: the normal turns by the angle only.
@@ -76,9 +77,13 @@ fn grime_uv(layer: LayerEntry, uv: vec2<f32>) -> vec2<f32> {
 
 fn grime_normal(sampled: vec3<f32>, layer: LayerEntry) -> vec3<f32> {
     let signed = layer.grime.z == 2.0;
-    let xy = select(sampled.xy * 2.0 - vec2<f32>(1.0), sampled.xy, signed);
+    var xy = select(sampled.xy * 2.0 - vec2<f32>(1.0), sampled.xy, signed);
+    if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u { xy.y = -xy.y; }
     let z = select(sampled.z * 2.0 - 1.0, sqrt(max(1.0-dot(xy,xy),0.0)), layer.grime.z > 0.0);
-    let rotated = vec2<f32>(dot(layer.grime_affine.xy, xy), dot(layer.grime_affine.zw, xy)) / max(length(layer.grime_affine.xy), 0.00001);
+    let rotated = vec2<f32>(
+        dot(layer.grime_affine.xy, xy) / max(length(layer.grime_affine.xy), 0.00001),
+        dot(layer.grime_affine.zw, xy) / max(length(layer.grime_affine.zw), 0.00001),
+    );
     return safe_normalize(vec3<f32>(rotated,z), vec3<f32>(0.0,0.0,1.0));
 }
 
@@ -115,7 +120,8 @@ fn ver2_layer_normal(n: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
 // The symbol's normal, turned by its angle as the game turns it (%1823-%1829).
 // The game reads red and green and rebuilds z (%1811-%1820).
 fn blend_layer_normal(sampled: vec3<f32>) -> vec3<f32> {
-    let xy = select(sampled.xy * 2.0 - vec2<f32>(1.0), sampled.xy, layer_uniform.blend_switches.w == 2.0);
+    var xy = select(sampled.xy * 2.0 - vec2<f32>(1.0), sampled.xy, layer_uniform.blend_switches.w == 2.0);
+    if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u { xy.y = -xy.y; }
     let z = sqrt(clamp(1.0 - dot(xy, xy), 0.0, 1.0));
     let c = layer_uniform.blend_surface.x;
     let s = layer_uniform.blend_surface.y;
@@ -217,7 +223,10 @@ fn evaluate_eye(uv: vec2<f32>, view_ts: vec3<f32>) -> LayerSurface {
     rough = max(rough, 0.08);
     var sclera_n = vec3<f32>(0.0, 0.0, 1.0);
     if (material.flags & MATERIAL_NORMAL) != 0u {
-        sclera_n = eye_tangent_normal(textureSampleBias(normal_texture, material_sampler, uvpu, LAYER_MIP_LOD_BIAS).rgb, 0.0);
+        sclera_n = eye_tangent_normal(
+            textureSampleBias(normal_texture, material_sampler, uvpu, LAYER_MIP_LOD_BIAS).rgb,
+            select(0.0, 2.0, (material.flags & MATERIAL_NORMAL_SIGNED) != 0u),
+        );
     }
     var iris_n = vec3<f32>(0.0, 0.0, 1.0);
     if info.y > 0.5 { iris_n = eye_tangent_normal(textureSampleBias(layer_r_normal, material_sampler, uvpu, LAYER_MIP_LOD_BIAS).rgb, info.w); }
@@ -262,10 +271,7 @@ fn blend_height_surface(uv: vec2<f32>, ur: vec2<f32>, ug: vec2<f32>, ub: vec2<f3
     for (var k = 0u; k < 3u; k += 1u) {
         let layer = layer_uniform.layers[k];
         h[k] = h[k] * mask[k] * clamp(layer.properties.x, 0.0, 1.0) * step(0.5, layer.properties.z);
-        var n = layer_normal(sampled_normals[k], layer);
-        // The game decodes base and layer normals alike: the base's Y convention holds for both.
-        if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u { n.y = -n.y; }
-        normals[k] = n;
+        normals[k] = layer_normal(sampled_normals[k], layer);
     }
     var first = 0u;
     var h1 = h[0];
@@ -326,7 +332,8 @@ fn evaluate_material_layers(uv: vec2<f32>, sampled_base: vec4<f32>, view_ts: vec
     out.mask = mask;
     var base_normal = vec3<f32>(0.0,0.0,1.0);
     if (material.flags & MATERIAL_NORMAL) != 0u {
-        var xy = textureSampleBias(normal_texture, material_sampler, uv, LAYER_MIP_LOD_BIAS).xy * 2.0 - vec2<f32>(1.0);
+        let sampled_n = textureSampleBias(normal_texture, material_sampler, uv, LAYER_MIP_LOD_BIAS).xy;
+        var xy = select(sampled_n * 2.0 - vec2<f32>(1.0), sampled_n, (material.flags & MATERIAL_NORMAL_SIGNED) != 0u);
         if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u { xy.y = -xy.y; }
         base_normal = safe_normalize(vec3<f32>(xy,sqrt(max(1.0-dot(xy,xy),0.0))), base_normal);
     }

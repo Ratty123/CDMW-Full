@@ -97,7 +97,7 @@ static bool promoted_global_material_response(const TextureBinding* material) {
     if (binding_is_layer_selector_mask(*material)) return false;
     const std::string packed = lower_copy(material->packed_channels);
     if (packed.find("layer:") != std::string::npos) return false;
-    if (packed.find("r=occlusion") != std::string::npos && packed.find("g=roughness") != std::string::npos && packed.find("b=metalness") != std::string::npos) {
+    if (packed.find("g=roughness") != std::string::npos && packed.find("b=metalness") != std::string::npos) {
         return true;
     }
     return false;

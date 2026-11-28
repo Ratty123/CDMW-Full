@@ -110,7 +110,7 @@ static void append_material_parameter_records_json(
             << "\"color_value\":[";
         if (parameter.kind == "color") {
             const std::array<float, 4> color = color_parameter_value(parameter.value);
-            out << color[0] << "," << color[1] << "," << color[2];
+            out << color[0] << "," << color[1] << "," << color[2] << "," << color[3];
         }
         out << "],\"numeric_value\":";
         if (parameter.has_numeric) out << parameter.numeric_value;
@@ -289,7 +289,8 @@ static void append_package_batch_json_head(PackageWriteState& state, const Packa
         << "\"metalness\":" << batch.metalness_hint << ","
         << "\"specular\":" << batch.specular_hint << ","
         << "\"height_scale\":" << batch.effective_material_hints.height_scale << ","
-        << "\"native_material_hints\":{\"roughness\":" << batch.roughness_hint
+        << "\"native_material_hints\":{\"shader_family\":\"" << json_escape(batch_shader_family(batch))
+        << "\",\"roughness\":" << batch.roughness_hint
         << ",\"metalness\":" << batch.metalness_hint
         << ",\"specular\":" << batch.specular_hint
         << ",\"height_scale\":" << batch.effective_material_hints.height_scale

@@ -38,8 +38,9 @@ def _linked_image(socket):
 
 
 def role_images(obj) -> dict[str, Any]:
-    """{bridge role: image} for one Part's first material."""
+    """{bridge role: image} across one Part's material slots."""
 
+    found: dict[str, Any] = {}
     for slot in obj.material_slots:
         material = slot.material
         if material is None or not material.use_nodes:
@@ -47,47 +48,102 @@ def role_images(obj) -> dict[str, Any]:
         shader = next((n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if shader is None:
             continue
-        found = {}
-        for role, socket in (("albedo", "Base Color"), ("roughness_metallic", "Roughness"),
-                             ("emissive", "Emission Color"), ("normal", "Normal")):
-            if socket in shader.inputs:
+        for role, sockets in (
+            ("albedo", ("Base Color",)),
+            ("roughness_metallic", ("Roughness", "Metallic")),
+            ("emissive", ("Emission Color",)),
+            ("normal", ("Normal",)),
+            ("alpha_cutout", ("Alpha",)),
+        ):
+            if role in found:
+                continue
+            for socket in sockets:
+                if socket not in shader.inputs:
+                    continue
                 image = _linked_image(shader.inputs[socket])
-                if image is not None:
-                    found[role] = image
-        return found
-    return {}
+                if image is None:
+                    continue
+                if role == "alpha_cutout" and image is found.get("albedo"):
+                    # glTF wires the same RGBA image's Alpha to Principled Alpha on MASK/BLEND;
+                    # albedo already carries its alpha channel.
+                    continue
+                found[role] = image
+                break
+    return found
 
 
 def mark_sources(objects: Iterable) -> None:
-    """Images that arrived from CDMW keep DirectX normals (their flip is in the node graph)."""
+    """Record initial pixel hashes and each Part's live normal space."""
+
+    from . import blender_io
 
     for obj in objects:
+        has_flip = blender_io.has_normal_flip(obj)
         for role, image in role_images(obj).items():
-            image[SPACE_PROP] = rules.DIRECTX
+            image[SPACE_PROP] = (rules.DIRECTX if has_flip else rules.OPENGL) if role == "normal" else rules.DIRECTX
             image["cdmw_pixels_hash"] = _hash(image)
+
+
+def refresh_pixel_hashes(objects: Iterable) -> None:
+    """Update stored pixel hashes after CDMW applies a texture return."""
+
+    for obj in objects:
+        for _role, image in role_images(obj).items():
+            image["cdmw_pixels_hash"] = _hash(image)
+
+
+def has_changed_textures(objects: Iterable) -> bool:
+    """True when any Part role image differs from its last synced pixel hash."""
+
+    for obj in objects:
+        for _role, image in role_images(obj).items():
+            if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
+                continue
+            current = _hash(image)
+            if current and image.get("cdmw_pixels_hash") != current:
+                return True
+    return False
 
 
 def _hash(image) -> str:
     import hashlib
 
-    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    total = len(image.pixels)
+    if total <= 0:
+        return ""
+    pixels = np.empty(total, dtype=np.float32)
     image.pixels.foreach_get(pixels)
     return hashlib.sha256(pixels.tobytes()).hexdigest()
 
 
-def _rgba8(image) -> tuple[bytes, int, int]:
-    width, height = image.size
+def _linear_to_srgb_array(linear: np.ndarray) -> np.ndarray:
+    c = np.clip(linear, 0.0, 1.0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1.0 / 2.4) - 0.055)
+
+
+def _rgba8(image, role: str = "") -> tuple[bytes, int, int]:
+    width, height = int(image.size[0]), int(image.size[1])
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Image {getattr(image, 'name', '')} has zero size.")
     pixels = np.empty(width * height * 4, dtype=np.float32)
     image.pixels.foreach_get(pixels)
+    if getattr(image, "is_float", False) and role in {"albedo", "emissive"}:
+        reshaped = pixels.reshape(height, width, 4).copy()
+        reshaped[..., :3] = _linear_to_srgb_array(reshaped[..., :3])
+        pixels = reshaped.reshape(-1)
     data = (np.clip(pixels, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
     # Blender stores rows bottom-up; PNG files are top-down.
     data = data.reshape(height, width, 4)[::-1].tobytes()
     return data, width, height
 
 
-def _write_png(path: Path, data: bytes, width: int, height: int) -> None:
+def _write_png(path: Path, data: bytes, width: int, height: int, *, is_color: bool = True) -> None:
     image = bpy.data.images.new("cdmw_export", width=width, height=height, alpha=True)
     try:
+        try:
+            image.colorspace_settings.name = "sRGB" if is_color else "Non-Color"
+        except (AttributeError, TypeError):
+            pass
         flat = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4)[::-1].reshape(-1)
         image.pixels.foreach_set(flat.astype(np.float32) / 255.0)
         image.filepath_raw = str(path)
@@ -105,13 +161,16 @@ def export_role_textures(session, folder: Path, parts: Iterable) -> list[dict[st
     folder.mkdir(parents=True, exist_ok=True)
     for obj in parts:
         for role, image in role_images(obj).items():
-            if image.get("cdmw_pixels_hash") == _hash(image):
+            if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
+                continue
+            current_hash = _hash(image)
+            if not current_hash or image.get("cdmw_pixels_hash") == current_hash:
                 continue  # unchanged since CDMW sent it
-            data, width, height = _rgba8(image)
+            data, width, height = _rgba8(image, role=role)
             space = str(image.get(SPACE_PROP, rules.OPENGL))
             data = rules.to_space(data, role, space, rules.DIRECTX)
             target = folder / f"{obj['cdmw_asset_id']}-{int(obj['cdmw_part_index'])}-{role}.png"
-            _write_png(target, data, width, height)
+            _write_png(target, data, width, height, is_color=role in {"albedo", "emissive"})
             refs.append(protocol.file_ref(session.root, target, role="texture", texture_role=role,
                                           asset_id=str(obj["cdmw_asset_id"]), part_index=int(obj["cdmw_part_index"]),
                                           normal_space=rules.DIRECTX))
@@ -136,16 +195,25 @@ def apply_texture_update(session, body: Mapping[str, Any]) -> list[str]:
         path = protocol.resolve_payload(session.root, ref)
         incoming = bpy.data.images.load(str(path), check_existing=False)
         try:
+            try:
+                incoming.colorspace_settings.name = image.colorspace_settings.name
+            except (AttributeError, TypeError):
+                pass
             width, height = incoming.size
             if tuple(image.size) != (width, height):
                 image.scale(width, height)
             pixels = np.empty(width * height * 4, dtype=np.float32)
             incoming.pixels.foreach_get(pixels)
+            target_space = rules.DIRECTX
+            if role == "normal" and obj is not None:
+                target_space = rules.DIRECTX if blender_io.has_normal_flip(obj) else rules.OPENGL
+                if target_space == rules.OPENGL:
+                    pixels[1::4] = 1.0 - pixels[1::4]
             image.pixels.foreach_set(pixels)
             image.update()
             if image.packed_file is not None:
                 image.pack()
-            image[SPACE_PROP] = rules.DIRECTX
+            image[SPACE_PROP] = target_space
             image["cdmw_pixels_hash"] = _hash(image)
             updated.append(f"{obj.name}:{role}")
         finally:
@@ -154,4 +222,11 @@ def apply_texture_update(session, body: Mapping[str, Any]) -> list[str]:
     return updated
 
 
-__all__ = ["apply_texture_update", "export_role_textures", "mark_sources", "role_images"]
+__all__ = [
+    "apply_texture_update",
+    "export_role_textures",
+    "has_changed_textures",
+    "mark_sources",
+    "refresh_pixel_hashes",
+    "role_images",
+]

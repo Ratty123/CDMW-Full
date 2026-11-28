@@ -478,11 +478,27 @@ def authored_field_numbers(field, raw):
         if field.kind == "Color" and isinstance(raw, str) and raw.startswith("#"):
             numbers = tuple(int(raw[i:i+2], 16)/255 for i in (1, 3, 5))
         elif raw is not None:
-            numbers = tuple(float(n) for n in str(raw).replace(",", " ").split())
-            if field.kind == "Byte4":
-                numbers = (float(int(numbers[0]) & 255),)
-            elif field.kind == "BitFlag32":
-                numbers = (float(int(numbers[0]) & 1),)
+            tokens = str(raw).replace(",", " ").split()
+            if field.kind in {"Byte4", "NormalizedByte4", "BitFlag32", "Int"}:
+                def _parse_int_token(tok: str) -> int:
+                    try:
+                        return int(tok, 0)
+                    except ValueError:
+                        num = float(tok)
+                        if not math.isfinite(num):
+                            raise ValueError("non-finite integer token")
+                        return int(num)
+                parsed = tuple(_parse_int_token(t) for t in tokens)
+                if field.kind == "NormalizedByte4":
+                    numbers = tuple(float(v & 255) / 255.0 for v in parsed)
+                elif field.kind == "Byte4":
+                    numbers = tuple(float(v & 255) for v in parsed)
+                elif field.kind == "BitFlag32":
+                    numbers = tuple(float(v & 1) for v in parsed)
+                else:
+                    numbers = tuple(float(v) for v in parsed)
+            else:
+                numbers = tuple(float(n) for n in tokens)
         if numbers is None or len(numbers) != len(field.default) or any(not math.isfinite(n) for n in numbers):
             return None
     except (ValueError, TypeError, OverflowError, IndexError):

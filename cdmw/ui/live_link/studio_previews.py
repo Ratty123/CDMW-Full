@@ -201,8 +201,13 @@ def texture_spec(tab) -> PreviewSpec | str:
     game_path = str(getattr(document.source_binding, "archive_relative_path", "") or "").replace("\\", "/").strip("/")
     if not game_path.casefold().endswith(".dds"):
         return "This texture was not opened from the game's archives, so Live Edit cannot tell which item it belongs to."
-    captured = dataclasses.replace(document)
-    layers = copy_texture_editor_layer_pixels(tab.layer_pixels)
+    from cdmw.ui.texture_workflow.editor_floating_state import with_composited_floating_selection
+
+    captured, layers = with_composited_floating_selection(
+        dataclasses.replace(document),
+        copy_texture_editor_layer_pixels(tab.layer_pixels),
+        getattr(tab, "_floating_pixels", None),
+    )
     output = workspace_temp_folder() / "live-link" / f"{secrets.token_hex(8)}.dds"
     output.parent.mkdir(parents=True, exist_ok=True)
     options = tab._native_dds_options(output)

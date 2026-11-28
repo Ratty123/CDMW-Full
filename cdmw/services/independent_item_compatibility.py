@@ -359,10 +359,16 @@ def _required_keys(package, snapshot, changes, *, stop_event=None):
             retained_identity = True
             continue
         old = dict(_table(change['before'], changes[head]['before'])[1])
-        added = [raw for key, raw in _table(change['after'], changes[head]['after'])[1] if key not in old]
+        after_table, after_records = _table(change['after'], changes[head]['after'])
+        added_pairs = [(key, raw) for key, raw in after_records if key not in old]
+        added = [raw for _key, raw in added_pairs]
         retained_identity |= any(retains_source_identity(raw) for raw in added)
         if path.rsplit('/', 1)[-1] in ('iteminfo.staticinfobody', 'iteminfo.pabgb'):
-            added_rows.extend(parse_iteminfo_row(raw) for raw in added)
+            row_names = {row.key: row.string_key for row in after_table.rows}
+            added_rows.extend(
+                parse_iteminfo_row(raw, string_key=row_names.get(key, ''), key_layout=after_table.key_layout)
+                for key, raw in added_pairs
+            )
     rows = list(added_rows)
     while pending:
         key = pending.pop()

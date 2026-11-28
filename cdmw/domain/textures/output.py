@@ -62,12 +62,23 @@ def _linear_variant(dds_format: str) -> str:
     return mapping.get(dds_format, dds_format)
 
 
+def _format_requires_dx10(dds_format: str) -> bool:
+    fmt = str(dds_format or "").strip().upper()
+    return (
+        fmt.startswith(("BC7_", "BC6H_", "R10G10B10A2_"))
+        or fmt.endswith(("_SRGB", "_UINT", "_SINT"))
+        or fmt in {"R8G8_SNORM", "R8_SNORM"}
+    )
+
+
 def apply_texture_workflow_output_override(
     settings: DdsOutputSettings,
     override: TextureWorkflowDdsOverride,
     *,
     dds_info: DdsInfo,
     note_label: str,
+    png_width: int = 0,
+    png_height: int = 0,
 ) -> DdsOutputSettings:
     next_settings = DdsOutputSettings(
         dds_format=settings.dds_format,
@@ -89,6 +100,9 @@ def apply_texture_workflow_output_override(
             next_settings.dds_format = override.format_value
     if override.size_value:
         if override.size_value == DDS_SIZE_MODE_PNG:
+            if png_width > 0 and png_height > 0:
+                next_settings.width = int(png_width)
+                next_settings.height = int(png_height)
             next_settings.resize_to_dimensions = False
         elif override.size_value == DDS_SIZE_MODE_ORIGINAL:
             next_settings.width = dds_info.width
@@ -99,16 +113,18 @@ def apply_texture_workflow_output_override(
             next_settings.width = int(width_text)
             next_settings.height = int(height_text)
             next_settings.resize_to_dimensions = True
+    max_possible_mips = max_mips_for_size(next_settings.width, next_settings.height)
     if override.mip_value:
-        max_possible_mips = max_mips_for_size(next_settings.width, next_settings.height)
         if override.mip_value == DDS_MIP_MODE_MATCH_ORIGINAL:
             next_settings.mip_count = min(dds_info.mip_count, max_possible_mips)
         elif override.mip_value == DDS_MIP_MODE_FULL_CHAIN:
-            next_settings.mip_count = max_mips_for_size(next_settings.width, next_settings.height)
+            next_settings.mip_count = max_possible_mips
         elif override.mip_value == DDS_MIP_MODE_SINGLE:
             next_settings.mip_count = 1
-        elif override.mip_value not in {DDS_MIP_MODE_MATCH_ORIGINAL, DDS_MIP_MODE_FULL_CHAIN, DDS_MIP_MODE_SINGLE}:
-            next_settings.mip_count = int(override.mip_value)
+        else:
+            next_settings.mip_count = min(max(1, int(override.mip_value)), max_possible_mips)
+    else:
+        next_settings.mip_count = min(max(1, int(next_settings.mip_count)), max_possible_mips)
 
     if override.format_value or override.size_value or override.mip_value:
         next_settings.notes.append(note_label)
@@ -135,6 +151,8 @@ def _resolve_plan_output_settings(
             plan.effective_output_override,
             dds_info=plan.dds_info,
             note_label=f"workflow profile matched: {plan.workflow_profile.label}",
+            png_width=png_width,
+            png_height=png_height,
         )
     elif plan.effective_output_override.format_value or plan.effective_output_override.size_value or plan.effective_output_override.mip_value:
         output_settings = apply_texture_workflow_output_override(
@@ -142,6 +160,8 @@ def _resolve_plan_output_settings(
             plan.effective_output_override,
             dds_info=plan.dds_info,
             note_label="workflow override applied",
+            png_width=png_width,
+            png_height=png_height,
         )
     explicit_profile_override = bool(
         plan.matched_rule is not None and str(plan.matched_rule.profile_value or "").strip()
@@ -175,6 +195,20 @@ def _resolve_plan_output_settings(
     )
     if allow_profile_format_override:
         output_settings.dds_format = plan.profile.preferred_dds_format
+    if not normalized.enable_automatic_texture_rules:
+        output_settings.source_color_policy = (
+            "assume_srgb"
+            if output_settings.dds_format.upper().endswith("_SRGB")
+            else "ignore_srgb_metadata"
+        )
+    elif allow_profile_format_override:
+        output_settings.source_color_policy = (
+            "assume_srgb"
+            if output_settings.dds_format.upper().endswith("_SRGB")
+            else "ignore_srgb_metadata"
+        )
+    if allow_profile_format_override:
+        pass
     elif (
         plan.profile.preferred_dds_format not in {"", "MATCH_ORIGINAL"}
         and normalized.dds_format_mode == DDS_FORMAT_MODE_MATCH_ORIGINAL
@@ -302,11 +336,20 @@ def apply_automatic_texture_rule_adjustments(
         next_settings.notes.append(
             f"automatic texture rule: preserved original visible-texture format {current_format} to avoid unintended luminance shifts under manual Match original DDS format."
         )
-    next_settings.source_color_policy = (
-        "ignore_srgb_metadata"
-        if decision.recommended_colorspace == "linear"
-        else "auto"
-    )
+    if decision.recommended_colorspace == "linear":
+        next_settings.source_color_policy = "ignore_srgb_metadata"
+    elif decision.recommended_colorspace == "srgb":
+        next_settings.source_color_policy = (
+            "assume_srgb"
+            if next_settings.dds_format.upper().endswith("_SRGB")
+            else "ignore_srgb_metadata"
+        )
+    else:
+        next_settings.source_color_policy = (
+            "assume_srgb"
+            if next_settings.dds_format.upper().endswith("_SRGB")
+            else "ignore_srgb_metadata"
+        )
     if decision.recommended_colorspace == "linear":
         next_settings.notes.append(
             "auto-rule: source sRGB metadata will be ignored while rebuilding this linear texture."
@@ -333,6 +376,13 @@ def apply_automatic_texture_rule_adjustments(
     elif decision.preserve_alpha:
         next_settings.dds_alpha_mode = "straight"
     else:
+        next_settings.dds_alpha_mode = "unknown"
+    if (
+        not getattr(dds_info, "is_dx10", False)
+        and not _format_requires_dx10(next_settings.dds_format)
+    ):
+        # Legacy 128-byte DX9 DDS targets must keep dds_alpha_mode="unknown" so DirectXTex
+        # does not emit a 148-byte DX10 header with miscFlags2 that mismatches 0.pathc.
         next_settings.dds_alpha_mode = "unknown"
     if decision.alpha_mode == "premultiplied":
         next_settings.notes.append("auto-rule: possible premultiplied alpha detected; verify final blend behavior manually.")
@@ -425,6 +475,10 @@ def resolve_dds_output_settings(
 def apply_texture_rule_to_output_settings(
     settings: DdsOutputSettings,
     rule: TextureRule,
+    *,
+    png_width: int = 0,
+    png_height: int = 0,
+    dds_info: Optional[DdsInfo] = None,
 ) -> Tuple[Optional[DdsOutputSettings], str]:
     if rule.action == "skip":
         return None, f"texture rule matched: {rule.pattern} -> skip"
@@ -444,23 +498,36 @@ def apply_texture_rule_to_output_settings(
 
     if rule.format_value and rule.format_value != DDS_FORMAT_MODE_MATCH_ORIGINAL:
         next_settings.dds_format = rule.format_value
+    elif rule.format_value == DDS_FORMAT_MODE_MATCH_ORIGINAL and dds_info is not None:
+        next_settings.dds_format = dds_info.dds_format
     if rule.size_value:
         if rule.size_value == DDS_SIZE_MODE_PNG:
+            if png_width > 0 and png_height > 0:
+                next_settings.width = int(png_width)
+                next_settings.height = int(png_height)
             next_settings.resize_to_dimensions = False
         elif rule.size_value == DDS_SIZE_MODE_ORIGINAL:
+            if dds_info is not None:
+                next_settings.width = dds_info.width
+                next_settings.height = dds_info.height
             next_settings.resize_to_dimensions = True
         else:
             width_text, height_text = rule.size_value.lower().split("x", 1)
             next_settings.width = int(width_text)
             next_settings.height = int(height_text)
             next_settings.resize_to_dimensions = True
+    max_possible_mips = max_mips_for_size(next_settings.width, next_settings.height)
     if rule.mip_value:
-        if rule.mip_value == DDS_MIP_MODE_FULL_CHAIN:
-            next_settings.mip_count = max_mips_for_size(next_settings.width, next_settings.height)
+        if rule.mip_value == DDS_MIP_MODE_MATCH_ORIGINAL and dds_info is not None:
+            next_settings.mip_count = min(dds_info.mip_count, max_possible_mips)
+        elif rule.mip_value == DDS_MIP_MODE_FULL_CHAIN:
+            next_settings.mip_count = max_possible_mips
         elif rule.mip_value == DDS_MIP_MODE_SINGLE:
             next_settings.mip_count = 1
-        elif rule.mip_value not in {DDS_MIP_MODE_MATCH_ORIGINAL, DDS_MIP_MODE_FULL_CHAIN, DDS_MIP_MODE_SINGLE}:
-            next_settings.mip_count = int(rule.mip_value)
+        elif rule.mip_value != DDS_MIP_MODE_MATCH_ORIGINAL:
+            next_settings.mip_count = min(max(1, int(rule.mip_value)), max_possible_mips)
+    else:
+        next_settings.mip_count = min(max(1, int(next_settings.mip_count)), max_possible_mips)
 
     next_settings.notes.append(f"texture rule matched: {rule.pattern}")
     return next_settings, f"texture rule matched: {rule.pattern}"

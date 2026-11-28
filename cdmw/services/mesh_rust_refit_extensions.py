@@ -352,8 +352,11 @@ def _jiggle_command(authoring, args: Mapping[str, Any], stop_event) -> dict[str,
 
 def _game_root(context):
     from cdmw.domain.archives.filters import archive_entry_game_root
+    from cdmw.services.local_mesh_source import is_local_mesh_entry
 
     for asset in context.assets:
+        if is_local_mesh_entry(asset.entry):
+            continue
         if getattr(asset.entry, "pamt_path", None):
             return archive_entry_game_root(asset.entry)
     raise RefitExtensionError("The shipped shrink tags are read from the mounted game, which this outfit is not from.")

@@ -230,7 +230,8 @@ def apply_surface_fragment(fragment: str, material_names, texture_path: str, mat
         flag = _int_value(wrapper, LAYER_FLAG[0]) | LAYER_FLAG_BIT
         opacity = (_int_value(wrapper, LAYER_OPACITY[0]) & ~0xFF) | 0xFF
         writes = [(LAYER_TEXTURE, texture_path), (LAYER_FLAG, str(flag)), (LAYER_OPACITY, str(opacity))]
-        if not wrapper.textures.get(LAYER_DIFFUSE[0]):
+        current_diffuse = (wrapper.textures.get(LAYER_DIFFUSE[0]) or "").replace("\\", "/").casefold()
+        if not current_diffuse or "nonetexture0x00000000" in current_diffuse:
             writes.append((LAYER_DIFFUSE, NEUTRAL_DIFFUSE_PATH))
         for (name, kind, item_id), value in writes:
             block = _write_parameter(block, name, kind, value, item_id, static=False)

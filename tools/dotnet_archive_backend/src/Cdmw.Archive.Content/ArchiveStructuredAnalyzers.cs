@@ -421,7 +421,18 @@ internal static class ArchiveStructuredAnalyzers
             }
             else if (analyzer is "xml" or "material_text" && text.TrimStart().StartsWith('<'))
             {
-                var document = XDocument.Parse(text, LoadOptions.None);
+                XDocument document;
+                try
+                {
+                    document = XDocument.Parse(text, LoadOptions.None);
+                }
+                catch (System.Xml.XmlException) when (text.Contains("</", StringComparison.Ordinal))
+                {
+                    var expanded = ExpandAnonymousCloses(text);
+                    if (expanded == text) throw;
+                    document = XDocument.Parse(expanded, LoadOptions.None);
+                    fields.Add(new("XML normalization", "Expanded anonymous </> closing tags", Confidence: "proven"));
+                }
                 fields.Add(new("XML root", document.Root?.Name.LocalName ?? "(empty)", Confidence: "proven"));
             }
         }
@@ -437,6 +448,104 @@ internal static class ArchiveStructuredAnalyzers
 
     private static int CountLines(string text) =>
         text.Length == 0 ? 0 : 1 + text.Count(character => character == '\n');
+
+    private static string ExpandAnonymousCloses(string text)
+    {
+        var outBuilder = new StringBuilder(text.Length + 64);
+        var stack = new Stack<string>();
+        var at = 0;
+        var cursor = 0;
+        var len = text.Length;
+        static bool IsNameChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '.' or '-' or ':';
+        while (at < len)
+        {
+            if (text[at] != '<')
+            {
+                var next = text.IndexOf('<', at);
+                if (next < 0) break;
+                at = next;
+                continue;
+            }
+            if (text.AsSpan(at).StartsWith("<!--", StringComparison.Ordinal))
+            {
+                var end = text.IndexOf("-->", at + 4, StringComparison.Ordinal);
+                if (end < 0) break;
+                at = end + 3;
+                continue;
+            }
+            if (text.AsSpan(at).StartsWith("<![CDATA[", StringComparison.Ordinal))
+            {
+                var end = text.IndexOf("]]>", at + 9, StringComparison.Ordinal);
+                if (end < 0) break;
+                at = end + 3;
+                continue;
+            }
+            if (at + 1 < len && text[at + 1] is '!' or '?')
+            {
+                var closer = text[at + 1] == '?' ? "?>" : ">";
+                var end = text.IndexOf(closer, at + 2, StringComparison.Ordinal);
+                if (end < 0) break;
+                at = end + closer.Length;
+                continue;
+            }
+            if (at + 1 < len && text[at + 1] == '/')
+            {
+                var nameStart = at + 2;
+                var nameEnd = nameStart;
+                while (nameEnd < len && IsNameChar(text[nameEnd])) nameEnd++;
+                if (nameEnd > nameStart)
+                {
+                    var close = nameEnd;
+                    while (close < len && char.IsWhiteSpace(text[close])) close++;
+                    if (close >= len || text[close] != '>') break;
+                    var closeName = text[nameStart..nameEnd];
+                    if (stack.Count > 0 && string.Equals(stack.Peek(), closeName, StringComparison.Ordinal))
+                        stack.Pop();
+                    at = close + 1;
+                    continue;
+                }
+                var anonClose = nameStart;
+                while (anonClose < len && char.IsWhiteSpace(text[anonClose])) anonClose++;
+                if (anonClose < len && text[anonClose] == '>' && stack.Count > 0)
+                {
+                    outBuilder.Append(text, cursor, at - cursor);
+                    outBuilder.Append("</").Append(stack.Pop()).Append('>');
+                    cursor = anonClose + 1;
+                    at = cursor;
+                    continue;
+                }
+                at += 2;
+                continue;
+            }
+            var openStart = at + 1;
+            var openEnd = openStart;
+            while (openEnd < len && IsNameChar(text[openEnd])) openEnd++;
+            if (openEnd == openStart)
+            {
+                at++;
+                continue;
+            }
+            var pos = openEnd;
+            var quote = '\0';
+            while (pos < len)
+            {
+                var ch = text[pos];
+                if (quote != '\0')
+                {
+                    if (ch == quote) quote = '\0';
+                }
+                else if (ch is '"' or '\'') quote = ch;
+                else if (ch == '>') break;
+                pos++;
+            }
+            if (pos >= len) break;
+            if (text[pos - 1] != '/') stack.Push(text[openStart..openEnd]);
+            at = pos + 1;
+        }
+        if (cursor == 0) return text;
+        outBuilder.Append(text, cursor, len - cursor);
+        return outBuilder.ToString();
+    }
 
     private static bool LooksLikeBone(string value)
     {

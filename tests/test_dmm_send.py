@@ -139,3 +139,31 @@ def test_send_plan_loose_files_writes_exposed_dmm_mod(tmp_path):
     assert manifest["structure"] == "game_relative" and manifest["kind"] == "archive_loose_mod"
     assert (result.folder / "gamedata" / "binarystaticinfo__" / "bin" / "iteminfo.staticinfobody").is_file()
     assert (result.folder / "CDMW items - shops and groups.json").is_file()
+
+
+def test_write_operations_preserves_requires_dlc_and_plain_copy_updates_dds(tmp_path):
+    from cdmw.services.dmm_send import OPERATIONS_FILE, _plain_copy, write_operations
+
+    out = tmp_path / "mod"
+    out.mkdir()
+    target = [{"file": "storeinfo.pabgb", "intents": [{"op": "array_append", "key": 1, "field": "stock_data_list", "new": {"value": {"raw_q": 9001, "raw_d": 3}}}]}]
+    write_operations(out, "First", target, owned_items=(9001,), requires_dlc=True)
+    doc1 = json.loads((out / OPERATIONS_FILE).read_text(encoding="utf-8"))
+    assert doc1["modinfo"]["requires_dlc"] is True
+
+    target2 = [{"file": "storeinfo.pabgb", "intents": [{"op": "array_append", "key": 1, "field": "stock_data_list", "new": {"value": {"raw_q": 9002, "raw_d": 4}}}]}]
+    write_operations(out, "Second", target2, owned_items=(9002,), requires_dlc=False)
+    doc2 = json.loads((out / OPERATIONS_FILE).read_text(encoding="utf-8"))
+    assert doc2["modinfo"]["requires_dlc"] is True
+
+    # Build a 4x4 BC1 DDS with 1 mip whose dwReserved1 mip size is zeroed out (stale partial sizes).
+    import struct
+    dds_header = bytearray(128)
+    dds_header[:4] = b"DDS "
+    struct.pack_into("<IIIIIII", dds_header, 4, 124, 0x1007, 4, 4, 8, 0, 1)
+    # dwReserved1 at 32..76 left all zeros; pfFlags at 80 (FOURCC=0x4), FourCC='DXT1' at 84
+    struct.pack_into("<III", dds_header, 76, 32, 0x4, int.from_bytes(b"DXT1", "little"))
+    stale_dds = bytes(dds_header) + b"\xab" * 8
+    updated = _plain_copy("ui/icon/test_icon.dds", stale_dds)
+    assert updated != stale_dds and updated[76:] == stale_dds[76:]
+    assert struct.unpack_from("<II", updated, 32) != (0, 0)

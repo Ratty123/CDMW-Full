@@ -380,6 +380,7 @@ std::vector<PreviewJob> parse_jobs(const std::string& text) {
         job.input = utf8_to_wide(input);
         job.output = utf8_to_wide(output);
         job.slot = json_string_field(object, "slot", json_string_field(object, "slot_kind", "base"));
+        job.srgb = json_string_field(object, "srgb", "auto");
         job.normal_space = json_string_field(object, "normal_space", "auto");
         job.max_dimension = std::max(0, json_int_field(object, "max_dimension", json_int_field(object, "max_dim", 4096)));
         job.requested_mip = std::max(0, json_int_field(object, "requested_mip", json_int_field(object, "mip_level", 0)));
@@ -411,6 +412,7 @@ std::vector<EncodeJob> parse_encode_jobs(const std::string& text) {
         );
         job.dds_alpha_mode = json_string_field(object, "dds_alpha_mode", "unknown");
         job.bc7_quick = json_bool_field(object, "bc7_quick", false);
+        job.renormalize_normals = json_bool_field(object, "renormalize_normals", false);
         jobs.push_back(job);
     }
     return jobs;
@@ -425,6 +427,7 @@ bool json_parser_self_test() {
                 "input": "C:\\textures\\caf\u00e9{base}.dds",
                 "output": "C:\\out\\preview.png",
                 "slot": "base",
+                "srgb": "off",
                 "max_dimension": 0,
                 "requested_mip": 2,
                 "output_pixel_type": "gray16"
@@ -444,6 +447,7 @@ bool json_parser_self_test() {
         wide_to_utf8(previews[0].input) != expected_first ||
         wide_to_utf8(previews[0].output) != "C:\\out\\preview.png" ||
         previews[0].slot != "base" ||
+        previews[0].srgb != "off" ||
         previews[0].max_dimension != 0 ||
         previews[0].requested_mip != 2 ||
         previews[0].output_pixel_type != "gray16" ||
@@ -471,7 +475,8 @@ bool json_parser_self_test() {
                 "input": "C:\\source\\generated-base.png",
                 "output": "C:\\output\\generated-base.dds",
                 "format": "BC7_UNORM_SRGB",
-                "source_color_policy": "assume_srgb"
+                "source_color_policy": "assume_srgb",
+                "renormalize_normals": true
             }
         ]
     })json";
@@ -489,7 +494,8 @@ bool json_parser_self_test() {
         wide_to_utf8(encodes[1].input) == "C:\\source\\generated-base.png" &&
         wide_to_utf8(encodes[1].output) == "C:\\output\\generated-base.dds" &&
         encodes[1].format == "BC7_UNORM_SRGB" &&
-        encodes[1].source_color_policy == "assume_srgb";
+        encodes[1].source_color_policy == "assume_srgb" &&
+        encodes[1].renormalize_normals;
 }
 
 static std::string upper_copy(std::string value) {
@@ -505,18 +511,25 @@ DXGI_FORMAT dxgi_format_from_name(const std::string& raw_format) {
         name = name.substr(12);
     }
     static const std::unordered_map<std::string, DXGI_FORMAT> formats = {
+        {"BC1_TYPELESS", DXGI_FORMAT_BC1_TYPELESS},
         {"BC1_UNORM", DXGI_FORMAT_BC1_UNORM},
         {"BC1_UNORM_SRGB", DXGI_FORMAT_BC1_UNORM_SRGB},
+        {"BC2_TYPELESS", DXGI_FORMAT_BC2_TYPELESS},
         {"BC2_UNORM", DXGI_FORMAT_BC2_UNORM},
         {"BC2_UNORM_SRGB", DXGI_FORMAT_BC2_UNORM_SRGB},
+        {"BC3_TYPELESS", DXGI_FORMAT_BC3_TYPELESS},
         {"BC3_UNORM", DXGI_FORMAT_BC3_UNORM},
         {"BC3_UNORM_SRGB", DXGI_FORMAT_BC3_UNORM_SRGB},
+        {"BC4_TYPELESS", DXGI_FORMAT_BC4_TYPELESS},
         {"BC4_UNORM", DXGI_FORMAT_BC4_UNORM},
         {"BC4_SNORM", DXGI_FORMAT_BC4_SNORM},
+        {"BC5_TYPELESS", DXGI_FORMAT_BC5_TYPELESS},
         {"BC5_UNORM", DXGI_FORMAT_BC5_UNORM},
         {"BC5_SNORM", DXGI_FORMAT_BC5_SNORM},
+        {"BC6H_TYPELESS", DXGI_FORMAT_BC6H_TYPELESS},
         {"BC6H_UF16", DXGI_FORMAT_BC6H_UF16},
         {"BC6H_SF16", DXGI_FORMAT_BC6H_SF16},
+        {"BC7_TYPELESS", DXGI_FORMAT_BC7_TYPELESS},
         {"BC7_UNORM", DXGI_FORMAT_BC7_UNORM},
         {"BC7_UNORM_SRGB", DXGI_FORMAT_BC7_UNORM_SRGB},
         {"R32G32B32A32_FLOAT", DXGI_FORMAT_R32G32B32A32_FLOAT},
@@ -527,6 +540,7 @@ DXGI_FORMAT dxgi_format_from_name(const std::string& raw_format) {
         {"R16G16B16A16_UNORM", DXGI_FORMAT_R16G16B16A16_UNORM},
         {"R16G16B16A16_SNORM", DXGI_FORMAT_R16G16B16A16_SNORM},
         {"R16G16_FLOAT", DXGI_FORMAT_R16G16_FLOAT},
+        {"R16G16_UNORM", DXGI_FORMAT_R16G16_UNORM},
         {"R16_FLOAT", DXGI_FORMAT_R16_FLOAT},
         {"R16_UNORM", DXGI_FORMAT_R16_UNORM},
         {"R10G10B10A2_UNORM", DXGI_FORMAT_R10G10B10A2_UNORM},
@@ -550,18 +564,25 @@ DXGI_FORMAT dxgi_format_from_name(const std::string& raw_format) {
 
 std::string dxgi_format_name(DXGI_FORMAT format) {
     switch (format) {
+    case DXGI_FORMAT_BC1_TYPELESS: return "DXGI_FORMAT_BC1_TYPELESS";
     case DXGI_FORMAT_BC1_UNORM: return "DXGI_FORMAT_BC1_UNORM";
     case DXGI_FORMAT_BC1_UNORM_SRGB: return "DXGI_FORMAT_BC1_UNORM_SRGB";
+    case DXGI_FORMAT_BC2_TYPELESS: return "DXGI_FORMAT_BC2_TYPELESS";
     case DXGI_FORMAT_BC2_UNORM: return "DXGI_FORMAT_BC2_UNORM";
     case DXGI_FORMAT_BC2_UNORM_SRGB: return "DXGI_FORMAT_BC2_UNORM_SRGB";
+    case DXGI_FORMAT_BC3_TYPELESS: return "DXGI_FORMAT_BC3_TYPELESS";
     case DXGI_FORMAT_BC3_UNORM: return "DXGI_FORMAT_BC3_UNORM";
     case DXGI_FORMAT_BC3_UNORM_SRGB: return "DXGI_FORMAT_BC3_UNORM_SRGB";
+    case DXGI_FORMAT_BC4_TYPELESS: return "DXGI_FORMAT_BC4_TYPELESS";
     case DXGI_FORMAT_BC4_UNORM: return "DXGI_FORMAT_BC4_UNORM";
     case DXGI_FORMAT_BC4_SNORM: return "DXGI_FORMAT_BC4_SNORM";
+    case DXGI_FORMAT_BC5_TYPELESS: return "DXGI_FORMAT_BC5_TYPELESS";
     case DXGI_FORMAT_BC5_UNORM: return "DXGI_FORMAT_BC5_UNORM";
     case DXGI_FORMAT_BC5_SNORM: return "DXGI_FORMAT_BC5_SNORM";
+    case DXGI_FORMAT_BC6H_TYPELESS: return "DXGI_FORMAT_BC6H_TYPELESS";
     case DXGI_FORMAT_BC6H_UF16: return "DXGI_FORMAT_BC6H_UF16";
     case DXGI_FORMAT_BC6H_SF16: return "DXGI_FORMAT_BC6H_SF16";
+    case DXGI_FORMAT_BC7_TYPELESS: return "DXGI_FORMAT_BC7_TYPELESS";
     case DXGI_FORMAT_BC7_UNORM: return "DXGI_FORMAT_BC7_UNORM";
     case DXGI_FORMAT_BC7_UNORM_SRGB: return "DXGI_FORMAT_BC7_UNORM_SRGB";
     case DXGI_FORMAT_R8G8B8A8_UNORM: return "DXGI_FORMAT_R8G8B8A8_UNORM";
@@ -580,6 +601,7 @@ std::string dxgi_format_name(DXGI_FORMAT format) {
     case DXGI_FORMAT_R16G16B16A16_UNORM: return "DXGI_FORMAT_R16G16B16A16_UNORM";
     case DXGI_FORMAT_R16G16B16A16_SNORM: return "DXGI_FORMAT_R16G16B16A16_SNORM";
     case DXGI_FORMAT_R16G16_FLOAT: return "DXGI_FORMAT_R16G16_FLOAT";
+    case DXGI_FORMAT_R16G16_UNORM: return "DXGI_FORMAT_R16G16_UNORM";
     case DXGI_FORMAT_R16_FLOAT: return "DXGI_FORMAT_R16_FLOAT";
     case DXGI_FORMAT_R8_UNORM: return "DXGI_FORMAT_R8_UNORM";
     case DXGI_FORMAT_R8_UINT: return "DXGI_FORMAT_R8_UINT";
@@ -610,6 +632,7 @@ bool is_srgb_format(DXGI_FORMAT format) {
     case DXGI_FORMAT_BC7_UNORM_SRGB:
     case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
     case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
         return true;
     default:
         return false;

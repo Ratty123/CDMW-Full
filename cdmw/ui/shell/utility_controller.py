@@ -44,8 +44,12 @@ class UtilityControllerMixin:
         self.append_log(status_message)
         self._utility_updates_archive_progress = bool(show_archive_progress)
         if self._utility_updates_archive_progress:
-            self.archive._reset_archive_load_progress()
-            self.archive._set_archive_load_progress(status_message)
+            reset_progress = getattr(self.archive, "_reset_archive_load_progress", None)
+            if callable(reset_progress):
+                reset_progress()
+            set_progress = getattr(self.archive, "_set_archive_load_progress", None)
+            if callable(set_progress):
+                set_progress(status_message)
             self.append_archive_log(status_message)
 
         worker = UtilityWorker(
@@ -69,8 +73,16 @@ class UtilityControllerMixin:
 
         self.utility_worker = worker
         self.worker_thread = thread
+        self._utility_task_label = str(status_message or "").strip()
         self._utility_completion_handler = on_complete
         self._utility_error_handler = on_error
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            if self._utility_task_label:
+                active_error_capture().record_operation(self._utility_task_label)
+        except Exception:
+            pass
         self.set_busy(True, build_mode=task_accepts_cancel)
         thread.start()
 
@@ -185,12 +197,26 @@ class UtilityControllerMixin:
                 self._write_heartbeat("running")
                 self._release_startup_splash()
             return
-        self._write_crash_report(
+        report_path = self._write_crash_report(
             "worker_error",
             "Background worker error",
             str(message),
             context=self._collect_crash_context(),
         )
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            task_label = str(getattr(self, "_utility_task_label", "") or "").strip()
+            active_error_capture().capture_error(
+                kind="worker_error",
+                title=f"{task_label.rstrip('.')} failed" if task_label else "Background task failed",
+                message=str(message),
+                operation=task_label,
+                crash_report_path=str(report_path or ""),
+                auto_popup=(self._utility_error_handler is None),
+            )
+        except Exception:
+            pass
         self.set_status_message(message, error=True)
         self.append_log(f"ERROR: {message}")
         if self._utility_updates_archive_progress:

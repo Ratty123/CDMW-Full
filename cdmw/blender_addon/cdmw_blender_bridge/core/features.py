@@ -29,9 +29,10 @@ PINNED_IMPORT: dict[str, Any] = {
     "import_webp_texture": False,
 }
 
-#: Pinned export options (30).
+#: Pinned export options (31).
 PINNED_EXPORT: dict[str, Any] = {
     "export_format": "GLB",
+    "export_image_format": "AUTO",
     "use_selection": True,
     "export_apply": False,
     "export_attributes": True,

@@ -93,7 +93,7 @@ class CDMaterialRuntimeProfile:
     xml_profile_mode: str = ""
     authority_contract: str = ""
     global_gloss_reduction: float = 0.0
-    gloss_reduction_mode: str = "cd_smoothness_low"
+    gloss_reduction_mode: str = "source_roughness_high"
     edge_relief_strength: float = 0.0
     edge_relief_source: str = "hybrid"
     accent_glow_strength: float = 0.0
@@ -149,6 +149,7 @@ _MANUAL_PROFILE_FIELD_NAMES = (
     "edge_relief_strength",
     "edge_relief_source",
     "global_gloss_reduction",
+    "gloss_reduction_mode",
     "accent_glow_strength",
     "accent_glow_intensity_max",
 )
@@ -440,6 +441,8 @@ def _manual_material_profile_from_payload(payload: Mapping[str, object]) -> CDMa
         updates["edge_relief_source"] = normalize_edge_relief_source(payload.get("edge_relief_source"))
     if "global_gloss_reduction" in payload:
         updates["global_gloss_reduction"] = normalize_global_gloss_reduction(payload.get("global_gloss_reduction"))
+    if "gloss_reduction_mode" in payload:
+        updates["gloss_reduction_mode"] = _normalize_gloss_reduction_mode(payload.get("gloss_reduction_mode"))
     if "accent_glow_strength" in payload:
         updates["accent_glow_strength"] = normalize_basic_control_percent(payload.get("accent_glow_strength"))
     raw_rgb = payload.get("neutral_color_rgb")
@@ -795,7 +798,7 @@ def _profile_source_emissive_parameter_intensity(
 
 
 def _profile_gloss_reduction_mode(material_profile: CDMaterialRuntimeProfile) -> str:
-    return _normalize_gloss_reduction_mode(getattr(material_profile, "gloss_reduction_mode", "cd_smoothness_low"))
+    return _normalize_gloss_reduction_mode(getattr(material_profile, "gloss_reduction_mode", "source_roughness_high"))
 
 
 def _blend_byte_value(value: Optional[int], target: int, strength: float, fallback: int = 0) -> int:

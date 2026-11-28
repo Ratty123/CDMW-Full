@@ -13,10 +13,12 @@ and the build log folds away under one status line.
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from shiboken6 import isValid as _qt_valid
 from PySide6.QtGui import QGuiApplication, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -70,9 +72,24 @@ class _PreviewJob(QRunnable):
     in the texture the build writes, so a small texture looks as soft here as it will in
     the game. Without a known texture it is only shrunk to `_PREVIEW_SIZE`."""
 
-    def __init__(self, token: int, path: str, frame, fit: str, signals: _PreviewSignals) -> None:
+    def __init__(
+        self,
+        token: int,
+        path: str,
+        frame,
+        fit: str,
+        signals: _PreviewSignals,
+        stop_event: Optional[threading.Event] = None,
+    ) -> None:
         super().__init__()
         self.token, self.path, self.frame, self.fit, self.signals = token, path, frame, fit, signals
+        self.stop_event = stop_event
+
+    def _emit_ready(self, image: QImage, message: str) -> None:
+        if self.stop_event is not None and self.stop_event.is_set():
+            return
+        if _qt_valid(self.signals):
+            self.signals.ready.emit(self.token, image, message)
 
     def _texels(self):
         from cdmw.core.painting_picture import PaintingPictureError, plan_picture_texture
@@ -80,30 +97,38 @@ class _PreviewJob(QRunnable):
         canvas = getattr(self.frame, "canvas", None)
         size = getattr(self.frame, "texture_size", None)
         if canvas is None or size is None or not hasattr(canvas, "uv_rect"):
-            return None
+            return None, None
         try:
-            x0, y0, x1, y1 = plan_picture_texture(size, canvas).rect
+            plan = plan_picture_texture(size, canvas)
         except (PaintingPictureError, TypeError, ValueError):
-            return None
-        return x1 - x0, y1 - y0
+            return None, None
+        x0, y0, x1, y1 = plan.rect
+        return (x1 - x0, y1 - y0), plan.aspect
 
     def run(self) -> None:
-        from PIL import Image
-
-        from cdmw.core.painting_picture import PaintingPictureError, load_picture, shape_picture
+        from cdmw.core.painting_picture import PaintingPictureError, fit_picture_to_size, load_picture
 
         try:
-            shaped = shape_picture(load_picture(self.path), self.frame.canvas.aspect, self.fit)
-            texels = self._texels()
-            if texels is not None:
-                shaped = shaped.resize(texels, Image.Resampling.LANCZOS)
-            else:
-                shaped.thumbnail((_PREVIEW_SIZE, _PREVIEW_SIZE))
+            if self.stop_event is not None and self.stop_event.is_set():
+                return
+            picture = load_picture(self.path)
+            if self.stop_event is not None and self.stop_event.is_set():
+                return
+            texels, eff_aspect = self._texels()
+            if eff_aspect is None:
+                eff_size = getattr(self.frame.canvas, "clamped_size_m", None) or self.frame.canvas.size_m
+                eff_aspect = float(eff_size[0] / eff_size[1])
+            if texels is None:
+                if eff_aspect >= 1.0:
+                    texels = (_PREVIEW_SIZE, max(1, round(_PREVIEW_SIZE / eff_aspect)))
+                else:
+                    texels = (max(1, round(_PREVIEW_SIZE * eff_aspect)), _PREVIEW_SIZE)
+            shaped = fit_picture_to_size(picture, texels, fit=self.fit, aspect=eff_aspect)
             data = shaped.convert("RGBA").tobytes("raw", "RGBA")
             image = QImage(data, shaped.width, shaped.height, shaped.width * 4, QImage.Format.Format_RGBA8888).copy()
-            self.signals.ready.emit(self.token, image, "")
-        except PaintingPictureError as exc:
-            self.signals.ready.emit(self.token, QImage(), str(exc))
+            self._emit_ready(image, "")
+        except (PaintingPictureError, MemoryError, OSError, ValueError) as exc:
+            self._emit_ready(QImage(), str(exc))
 
 
 def _new_painting() -> Dict[str, object]:
@@ -168,6 +193,9 @@ class PaintingDialog(QDialog):
         self.setSizeGripEnabled(True)
         self._controller = controller
         self._frames: List[object] = []
+        self._frames_snapshot_id: Optional[int] = None
+        self._frames_generation = 0
+        self._build_generation = 0
         self._thumbnails: Dict[str, bytes] = {}
         self._icons: Dict[str, QImage] = {}
         self._paintings: List[Dict[str, object]] = [_new_painting()]
@@ -177,6 +205,9 @@ class PaintingDialog(QDialog):
         self._building = False
         self._sized = False
         self._preview_token = 0
+        self._preview_pool = QThreadPool()
+        self._preview_pool.setMaxThreadCount(1)
+        self._preview_stop: Optional[threading.Event] = None
         self._preview_signals = _PreviewSignals(self)
         self._preview_signals.ready.connect(self._show_preview)
 
@@ -389,7 +420,8 @@ class PaintingDialog(QDialog):
         height = min(area.height(), max(_OPENING_MINIMUM[1], int(area.height() * _SCREEN_SHARE[1])))
         width = min(width, max(_OPENING_MINIMUM[0], int(height * _MAX_ASPECT)))
         self.resize(width, height)
-        anchor = self.parentWidget().window().frameGeometry().center() if self.parentWidget() is not None else area.center()
+        parent_window = self.parentWidget().window() if self.parentWidget() is not None else None
+        anchor = parent_window.frameGeometry().center() if (parent_window is not None and parent_window.isVisible()) else area.center()
         left = min(max(area.left(), anchor.x() - width // 2), area.right() - width + 1)
         top = min(max(area.top(), anchor.y() - height // 2), area.bottom() - height + 1)
         self.move(left, top)
@@ -401,12 +433,22 @@ class PaintingDialog(QDialog):
 
     def reload_frames(self) -> None:
         """Read the frames again (also when the dialog is opened again after a busy start)."""
+        snapshot_id = id(getattr(self._controller, "snapshot", None))
+        if self._frames_snapshot_id != snapshot_id:
+            self._frames = []
+            self._thumbnails.clear()
+            self._icons.clear()
+            self._frames_snapshot_id = snapshot_id
         if self._frames:
             return
+        self._frames_generation += 1
+        gen = self._frames_generation
         self._say("", False)
         self._set_building(True)
         if not self._controller.start_painting_frames(
-            self._frames_ready, self._frames_failed, on_cancel=self._frames_cancelled
+            lambda result, g=gen: self._frames_ready(result) if (_qt_valid(self) and g == self._frames_generation) else None,
+            lambda message, g=gen: self._frames_failed(message) if (_qt_valid(self) and g == self._frames_generation) else None,
+            on_cancel=lambda g=gen: self._frames_cancelled() if (_qt_valid(self) and g == self._frames_generation) else None,
         ):
             self._set_building(False)
             if not self.status.text():
@@ -417,6 +459,7 @@ class PaintingDialog(QDialog):
     def _frames_ready(self, result) -> None:
         catalogue, thumbnails = result
         self._frames = list(catalogue.frames)
+        self._frames_snapshot_id = id(getattr(self._controller, "snapshot", None))
         self._thumbnails = dict(thumbnails)
         self._icons = {}
         self._set_building(False)
@@ -428,7 +471,9 @@ class PaintingDialog(QDialog):
                                  frame.label)
         self._syncing = False
         left_out = len(catalogue.left_out)
-        if left_out:
+        if not self._frames:
+            self._say("No compatible painting frames were found in the archives.", False)
+        elif left_out:
             self._say(f"{len(self._frames)} frames found; {left_out} left out because CDMW cannot map their canvas.", False)
         else:
             self._say(f"{len(self._frames)} frames found.", False)
@@ -486,7 +531,10 @@ class PaintingDialog(QDialog):
 
     def _title_of(self, index: int) -> str:
         painting = self._paintings[index]
-        name = str(painting["names"].get("eng", "") or "").strip() or "Unnamed painting"
+        names = painting["names"]
+        name = str(names.get("eng", "") or "").strip()
+        if not name:
+            name = next((str(v).strip() for v in names.values() if str(v).strip()), "") or "Unnamed painting"
         frame = self._frame_of(str(painting["frame"]))
         return f"{index + 1}. {name}" + (f" ({frame.stem})" if frame is not None else "")
 
@@ -519,15 +567,21 @@ class PaintingDialog(QDialog):
         self._refresh_list()
         self._show_painting()
 
+    def _show_texts(self) -> None:
+        painting = self._paintings[self._current]
+        self._syncing = True
+        self.name.setText(str(painting["names"].get(self._language, "")))
+        self.description.setPlainText(str(painting["descriptions"].get(self._language, "")))
+        self._syncing = False
+
     def _show_painting(self) -> None:
         painting = self._paintings[self._current]
         self._syncing = True
         self.frame.set_current_frame_row(self.frame.findData(painting["frame"]))
         self.picture.setText(str(painting["picture"]))
         self.fit.setCurrentIndex(max(0, self.fit.findData(painting["fit"])))
-        self.name.setText(str(painting["names"].get(self._language, "")))
-        self.description.setPlainText(str(painting["descriptions"].get(self._language, "")))
         self._syncing = False
+        self._show_texts()
         self._show_frame()
         self._request_preview()
 
@@ -551,16 +605,15 @@ class PaintingDialog(QDialog):
 
     def _language_changed(self, _index: int) -> None:
         self._language = str(self.language.currentData() or "eng")
-        self._show_painting()
+        self._show_texts()
 
     def _name_edited(self, text: str) -> None:
         if self._syncing:
             return
         self._paintings[self._current]["names"][self._language] = text
-        if self._language == "eng":
-            item = self.painting_list.item(self._current)
-            if item is not None:
-                item.setText(self._title_of(self._current))
+        item = self.painting_list.item(self._current)
+        if item is not None:
+            item.setText(self._title_of(self._current))
 
     def _description_edited(self) -> None:
         if self._syncing:
@@ -577,6 +630,9 @@ class PaintingDialog(QDialog):
         painting = self._paintings[self._current]
         frame = self._frame_of(str(painting["frame"]))
         self._preview_token += 1
+        if self._preview_stop is not None:
+            self._preview_stop.set()
+            self._preview_stop = None
         if frame is None:
             if self._frames:
                 self.preview.clear_frame("Choose a frame to see how the picture fits.")
@@ -585,8 +641,11 @@ class PaintingDialog(QDialog):
             self.preview.clear_picture("No picture yet.")
             return
         self.preview.clear_picture("Preparing the preview...")
-        QThreadPool.globalInstance().start(_PreviewJob(
-            self._preview_token, str(painting["picture"]), frame, str(painting["fit"]), self._preview_signals))
+        stop = threading.Event()
+        self._preview_stop = stop
+        self._preview_pool.start(_PreviewJob(
+            self._preview_token, str(painting["picture"]), frame, str(painting["fit"]),
+            self._preview_signals, stop_event=stop))
 
     def _show_preview(self, token: int, image: QImage, message: str) -> None:
         if token != self._preview_token:
@@ -632,8 +691,10 @@ class PaintingDialog(QDialog):
         frame = self._frame_of(str(painting["frame"]))
         if frame is None:
             self._viewport_token = None
+            self.reset_view_button.setEnabled(False)
             if self._viewport is not None:
                 self._viewport.show(None)
+                self._viewport.setVisible(False)
             self._set_viewport_busy(False, "Choose a frame to see it in 3D." if self._frames else "Reading the frames...")
             return
         make_source = getattr(self._controller, "painting_preview_source", None)
@@ -645,6 +706,7 @@ class PaintingDialog(QDialog):
         viewport = self._ensure_viewport()
         if viewport is None:
             return
+        viewport.setVisible(True)
         token = ("painting", frame.mesh, picture, _picture_stamp(picture) if picture else None, str(painting["fit"]))
         self._viewport_token = token
         self._set_viewport_busy(True, "Preparing the 3D view...")
@@ -668,6 +730,13 @@ class PaintingDialog(QDialog):
             return
         self._set_viewport_busy(False, str(message or "The 3D view could not be shown."))
         self.viewport_status.setProperty("severity", "error")
+        font = self.viewport_status.font()
+        font.setBold(True)
+        self.viewport_status.setFont(font)
+        style = self.viewport_status.style()
+        if style is not None:
+            style.unpolish(self.viewport_status)
+            style.polish(self.viewport_status)
 
     def _viewport_progress(self, viewport, message: str) -> None:
         if viewport is self._viewport and message and not self.viewport_busy.isHidden():
@@ -677,6 +746,13 @@ class PaintingDialog(QDialog):
         self.viewport_busy.setVisible(bool(busy))
         self.viewport_status.setText(message)
         self.viewport_status.setProperty("severity", "")
+        font = self.viewport_status.font()
+        font.setBold(False)
+        self.viewport_status.setFont(font)
+        style = self.viewport_status.style()
+        if style is not None:
+            style.unpolish(self.viewport_status)
+            style.polish(self.viewport_status)
 
     def _reset_view(self) -> None:
         if self._viewport is not None:
@@ -696,8 +772,15 @@ class PaintingDialog(QDialog):
             viewport.request_shutdown()
         except Exception:  # noqa: BLE001 - a frame already gone has nothing to stop
             pass
-        viewport.hide()
+        viewport.setVisible(False)
+        host = getattr(viewport, "host", None)
+        if host is not None and hasattr(host, "hide"):
+            host.hide()
         self._viewport_slot.removeWidget(viewport)
+        self._retired_viewports = [
+            old for old in self._retired_viewports
+            if tuple(old.iter_shutdown_workers())
+        ]
         self._retired_viewports.append(viewport)
         self.reset_view_button.setEnabled(False)
         self._set_viewport_busy(False, "")
@@ -709,6 +792,12 @@ class PaintingDialog(QDialog):
                 yield from viewport.iter_shutdown_workers()
 
     def request_shutdown(self) -> None:
+        self._preview_token += 1
+        if self._preview_stop is not None:
+            self._preview_stop.set()
+            self._preview_stop = None
+        self._preview_pool.clear()
+        self._preview_pool.waitForDone(2000)
         self._retire_viewport()
 
     # ------------------------------------------------------------------ build
@@ -732,12 +821,16 @@ class PaintingDialog(QDialog):
         if not folder:
             self._say("Choose a folder for the mod.", True)
             return
+        self._build_generation += 1
+        gen = self._build_generation
         self.log.clear()
         self._say("", False)
         self._set_building(True)
         if not self._controller.start_painting_build(
             self.painting_requests(), Path(folder), self.mod_name.text(),
-            self._built, self._build_failed, on_cancel=self._build_cancelled,
+            lambda result, g=gen: self._built(result) if (_qt_valid(self) and g == self._build_generation) else None,
+            lambda message, g=gen: self._build_failed(message) if (_qt_valid(self) and g == self._build_generation) else None,
+            on_cancel=lambda g=gen: self._build_cancelled() if (_qt_valid(self) and g == self._build_generation) else None,
             loose_files=self.loose_files.isChecked(),
         ):
             self._set_building(False)
@@ -771,7 +864,22 @@ class PaintingDialog(QDialog):
 
     def _set_building(self, building: bool) -> None:
         self._building = building
-        for widget in (self.build_button, self.add_button, self.choose_picture, self.choose_folder, self.frame, self.loose_files):
+        for widget in (
+            self.build_button,
+            self.painting_list,
+            self.add_button,
+            self.frame,
+            self.picture,
+            self.choose_picture,
+            self.fit,
+            self.language,
+            self.name,
+            self.description,
+            self.mod_name,
+            self.folder,
+            self.choose_folder,
+            self.loose_files,
+        ):
             widget.setEnabled(not building)
         self.cancel_button.setEnabled(building)
         self.remove_button.setEnabled(not building and len(self._paintings) > 1)
@@ -797,11 +905,15 @@ class PaintingDialog(QDialog):
             self._fit_to_screen()
         super().showEvent(event)
         # Opened again on the 3D tab: show the painting once the dialog is laid out.
-        QTimer.singleShot(0, self._request_viewport)
+        QTimer.singleShot(0, self, self._request_viewport)
 
     def done(self, result: int) -> None:
-        self._retire_viewport()
-        if self._building:
+        self._frames_generation += 1
+        self._build_generation += 1
+        was_building = bool(self._building)
+        self._set_building(False)
+        self.request_shutdown()
+        if was_building:
             self._controller.cancel_operation("paintings")
         if self._log_connected:
             self._log_connected = False

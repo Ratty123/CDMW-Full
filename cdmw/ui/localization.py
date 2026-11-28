@@ -140,6 +140,7 @@ _FILE_DIALOG_METHODS = (
 )
 _FILE_DIALOG_ORIGINALS: Dict[str, Callable[..., object]] = {}
 _STATIC_DIALOG_ORIGINALS: Dict[Tuple[str, str], Callable[..., object]] = {}
+_IN_ERROR_POPUP_BRIDGE = False
 _STATUS_BAR_ORIGINALS: Dict[str, Callable[..., object]] = {}
 _PLAIN_TEXT_EDIT_ORIGINALS: Dict[str, Callable[..., object]] = {}
 _PYTHON_MODEL_ORIGINALS: Dict[Tuple[type, str], Callable[..., object]] = {}
@@ -188,6 +189,101 @@ def _replace_dialog_argument(
             return
 
 
+def _maybe_capture_and_present_error_messagebox(
+    method_name: str,
+    positional: list[object],
+    kwargs: dict[str, object],
+) -> object | None:
+    """Capture error QMessageBox calls and upgrade single-OK interactive errors to ErrorReportDialog."""
+
+    global _IN_ERROR_POPUP_BRIDGE
+    if _IN_ERROR_POPUP_BRIDGE or method_name not in {"critical", "warning"}:
+        return None
+    has_custom_buttons = len(positional) > 3 or "buttons" in kwargs
+    if method_name == "warning" and has_custom_buttons:
+        return None
+    parent_widget = positional[0] if positional else kwargs.get("parent")
+    raw_title = str(
+        positional[1] if len(positional) > 1 else kwargs.get("title", kwargs.get("caption", ""))
+        or ""
+    )
+    raw_text = str(positional[2] if len(positional) > 2 else kwargs.get("text", "") or "")
+    try:
+        from cdmw.domain.error_reporting import is_error_like_message
+        from cdmw.services.error_capture_service import active_error_capture
+
+        if method_name != "critical" and not is_error_like_message(raw_title, raw_text):
+            return None
+        service = active_error_capture()
+        incident, _ = service.capture_error(
+            kind="dialog_error",
+            title=raw_title or "Error",
+            message=raw_text or raw_title,
+            severity="critical" if method_name == "critical" else "warning",
+            auto_popup=False,
+        )
+    except Exception:
+        return None
+
+    if has_custom_buttons:
+        return None
+    try:
+        import os
+
+        from shiboken6 import isValid as _qt_valid
+
+        app = QApplication.instance()
+        if app is None or app.platformName() == "offscreen":
+            return None
+        if os.environ.get("CDMW_GUI_STARTUP_SMOKE") == "1":
+            return None
+        valid_parent = parent_widget if isinstance(parent_widget, QWidget) and _qt_valid(parent_widget) else None
+        win = valid_parent.window() if valid_parent is not None else app.activeWindow()
+        if win is None or not _qt_valid(win) or not win.isVisible() or win.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
+            return None
+        if bool(getattr(win, "_shutting_down", False)):
+            return None
+        if os.environ.get("PYTEST_CURRENT_TEST") and not bool(getattr(win, "_allow_error_auto_popup_in_tests", False)):
+            return None
+
+        from cdmw.ui.shell.error_report_dialog import ErrorReportDialog
+
+        _IN_ERROR_POPUP_BRIDGE = True
+        try:
+            export_dir = None
+            settings_path = getattr(win, "settings_file_path", None)
+            if settings_path is not None:
+                export_dir = Path(settings_path).parent
+            submit_cb = getattr(win, "_open_problem_report_for_incident", None)
+            lookup_cb = (
+                (lambda _code: win.show_documentation_dialog(topic_id="error_code_library"))
+                if callable(getattr(win, "show_documentation_dialog", None))
+                else None
+            )
+            clear_cb = getattr(win, "_clear_captured_errors", None)
+            snap_cb = getattr(win, "_problem_report_snapshot", None)
+            dialog = ErrorReportDialog(
+                service.incidents(),
+                selected_incident_id=incident.incident_id,
+                steps=service.recent_steps(),
+                snapshot_provider=snap_cb if callable(snap_cb) else None,
+                submit_report_callback=submit_cb if callable(submit_cb) else None,
+                lookup_code_callback=lookup_cb,
+                clear_incidents_callback=clear_cb if callable(clear_cb) else None,
+                redact_fn=service.make_redactor(),
+                default_export_dir=export_dir,
+                theme_key=str(getattr(win, "current_theme_key", "") or ""),
+                language_code=str(getattr(getattr(win, "ui_localizer", None), "language_code", "en") or "en"),
+                parent=valid_parent if valid_parent is not None else win,
+            )
+            dialog.exec()
+            return QMessageBox.StandardButton.Ok
+        finally:
+            _IN_ERROR_POPUP_BRIDGE = False
+    except Exception:
+        return None
+
+
 def _localized_static_dialog_call(
     owner_name: str,
     method_name: str,
@@ -195,9 +291,13 @@ def _localized_static_dialog_call(
     **kwargs: object,
 ) -> object:
     original = _STATIC_DIALOG_ORIGINALS[(owner_name, method_name)]
+    positional = list(args)
+    if owner_name == "QMessageBox":
+        upgraded = _maybe_capture_and_present_error_messagebox(method_name, positional, kwargs)
+        if upgraded is not None:
+            return upgraded
     if _active_ui_localizer() is None:
         return original(*args, **kwargs)
-    positional = list(args)
     reverse_items: dict[str, str] = {}
     if owner_name == "QMessageBox":
         _replace_dialog_argument(positional, kwargs, 1, ("title", "caption"))
@@ -463,6 +563,24 @@ def _localized_file_dialog_call(
             )
 
     result = original(*positional, **kwargs)
+    try:
+        from cdmw.services.error_capture_service import record_error_breadcrumb
+
+        if method_name == "getExistingDirectory" and isinstance(result, str) and result.strip():
+            record_error_breadcrumb("file", f"Selected folder '{Path(result).name or result}'", target=result)
+        elif method_name == "getOpenFileNames" and isinstance(result, tuple) and result[0]:
+            first = str(result[0][0])
+            record_error_breadcrumb(
+                "file",
+                f"Selected {len(result[0])} file(s): '{Path(first).name or first}'",
+                target=first,
+            )
+        elif isinstance(result, tuple) and result[0]:
+            chosen = str(result[0])
+            verb = "Save target" if method_name == "getSaveFileName" else "Selected file"
+            record_error_breadcrumb("file", f"{verb} '{Path(chosen).name or chosen}'", target=chosen)
+    except Exception:
+        pass
     if (
         method_name != "getExistingDirectory"
         and isinstance(result, tuple)

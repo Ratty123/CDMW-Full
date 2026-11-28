@@ -272,12 +272,17 @@ static DdsChannelStatistics inspect_dds_channel_statistics(const std::string& pa
     DdsChannelStatistics stats;
     const DdsHeaderInfo header = inspect_dds_header_file(path);
     const std::string format = lower_copy(header.format);
-    // BC1 and BC3 share a colour block; BC3 prefixes eight alpha bytes. Every
-    // shipped Crimson `_sp` map seen so far is BC1. Other layouts stay unread
-    // rather than guessed, and the caller falls back to its token rules.
-    const bool bc1 = format == "dxt1";
-    const bool bc3 = format == "dxt5" || format == "dxt4";
-    if ((!bc1 && !bc3) || header.width <= 0 || header.height <= 0) {
+    // BC1 and BC3 share a colour block; BC3 prefixes eight alpha bytes. Support
+    // both legacy FourCC (offset 128) and DX10-header DDS (offset 148: BC1=71/72,
+    // BC3=77/78, RGBA8=28/29, BGRA8=87/91). BC7 stays unread unless uncompressed
+    // or BC1/BC3 because BC7 block decoding is handled by DirectXTex.
+    const bool is_dx10 = format.rfind("dxgi_", 0) == 0;
+    const bool bc1 = format == "dxt1" || format == "dxgi_71" || format == "dxgi_72";
+    const bool bc3 = format == "dxt5" || format == "dxt4" || format == "dxgi_77" || format == "dxgi_78";
+    const bool rgba8 = format == "dxgi_28" || format == "dxgi_29";
+    const bool bgra8 = format == "dxgi_87" || format == "dxgi_91";
+    const std::streamoff payload_offset = is_dx10 ? 148 : 128;
+    if ((!bc1 && !bc3 && !rgba8 && !bgra8) || header.width <= 0 || header.height <= 0) {
         if (!key.empty() && cache.size() < 4096) cache.emplace(key, stats);
         return stats;
     }
@@ -285,31 +290,53 @@ static DdsChannelStatistics inspect_dds_channel_statistics(const std::string& pa
     if (!in) return stats;
     in.seekg(0, std::ios::end);
     const std::streamoff file_size = in.tellg();
-    if (file_size <= 128) return stats;
-    in.seekg(128, std::ios::beg);
-    const size_t block_stride = bc3 ? 16u : 8u;
-    const size_t colour_offset = bc3 ? 8u : 0u;
-    const size_t blocks_wide = static_cast<size_t>((header.width + 3) / 4);
-    const size_t blocks_high = static_cast<size_t>((header.height + 3) / 4);
-    const size_t block_count = blocks_wide * blocks_high;
-    if (block_count == 0) return stats;
-    // Read no more than the file holds: a header can claim any size.
-    const size_t mip0_bytes = std::min(block_count * block_stride, static_cast<size_t>(file_size - 128));
-    std::vector<unsigned char> mip0(mip0_bytes, 0);
-    in.read(reinterpret_cast<char*>(mip0.data()), static_cast<std::streamsize>(mip0_bytes));
-    const size_t available_blocks = static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())) / block_stride;
-    if (available_blocks == 0) return stats;
-    // Cap the sampled blocks so a 2048x2048 map costs the same as a small one.
-    constexpr size_t kMaximumBlocks = 16384;
-    const size_t stride = std::max<size_t>(1, available_blocks / kMaximumBlocks);
+    if (file_size <= payload_offset) return stats;
+    in.seekg(payload_offset, std::ios::beg);
     double red_total = 0.0;
     double green_total = 0.0;
     double blue_total = 0.0;
     long long blue_high = 0;
     long long texels = 0;
-    for (size_t index = 0; index < available_blocks; index += stride) {
-        accumulate_bc1_colour_block(
-            mip0.data() + index * block_stride + colour_offset, red_total, green_total, blue_total, blue_high, texels);
+    if (rgba8 || bgra8) {
+        const size_t pixel_count = static_cast<size_t>(header.width) * static_cast<size_t>(header.height);
+        const size_t mip0_bytes = std::min(pixel_count * 4u, static_cast<size_t>(file_size - payload_offset));
+        std::vector<unsigned char> mip0(mip0_bytes, 0);
+        in.read(reinterpret_cast<char*>(mip0.data()), static_cast<std::streamsize>(mip0_bytes));
+        const size_t available_pixels = static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())) / 4u;
+        if (available_pixels == 0) return stats;
+        constexpr size_t kMaximumPixels = 262144;
+        const size_t stride = std::max<size_t>(1, available_pixels / kMaximumPixels);
+        for (size_t index = 0; index < available_pixels; index += stride) {
+            const unsigned char* px = mip0.data() + index * 4u;
+            const int r = bgra8 ? px[2] : px[0];
+            const int g = px[1];
+            const int b = bgra8 ? px[0] : px[2];
+            red_total += r;
+            green_total += g;
+            blue_total += b;
+            if (b > 127) ++blue_high;
+            ++texels;
+        }
+    } else {
+        const size_t block_stride = bc3 ? 16u : 8u;
+        const size_t colour_offset = bc3 ? 8u : 0u;
+        const size_t blocks_wide = static_cast<size_t>((header.width + 3) / 4);
+        const size_t blocks_high = static_cast<size_t>((header.height + 3) / 4);
+        const size_t block_count = blocks_wide * blocks_high;
+        if (block_count == 0) return stats;
+        // Read no more than the file holds: a header can claim any size.
+        const size_t mip0_bytes = std::min(block_count * block_stride, static_cast<size_t>(file_size - payload_offset));
+        std::vector<unsigned char> mip0(mip0_bytes, 0);
+        in.read(reinterpret_cast<char*>(mip0.data()), static_cast<std::streamsize>(mip0_bytes));
+        const size_t available_blocks = static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())) / block_stride;
+        if (available_blocks == 0) return stats;
+        // Cap the sampled blocks so a 2048x2048 map costs the same as a small one.
+        constexpr size_t kMaximumBlocks = 16384;
+        const size_t stride = std::max<size_t>(1, available_blocks / kMaximumBlocks);
+        for (size_t index = 0; index < available_blocks; index += stride) {
+            accumulate_bc1_colour_block(
+                mip0.data() + index * block_stride + colour_offset, red_total, green_total, blue_total, blue_high, texels);
+        }
     }
     if (texels > 0) {
         stats.valid = true;

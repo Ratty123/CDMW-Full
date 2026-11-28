@@ -180,3 +180,20 @@ def test_one_oversized_mod_is_skipped_not_the_whole_library(tmp_path, monkeypatc
     found = scan_dmm_body_mods(str(install))
     assert ("Huge", "more than 4 files") in found.skipped
     assert any(c.mod_title == "Heroine Body" for c in found)
+
+
+def test_local_body_maps_pac_xml_to_modelproperty_and_merges_without_target_deps(tmp_path: Path) -> None:
+    from cdmw.ui.mesh_editor.archive_refit_flow import merged_body_dependencies
+
+    body_path = tmp_path / "custom" / BODY
+    body_path.parent.mkdir(parents=True)
+    body_path.write_bytes(_pac_fixture(skinned=True))
+    body_path.with_suffix(".pac_xml").write_bytes(b"<Materials/>")
+
+    candidate = local_body_candidate(body_path)
+    assert dict(candidate.companions) == {"character/modelproperty/1_pc/2_phw/nude/phw_00_nude_00_0001.pac_xml": body_path.with_suffix(".pac_xml")}
+    staged = stage_refit_body(candidate, tmp_path / "staging")
+    assert [c.path for c in staged.companions] == ["character/modelproperty/1_pc/2_phw/nude/phw_00_nude_00_0001.pac_xml"]
+    merged = merged_body_dependencies(None, staged)
+    assert merged.selected_entry is staged.entry
+    assert merged.entry_for_path(BODY) is staged.entry

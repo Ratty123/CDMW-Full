@@ -382,8 +382,23 @@ class ArchiveMeshCatalog:
         from cdmw.modding.pac_xml_profiles import parse_pac_xml_profile
 
         norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").lower()
-        xml_path = str(PurePosixPath(norm).with_suffix(".pac_xml"))
-        xml_entry = self.bodies.entry(xml_path)
+        xml_entry = None
+        sidecar_suffix = ".pami" if norm.endswith((".pam", ".pamlod")) else ".pac_xml"
+        if "/model/" in norm:
+            prop_path = norm.replace("/model/", "/modelproperty/", 1)
+            xml_path = str(PurePosixPath(prop_path).with_suffix(sidecar_suffix))
+            xml_entry = self.bodies.entry(xml_path)
+        if xml_entry is None:
+            xml_path = str(PurePosixPath(norm).with_suffix(sidecar_suffix))
+            xml_entry = self.bodies.entry(xml_path)
+        if xml_entry is None and sidecar_suffix == ".pami":
+            if "/model/" in norm:
+                prop_path = norm.replace("/model/", "/modelproperty/", 1)
+                xml_path = str(PurePosixPath(prop_path).with_suffix(".pac_xml"))
+                xml_entry = self.bodies.entry(xml_path)
+            if xml_entry is None:
+                xml_path = str(PurePosixPath(norm).with_suffix(".pac_xml"))
+                xml_entry = self.bodies.entry(xml_path)
         if xml_entry is None:
             return
         try:
@@ -405,12 +420,14 @@ class ArchiveMeshCatalog:
             "roughness_metallic": "material",
             "emissive": "emissive",
             "emission": "emissive",
+            "ao": "ao",
+            "occlusion": "ao",
             "alpha": "opacity",
             "opacity": "opacity",
         }
         by_submesh: dict[str, list[tuple[str, str]]] = {}
         for wrapper in getattr(report, "wrappers", ()) or ():
-            sub_key = str(getattr(wrapper, "wrapper_name", "") or "").casefold()
+            sub_key = str(getattr(wrapper, "wrapper_name", "") or "").strip().casefold()
             for tex_ref_obj in getattr(wrapper, "texture_refs", ()) or ():
                 if getattr(tex_ref_obj, "stock_runtime", False):
                     continue
@@ -418,6 +435,11 @@ class ArchiveMeshCatalog:
                 tex_ref = str(getattr(tex_ref_obj, "texture_path", "") or "").replace("\\", "/").strip("/").lower()
                 if not kind or not tex_ref:
                     continue
+                if kind == "material":
+                    stem = PurePosixPath(tex_ref).stem.lower()
+                    if stem.endswith(("_ma", "_mg", "_mask")) or "_mask" in stem:
+                        # Layer/blend masks are not PBR metallic-roughness maps.
+                        continue
                 if tex_ref not in extracted:
                     tex_entry = self.bodies.entry(tex_ref)
                     if tex_entry is None and tex_ref.startswith("texture/"):
@@ -428,12 +450,22 @@ class ArchiveMeshCatalog:
                         data = self.bodies.read(tex_entry)
                     except Exception:  # noqa: BLE001
                         continue
-                    local = tex_dir / (PurePosixPath(tex_ref).name or "tex.dds")
+                    import hashlib
+
+                    digest = hashlib.sha256(tex_ref.encode("utf-8")).hexdigest()[:12]
+                    local = tex_dir / f"{digest}_{PurePosixPath(tex_ref).name or 'tex.dds'}"
                     atomic_write_bytes(local, data)
                     extracted[tex_ref] = local
                 by_submesh.setdefault(sub_key, []).append((kind, str(extracted[tex_ref])))
         for submesh in getattr(mesh, "submeshes", ()) or ():
-            slots = by_submesh.get(str(getattr(submesh, "name", "") or "").casefold())
+            slots = None
+            for candidate_key in (
+                str(getattr(submesh, "name", "") or "").strip().casefold(),
+                str(getattr(submesh, "material", "") or "").strip().casefold(),
+            ):
+                if candidate_key and candidate_key in by_submesh:
+                    slots = by_submesh[candidate_key]
+                    break
             if slots:
                 existing = list(getattr(submesh, "texture_slots", ()) or ())
                 submesh.texture_slots = [*existing, *slots]
@@ -574,15 +606,44 @@ class ArchiveMeshCatalog:
             extract_dir.mkdir(parents=True, exist_ok=True)
             chosen: Path | None = None
             try:
+                max_member_bytes = 256 * 1024 * 1024
+                max_total_bytes = 512 * 1024 * 1024
+                total_bytes = 0
                 with zipfile.ZipFile(target, "r") as zf:
-                    for member in zf.namelist():
-                        m_low = member.lower()
+                    extract_root = extract_dir.resolve()
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        member = info.filename
+                        normalized = member.replace("\\", "/")
+                        m_low = normalized.lower()
                         if m_low.endswith((".pac", ".pam", ".pamlod", ".paa")):
-                            safe_name = PurePosixPath(member).name
-                            if not safe_name:
-                                continue
-                            out_file = extract_dir / safe_name
-                            out_file.write_bytes(zf.read(member))
+                            if normalized.startswith(("/", "\\")):
+                                raise ValueError(f"Unsafe zip member path: {member}")
+                            rel_parts = [p for p in PurePosixPath(normalized).parts if p not in ("", ".")]
+                            if (
+                                not rel_parts
+                                or ".." in rel_parts
+                                or any(part.startswith("/") or ":" in part for part in rel_parts)
+                            ):
+                                raise ValueError(f"Unsafe zip member path: {member}")
+                            if info.file_size > max_member_bytes:
+                                raise ValueError(f"Zip member exceeds size limit: {member}")
+                            out_file = (extract_root / Path(*rel_parts)).resolve()
+                            if not out_file.is_relative_to(extract_root):
+                                raise ValueError(f"Zip member escapes extract folder: {member}")
+                            out_file.parent.mkdir(parents=True, exist_ok=True)
+                            member_bytes = 0
+                            with zf.open(info, "r") as src_stream, out_file.open("wb") as dst_stream:
+                                while True:
+                                    chunk = src_stream.read(1024 * 1024)
+                                    if not chunk:
+                                        break
+                                    member_bytes += len(chunk)
+                                    total_bytes += len(chunk)
+                                    if member_bytes > max_member_bytes or total_bytes > max_total_bytes:
+                                        raise ValueError(f"Zip member exceeds size limit: {member}")
+                                    dst_stream.write(chunk)
                             if chosen is None or (chosen.suffix.lower() != ".pac" and m_low.endswith(".pac")):
                                 chosen = out_file
             except Exception as exc:  # noqa: BLE001

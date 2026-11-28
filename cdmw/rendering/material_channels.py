@@ -563,6 +563,15 @@ def _packed_material_channels(batch: Mapping[str, object]) -> Dict[str, Material
     ):
         layout = {"ao": "r", "roughness": "g", "metalness": "b"}
         authority = AUTHORITY_AUTHORITATIVE
+    elif ("r=ao" in joined_packed or "r=occlusion" in joined_packed) and "g=roughness" in joined_packed:
+        layout = {"ao": "r", "roughness": "g"}
+        authority = AUTHORITY_AUTHORITATIVE
+    elif "g=roughness" in joined_packed and ("b=metallic" in joined_packed or "b=metalness" in joined_packed):
+        layout = {"roughness": "g", "metalness": "b"}
+        authority = AUTHORITY_AUTHORITATIVE
+    elif "g=roughness" in joined_packed and "layer:" not in joined_packed:
+        layout = {"roughness": "g"}
+        authority = AUTHORITY_AUTHORITATIVE
     elif (layout := _crimson_material_mask_layout(batch)):
         decode = _registry_decode_for_slot(batch, "material")
         confidence = "shader_parameter_rule"

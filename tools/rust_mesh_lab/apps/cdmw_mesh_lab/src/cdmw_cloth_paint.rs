@@ -242,6 +242,7 @@ impl LabApplication {
     pub(super) fn set_cloth_brush(&mut self, brush: Option<ClothBrush>) {
         self.cdmw_cloth_paint.brush = brush;
         if brush.is_some() {
+            self.disarm_cdmw_pbr_paint();
             self.cancel_active_gesture("Cloth brush selected");
             self.viewport_tool = ViewportTool::Select;
             self.selection_tool = SelectionTool::Brush;

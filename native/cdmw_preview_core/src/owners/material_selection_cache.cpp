@@ -148,7 +148,11 @@ static std::string material_response_channel_layout(const std::string& shader_ru
     // face rendered at 0.45 of the brightness its own albedo carries. Declaring
     // only what the channel actually holds keeps the classifier, and the
     // renderer, from reading a number that is not there.
-    if (shader_rule == "skin") return "g=roughness";
+    // Skin `_sp` packs R = ambient occlusion, G = roughness, B = subsurface
+    // (never metal: SkinnedMeshSkin 35a6e962b807d560). Declaring both R and G
+    // keeps Skin AO available while preventing faces from being misclassified
+    // as metal.
+    if (shader_rule == "skin") return "r=occlusion,g=roughness";
     return "g=roughness,b=metalness";
 }
 
@@ -160,6 +164,12 @@ static std::string packed_channels_for_role(
 ) {
     const std::string lower = lower_copy(name + " " + parameter_name);
     const std::string parameter_key = normalized_key(parameter_name);
+    const bool is_layer_material_param =
+        parameter_key.find("grimematerial") != std::string::npos
+        || parameter_key.find("detailmaterial") != std::string::npos
+        || parameter_key.find("damageblendingmaterial") != std::string::npos
+        || parameter_key.find("layermaterial") != std::string::npos
+        || parameter_key.find("layerspecular") != std::string::npos;
     if (role == "material") {
         if (lower.find("orm") != std::string::npos) return "r=occlusion,g=roughness,b=metalness";
         if (lower.find("rma") != std::string::npos) return "r=roughness,g=metalness,b=occlusion";
@@ -175,16 +185,18 @@ static std::string packed_channels_for_role(
         if (parameter_key == "detailmasktexture" || lower.find("_mg") != std::string::npos) {
             return "layer:detail_grime_dye_mask";
         }
-        if (
-            lower.find("_sp") != std::string::npos
-            || parameter_key.find("grimematerialtexture") != std::string::npos
-            || parameter_key.find("detailmaterialmask") != std::string::npos
-            || parameter_key == "materialtexture"
-        ) {
-            // Keep the layer marker for consumers that decode the map themselves,
-            // and declare the component layout so a consumer that samples the DDS
-            // directly binds roughness and metal to the channels the game reads.
+        if (is_layer_material_param) {
             return "layer:material_response," + material_response_channel_layout(shader_rule);
+        }
+        if (
+            parameter_key == "materialtexture"
+            || parameter_key == "materialmap"
+            || parameter_key == "speculartexture"
+            || lower.find("_sp") != std::string::npos
+        ) {
+            // Whole-surface `_materialTexture` / standalone `_sp.dds` applies
+            // directly to the batch without a layer selector mask.
+            return material_response_channel_layout(shader_rule);
         }
         if (lower.find("_ma") != std::string::npos) return "diagnostic:crimson_material_mask";
         if (lower.find("_m") != std::string::npos) return "diagnostic:packed_material_mask";
@@ -194,8 +206,11 @@ static std::string packed_channels_for_role(
         // Only Crimson's `_sp` maps carry the G/B surface layout. A gloss or
         // smoothness map that also lands in this slot is a different contract,
         // so it keeps the bare marker and no component claim.
-        if (lower.find("_sp") != std::string::npos) {
+        if (is_layer_material_param) {
             return "layer:material_response," + material_response_channel_layout(shader_rule);
+        }
+        if (lower.find("_sp") != std::string::npos) {
+            return material_response_channel_layout(shader_rule);
         }
         return "layer:material_response";
     }
@@ -214,6 +229,35 @@ static std::string packed_channels_for_role(
     return "";
 }
 
+static std::string extract_channel_suffix(const std::string& raw_name) {
+    const std::string key = normalized_key(raw_name);
+    if (key.empty() || key == "detailmasktexture" || key == "colorblendingmasktexture") return "";
+    size_t end = raw_name.size();
+    while (end > 0 && std::isspace(static_cast<unsigned char>(raw_name[end - 1]))) --end;
+    if (end >= 2) {
+        const char last = raw_name[end - 1];
+        const unsigned char prev = static_cast<unsigned char>(raw_name[end - 2]);
+        if ((last == 'R' || last == 'G' || last == 'B' || last == 'A')
+            && (std::islower(prev) || std::isdigit(prev) || prev == '_')) {
+            return std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(last))));
+        }
+    }
+    static constexpr const char* kChannelStems[] = {
+        "mask", "color", "texture", "layer", "parameter", "blend", "channel", "opacity", "map",
+    };
+    const char last_lower = key.back();
+    if (last_lower != 'r' && last_lower != 'g' && last_lower != 'b' && last_lower != 'a') return "";
+    const std::string stem = key.substr(0, key.size() - 1);
+    for (const char* suffix_stem : kChannelStems) {
+        const std::string marker(suffix_stem);
+        if (stem.size() >= marker.size()
+            && stem.compare(stem.size() - marker.size(), marker.size(), marker) == 0) {
+            return std::string(1, last_lower);
+        }
+    }
+    return "";
+}
+
 static std::string layer_channel_from_parameter(const std::string& parameter_name) {
     const std::string key = normalized_key(parameter_name);
     // SkinnedMeshSkin explicitly uses a red-channel mask. Generic selector
@@ -221,19 +265,17 @@ static std::string layer_channel_from_parameter(const std::string& parameter_nam
     // grime/detail parameters own their R/G/B channel identity instead.
     if (key == "skindetailmasktexture") return "r";
     if (key == "detailmasktexture" || key == "colorblendingmasktexture") return "";
-    if (key.ends_with("r")) return "r";
-    if (key.ends_with("g")) return "g";
-    if (key.ends_with("b")) return "b";
-    if (key.ends_with("a")) return "a";
-    return "";
+    return extract_channel_suffix(parameter_name);
 }
 
 // Whether the parameter itself names the mask channel that selects its layer.
 // `_detailDiffuseMaskR/G/B` do; selector textures are masks, not layers.
 static bool layer_parameter_names_channel(const std::string& parameter_name) {
     const std::string key = normalized_key(parameter_name);
-    if (key.find("detailmasktexture") != std::string::npos) return false;
-    return key.ends_with("r") || key.ends_with("g") || key.ends_with("b") || key.ends_with("a");
+    if (key.find("detailmasktexture") != std::string::npos || key.find("colorblendingmasktexture") != std::string::npos) {
+        return false;
+    }
+    return !extract_channel_suffix(parameter_name).empty();
 }
 
 static int layer_channel_index(const std::string& channel) {
@@ -262,6 +304,7 @@ static std::string layer_role_from_parameter(const std::string& parameter_name, 
     // below, and a consumer that filters layer-only roles then discarded the
     // one input that says which part of the shell is a tear.
     if (role == "opacity") return "opacity";
+    if (key == "basecolortexture" || key == "diffusetexture" || key == "albedotexture") return "base";
     if (key.find("grime") != std::string::npos) return "grime";
     if (key.find("detail") != std::string::npos || key.find("dyeing") != std::string::npos) return "detail";
     if (key.find("damage") != std::string::npos) return "damage";

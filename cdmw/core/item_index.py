@@ -126,6 +126,7 @@ class _ArchiveItemIndexSources:
     stringinfo_header_entry: Optional[ArchiveEntry] = None
     part_prefab_dye_slot_entry: Optional[ArchiveEntry] = None
     material_match_entry: Optional[ArchiveEntry] = None
+    dlc_layers: Dict[str, Dict[str, ArchiveEntry]] = field(default_factory=dict)
     model_entries: List[ArchiveEntry] = field(default_factory=list)
     icon_entries: List[ArchiveEntry] = field(default_factory=list)
 
@@ -352,6 +353,16 @@ def _collect_archive_item_index_sources(
             setattr(sources, body_field, pair[0])
             if header_field:
                 setattr(sources, header_field, pair[1])
+    for full_stem, pair in sorted(selected.tables.items()):
+        if "." not in full_stem:
+            continue
+        base_stem, suffix = full_stem.split(".", 1)
+        if base_stem not in ("iteminfo", "equiptypeinfo", "stringinfo", "partprefabdyeslotinfo"):
+            continue
+        layer = sources.dlc_layers.setdefault(suffix, {})
+        layer[f"{base_stem}.bin"] = pair[0]
+        if base_stem != "partprefabdyeslotinfo":
+            layer[f"{base_stem}_header.bin"] = pair[1]
     models: Dict[str, ArchiveEntry] = {}
     icons: Dict[str, ArchiveEntry] = {}
     for index, entry in enumerate(entries):
@@ -456,8 +467,34 @@ def _normalize_item_icon_model_stem(value: str) -> str:
     return normalized
 
 
-def _parse_stringinfo_model_icon_hashes_from_data(data: bytes) -> Dict[int, str]:
+def _record_stringinfo_icon_text(icon_hashes: Dict[int, str], text: str, stored_hash: int | None = None) -> None:
+    lower_text = str(text or "").lower()
+    prefix = next((value for value in _ITEM_ICON_STEM_PREFIXES if lower_text.startswith(value)), "")
+    if not prefix:
+        return
+    model_stem = _normalize_item_icon_model_stem(text[len(prefix) :])
+    if not model_stem.startswith("cd_"):
+        return
+    if stored_hash is not None:
+        icon_hashes[int(stored_hash) & 0xFFFFFFFF] = model_stem
+    icon_hashes[hashlittle(text.encode("utf-8", errors="ignore"), 0xC5EDE)] = model_stem
+    icon_hashes[hashlittle(model_stem.encode("ascii", errors="ignore"), 0xC5EDE)] = model_stem
+
+
+def _parse_stringinfo_model_icon_hashes_from_data(
+    data: bytes,
+    header_data: Optional[bytes] = None,
+) -> Dict[int, str]:
     icon_hashes: Dict[int, str] = {}
+    if header_data:
+        try:
+            from cdmw.core.stringinfo_table import parse_stringinfo
+
+            for row in parse_stringinfo(data, header_data):
+                _record_stringinfo_icon_text(icon_hashes, row.text, stored_hash=row.key)
+            return icon_hashes
+        except Exception:
+            pass
     pos = 0
     while pos + 8 < len(data):
         slen = struct.unpack_from("<I", data, pos)[0]
@@ -470,12 +507,8 @@ def _parse_stringinfo_model_icon_hashes_from_data(data: bytes) -> Dict[int, str]
             lower_text = text.lower()
             prefix = next((value for value in _ITEM_ICON_STEM_PREFIXES if lower_text.startswith(value)), "")
             if prefix:
-                model_stem = _normalize_item_icon_model_stem(text[len(prefix) :])
-                if model_stem.startswith("cd_"):
-                    stored_hash = struct.unpack_from("<I", data, pos + 4 + slen)[0]
-                    icon_hashes[stored_hash] = model_stem
-                    icon_hashes[hashlittle(raw, 0xC5EDE)] = model_stem
-                    icon_hashes[hashlittle(model_stem.encode("ascii", errors="ignore"), 0xC5EDE)] = model_stem
+                stored_hash = struct.unpack_from("<I", data, pos + 4 + slen)[0]
+                _record_stringinfo_icon_text(icon_hashes, text, stored_hash=stored_hash)
             pos += 4 + slen + 8
             continue
         pos += 1
@@ -485,12 +518,18 @@ def _parse_stringinfo_model_icon_hashes_from_data(data: bytes) -> Dict[int, str]
 def _parse_archive_stringinfo_model_icon_hashes(
     stringinfo_entry: Optional[ArchiveEntry],
     *,
+    header_entry: Optional[ArchiveEntry] = None,
     stop_event: Optional[threading.Event] = None,
 ) -> Dict[int, str]:
     if stringinfo_entry is None:
         return {}
     data, _decompressed, _note = read_archive_entry_data(stringinfo_entry, stop_event=stop_event)
-    return _parse_stringinfo_model_icon_hashes_from_data(data)
+    header_data = (
+        read_archive_entry_data(header_entry, stop_event=stop_event)[0]
+        if header_entry is not None
+        else None
+    )
+    return _parse_stringinfo_model_icon_hashes_from_data(data, header_data=header_data)
 
 
 def _add_icon_path(index: Dict[str, List[str]], key: str, path: str) -> None:
@@ -942,7 +981,13 @@ def _parse_equip_type_names(data: bytes, header_data: bytes) -> Dict[int, str]:
     except Exception:
         return names
     for row, start, end in table.row_spans(len(data)):
-        name = _iteminfo_row_internal_name(data[start:end], int(row.row_id))
+        if table.key_layout == "indexed":
+            name = str(row.string_key or "").strip()
+        else:
+            try:
+                name = _iteminfo_row_internal_name(data[start:end], int(row.row_id))
+            except ValueError:
+                name = str(row.string_key or "").strip()
         if name:
             names[int(row.row_id)] = name
     return names
@@ -997,7 +1042,15 @@ def _parse_archive_iteminfo_rows(
             continue
         seen_ids.add(item_id)
         row_bytes = data[start:end]
-        name = _iteminfo_row_internal_name(row_bytes, item_id)
+        if table.key_layout == "indexed":
+            name = str(row.string_key or "").strip()
+            prefab_scan_start = 8
+        else:
+            try:
+                name = _iteminfo_row_internal_name(row_bytes, item_id)
+            except ValueError:
+                name = str(row.string_key or "").strip()
+            prefab_scan_start = 8 + len(name)
 
         name_key = _iteminfo_sub_record_key(row_bytes, _ITEMINFO_NAME_KEY_TAG)
         description_key = _iteminfo_sub_record_key(row_bytes, _ITEMINFO_DESCRIPTION_KEY_TAG)
@@ -1047,7 +1100,7 @@ def _parse_archive_iteminfo_rows(
             # Current rows include transforms before each list. Join only actual
             # StringInfo keys that also name archived prefabs; never small integers.
             prefab_hashes = list(dict.fromkeys(
-                value for scan in range(8 + len(name), max(8 + len(name), len(row_bytes) - 3))
+                value for scan in range(min(prefab_scan_start, len(row_bytes)), max(min(prefab_scan_start, len(row_bytes)), len(row_bytes) - 3))
                 if (value := struct.unpack_from("<I", row_bytes, scan)[0]) in prefab_names
             ))
         if icon_model_hashes:
@@ -2172,6 +2225,14 @@ def _try_build_archive_item_search_index_native(
             write_payload("partprefabdyeslotinfo.bin", sources.part_prefab_dye_slot_entry)
             for language_code, loc_entry in sources.localization_entries.items():
                 write_payload(f"loc_{language_code}.bin", loc_entry)
+            for suffix, layer in sorted(sources.dlc_layers.items()):
+                if "iteminfo.bin" not in layer:
+                    continue
+                dlc_dir = payload_root / "dlc" / suffix
+                dlc_dir.mkdir(parents=True, exist_ok=True)
+                for filename, layer_entry in layer.items():
+                    data, _decompressed, _note = read_archive_entry_data(layer_entry, stop_event=stop_event)
+                    (dlc_dir / filename).write_bytes(data)
             raise_if_cancelled(stop_event)
             completed = subprocess.run(
                 [
@@ -2284,27 +2345,66 @@ def build_archive_item_search_index(
                 on_log(f"Item-name search: indexed {path_count:,} item icon archive path link(s).")
             icon_model_hashes = _parse_archive_stringinfo_model_icon_hashes(
                 sources.stringinfo_entry,
+                header_entry=sources.stringinfo_header_entry,
                 stop_event=stop_event,
             )
-            if on_log is not None and icon_model_hashes:
-                on_log(f"Item-name search: indexed {len(icon_model_hashes):,} item icon model reference hash(es).")
             equip_type_names = _parse_archive_equip_type_names(
                 sources.equiptypeinfo_entry,
                 sources.equiptypeinfo_header_entry,
                 stop_event=stop_event,
             )
+            for _suffix, layer in sorted(sources.dlc_layers.items()):
+                icon_model_hashes.update(
+                    _parse_archive_stringinfo_model_icon_hashes(
+                        layer.get("stringinfo.bin"),
+                        header_entry=layer.get("stringinfo_header.bin"),
+                        stop_event=stop_event,
+                    )
+                )
+                equip_type_names.update(
+                    _parse_archive_equip_type_names(
+                        layer.get("equiptypeinfo.bin"),
+                        layer.get("equiptypeinfo_header.bin"),
+                        stop_event=stop_event,
+                    )
+                )
+            if on_log is not None and icon_model_hashes:
+                on_log(f"Item-name search: indexed {len(icon_model_hashes):,} item icon model reference hash(es).")
             if on_log is not None and equip_type_names:
                 on_log(f"Item-name search: indexed {len(equip_type_names):,} equip type name(s).")
+            prefab_names = _archive_prefab_names(sources, stop_event=stop_event)
             items = _parse_archive_iteminfo_entry(
                 sources.iteminfo_entry,
                 loc_tables,
                 header_entry=sources.iteminfo_header_entry,
                 icon_model_hashes=icon_model_hashes,
                 equip_type_names=equip_type_names,
-                prefab_names=_archive_prefab_names(sources, stop_event=stop_event),
+                prefab_names=prefab_names,
                 on_log=on_log,
                 stop_event=stop_event,
             )
+            by_id = {record.item_id: idx for idx, record in enumerate(items)}
+            for _suffix, layer in sorted(sources.dlc_layers.items()):
+                layer_entry = layer.get("iteminfo.bin")
+                if layer_entry is None:
+                    continue
+                layer_items = _parse_archive_iteminfo_entry(
+                    layer_entry,
+                    loc_tables,
+                    header_entry=layer.get("iteminfo_header.bin"),
+                    icon_model_hashes=icon_model_hashes,
+                    equip_type_names=equip_type_names,
+                    prefab_names=prefab_names,
+                    on_log=on_log,
+                    stop_event=stop_event,
+                )
+                for record in layer_items:
+                    existing_idx = by_id.get(record.item_id)
+                    if existing_idx is not None:
+                        items[existing_idx] = record
+                    else:
+                        by_id[record.item_id] = len(items)
+                        items.append(record)
             material_tag_index = _parse_archive_part_prefab_dye_slot_material_index(
                 sources.part_prefab_dye_slot_entry,
                 stop_event=stop_event,

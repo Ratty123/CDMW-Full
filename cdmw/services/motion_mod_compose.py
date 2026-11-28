@@ -120,6 +120,7 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
             paths[key] = path
         return bases[key]
 
+    linked_seen: set[str] = set()
     for entry in entries:
         path = _normal(entry.path)
         shipped = base_of(path)
@@ -127,10 +128,12 @@ def speed_edit_group(entries: Sequence[object], read: ChartReader) -> Optional[C
         charts_block[path] = entry.factors.to_data()
         clips = _clip_factors(load_editable_chart(shipped, path), shipped, entry.factors)
         for other in dict.fromkeys(_normal(item) for item in entry.linked):
-            if other.lower() == path.lower() or other.lower() in own:
+            other_key = other.lower()
+            if other_key == path.lower() or other_key in own or other_key in linked_seen:
                 continue
+            linked_seen.add(other_key)
             base_of(other)
-            steps.setdefault(other.lower(), []).append(
+            steps.setdefault(other_key, []).append(
                 _speed_step(other, entry.factors, clip_factors=clips, scale_rate=False))
             charts_block.setdefault(other, {"linked_to": path})
     transforms = {paths[key]: ChartTransform(paths[key], bases[key], tuple(items)) for key, items in steps.items()}
@@ -154,9 +157,12 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
     )
 
     def step(data: bytes) -> bytes:
-        for edit in edits:
+        idx = 0
+        while idx < len(edits):
+            edit = edits[idx]
             if edit["type"] == "structure":
                 data = apply_structure_edit(data, path, edit)
+                idx += 1
             elif edit["type"] == "resource":
                 data = set_animation_resources(
                     data,
@@ -165,13 +171,38 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
                     blend=edit.get("blend"),
                     virtual_path=path,
                 )
+                idx += 1
             elif edit["type"] == "value":
-                data = apply_chart_value_edits(data, [ChartValueEdit(edit["field"], edit["value"], edit["animation"],
-                                                                     edit["item"])], virtual_path=path)
+                group = [edit]
+                batch = edit.get("batch")
+                if batch:
+                    while (
+                        idx + len(group) < len(edits)
+                        and edits[idx + len(group)]["type"] == "value"
+                        and edits[idx + len(group)].get("batch") == batch
+                    ):
+                        group.append(edits[idx + len(group)])
+                elif idx + 1 < len(edits) and edits[idx + 1]["type"] == "value":
+                    nxt = edits[idx + 1]
+                    if (
+                        not nxt.get("batch")
+                        and int(edit["animation"]) == int(nxt["animation"])
+                        and int(edit["item"]) == int(nxt["item"])
+                        and {str(edit["field"]), str(nxt["field"])} == {"event.begin", "event.end"}
+                    ):
+                        group.append(nxt)
+                data = apply_chart_value_edits(
+                    data,
+                    [ChartValueEdit(e["field"], e["value"], e["animation"], e["item"]) for e in group],
+                    virtual_path=path,
+                    keep_event_order=True,
+                )
+                idx += len(group)
             else:
                 data = apply_event_edits(data, [EventEdit(edit["animation"], edit["event"], edit["field"],
                                                           edit["value"])],
                                          only_this_animation=bool(edit.get("only_this", True)), virtual_path=path)
+                idx += 1
         return data
 
     return step
@@ -283,15 +314,19 @@ def compose_transforms(groups: Sequence[ChartEditGroup]) -> dict[str, ChartTrans
     """One transform per chart: every group's steps for it, in group order (speed, then combat)."""
 
     out: dict[str, ChartTransform] = {}
+    canonical: dict[str, str] = {}
     for group in groups:
         for path, transform in group.transforms.items():
-            held = out.get(path)
+            lowered = path.lower()
+            key = canonical.get(lowered)
+            held = out.get(key) if key is not None else None
             if held is None:
+                canonical[lowered] = path
                 out[path] = transform
             elif held.base != transform.base:
                 raise SpeedTuningError(f"Two changes start {path} from different game files.")
             else:
-                out[path] = ChartTransform(path, held.base, held.steps + transform.steps)
+                out[key] = ChartTransform(key, held.base, held.steps + transform.steps)
     return out
 
 

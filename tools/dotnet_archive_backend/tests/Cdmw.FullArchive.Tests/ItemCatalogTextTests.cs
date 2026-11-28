@@ -251,11 +251,37 @@ internal static class ItemCatalogTextTests
         [
             (777u, "icon_a", IndexedRowBody(42u, 0, "itemicon_prefab_cd_test_item_0001")),
             (778u, "icon_b", IndexedRowBody(179u, 0, "itemicon_prefab_cd_test_item_0002")),
+            (ArchiveNameIndexBuilder.ModelNameHash("cd_test_model"), "cd_test_model", IndexedRowBody(180u, 0, "cd_test_model")),
         ]);
         var hashes = ArchiveNameIndexBuilder.ParseStringInfo(strPayload, CancellationToken.None, strHeader);
         var values = new HashSet<string>(hashes.Values, StringComparer.OrdinalIgnoreCase);
         Require(values.Contains("cd_test_item_0001") && values.Contains("cd_test_item_0002"),
             "ParseStringInfo did not decode all 3840 header-backed entries");
+
+        var prefabHashes = ArchiveNameIndexBuilder.ParseStringInfoPrefabHashes(
+            strPayload, strHeader, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cd_test_model" }, CancellationToken.None);
+        var modelHash = ArchiveNameIndexBuilder.ModelNameHash("cd_test_model");
+        Require(prefabHashes.TryGetValue(modelHash, out var matchedStem) && matchedStem == "cd_test_model",
+            "ParseStringInfoPrefabHashes missed Indexed3840 stringinfo model stem");
+
+        using var indexedBody = new MemoryStream();
+        using var bodyWriter = new BinaryWriter(indexedBody, Encoding.UTF8, leaveOpen: true);
+        bodyWriter.Write(100u);
+        bodyWriter.Write(42u);
+        bodyWriter.Write((byte)0);
+        bodyWriter.Write(modelHash);
+        bodyWriter.Flush();
+        var (prefabItemHeader, prefabItemPayload) = BuildIndexed3840([(100u, "test_item_100", indexedBody.ToArray())]);
+        var parsedRows = ArchiveNameIndexBuilder.ParseItemInfoRows(
+            prefabItemPayload, prefabItemHeader, hashes, CancellationToken.None, prefabHashes);
+        Require(parsedRows is { Count: 1 } && parsedRows[0].PrefabHashes.Contains(modelHash),
+            "ParseItemInfoRows missed prefab hash inside Indexed3840 row");
+
+        // Verify ArchivePbdMaterialReferences expands anonymous </> tags.
+        var pbdXml = Encoding.UTF8.GetBytes("<Material _pbdSimulationMaterialName=\"Hair\"></>");
+        var (pbdNames, incomplete) = ArchivePbdMaterialReferences.Names(pbdXml, CancellationToken.None);
+        Require(!incomplete && pbdNames.Contains("Hair"),
+            "ArchivePbdMaterialReferences failed to parse XML with anonymous </> closer");
         return Task.CompletedTask;
     }
 

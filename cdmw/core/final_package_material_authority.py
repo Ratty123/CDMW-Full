@@ -931,9 +931,9 @@ def _material_authority_texture_channel_visualization(
         add("height", (("R", "height"),), "Visualize height/displacement scalar channel.")
     if role_classes.intersection({"base_color", "emissive"}):
         if channel_order == "bgra":
-            channels = (("B", "red"), ("G", "green"), ("R", "blue"), ("A", "alpha"))
+            channels = (("B", "blue"), ("G", "green"), ("R", "red"), ("A", "alpha"))
         elif channel_order == "bgrx":
-            channels = (("B", "red"), ("G", "green"), ("R", "blue"), ("X", "unused"))
+            channels = (("B", "blue"), ("G", "green"), ("R", "red"), ("X", "unused"))
         else:
             channels = (("R", "red"), ("G", "green"), ("B", "blue"), ("A", "alpha"))
         add(
@@ -967,6 +967,8 @@ def _material_authority_texture_channel_visualization(
 
 def _material_authority_packed_channel_semantics(role_text: str) -> Tuple[tuple[str, str], ...]:
     text = re.sub(r"[^a-z0-9]+", "", str(role_text or "").lower())
+    if "detailmaterialmask" in text:
+        return (("R", "ao_or_mask"), ("G", "roughness"), ("B", "metallic"), ("A", "alpha"))
     if "detail" in text or text.endswith("mg") or "detailmask" in text:
         return (("R", "detail_or_grime"), ("G", "detail_or_grime"), ("B", "detail_or_grime"), ("A", "alpha"))
     if "specular" in text or "gloss" in text:

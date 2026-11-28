@@ -111,7 +111,11 @@ impl Submesh {
                 .flatten()
                 .any(|value| !value.is_finite())
             || self.uvs.iter().flatten().any(|value| !value.is_finite())
-            || self.tangents.iter().flatten().any(|value| !value.is_finite())
+            || self
+                .tangents
+                .iter()
+                .flatten()
+                .any(|value| !value.is_finite())
         {
             return Err(FormatError::NonFiniteGeometry);
         }
@@ -2140,7 +2144,11 @@ mod tests {
     fn canonical_pac_decodes_authored_tangents_and_validates_bounds() -> Result<(), FormatError> {
         let mut bytes = synthetic::two_lod_pac();
         let initial = decode_mesh(&bytes, MeshFormat::Pac)?;
-        let initial_lod0 = initial.lods.iter().find(|lod| lod.level == 0).expect("LOD0");
+        let initial_lod0 = initial
+            .lods
+            .iter()
+            .find(|lod| lod.level == 0)
+            .expect("LOD0");
         let vertex_base = initial_lod0.submeshes[0].source_range.offset as usize;
         let stride = 40_usize;
         // Normal (0, 0, 1): nx=0 -> 512, ny=0 -> 512, z positive -> bit 30 clear.
@@ -2155,7 +2163,8 @@ mod tests {
         let lane_bytes = 16_384_i16.to_le_bytes();
         // Vertex 0: bit 31 clear (+1 handedness) -> B=(0,1,0), N=(0,0,1), T = +(B x N) = (+1,0,0)
         bytes[vertex_base + 6..vertex_base + 8].copy_from_slice(&lane_bytes);
-        bytes[vertex_base + 16..vertex_base + 20].copy_from_slice(&encode_packed(false).to_le_bytes());
+        bytes[vertex_base + 16..vertex_base + 20]
+            .copy_from_slice(&encode_packed(false).to_le_bytes());
         // Vertex 1: bit 31 set (-1 handedness) -> B=(0,1,0), N=(0,0,1), T = -(B x N) = (-1,0,0)
         bytes[vertex_base + stride + 6..vertex_base + stride + 8].copy_from_slice(&lane_bytes);
         bytes[vertex_base + stride + 16..vertex_base + stride + 20]
@@ -2178,7 +2187,10 @@ mod tests {
         assert!(matches!(bad.validate(), Err(FormatError::InvalidIndex)));
         let mut nonfinite = sub.clone();
         nonfinite.tangents[0][0] = f32::NAN;
-        assert!(matches!(nonfinite.validate(), Err(FormatError::NonFiniteGeometry)));
+        assert!(matches!(
+            nonfinite.validate(),
+            Err(FormatError::NonFiniteGeometry)
+        ));
         Ok(())
     }
 }

@@ -621,15 +621,12 @@ class CarryPickerMixin:
             self._swap_worker.stop()
         thread = self._swap_thread
         if thread is not None:
-            from .background import _retained, _release
+            from .background import schedule_release
             worker = self._swap_worker
             thread.setParent(None)
-            _retained.add(thread)
+            schedule_release(thread, worker)
+            thread.requestInterruption()
             thread.quit()
-            thread.finished.connect(lambda: _release(thread))
-            thread.finished.connect(lambda: worker.deleteLater() if worker is not None else None)
-            if thread.wait(0):
-                _release(thread)
             self._swap_thread = None
             self._swap_worker = None
 
@@ -1031,7 +1028,7 @@ class CarryPickerMixin:
 
         self._carry_match.setEnabled(False)
         self._carry_status.setText(f"measuring 0/{len(entries)}...")
-        self._carry_thread = QThread(self)
+        self._carry_thread = QThread()
         from copy import copy
         self._carry_worker = _CarryWorker(model, entries, source=copy(self._session), files=tuple(self._edits.current_files().items()))
         self._carry_worker.moveToThread(self._carry_thread)
@@ -1069,12 +1066,11 @@ class CarryPickerMixin:
         if self._carry_worker is not None:
             self._carry_worker.stop()
         if self._carry_thread is not None:
-            from .background import _retained, _release
+            from .background import schedule_release
             thread = self._carry_thread
             thread.setParent(None)
-            thread._worker_reference = self._carry_worker
-            _retained.add(thread)
-            thread.finished.connect(lambda: _release(thread))
+            schedule_release(thread, self._carry_worker)
+            thread.requestInterruption()
             thread.quit()
             self._carry_thread = None
             self._carry_worker = None

@@ -25,7 +25,10 @@ class TextureEditorAsyncTaskUiMixin:
         report_result: Callable[[bool, str], None] | None = None,
     ) -> bool:
         if self._busy():
-            self._set_status(texture_editor_busy_status_text(), True)
+            message = texture_editor_busy_status_text()
+            self._set_status(message, True)
+            if callable(report_result):
+                report_result(False, message)
             return False
         self._busy_task_label = label
         self._task_success_callback = on_success

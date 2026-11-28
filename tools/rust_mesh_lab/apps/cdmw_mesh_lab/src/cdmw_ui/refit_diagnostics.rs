@@ -353,15 +353,19 @@ impl LabApplication {
             part,
             island_faces: None,
         });
-        let target = self.cdmw_hovered_part.as_ref().or(host_target.as_ref()).filter(|_| {
-            (self.cdmw_mode() || self.cdmw_hovered_part.is_some())
-                && !self.hair.active()
-                && self.cdmw_jiggle.preview.scene.is_none()
-                && !self.cdmw_morph_comparison_active()
-                && self.cdmw_state["replacement"]["comparison"]
-                    .as_str()
-                    .is_none_or(|mode| mode == "edit")
-        });
+        let target = self
+            .cdmw_hovered_part
+            .as_ref()
+            .or(host_target.as_ref())
+            .filter(|_| {
+                (self.cdmw_mode() || self.cdmw_hovered_part.is_some())
+                    && !self.hair.active()
+                    && self.cdmw_jiggle.preview.scene.is_none()
+                    && !self.cdmw_morph_comparison_active()
+                    && self.cdmw_state["replacement"]["comparison"]
+                        .as_str()
+                        .is_none_or(|mode| mode == "edit")
+            });
         let Some((target, mesh)) = target.zip(self.mesh.as_ref()) else {
             self.invalidate_cdmw_part_hover_overlay();
             return;
@@ -423,8 +427,8 @@ impl LabApplication {
             )
         });
         // The Rig page's live pose preview draws posed positions; the mesh keeps the bind pose.
-        let snapshot =
-            snapshot.map(|snapshot| self.cdmw_rig_posed_snapshot(snapshot, visible_submeshes.as_ref()));
+        let snapshot = snapshot
+            .map(|snapshot| self.cdmw_rig_posed_snapshot(snapshot, visible_submeshes.as_ref()));
         let part_colours = if self.cdmw_identity_colours_active() {
             self.mesh
                 .as_ref()

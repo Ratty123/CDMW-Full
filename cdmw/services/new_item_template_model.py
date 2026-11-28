@@ -2,6 +2,7 @@
 
 from pathlib import PurePosixPath
 from dataclasses import dataclass, field
+import re
 
 from cdmw.domain.cancellation import raise_if_cancelled
 
@@ -186,22 +187,14 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
             continue
         original = snapshot.payload(xml)
         text = original.decode("utf-8-sig")
-        emission, glass = {}, {}
+        glass = {}
+        has_emission = False
         for row in find_material_wrappers(text):
             name = row.submesh_name.casefold()
             if name in selected_glow:
                 found_glow.add(name)
-                texture = row.textures.get("_emissiveIntensityTexture", "")
-                if not texture and glow.rgb is not None:
-                    texture = row.textures.get("_emissiveProgressTexture", "")
-                    if not texture:
-                        raise NewItemPlanError(f"{row.submesh_name}: RGB glow needs a source glow texture.")
-                if not texture:
-                    if solid is None:
-                        solid = encode_emissive_solid()
-                    texture = str(PurePosixPath(path.replace("character/model/", "character/texture/")).with_suffix("")) + "_cdmw_glow.dds"
-                    side[texture] = solid
-                emission[name] = (texture, glow.hex_color(), glow.intensity)
+                if glow.rgb is not None and not row.textures.get("_emissiveIntensityTexture") and not row.textures.get("_emissiveProgressTexture"):
+                    raise NewItemPlanError(f"{row.submesh_name}: RGB glow needs a source glow texture.")
             if name in selected_glass:
                 found_glass.add(name)
                 glass[name] = translucency.values_for(name)
@@ -212,19 +205,47 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
                 on_log=on_log, on_progress=on_progress, stop_event=stop_event)
             side.update(textures)
             notes.extend(baked_notes)
-        if emission:
-            from cdmw.core.pac_xml_emission import rewrite_emission_animation
+        if selected_glow and (selected_glow & {row.submesh_name.casefold() for row in find_material_wrappers(text)}):
+            from cdmw.core.material_shader_controls import edit_material_variants
+            from cdmw.core.pac_xml_emission import rewrite_emission_animation, rewrite_rgb_emission
             from cdmw.services.new_item_template_materials import bake_template_skin_glow
 
-            text, textures, baked_notes = bake_template_skin_glow(snapshot, text, path, emission,
+            variant_glow = {}
+            for row in find_material_wrappers(text):
+                name = row.submesh_name.casefold()
+                if name in selected_glow:
+                    variant_glow[name] = (name, glow.hex_color(), glow.intensity)
+            has_emission = bool(variant_glow)
+            text, textures, baked_notes = bake_template_skin_glow(snapshot, text, path, variant_glow,
                 on_log=on_log, on_progress=on_progress, stop_event=stop_event)
             side.update(textures)
             notes.extend(baked_notes)
             # Validate against the source shader before switching it.
-            text = rewrite_emission_animation(text, {name: glow.animation for name in emission})
-            text = rewrite_emission(text, emission)
-            from cdmw.core.pac_xml_emission import rewrite_rgb_emission
-            text = rewrite_rgb_emission(text, {name: (glow.rgb, glow.hex_color()) for name in emission})
+            text = rewrite_emission_animation(text, {name: glow.animation for name in variant_glow})
+
+            def edit_variant_emission(fragment):
+                nonlocal solid
+                emission = {}
+                for row in find_material_wrappers(fragment):
+                    name = row.submesh_name.casefold()
+                    if name not in selected_glow:
+                        continue
+                    texture = row.textures.get("_emissiveIntensityTexture", "")
+                    if not texture and glow.rgb is not None:
+                        texture = row.textures.get("_emissiveProgressTexture", "")
+                        if not texture:
+                            raise NewItemPlanError(f"{row.submesh_name}: RGB glow needs a source glow texture.")
+                    if not texture:
+                        if solid is None:
+                            solid = encode_emissive_solid()
+                        normalized_target = re.sub(r"character/model/", "character/texture/", path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+                        texture = str(PurePosixPath(normalized_target).with_suffix("")) + "_cdmw_glow.dds"
+                        side[texture] = solid
+                    emission[name] = (texture, glow.hex_color(), glow.intensity)
+                return (rewrite_emission(fragment, emission) if emission else fragment), None
+
+            text, _ = edit_material_variants(text, edit_variant_emission)
+            text = rewrite_rgb_emission(text, {name: (glow.rgb, glow.hex_color()) for name in variant_glow})
         if glass:
             from cdmw.services.translucency_surface import apply_translucency_surface
 
@@ -253,7 +274,7 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
                 read_shader_texture, stop_event=stop_event, allow_missing=True, on_log=on_log)
             side.update(textures)
             found_controls.update(matched)
-        if emission or glass or shader_controls:
+        if has_emission or glass or shader_controls:
             side[xml] = (b"\xef\xbb\xbf" if original.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8")
     missing = (selected_glow - found_glow) | (selected_glass - found_glass) | ({name.casefold() for name, _ in shader_controls} - found_controls)
     if missing:

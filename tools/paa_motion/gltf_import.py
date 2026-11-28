@@ -360,6 +360,7 @@ def import_mocap_file(
             should_stop=should_stop,
         )
     elif ext == ".fbx":
+        import threading
         from cdmw.services.fbx_blender_conversion import convert_fbx_to_glb
 
         blender = str(blender_exe or "").strip()
@@ -367,16 +368,35 @@ def import_mocap_file(
             from cdmw.ui.new_item.blender_setting import blender_for_fbx
 
             blender = blender_for_fbx()
-        with tempfile.TemporaryDirectory(prefix="cdmw_mocap_fbx_") as tmp_dir:
-            converted = convert_fbx_to_glb(src, blender, output_dir=Path(tmp_dir))
-            raw_report = retarget_gltf_to_clip(
-                converted.glb,
-                skeleton,
-                template,
-                animation=animation,
-                custom_mapping=custom_mapping,
-                should_stop=should_stop,
-            )
+        bound = getattr(should_stop, "__self__", None)
+        if isinstance(bound, threading.Event):
+            stop_ev = bound
+            watcher_done = None
+        else:
+            stop_ev = threading.Event()
+            watcher_done = threading.Event()
+            if should_stop is not None:
+                def _watch_cancel() -> None:
+                    while not watcher_done.wait(0.05):
+                        if should_stop():
+                            stop_ev.set()
+                            return
+
+                threading.Thread(target=_watch_cancel, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="cdmw_mocap_fbx_") as tmp_dir:
+                converted = convert_fbx_to_glb(src, blender, output_dir=Path(tmp_dir), stop_event=stop_ev)
+                raw_report = retarget_gltf_to_clip(
+                    converted.glb,
+                    skeleton,
+                    template,
+                    animation=animation,
+                    custom_mapping=custom_mapping,
+                    should_stop=should_stop,
+                )
+        finally:
+            if watcher_done is not None:
+                watcher_done.set()
     else:
         raise GltfImportError(f"Unsupported mocap file extension: {src.suffix}")
 

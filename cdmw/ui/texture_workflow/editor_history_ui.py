@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 """History list, undo, and restore coordination for the Texture Editor tab."""
+import dataclasses
 import time
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 from PySide6.QtWidgets import QListWidgetItem
 
-from cdmw.models import TextureEditorDocument
+from cdmw.models import TextureEditorDocument, TextureEditorLayer
 from cdmw.ui.texture_workflow.editor_action_state import (
     texture_editor_history_action_state,
     texture_editor_history_shared_with_mesh_editor,
@@ -35,6 +36,7 @@ class TextureEditorHistoryUiMixin:
             label,
             timestamp=time.time(),
             floating_pixels=self._floating_pixels,
+            floating_mask=self._floating_mask,
         )
 
     def _record_history_change(
@@ -48,6 +50,7 @@ class TextureEditorHistoryUiMixin:
         tracked_layer_ids: Optional[Sequence[str]] = None,
         force_checkpoint: bool = False,
         before_floating_pixels: Optional[np.ndarray] = None,
+        before_floating_mask: Optional[np.ndarray] = None,
     ) -> None:
         if self.document is None:
             return
@@ -71,6 +74,8 @@ class TextureEditorHistoryUiMixin:
                 tracked_layer_ids=tracked_layer_ids,
                 before_floating_pixels=before_floating_pixels,
                 after_floating_pixels=self._floating_pixels,
+                before_floating_mask=before_floating_mask,
+                after_floating_mask=self._floating_mask,
             )
         self.history_snapshots, self.history_index = texture_editor_history_with_appended_record(
             self.history_snapshots,
@@ -102,9 +107,12 @@ class TextureEditorHistoryUiMixin:
             return False
         target_id = str(getattr(self.document, "active_layer_id", "") or "")
         if target_id not in self.layer_pixels:
-            if not self.layer_pixels:
+            if self.layer_pixels:
+                target_id = next(iter(self.layer_pixels))
+            elif self.document.layers:
+                target_id = self.document.layers[0].layer_id
+            else:
                 return False
-            target_id = next(iter(self.layer_pixels))
         arr = np.asarray(rgba, dtype=np.uint8)
         if arr.ndim != 3 or arr.shape[2] != 4:
             return False
@@ -115,13 +123,50 @@ class TextureEditorHistoryUiMixin:
 
             resized = Image.fromarray(arr, mode="RGBA").resize((width, height), Image.Resampling.LANCZOS)
             arr = np.asarray(resized, dtype=np.uint8)
-        self.layer_pixels[target_id] = arr.copy()
-        self._invalidate_layer_thumbnail(target_id)
+        existing_layer = next(
+            (layer for layer in self.document.layers if layer.layer_id == target_id),
+            None,
+        )
+        if existing_layer is None:
+            existing_layer = TextureEditorLayer(
+                layer_id=target_id,
+                name="Layer 1",
+                relative_png_path=f"layers/{target_id}.png",
+            )
+        updated_layer = dataclasses.replace(
+            existing_layer,
+            visible=True,
+            opacity=100,
+            blend_mode="normal",
+            offset_x=0,
+            offset_y=0,
+            mask_layer_id="",
+            revision=int(getattr(existing_layer, "revision", 0)) + 1,
+        )
+        self.document = dataclasses.replace(
+            self.document,
+            active_layer_id=target_id,
+            layers=(updated_layer,),
+            floating_selection=None,
+            adjustment_layers=(),
+        )
+        self._floating_pixels = None
+        self._floating_mask = None
+        self.layer_pixels = {target_id: arr.copy()}
+        self._thumbnail_cache = {}
         self._invalidate_composite_cache(None)
         self._push_history(label)
         refresh_views = getattr(self, "_refresh_editor_views", None)
         if callable(refresh_views):
-            refresh_views(canvas=True, history=True, status=True, tool_visibility=False)
+            refresh_views(
+                canvas=True,
+                layers=True,
+                adjustments=True,
+                transform=True,
+                history=True,
+                status=True,
+                tool_visibility=False,
+            )
         else:
             refresh_ui = getattr(self, "_refresh_ui", None)
             if callable(refresh_ui):

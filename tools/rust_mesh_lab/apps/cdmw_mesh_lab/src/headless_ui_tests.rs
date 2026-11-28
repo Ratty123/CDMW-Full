@@ -2476,10 +2476,7 @@ fn integrated_wide_layout_compacts_chrome_and_groups_tool_rows() -> TestResult {
         "Finish Edit Mesh",
     ] {
         let rect = ui.label_rect(label).ok_or(label)?;
-        assert!(
-            rect.top() >= 2.0,
-            "{label} crowds the top border: {rect:?}"
-        );
+        assert!(rect.top() >= 2.0, "{label} crowds the top border: {rect:?}");
         let y = rect.center().y;
         assert!(
             (y - header_y).abs() < 6.0,
@@ -2511,10 +2508,8 @@ fn integrated_wide_layout_compacts_chrome_and_groups_tool_rows() -> TestResult {
         }
     }
 
-    let collapsed = HeadlessUi::new_integrated_cdmw(
-        triangle_application()?,
-        egui::vec2(1_440.0, 900.0),
-    );
+    let collapsed =
+        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1_440.0, 900.0));
     assert!(
         collapsed.label_rect("Morph & Refit").is_some(),
         "the complete collapsed tool index should be visible without scrolling at 900 points"
@@ -6297,8 +6292,10 @@ fn integrated_replacement_mapping_warns_about_helper_material_targets() -> TestR
         {"index": 0, "id": "stable:0", "name": "Helm", "included": true},
         {"index": 1, "id": "stable:1", "name": "Helm_inside", "included": true},
     ]);
-    state["pending"]["targets"] = json!([{"id": "stable:0", "name": "Helm"}, {"id": "stable:1", "name": "Helm_inside"}]);
-    state["pending"]["sources"] = json!([{"name": "Shell", "target": "stable:0"}, {"name": "Visor", "target": "stable:1"}]);
+    state["pending"]["targets"] =
+        json!([{"id": "stable:0", "name": "Helm"}, {"id": "stable:1", "name": "Helm_inside"}]);
+    state["pending"]["sources"] =
+        json!([{"name": "Shell", "target": "stable:0"}, {"name": "Visor", "target": "stable:1"}]);
     ui.application.cdmw_state["replacement"] = state;
     ui.settle_layout();
     // Keep Original Materials leaves the helper wrapper as it is: no warning.
@@ -6325,8 +6322,10 @@ fn integrated_replacement_mapping_warns_about_targets_without_textures() -> Test
         {"index": 0, "id": "stable:0", "name": "Helm", "included": true},
         {"index": 1, "id": "stable:1", "name": "mold", "included": true},
     ]);
-    state["pending"]["targets"] = json!([{"id": "stable:0", "name": "Helm"}, {"id": "stable:1", "name": "mold"}]);
-    state["pending"]["sources"] = json!([{"name": "Visor", "material": "VisorMat", "target": "stable:1"}]);
+    state["pending"]["targets"] =
+        json!([{"id": "stable:0", "name": "Helm"}, {"id": "stable:1", "name": "mold"}]);
+    state["pending"]["sources"] =
+        json!([{"name": "Visor", "material": "VisorMat", "target": "stable:1"}]);
     ui.application.cdmw_state["replacement"] = state;
     ui.settle_layout();
     // Keep Original Materials leaves the part's material as it is: no warning.
@@ -6344,7 +6343,8 @@ fn integrated_replacement_mapping_warns_about_targets_without_textures() -> Test
 }
 
 #[test]
-fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reaches_main_part() -> TestResult {
+fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reaches_main_part()
+-> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1440.0, 980.0),
@@ -6359,7 +6359,8 @@ fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reache
         {"index": 0, "id": "stable:0", "name": "Helm", "included": true},
         {"index": 1, "id": "stable:1", "name": "Helm_inside", "included": true},
     ]);
-    state["pending"]["targets"] = json!([{"id": "stable:0", "name": "Helm"}, {"id": "stable:1", "name": "Helm_inside"}]);
+    state["pending"]["targets"] =
+        json!([{"id": "stable:0", "name": "Helm"}, {"id": "stable:1", "name": "Helm_inside"}]);
     state["pending"]["sources"] = json!([
         {"name": "Shell", "material": "HelmMat", "target": "stable:0"},
         {"name": "Visor", "material": "helmmat", "target": "stable:1"},
@@ -6370,7 +6371,8 @@ fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reache
     ui.settle_layout();
     assert!(ui.reveal(warning).is_err());
     // A material of its own has nowhere to go, so the warning comes back.
-    ui.application.cdmw_state["replacement"]["pending"]["sources"][1]["material"] = json!("VisorMat");
+    ui.application.cdmw_state["replacement"]["pending"]["sources"][1]["material"] =
+        json!("VisorMat");
     ui.settle_layout();
     ui.reveal(warning)?;
     Ok(())
@@ -6444,7 +6446,8 @@ fn integrated_replacement_surface_warns_when_one_texture_is_both_maps() -> TestR
     assert!(ui.label_rect(warning).is_none());
     ui.click("Imported Materials & Textures")?;
     ui.reveal(warning)?;
-    ui.application.cdmw_state["replacement"]["pending"]["materials"]["surface"]["shared_maps"] = json!([]);
+    ui.application.cdmw_state["replacement"]["pending"]["materials"]["surface"]["shared_maps"] =
+        json!([]);
     ui.settle_layout();
     assert!(ui.reveal(warning).is_err());
     Ok(())
@@ -6479,7 +6482,8 @@ fn integrated_replacement_surface_is_disabled_for_unsupported_materials() -> Tes
 fn integrated_replacement_surface_skips_only_the_parts_whose_shader_keeps_its_own() -> TestResult {
     // A whole-wyvern import includes the eye (SkinnedMeshEye), which greyed the
     // sliders out for the body too. They now apply to the body and name the eye.
-    let note = "Roughness and Metallic do not apply to Eye, whose material shader keeps its own surface.";
+    let note =
+        "Roughness and Metallic do not apply to Eye, whose material shader keeps its own surface.";
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1440.0, 980.0),
@@ -6492,8 +6496,10 @@ fn integrated_replacement_surface_skips_only_the_parts_whose_shader_keeps_its_ow
         {"index": 0, "id": "stable:0", "name": "Body", "included": true},
         {"index": 1, "id": "stable:1", "name": "Eye", "included": true},
     ]);
-    state["pending"]["targets"] = json!([{"id": "stable:0", "name": "Body"}, {"id": "stable:1", "name": "Eye"}]);
-    state["pending"]["sources"] = json!([{"name": "Wyvern", "target": "stable:0"}, {"name": "Eyes", "target": "stable:1"}]);
+    state["pending"]["targets"] =
+        json!([{"id": "stable:0", "name": "Body"}, {"id": "stable:1", "name": "Eye"}]);
+    state["pending"]["sources"] =
+        json!([{"name": "Wyvern", "target": "stable:0"}, {"name": "Eyes", "target": "stable:1"}]);
     ui.application.cdmw_state["replacement"] = state.clone();
     ui.settle_layout();
     ui.click("Imported Materials & Textures")?;
@@ -10043,7 +10049,8 @@ fn emission_controls_send_selected_parts_and_restore() -> TestResult {
 }
 
 #[test]
-fn material_colour_controls_send_selected_parts_restore_rows_and_refuse_mixed_materials() -> TestResult {
+fn material_colour_controls_send_selected_parts_restore_rows_and_refuse_mixed_materials()
+-> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         two_part_application()?,
         egui::vec2(1440.0, 1600.0),
@@ -10063,7 +10070,10 @@ fn material_colour_controls_send_selected_parts_restore_rows_and_refuse_mixed_ma
     ui.settle_layout();
     // Saved colours are marked; applying them unchanged sends nothing.
     assert!(ui.label_rect("Tint (red mask) *").is_some());
-    assert!(!has_host_command(&ui.actions_from_click("Apply colours")?, "replacement_material_colours"));
+    assert!(!has_host_command(
+        &ui.actions_from_click("Apply colours")?,
+        "replacement_material_colours"
+    ));
     let actions = ui.actions_from_click("Restore original colours")?;
     assert!(actions.iter().any(|action| matches!(action,
         UiAction::CdmwCommand { command: "replacement_material_colours", arguments, .. }
@@ -10072,19 +10082,27 @@ fn material_colour_controls_send_selected_parts_restore_rows_and_refuse_mixed_ma
     // One row back to its original: the other edit is what is sent.
     ui.click("Original")?;
     let actions = ui.actions_from_click("Apply colours")?;
-    assert!(actions.iter().any(|action| matches!(action,
+    assert!(
+        actions.iter().any(|action| matches!(action,
         UiAction::CdmwCommand { command: "replacement_material_colours", arguments, .. }
         if arguments == &json!({"part_ids": ["b"], "colours": {"_tintColorG": "#405060"}})
             || arguments == &json!({"part_ids": ["b"], "colours": {"_tintColorR": "#102030"}}))),
-        "{actions:?}");
+        "{actions:?}"
+    );
     ui.application.cdmw_pending_request = None;
     // Two materials at once cannot share one set of colours.
     ui.click("Parts")?;
     ui.click("All")?;
     ui.click("Back to Inspector")?;
     assert!(ui.label_rect("The selected parts use different materials. Select parts that share one material to change its colours.").is_some());
-    assert!(!has_host_command(&ui.actions_from_click("Apply colours").unwrap_or_default(), "replacement_material_colours"));
-    assert_eq!(ui.application.mesh.as_ref().unwrap().draw_snapshot(), before);
+    assert!(!has_host_command(
+        &ui.actions_from_click("Apply colours").unwrap_or_default(),
+        "replacement_material_colours"
+    ));
+    assert_eq!(
+        ui.application.mesh.as_ref().unwrap().draw_snapshot(),
+        before
+    );
     Ok(())
 }
 
@@ -10096,7 +10114,9 @@ fn settled_shader_actions(ui: &mut HeadlessUi) -> Vec<UiAction> {
 }
 
 fn veil_shader_state() -> Value {
-    let base = [11.0, 1.0, 0.0, 0.0, 0.3, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.851, 0.851, 0.851, 1.0];
+    let base = [
+        11.0, 1.0, 0.0, 0.0, 0.3, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.851, 0.851, 0.851, 1.0,
+    ];
     let mut preview_base = vec![0.0; 32];
     preview_base[..base.len()].copy_from_slice(&base);
     json!({"available": true, "static": false,
@@ -10132,7 +10152,10 @@ fn veil_shader_state() -> Value {
 
 #[test]
 fn shader_panel_names_its_source_and_its_inspection_aids_change_only_the_viewport() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 2200.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 2200.0),
+    );
     let before = ui.application.mesh.as_ref().unwrap().draw_snapshot();
     ui.application.cdmw_state["shader_controls"] = veil_shader_state();
     ui.settle_layout();
@@ -10147,7 +10170,10 @@ fn shader_panel_names_its_source_and_its_inspection_aids_change_only_the_viewpor
     ui.reveal("_netThread")?;
 
     // The selection fill is withheld while the panel is open, and comes back on request.
-    assert_eq!(ui.application.material_inspection, MaterialInspection::default());
+    assert_eq!(
+        ui.application.material_inspection,
+        MaterialInspection::default()
+    );
     ui.application.cdmw_shader_panel_shown.set(true);
     ui.application.refresh_face_selection_overlay();
     assert!(ui.application.face_selection_overlay.is_none());
@@ -10160,19 +10186,35 @@ fn shader_panel_names_its_source_and_its_inspection_aids_change_only_the_viewpor
     // A placed light is fixed in the scene: behind means away from the camera.
     assert!(ui.label_rect("Light strength").is_none());
     ui.click("Behind")?;
-    let light = ui.application.material_inspection.light.expect("placed light");
-    assert_eq!(ui.application.material_inspection.placement, LightPlacement::Behind);
+    let light = ui
+        .application
+        .material_inspection
+        .light
+        .expect("placed light");
+    assert_eq!(
+        ui.application.material_inspection.placement,
+        LightPlacement::Behind
+    );
     assert!((light.iter().map(|axis| axis * axis).sum::<f32>() - 1.0).abs() < 1.0e-4);
     ui.reveal("Light strength")?;
     ui.click("Follow camera")?;
     assert_eq!(ui.application.material_inspection.light, None);
 
     ui.click("3840 x 2160")?;
-    assert_eq!(ui.application.material_inspection.veil_screen, VeilScreen::Uhd2160);
+    assert_eq!(
+        ui.application.material_inspection.veil_screen,
+        VeilScreen::Uhd2160
+    );
 
     // None of it reaches the host or the mesh.
-    assert_eq!(ui.application.mesh.as_ref().unwrap().draw_snapshot(), before);
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert_eq!(
+        ui.application.mesh.as_ref().unwrap().draw_snapshot(),
+        before
+    );
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     // No saved shader change yet, so there is no original to compare against.
     assert!(ui.label_rect("Show original material").is_none());
     Ok(())
@@ -10197,7 +10239,10 @@ fn light_placements_follow_the_view_they_were_picked_in() {
 
 #[test]
 fn shader_texture_slots_replace_and_restore_through_the_host() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 1800.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 1800.0),
+    );
     let mut state = veil_shader_state();
     state["catalogue"][0]["textures"] = json!([
         {"name": "_baseColorTexture", "label": "Base colour texture"},
@@ -10216,19 +10261,39 @@ fn shader_texture_slots_replace_and_restore_through_the_host() -> TestResult {
     ui.last_actions.clear();
     ui.application.cdmw_shader_texture_pick = Some(PathBuf::from("my_height.png"));
     ui.click_where("Replace...", |rect| rect.center().y > row.top())?;
-    let (part_ids, controls, parameter) = ui.last_actions.iter().find_map(|action| match action {
-        UiAction::ChooseCdmwShaderTexture { part_ids, controls, parameter } =>
-            Some((part_ids.clone(), controls.clone(), parameter.clone())),
-        _ => None,
-    }).ok_or("texture pick action")?;
-    assert_eq!((part_ids.clone(), parameter.as_str()), (json!(["b"]), "_heightTexture"));
-    assert_eq!(controls, json!({"shader": "SkinnedMeshTransparency", "values": {}}));
+    let (part_ids, controls, parameter) = ui
+        .last_actions
+        .iter()
+        .find_map(|action| match action {
+            UiAction::ChooseCdmwShaderTexture {
+                part_ids,
+                controls,
+                parameter,
+            } => Some((part_ids.clone(), controls.clone(), parameter.clone())),
+            _ => None,
+        })
+        .ok_or("texture pick action")?;
+    assert_eq!(
+        (part_ids.clone(), parameter.as_str()),
+        (json!(["b"]), "_heightTexture")
+    );
+    assert_eq!(
+        controls,
+        json!({"shader": "SkinnedMeshTransparency", "values": {}})
+    );
     // The pick is consumed instead of opening a file dialog.
     assert!(ui.application.cdmw_shader_texture_pick.is_none());
-    let UiAction::CdmwCommand { command, arguments, .. } =
-        cdmw_shader_texture_action(part_ids, controls, &parameter, Path::new("my_height.png")) else { unreachable!() };
+    let UiAction::CdmwCommand {
+        command, arguments, ..
+    } = cdmw_shader_texture_action(part_ids, controls, &parameter, Path::new("my_height.png"))
+    else {
+        unreachable!()
+    };
     assert_eq!(command, "replacement_shader_controls");
-    assert_eq!(arguments["texture_files"], json!({"_heightTexture": "my_height.png"}));
+    assert_eq!(
+        arguments["texture_files"],
+        json!({"_heightTexture": "my_height.png"})
+    );
 
     // The host answers with the stored texture named in the saved controls.
     let digest = "ab12cd34".repeat(8);
@@ -10240,12 +10305,21 @@ fn shader_texture_slots_replace_and_restore_through_the_host() -> TestResult {
     let row = ui.reveal("Thread width texture (red channel)")?;
     ui.last_actions.clear();
     ui.click_where("Original", |rect| rect.center().y > row.top())?;
-    let restored = ui.last_actions.iter().find_map(|action| match action {
-        UiAction::CdmwCommand { command, arguments, .. } if *command == "replacement_shader_controls" => Some(arguments.clone()),
-        _ => None,
-    }).ok_or("restore command")?;
+    let restored = ui
+        .last_actions
+        .iter()
+        .find_map(|action| match action {
+            UiAction::CdmwCommand {
+                command, arguments, ..
+            } if *command == "replacement_shader_controls" => Some(arguments.clone()),
+            _ => None,
+        })
+        .ok_or("restore command")?;
     // Only the texture goes; the changed number stays.
-    assert_eq!(restored["shader_controls"], json!({"shader": "SkinnedMeshTransparency", "values": {"_netThread": [0.4]}}));
+    assert_eq!(
+        restored["shader_controls"],
+        json!({"shader": "SkinnedMeshTransparency", "values": {"_netThread": [0.4]}})
+    );
     Ok(())
 }
 
@@ -10254,16 +10328,26 @@ fn a_replacement_texture_is_sent_again_when_its_file_is_saved() -> TestResult {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("my_height.png");
     std::fs::write(&path, b"first")?;
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 1800.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 1800.0),
+    );
     let digest = "ab12cd34".repeat(8);
     let saved = json!({"shader": "SkinnedMeshTransparency", "values": {"_netThread": [0.4]}, "textures": {"_heightTexture": digest}});
     let mut state = veil_shader_state();
-    state["catalogue"][0]["textures"] = json!([{"name": "_heightTexture", "label": "Thread width texture (red channel)"}]);
+    state["catalogue"][0]["textures"] =
+        json!([{"name": "_heightTexture", "label": "Thread width texture (red channel)"}]);
     state["parts"][0]["shader_controls"] = saved.clone();
     ui.application.cdmw_state["shader_controls"] = state.clone();
-    ui.application.cdmw_shader_texture_watch.push(WatchedShaderTexture {
-        part_ids: json!(["b"]), parameter: "_heightTexture".to_owned(), path: path.clone(),
-        stamp: file_stamp(&path), changed_at: None });
+    ui.application
+        .cdmw_shader_texture_watch
+        .push(WatchedShaderTexture {
+            part_ids: json!(["b"]),
+            parameter: "_heightTexture".to_owned(),
+            path: path.clone(),
+            stamp: file_stamp(&path),
+            changed_at: None,
+        });
     ui.settle_layout();
     ui.click("1: Part B")?;
     ui.click("Shader experiments")?;
@@ -10272,31 +10356,67 @@ fn a_replacement_texture_is_sent_again_when_its_file_is_saved() -> TestResult {
 
     let start = std::time::Instant::now();
     // Nothing changed: nothing is sent, however long it rests.
-    assert!(ui.application.due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(5)).is_empty());
+    assert!(
+        ui.application
+            .due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(5))
+            .is_empty()
+    );
     std::fs::write(&path, b"second, and longer")?;
     // The change is noticed, then sent once the file has rested.
-    assert!(ui.application.due_cdmw_shader_texture_reloads(start).is_empty());
-    assert!(ui.application.due_cdmw_shader_texture_reloads(start + std::time::Duration::from_millis(200)).is_empty());
-    let reloads = ui.application.due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(1));
-    let [UiAction::CdmwCommand { command, arguments, .. }] = reloads.as_slice() else { return Err("one reload".into()); };
+    assert!(
+        ui.application
+            .due_cdmw_shader_texture_reloads(start)
+            .is_empty()
+    );
+    assert!(
+        ui.application
+            .due_cdmw_shader_texture_reloads(start + std::time::Duration::from_millis(200))
+            .is_empty()
+    );
+    let reloads = ui
+        .application
+        .due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(1));
+    let [
+        UiAction::CdmwCommand {
+            command, arguments, ..
+        },
+    ] = reloads.as_slice()
+    else {
+        return Err("one reload".into());
+    };
     assert_eq!(*command, "replacement_shader_controls");
     assert_eq!(arguments["part_ids"], json!(["b"]));
     assert_eq!(arguments["shader_controls"], saved);
-    assert_eq!(arguments["texture_files"], json!({"_heightTexture": path.to_string_lossy()}));
-    assert!(ui.application.due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(9)).is_empty());
+    assert_eq!(
+        arguments["texture_files"],
+        json!({"_heightTexture": path.to_string_lossy()})
+    );
+    assert!(
+        ui.application
+            .due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(9))
+            .is_empty()
+    );
 
     // Restoring the source texture ends the watch.
-    state["parts"][0]["shader_controls"] = json!({"shader": "SkinnedMeshTransparency", "values": {"_netThread": [0.4]}});
+    state["parts"][0]["shader_controls"] =
+        json!({"shader": "SkinnedMeshTransparency", "values": {"_netThread": [0.4]}});
     ui.application.cdmw_state["shader_controls"] = state;
     std::fs::write(&path, b"third")?;
-    assert!(ui.application.due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(20)).is_empty());
+    assert!(
+        ui.application
+            .due_cdmw_shader_texture_reloads(start + std::time::Duration::from_secs(20))
+            .is_empty()
+    );
     assert!(ui.application.cdmw_shader_texture_watch.is_empty());
     Ok(())
 }
 
 #[test]
 fn shader_layout_rebuild_is_an_explicit_choice_sent_with_the_controls() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 1800.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 1800.0),
+    );
     let mut state = veil_shader_state();
     ui.application.cdmw_state["shader_controls"] = state.clone();
     ui.settle_layout();
@@ -10304,30 +10424,51 @@ fn shader_layout_rebuild_is_an_explicit_choice_sent_with_the_controls() -> TestR
     ui.click("Shader experiments")?;
     ui.settle_layout();
     // Offered only where a layout is known.
-    assert!(ui.label_rect("Rewrite with this shader's own parameter set").is_none());
+    assert!(
+        ui.label_rect("Rewrite with this shader's own parameter set")
+            .is_none()
+    );
     state["catalogue"][0]["rebuild"] = json!(true);
     ui.application.cdmw_state["shader_controls"] = state;
     ui.settle_layout();
     ui.last_actions.clear();
     ui.click("Rewrite with this shader's own parameter set")?;
-    let sent = settled_shader_actions(&mut ui).into_iter().find_map(|action| match action {
-        UiAction::CdmwCommand { command, arguments, .. } if command == "replacement_shader_controls" => Some(arguments),
-        _ => None,
-    }).ok_or("rebuild command")?;
+    let sent = settled_shader_actions(&mut ui)
+        .into_iter()
+        .find_map(|action| match action {
+            UiAction::CdmwCommand {
+                command: "replacement_shader_controls",
+                arguments,
+                ..
+            } => Some(arguments),
+            _ => None,
+        })
+        .ok_or("rebuild command")?;
     // Even with no changed number, on a material that already uses the shader.
-    assert_eq!(sent["shader_controls"], json!({"shader": "SkinnedMeshTransparency", "values": {}, "rebuild": true}));
+    assert_eq!(
+        sent["shader_controls"],
+        json!({"shader": "SkinnedMeshTransparency", "values": {}, "rebuild": true})
+    );
     Ok(())
 }
 
 #[test]
-fn force_replace_opens_a_refused_shader_and_sends_the_rewrite_with_the_kept_textures() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 3000.0));
+fn force_replace_opens_a_refused_shader_and_sends_the_rewrite_with_the_kept_textures() -> TestResult
+{
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 3000.0),
+    );
     let mut state = veil_shader_state();
     // A Cloth_Ver2 part: the source checks refuse the net veil.
     state["catalogue"][0]["rebuild"] = json!(true);
-    state["catalogue"][0]["layout_textures"] = json!([["_normalTexture", "Normal texture"], ["_heightTexture", "Height texture"]]);
+    state["catalogue"][0]["layout_textures"] = json!([
+        ["_normalTexture", "Normal texture"],
+        ["_heightTexture", "Height texture"]
+    ]);
     state["parts"][0]["source_shader"] = json!("SkinnedMeshCloth_Ver2");
-    state["parts"][0]["shader_options"] = json!({"SkinnedMeshTransparency": "This source material cannot use this shader."});
+    state["parts"][0]["shader_options"] =
+        json!({"SkinnedMeshTransparency": "This source material cannot use this shader."});
     // Glow, or no source material: the host offers no force replace.
     state["parts"][0]["forceable"] = json!({"SkinnedMeshTransparency": false});
     ui.application.cdmw_state["shader_controls"] = state.clone();
@@ -10335,8 +10476,10 @@ fn force_replace_opens_a_refused_shader_and_sends_the_rewrite_with_the_kept_text
     ui.click("1: Part B")?;
     ui.click("Shader experiments")?;
     ui.settle_layout();
-    let shows = |ui: &HeadlessUi, start: &str| ui.output.shapes.iter().any(|shape|
-        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text.starts_with(start)));
+    let shows = |ui: &HeadlessUi, start: &str| {
+        ui.output.shapes.iter().any(|shape|
+        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text.starts_with(start)))
+    };
     assert!(!shows(&ui, "Replace the material outright (force)"));
     state["parts"][0]["forceable"] = json!({"SkinnedMeshTransparency": true});
     ui.application.cdmw_state["shader_controls"] = state;
@@ -10353,29 +10496,54 @@ fn force_replace_opens_a_refused_shader_and_sends_the_rewrite_with_the_kept_text
     assert!(shows(&ui, "Keep these textures from the source material:"));
     ui.click("Height texture")?;
     std::thread::sleep(std::time::Duration::from_millis(400));
-    let sent = settled_shader_actions(&mut ui).into_iter().find_map(|action| match action {
-        UiAction::CdmwCommand { command, arguments, .. } if command == "replacement_shader_controls" => Some(arguments),
-        _ => None,
-    }).ok_or("no shader command")?;
+    let sent = settled_shader_actions(&mut ui)
+        .into_iter()
+        .find_map(|action| match action {
+            UiAction::CdmwCommand {
+                command: "replacement_shader_controls",
+                arguments,
+                ..
+            } => Some(arguments),
+            _ => None,
+        })
+        .ok_or("no shader command")?;
     assert_eq!(sent["shader_controls"]["shader"], "SkinnedMeshTransparency");
     assert_eq!(sent["shader_controls"]["force"], json!(true));
     assert_eq!(sent["shader_controls"]["rebuild"], json!(true));
-    assert_eq!(sent["shader_controls"]["dropped_textures"], json!(["_heightTexture"]));
+    assert_eq!(
+        sent["shader_controls"]["dropped_textures"],
+        json!(["_heightTexture"])
+    );
     Ok(())
 }
 
 #[test]
 fn shift_h_hides_and_shows_the_selection_highlight_without_changing_the_selection() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 1800.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 1800.0),
+    );
     ui.settle_layout();
     ui.click("1: Part B")?;
     ui.settle_layout();
     let selected = ui.application.selected_part_indices();
     assert!(!selected.is_empty());
-    assert!(ui.application.face_selection_overlay.is_some(), "a selected part is tinted");
+    assert!(
+        ui.application.face_selection_overlay.is_some(),
+        "a selected part is tinted"
+    );
     // Press and release: egui reports a second press of a held key as a repeat.
-    let shift_h = |key| [true, false].map(|pressed| Event::Key { key, physical_key: Some(egui::Key::H), pressed,
-                                                                 repeat: false, modifiers: egui::Modifiers::SHIFT }).to_vec();
+    let shift_h = |key| {
+        [true, false]
+            .map(|pressed| Event::Key {
+                key,
+                physical_key: Some(egui::Key::H),
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::SHIFT,
+            })
+            .to_vec()
+    };
     ui.frame(shift_h(egui::Key::H));
     ui.frame(Vec::new());
     assert!(ui.application.selection_highlight_hidden);
@@ -10392,7 +10560,10 @@ fn shift_h_hides_and_shows_the_selection_highlight_without_changing_the_selectio
     ui.settle_layout();
     ui.click("Hide selection highlight")?;
     ui.settle_layout();
-    assert!(ui.application.selection_highlight_hidden && ui.application.face_selection_overlay.is_none());
+    assert!(
+        ui.application.selection_highlight_hidden
+            && ui.application.face_selection_overlay.is_none()
+    );
     ui.click("Show selection highlight")?;
     ui.settle_layout();
     assert!(!ui.application.selection_highlight_hidden);
@@ -10401,16 +10572,24 @@ fn shift_h_hides_and_shows_the_selection_highlight_without_changing_the_selectio
 
 #[test]
 fn shader_panel_shows_a_layered_veils_values_and_hides_the_rows_it_does_not_read() -> TestResult {
-    let shows = |ui: &HeadlessUi, start: &str| ui.output.shapes.iter().any(|shape|
-        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text.starts_with(start)));
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 3000.0));
+    let shows = |ui: &HeadlessUi, start: &str| {
+        ui.output.shapes.iter().any(|shape|
+        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text.starts_with(start)))
+    };
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 3000.0),
+    );
     let mut state = veil_shader_state();
     state["parts"][0]["preview_warning"] = json!("layered_veil");
     state["parts"][0]["veil_layers"] = json!({"channel": "R", "gain": 1.0, "repeat": [5.667, 5.667], "offset": [0.0, 0.0],
         "rotation_degrees": -180.0, "overlay_alpha": 1.0, "detail_texture": "character/texture/cd_phw_00_hel_00_0219_disp.dds"});
     // The patched veil declares neither row.
     for name in ["_uvScale", "_dyeingColor"] {
-        state["parts"][0]["authored"][0]["fields"]["SkinnedMeshTransparency"].as_object_mut().unwrap().remove(name);
+        state["parts"][0]["authored"][0]["fields"]["SkinnedMeshTransparency"]
+            .as_object_mut()
+            .unwrap()
+            .remove(name);
     }
     ui.application.cdmw_state["shader_controls"] = state;
     ui.settle_layout();
@@ -10433,7 +10612,11 @@ fn shader_panel_shows_a_layered_veils_values_and_hides_the_rows_it_does_not_read
     ui.settle_layout();
     assert!(!shows(&ui, "This net veil uses detail layers"));
     assert!(shows(&ui, "Thread map scale") && shows(&ui, "Veil colour RGB"));
-    assert!(!shows(&ui, "Thread width scale") && !shows(&ui, "Lace strength") && !shows(&ui, "Lace repeat X / Y"));
+    assert!(
+        !shows(&ui, "Thread width scale")
+            && !shows(&ui, "Lace strength")
+            && !shows(&ui, "Lace repeat X / Y")
+    );
 
     // A rewrite to the older layout previews without the detail layers.
     let family = json!({"shader": "SkinnedMeshTransparency", "fields": []});
@@ -10443,27 +10626,53 @@ fn shader_panel_shows_a_layered_veils_values_and_hides_the_rows_it_does_not_read
     base[15] = 1.0;
     base[16] = 1.0;
     let row = json!({"preview_base": {"SkinnedMeshTransparency": base}});
-    let kept = crate::cdmw_shader_controls::shader_live_factors(&row, &family, &json!({"shader": "SkinnedMeshTransparency", "values": {}})).unwrap();
+    let kept = crate::cdmw_shader_controls::shader_live_factors(
+        &row,
+        &family,
+        &json!({"shader": "SkinnedMeshTransparency", "values": {}}),
+    )
+    .unwrap();
     assert_eq!((kept[10], kept[15], kept[16]), (1.732, 1.0, 1.0));
     // The lace transform previews as the stored bytes: 255 / 8 -> 32, 0.25 -> 64, 90 degrees -> 191.
     let moved = crate::cdmw_shader_controls::shader_live_factors(&row, &family, &json!({"shader": "SkinnedMeshTransparency",
         "values": {"veilDetailRepeat": [8.0, 4.0], "veilDetailOffset": [0.5, 0.25], "veilDetailRotation": [90.0]}})).unwrap();
-    for (lane, expected) in [(17, 32.0 / 255.0), (18, 64.0 / 255.0), (19, 128.0 / 255.0), (20, 64.0 / 255.0),
-                             (21, 191.0 / 255.0 * std::f32::consts::TAU - std::f32::consts::PI)] {
-        assert!((moved[lane] - expected).abs() < 1e-5, "lane {lane}: {}", moved[lane]);
+    for (lane, expected) in [
+        (17, 32.0 / 255.0),
+        (18, 64.0 / 255.0),
+        (19, 128.0 / 255.0),
+        (20, 64.0 / 255.0),
+        (
+            21,
+            191.0 / 255.0 * std::f32::consts::TAU - std::f32::consts::PI,
+        ),
+    ] {
+        assert!(
+            (moved[lane] - expected).abs() < 1e-5,
+            "lane {lane}: {}",
+            moved[lane]
+        );
     }
-    let rebuilt = crate::cdmw_shader_controls::shader_live_factors(&row, &family,
-        &json!({"shader": "SkinnedMeshTransparency", "values": {}, "rebuild": true})).unwrap();
+    let rebuilt = crate::cdmw_shader_controls::shader_live_factors(
+        &row,
+        &family,
+        &json!({"shader": "SkinnedMeshTransparency", "values": {}, "rebuild": true}),
+    )
+    .unwrap();
     assert_eq!((rebuilt[10], rebuilt[15], rebuilt[16]), (1.732, 0.0, 0.0));
     Ok(())
 }
 
 #[test]
 fn shader_panel_saves_the_shown_values_as_a_preset_and_deletes_a_saved_one() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 1800.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 1800.0),
+    );
     let before = ui.application.mesh.as_ref().unwrap().draw_snapshot();
     let mut state = veil_shader_state();
-    state["catalogue"][0]["presets"].as_array_mut().ok_or("presets")?
+    state["catalogue"][0]["presets"]
+        .as_array_mut()
+        .ok_or("presets")?
         .push(json!({"label": "My soft veil", "values": {"_netPitch": [0.2]}, "user": true}));
     ui.application.cdmw_state["shader_controls"] = state;
     ui.settle_layout();
@@ -10475,37 +10684,62 @@ fn shader_panel_saves_the_shown_values_as_a_preset_and_deletes_a_saved_one() -> 
 
     // Nothing to save under an empty name.
     ui.click("Save preset")?;
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     let name = ui.reveal("Preset name")?.center();
     ui.click_at(name);
     ui.frame(vec![Event::Text("  Thin lace ".into())]);
     ui.click("Save preset")?;
-    let saved = settled_shader_actions(&mut ui).into_iter().find_map(|action| match action {
-        UiAction::CdmwCommand { command: "replacement_shader_controls", arguments, .. } if !arguments["preset"].is_null() => Some(arguments),
-        _ => None,
-    }).ok_or("save preset command")?;
+    let saved = settled_shader_actions(&mut ui)
+        .into_iter()
+        .find_map(|action| match action {
+            UiAction::CdmwCommand {
+                command: "replacement_shader_controls",
+                arguments,
+                ..
+            } if !arguments["preset"].is_null() => Some(arguments),
+            _ => None,
+        })
+        .ok_or("save preset command")?;
     // Every field as shown: the changed one, the source's, and the definition default for the rest.
-    assert_eq!(saved, json!({"preset": {"action": "save", "shader": "SkinnedMeshTransparency", "name": "Thin lace", "values": {
+    assert_eq!(
+        saved,
+        json!({"preset": {"action": "save", "shader": "SkinnedMeshTransparency", "name": "Thin lace", "values": {
         "_netPitch": [0.3], "_netThread": [0.5], "_glow": [0.5164705882352941], "_sheen": [0.901], "_uvScale": [0.27],
-        "_dyeingColor": [1.0, 1.0, 1.0]}}}));
+        "_dyeingColor": [1.0, 1.0, 1.0]}}})
+    );
 
     // The user's preset is offered under its own name and applies like a built-in one.
     ui.click("Choose a preset")?;
     ui.click("My soft veil")?;
-    assert_eq!(ui.application.cdmw_shader_live_preview.get(&1).ok_or("live preview")?[4], 0.2);
+    assert_eq!(
+        ui.application
+            .cdmw_shader_live_preview
+            .get(&1)
+            .ok_or("live preview")?[4],
+        0.2
+    );
     settled_shader_actions(&mut ui);
     ui.click("Delete a saved preset")?;
     ui.click("My soft veil")?;
     assert!(settled_shader_actions(&mut ui).iter().any(|action| matches!(action,
         UiAction::CdmwCommand { command: "replacement_shader_controls", arguments, .. }
         if arguments == &json!({"preset": {"action": "delete", "shader": "SkinnedMeshTransparency", "name": "My soft veil"}}))));
-    assert_eq!(ui.application.mesh.as_ref().unwrap().draw_snapshot(), before);
+    assert_eq!(
+        ui.application.mesh.as_ref().unwrap().draw_snapshot(),
+        before
+    );
     Ok(())
 }
 
 #[test]
 fn shader_controls_open_on_the_source_values_preview_live_and_commit_on_release() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(two_part_application()?, egui::vec2(1440.0, 1800.0));
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 1800.0),
+    );
     let before = ui.application.mesh.as_ref().unwrap().draw_snapshot();
     ui.application.cdmw_state["shader_controls"] = veil_shader_state();
     ui.settle_layout();
@@ -10522,13 +10756,25 @@ fn shader_controls_open_on_the_source_values_preview_live_and_commit_on_release(
     // Opening the panel sends nothing and previews nothing.
     let opened = settled_shader_actions(&mut ui);
     assert!(!has_host_command(&opened, "replacement_shader_controls"));
-    assert!(!opened.iter().any(|action| matches!(action, UiAction::CdmwShaderPreview(_))));
+    assert!(
+        !opened
+            .iter()
+            .any(|action| matches!(action, UiAction::CdmwShaderPreview(_)))
+    );
     assert!(ui.application.cdmw_shader_live_preview.is_empty());
 
     ui.type_number_in_row("Thread thickness", 0.727, "0.5")?;
     // The viewport follows at once: only the edited lane changes.
-    let live = ui.application.cdmw_shader_live_preview.get(&1).copied().ok_or("live preview")?;
-    assert_eq!(&live[..9], &[11.0, 1.0, 0.0, 0.0, 0.3, 0.5, 0.516, 0.901, 0.27]);
+    let live = ui
+        .application
+        .cdmw_shader_live_preview
+        .get(&1)
+        .copied()
+        .ok_or("live preview")?;
+    assert_eq!(
+        &live[..9],
+        &[11.0, 1.0, 0.0, 0.0, 0.3, 0.5, 0.516, 0.901, 0.27]
+    );
     assert_eq!(live[14], 1.0);
     // After the control rests, the host receives exactly one override.
     let actions = settled_shader_actions(&mut ui);
@@ -10537,27 +10783,46 @@ fn shader_controls_open_on_the_source_values_preview_live_and_commit_on_release(
         if arguments == &json!({"part_ids": ["b"], "shader_controls": {
             "shader": "SkinnedMeshTransparency", "values": {"_netThread": [0.5]}}}))));
     // It is not sent again while the host has not answered.
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     ui.reveal("Thread thickness *")?;
 
     // The reset button returns the field, and the preview, to the source number.
     ui.click("Original")?;
-    let live = ui.application.cdmw_shader_live_preview.get(&1).copied().ok_or("live preview")?;
+    let live = ui
+        .application
+        .cdmw_shader_live_preview
+        .get(&1)
+        .copied()
+        .ok_or("live preview")?;
     assert_eq!(live[5], 0.727);
     assert!(ui.label_rect("Thread thickness *").is_none());
     // Nothing was saved for this part, so returning to the source sends no command.
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
 
     // A preset replaces the changed values in one step.
     ui.click("Choose a preset")?;
     ui.click("Wedding veil A")?;
-    let live = ui.application.cdmw_shader_live_preview.get(&1).copied().ok_or("live preview")?;
+    let live = ui
+        .application
+        .cdmw_shader_live_preview
+        .get(&1)
+        .copied()
+        .ok_or("live preview")?;
     assert_eq!(&live[4..9], &[0.334, 0.538, 0.443, 0.625, 0.27]);
     let actions = settled_shader_actions(&mut ui);
     assert!(actions.iter().any(|action| matches!(action,
         UiAction::CdmwCommand { command: "replacement_shader_controls", arguments, .. }
         if arguments["shader_controls"]["values"] == json!({"_netPitch": [0.334], "_netThread": [0.538], "_glow": [0.443], "_sheen": [0.625]}))));
-    assert_eq!(ui.application.mesh.as_ref().unwrap().draw_snapshot(), before);
+    assert_eq!(
+        ui.application.mesh.as_ref().unwrap().draw_snapshot(),
+        before
+    );
 
     // The host's answer ends the live preview; a rejection reloads the saved values.
     ui.application.cdmw_shader_live_preview.insert(1, live);
@@ -10570,9 +10835,18 @@ fn shader_controls_open_on_the_source_values_preview_live_and_commit_on_release(
 
     // Backdrop buttons change only the viewport background.
     ui.click("Skin tone")?;
-    assert_eq!(ui.application.viewport_background_colour, Color32::from_rgb(224, 172, 150));
-    assert_eq!(ui.application.mesh.as_ref().unwrap().draw_snapshot(), before);
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert_eq!(
+        ui.application.viewport_background_colour,
+        Color32::from_rgb(224, 172, 150)
+    );
+    assert_eq!(
+        ui.application.mesh.as_ref().unwrap().draw_snapshot(),
+        before
+    );
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     Ok(())
 }
 
@@ -10580,20 +10854,56 @@ fn shader_controls_open_on_the_source_values_preview_live_and_commit_on_release(
 fn shader_live_factors_replace_only_edited_lanes() {
     let state = veil_shader_state();
     let (row, family) = (&state["parts"][0], &state["catalogue"][0]);
-    let untouched = crate::cdmw_shader_controls::shader_live_factors(row, family, &json!({"shader": "SkinnedMeshTransparency", "values": {}})).unwrap();
-    assert_eq!(&untouched[..15], &[11.0, 1.0, 0.0, 0.0, 0.3, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.851, 0.851, 0.851, 1.0]);
+    let untouched = crate::cdmw_shader_controls::shader_live_factors(
+        row,
+        family,
+        &json!({"shader": "SkinnedMeshTransparency", "values": {}}),
+    )
+    .unwrap();
+    assert_eq!(
+        &untouched[..15],
+        &[
+            11.0, 1.0, 0.0, 0.0, 0.3, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.851, 0.851, 0.851, 1.0
+        ]
+    );
     // A three-lane colour starts after the seven scalar fields; the alpha lane after it is kept.
-    let dyed = crate::cdmw_shader_controls::shader_live_factors(row, family, &json!({"shader": "SkinnedMeshTransparency",
-        "values": {"_dyeingColor": [0.25, 0.5, 0.75], "_netPitch": [7.0]}})).unwrap();
-    assert_eq!(&dyed[4..15], &[1.0, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.25, 0.5, 0.75, 1.0]);
+    let dyed = crate::cdmw_shader_controls::shader_live_factors(
+        row,
+        family,
+        &json!({"shader": "SkinnedMeshTransparency",
+        "values": {"_dyeingColor": [0.25, 0.5, 0.75], "_netPitch": [7.0]}}),
+    )
+    .unwrap();
+    assert_eq!(
+        &dyed[4..15],
+        &[
+            1.0, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.25, 0.5, 0.75, 1.0
+        ]
+    );
     // Painted masks and families without a host base cannot be previewed locally.
-    assert!(crate::cdmw_shader_controls::shader_live_factors(row, family, &json!({"shader": "SkinnedMeshTransparency", "values": {}, "cutout_mask": {}})).is_none());
-    assert!(crate::cdmw_shader_controls::shader_live_factors(&json!({"preview_base": {}}), family, &json!({"shader": "SkinnedMeshTransparency", "values": {}})).is_none());
+    assert!(
+        crate::cdmw_shader_controls::shader_live_factors(
+            row,
+            family,
+            &json!({"shader": "SkinnedMeshTransparency", "values": {}, "cutout_mask": {}})
+        )
+        .is_none()
+    );
+    assert!(
+        crate::cdmw_shader_controls::shader_live_factors(
+            &json!({"preview_base": {}}),
+            family,
+            &json!({"shader": "SkinnedMeshTransparency", "values": {}})
+        )
+        .is_none()
+    );
 }
 
 #[test]
 fn live_shader_factors_override_the_edited_part_on_the_active_lod_only() {
-    let presentation = |index: u32, shader_controls: Option<[f32; 32]>| -> SessionMaterialPresentation {
+    let presentation = |index: u32,
+                        shader_controls: Option<[f32; 32]>|
+     -> SessionMaterialPresentation {
         let mut row: SessionMaterialPresentation = serde_json::from_value(json!({
             "lod_index": 0, "material_index": index, "material_slot_index": index,
             "material_category": "cloth", "category_code": 0, "category_confidence": 1.0,
@@ -10608,9 +10918,14 @@ fn live_shader_factors_override_the_edited_part_on_the_active_lod_only() {
     edited[5] = 0.5;
     let presentations = [presentation(0, None), presentation(1, Some(saved))];
     let none = cdmw_live_material_factors(&presentations, &BTreeMap::new(), 1, 0).unwrap();
-    let live = cdmw_live_material_factors(&presentations, &BTreeMap::from([(1, edited)]), 1, 0).unwrap();
-    let controls = |factors: &[cdmw_render_wgpu::OwnedMaterialFactors], part: u32| factors.iter()
-        .find(|(_, ownership)| ownership[0].contains(&part)).map(|(factors, _)| factors.shader_controls);
+    let live =
+        cdmw_live_material_factors(&presentations, &BTreeMap::from([(1, edited)]), 1, 0).unwrap();
+    let controls = |factors: &[cdmw_render_wgpu::OwnedMaterialFactors], part: u32| {
+        factors
+            .iter()
+            .find(|(_, ownership)| ownership[0].contains(&part))
+            .map(|(factors, _)| factors.shader_controls)
+    };
     assert_eq!(controls(&none, 1), Some(Some(saved)));
     assert_eq!(controls(&live, 1), Some(Some(edited)));
     assert_eq!(controls(&live, 0), controls(&none, 0));
@@ -10636,9 +10951,15 @@ fn shader_controls_send_selected_parts_and_restore() -> TestResult {
     ui.click("1: Part B")?;
     ui.click("Shader experiments")?;
     ui.settle_layout();
-    assert!(ui.reveal("Part B: Known masks: 2/3; G 0.000–1.000.").is_ok());
+    assert!(
+        ui.reveal("Part B: Known masks: 2/3; G 0.000–1.000.")
+            .is_ok()
+    );
     // Showing saved controls sends nothing.
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     ui.type_number_in_row("Reveal progress *", 0.5, "0.875")?;
     let actions = settled_shader_actions(&mut ui);
     assert!(actions.iter().any(|action| matches!(action,
@@ -10662,8 +10983,14 @@ fn shader_controls_send_selected_parts_and_restore() -> TestResult {
     ui.click("Parts")?;
     ui.click("None")?;
     ui.click("Back to Inspector")?;
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
-    assert_eq!(ui.application.mesh.as_ref().unwrap().draw_snapshot(), before);
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
+    assert_eq!(
+        ui.application.mesh.as_ref().unwrap().draw_snapshot(),
+        before
+    );
     Ok(())
 }
 
@@ -10733,9 +11060,15 @@ fn shader_controls_disable_incompatible_and_unknown_selections_but_allow_restore
     // Close the combo if the click left it open. (An Esc with nothing open clears the
     // selection, Fredric's rule.)
     if egui::Popup::is_any_open(&ui.application.egui_context) {
-        ui.frame(vec![key_event(egui::Key::Escape, true), key_event(egui::Key::Escape, false)]);
+        ui.frame(vec![
+            key_event(egui::Key::Escape, true),
+            key_event(egui::Key::Escape, false),
+        ]);
     }
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     ui.click("Keep source shader")?;
     ui.click("Equipment glass")?;
     let actions = settled_shader_actions(&mut ui);
@@ -10747,14 +11080,23 @@ fn shader_controls_disable_incompatible_and_unknown_selections_but_allow_restore
     ui.click("All")?;
     ui.click("Back to Inspector")?;
     // Part A cannot take the saved experiment again, so nothing but Restore is offered.
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
-    assert!(has_host_command(&ui.actions_from_click("Restore shader controls")?, "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
+    assert!(has_host_command(
+        &ui.actions_from_click("Restore shader controls")?,
+        "replacement_shader_controls"
+    ));
     ui.application.cdmw_pending_request = None;
     ui.click("1: Part B")?;
     ui.click("Back to Inspector")?;
     ui.application.cdmw_state["shader_controls"]["parts"][1]["shader_options"] = Value::Null;
     ui.settle_layout();
-    assert!(!has_host_command(&settled_shader_actions(&mut ui), "replacement_shader_controls"));
+    assert!(!has_host_command(
+        &settled_shader_actions(&mut ui),
+        "replacement_shader_controls"
+    ));
     Ok(())
 }
 
@@ -10901,14 +11243,23 @@ fn host_view_state_sets_the_panels_values_and_reports_them() -> TestResult {
     });
     let state = application.view_state_report();
     assert_eq!(state["colours"]["grid"], before["colours"]["grid"]);
-    assert_eq!(state["colours"]["background"], before["colours"]["background"]);
-    assert_eq!(state["colours"]["wire"], "#102030", "colours reset leaves the overlay alone");
+    assert_eq!(
+        state["colours"]["background"],
+        before["colours"]["background"]
+    );
+    assert_eq!(
+        state["colours"]["wire"], "#102030",
+        "colours reset leaves the overlay alone"
+    );
     assert_eq!(state["hidden_parts"], json!([]));
     application.apply_host_view_state(crate::cdmw_session::ViewStateChange {
         reset: Some("overlay"),
         ..Default::default()
     });
-    assert_eq!(application.view_state_report()["colours"]["wire"], before["colours"]["wire"]);
+    assert_eq!(
+        application.view_state_report()["colours"]["wire"],
+        before["colours"]["wire"]
+    );
     Ok(())
 }
 
@@ -10922,7 +11273,10 @@ fn host_view_state_sets_the_lighting_preset_and_studio_look() -> TestResult {
     });
     let state = application.view_state_report();
     assert_eq!(state["lighting_preset"], "showcase");
-    assert_eq!(state["look_applies"], false, "only Studio (fixed lights) uses the look");
+    assert_eq!(
+        state["look_applies"], false,
+        "only Studio (fixed lights) uses the look"
+    );
     assert_eq!(state["wetness"], 0.5);
     application.apply_host_view_state(crate::cdmw_session::ViewStateChange {
         lighting_preset: Some("studio_fixed"),
@@ -10946,7 +11300,13 @@ fn host_view_state_sets_the_lighting_preset_and_studio_look() -> TestResult {
         reset: Some("look"),
         ..Default::default()
     });
-    assert_eq!(application.studio_look, cdmw_render_wgpu::StudioLookSettings::default());
-    assert_eq!(application.view_state_report()["lighting_preset"], "studio_fixed");
+    assert_eq!(
+        application.studio_look,
+        cdmw_render_wgpu::StudioLookSettings::default()
+    );
+    assert_eq!(
+        application.view_state_report()["lighting_preset"],
+        "studio_fixed"
+    );
     Ok(())
 }

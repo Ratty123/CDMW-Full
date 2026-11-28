@@ -231,6 +231,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         self.standalone_rust_dispose_active_root: Path | None = None
         self.standalone_rust_dispose_queue: list[tuple[object | None, Path]] = []
         self.standalone_rust_relaunch_request: dict[str, object] | None = None
+        self._standalone_rust_crash_rewrite_active = False
         self.standalone_rust_process: QProcess | None = None
         self.standalone_rust_process_generation = 0
         self.standalone_rust_target_controller: object | None = None
@@ -393,6 +394,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
             self.standalone_rust_prepare_thread is not None
             or self.standalone_rust_protocol_thread is not None
             or self.standalone_rust_dispose_thread is not None
+            or bool(getattr(self, "_standalone_rust_crash_rewrite_active", False))
             or self._rust_editor_process_running()
         )
 
@@ -1177,6 +1179,10 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
             ):
                 self._reset_rust_session_references()
             return
+        pbr_keeper = getattr(self, "_pbr_paint_edit_keeping", None)
+        stage_before_dispose = getattr(pbr_keeper, "stage_session_edit_before_dispose", None)
+        if callable(stage_before_dispose):
+            stage_before_dispose(root)
         self._start_rust_dispose_worker(session, root)
 
     def _rust_dispose_request_is_known(

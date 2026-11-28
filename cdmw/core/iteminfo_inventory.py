@@ -7,8 +7,8 @@ from cdmw.domain.new_item.item_inventory import (ItemInventorySettings, Material
     BOOLEAN_FIELDS, INTEGER_FIELDS, LIST_FIELDS, PAIR_FIELDS, encode_inventory_settings)
 
 
-def read_item_inventory(raw):
-    layout = read_item_layout(raw)
+def read_item_inventory(raw, *, key_layout=None):
+    layout = read_item_layout(raw, key_layout=key_layout)
     values = {}
     for name, field in BOOLEAN_FIELDS.items():
         value = layout.integer(field, width=1)
@@ -28,9 +28,9 @@ def read_item_inventory(raw):
     return ItemInventorySettings(**values)
 
 
-def set_item_inventory(raw, settings):
+def set_item_inventory(raw, settings, *, key_layout=None):
     encode_inventory_settings(settings)
-    layout = read_item_layout(raw)
+    layout = read_item_layout(raw, key_layout=key_layout)
     replacements = {}
     for name, field in BOOLEAN_FIELDS.items():
         if (value := getattr(settings, name)) is not None:

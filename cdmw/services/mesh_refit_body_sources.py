@@ -193,7 +193,8 @@ def local_body_candidate(file: Path | str, game_path: str = "") -> RefitBodyCand
     for suffix in (".pac_xml",):
         sidecar = path.with_suffix(suffix)
         if sidecar.is_file() and not sidecar.is_symlink() and inferred:
-            companions.append((inferred[: -len(".pac")] + suffix, sidecar))
+            mapped = inferred.replace("character/model/", "character/modelproperty/", 1)
+            companions.append((mapped[: -len(".pac")] + suffix, sidecar))
     return RefitBodyCandidate("local", path.name, inferred, path, stamp, "", None, "local", False, tuple(companions))
 
 
@@ -308,10 +309,11 @@ def stage_refit_body(candidate: RefitBodyCandidate, staging_root: Path | str, *,
     entry = staged_entry(candidate.game_path, data, PurePosixPath(candidate.game_path).name)
     companions = []
     body_stem = candidate.game_path.rsplit(".", 1)[0]
+    body_prop_stem = body_stem.replace("character/model/", "character/modelproperty/", 1)
     for game_path, file in candidate.companions:
         raise_if_cancelled(stop_event, "Body loading cancelled.")
         # Only this body's own sidecar and the mod's textures and rigs travel with it.
-        if game_path.endswith(".pac_xml") and game_path.rsplit(".", 1)[0] != body_stem:
+        if game_path.endswith(".pac_xml") and game_path.rsplit(".", 1)[0] not in {body_stem, body_prop_stem}:
             continue
         try:
             payload = _read_witnessed(file, _stamp(file), limit=64 * 1024 * 1024)

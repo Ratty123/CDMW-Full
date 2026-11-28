@@ -177,8 +177,24 @@ class CommandRegistry(QObject):
             return str(exc)
         except KeyError:
             return UNAVAILABLE_REASON
-        except Exception:
+        except Exception as exc:
             _LOGGER.exception("Command %s failed", command_id)
+            try:
+                from cdmw.services.error_capture_service import active_error_capture
+
+                cmd = self._commands.get(command_id)
+                label = display_label(cmd.label) if cmd is not None else command_id
+                active_error_capture().capture_error(
+                    kind="command_error",
+                    title=f"{label} failed",
+                    message=str(exc) or COMMAND_FAILED_REASON,
+                    exc=exc,
+                    operation=label,
+                    tool_key=cmd.context if cmd is not None else "",
+                    auto_popup=True,
+                )
+            except Exception:
+                pass
             return COMMAND_FAILED_REASON
         return ""
 

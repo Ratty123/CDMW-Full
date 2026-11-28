@@ -215,3 +215,10 @@ def test_the_real_helper_gives_the_same_pixels_both_ways(tmp_path, monkeypatch) 
     assert np.array_equal(raw, _pixels(64, 32))
     staging = tmp_path / "cache" / "preview" / "textures" / "directxtex" / "raw-pixels"
     assert not staging.exists() or list(staging.iterdir()) == [], "no raw file is left in the temporary cache"
+
+
+def test_default_png_source_color_policy_matches_dds_format() -> None:
+    assert texture_native.default_png_source_color_policy("BC7_UNORM_SRGB") == "assume_srgb"
+    assert texture_native.default_png_source_color_policy("r8g8b8a8_unorm_srgb") == "assume_srgb"
+    assert texture_native.default_png_source_color_policy("BC7_UNORM") == "ignore_srgb_metadata"
+    assert texture_native.default_png_source_color_policy("BC5_UNORM") == "ignore_srgb_metadata"

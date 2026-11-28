@@ -9091,7 +9091,7 @@ class RustMeshAuthoringSession:
                     )
                 )
                 if invalid:
-                    self.shadow_service.undo(self.shadow_session_id)
+                    self.shadow_service.rollback_last_history_step(self.shadow_session_id)
                     session.selection = previous_selection
                     raise RustMeshValidationError(
                         "Skin-weight edit produced a row outside the exact PAC contract; the edit was rolled back."
@@ -10533,9 +10533,13 @@ class RustMeshAuthoringSession:
             raise RustMeshValidationError("Convert hair guides to ordinary geometry before using these mesh operations.")
         if self.replacement_comparison != "edit" and command not in {"state", "replacement_compare", "replacement_cancel"}:
             raise RustMeshValidationError("Return to Edit comparison before changing the mesh.")
-        if shadow_session.replacement_state is not None and command in {
-            "import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply", "blender_bridge_edit",
-        }:
+        if (
+            shadow_session.replacement_state is not None
+            and shadow_session.replacement_state.has_mesh_replacement()
+            and command in {
+                "import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply", "blender_bridge_edit",
+            }
+        ):
             raise RustMeshValidationError("Undo replacement operations before adding geometry layers.")
         if self.neutral_appearance is not None and command in {
             "refit_load_mesh", "import_editable_package", "blender_bridge_apply", "blender_bridge_edit",
@@ -10575,6 +10579,10 @@ class RustMeshAuthoringSession:
             "configure_output_policy",
             "rig_select_bone",
             "export_mesh",
+            "blender_bridge_install",
+            "blender_bridge_fast_apply",
+            "blender_bridge_close",
+            "blender_bridge_discard",
             *_RIG_POSE_COMMANDS,
         }:
             self._require_authoring_enabled(f"run {command or 'this command'}")

@@ -63,10 +63,23 @@ class TextureJobOperationsMixin:
                 archive_entry = self._find_archive_entry_for_workflow_relative_path(relative)
             if not original and archive_entry is None and asset.package_path is None:
                 raise ValueError(f"Match {asset.label} to its original DDS in Review & Export first.")
-            edited = session is not None and (session.history_index > 0 or (asset.source_path and asset.source_path.suffix.lower() != ".dds"))
+            edited = session is not None and (
+                session.history_index > 0
+                or session.floating_pixels is not None
+                or (asset.source_path and asset.source_path.suffix.lower() != ".dds")
+            )
+            if edited:
+                from cdmw.ui.texture_workflow.editor_floating_state import with_composited_floating_selection
+
+                doc_snap, px_snap = with_composited_floating_selection(
+                    deepcopy(session.document),
+                    copy_texture_editor_layer_pixels(session.layer_pixels),
+                    session.floating_pixels,
+                )
+            else:
+                doc_snap, px_snap = None, None
             inputs.append(TextureJobInput(
-                relative, Path(original) if original else None, deepcopy(session.document) if edited else None,
-                copy_texture_editor_layer_pixels(session.layer_pixels) if edited else None,
+                relative, Path(original) if original else None, doc_snap, px_snap,
                 original_entry=archive_entry, package_path=asset.package_path, package_target=target,
             ))
         return tuple(inputs)

@@ -186,8 +186,8 @@ def export_loose_dmm_mod(
         )
     compatibility = replace(
         compatibility,
-        files=tuple(row for row in compatibility.files if row["path"] != "meta/0.pathc"),
-        originals={path: data for path, data in compatibility.originals.items() if path != "meta/0.pathc"},
+        files=tuple(row for row in compatibility.files if row["path"].casefold() not in {"meta/0.pathc", "meta/0.papgt"}),
+        originals={path: data for path, data in compatibility.originals.items() if path.casefold() not in {"meta/0.pathc", "meta/0.papgt"}},
     )
 
     files: dict[str, bytes] = {}

@@ -59,7 +59,7 @@ def test_a_short_chain_keeps_its_length_and_says_when_it_cannot():
     assert original_texture_output(_info("BC1_UNORM", mips=1)).mip_count == 1
 
 
-@pytest.mark.parametrize("fmt", ["R8G8_UNORM", "A8_UNORM", "B5G6R5_UNORM"])
+@pytest.mark.parametrize("fmt", ["B5G6R5_UNORM", "B5G5R5A1_UNORM", "B4G4R4A4_UNORM"])
 def test_a_format_the_encoder_cannot_write_is_refused_with_its_name(fmt):
     assert fmt not in WRITABLE_DDS_FORMATS
     with pytest.raises(TextureOutputRefused, match=fmt) as refused:

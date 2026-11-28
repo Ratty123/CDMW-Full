@@ -560,3 +560,21 @@ def test_shell_and_display_requests_have_one_fit_owner(app, fit_policy):
     state.policy._fit_pending_windows()
     assert state.fits == [window]
     assert not state.policy._window_timer.isActive()
+
+
+def test_overflow_scroll_wrapper_remains_visible_on_already_shown_window(app):
+    window = QWidget()
+    layout = QVBoxLayout(window)
+    child = QPushButton("Wide Action")
+    child.setMinimumSize(420, 320)
+    layout.addWidget(child)
+    try:
+        window.show()
+        _settle(app)
+        fit_window_to_screen(window, available=QRect(0, 0, 320, 240))
+        scroll = window._display_overflow_scroll
+        assert scroll.isVisibleTo(window)
+        assert child.isVisibleTo(window)
+    finally:
+        window.close()
+        window.deleteLater()

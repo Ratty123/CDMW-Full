@@ -13,6 +13,7 @@ from cdmw.models import PreviewMaterialTextureInput
 from cdmw.rendering.crimson_shader_registry import (
     AUTHORITY_GUESS,
     decode_crimson_texture_binding,
+    infer_layer_channel,
     normalize_shader_family,
 )
 
@@ -372,7 +373,7 @@ def _strong_metallic_override(input_item: Optional[PreviewMaterialTextureInput],
     descriptor = _material_surface_descriptor(input_item, payload)
     has_metal_token = any(_descriptor_contains_token(descriptor, token) for token in _METALLIC_SURFACE_TOKENS)
     channel = _layer_channel(input_item)
-    metallic_hint = _material_parameter_channel_hint(input_item, channel, "metallic", "metalness", "scratchmetallic")
+    metallic_hint = _material_parameter_channel_hint(input_item, channel, "metallic", "metalness")
     surface_category = _material_surface_category(input_item, payload)
     if surface_category in _NONMETAL_RESPONSE_LIMITS:
         return bool(has_metal_token and metallic_hint >= 0.68)
@@ -530,10 +531,10 @@ def _byte4_channels(value: object) -> Tuple[float, float, float, float]:
     text = str(value or "").strip()
     if not text:
         return ()
-    if not re.fullmatch(r"[+-]?\d+", text):
+    if not re.fullmatch(r"[+-]?(?:0[xX][0-9a-fA-F]+|\d+)", text):
         return ()
     try:
-        integer = int(text)
+        integer = int(text, 0)
     except (TypeError, ValueError, OverflowError):
         return ()
     integer = max(0, min(0xFFFFFFFF, integer))
@@ -675,10 +676,11 @@ def _material_parameter_hint(input_item: PreviewMaterialTextureInput, *tokens: s
     wanted = tuple(_normalized_key(token) for token in tokens if str(token or "").strip())
     if not wanted:
         return 0.0
+    allow_scratch = any("scratch" in token for token in wanted)
     best = 0.0
     for parameter in _material_parameters(input_item):
         key = _normalized_key(getattr(parameter, "parameter_name", ""))
-        if not key or not any(token in key for token in wanted):
+        if not key or ("scratch" in key and not allow_scratch) or not any(token in key for token in wanted):
             continue
         channels = _byte4_channels(getattr(parameter, "value", ""))
         if channels:
@@ -722,10 +724,11 @@ def _material_parameter_channel_hint(input_item: PreviewMaterialTextureInput, ch
     wanted = tuple(_normalized_key(token) for token in tokens if str(token or "").strip())
     if not wanted:
         return 0.0
+    allow_scratch = any("scratch" in token for token in wanted)
     best = 0.0
     for parameter in _material_parameters(input_item):
         key = _normalized_key(getattr(parameter, "parameter_name", ""))
-        if not key or not any(token in key for token in wanted):
+        if not key or ("scratch" in key and not allow_scratch) or not any(token in key for token in wanted):
             continue
         channels = _byte4_channels(getattr(parameter, "value", ""))
         if len(channels) > channel_index:
@@ -753,8 +756,8 @@ def _apply_sidecar_material_hints(
     if shader_rule not in {"standard_v2", "emissive_v2", "cloth_v2", "cloth", "standard", "static_multitextured", "static_standard"}:
         return ao, roughness, metalness, specular
     channel = _layer_channel(input_item)
-    metallic_hint = _material_parameter_channel_hint(input_item, channel, "metallic", "metalness", "scratchmetallic")
-    roughness_hint = _material_parameter_channel_hint(input_item, channel, "roughness", "scratchroughness")
+    metallic_hint = _material_parameter_channel_hint(input_item, channel, "metallic", "metalness")
+    roughness_hint = _material_parameter_channel_hint(input_item, channel, "roughness")
     specular_hint = _material_parameter_hint(input_item, "specular", "specularamount")
     if metallic_hint > 0.02:
         metalness = max(metalness, metallic_hint * 0.42)
@@ -869,14 +872,10 @@ def _parameter_key(input_item: PreviewMaterialTextureInput) -> str:
 
 
 def _layer_channel(input_item: PreviewMaterialTextureInput) -> str:
-    declared = str(getattr(input_item, "layer_channel", "") or "").strip().lower()
-    if declared in {"r", "g", "b", "a"}:
-        return declared
-    key = _parameter_key(input_item)
-    for suffix in ("r", "g", "b", "a"):
-        if key.endswith(suffix):
-            return suffix
-    return ""
+    return infer_layer_channel(
+        getattr(input_item, "parameter_name", ""),
+        getattr(input_item, "layer_channel", ""),
+    )
 
 
 def _is_low_authority_base(input_item: PreviewMaterialTextureInput) -> bool:
@@ -1175,7 +1174,7 @@ def _layer_tint(input_item: PreviewMaterialTextureInput) -> Tuple[float, ...]:
     elif role == "layer":
         candidates = ("baseheighttintcolor", "tintcolor")
     elif role == "grime" and channel:
-        candidates = (f"scratchtintcolor{channel}", f"tintcolor{channel}", f"dyeingdetaillayercolormask{channel}")
+        candidates = (f"tintcolor{channel}", f"dyeingdetaillayercolormask{channel}", f"scratchtintcolor{channel}")
     elif channel:
         candidates = (f"tintcolor{channel}", f"dyeingcolormask{channel}", f"dyeingdetaillayercolormask{channel}")
     else:
@@ -1228,7 +1227,7 @@ def _payload_vertex_base_color(payload: object) -> Tuple[float, float, float]:
         return ()
     color = tuple(_clamp(_finite_float(value, 0.62), 0.12, 1.0) for value in raw[:3])
     if max(color) - min(color) > 0.22:
-        luma = _clamp((0.299 * color[0]) + (0.587 * color[1]) + (0.114 * color[2]), 0.38, 0.74)
+        luma = _clamp((0.2126 * color[0]) + (0.7152 * color[1]) + (0.0722 * color[2]), 0.38, 0.74)
         return (luma, luma, luma)
     return color  # type: ignore[return-value]
 
@@ -1320,10 +1319,10 @@ def _neutral_metal_base_color(payload: object, inputs: Sequence[PreviewMaterialT
     color = _payload_vertex_base_color(payload) or (0.60, 0.61, 0.62)
     material_tint = _global_material_base_tint(inputs)
     if material_tint:
-        tint_luma = max(0.08, (0.299 * material_tint[0]) + (0.587 * material_tint[1]) + (0.114 * material_tint[2]))
+        tint_luma = max(0.08, (0.2126 * material_tint[0]) + (0.7152 * material_tint[1]) + (0.0722 * material_tint[2]))
         tint_bias = tuple(_clamp(component / tint_luma, 0.70, 1.35) for component in material_tint[:3])
         color = tuple(_clamp(color[index] * (0.78 + tint_bias[index] * 0.22), 0.20, 0.88) for index in range(3))
-    luma = _clamp((0.299 * color[0]) + (0.587 * color[1]) + (0.114 * color[2]), 0.42, 0.76)
+    luma = _clamp((0.2126 * color[0]) + (0.7152 * color[1]) + (0.0722 * color[2]), 0.42, 0.76)
     if max(color) - min(color) < 0.04:
         return (luma, _clamp(luma * 1.01, 0.0, 1.0), _clamp(luma * 1.025, 0.0, 1.0))
     return color  # type: ignore[return-value]
@@ -1364,13 +1363,13 @@ def _material_parameter_color_luma(input_item: PreviewMaterialTextureInput, *tok
                 r, g, b = (_clamp(_finite_float(component, 0.0)) for component in color[:3])
             except (TypeError, ValueError, OverflowError):
                 continue
-            return _clamp((0.299 * r) + (0.587 * g) + (0.114 * b))
+            return _clamp((0.2126 * r) + (0.7152 * g) + (0.0722 * b))
         numeric_value = getattr(parameter, "numeric_value", None)
         if numeric_value is not None:
             return _clamp(_finite_float(numeric_value, 0.0))
         channels = _byte4_channels(getattr(parameter, "value", ""))
         if channels:
-            return _clamp((0.299 * channels[0]) + (0.587 * channels[1]) + (0.114 * channels[2]))
+            return _clamp((0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]))
     return None
 
 
@@ -1397,7 +1396,10 @@ def _material_layer_mask_for_input(
     channel = _layer_channel(input_item) or "r"
     shader_rule = _texture_rule_for_input(input_item)
     if "detailmaterial" in key:
-        return _first_input_by_parameter(inputs, "detailmasktexture", "detailmask"), channel, f"detail:{channel}"
+        mask = _first_input_by_parameter(inputs, "colorblendingmasktexture", "blendingmasktexture")
+        if mask is None:
+            mask = _first_input_by_parameter(inputs, "detailmasktexture", "detailmask")
+        return mask, channel, f"detail:{channel}"
     if "grimematerial" in key:
         return _first_input_by_parameter(inputs, "colorblendingmasktexture", "blendingmasktexture"), channel, f"grime:{channel}"
     if "damageblendingmaterial" in key:

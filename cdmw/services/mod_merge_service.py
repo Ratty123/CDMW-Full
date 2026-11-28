@@ -120,6 +120,7 @@ def prepare_mod_merge(
     read_entry: Callable | None = None, on_log=None, stop_event: threading.Event | None = None,
 ) -> ModMergePlan:
     from cdmw.core.archive_extraction import read_archive_entry_data
+    from cdmw.domain.archives.filters import archive_entry_dlc_layer
 
     roots = tuple(Path(folder).expanduser().resolve() for folder in folders)
     game_root = Path(game_root).expanduser().resolve()
@@ -143,6 +144,8 @@ def prepare_mod_merge(
     candidates = defaultdict(list)
     for entry in tracker.bind_catalogue(entries, stop_event=stop_event):
         candidates[_path(entry.path)].append(entry)
+    for bucket in candidates.values():
+        bucket.sort(key=archive_entry_dlc_layer, reverse=True)
     game_cache = {}
 
     def loose(path):
@@ -336,17 +339,58 @@ def _merge_dmm_operations(folders, staging: Path, title: str) -> tuple[str, ...]
     New Item's DMM exports add items to shops and groups as DMM operations beside the
     archive rather than as table copies, so the archive merge alone would drop them.
     """
+    from copy import deepcopy
     from cdmw.services.dmm_send import OPERATIONS_FILE, write_operations
 
+    used_stock_indices: dict[int, set[int]] = {}
+    seen_shop_intents: dict[int, list] = {}
+    requires_dlc = False
+    collected: list[list[dict]] = []
     for folder in folders:
-        path = Path(folder) / OPERATIONS_FILE
-        if not path.is_file():
-            continue
-        try:
-            targets = json.loads(path.read_text(encoding="utf-8")).get("targets") or []
-        except (OSError, ValueError, AttributeError) as exc:
-            raise ValueError(f"The shop and group operations of {Path(folder).name} cannot be read: {exc}") from exc
-        write_operations(staging, title, targets)
+        folder_path = Path(folder)
+        op_files = [folder_path / OPERATIONS_FILE, *sorted(folder_path.glob("*.operations.json"))]
+        seen_names: set[str] = set()
+        for path in op_files:
+            if not path.is_file() or path.name.casefold() in seen_names:
+                continue
+            seen_names.add(path.name.casefold())
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                targets = doc.get("targets") or []
+                requires_dlc = requires_dlc or bool((doc.get("modinfo") or {}).get("requires_dlc"))
+            except (OSError, ValueError, AttributeError) as exc:
+                raise ValueError(f"The shop and group operations of {folder_path.name} cannot be read: {exc}") from exc
+            normalized_targets = []
+            for target in targets:
+                if target.get("file") != "storeinfo.pabgb":
+                    normalized_targets.append(target)
+                    continue
+                new_intents = []
+                for intent in target.get("intents") or ():
+                    if isinstance(intent, dict) and intent.get("op") == "array_append" and isinstance(intent.get("key"), int):
+                        shop_key = intent["key"]
+                        seen_list = seen_shop_intents.setdefault(shop_key, [])
+                        if intent in seen_list:
+                            new_intents.append(intent)
+                            continue
+                        copied = deepcopy(intent)
+                        val = (copied.get("new") or {}).get("value") if isinstance(copied.get("new"), dict) else None
+                        if isinstance(val, dict):
+                            used = used_stock_indices.setdefault(shop_key, set())
+                            idx = val.get("raw_d")
+                            if isinstance(idx, int) and not isinstance(idx, bool):
+                                if idx in used:
+                                    idx = max(used) + 1
+                                    val["raw_d"] = idx
+                                used.add(idx)
+                        seen_list.append(copied)
+                        new_intents.append(copied)
+                    else:
+                        new_intents.append(intent)
+                normalized_targets.append(dict(target, intents=new_intents))
+            collected.append(normalized_targets)
+    for targets in collected:
+        write_operations(staging, title, targets, requires_dlc=requires_dlc)
     return (OPERATIONS_FILE,) if (staging / OPERATIONS_FILE).is_file() else ()
 
 

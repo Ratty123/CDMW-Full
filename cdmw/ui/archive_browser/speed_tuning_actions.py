@@ -284,9 +284,12 @@ class ArchiveSpeedTuningActionsMixin:
             export_text=ADD_TO_YOUR_MOD,
         )
         workspace.setObjectName(TOOL_KEY)
-        # Every page is shown by another tab; the workspace itself is never on screen.
+        # Active hosted pages are shown by their host tabs; keep unhosted pages attached.
+        from cdmw.ui.speed_prefabs.hosting import PAGE_HOSTS
+
         for page in workspace.PAGES:
-            workspace.detach_page(page)
+            if page in PAGE_HOSTS:
+                workspace.detach_page(page)
         workspace.set_page_router(lambda page: route_speed_page(self.shell, page))
         self._speed_workspace = workspace
         return workspace

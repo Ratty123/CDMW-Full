@@ -267,11 +267,10 @@ pub(super) fn prepare(
                     .locks
                     .iter()
                     .any(|l| l.part == g.part && l.kind == LockKind::Generated)
-                    || document
-                        .lods[0]
+                    || document.lods[0]
                         .submeshes
                         .get(g.part as usize)
-                        .is_some_and(|part| part.source_vertex_indices.iter().any(|&src| src == -1))
+                        .is_some_and(|part| part.source_vertex_indices.contains(&-1))
             })
             .map(|g| g.part)
             .collect();
@@ -316,13 +315,16 @@ pub(super) fn prepare(
                 part.uvs.extend(geometry.uvs);
                 part.shader_masks.clear();
                 part.tangents.clear();
-                part.indices.extend(geometry.indices.into_iter().map(|i| i + base));
+                part.indices
+                    .extend(geometry.indices.into_iter().map(|i| i + base));
                 part.source_vertex_indices
                     .extend(std::iter::repeat_n(-1, added));
-                state.bindings.extend(geometry.bindings.into_iter().map(|mut b| {
-                    b.vertex += base;
-                    b
-                }));
+                state
+                    .bindings
+                    .extend(geometry.bindings.into_iter().map(|mut b| {
+                        b.vertex += base;
+                        b
+                    }));
             }
         }
         for group in &state.groups {
@@ -390,7 +392,10 @@ pub(super) fn reserved_original_vertices(
         .filter_map(|g| {
             let part = lod.submeshes.get(g.part as usize)?;
             let kept = if part.source_vertex_indices.len() == part.positions.len() {
-                part.source_vertex_indices.iter().filter(|&&s| s != -1).count()
+                part.source_vertex_indices
+                    .iter()
+                    .filter(|&&s| s != -1)
+                    .count()
             } else {
                 part.positions.len()
             };

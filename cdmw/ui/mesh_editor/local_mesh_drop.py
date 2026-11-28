@@ -137,7 +137,13 @@ def _handle_dropped_folder(shell: object, tab: object, doc: object, folder: Path
     for index, rel_path in enumerate(chosen[:MAX_OPEN_DOCUMENTS]):
         candidate = _resolve_folder_model(folder, rel_path)
         if candidate is not None:
-            open_local_mesh_file(shell, candidate, mod_root=folder, open_in_new_tab=index > 0)
+            open_local_mesh_file(
+                shell,
+                candidate,
+                mod_root=folder,
+                open_in_new_tab=index > 0,
+                supersede_pending=(index == 0),
+            )
             opened_any = True
     return opened_any
 
@@ -163,7 +169,7 @@ def _handle_dropped_interchange_mesh(shell: object, tab: object, doc: object, pa
             return False
         if companion is not None:
             if _has_active_rust_session(doc):
-                if _send_rust_cdmw_command(doc, "import_editable_package", {"path": str(path.parent)}):
+                if _send_rust_cdmw_command(doc, "import_editable_package", {"path": str(path)}):
                     _set_status(shell, tab, f"Importing round-trip package for {path.name}...")
                     return True
             elif getattr(doc, "standalone_controller", None) is not None:
@@ -182,10 +188,15 @@ def _handle_dropped_interchange_mesh(shell: object, tab: object, doc: object, pa
         from cdmw.ui.mesh_editor import replacement_flow
 
         replacement_flow.source_path_override = str(path)
-        if _send_rust_cdmw_command(doc, "replacement_choose", {"scope": "entire", "part_ids": []}):
-            _set_status(shell, tab, f"Preparing replacement import for {path.name}...")
-            return True
-        replacement_flow.source_path_override = None
+        sent = False
+        try:
+            sent = bool(_send_rust_cdmw_command(doc, "replacement_choose", {"scope": "entire", "part_ids": []}))
+            if sent:
+                _set_status(shell, tab, f"Preparing replacement import for {path.name}...")
+                return True
+        finally:
+            if not sent:
+                replacement_flow.source_path_override = None
 
     _set_status(
         shell,

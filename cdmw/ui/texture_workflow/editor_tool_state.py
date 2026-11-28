@@ -23,7 +23,10 @@ from cdmw.domain.textures.editor_selection import (
 )
 from cdmw.domain.textures.editor_selection_masks import build_texture_editor_selection_mask
 from cdmw.models import TextureEditorDocument, TextureEditorToolSettings
-from cdmw.ui.texture_workflow.editor_history_state import capture_texture_editor_history_layer_patch
+from cdmw.ui.texture_workflow.editor_history_state import (
+    TextureEditorHistoryLayerPatch,
+    capture_texture_editor_history_layer_patch,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,27 +199,62 @@ def texture_editor_recolor_layer_state(
 ) -> Optional[TextureEditorRecolorLayerState]:
     if not layer_id or layer_id not in layer_pixels:
         return None
-    selection_mask = build_texture_editor_selection_mask(document.width, document.height, document.selection)
+    active_layer = next(
+        (layer for layer in document.layers if layer.layer_id == layer_id or layer.mask_layer_id == layer_id),
+        None,
+    )
+    if active_layer is None or active_layer.locked:
+        return None
     before_pixels = layer_pixels[layer_id].copy()
+    selection_mask = build_texture_editor_selection_mask(document.width, document.height, document.selection)
+    local_selection = selection_mask
+    if selection_mask is not None:
+        lh, lw = before_pixels.shape[:2]
+        ox, oy = int(active_layer.offset_x), int(active_layer.offset_y)
+        if ox != 0 or oy != 0 or lw != document.width or lh != document.height:
+            local_selection = np.zeros((lh, lw), dtype=np.uint8)
+            dx0 = max(0, ox)
+            dy0 = max(0, oy)
+            dx1 = min(int(document.width), ox + lw)
+            dy1 = min(int(document.height), oy + lh)
+            if dx1 > dx0 and dy1 > dy0:
+                sx0, sy0 = dx0 - ox, dy0 - oy
+                sx1, sy1 = sx0 + (dx1 - dx0), sy0 + (dy1 - dy0)
+                local_selection[sy0:sy1, sx0:sx1] = selection_mask[dy0:dy1, dx0:dx1]
     recolored = apply_texture_editor_recolor(
         layer_pixels[layer_id],
         settings,
-        selection_mask=selection_mask,
+        selection_mask=local_selection,
     )
-    active_layer = next((layer for layer in document.layers if layer.layer_id == layer_id), None)
+    is_mask = active_layer.mask_layer_id == layer_id
     recolored = texture_editor_recolor_pixels_with_channel_locks(
         recolored,
         before_pixels,
-        edit_red_channel=document.edit_red_channel,
-        edit_green_channel=document.edit_green_channel,
-        edit_blue_channel=document.edit_blue_channel,
-        edit_alpha_channel=document.edit_alpha_channel,
-        alpha_locked=bool(active_layer is not None and active_layer.alpha_locked),
+        edit_red_channel=True if is_mask else document.edit_red_channel,
+        edit_green_channel=True if is_mask else document.edit_green_channel,
+        edit_blue_channel=True if is_mask else document.edit_blue_channel,
+        edit_alpha_channel=True if is_mask else document.edit_alpha_channel,
+        alpha_locked=False if is_mask else bool(active_layer.alpha_locked),
     )
+    if is_mask:
+        # Masks composite from channel 3 and must store the same grayscale intensity across RGBA.
+        gray = np.clip(
+            np.rint(
+                0.299 * recolored[..., 0].astype(np.float32)
+                + 0.587 * recolored[..., 1].astype(np.float32)
+                + 0.114 * recolored[..., 2].astype(np.float32)
+            ),
+            0.0,
+            255.0,
+        ).astype(np.uint8)
+        recolored[..., :4] = gray[..., None]
+    if np.array_equal(recolored, before_pixels):
+        return None
     updated_pixels = dict(layer_pixels)
     updated_pixels[layer_id] = recolored
+    rev_layer_id = active_layer.layer_id if is_mask else layer_id
     return TextureEditorRecolorLayerState(
-        document=bump_texture_editor_layer_revision(document, layer_id),
+        document=bump_texture_editor_layer_revision(document, rev_layer_id),
         layer_pixels=updated_pixels,
         before_layer_pixels={layer_id: before_pixels},
         layer_id=layer_id,
@@ -451,6 +489,16 @@ def texture_editor_layer_stroke_state(
             mutate_active_layer=tool in {"paint", "erase"},
         )
         dirty_bounds = brush_dirty_bounds
+    after_pixels = updated_layer_pixels.get(layer_id)
+    before_ref = before_layer_pixels.get(layer_id)
+    if after_pixels is None:
+        return None
+    if isinstance(before_ref, TextureEditorHistoryLayerPatch):
+        lx0, ly0, lw, lh = before_ref.local_bounds
+        if np.array_equal(after_pixels[ly0:ly0 + lh, lx0:lx0 + lw], before_ref.pixels):
+            return None
+    elif before_ref is None or np.array_equal(after_pixels, before_ref):
+        return None
     active_layer_id = document.active_layer_id
     bumped_layer_id = active_layer_id if editing_mask_target and active_layer_id else layer_id
     return TextureEditorLayerStrokeState(

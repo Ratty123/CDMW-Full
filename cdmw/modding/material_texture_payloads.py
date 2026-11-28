@@ -206,9 +206,9 @@ def _canonical_source_material_name(
 
 def _normal_space_for_source_path(source_path: Path) -> str:
     stem = source_path.stem.lower()
-    if "green_up" in stem:
+    if re.search(r"(?:^|[_\-\s.])(?:green_?up|open_?gl|ogl|gl)(?:$|[_\-\s.])", stem):
         return "green_up"
-    if "directx" in stem or "_dx" in stem:
+    if re.search(r"(?:^|[_\-\s.])(?:directx|green_?down|dx)(?:$|[_\-\s.])", stem):
         return "directx"
     return ""
 
@@ -333,7 +333,7 @@ def _source_slot_from_manual_path(
                     normal_space=slot.normal_space,
                 )
     material_name = _manual_source_material_name(resolved_source)
-    normal_space = "green_up" if "green_up" in resolved_source.stem.lower() else ("directx" if "directx" in resolved_source.stem.lower() or "_dx" in resolved_source.stem.lower() else "")
+    normal_space = _normal_space_for_source_path(resolved_source)
     return ReplacementTextureSlot(
         material_name=material_name,
         slot_kind=slot_kind or "material",
@@ -350,7 +350,7 @@ def _manual_source_material_name(source_path: Path) -> str:
         return parsed[0]
     stem = source_path.stem
     return re.sub(
-        r"_(base|base_color|basecolor|bc|bcol|diffuse|dif|di|albedo|alb|color|colour|col|c|o|emissive|emission|emi|em|glow|illum|illumination|detaildiffuse|detailcolor|decalbasecolor|waterfoam|normal|normalmap|normal_green_up|normal_directx|normal_dx|norm|nrm|nm|wn|n|detailnormal|wrinklenormal|damagenormal|height|hgt|hei|he|h|d|dmap|depth|disp|displacement|bump|pom|ssdm|wrinkledisplacement|metallicroughness|metallic_roughness|metalrough|metallicrough|roughnessmetallic|roughmetal|metallic|metalness|roughness|rough|rgh|gloss|gls|smooth|smoothness|mixed_ao|ambientocclusion|occlusion|ao|reflection|reflect|ref|material|mat|m|ma|mg|sp|spec|specular|specularglossiness|specular_glossiness|specgloss|clearcoat|clear_coat|orm|rma|mra|arm|opacity|alpha|op|subsurface|flow|vector|dr|rgb|mask|masks|mask_1bit|mask_amg|layermask|detailmask|detailmaterial|colorblendingmask|skindetailmask|grimediffuse|grimenormal|grimematerial|damagediffuse|damagematerial)$",
+        r"_(base|base_color|basecolor|bc|bcol|diffuse|dif|di|albedo|alb|color|colour|col|c|o|emissive|emission|emi|em|glow|illum|illumination|detaildiffuse|detailcolor|decalbasecolor|waterfoam|normal|normalmap|normal_greenup|normal_green_up|normal_opengl|normal_ogl|normal_gl|normal_directx|normal_dx|norm|nrm|nm|wn|n|detailnormal|wrinklenormal|damagenormal|height|hgt|hei|he|h|d|dmap|depth|disp|displacement|bump|pom|ssdm|wrinkledisplacement|metallicroughness|metallic_roughness|metalrough|metallicrough|roughnessmetallic|roughmetal|metallic|metalness|roughness|rough|rgh|gloss|gls|smooth|smoothness|mixed_ao|ambientocclusion|occlusion|ao|reflection|reflect|ref|material|mat|m|ma|mg|sp|spec|specular|specularglossiness|specular_glossiness|specgloss|clearcoat|clear_coat|orm|rma|mra|arm|opacity|alpha|op|subsurface|flow|vector|dr|rgb|mask|masks|mask_1bit|mask_amg|layermask|detailmask|detailmaterial|colorblendingmask|skindetailmask|grimediffuse|grimenormal|grimematerial|damagediffuse|damagematerial)$",
         "",
         stem,
         flags=re.IGNORECASE,
@@ -1001,8 +1001,10 @@ def _build_texture_payload(
         or _source_slot_needs_base_alpha_factor(source_slot)
         or _source_slot_needs_base_color_adjustment(source_slot)
     )
+    normal_space_key = str(getattr(source_slot, "normal_space", "") or "").strip().lower()
+    is_green_up_normal = source_slot.slot_kind == "normal" and normal_space_key in {"green_up", "opengl", "ogl"}
     needs_normal_bake = source_slot.slot_kind == "normal" and (
-        source_slot.normal_scale != 1.0 or source_slot.normal_space == "green_up"
+        source_slot.normal_scale != 1.0 or is_green_up_normal
     )
     source_alpha_mode = source_slot.alpha_mode.upper() if source_slot.slot_kind == "base" else ""
     # A DDS without its mip chain shimmers into noise wherever the game draws
@@ -1045,18 +1047,19 @@ def _build_texture_payload(
     with tempfile.TemporaryDirectory(prefix="cdmw_static_texture_") as temp_text:
         temp_dir = Path(temp_text)
         source_png = _source_slot_png_with_base_color_factor_path(source_slot)
-        prepared_png = temp_dir / source_png.name
-        if source_slot.slot_kind == "normal" and source_slot.normal_space == "green_up":
+        if is_green_up_normal:
+            prepared_png = temp_dir / f"{source_png.stem}_greenflip.png"
             _copy_png_with_inverted_green(source_png, prepared_png)
             report.warnings.append(f"Inverted green channel for green-up normal map: {source_png.name}")
         else:
+            prepared_png = temp_dir / source_png.name
             shutil.copy2(source_png, prepared_png)
         if prepared_png.suffix.lower() == ".dds":
             # An alpha mode alone can require re-encoding without a factor bake.
             # The native encoder takes PNG, even when the authored input is DDS.
-            from PIL import Image
+            from cdmw.core.texture_native import open_image_with_dds_fallback
 
-            with Image.open(prepared_png) as image:
+            with open_image_with_dds_fallback(prepared_png, temp_dir=temp_dir, slot_kind=source_slot.slot_kind or "base") as image:
                 decoded = image.convert("RGBA")
             prepared_png = temp_dir / "decoded_source.png"
             decoded.save(prepared_png)
@@ -1114,13 +1117,18 @@ def _build_texture_payload(
             # A target without a colour map may supply its normal/mask DDS as
             # the size template. Its one/two-channel format loses source RGB
             # and cannot be sampled as an sRGB colour texture by the renderer.
-            _warn_once(report, f"{source_png.name}: colour texture output uses BC7_UNORM instead of template format {output_format}.")
-            output_format = "BC7_UNORM"
+            fallback_format = (
+                "BC7_UNORM_SRGB"
+                if source_info is not None and source_info.dds_format.upper().endswith("_SRGB")
+                else "BC7_UNORM"
+            )
+            _warn_once(report, f"{source_png.name}: colour texture output uses {fallback_format} instead of template format {output_format}.")
+            output_format = fallback_format
         if source_alpha_mode != "OPAQUE" and (source_alpha_mode in {"BLEND", "MASK"} or _source_slot_needs_base_alpha_factor(source_slot)):
             # BC1 can only retain one-bit alpha. DXT5 is also used by the game's
             # plain base-colour materials and preserves intermediate opacity.
             if output_format.upper() not in {"BC3_UNORM", "BC3_UNORM_SRGB", "BC7_UNORM", "BC7_UNORM_SRGB", "R8G8B8A8_UNORM", "R8G8B8A8_UNORM_SRGB"}:
-                output_format = "BC3_UNORM"
+                output_format = "BC3_UNORM_SRGB" if output_format.upper().endswith("_SRGB") else "BC3_UNORM"
         if str(source_slot.slot_kind or "").strip().lower() == "normal":
             if output_format.upper() not in {"BC5_UNORM", "BC5_SNORM"}:
                 _warn_once(
@@ -1286,9 +1294,9 @@ def _source_slot_png_with_base_color_factor_path(
     if path.is_file():
         return path
     raise_if_cancelled(stop_event, "Material base-color generation cancelled.")
-    from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
-    with Image.open(source_path) as image:
+    with open_image_with_dds_fallback(source_path, slot_kind="base") as image:
         rgba = image.convert("RGBA")
         raise_if_cancelled(stop_event, "Material base-color generation cancelled.")
         adjusted = shader_equivalent_base_color_rgba(rgba, values, alpha_factor=alpha_factor)
@@ -1414,9 +1422,10 @@ def _force_png_alpha_opaque(path: Path) -> None:
 
 def _copy_png_with_inverted_green(source_path: Path, target_path: Path) -> None:
     from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
-    with Image.open(source_path) as image:
+    with open_image_with_dds_fallback(source_path, temp_dir=target_path.parent, slot_kind="normal") as image:
         rgba = image.convert("RGBA")
         r, g, b, a = rgba.split()
         g = g.point(lambda value: 255 - int(value))
-        Image.merge("RGBA", (r, g, b, a)).save(target_path)
+        Image.merge("RGBA", (r, g, b, a)).save(target_path, format="PNG")

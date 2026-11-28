@@ -416,6 +416,16 @@ class CDMW_OT_launch_cdmw(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _abspath(raw: object) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    bp = getattr(bpy, "path", None)
+    if bp is not None and hasattr(bp, "abspath"):
+        return str(bp.abspath(text))
+    return text
+
+
 class CDMW_OT_apply_preferences(bpy.types.Operator):
     bl_idname = "cdmw.bridge_apply_preferences"
     bl_label = "Apply Engine Settings"
@@ -426,8 +436,8 @@ class CDMW_OT_apply_preferences(bpy.types.Operator):
         if prefs is None:
             return {"CANCELLED"}
         hub = _hub()
-        game_dir = str(getattr(prefs, "game_folder", "") or "").strip()
-        dmm_dir = str(getattr(prefs, "dmm_mods_folder", "") or "").strip()
+        game_dir = _abspath(getattr(prefs, "game_folder", ""))
+        dmm_dir = _abspath(getattr(prefs, "dmm_mods_folder", ""))
         if hub is not None and hub.state == "connected":
             hub.send_config_update(game_root=game_dir, dmm_mods_root=dmm_dir)
             self.report({"INFO"}, tr("Updated CDMW engine settings."))
@@ -558,7 +568,7 @@ class CDMW_OT_import_local(bpy.types.Operator, ImportHelper):
     bl_label = "Crimson Desert Local File (.pac/.pam/.paa/.cdmw)..."
     bl_description = "Import a local .pac, .pam, .pamlod, .paa, or .cdmw file via CDMW"
     filename_ext = ".pac"
-    filter_glob: StringProperty(default="*.pac;*.pam;*.pamlod;*.paa;*.app_xml;*.cdmw", options={"HIDDEN"})
+    filter_glob: StringProperty(default="*.pac;*.pam;*.pamlod;*.paa;*.cdmw", options={"HIDDEN"})
 
     def execute(self, context):
         hub = _hub()
@@ -568,8 +578,9 @@ class CDMW_OT_import_local(bpy.types.Operator, ImportHelper):
             ensure_timer()
             return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
-        hub.request_local_import(self.filepath, options=_pull_options(state))
-        self.report({"INFO"}, tr("Importing {name}...", name=Path(self.filepath).name))
+        path = _abspath(self.filepath)
+        hub.request_local_import(path, options=_pull_options(state))
+        self.report({"INFO"}, tr("Importing {name}...", name=Path(path).name))
         return {"FINISHED"}
 
 
@@ -848,16 +859,17 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         layout.prop(self, "output_dir")
 
     def execute(self, context):
-        hub = _hub() or _current()
-        if hub is None:
+        current = _resolve_session(self.link_id) or _hub() or _current()
+        if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
         aid = self.target_asset_id if self.target_asset_id != "__auto__" else (state.send_target if state else "__auto__")
+        out_dir = _abspath(self.output_dir)
         try:
-            hub.export_direct("dmm_mod", output_path=self.output_dir, mod_title=self.mod_title, target_asset_id=aid)
+            current.export_direct("dmm_mod", output_path=out_dir, mod_title=self.mod_title, target_asset_id=aid)
         except session.SendRefused as exc:
-            _last_checks[hub.link_id] = exc.summary
+            _last_checks[current.link_id] = exc.summary
             self.report({"WARNING"}, tr("Export blocked: fix the issues shown in Export & Mod."))
             return {"CANCELLED"}
         self.report({"INFO"}, tr("Building DMM mod..."))
@@ -871,12 +883,13 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
     filename_ext = ".pac"
     filter_glob: StringProperty(default="*.pac;*.pam;*.pamlod;*.paa", options={"HIDDEN"})
     target_asset_id: StringProperty(default="__auto__")
+    link_id: StringProperty(default="")
 
     def invoke(self, context, event):
-        hub = _hub() or _current()
+        current = _resolve_session(self.link_id) or _hub() or _current()
         state = getattr(context.scene, "cdmw_bridge", None)
-        if hub is not None:
-            ctx = hub.detect_export_context(state.send_target if state is not None else self.target_asset_id)
+        if current is not None:
+            ctx = current.detect_export_context(state.send_target if state is not None else self.target_asset_id)
             src = str(ctx.get("source_path") or "")
             if src:
                 ext = Path(src).suffix.lower() or ".pac"
@@ -885,16 +898,17 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
         return super().invoke(context, event)
 
     def execute(self, context):
-        hub = _hub() or _current()
-        if hub is None:
+        current = _resolve_session(self.link_id) or _hub() or _current()
+        if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
         aid = self.target_asset_id if self.target_asset_id != "__auto__" else (state.send_target if state else "__auto__")
+        out_path = _abspath(self.filepath)
         try:
-            hub.export_direct("game_file", output_path=self.filepath, target_asset_id=aid)
+            current.export_direct("game_file", output_path=out_path, target_asset_id=aid)
         except session.SendRefused as exc:
-            _last_checks[hub.link_id] = exc.summary
+            _last_checks[current.link_id] = exc.summary
             self.report({"WARNING"}, tr("Export blocked: fix the issues shown in Export & Mod."))
             return {"CANCELLED"}
         self.report({"INFO"}, tr("Exporting game file..."))
@@ -946,8 +960,11 @@ class CDMW_OT_select(bpy.types.Operator):
     bl_description = "Select the affected vertices"
     part: StringProperty()
     elements: StringProperty()
+    use_vertex_ids: BoolProperty(default=False)
 
     def execute(self, context):
+        import math
+
         obj = next((o for o in blender_io.tagged_parts() if o.name == self.part or o.get("cdmw_node_name") == self.part),
                    None)
         if obj is None:
@@ -959,6 +976,16 @@ class CDMW_OT_select(bpy.types.Operator):
         obj.select_set(True)
         context.view_layer.objects.active = obj
         wanted = {int(v) for v in self.elements.split(",") if v.strip().isdigit()}
+        if self.use_vertex_ids:
+            id_attr = obj.data.attributes.get("_CDMW_VERTEX_ID")
+            if id_attr is not None and len(id_attr.data) == len(obj.data.vertices):
+                id_wanted = {
+                    i
+                    for i, item in enumerate(id_attr.data)
+                    if math.isfinite(item.value) and int(round(item.value)) in wanted
+                }
+                if id_wanted:
+                    wanted = id_wanted
         for vertex in obj.data.vertices:
             vertex.select = vertex.index in wanted
         bpy.ops.object.mode_set(mode="EDIT")
@@ -1173,7 +1200,7 @@ class CDMW_PT_export(bpy.types.Panel):
                 target_session = hub
                 layout.prop(state, "send_target")
 
-        ctx = target_session.detect_export_context(selected_target)
+        ctx = target_session.detect_export_context(selected_target, inspect_mesh=False)
         card = layout.box()
         if ctx["kind"] == "none":
             card.label(text=tr("Import or select a mesh to export."), icon="INFO")
@@ -1195,6 +1222,7 @@ class CDMW_PT_export(bpy.types.Panel):
             if found.get("elements"):
                 sel = line.operator("cdmw.bridge_select", text="", icon="RESTRICT_SELECT_OFF")
                 sel.part, sel.elements = found["part"], ",".join(map(str, found["elements"]))
+                sel.use_vertex_ids = str(found.get("code") or "") in {"HARD_EDGE", "UV_SEAM_ADDED"}
             if found.get("fixer"):
                 fix = line.operator("cdmw.bridge_autofix", text=tr("Fix"))
                 fix.fixer = found["fixer"]
@@ -1207,17 +1235,25 @@ class CDMW_PT_export(bpy.types.Panel):
             dmm_op.link_id = target_session.link_id
             dmm_op.target_asset_id = selected_target
             file_op = actions.operator("cdmw.bridge_export_game_file", text=tr("Export Game File..."), icon="EXPORT")
+            file_op.link_id = target_session.link_id
             file_op.target_asset_id = selected_target
 
+        if state is not None and ctx["kind"] in {"mesh_edit", "mesh_replacement"}:
+            actions.prop(state, "include_textures")
         send_op = actions.operator("cdmw.bridge_send", text=tr("Open in CDMW"), icon="SCREEN_BACK")
-        send_op.route = ctx["route"]
+        send_op.route = "auto" if ctx["kind"] in {"mesh_edit", "mesh_replacement"} else ctx["route"]
         send_op.link_id = target_session.link_id
         send_op.target_asset_id = selected_target
+        send_op.include_textures = bool(state.include_textures) if state is not None else False
 
         if hub is not None and hub.live_link_available:
             actions.operator("cdmw.bridge_live_preview", text=tr("Preview in Game"), icon="PLAY")
 
-        res = (hub.last_export_result if hub is not None else {}) or target_session.last_result
+        res = (
+            getattr(target_session, "last_export_result", None)
+            or (hub.last_export_result if (hub is not None and target_session is hub) else {})
+            or target_session.last_result
+        )
         if res and res.get("message"):
             rbox = layout.box()
             rbox.label(text=str(res["message"]), icon="CHECKMARK" if res.get("ok") else "ERROR")

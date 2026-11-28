@@ -365,7 +365,7 @@ def build_archive_texture_payload_from_png(
         )
         native_output_path = output_dir / f"{target_stem}.dds"
         try:
-            from cdmw.core.texture_native import encode_dds_with_directxtex
+            from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
 
             native_report = encode_dds_with_directxtex(
                 normalized_png_path,
@@ -374,6 +374,7 @@ def build_archive_texture_payload_from_png(
                 width=original_info.width,
                 height=original_info.height,
                 mip_count=mip_count,
+                source_color_policy=default_png_source_color_policy(original_info.dds_format),
                 timeout_seconds=120.0,
             )
         except Exception as exc:

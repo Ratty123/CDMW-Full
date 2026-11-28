@@ -675,7 +675,22 @@ def _bake_complete_swap_material_atlas_png(
             report.errors.append(f"Cannot atlas/bake {target_name}: missing source slot {slot_kind} for {material_name}.")
             continue
         try:
-            image = Image.open(_source_slot_png_with_base_color_factor_path(source_slot)).convert("RGBA")
+            from cdmw.core.texture_native import open_image_with_dds_fallback
+
+            with open_image_with_dds_fallback(
+                _source_slot_png_with_base_color_factor_path(source_slot),
+                slot_kind=slot_kind or "material",
+            ) as opened:
+                image = opened.convert("RGBA")
+            if (
+                str(slot_kind or "").strip().lower() == "normal"
+                and str(getattr(source_slot, "normal_space", "") or "").strip().lower() in {"green_up", "opengl", "ogl"}
+            ):
+                r, g, b, a = image.split()
+                g = g.point(lambda value: 255 - int(value))
+                flipped = Image.merge("RGBA", (r, g, b, a))
+                image.close()
+                image = flipped
         except Exception as exc:
             report.errors.append(
                 f"Cannot atlas/bake {target_name}: source {slot_kind} texture for {material_name} is unreadable: {source_slot.source_path} ({exc})."

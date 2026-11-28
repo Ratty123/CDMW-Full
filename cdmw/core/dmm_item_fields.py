@@ -5,6 +5,7 @@ on the donor. Names follow the public V3 schema at dmm-parser 2e3b7a59c49f;
 this module neither imports that parser nor claims manager/runtime validation.
 The 2.05 shop value's raw_h byte follows dmm-parser 9778425d672b.
 """
+from cdmw.core.compact_static import field_payload
 from cdmw.core.item_layout import read_item_layout
 from cdmw.core.new_item_record import Cursor, RecordError
 
@@ -26,13 +27,19 @@ def price(reader):
         (('price', 'Q'), ('sym_no', 'I'), ('item_info_wrapper', 'I'))))
 
 
-def enchant(reader):
+def enchant(reader, *, generation='current'):
     level = reader.unpack('H')
     stats = {name: array(reader, lambda r: record(r, (('stat', 'I'), ('change_mb', fmt))))
              for name, fmt in (('max_stat_list', 'q'), ('regen_stat_list', 'q'),
                                ('stat_list_static', 'q'), ('stat_list_static_level', 'b'))}
-    return dict(level=level, enchant_stat_data=stats, buy_price_list=array(reader, price),
-                equip_buffs=array(reader, lambda r: record(r, (('buff', 'I'), ('level', 'I')))),
+    prices = array(reader, price)
+    equip_buffs = array(reader, lambda r: record(r, (('buff', 'I'), ('level', 'I'))))
+    if generation == 'compact':
+        passive = array(reader, lambda r: record(r, (('buff', 'I'), ('level', 'I'))))
+        if passive:
+            raise RecordError('DMM V3: equipment passive buffs are unsupported.')
+    return dict(level=level, enchant_stat_data=stats, buy_price_list=prices,
+                equip_buffs=equip_buffs,
                 unk_u32_112=reader.unpack('I'))
 
 
@@ -71,7 +78,7 @@ _SCALARS = {
 _LISTS = {'_multiChangeInfoList': 'multi_change_info_list', '_itemUseInfoList': 'item_use_info_list'}
 
 
-def item_patches(source, final, *, key_layout=None):
+def item_patches(source, final, *, key_layout=None, source_string_key=None, final_string_key=None):
     """Every changed byte belongs to a typed field, or the export refuses."""
     before, after = read_item_layout(source, key_layout=key_layout), read_item_layout(final, key_layout=key_layout)
     if before.generation != after.generation or set(before.fields) != set(after.fields):
@@ -80,7 +87,25 @@ def item_patches(source, final, *, key_layout=None):
     for field in after.fields:
         if field in ('_key', '_staticInfoIndex') or before.data(field) == after.data(field):
             continue
-        reader = Cursor(after.data(field))
+        payload = field_payload(after, field)
+        if payload is None:
+            if field in _LISTS:
+                path, value = _LISTS[field], []
+            elif field in ('_enchantDataList', '_priceList', '_equipPassiveSkillList', '_repairDataList'):
+                path = {
+                    '_enchantDataList': 'enchant_data_list',
+                    '_priceList': 'price_list',
+                    '_equipPassiveSkillList': 'equip_passive_skill_list',
+                    '_repairDataList': 'repair_data_list',
+                }[field]
+                value = []
+            elif field == '_dropDefaultData':
+                path, value = 'drop_default_data', None
+            else:
+                raise RecordError(f'DMM V3 cannot represent cleared ItemInfo field {field}.')
+            patches.append(dict(path=path, new=value))
+            continue
+        reader = Cursor(payload)
         if field in _SCALARS:
             path, fmt = _SCALARS[field]
             value = reader.unpack(fmt)
@@ -91,7 +116,7 @@ def item_patches(source, final, *, key_layout=None):
         elif field in ('_itemName', '_itemDesc'):
             path, value = {'_itemName': 'item_name', '_itemDesc': 'item_desc'}[field], local_string(reader)
         elif field == '_enchantDataList':
-            path, value = 'enchant_data_list', array(reader, enchant)
+            path, value = 'enchant_data_list', array(reader, lambda r: enchant(r, generation=after.generation))
         elif field == '_priceList':
             path, value = 'price_list', array(reader, price)
         elif field == '_dropDefaultData':
@@ -112,10 +137,15 @@ def item_patches(source, final, *, key_layout=None):
             raise RecordError(f'DMM V3 cannot represent the changed ItemInfo field {field}. Use the existing export.')
         reader.finish()
         patches.append(dict(path=path, new=value))
+    if '_stringKey' not in after.fields and final_string_key:
+        if str(final_string_key) != str(source_string_key or ''):
+            patches.append(dict(path='string_key', new=str(final_string_key)))
     # Inherited over-cap lists also exceed the manager guide's supported scope.
-    passive = Cursor(after.data('_equipPassiveSkillList'))
-    if passive.count() > 4:
-        raise RecordError('DMM V3: at most four equipment passive skills are supported.')
+    passive_bytes = field_payload(after, '_equipPassiveSkillList')
+    if passive_bytes is not None:
+        passive = Cursor(passive_bytes)
+        if passive.count() > 4:
+            raise RecordError('DMM V3: at most four equipment passive skills are supported.')
     return patches
 
 

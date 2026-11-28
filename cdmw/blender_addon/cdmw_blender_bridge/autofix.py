@@ -126,7 +126,8 @@ def smooth_seam_normals(obj, package) -> int:
     source = row.get("source_normals") or []
     changed = 0
     for vid, loops in by_id.items():
-        copies = [tuple(corner_normals[i]) for i in loops]
+        # Transform Blender Z-up normals (x, y, z) to glTF Y-up (x, z, -y) to match source_normals.
+        copies = [(corner_normals[i].x, corner_normals[i].z, -corner_normals[i].y) for i in loops]
         if len(loops) < 2 or checks.split_normal_folds(copies, source[vid] if vid < len(source) else None):
             continue
         mean = sum((corner_normals[i] for i in loops), Vector()).normalized()
@@ -158,7 +159,7 @@ def apply_transforms(obj, package) -> int:
     baseline = list(obj.get("cdmw_matrix", []))
     if len(baseline) != 16:
         return 0
-    sent = Matrix([baseline[i * 4:(i + 1) * 4] for i in range(4)]).transposed()
+    sent = Matrix([baseline[i * 4:(i + 1) * 4] for i in range(4)])
     delta = sent.inverted() @ obj.matrix_world
     if all(abs(delta[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
         return 0

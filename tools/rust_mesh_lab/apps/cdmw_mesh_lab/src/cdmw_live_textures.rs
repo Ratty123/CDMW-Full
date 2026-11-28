@@ -42,13 +42,15 @@ pub struct LayerTextureEdits {
     sources: BTreeMap<String, String>,
     /// Each edited source's bytes as the session loaded them, before its first edit.
     originals: BTreeMap<String, Arc<[u8]>>,
+    /// Direct material-slot texture edits preserved across renderer replacement (R-H11).
+    direct: BTreeMap<String, Arc<[u8]>>,
 }
 
 impl LayerTextureEdits {
     #[cfg(test)]
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.edits.is_empty()
+        self.edits.is_empty() && self.direct.is_empty()
     }
 
     /// The source hash (lower case) CDMW knows a layer texture by.
@@ -126,6 +128,27 @@ impl LayerTextureEdits {
         (0..layers.len())
             .filter(|&index| put_edit(&mut layers[index], &self.sources, &source, edit))
             .collect()
+    }
+
+    /// Record an edited direct material texture so renderer rebuilds restore it (R-H11).
+    pub fn record_direct(&mut self, source: &str, bytes: &[u8]) {
+        self.direct
+            .insert(source.to_ascii_lowercase(), Arc::from(bytes));
+    }
+
+    /// Reapply every recorded direct material texture edit onto `renderer` using `sources`.
+    pub fn reapply_direct(&self, renderer: &mut WindowRenderer, sources: &[String]) {
+        for (source, bytes) in &self.direct {
+            let direct = sources
+                .iter()
+                .enumerate()
+                .filter(|(_, known)| **known == *source)
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>();
+            if !direct.is_empty() {
+                let _ = renderer.replace_material_textures(&direct, bytes);
+            }
+        }
     }
 
     /// Put every edit into `layers` (materials read again or remapped).
@@ -221,6 +244,7 @@ pub fn apply_texture_update(
         renderer
             .replace_material_textures(&direct, &bytes)
             .map_err(|error| error.to_string())?;
+        edits.record_direct(&source, &bytes);
     }
     if layered {
         let changed = edits.record(layers, &source, bytes);
@@ -344,7 +368,10 @@ mod tests {
         let mut layers = vec![set(4, &mask, &colour)];
         let mut edits = LayerTextureEdits::default();
         let source = mask.source_sha256.to_ascii_lowercase();
-        assert!(edits.original_bytes(&source).is_none(), "nothing edited yet");
+        assert!(
+            edits.original_bytes(&source).is_none(),
+            "nothing edited yet"
+        );
         edits.record(&mut layers, &source, edit_bytes([1, 2, 3, 255]));
         edits.record(&mut layers, &source, edit_bytes([4, 5, 6, 255]));
         // 3D PBR Paint puts kept mask layers back over this, not over the edit
@@ -636,5 +663,14 @@ mod tests {
             application.cdmw_published_live_textures.is_none(),
             "CDMW is told again what shows live"
         );
+    }
+
+    #[test]
+    fn record_direct_tracks_edited_texture_and_clears_on_new_session() {
+        let mut edits = LayerTextureEdits::default();
+        assert!(edits.is_empty());
+        edits.record_direct("ABCD1234", b"dds-bytes");
+        assert!(!edits.is_empty());
+        assert!(edits.direct.contains_key("abcd1234"));
     }
 }

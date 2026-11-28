@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QRunnable, QSize, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRunnable, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -174,6 +174,23 @@ class LiveTextureTarget:
     in_renderer: bool = True
 
 
+def _coerce_rgba_array(rgba: object) -> np.ndarray | None:
+    if isinstance(rgba, QImage):
+        if rgba.isNull():
+            return None
+        converted = rgba.convertToFormat(QImage.Format.Format_RGBA8888)
+        w, h = int(converted.width()), int(converted.height())
+        if w <= 0 or h <= 0:
+            return None
+        ptr = converted.constBits()
+        arr = np.frombuffer(ptr, dtype=np.uint8, count=h * converted.bytesPerLine()).reshape((h, converted.bytesPerLine()))
+        return np.ascontiguousarray(arr[:, : w * 4].reshape((h, w, 4)).copy())
+    arr = np.asarray(rgba, dtype=np.uint8)
+    if arr.ndim != 3 or arr.shape[2] != 4:
+        return None
+    return np.ascontiguousarray(arr)
+
+
 def rgba_array_image(rgba: object) -> QImage:
     """A detached QImage of a uint8 RGBA array."""
 
@@ -270,6 +287,9 @@ class MeshEditorTextureTools(QDockWidget):
         self._ui_font: QFont | None = None
         #: Monotonic counter bumped on ``show_empty`` to invalidate late async opens.
         self._open_generation = 0
+        self._target_open_generation = 0
+        self._open_in_flight = False
+        self._pending_live_rgba: dict[tuple[str, str], tuple[object, str]] = {}
         #: Set by the tab: the Mesh Editor session (or None), and the Textures panel's parts
         #: for a texture (source hash, game path) -> part numbers.
         self.mesh_session_reader: Callable[[], object] | None = None
@@ -352,12 +372,17 @@ class MeshEditorTextureTools(QDockWidget):
 
     # Opening -----------------------------------------------------------------
 
-    def open_target(self, target: LiveTextureTarget) -> None:
+    def open_target(self, target: LiveTextureTarget, *, live_rgba: object = None) -> None:
         """Open ``target`` here (or bring it forward if it is already open)."""
 
         editor = self._ensure_editor()
+        self._target_open_generation += 1
+        open_gen = self._target_open_generation
         self.target = target
         self._targets[_target_key(target.source_path)] = target
+        key = (target.session_id, target.source_sha256.lower())
+        if live_rgba is not None:
+            self._pending_live_rgba[key] = (live_rgba, "Live Texture")
         self._show_warning_marker()
         self.title_label.setText(target.display_name)
         self.title_label.setToolTip(target.game_path or target.display_name)
@@ -371,9 +396,38 @@ class MeshEditorTextureTools(QDockWidget):
             mesh_channel=target.channel,
             mesh_commit_mode="live",
         )
+        opened_sync = False
+
+        def _on_opened(ok: bool, _msg: str = "") -> None:
+            nonlocal opened_sync
+            opened_sync = True
+            if open_gen == self._target_open_generation:
+                self._open_in_flight = False
+            if not ok or open_gen != self._target_open_generation:
+                return
+            pending = self._pending_live_rgba.pop(key, None)
+            if (
+                pending is not None
+                and self.target is not None
+                and self.target.session_id == target.session_id
+                and self.target.source_sha256.lower() == target.source_sha256.lower()
+            ):
+                rgba_val, rgba_label = pending
+                arr = _coerce_rgba_array(rgba_val)
+                apply_fn = getattr(self.editor, "apply_external_rgba_update", None)
+                if arr is not None and callable(apply_fn) and apply_fn(arr, label=rgba_label):
+                    self.observe_history(self.target)
+
         open_source = getattr(editor, "open_source_path", None)
         if callable(open_source):
-            open_source(Path(target.source_path), binding=binding)
+            self._open_in_flight = True
+            try:
+                open_source(Path(target.source_path), binding=binding, report_result=_on_opened)
+            except TypeError:
+                open_source(Path(target.source_path), binding=binding)
+                _on_opened(True, "")
+            if opened_sync and open_gen == self._target_open_generation:
+                self._open_in_flight = False
         if self.select_from_mesh_button is not None:
             self.select_from_mesh_button.setEnabled(True)
         self.show()
@@ -385,6 +439,9 @@ class MeshEditorTextureTools(QDockWidget):
         The edits are the document's (its draft, Finish, Build Mod), not the panel's."""
 
         self._open_generation += 1
+        self._target_open_generation += 1
+        self._open_in_flight = False
+        self._pending_live_rgba.clear()
         cancel_open = getattr(self.editor, "cancel_pending_source_open", None)
         if callable(cancel_open):
             cancel_open()
@@ -405,6 +462,9 @@ class MeshEditorTextureTools(QDockWidget):
         self.emptied.emit()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if QCoreApplication.closingDown():
+            super().closeEvent(event)
+            return
         # The host decides: it hides the panel; the edit stays.
         event.ignore()
         self.close_requested.emit()
@@ -507,26 +567,49 @@ class MeshEditorTextureTools(QDockWidget):
 
     # Edits -------------------------------------------------------------------
 
+    def iter_shutdown_workers(self) -> tuple[tuple[str, object | None, object | None], ...]:
+        editor = self.editor
+        iterator = getattr(editor, "iter_shutdown_workers", None) if editor is not None else None
+        if callable(iterator):
+            return tuple(iterator())
+        return ()
+
+    def request_shutdown(self) -> None:
+        self._open_generation += 1
+        self._target_open_generation += 1
+        self._open_in_flight = False
+        self._pending_live_rgba.clear()
+        editor = self.editor
+        stop = getattr(editor, "request_shutdown", None) if editor is not None else None
+        if callable(stop):
+            stop()
+
     def _on_patch(self, patch: object) -> None:
-        binding = getattr(patch, "binding", None)
-        if binding is None or getattr(binding, "launch_origin", "") != LAUNCH_ORIGIN:
-            return
-        session_id = str(getattr(binding, "mesh_session_id", "") or "")
-        source_sha256 = str(getattr(binding, "mesh_resource_id", "") or "")
-        if not session_id or not source_sha256:
-            return
-        target = next((t for t in self._targets.values()
-                       if t.session_id == session_id and t.source_sha256 == source_sha256), None)
-        if target is None:
-            return
+        lease = getattr(patch, "composite_lease", None)
         try:
-            image = rgba_array_image(getattr(patch, "current_rgba", None))
-        except (TypeError, ValueError):
-            return
-        # The editor's first history entry is the opened file; any later one is an edit.
-        changed = int(getattr(self.editor, "history_index", 1) or 0) > 0
-        self.texture_edited.emit(session_id, source_sha256, image, changed)
-        self.observe_history(target)
+            binding = getattr(patch, "binding", None)
+            if binding is None or getattr(binding, "launch_origin", "") != LAUNCH_ORIGIN:
+                return
+            session_id = str(getattr(binding, "mesh_session_id", "") or "")
+            source_sha256 = str(getattr(binding, "mesh_resource_id", "") or "")
+            if not session_id or not source_sha256:
+                return
+            target = next((t for t in self._targets.values()
+                           if t.session_id == session_id and t.source_sha256 == source_sha256), None)
+            if target is None:
+                return
+            try:
+                image = rgba_array_image(getattr(patch, "current_rgba", None))
+            except (TypeError, ValueError):
+                return
+            # The editor's first history entry is the opened file; any later one is an edit.
+            changed = int(getattr(self.editor, "history_index", 1) or 0) > 0
+            self.texture_edited.emit(session_id, source_sha256, image, changed)
+            self.observe_history(target)
+        finally:
+            release = getattr(lease, "release", None)
+            if callable(release):
+                release()
 
     def observe_history(self, target: LiveTextureTarget | None) -> None:
         """Tell the shared history what the editor's history for ``target`` now holds."""
@@ -553,6 +636,9 @@ class MeshEditorTextureTools(QDockWidget):
         editor = self.editor
         if editor is None or not source_sha256:
             return False
+        arr = _coerce_rgba_array(rgba)
+        if arr is None:
+            return False
         wanted_sha = str(source_sha256).lower()
         target = None
         if self.target is not None and (
@@ -570,11 +656,19 @@ class MeshEditorTextureTools(QDockWidget):
                 None,
             )
             if target is not None:
+                key = (target.session_id, wanted_sha)
+                self._pending_live_rgba[key] = (arr, label)
                 self.open_target(target)
+                if key not in self._pending_live_rgba or self._open_in_flight:
+                    return True
+                self._pending_live_rgba.pop(key, None)
         if target is None:
             return False
+        if self._open_in_flight:
+            self._pending_live_rgba[(target.session_id, wanted_sha)] = (arr, label)
+            return True
         apply_fn = getattr(self.editor, "apply_external_rgba_update", None)
-        if not callable(apply_fn) or not apply_fn(rgba, label=label):
+        if not callable(apply_fn) or not apply_fn(arr, label=label):
             return False
         self.observe_history(target)
         return True

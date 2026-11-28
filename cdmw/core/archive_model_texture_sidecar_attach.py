@@ -29,6 +29,7 @@ from cdmw.core.upscale_profiles import normalize_texture_reference_for_sidecar_l
 
 from cdmw.core import archive_model_texture_config as _config
 from cdmw.core.archive_model_texture_resolution import (
+    _model_texture_semantic_priority,
     _prefetch_archive_model_texture_preview_paths,
     _resolve_model_texture_archive_entry,
 )

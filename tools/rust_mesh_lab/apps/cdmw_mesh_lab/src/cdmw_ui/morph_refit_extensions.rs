@@ -508,12 +508,16 @@ impl LabApplication {
                 cdmw_readable(ui, REFIT_ARMOR_COLOUR),
                 crate::localization::tr(state_str(hiding, "conflict_warning").unwrap_or("")),
             );
-            ui.weak(crate::localization::tr("Quick layer toggles (or edit names directly):"));
+            ui.weak(crate::localization::tr(
+                "Quick layer toggles (or edit names directly):",
+            ));
             ui.small(crate::localization::tr("Also hide layers:"));
             ui.horizontal_wrapped(|ui| {
                 let current_add = receiver_list(&edits.add_receivers);
                 for layer in COMMON_HIDING_LAYERS {
-                    let mut checked = current_add.iter().any(|item| item.eq_ignore_ascii_case(layer));
+                    let mut checked = current_add
+                        .iter()
+                        .any(|item| item.eq_ignore_ascii_case(layer));
                     if ui.checkbox(&mut checked, layer).changed() {
                         toggle_layer_name(&mut edits.add_receivers, layer, checked);
                     }
@@ -527,7 +531,9 @@ impl LabApplication {
             ui.horizontal_wrapped(|ui| {
                 let current_remove = receiver_list(&edits.remove_receivers);
                 for layer in COMMON_HIDING_LAYERS {
-                    let mut checked = current_remove.iter().any(|item| item.eq_ignore_ascii_case(layer));
+                    let mut checked = current_remove
+                        .iter()
+                        .any(|item| item.eq_ignore_ascii_case(layer));
                     if ui.checkbox(&mut checked, layer).changed() {
                         toggle_layer_name(&mut edits.remove_receivers, layer, checked);
                     }
@@ -541,7 +547,7 @@ impl LabApplication {
             let remove = receiver_list(&edits.remove_receivers);
             if ui
                 .add_enabled(
-                    !busy && !(add.is_empty() && remove.is_empty()),
+                    !busy && (!add.is_empty() || !remove.is_empty()),
                     Button::new(crate::localization::tr("Use custom rule")),
                 )
                 .on_disabled_hover_text(crate::localization::tr(
@@ -611,11 +617,16 @@ impl LabApplication {
         if !ext["jiggle_transfer"]["settings"].is_null() {
             active_parts.push(crate::localization::tr("Jiggle Transfer ON"));
         }
-        if let Some(tag) = ext["body_hiding"]["choice"]["tag"].as_str().filter(|s| !s.is_empty()) {
+        if let Some(tag) = ext["body_hiding"]["choice"]["tag"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+        {
             active_parts.push(format!("{}: {tag}", crate::localization::tr("Body hiding")));
         }
         let recipe_summary = if active_parts.is_empty() {
-            crate::localization::tr("Active recipe: Standard refit (no extra port, jiggle, or hiding overrides)")
+            crate::localization::tr(
+                "Active recipe: Standard refit (no extra port, jiggle, or hiding overrides)",
+            )
         } else {
             format!(
                 "{}: {}",

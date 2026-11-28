@@ -323,7 +323,7 @@ def test_edit_in_blender_starts_directly_only_when_the_model_is_open(app, monkey
 
     sent, messages = [], []
     monkeypatch.setattr(commands, "_send", lambda tab, command, arguments: sent.append(command) or True)
-    editor = SimpleNamespace(standalone_rust_host_output_commands_supported=True)
+    editor = SimpleNamespace(standalone_rust_ready=True, standalone_rust_host_output_commands_supported=True)
     tab = SimpleNamespace(_model_part_editor_widget=editor, _model_part_editor_is_open=lambda: True,
                           controller=SimpleNamespace(status_message=SimpleNamespace(
                               emit=lambda text, error: messages.append(text))))
@@ -335,3 +335,6 @@ def test_edit_in_blender_starts_directly_only_when_the_model_is_open(app, monkey
     editor.standalone_rust_host_output_commands_supported = False
     tab._model_part_editor_is_open = lambda: True
     assert not start("blender"), "an older helper keeps the hint"
+    editor.standalone_rust_host_output_commands_supported = True
+    editor.standalone_rust_ready = False
+    assert not start("blender"), "an unready helper keeps the hint"

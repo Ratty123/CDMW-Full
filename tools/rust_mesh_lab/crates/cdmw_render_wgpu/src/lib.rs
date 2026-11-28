@@ -8,22 +8,22 @@ mod shader_controls_proof;
 use gpu_lifecycle::GpuFaults;
 pub use gpu_lifecycle::GpuRecovery;
 
+mod dye_mask_proof;
 mod effect_depth;
 mod effect_hdr;
 mod effect_hdr_proof;
-mod dye_mask_proof;
 mod effect_mesh;
 mod effect_mesh_proof;
 mod effect_mesh_shader;
 mod effect_particle_proof;
 mod effect_particle_shader;
+pub use dye_mask_proof::run_headless_dye_mask_proof;
+pub use effect_hdr_proof::run_headless_effect_hdr_proof;
 pub use effect_mesh::{
     EffectLightningMaterial, EffectMeshAsset, EffectMeshInstance, EffectMeshParticle,
     EffectMeshVertex, EffectMeshView, MAX_EFFECT_MESH_TRIANGLES,
 };
 pub use effect_mesh_proof::run_headless_effect_mesh_deformation;
-pub use dye_mask_proof::run_headless_dye_mask_proof;
-pub use effect_hdr_proof::run_headless_effect_hdr_proof;
 mod selection_overlay;
 pub use selection_overlay::verify_face_selection_depth;
 mod ground;
@@ -37,11 +37,10 @@ pub mod tile_upload;
 pub use lighting_depth::LightingDepthSettings;
 pub use lighting_depth::verify_lighting_depth_compatibility;
 pub use material_layers::{
-    BLEND_MATERIAL_SLOT, BLEND_NORMAL_SLOT, BLEND_SLOT, DETAIL_MASK_SLOT, GRIME_SLOT,
-    LAYER_CONTROL_COLOUR_ONLY, LAYER_CONTROL_NO_BASE, LAYER_CONTROL_OVERLAY,
-    LAYER_CONTROL_OVERLAY_LUMA, LAYER_MODE_LEGACY, LAYER_TEXTURE_SLOTS, LayerEntryUniform,
-    LayerTexture, LayerUniform, MaterialLayerSet, OVERLAY_SLOT, BLEND_HEIGHT_BASE,
-    LAYER_MODE_BLEND_HEIGHT,
+    BLEND_HEIGHT_BASE, BLEND_MATERIAL_SLOT, BLEND_NORMAL_SLOT, BLEND_SLOT, DETAIL_MASK_SLOT,
+    GRIME_SLOT, LAYER_CONTROL_COLOUR_ONLY, LAYER_CONTROL_NO_BASE, LAYER_CONTROL_OVERLAY,
+    LAYER_CONTROL_OVERLAY_LUMA, LAYER_MODE_BLEND_HEIGHT, LAYER_MODE_LEGACY, LAYER_TEXTURE_SLOTS,
+    LayerEntryUniform, LayerTexture, LayerUniform, MaterialLayerSet, OVERLAY_SLOT,
     material_layers_supported,
 };
 pub use texture_upload::run_headless_texture_upload_comparison;
@@ -174,6 +173,9 @@ const MATERIAL_FLIP_V: u32 = 16777216u;
 const MATERIAL_ALPHA_BLEND: u32 = 33554432u;
 const MATERIAL_GLTF_PBR: u32 = 67108864u;
 const MATERIAL_GPU_LAYERS: u32 = 134217728u;
+const MATERIAL_NORMAL_SIGNED: u32 = 268435456u;
+const MATERIAL_SKIN_DETAIL_NORMAL_SIGNED: u32 = 536870912u;
+const MATERIAL_SHADER_NORMAL_SIGNED: u32 = 1073741824u;
 const MATERIAL_MIP_LOD_BIAS: f32 = -2.0;
 // SkinnedMeshSkin's subsurface offset, _skinBaseSubsurface * 2 - 1 at its default 1.0.
 const SKIN_BASE_SUBSURFACE_ADD: f32 = 1.0;
@@ -978,7 +980,11 @@ fn shade_surface_ex(
     let bitangent = normalize(cross(geometry_normal, tangent)) * input.tangent.w;
     var tangent_normal = vec3<f32>(0.0, 0.0, 1.0);
     if (material.flags & MATERIAL_NORMAL) != 0u {
-        var tangent_xy = textureSampleBias(normal_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS).xy * 2.0 - vec2<f32>(1.0);
+        let normal_xy_raw = textureSampleBias(normal_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS).xy;
+        var tangent_xy = select(
+            normal_xy_raw * 2.0 - vec2<f32>(1.0),
+            normal_xy_raw,
+            (material.flags & MATERIAL_NORMAL_SIGNED) != 0u);
         if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u {
             tangent_xy.y = -tangent_xy.y;
         }
@@ -993,7 +999,14 @@ fn shade_surface_ex(
     if shader_kind == 4.0 && shader_has_mask && shader_value(31u) > 0.5 {
         let weight = textureSampleLevel(skin_detail_mask_texture, material_sampler, sample_uv, 0.0).r * shader_value(4u);
         let detail_uv = sample_uv / max(shader_value(5u), 0.0001);
-        let detail = textureSampleLevel(skin_detail_normal_texture, material_sampler, detail_uv, 0.0).xy * 2.0 - vec2<f32>(1.0);
+        let detail_raw = textureSampleLevel(skin_detail_normal_texture, material_sampler, detail_uv, 0.0).xy;
+        var detail = select(
+            detail_raw * 2.0 - vec2<f32>(1.0),
+            detail_raw,
+            (material.flags & MATERIAL_SHADER_NORMAL_SIGNED) != 0u);
+        if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u {
+            detail.y = -detail.y;
+        }
         tangent_normal = safe_normalize(vec3<f32>(tangent_normal.xy + detail * weight, tangent_normal.z), vec3<f32>(0.0, 0.0, 1.0));
     }
     if (material.flags & MATERIAL_SKIN_DETAIL_MASK) != 0u {
@@ -1008,11 +1021,15 @@ fn shade_surface_ex(
     }
     let skin_detail_uv = sample_uv / max(material.skin_detail_scale, 0.001);
     if (material.flags & MATERIAL_SKIN_DETAIL_NORMAL) != 0u && skin_detail_weight > 0.0001 {
-        var detail_xy = textureSampleBias(
+        let detail_sample_raw = textureSampleBias(
             skin_detail_normal_texture,
             material_sampler,
             skin_detail_uv,
-            MATERIAL_MIP_LOD_BIAS).xy * 2.0 - vec2<f32>(1.0);
+            MATERIAL_MIP_LOD_BIAS).xy;
+        var detail_xy = select(
+            detail_sample_raw * 2.0 - vec2<f32>(1.0),
+            detail_sample_raw,
+            (material.flags & MATERIAL_SKIN_DETAIL_NORMAL_SIGNED) != 0u);
         if (material.flags & MATERIAL_NORMAL_Y_INVERTED) != 0u {
             detail_xy.y = -detail_xy.y;
         }
@@ -1030,20 +1047,15 @@ fn shade_surface_ex(
     var height_value = 0.5;
     if (material.flags & MATERIAL_HEIGHT) != 0u {
         height_value = textureSampleBias(height_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS).r;
-        var height_uv_x = dpdx(sample_uv);
-        var height_uv_y = dpdy(sample_uv);
-        if dot(height_uv_x, height_uv_x) < 1e-8 {
-            height_uv_x = vec2<f32>(1.0 / 1024.0, 0.0);
-        }
-        if dot(height_uv_y, height_uv_y) < 1e-8 {
-            height_uv_y = vec2<f32>(0.0, 1.0 / 1024.0);
-        }
-        let height_x = textureSampleBias(height_texture, material_sampler, sample_uv + height_uv_x, MATERIAL_MIP_LOD_BIAS).r
-            - textureSampleBias(height_texture, material_sampler, sample_uv - height_uv_x, MATERIAL_MIP_LOD_BIAS).r;
-        let height_y = textureSampleBias(height_texture, material_sampler, sample_uv + height_uv_y, MATERIAL_MIP_LOD_BIAS).r
-            - textureSampleBias(height_texture, material_sampler, sample_uv - height_uv_y, MATERIAL_MIP_LOD_BIAS).r;
+        let height_dims = max(vec2<f32>(textureDimensions(height_texture)), vec2<f32>(1.0));
+        let step_uv = vec2<f32>(1.0) / height_dims;
+        let dh_du = textureSampleBias(height_texture, material_sampler, sample_uv + vec2<f32>(step_uv.x, 0.0), MATERIAL_MIP_LOD_BIAS).r
+            - textureSampleBias(height_texture, material_sampler, sample_uv - vec2<f32>(step_uv.x, 0.0), MATERIAL_MIP_LOD_BIAS).r;
+        let dh_dv = textureSampleBias(height_texture, material_sampler, sample_uv + vec2<f32>(0.0, step_uv.y), MATERIAL_MIP_LOD_BIAS).r
+            - textureSampleBias(height_texture, material_sampler, sample_uv - vec2<f32>(0.0, step_uv.y), MATERIAL_MIP_LOD_BIAS).r;
+        let v_sign = select(1.0, -1.0, (material.flags & MATERIAL_FLIP_V) != 0u);
         let height_normal = normalize(
-            surface_normal - tangent * height_x * 2.4 + bitangent * height_y * 2.4);
+            surface_normal - tangent * dh_du * 2.4 - bitangent * (dh_dv * v_sign) * 2.4);
         surface_normal = normalize(mix(
             surface_normal,
             height_normal,
@@ -1912,7 +1924,12 @@ impl LightingPreset {
     /// The presets a viewport offers. Game icon studio stays readable by id for
     /// the icon audits, but is retired from the menus: Studio (fixed lights)
     /// is the default and is tuned against the game's icons.
-    pub const MENU: [Self; 4] = [Self::StudioFixed, Self::NeutralStudio, Self::Showcase, Self::Dark];
+    pub const MENU: [Self; 4] = [
+        Self::StudioFixed,
+        Self::NeutralStudio,
+        Self::Showcase,
+        Self::Dark,
+    ];
 
     /// The id CDMW stores in its shared Preview settings.
     #[must_use]
@@ -2085,6 +2102,9 @@ const MATERIAL_TEXTURE_TINT: u32 = 8388608;
 const MATERIAL_FLIP_V: u32 = 16777216;
 const MATERIAL_ALPHA_BLEND: u32 = 33554432;
 const MATERIAL_GLTF_PBR: u32 = 67108864;
+const MATERIAL_NORMAL_SIGNED: u32 = 268435456;
+const MATERIAL_SKIN_DETAIL_NORMAL_SIGNED: u32 = 536870912;
+const MATERIAL_SHADER_NORMAL_SIGNED: u32 = 1073741824;
 const NEUTRAL_MISSING_BASE_COLOR_SRGB: [u8; 4] = [144, 144, 144, 255];
 
 impl CameraUniform {
@@ -2837,6 +2857,7 @@ struct GpuMaterialTexture {
     view_format: wgpu::TextureFormat,
     role: TextureRole,
     single_channel: bool,
+    signed_normal: bool,
     material_indices_by_lod: Vec<Vec<u32>>,
 }
 
@@ -3588,7 +3609,9 @@ struct SharedSurfacePipelines {
     effect: wgpu::RenderPipeline,
 }
 
-type DevicePipelines = Arc<std::sync::Mutex<std::collections::HashMap<(wgpu::TextureFormat, u32), SharedSurfacePipelines>>>;
+type DevicePipelines = Arc<
+    std::sync::Mutex<std::collections::HashMap<(wgpu::TextureFormat, u32), SharedSurfacePipelines>>,
+>;
 
 #[derive(Clone, Debug)]
 pub struct SharedGpu {
@@ -3942,6 +3965,7 @@ impl WindowRenderer {
                 view_format: identity.view_format,
                 source_sha256: identity.source_sha256,
                 single_channel: identity.single_channel,
+                signed_normal: identity.signed_normal,
             });
         }
         let uploaded = upload_planned_dds_texture(&self.device, &self.queue, bytes, plan)?;
@@ -4218,7 +4242,8 @@ impl WindowRenderer {
             }],
         });
         let material_layers_layout = shared_surface.layer_layout.clone();
-        let pipelines = pipelines_from_shared(&device, &queue, format, sample_count, &shared_surface);
+        let pipelines =
+            pipelines_from_shared(&device, &queue, format, sample_count, &shared_surface);
         let effect_texture_bind_group_layout = create_effect_texture_bind_group_layout(&device);
         let effect_sampler = create_effect_sampler(&device);
         let effect_textures = vec![create_procedural_effect_texture(
@@ -4690,18 +4715,27 @@ impl WindowRenderer {
     /// Direction to the camera, camera right and camera up, as last set.
     pub fn camera_basis(&self) -> [[f32; 3]; 3] {
         let axis = |value: [f32; 4]| [value[0], value[1], value[2]];
-        [axis(self.camera_uniform.view_direction), axis(self.camera_uniform.camera_right), axis(self.camera_uniform.camera_up)]
+        [
+            axis(self.camera_uniform.view_direction),
+            axis(self.camera_uniform.camera_right),
+            axis(self.camera_uniform.camera_up),
+        ]
     }
 
     /// Material inspection: a key light fixed in the scene instead of one that
     /// follows the camera, and the screen size the veil's net spacing assumes.
     /// `light` is the direction to the light and its strength; `None` restores
     /// the camera light. `veil_spacing_factor` 0 keeps the 2560x1440 spacing.
-    pub fn set_material_inspection(&mut self, light: Option<([f32; 3], f32)>, veil_spacing_factor: f32) {
+    pub fn set_material_inspection(
+        &mut self,
+        light: Option<([f32; 3], f32)>,
+        veil_spacing_factor: f32,
+    ) {
         let (preview_light, strength) = match light {
-            Some((direction, strength)) if direction.iter().any(|axis| axis.abs() > 1.0e-6) => {
-                ([direction[0], direction[1], direction[2], 1.0], strength.clamp(0.0, 4.0))
-            }
+            Some((direction, strength)) if direction.iter().any(|axis| axis.abs() > 1.0e-6) => (
+                [direction[0], direction[1], direction[2], 1.0],
+                strength.clamp(0.0, 4.0),
+            ),
             _ => ([0.0; 4], 1.0),
         };
         // z keeps the dye mask highlight mode (set_dye_mask_highlight).
@@ -4711,12 +4745,18 @@ impl WindowRenderer {
             self.camera_uniform.preview_settings[2],
             0.0,
         ];
-        if self.camera_uniform.preview_light == preview_light && self.camera_uniform.preview_settings == preview_settings {
+        if self.camera_uniform.preview_light == preview_light
+            && self.camera_uniform.preview_settings == preview_settings
+        {
             return;
         }
         self.camera_uniform.preview_light = preview_light;
         self.camera_uniform.preview_settings = preview_settings;
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
+        self.queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&self.camera_uniform),
+        );
     }
 
     pub fn set_overlays(&mut self, show_normals: bool, show_bounds: bool) {
@@ -5002,7 +5042,11 @@ impl WindowRenderer {
             return;
         }
         self.camera_uniform.preview_settings[2] = value;
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
+        self.queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&self.camera_uniform),
+        );
     }
 
     /// Test dye swatches (sRGB) per mask channel; `None` leaves that channel
@@ -5013,7 +5057,11 @@ impl WindowRenderer {
             return;
         }
         self.camera_uniform.dye_test = packed;
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
+        self.queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&self.camera_uniform),
+        );
     }
 
     /// Light the preview mesh from an effect emitter, or turn the light off.
@@ -5027,7 +5075,11 @@ impl WindowRenderer {
         }
         self.camera_uniform.effect_light_position = position;
         self.camera_uniform.effect_light_colour = colour;
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&self.camera_uniform));
+        self.queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&self.camera_uniform),
+        );
     }
 
     /// Publish bounded billboard/ribbon instances. Alpha particles retain a
@@ -5096,35 +5148,35 @@ impl WindowRenderer {
             .iter()
             .map(|instance| {
                 let texture = &self.effect_textures[instance.texture_index];
-                let (material, material_extra) =
-                    instance.material.gpu(texture.secondary.is_some());
+                let (material, material_extra) = instance.material.gpu(texture.secondary.is_some());
                 GpuEffectBillboardInstance {
-                center: instance.center,
-                axis_right: instance.axis_right,
-                axis_up: instance.axis_up,
-                colour: instance.colour,
-                uv_rect: instance
-                    .triangle_uvs
-                    .map(|uv| [uv[0][0], uv[0][1], uv[1][0], uv[1][1]])
-                    .unwrap_or(instance.uv_rect),
-                sprite_options: [
-                    instance.texture_channel as f32,
-                    instance.frame_blend,
-                    if instance.triangle_uvs.is_some() {
-                        1.0
-                    } else {
-                        0.0
-                    },
-                    if self.effect_textures[instance.texture_index].srgb {
-                        0.0
-                    } else {
-                        1.0
-                    },
-                ],
-                third_uv: instance.triangle_uvs.map(|uv| uv[2]).unwrap_or([0.0; 2]),
-                material,
-                material_extra,
-            }})
+                    center: instance.center,
+                    axis_right: instance.axis_right,
+                    axis_up: instance.axis_up,
+                    colour: instance.colour,
+                    uv_rect: instance
+                        .triangle_uvs
+                        .map(|uv| [uv[0][0], uv[0][1], uv[1][0], uv[1][1]])
+                        .unwrap_or(instance.uv_rect),
+                    sprite_options: [
+                        instance.texture_channel as f32,
+                        instance.frame_blend,
+                        if instance.triangle_uvs.is_some() {
+                            1.0
+                        } else {
+                            0.0
+                        },
+                        if self.effect_textures[instance.texture_index].srgb {
+                            0.0
+                        } else {
+                            1.0
+                        },
+                    ],
+                    third_uv: instance.triangle_uvs.map(|uv| uv[2]).unwrap_or([0.0; 2]),
+                    material,
+                    material_extra,
+                }
+            })
             .collect::<Vec<_>>();
         self.queue
             .write_buffer(buffer, 0, bytemuck::cast_slice(&gpu));
@@ -5200,6 +5252,7 @@ impl WindowRenderer {
             view_format: uploaded.view_format,
             role,
             single_channel: uploaded.single_channel,
+            signed_normal: uploaded.signed_normal,
             material_indices_by_lod: material_indices_by_lod.to_vec(),
         });
         Ok(())
@@ -5262,8 +5315,13 @@ impl WindowRenderer {
             .map(|(material, mut indices)| {
                 let mut factor = factors.get(&material).copied().unwrap_or_default();
                 let layers_entry = self.material_layers.get(&(lod_index, material));
-                let bypassed = self.bypassed_material_layers.contains(&(lod_index, material));
-                if bypassed && let Some(layers) = layers_entry && !layers.colour_only {
+                let bypassed = self
+                    .bypassed_material_layers
+                    .contains(&(lod_index, material));
+                if bypassed
+                    && let Some(layers) = layers_entry
+                    && !layers.colour_only
+                {
                     factor.texture_tint = None;
                     factor.base_tint_strength = None;
                     factor.roughness = None;
@@ -5296,7 +5354,11 @@ impl WindowRenderer {
     /// Replace one material texture's pixels with ``bytes`` (a DDS of the same role),
     /// keeping its ownership, and bind the active materials again so the next frame
     /// shows it. Used by the Mesh Editor's live texture editing (step 8).
-    pub fn replace_material_texture(&mut self, index: usize, bytes: &[u8]) -> Result<(), RenderError> {
+    pub fn replace_material_texture(
+        &mut self,
+        index: usize,
+        bytes: &[u8],
+    ) -> Result<(), RenderError> {
         self.replace_material_textures(&[index], bytes)
     }
 
@@ -5328,6 +5390,7 @@ impl WindowRenderer {
             texture.texture = uploaded.texture;
             texture.view_format = uploaded.view_format;
             texture.single_channel = uploaded.single_channel;
+            texture.signed_normal = uploaded.signed_normal;
         }
         if let Some(lod_index) = self.active_material_lod {
             self.set_material_lod(lod_index)?;
@@ -5406,6 +5469,77 @@ impl WindowRenderer {
         .is_some_and(|factor| factor.normal_y_inverted == Some(true))
     }
 
+    #[must_use]
+    pub fn material_has_cutout_alpha(&self, lod_index: usize, material_index: u32) -> bool {
+        resolve_material_factors(
+            self.material_factors
+                .iter()
+                .map(|owned| (owned.factors, owned.material_indices_by_lod.as_slice())),
+            lod_index,
+        )
+        .ok()
+        .and_then(|factors| factors.get(&material_index).copied())
+        .is_some_and(|factor| factor.alpha_cutoff.is_some_and(|cutoff| cutoff > 0.0))
+    }
+
+    pub fn enable_pbr_paint_preview_overrides(
+        &mut self,
+        lod_index: usize,
+        material_index: u32,
+        enable_emissive: bool,
+        enable_alpha_cutout: bool,
+    ) -> Result<(), RenderError> {
+        if !enable_emissive && !enable_alpha_cutout {
+            return Ok(());
+        }
+        let mut touched = false;
+        let mut has_owner = false;
+        for owned in &mut self.material_factors {
+            if owned
+                .material_indices_by_lod
+                .get(lod_index)
+                .is_some_and(|mats| mats.contains(&material_index))
+            {
+                has_owner = true;
+                if enable_emissive {
+                    if owned.factors.emissive_intensity.unwrap_or(0.0) <= 0.0 {
+                        owned.factors.emissive_intensity = Some(1.0);
+                        touched = true;
+                    }
+                    if owned.factors.emissive_color.is_none_or(|c| c == [0.0; 3]) {
+                        owned.factors.emissive_color = Some([1.0, 1.0, 1.0]);
+                        touched = true;
+                    }
+                }
+                if enable_alpha_cutout && !owned.factors.alpha_cutoff.is_some_and(|c| c > 0.0) {
+                    owned.factors.alpha_cutoff = Some(0.5);
+                    touched = true;
+                }
+            }
+        }
+        if !has_owner {
+            let mut by_lod = vec![Vec::new(); lod_index + 1];
+            by_lod[lod_index].push(material_index);
+            let mut factors = MaterialPreviewFactors::default();
+            if enable_emissive {
+                factors.emissive_intensity = Some(1.0);
+                factors.emissive_color = Some([1.0, 1.0, 1.0]);
+            }
+            if enable_alpha_cutout {
+                factors.alpha_cutoff = Some(0.5);
+            }
+            self.material_factors.push(MaterialFactorOwnership {
+                factors,
+                material_indices_by_lod: by_lod,
+            });
+            touched = true;
+        }
+        if touched && let Some(active_lod) = self.active_material_lod {
+            self.set_material_lod(active_lod)?;
+        }
+        Ok(())
+    }
+
     pub fn ensure_material_texture_slot(
         &mut self,
         lod_index: usize,
@@ -5436,6 +5570,7 @@ impl WindowRenderer {
             view_format: uploaded.view_format,
             role,
             single_channel: uploaded.single_channel,
+            signed_normal: uploaded.signed_normal,
             material_indices_by_lod: by_lod,
         });
         let target_lod = self.active_material_lod.unwrap_or(lod_index);
@@ -5484,7 +5619,8 @@ impl WindowRenderer {
     /// Whether the shader combines this material's layers itself.
     #[must_use]
     pub fn material_layers_bound(&self, lod_index: usize, material_index: u32) -> bool {
-        self.material_layers.contains_key(&(lod_index, material_index))
+        self.material_layers
+            .contains_key(&(lod_index, material_index))
     }
 
     pub fn reset_texture(&mut self) {
@@ -5503,8 +5639,8 @@ impl WindowRenderer {
             self.needs_reconfigure = true;
             return;
         }
-        self.pending_size = (self.config.width != size.width || self.config.height != size.height)
-            .then_some(size);
+        self.pending_size =
+            (self.config.width != size.width || self.config.height != size.height).then_some(size);
     }
 
     fn apply_pending_resize(&mut self) {
@@ -5826,7 +5962,7 @@ impl WindowRenderer {
                 &self.active_material_bindings,
                 &self.camera_bind_group,
                 self.view_mode,
-                &shadow.binding,
+                shadow.binding,
                 transparency.as_ref(),
             );
         }
@@ -6291,13 +6427,7 @@ impl EguiWindowRenderer {
             wake.request_redraw();
         }));
         Self::with_device(
-            instance,
-            surface,
-            adapter,
-            device,
-            queue,
-            gpu_faults,
-            window,
+            instance, surface, adapter, device, queue, gpu_faults, window,
         )
     }
 
@@ -6343,8 +6473,11 @@ impl EguiWindowRenderer {
             } else {
                 (false, true)
             };
-        let egui_renderer =
-            egui_wgpu::Renderer::new(&device, config.format, egui_wgpu::RendererOptions::default());
+        let egui_renderer = egui_wgpu::Renderer::new(
+            &device,
+            config.format,
+            egui_wgpu::RendererOptions::default(),
+        );
         let clear_colour =
             clear_colour_for_target([0.025, 0.03, 0.04, 1.0], config.format.is_srgb());
         gpu_faults.check()?;
@@ -6383,8 +6516,8 @@ impl EguiWindowRenderer {
             self.needs_reconfigure = true;
             return;
         }
-        self.pending_size = (self.config.width != size.width || self.config.height != size.height)
-            .then_some(size);
+        self.pending_size =
+            (self.config.width != size.width || self.config.height != size.height).then_some(size);
     }
 
     pub fn render_egui(
@@ -7093,6 +7226,7 @@ async fn material_capture_batch(
                 view_format: identity.view_format,
                 source_sha256: identity.source_sha256,
                 single_channel: identity.single_channel,
+                signed_normal: identity.signed_normal,
             }
         } else {
             let uploaded = upload_planned_dds_texture(&device, &queue, texture.bytes, plan)?;
@@ -7107,6 +7241,7 @@ async fn material_capture_batch(
             view_format: uploaded.view_format,
             role: texture.role,
             single_channel: uploaded.single_channel,
+            signed_normal: uploaded.signed_normal,
             material_indices_by_lod: texture.material_indices_by_lod.to_vec(),
         });
     }
@@ -7130,6 +7265,7 @@ async fn material_capture_batch(
                             view_format: identity.view_format,
                             source_sha256: identity.source_sha256,
                             single_channel: identity.single_channel,
+                            signed_normal: identity.signed_normal,
                         }
                     } else {
                         let result =
@@ -7647,6 +7783,7 @@ async fn run_headless_render_smoke_internal(
             view_format: uploaded.view_format,
             role,
             single_channel: uploaded.single_channel,
+            signed_normal: uploaded.signed_normal,
             material_indices_by_lod: vec![vec![material]],
         });
     }
@@ -8016,6 +8153,7 @@ async fn run_headless_render_smoke_internal(
                     view_format: uploaded.view_format,
                     role,
                     single_channel: uploaded.single_channel,
+                    signed_normal: uploaded.signed_normal,
                     material_indices_by_lod: vec![vec![0]],
                 });
             }
@@ -8061,6 +8199,7 @@ async fn run_headless_render_smoke_internal(
                     view_format: uploaded.view_format,
                     role,
                     single_channel: uploaded.single_channel,
+                    signed_normal: uploaded.signed_normal,
                     material_indices_by_lod: vec![vec![0]],
                 });
             }
@@ -9050,8 +9189,10 @@ async fn run_headless_render_smoke_internal(
     let opaque_opacity_pixels = &probe_pixels[probe_index("opaque opacity")?];
     let cutout_idx = probe_index("opacity cutout")?;
     let opacity_cutout_pixels = &probe_pixels[cutout_idx];
-    let cutout_width = usize::try_from(readbacks[cutout_idx].1).map_err(|_| RenderError::ResourceLimit)?;
-    let cutout_height = usize::try_from(readbacks[cutout_idx].2).map_err(|_| RenderError::ResourceLimit)?;
+    let cutout_width =
+        usize::try_from(readbacks[cutout_idx].1).map_err(|_| RenderError::ResourceLimit)?;
+    let cutout_height =
+        usize::try_from(readbacks[cutout_idx].2).map_err(|_| RenderError::ResourceLimit)?;
     let opaque_opacity_pixels_changed =
         changed_pixel_count(base_only_pixels, opaque_opacity_pixels)?;
     if opaque_opacity_pixels_changed != 0 {
@@ -9704,7 +9845,7 @@ fn record_headless_pass(
         active_material_bindings,
         camera_bind_group,
         mode,
-        &shadow.binding,
+        shadow.binding,
         transparency.as_ref(),
     );
 }
@@ -10382,10 +10523,12 @@ fn create_procedural_effect_texture(
 
 /// Pack per-channel test dye swatches; non-finite colours turn a slot off.
 fn dye_test_uniform(swatches: [Option<[f32; 3]>; 3]) -> [[f32; 4]; 3] {
-    swatches.map(|swatch| match swatch.filter(|rgb| rgb.iter().all(|v| v.is_finite())) {
-        Some([r, g, b]) => [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 1.0],
-        None => [0.0; 4],
-    })
+    swatches.map(
+        |swatch| match swatch.filter(|rgb| rgb.iter().all(|v| v.is_finite())) {
+            Some([r, g, b]) => [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 1.0],
+            None => [0.0; 4],
+        },
+    )
 }
 
 /// Views whose surfaces respond to the Visual Effects stage's emitter light.
@@ -10585,13 +10728,8 @@ fn get_or_create_shared_surface_pipelines(
     }
     let texture_layout = create_texture_bind_group_layout(device);
     let camera_layout = create_camera_bind_group_layout(device);
-    let built = build_shared_surface_pipelines(
-        device,
-        format,
-        texture_layout,
-        camera_layout,
-        sample_count,
-    );
+    let built =
+        build_shared_surface_pipelines(device, format, texture_layout, camera_layout, sample_count);
     if let Ok(mut guard) = cache.lock() {
         guard.insert((format, sample_count), built.clone());
     }
@@ -10752,64 +10890,163 @@ fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> Gl
         camera_layout,
         layer_layout,
         solid: create_pipeline(
-            device, format, &pipeline_layout, &shader, "solid",
-            wgpu::PrimitiveTopology::TriangleList, surface_entry, solid_cull_mode(),
-            PipelineDepth::Write, Some(wgpu::BlendState::REPLACE), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "solid",
+            wgpu::PrimitiveTopology::TriangleList,
+            surface_entry,
+            solid_cull_mode(),
+            PipelineDepth::Write,
+            Some(wgpu::BlendState::REPLACE),
+            sample_count,
         ),
-        cutout: (sample_count > 1).then(|| create_pipeline_with_multisample(
-            device, format, &pipeline_layout, &shader, "cutout alpha-to-coverage",
-            wgpu::PrimitiveTopology::TriangleList, "fs_cutout", solid_cull_mode(),
-            PipelineDepth::Write, Some(wgpu::BlendState::REPLACE), sample_count, true,
-        )),
+        cutout: (sample_count > 1).then(|| {
+            create_pipeline_with_multisample(
+                device,
+                format,
+                &pipeline_layout,
+                &shader,
+                "cutout alpha-to-coverage",
+                wgpu::PrimitiveTopology::TriangleList,
+                "fs_cutout",
+                solid_cull_mode(),
+                PipelineDepth::Write,
+                Some(wgpu::BlendState::REPLACE),
+                sample_count,
+                true,
+            )
+        }),
         blended: create_pipeline(
-            device, format, &pipeline_layout, &shader, "blended material",
-            wgpu::PrimitiveTopology::TriangleList, surface_entry, solid_cull_mode(),
-            PipelineDepth::Test, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "blended material",
+            wgpu::PrimitiveTopology::TriangleList,
+            surface_entry,
+            solid_cull_mode(),
+            PipelineDepth::Test,
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            sample_count,
         ),
         wire: create_pipeline(
-            device, format, &pipeline_layout, &shader, "wire",
-            wgpu::PrimitiveTopology::LineList, "fs_wire", None,
-            PipelineDepth::Test, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "wire",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_wire",
+            None,
+            PipelineDepth::Test,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         xray_wire: create_pipeline(
-            device, format, &pipeline_layout, &shader, "xray wire",
-            wgpu::PrimitiveTopology::LineList, "fs_wire", None,
-            PipelineDepth::Ignore, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "xray wire",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_wire",
+            None,
+            PipelineDepth::Ignore,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         point: create_pipeline(
-            device, format, &pipeline_layout, &shader, "point",
-            wgpu::PrimitiveTopology::PointList, "fs_point", None,
-            PipelineDepth::Test, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "point",
+            wgpu::PrimitiveTopology::PointList,
+            "fs_point",
+            None,
+            PipelineDepth::Test,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         xray: create_pipeline(
-            device, format, &pipeline_layout, &shader, "xray",
-            wgpu::PrimitiveTopology::TriangleList, "fs_xray", None,
-            PipelineDepth::Ignore, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "xray",
+            wgpu::PrimitiveTopology::TriangleList,
+            "fs_xray",
+            None,
+            PipelineDepth::Ignore,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         normal: create_pipeline(
-            device, format, &pipeline_layout, &shader, "normal",
-            wgpu::PrimitiveTopology::LineList, "fs_normal", None,
-            PipelineDepth::Test, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "normal",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_normal",
+            None,
+            PipelineDepth::Test,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         bounds: create_pipeline(
-            device, format, &pipeline_layout, &shader, "bounds",
-            wgpu::PrimitiveTopology::LineList, "fs_bounds", None,
-            PipelineDepth::Test, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "bounds",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_bounds",
+            None,
+            PipelineDepth::Test,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         bone: create_pipeline(
-            device, format, &pipeline_layout, &shader, "bone",
-            wgpu::PrimitiveTopology::LineList, "fs_bone", None,
-            PipelineDepth::Ignore, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "bone",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_bone",
+            None,
+            PipelineDepth::Ignore,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         guide: create_pipeline(
-            device, format, &pipeline_layout, &shader, "scene guide overlay",
-            wgpu::PrimitiveTopology::LineList, "fs_effect", None,
-            scene_guide_pipeline_depth(), Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "scene guide overlay",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_effect",
+            None,
+            scene_guide_pipeline_depth(),
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         effect: create_pipeline(
-            device, format, &pipeline_layout, &shader, "effect overlay",
-            wgpu::PrimitiveTopology::LineList, "fs_effect", None,
-            PipelineDepth::Ignore, Some(wgpu::BlendState::ALPHA_BLENDING), sample_count,
+            device,
+            format,
+            &pipeline_layout,
+            &shader,
+            "effect overlay",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_effect",
+            None,
+            PipelineDepth::Ignore,
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            sample_count,
         ),
         glass,
         pipeline_layout,
@@ -10944,20 +11181,22 @@ fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> Gl
             Some(wgpu::BlendState::REPLACE),
             sample_count,
         ),
-        cutout: (sample_count > 1).then(|| create_pipeline_with_multisample(
-            device,
-            format,
-            &layout,
-            &shader,
-            "cutout alpha-to-coverage",
-            wgpu::PrimitiveTopology::TriangleList,
-            "fs_cutout",
-            solid_cull_mode(),
-            PipelineDepth::Write,
-            Some(wgpu::BlendState::REPLACE),
-            sample_count,
-            true,
-        )),
+        cutout: (sample_count > 1).then(|| {
+            create_pipeline_with_multisample(
+                device,
+                format,
+                &layout,
+                &shader,
+                "cutout alpha-to-coverage",
+                wgpu::PrimitiveTopology::TriangleList,
+                "fs_cutout",
+                solid_cull_mode(),
+                PipelineDepth::Write,
+                Some(wgpu::BlendState::REPLACE),
+                sample_count,
+                true,
+            )
+        }),
         blended: create_pipeline(
             device,
             format,
@@ -11540,12 +11779,10 @@ fn draw_mesh<'a>(
             | ViewMode::PartId
             | ViewMode::MaterialResponse
             | ViewMode::LayerMask => {
-                let active_cutout = matches!(
-                    view_mode,
-                    ViewMode::TexturedSolid | ViewMode::GameOutdoor
-                )
-                .then_some(cutout_pipeline)
-                .flatten();
+                let active_cutout =
+                    matches!(view_mode, ViewMode::TexturedSolid | ViewMode::GameOutdoor)
+                        .then_some(cutout_pipeline)
+                        .flatten();
                 draw_textured_solid(
                     pass,
                     mesh,
@@ -11763,6 +12000,7 @@ fn insert_writable_rgba8_material_slot(
         texture.texture = tex_arc;
         texture.view_format = view_format;
         texture.single_channel = false;
+        texture.signed_normal = false;
         return Ok(reuse_idx);
     }
     let by_lod = dedicated_material_ownership(lod_count, lod_index, material_index);
@@ -11772,6 +12010,7 @@ fn insert_writable_rgba8_material_slot(
         view_format,
         role,
         single_channel: false,
+        signed_normal: false,
         material_indices_by_lod: by_lod,
     });
     Ok(new_idx)
@@ -12973,11 +13212,27 @@ fn create_material_bind_group(
     let translucency = material_translucency_uniform(factors);
     let translucent = translucency[2] > 0.5 && !eye_cover;
     // The veil with Ver2 detail layers (lane 15) reads its detail height from the mask slot.
-    let veil_layers = factors.shader_controls.is_some_and(|v| v[0] == 11.0 && v[15] > 0.5);
-    let skin_detail_mask_view = material_texture_view(textures,
-        if effect || veil_layers { indices.shader_mask } else { indices.skin_detail_mask }, &defaults.layer_mask);
-    let skin_detail_normal_view =
-        material_texture_view(textures, if effect { indices.shader_normal } else { indices.skin_detail_normal }, &defaults.normal);
+    let veil_layers = factors
+        .shader_controls
+        .is_some_and(|v| v[0] == 11.0 && v[15] > 0.5);
+    let skin_detail_mask_view = material_texture_view(
+        textures,
+        if effect || veil_layers {
+            indices.shader_mask
+        } else {
+            indices.skin_detail_mask
+        },
+        &defaults.layer_mask,
+    );
+    let skin_detail_normal_view = material_texture_view(
+        textures,
+        if effect {
+            indices.shader_normal
+        } else {
+            indices.skin_detail_normal
+        },
+        &defaults.normal,
+    );
     let skin_detail_material_view =
         material_texture_view(textures, indices.skin_detail_material, &defaults.surface);
     let mut flags = 0;
@@ -12986,6 +13241,13 @@ fn create_material_bind_group(
     }
     if indices.normal.is_some() {
         flags |= MATERIAL_NORMAL;
+        if indices
+            .normal
+            .and_then(|index| textures.get(index))
+            .is_some_and(|texture| texture.signed_normal)
+        {
+            flags |= MATERIAL_NORMAL_SIGNED;
+        }
     }
     if indices.surface.is_some() {
         flags |= MATERIAL_SURFACE;
@@ -13034,6 +13296,21 @@ fn create_material_bind_group(
     }
     if !effect && skin_detail_ready && indices.skin_detail_normal.is_some() {
         flags |= MATERIAL_SKIN_DETAIL_NORMAL;
+        if indices
+            .skin_detail_normal
+            .and_then(|index| textures.get(index))
+            .is_some_and(|texture| texture.signed_normal)
+        {
+            flags |= MATERIAL_SKIN_DETAIL_NORMAL_SIGNED;
+        }
+    }
+    if effect
+        && indices
+            .shader_normal
+            .and_then(|index| textures.get(index))
+            .is_some_and(|texture| texture.signed_normal)
+    {
+        flags |= MATERIAL_SHADER_NORMAL_SIGNED;
     }
     if skin_detail_ready && indices.skin_detail_material.is_some() {
         flags |= MATERIAL_SKIN_DETAIL_MATERIAL;
@@ -13074,10 +13351,21 @@ fn create_material_bind_group(
         emission_reveal: factors.emission_reveal.unwrap_or([0.0, 1.0, 0.0, -1.0]),
         shader_controls: {
             let mut values = factors.shader_controls.unwrap_or([0.0; 32]);
-            values[3] = if (effect || veil_layers) && indices.shader_mask.is_some() { 1.0 } else { 0.0 };
-            values[31] = if effect && indices.shader_normal.is_some() { 1.0 } else { 0.0 };
-            if layered && factors.gltf_metallic_roughness == Some(true)
-                && factors.alpha_blend != Some(true) && factors.alpha_cutoff.is_none() {
+            values[3] = if (effect || veil_layers) && indices.shader_mask.is_some() {
+                1.0
+            } else {
+                0.0
+            };
+            values[31] = if effect && indices.shader_normal.is_some() {
+                1.0
+            } else {
+                0.0
+            };
+            if layered
+                && factors.gltf_metallic_roughness == Some(true)
+                && factors.alpha_blend != Some(true)
+                && factors.alpha_cutoff.is_none()
+            {
                 // Plain PBR export writes glTF OPAQUE base colour with solid alpha.
                 values[1] = 0.0;
             }
@@ -13245,19 +13533,31 @@ struct UploadedDdsTexture {
     view_format: wgpu::TextureFormat,
     source_sha256: String,
     single_channel: bool,
+    signed_normal: bool,
 }
 
 struct DdsTextureIdentity {
     view_format: wgpu::TextureFormat,
     source_sha256: String,
     single_channel: bool,
+    signed_normal: bool,
 }
 
 fn dds_format_is_single_channel(format: &DdsFormat) -> bool {
     matches!(
         format,
-        DdsFormat::Bc4Unorm | DdsFormat::Bc4Snorm | DdsFormat::R8Unorm
+        DdsFormat::Bc4Unorm
+            | DdsFormat::Bc4Snorm
+            | DdsFormat::R8Unorm
+            | DdsFormat::R8Snorm
+            | DdsFormat::A8Unorm
+            | DdsFormat::R16Float
+            | DdsFormat::R32Float
     )
+}
+
+fn dds_format_is_signed_normal(format: &DdsFormat) -> bool {
+    matches!(format, DdsFormat::Bc5Snorm | DdsFormat::Rg8Snorm)
 }
 
 #[cfg(test)]
@@ -13282,13 +13582,69 @@ fn dds_upload_plan(
     .map_err(|error| RenderError::Texture(error.to_string()))
 }
 
+fn needs_cpu_rgba8_upload_fallback(
+    plan: &cdmw_texture::DdsUploadPlan,
+    features: wgpu::Features,
+) -> Result<bool, RenderError> {
+    if matches!(plan.metadata.format, DdsFormat::Unknown { .. }) {
+        return Err(RenderError::Texture(
+            "DDS format is not mapped to wgpu".to_owned(),
+        ));
+    }
+    if matches!(
+        plan.metadata.format,
+        DdsFormat::A8Unorm | DdsFormat::Bgrx8Unorm | DdsFormat::Bgrx8Srgb
+    ) {
+        return Ok(true);
+    }
+    let format = map_dds_format(&plan.metadata.format, plan.metadata.color_space)?;
+    if format.is_compressed() {
+        let (bw, bh) = format.block_dimensions();
+        if !plan.metadata.width.is_multiple_of(bw) || !plan.metadata.height.is_multiple_of(bh) {
+            return Ok(true);
+        }
+    }
+    if matches!(
+        format,
+        wgpu::TextureFormat::R32Float
+            | wgpu::TextureFormat::Rg32Float
+            | wgpu::TextureFormat::Rgba32Float
+    ) && !features.contains(wgpu::Features::FLOAT32_FILTERABLE)
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 fn dds_identity_from_plan(
     plan: &cdmw_texture::DdsUploadPlan,
 ) -> Result<DdsTextureIdentity, RenderError> {
+    let rgba8_fallback_format = || match plan.metadata.color_space {
+        ColorSpace::Srgb => wgpu::TextureFormat::Rgba8UnormSrgb,
+        ColorSpace::Linear => wgpu::TextureFormat::Rgba8Unorm,
+    };
+    let (view_format, signed_normal) = if matches!(
+        plan.metadata.format,
+        DdsFormat::A8Unorm | DdsFormat::Bgrx8Unorm | DdsFormat::Bgrx8Srgb
+    ) {
+        (rgba8_fallback_format(), false)
+    } else {
+        let mapped = map_dds_format(&plan.metadata.format, plan.metadata.color_space)?;
+        let unaligned_bc = mapped.is_compressed() && {
+            let (bw, bh) = mapped.block_dimensions();
+            !plan.metadata.width.is_multiple_of(bw) || !plan.metadata.height.is_multiple_of(bh)
+        };
+        if unaligned_bc {
+            (rgba8_fallback_format(), false)
+        } else {
+            (mapped, dds_format_is_signed_normal(&plan.metadata.format))
+        }
+    };
     Ok(DdsTextureIdentity {
-        view_format: map_dds_format(&plan.metadata.format, plan.metadata.color_space)?,
+        view_format,
         source_sha256: plan.metadata.source_sha256.clone(),
         single_channel: dds_format_is_single_channel(&plan.metadata.format),
+        signed_normal,
     })
 }
 
@@ -13309,6 +13665,36 @@ fn upload_planned_dds_texture(
     bytes: &[u8],
     plan: cdmw_texture::DdsUploadPlan,
 ) -> Result<UploadedDdsTexture, RenderError> {
+    if needs_cpu_rgba8_upload_fallback(&plan, device.features())? {
+        let fallback_role = if matches!(
+            plan.metadata.format,
+            DdsFormat::Bc5Unorm | DdsFormat::Bc5Snorm | DdsFormat::Rg8Unorm | DdsFormat::Rg8Snorm
+        ) {
+            TextureRole::Normal
+        } else if plan.metadata.color_space == ColorSpace::Srgb {
+            TextureRole::BaseColor
+        } else {
+            TextureRole::Material
+        };
+        let decoded = cdmw_texture::decode_dds_rgba8(bytes, fallback_role)
+            .map_err(|error| RenderError::Texture(error.to_string()))?;
+        let rgba_dds = cdmw_texture::encode_rgba8_dds(
+            decoded.width,
+            decoded.height,
+            &decoded.pixels,
+            fallback_role,
+        )
+        .map_err(|error| RenderError::Texture(error.to_string()))?;
+        let fallback_plan = plan_2d_upload(&rgba_dds, fallback_role)
+            .map_err(|e| RenderError::Texture(e.to_string()))?;
+        let mut pending = texture_upload::PendingDdsUpload::new(device, fallback_plan)?;
+        pending.advance(queue, &rgba_dds, usize::MAX)?;
+        let mut uploaded = pending.finish()?;
+        uploaded.source_sha256 = plan.metadata.source_sha256;
+        uploaded.single_channel = dds_format_is_single_channel(&plan.metadata.format);
+        uploaded.signed_normal = false;
+        return Ok(uploaded);
+    }
     let mut pending = texture_upload::PendingDdsUpload::new(device, plan)?;
     pending.advance(queue, bytes, usize::MAX)?;
     pending.finish()
@@ -13325,12 +13711,21 @@ fn validate_dds_upload_requirements(
             "selected adapter does not support BC texture upload".to_owned(),
         ));
     }
-    if format == wgpu::TextureFormat::Rgba32Float
-        && !features.contains(wgpu::Features::FLOAT32_FILTERABLE)
+    if matches!(
+        format,
+        wgpu::TextureFormat::R32Float
+            | wgpu::TextureFormat::Rg32Float
+            | wgpu::TextureFormat::Rgba32Float
+    ) && !features.contains(wgpu::Features::FLOAT32_FILTERABLE)
     {
-        return Err(RenderError::Texture(
-            "selected adapter does not support filterable RGBA32F texture upload".to_owned(),
-        ));
+        let label = if format == wgpu::TextureFormat::Rgba32Float {
+            "filterable RGBA32F"
+        } else {
+            "filterable 32-bit float"
+        };
+        return Err(RenderError::Texture(format!(
+            "selected adapter does not support {label} texture upload"
+        )));
     }
 
     let base_extent = wgpu::Extent3d {
@@ -13381,6 +13776,15 @@ fn validate_dds_upload_requirements(
             )));
         }
     }
+    if format.is_compressed() {
+        let (bw, bh) = format.block_dimensions();
+        if !base_extent.width.is_multiple_of(bw) || !base_extent.height.is_multiple_of(bh) {
+            return Err(RenderError::Texture(format!(
+                "compressed DDS dimensions {}x{} are not aligned to {}x{} blocks",
+                base_extent.width, base_extent.height, bw, bh
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -13411,6 +13815,8 @@ fn map_dds_format(
             | DdsFormat::Rgba8Srgb
             | DdsFormat::Bgra8Unorm
             | DdsFormat::Bgra8Srgb
+            | DdsFormat::Bgrx8Unorm
+            | DdsFormat::Bgrx8Srgb
     );
     if color_space == ColorSpace::Srgb && !supports_srgb {
         return Err(RenderError::Texture(format!(
@@ -13441,20 +13847,30 @@ fn map_dds_format(
             ColorSpace::Linear => wgpu::TextureFormat::Bc7RgbaUnorm,
         },
         DdsFormat::R8Unorm => wgpu::TextureFormat::R8Unorm,
+        DdsFormat::R8Snorm => wgpu::TextureFormat::R8Snorm,
         DdsFormat::Rg8Unorm => wgpu::TextureFormat::Rg8Unorm,
+        DdsFormat::Rg8Snorm => wgpu::TextureFormat::Rg8Snorm,
         DdsFormat::Rgba8Unorm | DdsFormat::Rgba8Srgb => match color_space {
             ColorSpace::Srgb => wgpu::TextureFormat::Rgba8UnormSrgb,
             ColorSpace::Linear => wgpu::TextureFormat::Rgba8Unorm,
         },
+        DdsFormat::Rgba8Snorm => wgpu::TextureFormat::Rgba8Snorm,
         DdsFormat::Bgra8Unorm | DdsFormat::Bgra8Srgb => match color_space {
             ColorSpace::Srgb => wgpu::TextureFormat::Bgra8UnormSrgb,
             ColorSpace::Linear => wgpu::TextureFormat::Bgra8Unorm,
         },
+        DdsFormat::R16Float => wgpu::TextureFormat::R16Float,
+        DdsFormat::Rg16Float => wgpu::TextureFormat::Rg16Float,
         DdsFormat::Rgba16Float => wgpu::TextureFormat::Rgba16Float,
+        DdsFormat::R32Float => wgpu::TextureFormat::R32Float,
+        DdsFormat::Rg32Float => wgpu::TextureFormat::Rg32Float,
         DdsFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
-        DdsFormat::Unknown { .. } => {
+        DdsFormat::A8Unorm
+        | DdsFormat::Bgrx8Unorm
+        | DdsFormat::Bgrx8Srgb
+        | DdsFormat::Unknown { .. } => {
             return Err(RenderError::Texture(
-                "DDS format is not mapped to wgpu".to_owned(),
+                "DDS format is not mapped directly to wgpu".to_owned(),
             ));
         }
     };
@@ -14001,11 +14417,13 @@ mod material_transparency {
         }
         // Each recorded view owns its sorted indices. A later capture or split view
         // cannot overwrite indices still referenced by an earlier command buffer.
-        let index = Arc::new(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("CDMW blended material indices"),
-            contents: bytemuck::cast_slice(&indices),
-            usage: wgpu::BufferUsages::INDEX,
-        }));
+        let index = Arc::new(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("CDMW blended material indices"),
+                contents: bytemuck::cast_slice(&indices),
+                usage: wgpu::BufferUsages::INDEX,
+            }),
+        );
         Some(PreparedTransparency { index, batches })
     }
 
@@ -14379,6 +14797,7 @@ mod tests {
         bytes[16..20].copy_from_slice(&4_u32.to_le_bytes());
         bytes[28..32].copy_from_slice(&1_u32.to_le_bytes());
         bytes[76..80].copy_from_slice(&32_u32.to_le_bytes());
+        bytes[80..84].copy_from_slice(&4_u32.to_le_bytes());
         bytes[84..88].copy_from_slice(b"DX10");
         bytes[128..132].copy_from_slice(&2_u32.to_le_bytes());
         bytes[140..144].copy_from_slice(&1_u32.to_le_bytes());
@@ -14495,11 +14914,19 @@ mod tests {
         // Runs without a GPU, so a WGSL mistake fails here instead of at first launch.
         // The template is checked as the renderer assembles it, with and without the
         // GPU layer functions, depth passes, and HDRI environment IBL.
-        for (layers, depth, ibl) in [(true, true, true), (true, true, false), (false, false, false)] {
+        for (layers, depth, ibl) in [
+            (true, true, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
             let source = material_layers::assembled_shader_with_ibl(layers, depth, ibl);
             let module = wgpu::naga::front::wgsl::parse_str(&source).expect("WGSL parses");
-            wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), wgpu::naga::valid::Capabilities::all())
-                .validate(&module).expect("WGSL validates");
+            wgpu::naga::valid::Validator::new(
+                wgpu::naga::valid::ValidationFlags::all(),
+                wgpu::naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .expect("WGSL validates");
         }
     }
 
@@ -14510,7 +14937,11 @@ mod tests {
         // The default leaves the camera-following light and the 1440p veil spacing.
         assert_eq!(uniform.preview_light, [0.0; 4]);
         assert_eq!(uniform.preview_settings, [1.0, 0.0, 0.0, 0.0]);
-        assert!(SHADER.contains("select(3.0, camera.preview_settings.y, camera.preview_settings.y > 0.0)"));
+        assert!(
+            SHADER.contains(
+                "select(3.0, camera.preview_settings.y, camera.preview_settings.y > 0.0)"
+            )
+        );
         assert!(SHADER.contains("if placed_light {"));
         assert_eq!(uniform.output_is_srgb, 1);
         assert_eq!(uniform.lighting_preset, 0);
@@ -14723,7 +15154,10 @@ mod tests {
         ));
         assert!(SHADER.contains("let mask = select(blue, 1.0 - blue, shader_value(5u) >= 0.001);"));
         assert!(SHADER.contains("if shader_kind == 1.0 && shader_value(20u) > 0.5"));
-        assert!(SHADER.contains("texel = vec4<f32>(min(texel.rgb / texel.a, vec3<f32>(1.0)), texel.a);"));
+        assert!(
+            SHADER
+                .contains("texel = vec4<f32>(min(texel.rgb / texel.a, vec3<f32>(1.0)), texel.a);")
+        );
     }
 
     #[test]
@@ -14734,7 +15168,9 @@ mod tests {
             10.0, 1.0, 0.0, 0.0, 0.267, 0.191, 0.087, 1.68, 0.933, 0.949, 0.937, 0.843,
         ]);
         let mut veil = [0.0; 32];
-        veil[..15].copy_from_slice(&[11.0, 1.0, 0.0, 0.0, 0.3, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.851, 0.851, 0.851, 1.0]);
+        veil[..15].copy_from_slice(&[
+            11.0, 1.0, 0.0, 0.0, 0.3, 0.727, 0.516, 0.901, 0.27, 1.0, 0.0, 0.851, 0.851, 0.851, 1.0,
+        ]);
         for controls in [glass, veil] {
             let factors = MaterialPreviewFactors {
                 shader_controls: Some(controls),
@@ -14762,16 +15198,57 @@ mod tests {
         }
         // The veil with Ver2 detail layers, as Python lays out the patched wedding veil.
         let mut layered = [0.0; 32];
-        layered[..23].copy_from_slice(&[11.0, 1.0, 0.0, 0.0, 0.142, 0.275, 0.516, 0.901, 1.0, 1.0, 1.732051,
-            1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 45.0 / 255.0, 45.0 / 255.0, 0.0, 0.0, -std::f32::consts::PI, 1.0]);
-        let factors = MaterialPreviewFactors { shader_controls: Some(layered), ..Default::default() };
+        layered[..23].copy_from_slice(&[
+            11.0,
+            1.0,
+            0.0,
+            0.0,
+            0.142,
+            0.275,
+            0.516,
+            0.901,
+            1.0,
+            1.0,
+            1.732051,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            45.0 / 255.0,
+            45.0 / 255.0,
+            0.0,
+            0.0,
+            -std::f32::consts::PI,
+            1.0,
+        ]);
+        let factors = MaterialPreviewFactors {
+            shader_controls: Some(layered),
+            ..Default::default()
+        };
         assert!(validate_material_factor_ownership(factors, &[vec![0]]).is_ok());
-        for (index, value) in [(15, 0.5), (9, 4.5), (10, -0.1), (16, 1.1), (17, 0.0), (18, 1.5), (20, -0.2),
-                               (21, 3.3), (22, 1.2)] {
+        for (index, value) in [
+            (15, 0.5),
+            (9, 4.5),
+            (10, -0.1),
+            (16, 1.1),
+            (17, 0.0),
+            (18, 1.5),
+            (20, -0.2),
+            (21, 3.3),
+            (22, 1.2),
+        ] {
             let mut invalid = layered;
             invalid[index] = value;
-            let factors = MaterialPreviewFactors { shader_controls: Some(invalid), ..Default::default() };
-            assert!(validate_material_factor_ownership(factors, &[vec![0]]).is_err(), "lane {index}");
+            let factors = MaterialPreviewFactors {
+                shader_controls: Some(invalid),
+                ..Default::default()
+            };
+            assert!(
+                validate_material_factor_ownership(factors, &[vec![0]]).is_err(),
+                "lane {index}"
+            );
         }
         // Without the marker the remaining lanes are not read, as before the patch.
         assert!(SHADER.contains("let veil_layers = shader_value(15u) > 0.5;"));
@@ -14817,7 +15294,10 @@ mod tests {
         // Hair takes the game's dye: the colour overlaid on the greyed texture.
         assert!(SHADER.contains("let hair_grey = mix(texel.rgb, vec3<f32>(dot(texel.rgb, vec3<f32>(0.299, 0.587, 0.114))), 0.8);"));
         assert!(SHADER.contains("mix(texel.rgb, srgb_to_linear(hair_overlay), tint_strength)"));
-        assert!(!SHADER.contains("0.8 / max(max(dyed.r"), "no cap outside the buff overlay");
+        assert!(
+            !SHADER.contains("0.8 / max(max(dyed.r"),
+            "no cap outside the buff overlay"
+        );
         assert!(!SHADER.contains("linear_tint / tint_luma"));
         assert!(SHADER.contains(
             "if is_hair && (material.flags & MATERIAL_TEXTURE_TINT) != 0u { material_lift = 0.0; }"
@@ -14829,16 +15309,14 @@ mod tests {
     #[test]
     fn hair_roughness_offset_follows_the_dye_branch() {
         // Lanes 24 (offset) and 25 (main colour has alpha) of shader kind 0.
-        assert!(SHADER.contains(
-            "if is_hair && shader_kind == 0.0 && shader_value(25u) > 0.5 {"
-        ));
+        assert!(SHADER.contains("if is_hair && shader_kind == 0.0 && shader_value(25u) > 0.5 {"));
         assert!(SHADER.contains("roughness = clamp(packed.g + shader_value(24u), 0.04, 1.0);"));
         let mut factors = MaterialPreviewFactors::default();
         let mut lanes = [0.0; 32];
         lanes[24] = -0.1;
         lanes[25] = 1.0;
         factors.shader_controls = Some(lanes);
-        assert!(validate_material_factor_ownership(factors, &vec![vec![1]]).is_ok());
+        assert!(validate_material_factor_ownership(factors, &[vec![1]]).is_ok());
     }
 
     #[test]
@@ -15144,7 +15622,10 @@ mod tests {
         assert!(SHADER.contains("skin_detail_mask_texture,"));
         assert!(SHADER.contains("MATERIAL_MIP_LOD_BIAS).r * material.skin_detail_opacity"));
         assert!(SHADER.contains("tangent_normal.xy + detail_normal.xy"));
-        assert!(SHADER.contains("mix(roughness, roughness * skin_detail_surface.g, skin_detail_weight)"));
+        assert!(
+            SHADER
+                .contains("mix(roughness, roughness * skin_detail_surface.g, skin_detail_weight)")
+        );
         assert!(SHADER.contains("if is_skin && !gltf_pbr {\n        metalness = 0.0;"));
     }
 
@@ -15173,10 +15654,16 @@ mod tests {
 
         let authored_skin =
             apply_skin_specular_reference(true, true, Vec3::new(0.77, 0.78, 0.375), 0.66, 0.81);
-        assert!((authored_skin.0 - 0.7).abs() < 1e-6, "skin roughness caps at 0.7");
+        assert!(
+            (authored_skin.0 - 0.7).abs() < 1e-6,
+            "skin roughness caps at 0.7"
+        );
         assert_eq!(authored_skin.1, 0.0, "skin blue never becomes metalness");
         assert!((authored_skin.2 - 1.10).abs() < 1e-6);
-        assert!((authored_skin.3 - 0.77).abs() < 1e-6, "skin red is occlusion");
+        assert!(
+            (authored_skin.3 - 0.77).abs() < 1e-6,
+            "skin red is occlusion"
+        );
 
         let standard =
             apply_skin_specular_reference(false, true, Vec3::new(0.12, 0.91, 0.84), 0.28, 0.73);
@@ -15200,8 +15687,13 @@ mod tests {
         );
         assert!(skin_response.contains("|| has_skin_specular_response;"));
         assert!(skin_response.contains("roughness = clamp(skin_specular_response.g, 0.04, 1.0);"));
-        assert!(skin_response.contains("skin_occlusion = clamp(skin_specular_response.r, 0.0, 1.0);"));
-        assert!(skin_response.contains("clamp(skin_specular_response.b + SKIN_BASE_SUBSURFACE_ADD, 0.0, 1.0)"));
+        assert!(
+            skin_response.contains("skin_occlusion = clamp(skin_specular_response.r, 0.0, 1.0);")
+        );
+        assert!(
+            skin_response
+                .contains("clamp(skin_specular_response.b + SKIN_BASE_SUBSURFACE_ADD, 0.0, 1.0)")
+        );
         assert!(SHADER.contains("roughness = min(roughness, 0.7);"));
         assert!(SHADER.contains("raw_occlusion = skin_occlusion;"));
         assert!(SHADER.contains("* skin_subsurface_multiplier,"));
@@ -15502,6 +15994,31 @@ mod tests {
     #[test]
     fn formats_without_an_srgb_variant_are_rejected_for_srgb_sampling() {
         assert!(map_dds_format(&DdsFormat::Bc5Unorm, ColorSpace::Srgb).is_err());
+    }
+
+    #[test]
+    fn compressed_non_multiple_of_four_mip0_fails_validation_before_gpu_create() {
+        let mut bytes = legacy_dxt1();
+        bytes[12..16].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[16..20].copy_from_slice(&2_u32.to_le_bytes());
+        let plan = plan_2d_upload(&bytes, TextureRole::BaseColor).expect("2x2 DXT1 plan");
+        let limits = wgpu::Limits::default();
+        let err = validate_dds_upload_requirements(
+            &plan,
+            wgpu::TextureFormat::Bc1RgbaUnormSrgb,
+            &limits,
+            wgpu::Features::TEXTURE_COMPRESSION_BC,
+        )
+        .expect_err("2x2 compressed mip 0 must not reach create_texture");
+        assert!(err.to_string().contains("not aligned to"));
+    }
+
+    #[test]
+    fn wgsl_signed_normal_flags_and_height_uv_derivatives_are_wired() {
+        assert!(SHADER.contains("const MATERIAL_NORMAL_SIGNED: u32 = 268435456u;"));
+        assert!(SHADER.contains("const MATERIAL_SKIN_DETAIL_NORMAL_SIGNED: u32 = 536870912u;"));
+        assert!(SHADER.contains("const MATERIAL_SHADER_NORMAL_SIGNED: u32 = 1073741824u;"));
+        assert!(SHADER.contains("textureDimensions(height_texture)"));
     }
 
     #[test]
@@ -16356,11 +16873,13 @@ mod tests {
                     ((c + 0.055) / 1.055).powf(2.4)
                 }
             };
+            #[allow(clippy::excessive_precision)]
             let inset = [
                 [0.842479062253094, 0.0784335999999992, 0.0792237451477643],
                 [0.0423282422610123, 0.878468636469772, 0.0791661274605434],
                 [0.0423756549057051, 0.0784336, 0.879142973793104],
             ];
+            #[allow(clippy::excessive_precision)]
             let outset = [
                 [1.19687900512017, -0.0980208811401368, -0.0990297440797205],
                 [-0.0528968517574562, 1.15190312990417, -0.0989611768448433],
@@ -16381,10 +16900,7 @@ mod tests {
                     .clamp(0.0, 1.0);
                 let x2 = x * x;
                 let x4 = x2 * x2;
-                val[row] = 15.5 * x4 * x2
-                    - 40.14 * x4 * x
-                    + 31.96 * x4
-                    - 6.868 * x2 * x
+                val[row] = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x
                     + 0.4298 * x2
                     + 0.1191 * x
                     - 0.00232;
@@ -16406,12 +16922,21 @@ mod tests {
         let peak = eval_agx_linear([16.0; 3], 1.0)[0];
         assert!(dark < 0.01 && dark > 0.004, "crisp shadow toe: {dark}");
         assert!((mid - 0.18).abs() < 0.02, "midgray calibration: {mid}");
-        assert!(bright > 0.70 && bright < 0.92, "smooth highlight rolloff: {bright}");
-        assert!(peak > bright && peak < 1.0, "monotonic highlight saturation: {peak}");
+        assert!(
+            bright > 0.70 && bright < 0.92,
+            "smooth highlight rolloff: {bright}"
+        );
+        assert!(
+            peak > bright && peak < 1.0,
+            "monotonic highlight saturation: {peak}"
+        );
 
         // Bright saturated warm copper stays warm (R > G > B) without hue flip.
         let copper = eval_agx_linear([6.0, 2.4, 0.8], 1.0);
-        assert!(copper[0] > copper[1] && copper[1] > copper[2], "copper hue order: {copper:?}");
+        assert!(
+            copper[0] > copper[1] && copper[1] > copper[2],
+            "copper hue order: {copper:?}"
+        );
 
         let wgsl = include_str!("studio_lighting.wgsl");
         assert!(wgsl.contains("fn fixed_studio_tone("));
@@ -16442,7 +16967,10 @@ mod tests {
             (1_usize, &mut separate_entry),
             (2_usize, &mut dedicated),
         ];
-        assert_eq!(detach_material_slot_ownership(&mut with_dedicated, 0, 0), Some(2));
+        assert_eq!(
+            detach_material_slot_ownership(&mut with_dedicated, 0, 0),
+            Some(2)
+        );
         let owned: Vec<(TextureRole, &[Vec<u32>])> = with_dedicated
             .iter()
             .map(|(_, mats)| (TextureRole::BaseColor, mats.as_slice()))
@@ -16488,8 +17016,13 @@ mod tests {
         assert_eq!(stats.bytes_uploaded, 64 * 64 * 4);
         gpu.queue.submit([]);
 
-        let readback =
-            tile_upload::readback_wgpu_texture_rgba8(&gpu.device, &gpu.queue, &slots[idx].texture, w, h)?;
+        let readback = tile_upload::readback_wgpu_texture_rgba8(
+            &gpu.device,
+            &gpu.queue,
+            &slots[idx].texture,
+            w,
+            h,
+        )?;
         // Untouched top-left texel (0, 0) stays initial.
         assert_eq!(&readback[0..4], &[40, 80, 120, 255]);
         // Updated bottom-right texel (64, 64) reflects dirty tile.

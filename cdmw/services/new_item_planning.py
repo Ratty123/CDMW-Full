@@ -427,8 +427,11 @@ class _Planner(EffectPlanningMixin):
             self.warnings.append(f"{self.template.string_key} has no enhancement rows of its own to clone; the item shares whatever its template lists.")
             return
         keys = self.allocate_owned_keys("multichangeinfo", tuple(f"transition:{row.key}" for row in own), self.snapshot.multichange_rows)
+        from cdmw.services.new_item_tables import sibling_table_pairs
+        extra_pairs = sibling_table_pairs(self.snapshot, "multichangeinfo", pair, self.table_data)
         payload, header, mapping = clone_transition_rows(
             pair.payload, pair.header, own, new_item_key=int(self.spec.item_key), new_item_name=self.spec.internal_name, new_keys=keys,
+            extra_pairs=extra_pairs,
         )
         self.enhancement_map = dict(mapping)
         self.manifest["enhancement_rows"] = {str(old): new for old, new in mapping.items()}
@@ -436,13 +439,20 @@ class _Planner(EffectPlanningMixin):
         self.patch(pair.payload_entry, payload, f"MultiChangeInfo: {len(own)} transition row(s) cloned")
         self.patch(pair.header_entry, header, "MultiChangeInfo directory")
 
+    def _item_key_layout(self) -> Optional[str]:
+        pair = getattr(self.snapshot, "iteminfo", None)
+        if pair is not None and getattr(pair, "header", None) is not None:
+            return parse_pabgh_table(pair.header, payload=pair.payload).key_layout
+        return getattr(self.template, "key_layout", None)
+
     def plan_item_row(self) -> bytes:
         template = self.template
+        item_kl = self._item_key_layout()
         if self.spec.behavior_settings is not None:
             from cdmw.services.new_item_behavior import apply_behavior
             from cdmw.domain.new_item.item_behavior import encode_behavior_settings
-            raw = apply_behavior(template.raw,self.spec.behavior_settings,self.snapshot,stop_event=self.stop_event)
-            template = parse_iteminfo_row(raw,structured=True)
+            raw = apply_behavior(template.raw,self.spec.behavior_settings,self.snapshot,stop_event=self.stop_event,key_layout=item_kl)
+            template = parse_iteminfo_row(raw,structured=True,string_key=template.string_key,key_layout=item_kl)
             self.manifest['behavior_settings'] = encode_behavior_settings(self.spec.behavior_settings)
         hashes: Dict[int, int] = {}
         if self.clones_model:
@@ -463,14 +473,14 @@ class _Planner(EffectPlanningMixin):
         if not self.spec.include_perk_prices:
             from cdmw.services.new_item_prices import own_zero_price_perks
             allocator = None if self.identity_bindings is None else lambda key, used: self.identity_bindings.allocate("iteminfo", f"perk:{key}", used)
-            row_bytes, self.price_perks = own_zero_price_perks(row_bytes, self.snapshot, self.reserved_item_keys, allocate_key=allocator)
+            row_bytes, self.price_perks = own_zero_price_perks(row_bytes, self.snapshot, self.reserved_item_keys, allocate_key=allocator, key_layout=item_kl)
             self.manifest["owned_price_perks"] = [{"source_key": source.key, "item_key": clone.key} for source, clone in self.price_perks]
             self.summary.append(f"Shop price: {len(self.price_perks)} owned perk copies with zero price contribution; bonuses retained")
         if self.recipe_keys is not None:
             from cdmw.services.new_item_recipes import replace_recipe_references
-            cloned = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(self.spec.item_key)})
+            cloned = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(self.spec.item_key)}, string_key=self.spec.internal_name, key_layout=item_kl)
             row_bytes = replace_recipe_references(cloned, self.snapshot.multichange_rows, self.recipe_keys,
-                                                 source_keys=self.recipe_source_keys)
+                                                 source_keys=self.recipe_source_keys, key_layout=item_kl)
         pair = self.snapshot.iteminfo
         body, header = self.table_data(pair)
         table = parse_pabgh_table(header, payload=body)
@@ -499,17 +509,19 @@ class _Planner(EffectPlanningMixin):
 
     def _apply_row_edits(self, row_bytes: bytes) -> bytes:
         spec = self.spec
+        item_kl = self._item_key_layout()
         row = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(spec.item_key)},
-                                 structured=any(value is not None for value in (spec.item_settings, spec.stat_settings, spec.inventory_settings, spec.definition_settings, spec.behavior_settings)))
+                                 structured=any(value is not None for value in (spec.item_settings, spec.stat_settings, spec.inventory_settings, spec.definition_settings, spec.behavior_settings)),
+                                 string_key=spec.internal_name, key_layout=item_kl)
         from cdmw.domain.new_item.item_properties import property_values
         properties = property_values(spec)
         if any(value is not None for value in properties.values()):
             from cdmw.core.iteminfo_properties import set_item_properties
             row_bytes = set_item_properties(row, properties)
-            row = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(spec.item_key)})
+            row = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(spec.item_key)}, string_key=spec.internal_name, key_layout=item_kl)
         if spec.max_stack_count is not None and int(spec.max_stack_count) != row.max_stack_count:
             row_bytes = set_max_stack_count(row, int(spec.max_stack_count))
-            row = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(spec.item_key)})
+            row = parse_iteminfo_row(row_bytes, item_keys=set(self.snapshot.rows) | {int(spec.item_key)}, string_key=spec.internal_name, key_layout=item_kl)
         sockets = None if spec.socket_items is None else tuple(int(item) for item in spec.socket_items)
         if sockets is not None and sockets == tuple(row.socket_items):
             sockets = None
@@ -558,7 +570,7 @@ class _Planner(EffectPlanningMixin):
             # a row uses at most as many socket items as it has slots (`_addSocketMaterialList`)
             slots = socket_slots_for(row, len(sockets))
         rebuilt = rebuild_stat_block(row, levels=levels, price_list=prices, socket_items=sockets, add_socket_materials=slots)
-        again = parse_iteminfo_row(rebuilt, item_keys=set(self.snapshot.rows) | {int(spec.item_key)})
+        again = parse_iteminfo_row(rebuilt, item_keys=set(self.snapshot.rows) | {int(spec.item_key)}, string_key=spec.internal_name, key_layout=item_kl)
         if again.stat_block_offset is None or again.enchant_count != len(levels) or (sockets is not None and again.socket_items != sockets):
             raise NewItemPlanError("the rebuilt stat block did not parse back the way it was written")
         if slots is not None:
@@ -596,33 +608,34 @@ class _Planner(EffectPlanningMixin):
         return self._apply_extended_settings(rebuilt)
 
     def _apply_extended_settings(self, raw):
+        item_kl = self._item_key_layout()
         settings = self.spec.item_settings
         if settings is not None:
             from cdmw.services.new_item_settings import validate_settings_dependencies, inherited_settings
             from cdmw.core.iteminfo_settings import set_item_settings
-            validate_settings_dependencies(inherited_settings(settings, raw), self.snapshot, stop_event=self.stop_event)
-            raw = set_item_settings(raw, settings)
+            validate_settings_dependencies(inherited_settings(settings, raw, key_layout=item_kl), self.snapshot, stop_event=self.stop_event)
+            raw = set_item_settings(raw, settings, key_layout=item_kl)
             from cdmw.domain.new_item.item_settings import encode_settings
             self.manifest['item_settings'] = encode_settings(settings)
         if self.spec.stat_settings is not None:
             from cdmw.core.iteminfo_stats import set_item_stats
             from cdmw.services.new_item_settings import validate_stat_dependencies
             from cdmw.domain.new_item.item_stats import encode_stat_settings
-            raw = set_item_stats(raw, self.spec.stat_settings)
-            validate_stat_dependencies(raw, self.snapshot, stop_event=self.stop_event)
+            raw = set_item_stats(raw, self.spec.stat_settings, key_layout=item_kl)
+            validate_stat_dependencies(raw, self.snapshot, stop_event=self.stop_event, key_layout=item_kl)
             self.manifest['stat_settings'] = encode_stat_settings(self.spec.stat_settings)
         if self.spec.inventory_settings is not None:
             from cdmw.core.iteminfo_inventory import set_item_inventory
             from cdmw.services.new_item_settings import validate_inventory_dependencies
             from cdmw.domain.new_item.item_inventory import encode_inventory_settings
-            raw = set_item_inventory(raw, self.spec.inventory_settings)
-            validate_inventory_dependencies(raw, self.snapshot, stop_event=self.stop_event)
+            raw = set_item_inventory(raw, self.spec.inventory_settings, key_layout=item_kl)
+            validate_inventory_dependencies(raw, self.snapshot, stop_event=self.stop_event, key_layout=item_kl)
             self.manifest['inventory_settings'] = encode_inventory_settings(self.spec.inventory_settings)
         if self.spec.definition_settings is not None:
             from cdmw.services.new_item_definition import apply_definition
             from cdmw.domain.new_item.item_definition import encode_definition_settings
             raw, self.definition_text = apply_definition(raw, self.spec.definition_settings, self.snapshot,
-                self.spec.item_key, self.spec.template_key, stop_event=self.stop_event)
+                self.spec.item_key, self.spec.template_key, stop_event=self.stop_event, key_layout=item_kl)
             self.manifest['definition_settings'] = encode_definition_settings(self.spec.definition_settings)
         return raw
 
@@ -898,12 +911,23 @@ class _Planner(EffectPlanningMixin):
         old_pac = primary.path
         texture_map = self._texture_renames()
         texture_paths = {}
+        used_target_paths: set[str] = set()
         overrides_applied: set = set()
         for path in self.model.side_files:
             if path.lower().endswith(".dds"):
-                folder, _, name = path.replace("\\", "/").rpartition("/")
-                target = f"{folder}/{texture_map[name]}" if folder else texture_map[name]
-                texture_paths[path] = target.lower() if self.independent else target
+                norm_path = path.replace("\\", "/")
+                folder, _, name = norm_path.rpartition("/")
+                new_name = texture_map.get(norm_path.casefold()) or texture_map.get(name, name)
+                target = f"{folder}/{new_name}" if folder else new_name
+                target = target.lower() if self.independent else target
+                if target.casefold() in used_target_paths:
+                    stem_part, _, ext_part = target.rpartition(".")
+                    idx = 2
+                    while f"{stem_part}_{idx}.{ext_part}".casefold() in used_target_paths:
+                        idx += 1
+                    target = f"{stem_part}_{idx}.{ext_part}"
+                used_target_paths.add(target.casefold())
+                texture_paths[path] = target
         donor = self._effect_donor()
         written: List[str] = []
         collision_physics, skipped_physics = "", ""
@@ -965,11 +989,20 @@ class _Planner(EffectPlanningMixin):
                         stock=self.snapshot.payload(item.path) if self.snapshot.has_entry(item.path) else None)
                     written.extend(copied)
                 else:
-                    for old_name, new_name in texture_map.items():
-                        payload = payload.replace(old_name.encode("utf-8"), new_name.encode("utf-8"))
+                    payload = self._rewrite_pac_xml_texture_paths(payload, texture_paths, texture_map)
                     if overrides:
                         from cdmw.services.new_item_texture_overrides import apply_texture_overrides
-                        payload, applied = apply_texture_overrides(self, payload, overrides)
+                        pre_rename_paths = {
+                            new_p.replace("\\", "/").casefold(): old_p
+                            for old_p, new_p in texture_paths.items()
+                        }
+                        payload, applied = apply_texture_overrides(
+                            self,
+                            payload,
+                            overrides,
+                            pre_rename_paths=pre_rename_paths,
+                            fallback_template=self._dds_template_entry(old_pac, family.files),
+                        )
                         overrides_applied |= applied
             else:
                 payload = self.snapshot.payload(item.path)
@@ -993,7 +1026,11 @@ class _Planner(EffectPlanningMixin):
             if not old_path.lower().endswith(".dds"):
                 continue
             new_path = texture_paths[old_path]
-            template_entry = self.snapshot.entry(old_path) if self.snapshot.has_entry(old_path) else self.snapshot.entry(old_pac)
+            template_entry = (
+                self.snapshot.entry(old_path)
+                if self.snapshot.has_entry(old_path)
+                else self._dds_template_entry(old_pac, family.files)
+            )
             self.add(template_entry, new_path, data, f"texture: {new_path}")
             written.append(new_path)
         for old_stem, new_stem in self.sheathed_stem_map().items():
@@ -1017,8 +1054,75 @@ class _Planner(EffectPlanningMixin):
             self.summary.append(f"  {note}")
         self.warnings.extend(self.model.warnings)
 
+    def _dds_template_entry(self, old_pac: str, family_files: Sequence[object] = ()):
+        """Prefer a real template DDS entry over a .pac entry when registering new .dds files."""
+        from cdmw.core.pac_xml_standard_material import find_material_wrappers
+
+        for item in family_files:
+            item_path = str(getattr(item, "path", "") or "")
+            if item_path.lower().endswith(".pac_xml") and getattr(item, "exists", False) and self.snapshot.has_entry(item_path):
+                try:
+                    raw = self.snapshot.payload(item_path).decode("utf-8-sig", errors="ignore")
+                    for wrapper in find_material_wrappers(raw):
+                        for tex_path in wrapper.textures.values():
+                            if tex_path.lower().endswith(".dds") and self.snapshot.has_entry(tex_path):
+                                return self.snapshot.entry(tex_path)
+                except Exception:
+                    pass
+        for item in family_files:
+            if getattr(item, "role", "") == "icon" and getattr(item, "exists", False) and self.snapshot.has_entry(item.path):
+                return self.snapshot.entry(item.path)
+        return self.snapshot.entry(old_pac)
+
+    def _rewrite_pac_xml_texture_paths(
+        self,
+        payload: bytes,
+        texture_paths: Mapping[str, str],
+        texture_map: Mapping[str, str],
+    ) -> bytes:
+        """Single-pass case-insensitive rewrite of XML texture paths avoiding substring & basename collisions."""
+        from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+
+        text, source_format = decode_pac_xml_payload(payload)
+        by_full = {
+            old_p.replace("\\", "/").casefold(): new_p.replace("\\", "/")
+            for old_p, new_p in texture_paths.items()
+        }
+        full_by_base: dict[str, list[str]] = {}
+        for old_p, new_p in texture_paths.items():
+            norm_old = old_p.replace("\\", "/")
+            base = norm_old.rsplit("/", 1)[-1].casefold()
+            full_by_base.setdefault(base, []).append(new_p.replace("\\", "/"))
+        unique_full_by_base = {base: vals[0] for base, vals in full_by_base.items() if len(vals) == 1}
+        name_map = {k.casefold(): v for k, v in texture_map.items() if "/" not in k}
+
+        def replace_attr(match: re.Match[str]) -> str:
+            raw_val = match.group(2)
+            norm_val = raw_val.replace("\\", "/").strip()
+            folded = norm_val.casefold()
+            if folded in by_full:
+                return match.group(1) + by_full[folded] + match.group(3)
+            base = folded.rsplit("/", 1)[-1]
+            if base in unique_full_by_base:
+                new_full = unique_full_by_base[base]
+                if "/" not in norm_val:
+                    return match.group(1) + new_full + match.group(3)
+                return match.group(1) + new_full + match.group(3)
+            if base in name_map:
+                prefix = norm_val.rsplit("/", 1)[0] + "/" if "/" in norm_val else ""
+                return match.group(1) + prefix + name_map[base] + match.group(3)
+            return match.group(0)
+
+        rewritten = re.sub(
+            r'(<ResourceReferencePath_ITexture\b[^>]*\b(?:_path|Path|path)=")([^"]*)(")',
+            replace_attr,
+            text,
+            flags=re.IGNORECASE,
+        )
+        return encode_pac_xml_text(rewritten, source_format)
+
     def _texture_renames(self) -> Mapping[str, str]:
-        """texture file name -> new file name for the textures the import produced."""
+        """texture file name (and full normalized key on collision) -> new file name."""
 
         stem = self.family.model_stem
         out: Dict[str, str] = {}
@@ -1027,12 +1131,15 @@ class _Planner(EffectPlanningMixin):
         for old_path in self.model.side_files:
             if not old_path.lower().endswith(".dds"):
                 continue
-            name = old_path.replace("\\", "/").rsplit("/", 1)[-1]
+            norm_path = old_path.replace("\\", "/")
+            name = norm_path.rsplit("/", 1)[-1]
             lower = name.lower()
             if lower.startswith(stem.lower()):
-                out[name] = self.new_stem + name[len(stem):]
+                new_name = self.new_stem + name[len(stem):]
             else:
-                out[name] = f"{self.new_stem}_{name}"
+                new_name = f"{self.new_stem}_{name}"
+            out[norm_path.casefold()] = new_name
+            out.setdefault(name, new_name)
         return out
 
     def plan_icon(self) -> None:

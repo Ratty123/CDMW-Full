@@ -119,6 +119,7 @@ class PaintingSource:
     tables: Mapping[str, Tuple[str, str]]
     item_paloc: Mapping[str, str]
     overlay: Mapping[str, Callable[[], bytes]] = field(default_factory=dict)
+    provenance: Optional[object] = None
     _cache: Dict[str, bytes] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -133,6 +134,7 @@ class PaintingSource:
             tables=tables,
             item_paloc={language: entry.path for language, entry in snapshot.paloc_entries.items()},
             overlay=dict(overlay or {}),
+            provenance=getattr(snapshot, "provenance", None),
         )
 
     @property
@@ -261,11 +263,11 @@ def _prefab_value(layout) -> str:
     return payload[4:].decode("utf-8")
 
 
-def _picture_group(source: PaintingSource) -> Tuple[int, bytes]:
+def _picture_group(source: PaintingSource) -> Tuple[int, bytes, str]:
     for key, (raw, sk, kl) in source.row_meta("housingobjectgroupinfo").items():
         try:
             if named_prefix(raw, 2, key=key, name=sk, key_layout=kl)[1] == PICTURE_GROUP_NAME:
-                return key, raw
+                return key, raw, kl
         except (RecordError, ValueError):
             continue
     raise PaintingPlanError(f"The game's housing groups have no {PICTURE_GROUP_NAME}.")
@@ -273,15 +275,19 @@ def _picture_group(source: PaintingSource) -> Tuple[int, bytes]:
 
 def _source_row(source: PaintingSource, housing_key: int, housing: Mapping[int, bytes],
                 gimmicks: Mapping[int, bytes], items: Mapping[int, bytes],
-                *, item_meta: Optional[Mapping[int, Tuple[bytes, str, str]]] = None) -> Tuple[Optional[PaintingSourceRow], str]:
+                *, item_meta: Optional[Mapping[int, Tuple[bytes, str, str]]] = None,
+                housing_meta: Optional[Mapping[int, Tuple[bytes, str, str]]] = None,
+                gimmick_meta: Optional[Mapping[int, Tuple[bytes, str, str]]] = None) -> Tuple[Optional[PaintingSourceRow], str]:
     """A shipped painting's chain, checked link by link, and its frame mesh."""
 
     from cdmw.core.iteminfo_row import parse_iteminfo_row
     from cdmw.core.stringinfo_table import stringinfo_key
 
-    housing_layout = read_compact_layout(housing[housing_key], "housingobjectinfo")
+    housing_kl = housing_meta[housing_key][2] if housing_meta and housing_key in housing_meta else None
+    housing_layout = read_compact_layout(housing[housing_key], "housingobjectinfo", key_layout=housing_kl)
     gimmick_key = _u(housing_layout, "_gimmickInfo", 4)
-    gimmick = read_compact_layout(gimmicks[gimmick_key], "gimmickinfo")
+    gimmick_kl = gimmick_meta[gimmick_key][2] if gimmick_meta and gimmick_key in gimmick_meta else None
+    gimmick = read_compact_layout(gimmicks[gimmick_key], "gimmickinfo", key_layout=gimmick_kl)
     item_key = _u(gimmick, "_convertItemInfo", 4)
     if _u(gimmick, "_housingObjectInfo", 2) != housing_key:
         raise PaintingPlanError("its gimmick names another housing object")
@@ -323,8 +329,10 @@ def discover_painting_frames(source: PaintingSource, *, stop_event: Optional[thr
     from cdmw.core.crimson_formats import parse_pami_material_instances
     from cdmw.modding.mesh_parser import parse_pam
 
-    _group_key, group_raw = _picture_group(source)
-    members = housing_group_members(group_raw)
+    _group_key, group_raw, group_kl = _picture_group(source)
+    members = housing_group_members(group_raw, key_layout=group_kl)
+    housing_meta = source.row_meta("housingobjectinfo")
+    gimmick_meta = source.row_meta("gimmickinfo")
     item_meta = source.row_meta("iteminfo")
     housing = source.rows("housingobjectinfo")
     gimmicks = source.rows("gimmickinfo")
@@ -336,7 +344,10 @@ def discover_painting_frames(source: PaintingSource, *, stop_event: Optional[thr
         if housing_key not in housing:
             continue  # a painting added by this very mod, or one the base table lacks
         try:
-            row, mesh = _source_row(source, housing_key, housing, gimmicks, items, item_meta=item_meta)
+            row, mesh = _source_row(
+                source, housing_key, housing, gimmicks, items,
+                item_meta=item_meta, housing_meta=housing_meta, gimmick_meta=gimmick_meta,
+            )
         except (PaintingPlanError, PaintingRecordError, RecordError, KeyError, ValueError) as exc:
             left_out.append((f"housing object {housing_key}", str(exc)))
             continue
@@ -435,7 +446,8 @@ def _check_requests(requests: Sequence[PaintingRequest], catalogue: PaintingFram
 
 def _keys_of(source: PaintingSource, stem: str) -> set:
     keys = set(source.rows(stem))
-    keys |= set(source.rows(f"{stem}.dlc_01"))
+    for sibling in sorted(key for key in source.tables if key.startswith(f"{stem}.")):
+        keys |= set(source.rows(sibling))
     return keys
 
 
@@ -445,10 +457,23 @@ def _paloc(source: PaintingSource, path: str):
     return parse_paloc(source.read(path), name=path)
 
 
-def _lookup(source: PaintingSource, path: str, key: str) -> Optional[object]:
-    """The entry `key` in a base `.paloc` or the DLC's `<name>.dlc_01.paloc` beside it."""
+def _dlc_paloc_candidates(source: PaintingSource, path: str) -> Tuple[str, ...]:
+    norm = _normal(path)
+    stem = PurePosixPath(norm).stem
+    parent = str(PurePosixPath(norm).parent)
+    candidates: List[str] = [path]
+    # Check any DLC sibling suffix present on the snapshot/source alongside base path.
+    for idx in range(1, 20):
+        dlc_path = f"{parent}/{stem}.dlc_{idx:02d}.paloc" if parent != "." else f"{stem}.dlc_{idx:02d}.paloc"
+        if source.has(dlc_path):
+            candidates.append(dlc_path)
+    return tuple(candidates)
 
-    for candidate in (path, _DLC_PALOC.sub(_DLC_PALOC_SUFFIX, path)):
+
+def _lookup(source: PaintingSource, path: str, key: str) -> Optional[object]:
+    """The entry `key` in a base `.paloc` or any sibling DLC `<name>.dlc_*.paloc` beside it."""
+
+    for candidate in _dlc_paloc_candidates(source, path):
         if source.has(candidate):
             entry = _paloc(source, candidate).index().get(key)
             if entry is not None:
@@ -482,7 +507,12 @@ class _Plan:
     def add(self, template_path: str, path: str, data: bytes, what: str) -> None:
         if self.source.has(path) or any(_normal(item.path) == _normal(path) for item in self.additions):
             raise PaintingPlanError(f"{path} already exists; a new painting must not overwrite it.")
-        self.additions.append(ArchiveAddRequest.from_template(self.source.entry(template_path), path, data))
+        addition = ArchiveAddRequest.from_template(self.source.entry(template_path), path, data)
+        if _normal(path).endswith(".dds") and (int(getattr(addition, "flags", 0) or 0) & 0xF00) != 0:
+            from cdmw.services.dmm_send import _PLAIN_DDS_FLAGS
+
+            addition = replace(addition, flags=_PLAIN_DDS_FLAGS)
+        self.additions.append(addition)
         self.summary.append(what)
 
     def append_rows(self, stem: str, rows: Sequence[bytes], what: str, *, string_keys: Optional[Sequence[str]] = None) -> None:
@@ -555,7 +585,7 @@ def plan_paintings(
     housing = source.row_meta("housingobjectinfo")
     gimmicks = source.row_meta("gimmickinfo")
     items = source.row_meta("iteminfo")
-    group_key, _group_raw = _picture_group(source)
+    group_key, _group_raw, _group_kl = _picture_group(source)
     records = [dict(value) for value in earlier]
     item_rows, gimmick_rows, housing_rows, icon_strings = [], [], [], []
     texts: Dict[str, List[Tuple[str, str, str, str]]] = {}
@@ -600,12 +630,31 @@ def plan_paintings(
         pami = retarget_pami_picture(source.read(src.pami).decode("utf-8"), frame.canvas.material, paths.texture)
         plan.add(src.pami, paths.pami, pami.encode("utf-8"), f"Material: {paths.pami}")
         try:
-            prefab = rewrite_prefab_paths_any_length(source.read(src.prefab_file), {src.pami: paths.pami}).data
+            prefab_result = rewrite_prefab_paths_any_length(
+                source.read(src.prefab_file),
+                {src.pami: paths.pami, f"/{src.pami}": f"/{paths.pami}"},
+            )
+            if not getattr(prefab_result, "edits", ()):
+                raise PaintingPlanError(f"the prefab referenced no replaceable {src.pami} path.")
+            prefab = prefab_result.data
         except Exception as exc:  # noqa: BLE001  (the rewriter says why it refused)
             raise PaintingPlanError(f"{own.name}: the frame's prefab could not be copied: {exc}") from exc
         plan.add(src.prefab_file, paths.prefab_file, prefab, f"Prefab: {paths.prefab_file}")
-        icon_path, icon_data = build_icon(Path(str(request.picture)), source.entry(src.icon_path),
-                                          source.read(src.icon_path), paths.icon_string)
+        from cdmw.app.app_folder import workspace_temp_folder
+
+        icon_parent = workspace_temp_folder()
+        icon_parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="painting-icon-", dir=icon_parent) as icon_dir:
+            from cdmw.core.painting_picture import shape_picture
+
+            shaped_png = Path(icon_dir) / "icon_source.png"
+            shape_picture(picture, texture_plan.aspect, request.fit).convert("RGBA").save(shaped_png)
+            icon_path, icon_data = build_icon(
+                shaped_png,
+                source.entry(src.icon_path),
+                source.read(src.icon_path),
+                paths.icon_string,
+            )
         plan.add(src.icon_path, icon_path, icon_data, f"Icon: {icon_path}")
         record = {
             "item_key": own.item, "gimmick_key": own.gimmick, "housing_key": own.housing, "internal_name": own.name,
@@ -694,9 +743,11 @@ def plan_paintings(
     patches = tuple(ArchivePatchRequest(entry=entry, payload_data=data) for entry, data in plan.patches.values())
     loose = {request.entry.path.replace("\\", "/"): bytes(request.payload_data) for request in patches}
     loose.update({request.path: bytes(request.payload_data) for request in plan.additions})
+    revision = source.provenance.capture() if source.provenance is not None else None
     manifest = {
         "kind": PAINTING_MOD_KIND,
         "generation": "current",
+        "sources": revision.manifest() if revision else [],
         "paintings": records,
         "iteminfo": [{"item_key": int(record["item_key"])} for record in records],
         "item_key": None,
@@ -710,6 +761,7 @@ def plan_paintings(
         summary_lines=tuple(plan.summary),
         warnings=("A custom painting has not been tested in the game. Check it there before sharing the mod.",),
         manifest=manifest,
+        source_revision=revision,
     )
 
 
@@ -734,7 +786,10 @@ def read_painting_mod(folder: Path, *, stop_event: Optional[threading.Event] = N
         return {}, ()
     payloads = mod_folder_payloads(root, stop_event=stop_event)
     if not payloads:
-        return {}, ()
+        raise PaintingPlanError(
+            f"{root.name} holds files, not a painting mod CDMW made. Choose an empty folder, "
+            "or a painting mod CDMW made on this computer."
+        )
     record = mod_metadata_path(root, "new-item.json", stop_event=stop_event)
     manifest = {}
     if record.is_file():
@@ -759,18 +814,54 @@ def encode_picture_with_helper(image, plan: PicturePlan, _frame=None, *, stop_ev
     """BC1 with a full mip chain through the bundled DirectXTex helper, in CDMW's temp folder."""
 
     from cdmw.app.app_folder import workspace_temp_folder
-    from cdmw.core.texture_native import encode_dds_with_directxtex
+    from cdmw.core.pathc_format import PathcError, with_stored_mip_sizes
+    from cdmw.core.texture_native import (
+        default_png_source_color_policy,
+        directxtex_texture_failure_reports,
+        encode_dds_with_directxtex,
+        find_directxtex_texture_binary,
+    )
 
     parent = workspace_temp_folder()
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="painting-", dir=parent) as folder:
         png, dds = Path(folder) / "picture.png", Path(folder) / "picture.dds"
         image.save(png)
-        encode_dds_with_directxtex(png, dds, dds_format=plan.dds_format, width=plan.width, height=plan.height,
-                                   mip_count=plan.mip_count, stop_event=stop_event)
-        if not dds.is_file():
-            raise PaintingPlanError("The picture could not be encoded: CDMW's texture helper is not available.")
-        return dds.read_bytes()
+        prior_reports = directxtex_texture_failure_reports()
+        before_tail = prior_reports[-1] if prior_reports else None
+        ok = encode_dds_with_directxtex(
+            png, dds, dds_format=plan.dds_format, width=plan.width, height=plan.height,
+            mip_count=plan.mip_count, source_color_policy=default_png_source_color_policy(plan.dds_format),
+            stop_event=stop_event,
+        )
+        if not ok or not dds.is_file():
+            if find_directxtex_texture_binary() is None:
+                raise PaintingPlanError("The picture could not be encoded: CDMW's texture helper is not available.")
+            reports = directxtex_texture_failure_reports()
+            matching = next(
+                (
+                    r for r in reversed(reports)
+                    if Path(str(r.get("output_path") or "")).resolve() == dds.resolve()
+                    or Path(str(r.get("source_path") or "")).resolve() == png.resolve()
+                ),
+                None,
+            )
+            if matching is None and reports and (
+                reports[-1] != before_tail
+                or ("output_path" not in reports[-1] and "source_path" not in reports[-1])
+            ):
+                matching = reports[-1]
+            detail = str(matching.get("stderr_summary") or matching.get("reason") or matching.get("message") or "") if isinstance(matching, dict) else ""
+            raise PaintingPlanError(
+                f"The picture could not be encoded{f': {detail}' if detail else '.'}"
+            )
+        raw = dds.read_bytes()
+        if raw[:4] == b"DDS ":
+            try:
+                raw = with_stored_mip_sizes(raw)
+            except PathcError:
+                pass
+        return raw
 
 
 def build_icon_with_helper(picture: Path, reference_entry, reference_payload: bytes, icon_string: str,
@@ -779,11 +870,27 @@ def build_icon_with_helper(picture: Path, reference_entry, reference_payload: by
     """Create New Item's icon generator, shaped like the source painting's icon."""
 
     from cdmw.core.item_icon_addition import build_new_item_icon
+    from cdmw.core.pathc_format import PathcError, with_stored_mip_sizes
 
-    icon = build_new_item_icon(source_path=Path(picture), reference_entry=reference_entry,
-                               reference_payload=reference_payload, icon_string=icon_string,
-                               existing_paths=existing, stop_event=stop_event)
-    return icon.target_path, bytes(icon.payload_data)
+    try:
+        icon = build_new_item_icon(
+            source_path=Path(picture),
+            reference_entry=reference_entry,
+            reference_payload=reference_payload,
+            icon_string=icon_string,
+            background_mode="keep_source",
+            existing_paths=existing,
+            stop_event=stop_event,
+        )
+    except ValueError as exc:
+        raise PaintingPlanError(str(exc)) from exc
+    data = bytes(icon.payload_data)
+    if str(icon.target_path).lower().endswith(".dds") and data[:4] == b"DDS ":
+        try:
+            data = with_stored_mip_sizes(data)
+        except PathcError:
+            pass
+    return icon.target_path, data
 
 
 def export_painting_mod(
@@ -817,6 +924,55 @@ class PaintingBuild:
     paintings: Tuple[Mapping[str, object], ...]
 
 
+def _validate_existing_painting_mod_base(
+    folder: Path,
+    snapshot,
+    overlay: Mapping[str, Callable[[], bytes]],
+    *,
+    stop_event: Optional[threading.Event] = None,
+) -> None:
+    from cdmw.core.mod_compatibility import read_compatibility
+    from cdmw.core.structured_binary_editor import parse_pabgh_table
+    from cdmw.services.new_item_mod_base import LEGACY_TABLE_ROOT, STATIC_TABLE_ROOT
+
+    current = bool(snapshot.sources and snapshot.sources.static_layout)
+    rejected_root = LEGACY_TABLE_ROOT if current else STATIC_TABLE_ROOT
+    rejected = sorted(path for path in overlay if path.startswith(rejected_root + "/"))
+    if rejected:
+        raise PaintingPlanError(
+            f"Incompatible painting mod {folder.name}: {'legacy' if current else 'current'} tables "
+            "cannot extend the active game generation."
+        )
+    body_suffix, head_suffix = ((".staticinfobody", ".staticinfoheader") if current else (".pabgb", ".pabgh"))
+    for path in overlay:
+        if not path.endswith(body_suffix) or not snapshot.has_entry(path):
+            continue
+        header_path = path[:-len(body_suffix)] + head_suffix
+        if header_path not in overlay:
+            continue
+        src_tbl = parse_pabgh_table(snapshot.payload(header_path), payload=snapshot.payload(path))
+        mod_tbl = parse_pabgh_table(overlay[header_path](), payload=overlay[path]())
+        if (src_tbl.key_layout, src_tbl.key_width) != (mod_tbl.key_layout, mod_tbl.key_width):
+            raise PaintingPlanError(
+                f"Incompatible painting mod {folder.name}: {path} uses a different table format."
+            )
+    compat = read_compatibility(folder, stop_event=stop_event)
+    if compat is not None:
+        changed = []
+        for path, original in compat.originals.items():
+            raise_if_cancelled(stop_event, "Painting mod compatibility check cancelled.")
+            if _normal(path) not in overlay or _normal(path).startswith("meta/"):
+                continue
+            current_data = snapshot.payload(path) if snapshot.has_entry(path) else None
+            if current_data != original and current_data != overlay[_normal(path)]():
+                changed.append(path)
+        if changed:
+            raise PaintingPlanError(
+                f"{folder.name}'s base game data changed since the mod was built "
+                f"({', '.join(changed[:4])}). Update or rebuild it before extending."
+            )
+
+
 def build_painting_mod(snapshot, requests: Sequence[PaintingRequest], folder: Path, title: str, *,
                        reserved_keys: Sequence[int] = (),
                        loose_files: bool = False,
@@ -828,6 +984,7 @@ def build_painting_mod(snapshot, requests: Sequence[PaintingRequest], folder: Pa
     overlay, earlier = read_painting_mod(Path(folder), stop_event=stop_event)
     if earlier:
         log(f"Adding to {Path(folder).name}, which holds {len(earlier)} painting(s) already.")
+        _validate_existing_painting_mod_base(Path(folder), snapshot, overlay, stop_event=stop_event)
     source = PaintingSource.from_snapshot(snapshot, overlay=overlay)
     catalogue = discover_painting_frames(source, stop_event=stop_event)
     plan = plan_paintings(

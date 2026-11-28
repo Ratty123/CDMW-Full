@@ -50,7 +50,7 @@ def operation_root(operation):
         '_maxStackCount' if operation.field==('max_stack_count',) else '_enchantDataList')
 
 
-def compile_mixed_assignments(contributions,source_rows,*,protected=None,stop_event=None):
+def compile_mixed_assignments(contributions,source_rows,*,protected=None,stop_event=None,key_layout=None):
     from cdmw.domain.new_item.iteminfo_operations import _compile_legacy_assignments, decode_assignment, _row, _field
     protected=protected or {}; compiled=[]; identities=set(); legacy=[]; replacements={}
     for owner,operations in contributions:
@@ -65,53 +65,53 @@ def compile_mixed_assignments(contributions,source_rows,*,protected=None,stop_ev
             if not isinstance(operation,DeclaredAssignment): old.append(raw); continue
             source=source_rows.get(operation.record)
             if source is None or hashlib.sha256(source).hexdigest()!=operation.source_digest: raise IndependentItemError('The declared ItemInfo source row changed.')
-            layout=read_item_layout(source)
+            layout=read_item_layout(source, key_layout=key_layout)
             if layout.integer('_key')!=operation.record or layout.integer('_isBlocked')!=0: raise IndependentItemError('Unsupported declared ItemInfo source identity.')
-            actual=read_field(source,operation.field)
+            actual=read_field(source,operation.field,key_layout=key_layout)
             if actual!=operation.expect: raise IndependentItemError('The declared ItemInfo source value changed.')
-            output=write_field(source,operation.field,operation.value); root=field_root(operation.field)
+            output=write_field(source,operation.field,operation.value,key_layout=key_layout); root=field_root(operation.field)
             if operation.field in (('text','name'),('text','description')):
                 # Existing table consumers require the primary text's retained
                 # row namespace. Other-item aliases must not produce a package
                 # that this same reader cannot reconstruct.
                 from cdmw.core.iteminfo_row import parse_iteminfo_row
-                parse_iteminfo_row(output,structured=True)
-            data=read_item_layout(output).data(root); previous=replacements.get((operation.record,root))
+                parse_iteminfo_row(output,structured=True,key_layout=key_layout)
+            data=read_item_layout(output,key_layout=key_layout).data(root); previous=replacements.get((operation.record,root))
             if previous and previous[1]!=data: raise ItemFieldConflict(operation,previous[0].label,'opposing complete-field replacements.')
             replacements[(operation.record,root)]=(operation,data,output)
             if operation.record in protected and output!=source:
-                raise ItemFieldConflict(operation,', '.join(protected[operation.record]),'a legacy package requires this complete record unchanged.')
+                raise ItemFieldConflict(operation, ', '.join(protected[operation.record]),'a legacy package requires this complete record unchanged.')
             compiled.append(CompiledAssignment(operation,-1,(('source','ItemInfo',operation.record,operation.source_digest),),
                 (('ItemInfo',operation.record,root),),('identity retained','unassigned complete fields preserved','source-based precondition')))
         if old: legacy.append((owner,old))
-    old_compiled=_compile_legacy_assignments(legacy,source_rows,protected=protected,stop_event=stop_event)
+    old_compiled=_compile_legacy_assignments(legacy,source_rows,protected=protected,stop_event=stop_event,key_layout=key_layout)
     for value in old_compiled:
         operation=value.operation; replacement=replacements.get((operation.record,operation_root(operation)))
         if replacement is not None:
-            try: actual,_offset=_field(_row(replacement[2],operation.record),operation.field,operation.adapter)
+            try: actual,_offset=_field(_row(replacement[2],operation.record,key_layout=key_layout),operation.field,operation.adapter)
             except ValueError as exc: raise ItemFieldConflict(operation,replacement[0].label,'overlapping layouts cannot be qualified.') from exc
             if actual!=operation.value: raise ItemFieldConflict(operation,replacement[0].label,'opposing legacy and declared assignments.')
     return tuple(old_compiled)+tuple(compiled)
 
 
-def compose_mixed_assignments(source_rows,compiled,*,stop_event=None):
+def compose_mixed_assignments(source_rows,compiled,*,stop_event=None,key_layout=None):
     from cdmw.domain.new_item.iteminfo_operations import _compose_legacy_assignments, _row, _field
     legacy=[value for value in compiled if not isinstance(value.operation,DeclaredAssignment)]
-    result=_compose_legacy_assignments(source_rows,legacy,stop_event=stop_event)
+    result=_compose_legacy_assignments(source_rows,legacy,stop_event=stop_event,key_layout=key_layout)
     for value in compiled:
         raise_if_cancelled(stop_event)
         operation=value.operation
         if not isinstance(operation,DeclaredAssignment): continue
         source=source_rows.get(operation.record)
         if source is None or hashlib.sha256(source).hexdigest()!=operation.source_digest: raise IndependentItemError('The compiled declared ItemInfo source changed.')
-        result[operation.record]=write_field(result[operation.record],operation.field,operation.value)
+        result[operation.record]=write_field(result[operation.record],operation.field,operation.value,key_layout=key_layout)
     for value in compiled:
         operation=value.operation; output=result[operation.record]
         if isinstance(operation,DeclaredAssignment):
             root=field_root(operation.field)
-            expected=write_field(source_rows[operation.record],operation.field,operation.value)
-            valid=read_item_layout(output).data(root)==read_item_layout(expected).data(root)
+            expected=write_field(source_rows[operation.record],operation.field,operation.value,key_layout=key_layout)
+            valid=read_item_layout(output,key_layout=key_layout).data(root)==read_item_layout(expected,key_layout=key_layout).data(root)
         else:
-            valid=_field(_row(output,operation.record),operation.field,operation.adapter)[0]==operation.value
+            valid=_field(_row(output,operation.record,key_layout=key_layout),operation.field,operation.adapter)[0]==operation.value
         if not valid: raise IndependentItemError('A composed ItemInfo assignment failed validation.')
     return result

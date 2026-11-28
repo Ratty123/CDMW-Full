@@ -72,6 +72,7 @@ def _file_action(call, choose, answers=None):
         return result
     editor = owner[0]
     while not finished.wait(0.1):
+        call.check_cancelled()
         active = call.context.ui_call(lambda: isValid(editor) and editor._task_thread is not None)
         if not active and not finished.is_set():
             raise ToolError(CANCELLED, "The Texture Editor closed or stopped the task.")
@@ -172,6 +173,13 @@ def _export(call):
             reason = game_path_reason(Path(editor.workspace_root) / "native_temp", game_folder=game)
             if reason:
                 raise ToolError(REFUSED, reason)
+            if "preset" in args:
+                select_combo(editor.native_dds_preset_combo, args["preset"])
+                editor._refresh_native_dds_format_options()
+            if "dds_format" in args:
+                select_combo(editor.native_dds_format_combo, args["dds_format"])
+            if "mip_mode" in args:
+                select_combo(editor.native_dds_mip_combo, args["mip_mode"])
         if kind in ("selection", "grid"):
             control = editor.atlas_export_selection_button if kind == "selection" else editor.atlas_export_grid_button
             enabled(control)
@@ -263,6 +271,9 @@ def file_tools():
         Tool("textures.export", "textures", "Export a PNG, DDS or project with the editor's worker. "
              "Project creates sibling assets. Grid creates a new folder of PNGs. Selection exports a cropped PNG.",
              texture_schema({"format": choices("png", "dds", "project", "selection", "grid"), "path": PATH,
+                             "preset": {"type": "string", "minLength": 1, "maxLength": 64},
+                             "dds_format": {"type": "string", "minLength": 1, "maxLength": 64},
+                             "mip_mode": choices("", "full", "single"),
                              "padding": integer(0, 256), "trim": {"type": "boolean"},
                              "cell_size": integer(4, 1024), "skip_empty": {"type": "boolean"}}, ["format", "path"]),
              OUTPUT, "ui:TextureEditor.export_dialog", _export, ON_WORKER, output_paths=("path",)),

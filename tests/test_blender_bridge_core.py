@@ -233,9 +233,10 @@ def _props(pinned):
     return rows
 
 
-def test_pinned_options_are_exactly_12_import_and_30_export():
+def test_pinned_options_are_exactly_12_import_and_31_export():
     assert len(features.PINNED_IMPORT) == 12
-    assert len(features.PINNED_EXPORT) == 30
+    assert len(features.PINNED_EXPORT) == 31
+    assert features.PINNED_EXPORT["export_image_format"] == "AUTO"
     assert features.PINNED_EXPORT["export_animations"] is False
     assert features.PINNED_EXPORT["export_try_sparse_sk"] is False
     assert features.PINNED_IMPORT["import_shading"] == "NORMALS"
@@ -686,3 +687,42 @@ def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
 
     text = checks.plain_explanation({"code": "INFLUENCE_LIMIT", "max_influences": 4})
     assert "4" in text and "Clean" in text
+
+
+def test_rig_tools_pair_bone_boundaries_and_session_no_draw_mode_switch(monkeypatch) -> None:
+    import importlib
+    import sys
+    from types import SimpleNamespace
+
+    fake_bpy = SimpleNamespace(
+        context=SimpleNamespace(),
+        data=SimpleNamespace(objects=[]),
+        ops=SimpleNamespace(object=SimpleNamespace(mode_set=lambda **_kw: None)),
+        props=SimpleNamespace(),
+        types=SimpleNamespace(Panel=object, Operator=object, PropertyGroup=object, UIList=object, AddonPreferences=object),
+        utils=SimpleNamespace(),
+        app=SimpleNamespace(translations=SimpleNamespace()),
+    )
+    fake_mathutils = SimpleNamespace(Vector=lambda v: v, kdtree=SimpleNamespace(KDTree=object))
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    monkeypatch.setitem(sys.modules, "mathutils", fake_mathutils)
+
+    rig_tools = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.rig_tools")
+    assert rig_tools._pair_bone_name("Bip01 L Thigh") == "Bip01 R Thigh"
+    assert rig_tools._pair_bone_name("Bip01_R_Calf") == "Bip01_L_Calf"
+    assert rig_tools._pair_bone_name("Arm.L") == "Arm.R"
+    assert rig_tools._pair_bone_name("Hip_Leg") is None
+    assert rig_tools._bone_side("Bip01_Lower") == ""
+    assert rig_tools._bone_side("Hand_L") == "L"
+
+    addon_session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    monkeypatch.setattr(addon_session.blender_io, "tagged_parts", lambda _lid: [SimpleNamespace(name="Part0", get=lambda k, d="": d)])
+    sess = object.__new__(addon_session.BridgeSession)
+    sess.link_id = "l1"
+    sess.link_kind = "edit"
+    sess.package = {}
+    sess.pulled_assets = {}
+    sess.active_animation = None
+    sess.check = lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("Panel.draw must not run check()/mode_set"))
+    ctx = sess.detect_export_context(inspect_mesh=False)
+    assert ctx["kind"] == "mesh_edit" and ctx["ready"] is True

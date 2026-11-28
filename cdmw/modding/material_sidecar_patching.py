@@ -119,18 +119,41 @@ def _source_driven_parameter_item_id(parameter_name: str) -> str:
     normalized = str(parameter_name or "").strip().lower()
     return {
         "_overlaycolortexture": "1",
-        "_normaltexture": "6",
+        "_basecolortexture": "2",
+        "_normaltexture": "5",
         "_heighttexture": "4",
         "_colorblendingmasktexture": "3936485985222654",
         "_detailmasktexture": "2838988925698046",
         "_emissivetexture": "271587251638718",
         "_emissiveintensitytexture": "1638159983050750",
-        "_emissiveprogresstexture": "370587223877118",
-        "_materialtexture": "3401228360876030",
-        "_metallictexture": "488189023223806",
-        "_roughnesstexture": "638052851515390",
-        "_ambientocclusiontexture": "1028073018359806",
+        "_emissiveprogresstexture": "3954849808908286",
+        "_materialtexture": "6",
+        "_metallictexture": "2140119001001001",
+        "_roughnesstexture": "2140119001001002",
+        "_ambientocclusiontexture": "2140119001001003",
     }.get(normalized, "0")
+
+
+def _insert_into_parameters_vector(body: str, insertion: str) -> str:
+    header = re.search(r'<Vector\b[^>]*\bName=["\']_parameters["\'][^>]*>', body, flags=re.IGNORECASE)
+    if header is not None:
+        if header.group(0).endswith("/>"):
+            expanded = header.group(0)[:-2] + ">" + insertion + "\n</Vector>"
+            return body[: header.start()] + expanded + body[header.end() :]
+        depth = 1
+        for tag in re.finditer(r"<(/?)Vector\b[^>]*>", body[header.end() :], flags=re.IGNORECASE):
+            if tag.group(1):
+                depth -= 1
+            elif not tag.group(0).endswith("/>"):
+                depth += 1
+            if depth == 0:
+                insert_at = header.end() + tag.start()
+                return body[:insert_at] + insertion + body[insert_at:]
+    closes = list(re.finditer(r"</Vector>", body, flags=re.IGNORECASE))
+    if closes:
+        insert_at = closes[-1].start()
+        return body[:insert_at] + insertion + body[insert_at:]
+    return body + insertion
 
 
 
@@ -635,11 +658,7 @@ def _apply_source_pbr_scalar_parameters(
             f'\n\t\t\t\t\t\t\t<MaterialParameterByte4 StringItemID="{parameter_name}" '
             f'ItemID="{item_id}" _name="{parameter_name}" _value="{int(value)}" Index="0"/>'
         )
-        vector_close = re.search(r"</Vector>", body, flags=re.IGNORECASE)
-        if vector_close:
-            insert_at = vector_close.start()
-            return body[:insert_at] + insertion + body[insert_at:], True
-        return body + insertion, True
+        return _insert_into_parameters_vector(body, insertion), True
 
     def set_or_insert_float(body: str, parameter_name: str, item_id: str, value: float) -> tuple[str, bool]:
         replacement_value = f"{max(0.0, min(1.0, float(value))):.6f}"
@@ -654,11 +673,7 @@ def _apply_source_pbr_scalar_parameters(
             f'\n\t\t\t\t\t\t\t<MaterialParameterFloat StringItemID="{parameter_name}" '
             f'ItemID="{item_id}" _name="{parameter_name}" _value="{replacement_value}" Index="0"/>'
         )
-        vector_close = re.search(r"</Vector>", body, flags=re.IGNORECASE)
-        if vector_close:
-            insert_at = vector_close.start()
-            return body[:insert_at] + insertion + body[insert_at:], True
-        return body + insertion, True
+        return _insert_into_parameters_vector(body, insertion), True
 
     def replace_existing_float(body: str, parameter_names: Sequence[str], value: float) -> tuple[str, bool]:
         replacement_value = f"{max(0.0, min(1.0, float(value))):.6f}"
@@ -675,11 +690,9 @@ def _apply_source_pbr_scalar_parameters(
 
     def byte4_to_unit(value: int) -> float:
         try:
-            raw = int(value)
+            raw = int(value) & 0xFF
         except (TypeError, ValueError, OverflowError):
             return 0.0
-        if raw > 255:
-            raw = (raw >> 16) & 0xFF
         return max(0.0, min(1.0, float(raw) / 255.0))
 
     def patch_wrapper(match: re.Match[str]) -> str:
@@ -792,11 +805,7 @@ def _apply_source_emissive_parameters(
             f'\n\t\t\t\t\t\t\t<MaterialParameterColor StringItemID="{parameter_name}" '
             f'ItemID="{item_id}" _name="{parameter_name}" _value="{cleaned}" Index="0"/>'
         )
-        vector_close = re.search(r"</Vector>", body, flags=re.IGNORECASE)
-        if vector_close:
-            insert_at = vector_close.start()
-            return body[:insert_at] + insertion + body[insert_at:], True
-        return body + insertion, True
+        return _insert_into_parameters_vector(body, insertion), True
 
     def set_or_insert_float(body: str, parameter_name: str, item_id: str, value: float) -> tuple[str, bool]:
         replacement_value = f"{max(0.0, min(20.0, float(value))):.6f}"
@@ -811,11 +820,7 @@ def _apply_source_emissive_parameters(
             f'\n\t\t\t\t\t\t\t<MaterialParameterFloat StringItemID="{parameter_name}" '
             f'ItemID="{item_id}" _name="{parameter_name}" _value="{replacement_value}" Index="0"/>'
         )
-        vector_close = re.search(r"</Vector>", body, flags=re.IGNORECASE)
-        if vector_close:
-            insert_at = vector_close.start()
-            return body[:insert_at] + insertion + body[insert_at:], True
-        return body + insertion, True
+        return _insert_into_parameters_vector(body, insertion), True
 
     def patch_wrapper(match: re.Match[str]) -> str:
         nonlocal edited_wrappers
@@ -1027,11 +1032,33 @@ def _neutralize_inherited_material_layers(
                 '\n\t\t\t\t\t\t\t<MaterialParameterBitFlag32 StringItemID="_renderSettingFlag" '
                 'ItemID="8" _name="_renderSettingFlag" _value="4" Index="0"/>'
             )
-            vector_match = re.search(r"</Vector>", patched_body, flags=re.IGNORECASE)
-            if vector_match:
-                patched_body = patched_body[: vector_match.start()] + render_flag + patched_body[vector_match.start() :]
-            else:
-                patched_body += render_flag
+            patched_body = _insert_into_parameters_vector(patched_body, render_flag)
+            wrapper_edits += 1
+        if (
+            reset_wrapper_contract
+            and re.search(
+                r'<Material\b[^>]*\b_materialName="(?:SkinnedMesh(?:Standard|Cloth|Emissive|Fur|TornCloth|AmplifiedGlare|Sail)_Ver2|SkinnedMeshStaticStandard)"',
+                patched_body,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
+            and re.search(
+                r'<MaterialParameterTexture\b[^>]*\b(?:StringItemID|_name|Name)="_overlayColorTexture"',
+                patched_body,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
+            and not re.search(
+                r'<MaterialParameterTexture\b[^>]*\b(?:StringItemID|_name|Name)="_detailDiffuseMaskR"',
+                patched_body,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
+        ):
+            neutral_diffuse = (
+                '\n\t\t\t\t\t\t\t<MaterialParameterTexture StringItemID="_detailDiffuseMaskR" '
+                'ItemID="1028073018359806" _name="_detailDiffuseMaskR" Index="0">'
+                '\n\t\t\t\t\t\t\t\t<ResourceReferencePath_ITexture Name="_value" _path="texture/nonetexture0xff888888.dds"/>'
+                '\n\t\t\t\t\t\t\t</MaterialParameterTexture>'
+            )
+            patched_body = _insert_into_parameters_vector(patched_body, neutral_diffuse)
             wrapper_edits += 1
 
         def replace_float(float_match: re.Match[str]) -> str:

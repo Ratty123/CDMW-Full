@@ -471,3 +471,61 @@ def test_pbr_paint_session_warns_about_overlap_and_searches_texture_users() -> N
     assert host._pbr_paint_sharing_paths == {}
     MeshEditorRustProcessMixin._show_shared_texture_result(host, "character/texture/coat_d.dds")
     assert len(messages) == 2
+
+
+def test_encode_baked_pbr_outputs_uses_plain_dds_flags_mip_sizes_and_srgb_policy(tmp_path: Path, monkeypatch) -> None:
+    import struct
+    from cdmw.services.dmm_send import _PLAIN_DDS_FLAGS
+    from cdmw.services.mesh_pbr_paint_output import encode_baked_pbr_material_outputs
+
+    xml_entry = _xml_entry(tmp_path)
+    base = np.full((8, 8, 4), 180, dtype=np.uint8)
+    mat = np.full((8, 8, 4), 120, dtype=np.uint8)
+    norm = np.full((8, 8, 4), 128, dtype=np.uint8)
+    plan = plan_baked_pbr_material_outputs(
+        _mesh_entry(tmp_path),
+        {0: BakedPbrMaterialOverride(0, "Coat_Part", "Mat_Coat", 8, base, mat, normal_rgba=norm, has_cutout_alpha=True)},
+        {XML_PATH: (xml_entry,)},
+        read_entry=lambda _e: SAMPLE_PAC_XML.encode("utf-8"),
+    )
+    policies: list[tuple[str, str]] = []
+    dds_stub = bytearray(148)
+    dds_stub[0:4] = b"DDS "
+    struct.pack_into("<III", dds_stub, 4, 124, 0, 8)
+    struct.pack_into("<II", dds_stub, 16, 8, 1)
+    dds_stub[80:88] = struct.pack("<I", 4) + b"DX10"
+    struct.pack_into("<I", dds_stub, 128, 99)
+    dds_bytes = bytes(dds_stub) + b"\x00" * 64
+
+    def fake_encode(png_path, dds_path, *, dds_format, source_color_policy="auto", **_kw):
+        policies.append((dds_format, source_color_policy))
+        dds_path.write_bytes(dds_bytes)
+        return {"status": "encoded"}
+
+    monkeypatch.setattr("cdmw.core.texture_native.encode_dds_with_directxtex", fake_encode)
+    _patches, additions = encode_baked_pbr_material_outputs(plan, tmp_path / "work")
+    assert ("BC7_UNORM_SRGB", "assume_srgb") in policies
+    assert ("BC7_UNORM", "ignore_srgb_metadata") in policies
+    assert ("BC5_UNORM", "ignore_srgb_metadata") in policies
+    assert additions and all(item.flags == _PLAIN_DDS_FLAGS for item in additions)
+
+
+def test_encode_baked_pbr_material_outputs_with_custom_encoder_writes_dds(tmp_path: Path) -> None:
+    from cdmw.services.mesh_pbr_paint_output import encode_baked_pbr_material_outputs
+
+    xml_entry = _xml_entry(tmp_path)
+    base = np.full((8, 8, 4), 180, dtype=np.uint8)
+    mat = np.full((8, 8, 4), 120, dtype=np.uint8)
+    norm = np.full((8, 8, 4), 128, dtype=np.uint8)
+    plan = plan_baked_pbr_material_outputs(
+        _mesh_entry(tmp_path),
+        {0: BakedPbrMaterialOverride(0, "Coat_Part", "Mat_Coat", 8, base, mat, normal_rgba=norm, has_cutout_alpha=False)},
+        {XML_PATH: (xml_entry,)},
+        read_entry=lambda _e: SAMPLE_PAC_XML.encode("utf-8"),
+    )
+    patches, additions = encode_baked_pbr_material_outputs(
+        plan,
+        tmp_path / "pbr_work",
+        encoder=lambda *_a, **_kw: b"DDS " + bytes(140),
+    )
+    assert len(patches) == 1 and len(additions) >= 1

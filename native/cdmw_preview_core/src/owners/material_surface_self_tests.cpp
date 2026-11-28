@@ -119,7 +119,7 @@ static void run_base_layer_material_companion_contract_self_test() {
     direct_surface.parameter_name = "_materialTexture";
     direct_surface.layer_role = "material_response";
     direct_surface.layer_channel.clear();
-    direct_surface.packed_channels = "layer:material_response,g=roughness,b=metalness";
+    direct_surface.packed_channels = "g=roughness,b=metalness";
     direct_surface.source_authority = "exact_sidecar";
     const std::vector<const TextureBinding*> direct_refs{
         &direct_base, &direct_surface, &owner_normal, &owner_height};
@@ -621,7 +621,7 @@ static void run_head_eye_cover_identity_contract_self_test() {
         const std::string rule = shader_rule_for_family(family);
         require_material_contract(
             packed_channels_for_role("material", "creature_sp.dds", "_materialTexture", rule)
-                == "layer:material_response,g=roughness,b=metalness",
+                == "g=roughness,b=metalness",
             (std::string(family) + " lost the metalness of its _sp map").c_str());
         require_material_contract(rule != "generic" && rule != "hair",
             (std::string(family) + " kept the hair or generic layer handling").c_str());
@@ -1308,4 +1308,123 @@ static void run_material_contract_self_test() {
     run_exact_layer_owner_stack_contract_self_test();
     run_layered_garment_colour_contract_self_test();
     run_cloth_normal_support_contract_self_test();
+
+    // Wave 4A contracts: Skin r=occlusion,g=roughness; whole-surface _materialTexture
+    // without layer: prefix; M1 _baseColorTexture role; M2 channel suffix; H1 scratch delta;
+    // H2 roughness_authored default preservation; M5 texture shadowing; L1 hex Byte4; M8 DX10 stats.
+    require_material_contract(
+        packed_channels_for_role("material", "head_sp.dds", "_materialTexture", "skin")
+            == "r=occlusion,g=roughness"
+            && packed_channels_for_role("material", "hair_sp.dds", "_materialTexture", "hair")
+                == "g=roughness"
+            && packed_channels_for_role("material", "layer_sp.dds", "_detailMaterialMaskR", "standard_v2")
+                == "layer:material_response,g=roughness,b=metalness",
+        "packed_channels_for_role skin/hair/whole-surface vs layer-scoped contract failed");
+
+    TextureBinding whole_sp;
+    whole_sp.role = "material";
+    whole_sp.source_path = "blade_0001_sp.dds";
+    whole_sp.archive_path = "character/texture/blade_0001_sp.dds";
+    whole_sp.texture_name = "blade_0001_sp.dds";
+    whole_sp.parameter_name = "_materialTexture";
+    whole_sp.material_name = "blade";
+    whole_sp.layer_role = layer_role_from_parameter("_materialTexture", "material");
+    whole_sp.packed_channels = packed_channels_for_role("material", whole_sp.texture_name, whole_sp.parameter_name, "standard");
+    whole_sp.source_authority = "exact_sidecar";
+    NativeSubmesh whole_mesh;
+    whole_mesh.name = "blade";
+    whole_mesh.material = "blade";
+    require_material_contract(
+        !support_binding_rejected_before_scoring(whole_sp, whole_mesh, "material", false, nullptr)
+            && best_binding_for_role({whole_sp}, whole_mesh, "material") != nullptr
+            && promoted_global_material_response(&whole_sp),
+        "whole-surface _materialTexture was rejected by layer gate or unpromoted");
+
+    const NativeMaterialHints default_hints = material_hints_for_bindings({&whole_sp});
+    require_material_contract(
+        !default_hints.roughness_authored && !default_hints.metalness_authored
+            && std::abs(default_hints.roughness - 0.45f) < 0.01f,
+        "material_hints_for_bindings clobbered default roughness to 0 without scalar parameters");
+
+    require_material_contract(
+        layer_role_from_parameter("_baseColorTexture", "base") == "base",
+        "_baseColorTexture was misclassified as a layer role");
+
+    require_material_contract(
+        layer_channel_from_parameter("_baseColor").empty()
+            && layer_channel_from_parameter("_overlayColor").empty()
+            && layer_channel_from_parameter("_specular").empty()
+            && layer_channel_from_parameter("_alpha").empty()
+            && layer_channel_from_parameter("_detailLayer").empty()
+            && layer_channel_from_parameter("_grimeMaterialTextureB") == "b",
+        "layer_channel_from_parameter misclassified bare ending letters as channels");
+
+    MaterialParameterRecord tex_shadow;
+    tex_shadow.kind = "texture";
+    tex_shadow.name = "_roughnessTexture";
+    tex_shadow.texture_path = "character/texture/r.dds";
+    MaterialParameterRecord scalar_rough;
+    scalar_rough.kind = "float";
+    scalar_rough.name = "_baseRoughness";
+    scalar_rough.numeric_value = 0.72f;
+    scalar_rough.has_numeric = true;
+    require_material_contract(
+        std::abs(scalar_parameter_hint({tex_shadow, scalar_rough}, {"roughness"}, 0.0f) - 0.72f) < 0.01f,
+        "texture parameter shadowed scalar parameter in find_material_parameter");
+
+    MaterialParameterRecord scratch_param;
+    scratch_param.kind = "byte4";
+    scratch_param.name = "_scratchMetallic";
+    scratch_param.value = "2139062143";
+    scratch_param.integer_value = "2139062143";
+    scratch_param.has_integer = true;
+    MaterialParameterRecord scratch_rough;
+    scratch_rough.kind = "byte4";
+    scratch_rough.name = "_scratchRoughness";
+    scratch_rough.value = "2139062143";
+    scratch_rough.integer_value = "2139062143";
+    scratch_rough.has_integer = true;
+    require_material_contract(
+        !material_parameter_has_scalar({scratch_param, scratch_rough}, {"metallic", "metalness"})
+            && !material_parameter_has_scalar({scratch_param, scratch_rough}, {"roughness"})
+            && scalar_parameter_hint({scratch_param, scratch_rough}, {"metallic", "metalness"}, 0.0f) == 0.0f
+            && scalar_parameter_hint({scratch_param, scratch_rough}, {"roughness"}, 0.0f) == 0.0f,
+        "_scratchMetallic / _scratchRoughness signed deltas matched whole-surface scalar hints");
+
+    const auto hex_channels = byte4_channels("0x04030201");
+    require_material_contract(
+        std::abs(hex_channels[0] - (1.0f / 255.0f)) < 0.002f
+            && std::abs(hex_channels[3] - (4.0f / 255.0f)) < 0.002f,
+        "byte4_channels failed to parse 0x-prefixed hex value");
+
+    // M8: DX10 DXGI_FORMAT_BC1_UNORM (71) stats at offset 148
+    const fs::path dx10_dir = fs::absolute(fs::temp_directory_path()).lexically_normal()
+        / ("cdmw_dx10_stats_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dx10_dir);
+    try {
+        std::vector<char> dds_dx10(156, 0);
+        std::copy_n("DDS ", 4, dds_dx10.begin());
+        dds_dx10[4] = 124;
+        dds_dx10[12] = 4;
+        dds_dx10[16] = 4;
+        std::copy_n("DX10", 4, dds_dx10.begin() + 84);
+        dds_dx10[128] = 71;  // DXGI_FORMAT_BC1_UNORM
+        // BC1 block at 148: c0=0x001F (pure blue B=31 -> 255), c1=0x001F, indices=0
+        dds_dx10[148] = 0x1F;
+        dds_dx10[149] = 0x00;
+        dds_dx10[150] = 0x1F;
+        dds_dx10[151] = 0x00;
+        const fs::path dx10_path = dx10_dir / "dx10_sp.dds";
+        write_binary(dx10_path, dds_dx10);
+        const DdsChannelStatistics dx10_stats = inspect_dds_channel_statistics(dx10_path.generic_string());
+        require_material_contract(
+            dx10_stats.valid && dx10_stats.blue_coverage > 0.9f,
+            "inspect_dds_channel_statistics skipped DX10 BC1_UNORM DDS");
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove_all(dx10_dir, ignored);
+        throw;
+    }
+    std::error_code ignored;
+    fs::remove_all(dx10_dir, ignored);
 }

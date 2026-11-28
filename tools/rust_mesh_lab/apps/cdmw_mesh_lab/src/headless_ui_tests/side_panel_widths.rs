@@ -46,8 +46,8 @@ const RIGHT_HEADERS: [&str; 8] = [
     "Action History",
 ];
 const LANGUAGES: [&str; 13] = [
-    "de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans",
-    "zh-Hant", "en",
+    "de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans", "zh-Hant",
+    "en",
 ];
 // The rail's default and minimum widths, which an open section still gets.
 const LEFT_OPEN_DEFAULT: f32 = 264.0;
@@ -131,7 +131,7 @@ fn widest_tool_button_end(ui: &HeadlessUi, translate: &dyn Fn(&str) -> String) -
         .flat_map(|tool| {
             translate(tool)
                 .split_whitespace()
-                .map(|word| width(word))
+                .map(&width)
                 .collect::<Vec<_>>()
         })
         .fold(0.0, f32::max);
@@ -164,8 +164,8 @@ fn assert_collapsed_fit(
         let mut ends = Vec::new();
         for header in headers {
             let label = translate(header);
-            let rect = header_rect(ui, &label, on_left)
-                .map_err(|error| format!("{case}: {error}"))?;
+            let rect =
+                header_rect(ui, &label, on_left).map_err(|error| format!("{case}: {error}"))?;
             let end = laid_out_right(ui, &label, rect) - panel_left;
             widest = widest.max(end);
             ends.push((*header, end));
@@ -220,12 +220,7 @@ fn collapsed_side_panels_fit_their_headers_in_every_language_up_to_15_pt() -> Te
             "language": code, "translations": translations, "font_point_size": 15.0,
         }));
         ui.settle_layout();
-        let translate = |source: &str| {
-            translations[source]
-                .as_str()
-                .unwrap_or(source)
-                .to_owned()
-        };
+        let translate = |source: &str| translations[source].as_str().unwrap_or(source).to_owned();
         assert_collapsed_fit(&ui, &translate, &format!("{code} 15 pt"))?;
     }
     Ok(())
@@ -303,10 +298,8 @@ fn assert_left_panel_text_not_clipped(ui: &HeadlessUi, context: &str) -> Result<
 #[test]
 fn viewport_and_output_fit_compact_left_panel_without_clipping() -> TestResult {
     for font in [8.0_f32, 10.0, 15.0] {
-        let mut ui = HeadlessUi::new_integrated_cdmw(
-            triangle_application()?,
-            egui::vec2(1600.0, 1800.0),
-        );
+        let mut ui =
+            HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1600.0, 1800.0));
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": font}));
         ui.settle_layout();
@@ -369,7 +362,10 @@ fn tool_button_frame_rect(ui: &HeadlessUi, label: &str) -> Result<Rect, Error> {
         .ok_or_else(|| format!("missing button frame for {label:?}").into())
 }
 
-fn left_panel_text_galley(ui: &HeadlessUi, label: &str) -> Result<std::sync::Arc<egui::Galley>, Error> {
+fn left_panel_text_galley(
+    ui: &HeadlessUi,
+    label: &str,
+) -> Result<std::sync::Arc<egui::Galley>, Error> {
     left_panel_tool_text(ui, label).map(|(_, galley)| galley)
 }
 
@@ -390,10 +386,8 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
         "Cleanup", "UV", "Cloth", "Jiggle",
     ];
     for font in [8.0_f32, 10.0, 15.0] {
-        let mut ui = HeadlessUi::new_integrated_cdmw(
-            triangle_application()?,
-            egui::vec2(1600.0, 2000.0),
-        );
+        let mut ui =
+            HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1600.0, 2000.0));
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": font}));
         ui.settle_layout();
@@ -441,10 +435,8 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
         (10.0, None),
         (10.0, Some(340.0)),
     ] {
-        let mut ui = HeadlessUi::new_integrated_cdmw(
-            triangle_application()?,
-            egui::vec2(1600.0, 2000.0),
-        );
+        let mut ui =
+            HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1600.0, 2000.0));
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": font}));
         if let Some(width) = remembered {
@@ -579,10 +571,7 @@ fn collapsed_side_panels_give_remembered_widths_to_the_viewport() -> TestResult 
     for (key, expected) in [("cdmw_tool_rail", 319.0), ("cdmw_right_panels", 507.0)] {
         let panel =
             PanelState::load(&ui.application.egui_context, egui::Id::new(key)).ok_or(key)?;
-        assert!(
-            (panel.size().x - expected).abs() <= 1.0,
-            "{key}: {panel:?}"
-        );
+        assert!((panel.size().x - expected).abs() <= 1.0, "{key}: {panel:?}");
     }
     Ok(())
 }

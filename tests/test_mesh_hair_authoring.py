@@ -611,6 +611,27 @@ def test_authored_bundle_clones_textures_and_retains_existing_barber_choices(edi
     with pytest.raises(ValueError, match="already exists"):
         prepare_authored_hair(snapshot, rebuilt, files, {*files, texture.path}, encode_pathc(table))
 
+    # Edited material overrides and baked PBR DDS additions flow into the authored hair plan.
+    edited_mat = files[MATERIAL.replace(STEM, stem)].replace(
+        TEXTURE.replace(STEM, stem).encode(),
+        (TEXTURE.replace(STEM, stem)[:-4] + "_baked.dds").encode(),
+    )
+    baked_tex = dds()[:-1] + b"\x01"
+    extra_plan, extra_pathc, _ = prepare_authored_hair(
+        snapshot,
+        rebuilt,
+        files,
+        files,
+        encode_pathc(table),
+        extra_overrides={MATERIAL.replace(STEM, stem): edited_mat},
+        extra_additions={TEXTURE.replace(STEM, stem)[:-4] + "_baked.dds": baked_tex},
+    )
+    extra_writes = {f.path: f.data for f in (*extra_plan.replacements, *extra_plan.additions)}
+    cloned_mat_path = MATERIAL.replace(STEM, NEW)
+    assert edited_mat != extra_writes[cloned_mat_path] or b"_baked.dds" in extra_writes[cloned_mat_path]
+    assert any(path.endswith(".dds") and data == baked_tex for path, data in extra_writes.items())
+    assert len(parse_pathc(extra_pathc).entries) >= len(table.entries) + 2
+
 
 def test_export_resolves_registered_icon_outside_the_customizeimage_folder(editor, tmp_path, monkeypatch):
     from cdmw.models import ArchiveEntry

@@ -106,7 +106,7 @@ def set_item_properties(row, values):
         _old, offset, width = locations[name]
         output[offset:offset + width] = value.to_bytes(width, 'little')
     from cdmw.core.iteminfo_row import parse_iteminfo_row
-    final = read_item_properties(parse_iteminfo_row(bytes(output)))
+    final = read_item_properties(parse_iteminfo_row(bytes(output), string_key=row.string_key, key_layout=getattr(row, "key_layout", None)))
     if any(final.get(name) != (value, locations[name][1], locations[name][2]) for name, value in wanted.items()):
         raise ValueError('The item property edit did not preserve its verified layout.')
     return bytes(output)

@@ -32,6 +32,7 @@ class TextureEditorResolvedDdsPreset:
     mip_count: int
     srgb: bool
     warning: str
+    mip_alpha_policy: str = "default"
 
 
 _PRESETS: Tuple[TextureEditorDdsPreset, ...] = (
@@ -150,6 +151,7 @@ def resolve_texture_editor_dds_preset(
     if resolved_mip_mode not in preset.allowed_mip_modes:
         raise ValueError(f"{resolved_mip_mode} mips are not valid for {preset.label}.")
     mip_count = 1 if resolved_mip_mode == MIP_MODE_SINGLE else max_mips_for_size(int(width), int(height))
+    mip_alpha_policy = "separate" if preset.key in {"mask_packed", "normal"} else "default"
     return TextureEditorResolvedDdsPreset(
         preset=preset,
         dds_format=resolved_format,
@@ -157,6 +159,7 @@ def resolve_texture_editor_dds_preset(
         mip_count=max(1, int(mip_count)),
         srgb=preset.colorspace == "srgb" or resolved_format.endswith("_SRGB"),
         warning=preset.warning,
+        mip_alpha_policy=mip_alpha_policy,
     )
 
 

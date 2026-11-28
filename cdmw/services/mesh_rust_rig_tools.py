@@ -227,6 +227,17 @@ def annotate_bone_palette(authoring, session, skeleton_state: dict, capability) 
         # A worn set: each PAC has its own palette. A bone is editable when any piece stores it;
         # its slot differs per piece, so none is shown.
         bone_to_slot = {index: -1 for index, name in names.items() if name in set_names}
+        name_counts: dict[str, int] = {}
+        for local, _indices in _item_set_pieces(session):
+            local_counts = _slot_influence_counts(local)
+            from cdmw.services.mesh_rust_authoring import _rust_skin_weight_capability
+
+            local_names = slot_names(local, _rust_skin_weight_capability(local))
+            for s, bname in local_names.items():
+                if bname and local_counts.get(s, 0):
+                    name_counts[bname] = name_counts.get(bname, 0) + int(local_counts[s])
+    else:
+        name_counts = {}
     in_palette_names = {names.get(index, "") for index in bone_to_slot}
     palette_size = len(capability.palette)
     for bone in bones:
@@ -239,7 +250,10 @@ def annotate_bone_palette(authoring, session, skeleton_state: dict, capability) 
         bone["mirror_in_palette"] = bool(mirror) and mirror in in_palette_names
         bone["in_palette"] = slot is not None
         bone["palette_slot"] = -1 if slot is None else int(slot)
-        bone["influence_count"] = 0 if slot is None or per_asset or slot < 0 else int(counts.get(slot, 0))
+        if set_names is not None:
+            bone["influence_count"] = int(name_counts.get(name, 0)) if slot is not None else 0
+        else:
+            bone["influence_count"] = 0 if slot is None or per_asset or slot < 0 else int(counts.get(slot, 0))
         if slot is not None:
             bone["palette_reason"] = ""
         elif set_names is not None:
@@ -260,6 +274,19 @@ def annotate_bone_palette(authoring, session, skeleton_state: dict, capability) 
             if index not in capacities:
                 capacities[index] = vertex_capacity_of(session, index, capability)
             row["capacity"] = int(capacities[index](int(row.get("vertex_index", -1))))
+    else:
+        from types import SimpleNamespace
+
+        no_replacement = SimpleNamespace(replacement_submesh_indices=())
+        piece_caps: dict[int, object] = {}
+        for local, indices in _item_set_pieces(session):
+            for position, combined in enumerate(indices):
+                piece_caps[combined] = vertex_capacity_of(local, position, no_replacement)
+        for row in skeleton_state.get("selected_vertex_weights") or ():
+            index = int(row.get("submesh_index", -1))
+            cap_fn = piece_caps.get(index)
+            if cap_fn is not None:
+                row["capacity"] = int(cap_fn(int(row.get("vertex_index", -1))))
     skeleton_state["palette_bone_count"] = sum(1 for bone in bones if bone.get("in_palette"))
     skeleton_state["weighted_bone_count"] = sum(1 for bone in bones if bone.get("influence_count", 0) > 0)
 
@@ -488,10 +515,7 @@ def pose_preview_active(service, session_id) -> bool:
         session = service._session(session_id)
     except (KeyError, AttributeError):
         return False
-    from cdmw.services.mesh_service_rigging import _effective_pose_rotations
-
-    with session.export_lock:
-        return bool(getattr(session, "pose_preview_enabled", False) and _effective_pose_rotations(session))
+    return bool(getattr(session, "pose_preview_active_cached", False))
 
 
 def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) -> dict[str, object]:
@@ -535,22 +559,32 @@ def run_rig_pose_command(authoring, command: str, args: Mapping[str, object]) ->
             service.reset_pose(key)
             cache["active_pose"] = "Rest"
         else:
+            from cdmw.services.mesh_service_rigging import _sync_pose_preview_cached
+
             selected = int(session.selected_bone_index)
             with session.export_lock:
                 session.bone_pose_rotations.pop(selected, None)
+                _sync_pose_preview_cached(session)
         cache.pop("pose_file", None)
     elif command == "rig_pose_apply_preset":
+        from cdmw.services.mesh_service_rigging import _sync_pose_preview_cached
+
         pose = str(args.get("pose", "") or "")
         if pose not in POSE_NAMES:
             raise protocol_error(f"Unknown test pose: {pose or '(empty)'}")
         rotations = stress_pose_rotations(tuple(getattr(session.skeleton, "bones", ()) or ()), pose)
         if pose != "Rest" and not rotations:
             raise validation_error("This rig has no bones the test pose can turn.")
-        service.reset_pose(key)
-        cache.pop("pose_file", None)
-        with session.export_lock:
-            session.bone_pose_rotations.update(rotations)
-            session.pose_preview_enabled = True
+        if pose == "Rest":
+            service.reset_pose(key)
+            cache.pop("pose_file", None)
+        else:
+            service.reset_pose_rotations_only(key)
+            cache.pop("pose_file", None)
+            with session.export_lock:
+                session.bone_pose_rotations.update(rotations)
+                session.pose_preview_enabled = True
+                _sync_pose_preview_cached(session)
         cache["active_pose"] = pose
     elif command == "rig_clip_load":
         data, name = chosen_file_bytes(args, "path", extension=".paa", limit=MAX_CLIP_BYTES,

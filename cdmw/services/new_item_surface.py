@@ -2,6 +2,7 @@
 import copy
 from dataclasses import replace
 import hashlib
+from pathlib import PurePosixPath
 import re
 
 from cdmw.core.pac_xml_standard_material import find_material_wrappers
@@ -66,10 +67,10 @@ def apply_surface_settings(files, choices, *, result=None, scene=None, stop_even
                         payload = _encode_surface(payload, (choice.roughness, choice.metallic),
                             part_name=wrapper.submesh_name, stop_event=stop_event, regions=regions)
                 identity = hashlib.sha256(payload).hexdigest()[:16]
-                target = original.removesuffix(".dds") + f"_surface_{identity}.dds"
+                target = str(PurePosixPath(original.replace("\\", "/")).with_suffix("")) + f"_surface_{identity}.dds"
                 side[target] = payload
                 pattern = (r'(<MaterialParameterTexture\b[^>]*\b_name="' + re.escape(role)
-                           + r'"[^>]*>[\s\S]*?\b_path=")[^"]*(")')
+                           + r'"[^>]*>(?:(?!</MaterialParameterTexture>)[\s\S])*?\b_path=")[^"]*(")')
                 block, count = re.subn(pattern, lambda match: match[1] + target + match[2], block)
                 if count != 1:
                     raise NewItemPlanError(f"{wrapper.submesh_name}: surface texture binding is ambiguous.")

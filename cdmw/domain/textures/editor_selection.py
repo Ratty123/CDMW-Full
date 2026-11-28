@@ -404,8 +404,12 @@ def apply_texture_editor_selection_fill(
     updated_mask = np.asarray(mask, dtype=np.uint8).copy()
     fill_value = 0 if tool_settings.tool == "erase" else 255
     tolerance = max(0, min(255, int(getattr(tool_settings, "fill_tolerance", 24))))
-    flags = 4 if bool(getattr(tool_settings, "fill_contiguous", True)) else 8
-    working = image_ops.flood_fill_value(updated_mask, (x, y), int(fill_value), int(tolerance), flags)
+    if bool(getattr(tool_settings, "fill_contiguous", True)):
+        working = image_ops.flood_fill_value(updated_mask, (x, y), int(fill_value), int(tolerance), 4)
+    else:
+        seed_val = int(updated_mask[y, x])
+        working = updated_mask.copy()
+        working[np.abs(working.astype(np.int16) - seed_val) <= tolerance] = int(fill_value)
     return dataclasses.replace(
         document,
         selection=_selection_from_mask(

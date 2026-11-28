@@ -93,6 +93,8 @@ def check_combat_edit(value: object) -> dict:
         raise SpeedTuningError("A combat edit needs a field.")
     if value["type"] == "value":
         out["item"] = int(value.get("item", 0))
+        if value.get("batch") is not None and str(value.get("batch")).strip():
+            out["batch"] = str(value["batch"])
     else:
         out["event"] = int(value.get("event", 0))
         out["only_this"] = bool(value.get("only_this", True))
@@ -167,135 +169,231 @@ class MotionModDraft:
     #: What `load` could not read, for the page to say; the bad file is left where it was.
     load_error: str = ""
     _listeners: list = field(default_factory=list)
-    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _lock: threading.RLock = field(default_factory=threading.RLock)
+    _revision: int = 0
+
+    @property
+    def revision(self) -> int:
+        with self._lock:
+            return self._revision
 
     # --- listeners ---------------------------------------------------------------------
 
     def subscribe(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call `listener()` after every change; returns the unsubscribe function."""
 
-        self._listeners.append(listener)
+        with self._lock:
+            self._listeners.append(listener)
 
         def unsubscribe() -> None:
-            if listener in self._listeners:
-                self._listeners.remove(listener)
+            with self._lock:
+                if listener in self._listeners:
+                    self._listeners.remove(listener)
 
         return unsubscribe
 
-    def _changed(self) -> None:
+    def _commit_locked(self) -> list[Callable[[], None]]:
+        self._revision += 1
         self.save()
-        for listener in list(self._listeners):
+        return list(self._listeners)
+
+    def _notify_listeners(self, listeners: Sequence[Callable[[], None]]) -> None:
+        for listener in listeners:
             try:
                 listener()
             except RuntimeError:
                 # A Qt listener whose widget was deleted; the next change drops it again.
-                self._listeners.remove(listener)
+                with self._lock:
+                    if listener in self._listeners:
+                        self._listeners.remove(listener)
 
     # --- speed sets ---------------------------------------------------------------------
 
     def speed_entries(self) -> tuple[SpeedDraftEntry, ...]:
-        return tuple(sorted(self.speed.values(), key=lambda entry: entry.label.lower()))
+        with self._lock:
+            return tuple(sorted(self.speed.values(), key=lambda entry: entry.label.lower()))
 
     def set_speed(self, path: str, label: str, factors: SpeedFactors, linked: Sequence[str] = ()) -> None:
         """Queue (or replace) a set; a set back at 1x everywhere leaves the queue."""
 
         key = str(path).replace("\\", "/").strip("/").lower()
-        if factors.is_identity:
-            if self.speed.pop(key, None) is not None:
-                self._changed()
-            return
-        self.speed[key] = SpeedDraftEntry(str(path), str(label or path), factors,
-                                          tuple(dict.fromkeys(str(item) for item in linked)))
-        self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            if factors.is_identity:
+                if self.speed.pop(key, None) is not None:
+                    listeners = self._commit_locked()
+            else:
+                self.speed[key] = SpeedDraftEntry(str(path), str(label or path), factors,
+                                                  tuple(dict.fromkeys(str(item) for item in linked)))
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     def remove_speed(self, paths: Sequence[str]) -> None:
-        removed = False
-        for path in paths:
-            removed = self.speed.pop(str(path).replace("\\", "/").strip("/").lower(), None) is not None or removed
-        if removed:
-            self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            removed = False
+            for path in paths:
+                removed = self.speed.pop(str(path).replace("\\", "/").strip("/").lower(), None) is not None or removed
+            if removed:
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     # --- combat edits -------------------------------------------------------------------
 
     def combat_entries(self) -> tuple[CombatDraftEntry, ...]:
-        return tuple(sorted(self.combat.values(), key=lambda entry: entry.label.lower()))
+        with self._lock:
+            return tuple(sorted(self.combat.values(), key=lambda entry: entry.label.lower()))
 
     def add_combat_edit(self, path: str, label: str, edit: Mapping[str, object]) -> None:
         """Queue one edit; a later edit of the same field and target replaces the earlier one."""
 
-        checked = check_combat_edit(edit)
-        entry = self.combat.get(_key(path))
-        held = tuple(entry.edits) if entry else ()
-        if checked["type"] != "structure":
-            # Indices name other records after a structural edit, so only edits made since the
-            # last one can be the same target.
-            last = max((i for i, item in enumerate(held) if item["type"] == "structure"), default=-1)
-            target = {k: v for k, v in checked.items() if k not in ("value", "only_this")}
-            held = held[:last + 1] + tuple(item for item in held[last + 1:]
-                                           if {k: v for k, v in item.items() if k not in ("value", "only_this")}
-                                           != target)
-        self.combat[_key(path)] = CombatDraftEntry(str(path), str(label or path), held + (checked,))
-        self._changed()
+        self.add_combat_edits(path, label, (edit,))
+
+    def add_combat_edits(self, path: str, label: str, edits: Sequence[Mapping[str, object]]) -> None:
+        """Queue a batch of combat edits atomically as a single draft change."""
+
+        checked_list = [check_combat_edit(edit) for edit in edits]
+        if not checked_list:
+            return
+        with self._lock:
+            entry = self.combat.get(_key(path))
+            held = tuple(entry.edits) if entry else ()
+            for checked in checked_list:
+                if checked["type"] != "structure":
+                    checked_batch = checked.get("batch")
+                    anim_id = int(checked.get("animation", 0))
+                    is_event_field = str(checked.get("field") or "").startswith("event.")
+                    last = max(
+                        (
+                            i
+                            for i, item in enumerate(held)
+                            if item["type"] == "structure"
+                            or (
+                                is_event_field
+                                and item["type"] == "value"
+                                and str(item.get("field") or "") == "event.begin"
+                                and int(item.get("animation", 0)) == anim_id
+                                and (not checked_batch or item.get("batch") != checked_batch)
+                            )
+                        ),
+                        default=-1,
+                    )
+                    target = {k: v for k, v in checked.items() if k not in ("value", "only_this", "batch")}
+                    held = held[:last + 1] + tuple(
+                        item
+                        for item in held[last + 1:]
+                        if {k: v for k, v in item.items() if k not in ("value", "only_this", "batch")} != target
+                    )
+                held = held + (checked,)
+            self.combat[_key(path)] = CombatDraftEntry(str(path), str(label or path), held)
+            listeners = self._commit_locked()
+        self._notify_listeners(listeners)
 
     def undo_combat_edit(self, path: str) -> bool:
         """Drop the latest combat edit of ``path``; False when there is none."""
 
-        entry = self.combat.get(_key(path))
-        if entry is None or not entry.edits:
-            return False
-        if len(entry.edits) == 1:
-            del self.combat[_key(path)]
-        else:
-            self.combat[_key(path)] = CombatDraftEntry(entry.path, entry.label, entry.edits[:-1])
-        self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            entry = self.combat.get(_key(path))
+            if entry is None or not entry.edits:
+                return False
+            if len(entry.edits) == 1:
+                del self.combat[_key(path)]
+            else:
+                self.combat[_key(path)] = CombatDraftEntry(entry.path, entry.label, entry.edits[:-1])
+            listeners = self._commit_locked()
+        self._notify_listeners(listeners)
         return True
 
     def remove_combat(self, paths: Sequence[str]) -> None:
-        removed = False
-        for path in paths:
-            removed = self.combat.pop(_key(path), None) is not None or removed
-        if removed:
-            self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            removed = False
+            for path in paths:
+                removed = self.combat.pop(_key(path), None) is not None or removed
+            if removed:
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     # --- blend spaces ------------------------------------------------------------------
 
     def blend_entries(self) -> tuple[BlendDraftEntry, ...]:
-        return tuple(sorted(self.blend.values(), key=lambda entry: entry.path.lower()))
+        with self._lock:
+            return tuple(sorted(self.blend.values(), key=lambda entry: entry.path.lower()))
 
     def add_blend_edit(self, path: str, label: str, edit: Mapping[str, object]) -> None:
         checked = check_blend_edit(edit)
         target = {k: v for k, v in checked.items() if k != "value"}
-        entry = self.blend.get(_key(path))
-        kept = tuple(item for item in (entry.edits if entry else ())
-                     if {k: v for k, v in item.items() if k != "value"} != target)
-        self.blend[_key(path)] = BlendDraftEntry(str(path), str(label or path), kept + (checked,))
-        self._changed()
+        with self._lock:
+            entry = self.blend.get(_key(path))
+            kept = tuple(item for item in (entry.edits if entry else ())
+                         if {k: v for k, v in item.items() if k != "value"} != target)
+            self.blend[_key(path)] = BlendDraftEntry(str(path), str(label or path), kept + (checked,))
+            listeners = self._commit_locked()
+        self._notify_listeners(listeners)
+
+    def remove_blend_edit(self, path: str, owner: str, member: str, index: int = 0, element: int = 0) -> bool:
+        target = {"owner": str(owner), "member": str(member), "index": int(index), "element": int(element)}
+        with self._lock:
+            entry = self.blend.get(_key(path))
+            if entry is None:
+                return False
+            kept = tuple(item for item in entry.edits if {k: v for k, v in item.items() if k != "value"} != target)
+            if len(kept) == len(entry.edits):
+                return False
+            if kept:
+                self.blend[_key(path)] = BlendDraftEntry(entry.path, entry.label, kept)
+            else:
+                del self.blend[_key(path)]
+            listeners = self._commit_locked()
+        self._notify_listeners(listeners)
+        return True
 
     def clear_blend(self) -> None:
-        if self.blend:
-            self.blend.clear()
-            self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            if self.blend:
+                self.blend.clear()
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     def clear(self) -> None:
-        if self.speed or self.combat or self.blend:
-            self.speed.clear()
-            self.combat.clear()
-            self.blend.clear()
-            self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            if self.speed or self.combat or self.blend:
+                self.speed.clear()
+                self.combat.clear()
+                self.blend.clear()
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     def clear_speed(self) -> None:
-        if self.speed:
-            self.speed.clear()
-            self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            if self.speed:
+                self.speed.clear()
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     def clear_combat(self) -> None:
-        if self.combat:
-            self.combat.clear()
-            self._changed()
+        listeners: list[Callable[[], None]] = []
+        with self._lock:
+            if self.combat:
+                self.combat.clear()
+                listeners = self._commit_locked()
+        if listeners:
+            self._notify_listeners(listeners)
 
     @property
     def empty(self) -> bool:
-        return not self.speed and not self.combat and not self.blend
+        with self._lock:
+            return not self.speed and not self.combat and not self.blend
 
     # --- persistence --------------------------------------------------------------------
 

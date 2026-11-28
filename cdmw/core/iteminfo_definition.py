@@ -121,8 +121,8 @@ def _write(kind, value, generation):
     return _counted(value, row_bytes)
 
 
-def read_definition_fields(raw):
-    layout = read_item_layout(raw)
+def read_definition_fields(raw, *, key_layout=None):
+    layout = read_item_layout(raw, key_layout=key_layout)
     result = {}
     for name, (field, _section) in FLAGS.items():
         cursor = Cursor(layout.data(field))
@@ -141,9 +141,9 @@ def read_definition_fields(raw):
     return result
 
 
-def set_definition_fields(raw, values):
+def set_definition_fields(raw, values, *, key_layout=None):
     decode_definition_settings({'fields': values, 'secondary_description': None})
-    layout = read_item_layout(raw)
+    layout = read_item_layout(raw, key_layout=key_layout)
     replacements = {}
     for name, value in values.items():
         if name in FLAGS:

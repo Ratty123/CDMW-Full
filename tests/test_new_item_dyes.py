@@ -53,3 +53,21 @@ def test_cleared_dyes_skip_the_wiring_check():
     source = _material()
     edited = source.replace(b"_dyeing", b"_edited")
     assert prepare_dye_assignments(_row(_wired_part(source)), edited, source, (), imported=False) == ((), edited)
+
+
+def test_prefab_dye_row_for_model_updates_string_key():
+    from cdmw.core.archive_format import hashlittle
+    from cdmw.core.partprefab_dye_table import DyeMaterialBinding, DyeSubmesh, PrefabDyeRow
+
+    template = PrefabDyeRow(
+        key=1,
+        string_key="template_armor",
+        blocked=False,
+        submeshes=(DyeSubmesh("body", (0, -1, -1), DyeMaterialBinding(("a", "b", "c"), bytes(12))),),
+        model_path="character/model/template_armor.pac",
+        generation="indexed",
+        static_info_index=0,
+    )
+    cloned = template.for_model("character/model/custom_armor.pac")
+    assert cloned.string_key == "custom_armor"
+    assert cloned.key == hashlittle(b"character/model/custom_armor.pac", 0xC5EDE)

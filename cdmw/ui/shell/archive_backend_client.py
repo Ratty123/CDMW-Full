@@ -644,6 +644,22 @@ class ArchiveBackendClient(QObject):
 
         self._append_diagnostic(describe_worker_exit(exit_code, exit_status))
         detail = self.diagnostics_tail.strip()
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            active_error_capture().capture_error(
+                kind="archive_error",
+                title="Archive backend stopped unexpectedly",
+                message=describe_worker_exit(exit_code, exit_status),
+                error_code="worker_crashed",
+                severity="critical",
+                tool_key="archive_browser",
+                tool_label="Browse Archives",
+                detail=detail,
+                auto_popup=False,
+            )
+        except Exception:
+            pass
         self._set_state(ArchiveBackendClientState.FAILED)
         self.worker_crashed.emit(detail)
         self._fail_all("worker_crashed", "Archive backend stopped unexpectedly.")
@@ -676,6 +692,22 @@ class ArchiveBackendClient(QObject):
     def abort_unresponsive(self) -> None:
         """Use the existing bounded termination and process-tree kill path."""
         self._append_diagnostic("Archive worker did not acknowledge cancellation within two seconds.")
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            active_error_capture().capture_error(
+                kind="archive_error",
+                title="Archive worker unresponsive",
+                message="Unresponsive archive worker is being stopped.",
+                error_code="worker_crashed",
+                severity="critical",
+                tool_key="archive_browser",
+                tool_label="Browse Archives",
+                detail=self.diagnostics_tail,
+                auto_popup=False,
+            )
+        except Exception:
+            pass
         self._expected_stop = True
         self._set_state(ArchiveBackendClientState.FAILED)
         self.worker_crashed.emit(self.diagnostics_tail)

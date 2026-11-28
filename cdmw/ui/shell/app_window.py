@@ -109,25 +109,44 @@ def _shutdown_qt(window: object, app: object) -> bool:
 
 
 def _install_exception_hooks(
-    write_crash_report: Callable[..., None],
+    write_crash_report: Callable[..., Optional[Path]],
     default_sys_hook: Callable[..., object],
     default_thread_hook: Callable[..., object] | None,
     default_unraisable_hook: Callable[..., object] | None,
 ) -> None:
+    def _record_hook_error(kind: str, title: str, formatted: str, report_path: Optional[Path]) -> None:
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            active_error_capture().capture_error(
+                kind=kind,
+                title=title,
+                message=formatted.strip().splitlines()[-1] if formatted.strip() else title,
+                severity="critical",
+                traceback_text=formatted,
+                crash_report_path=str(report_path or ""),
+                auto_popup=True,
+            )
+        except Exception:
+            pass
+
     def _handle_uncaught_exception(exc_type, exc_value, exc_traceback) -> None:
         kind, title, formatted = _uncaught_exception_report(exc_type, exc_value, exc_traceback)
-        write_crash_report(kind, title, formatted, force=True)
+        report_path = write_crash_report(kind, title, formatted, force=True)
+        _record_hook_error(kind, title, formatted, report_path)
         default_sys_hook(exc_type, exc_value, exc_traceback)
 
     def _handle_thread_exception(args) -> None:
         kind, title, formatted = _thread_exception_report(args)
-        write_crash_report(kind, title, formatted, force=True)
+        report_path = write_crash_report(kind, title, formatted, force=True)
+        _record_hook_error(kind, title, formatted, report_path)
         if default_thread_hook is not None:
             default_thread_hook(args)
 
     def _handle_unraisable_exception(args) -> None:
         kind, title, formatted = _unraisable_exception_report(args)
-        write_crash_report(kind, title, formatted, force=True)
+        report_path = write_crash_report(kind, title, formatted, force=True)
+        _record_hook_error(kind, title, formatted, report_path)
         if default_unraisable_hook is not None:
             default_unraisable_hook(args)
 
@@ -217,6 +236,12 @@ def run_gui() -> int:
         _last_active_operation = _record_runtime_event(
             "last_active_operation", operation=str(operation or "operation"), **fields
         )
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            active_error_capture().record_operation(operation, **fields)
+        except Exception:
+            pass
         if _active_main_window is not None:
             try:
                 _active_main_window._last_active_operation = dict(_last_active_operation)
@@ -341,17 +366,17 @@ def run_gui() -> int:
         *,
         context: Optional[Dict[str, object]] = None,
         force: bool = False,
-    ) -> None:
+    ) -> Optional[Path]:
         if not _should_write_crash_report(
             kind,
             capture_enabled=_capture_crash_details_enabled,
             force=force,
         ):
-            return
+            return None
         report_context = context if context is not None else _collect_crash_context()
         import platform
 
-        _write_crash_report_file(
+        return _write_crash_report_file(
             crash_reports_dir,
             kind,
             title,
@@ -520,6 +545,7 @@ def run_gui() -> int:
             from cdmw.ui.live_link.controller import install_live_link
 
             install_live_link(self)
+            self._initialize_error_reporting()
 
         def _initialize_existing_instance_activation_polling(self) -> None:
             self._activation_controller.initialize_polling()
@@ -562,6 +588,43 @@ def run_gui() -> int:
             Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
         )
         app = QApplication(sys.argv)
+        from PySide6.QtCore import QtMsgType, qInstallMessageHandler
+
+        previous_qt_handler = None
+
+        def _qt_message_capture(msg_type, context, message) -> None:
+            try:
+                if msg_type in (QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg):
+                    text = str(message or "").strip()
+                    if text:
+                        from cdmw.services.error_capture_service import active_error_capture
+
+                        loc = ""
+                        try:
+                            file_name = str(getattr(context, "file", "") or "").strip()
+                            line_no = int(getattr(context, "line", 0) or 0)
+                            fn_name = str(getattr(context, "function", "") or "").strip()
+                            if file_name:
+                                loc = f"{file_name}:{line_no} in {fn_name}" if fn_name else f"{file_name}:{line_no}"
+                        except Exception:
+                            pass
+                        active_error_capture().capture_error(
+                            kind="qt_error",
+                            title="Qt runtime error",
+                            message=text,
+                            severity="critical",
+                            source_location=loc or "qt",
+                            auto_popup=False,
+                        )
+            except Exception:
+                pass
+            if callable(previous_qt_handler):
+                try:
+                    previous_qt_handler(msg_type, context, message)
+                except Exception:
+                    pass
+
+        previous_qt_handler = qInstallMessageHandler(_qt_message_capture)
         # Before any window, the splash included: an automated run keeps every
         # window off screen and off the user's main monitor. None otherwise.
         from cdmw.automation.bridge import start_automation_if_requested
@@ -636,6 +699,13 @@ def run_gui() -> int:
         )
         raise
     finally:
+        try:
+            if "previous_qt_handler" in locals():
+                from PySide6.QtCore import qInstallMessageHandler
+
+                qInstallMessageHandler(previous_qt_handler)
+        except Exception:
+            pass
         _heartbeat_stop_event.set()
         if normal_exit:
             _write_heartbeat("closed", clean_shutdown=True)

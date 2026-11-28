@@ -111,17 +111,20 @@ def prepare_asset_glb(data: bytes, *, asset_id: str, stem: str, part_facts: Sequ
     for index, mesh in enumerate(tagged_document.get("meshes") or []):
         name = str(mesh["name"])
         node = tagged_document["nodes"][nodes_by_mesh[index]] if index in nodes_by_mesh else {}
+        facts = dict(part_facts[index]) if index < len(part_facts) else {}
+        is_skinned = "skin" in node or bool(facts.get("skinned"))
         palette: list[str] = []
-        if "skin" in node:
+        if is_skinned and facts.get("palette"):
+            palette = [str(n) for n in facts["palette"]]
+        elif "skin" in node:
             skin = tagged_document["skins"][int(node["skin"])]
             palette = [str(tagged_document["nodes"][j].get("name") or "") for j in skin.get("joints", [])]
-        facts = dict(part_facts[index]) if index < len(part_facts) else {}
         table = tables[name]
         row = {
             "asset_id": asset_id, "part_index": index, "name": original[index], "mesh": name,
             "node": str(node.get("name") or name), "vertex_count": table["vertex_count"],
             "topology": table["topology"], "source_normals": table["source_normals"],
-            "skinned": bool(palette), "palette": palette,
+            "skinned": is_skinned, "palette": palette,
             "has_cloth_binding": bool(facts.get("has_cloth_binding", False)),
             "has_jiggle": bool(facts.get("has_jiggle", False)),
             "normal_space": str(facts.get("normal_space", "directx")),
@@ -140,6 +143,14 @@ def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, 
     from cdmw.modding.mesh_pac_skin_contract import pac_skin_row_capacity
     from cdmw.modding.pac_cloth import decode_pac_cloth_binding
 
+    skeleton = getattr(mesh, "interchange_skeleton", None)
+    bones = tuple(getattr(skeleton, "bones", ()) or ()) if skeleton is not None else ()
+    mesh_palette = tuple(getattr(mesh, "interchange_bone_palette", ()) or ())
+    resolved_palette = [
+        str(getattr(bones[ordinal], "name", ""))
+        for ordinal in mesh_palette
+        if 0 <= int(ordinal) < len(bones) and str(getattr(bones[ordinal], "name", ""))
+    ]
     rows = []
     for part in getattr(mesh, "submeshes", ()) or ():
         cloth = False
@@ -161,8 +172,31 @@ def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, 
                     cloth = True
             if capacities:
                 limit = min(capacities)
-        rows.append({"has_cloth_binding": cloth,
-                     "max_influences": checks.CLOTH_RETAINED_MAX_INFLUENCES if cloth else limit})
+        normal_path = str(getattr(part, "preview_normal_texture_path", "") or "").strip()
+        if not normal_path:
+            for slot_kind, slot_val in tuple(getattr(part, "texture_slots", ()) or ()):
+                if str(slot_kind or "").strip().lower() == "normal" and slot_val:
+                    normal_path = str(slot_val).strip()
+                    break
+        norm_space_attr = str(getattr(part, "preview_normal_texture_space", "") or "").strip().lower()
+        norm_policy = str(getattr(part, "preview_normal_y_policy", "") or "").strip().lower()
+        # prepare_interchange_material decodes .dds normals to OpenGL +Y PNGs, and
+        # glTF/preview PNGs are already OpenGL +Y unless explicitly tagged DirectX.
+        is_opengl_normal = bool(normal_path) and (
+            norm_space_attr in {"green_up", "opengl", "ogl"}
+            or norm_policy == "invert_green_for_directx"
+            or normal_path.lower().endswith((".dds", ".png"))
+        )
+        part_row: dict[str, Any] = {
+            "has_cloth_binding": cloth,
+            "max_influences": checks.CLOTH_RETAINED_MAX_INFLUENCES if cloth else limit,
+            "normal_space": "opengl" if is_opengl_normal else "directx",
+        }
+        part_bones = tuple(getattr(part, "bone_indices", ()) or ())
+        if resolved_palette and (part_bones or bool(getattr(part, "skin_weights", None))):
+            part_row["palette"] = list(resolved_palette)
+            part_row["skinned"] = True
+        rows.append(part_row)
     return rows
 
 

@@ -7,7 +7,7 @@ use super::*;
 use crate::cdmw_pbr_paint_apply::{
     BakedPbrApplyInputs, PbrPaintDirectFileSpec, build_baked_pbr_apply_payload,
     build_direct_textures_apply_payload, extract_channel_preview_rgba8, has_non_black_emissive,
-    pack_single_channel_into_rgba8,
+    has_non_opaque_alpha, pack_single_channel_into_rgba8,
 };
 use crate::cdmw_ui::PartHoverTarget;
 use cdmw_bake::{BakeConfig, MeshBvh, UvGBuffer, bake_mesh_maps};
@@ -257,6 +257,9 @@ pub(super) struct PbrPaintView {
     pub orig_target_rgba: Option<Vec<u8>>,
     pub session_has_layer_set: bool,
     pub session_normal_y_inverted: bool,
+    pub session_had_cutout_alpha: bool,
+    pub orig_emissive_single_channel: bool,
+    pub saved_view_mode_before_diagnostic: Option<ViewMode>,
     pub session_part_name: String,
     pub session_material_name: String,
     pub base_color_slot: Option<usize>,
@@ -268,7 +271,7 @@ pub(super) struct PbrPaintView {
     pub session_material: Option<u32>,
     pub material_auto_picked: bool,
     pub last_missed_material: Option<u32>,
-    bake_rx: Option<Receiver<BakeThreadOutput>>,
+    bake_rx: Option<(u64, String, Receiver<BakeThreadOutput>)>,
     bake_status: BakeStatus,
     uv_preview_texture: Option<egui::TextureHandle>,
     uv_preview_revision: u64,
@@ -277,12 +280,18 @@ pub(super) struct PbrPaintView {
     uv_preview_overlap: bool,
     uv_wireframe_rgba: Vec<u8>,
     last_live_sync: Option<Instant>,
-    stroke_in_flight: bool,
+    pub(super) stroke_in_flight: bool,
     stroke_stamps_total: usize,
     stroke_texels_total: usize,
-    uv_drag_active: bool,
+    pub(super) uv_drag_active: bool,
     layer_counter: u64,
     apply_sequence: u64,
+    pub browsing_saved_active: bool,
+    pub finish_waiting: bool,
+    pub session_generation: u64,
+    pub synced_geometry_revision: u64,
+    pub synced_topology_generation: u64,
+    opacity_drag_layer: Option<(String, f32)>,
     /// The part's kept layers in the session folder (CDMW keeps them in the draft).
     pub persist: crate::cdmw_pbr_paint_persist::PbrPaintPersist,
     pub last_message: String,
@@ -292,6 +301,12 @@ impl Default for PbrPaintView {
     fn default() -> Self {
         Self {
             active: false,
+            browsing_saved_active: false,
+            finish_waiting: false,
+            session_generation: 0,
+            synced_geometry_revision: 0,
+            synced_topology_generation: 0,
+            opacity_drag_layer: None,
             show_2d_uv_window: false,
             show_uv_wireframe: true,
             show_uv_overlap: false,
@@ -351,6 +366,9 @@ impl Default for PbrPaintView {
             orig_target_rgba: None,
             session_has_layer_set: false,
             session_normal_y_inverted: false,
+            session_had_cutout_alpha: false,
+            orig_emissive_single_channel: false,
+            saved_view_mode_before_diagnostic: None,
             session_part_name: String::new(),
             session_material_name: String::new(),
             base_color_slot: None,
@@ -385,7 +403,13 @@ impl Default for PbrPaintView {
 
 impl PbrPaintView {
     pub fn reset(&mut self) {
+        self.session_generation = self.session_generation.wrapping_add(1);
         self.active = false;
+        self.browsing_saved_active = false;
+        self.finish_waiting = false;
+        self.synced_geometry_revision = 0;
+        self.synced_topology_generation = 0;
+        self.opacity_drag_layer = None;
         self.session = None;
         self.paint_mode = PbrPaintMode::FullPbr;
         self.tool = PbrBrushTool::Paint;
@@ -401,6 +425,9 @@ impl PbrPaintView {
         self.orig_target_rgba = None;
         self.session_has_layer_set = false;
         self.session_normal_y_inverted = false;
+        self.session_had_cutout_alpha = false;
+        self.orig_emissive_single_channel = false;
+        self.saved_view_mode_before_diagnostic = None;
         self.session_part_name.clear();
         self.session_material_name.clear();
         self.base_color_slot = None;
@@ -754,7 +781,10 @@ fn filter_snapshot_for_material(snapshot: &DrawSnapshot, target_material: u32) -
         }
     }
     if indices.is_empty() {
-        return snapshot.clone();
+        let mut empty = snapshot.clone();
+        empty.indices.clear();
+        empty.triangle_materials.clear();
+        return empty;
     }
     let mut filtered = snapshot.clone();
     filtered.indices = indices;
@@ -904,6 +934,7 @@ fn push_rgba8_dds_to_renderer(
         renderer
             .replace_material_textures(&direct, &dds_bytes)
             .map_err(|err| err.to_string())?;
+        edits.record_direct(&source, &dds_bytes);
     }
     if edits.uses(layers, &source) {
         let changed = edits.record(layers, &source, dds_bytes);
@@ -912,6 +943,32 @@ fn push_rgba8_dds_to_renderer(
             .map_err(|err| err.to_string())?;
     }
     Ok(())
+}
+
+fn linear_byte_to_srgb_byte(v: u8) -> u8 {
+    let x = f32::from(v) / 255.0;
+    let srgb = if x <= 0.003_130_8 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    };
+    (srgb.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+fn linear_rgba8_to_srgb_display(mut rgba: Vec<u8>) -> Vec<u8> {
+    for px in rgba.chunks_exact_mut(4) {
+        px[0] = linear_byte_to_srgb_byte(px[0]);
+        px[1] = linear_byte_to_srgb_byte(px[1]);
+        px[2] = linear_byte_to_srgb_byte(px[2]);
+    }
+    rgba
+}
+
+fn has_rgb_emissive_color(rgba8: &[u8]) -> bool {
+    rgba8.chunks_exact(4).any(|px| {
+        (px[0] > 2 || px[1] > 2 || px[2] > 2)
+            && (px[0].abs_diff(px[1]) > 2 || px[1].abs_diff(px[2]) > 2)
+    })
 }
 
 fn apply_opacity_to_base_color_rgba8(base_rgba8: &mut [u8], opacity_rgba8: &[u8]) {
@@ -1178,13 +1235,21 @@ impl LabApplication {
     }
 
     fn poll_pbr_paint_bake(&mut self) -> bool {
-        let Some(rx) = &self.cdmw_pbr_paint.bake_rx else {
+        let Some((session_gen, key, rx)) = &self.cdmw_pbr_paint.bake_rx else {
             return false;
         };
         let Ok(result) = rx.try_recv() else {
             return false;
         };
+        let session_gen = *session_gen;
+        let key = key.clone();
         self.cdmw_pbr_paint.bake_rx = None;
+        if session_gen != self.cdmw_pbr_paint.session_generation
+            || self.cdmw_pbr_paint.persist.key.as_deref() != Some(key.as_str())
+        {
+            self.cdmw_pbr_paint.bake_status = BakeStatus::Idle;
+            return false;
+        }
         match result {
             Ok((gbuffer, bvh, maps)) => {
                 if let Some(session) = &mut self.cdmw_pbr_paint.session {
@@ -1292,6 +1357,14 @@ impl LabApplication {
         self.cdmw_pbr_paint.orig_detail_mask_sha = None;
         self.cdmw_pbr_paint.orig_overlay_sha = None;
         self.cdmw_pbr_paint.session_has_layer_set = false;
+        self.cdmw_pbr_paint.session_had_cutout_alpha = false;
+        self.cdmw_pbr_paint.orig_emissive_single_channel = false;
+        if let Some(prev_view) = self.cdmw_pbr_paint.saved_view_mode_before_diagnostic.take() {
+            self.view_mode = prev_view;
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_view_mode(prev_view);
+            }
+        }
         self.cdmw_pbr_paint.session_part_name.clear();
         self.cdmw_pbr_paint.session_material_name.clear();
     }
@@ -1305,6 +1378,12 @@ impl LabApplication {
             self.flush_pbr_paint_save();
             self.restore_renderer_materials_for_pbr();
         }
+        self.cdmw_pbr_paint.session_generation =
+            self.cdmw_pbr_paint.session_generation.wrapping_add(1);
+        self.cdmw_pbr_paint.persist.cache_rx = None;
+        self.cdmw_pbr_paint.finish_waiting = false;
+        self.cdmw_pbr_paint.browsing_saved_active = false;
+        self.cdmw_pbr_paint.opacity_drag_layer = None;
         // Layers kept for this part were painted at their own size: paint at it again.
         if let Some(kept) = self.kept_pbr_part_edit() {
             self.cdmw_pbr_paint.resolution = kept.identity.resolution;
@@ -1313,6 +1392,8 @@ impl LabApplication {
             return;
         };
         let full_snap = mesh.draw_snapshot();
+        self.cdmw_pbr_paint.synced_geometry_revision = full_snap.draw_revision;
+        self.cdmw_pbr_paint.synced_topology_generation = full_snap.topology_generation;
         let target_mat = self.cdmw_pbr_paint.target_material;
         let part_label = self.part_short_label(target_mat);
         let filtered = filter_snapshot_for_material(&full_snap, target_mat);
@@ -1369,6 +1450,19 @@ impl LabApplication {
         let orig_base_sha = base_tex.map(|t| t.metadata.source_sha256.to_ascii_lowercase());
         let orig_mat_sha = mat_tex.map(|t| t.metadata.source_sha256.to_ascii_lowercase());
         let orig_norm_sha = norm_tex.map(|t| t.metadata.source_sha256.to_ascii_lowercase());
+        let orig_emissive_single_channel = emissive_tex.is_some_and(|t| {
+            matches!(
+                t.metadata.format,
+                cdmw_texture::DdsFormat::Bc4Unorm
+                    | cdmw_texture::DdsFormat::Bc4Snorm
+                    | cdmw_texture::DdsFormat::R8Unorm
+                    | cdmw_texture::DdsFormat::R8Snorm
+            )
+        });
+        let session_had_cutout_alpha = self
+            .renderer
+            .as_ref()
+            .is_some_and(|r| r.material_has_cutout_alpha(lod, target_mat));
 
         let normal_y_inverted = self
             .renderer
@@ -1625,7 +1719,7 @@ impl LabApplication {
                 PbrPaintMode::LiveVer2Overlay => (
                     layer_set
                         .and_then(|s| s.textures[OVERLAY_SLOT].as_ref())
-                        .and_then(|t| decode_resized(&t.bytes, TextureRole::BaseColor)),
+                        .and_then(|t| decode_resized(&t.bytes, TextureRole::LayerMask)),
                     None,
                 ),
                 PbrPaintMode::CutoutAlphaMask => (
@@ -1690,11 +1784,7 @@ impl LabApplication {
                 .map(|(sha, _, _, _)| sha),
                 _ => None,
             };
-            let role = if paint_mode == PbrPaintMode::LiveVer2Overlay {
-                TextureRole::BaseColor
-            } else {
-                TextureRole::LayerMask
-            };
+            let role = TextureRole::LayerMask;
             if let (Some(kept), Some(source)) = (self.kept_pbr_part_edit(), layer_source)
                 && crate::cdmw_pbr_paint_persist::base_channel_hashes(&stack)
                     != kept.identity.base_sha256
@@ -1796,6 +1886,9 @@ impl LabApplication {
         self.cdmw_pbr_paint.orig_target_rgba = orig_target_rgba;
         self.cdmw_pbr_paint.session_has_layer_set = has_layer_set;
         self.cdmw_pbr_paint.session_normal_y_inverted = normal_y_inverted;
+        self.cdmw_pbr_paint.session_had_cutout_alpha = session_had_cutout_alpha;
+        self.cdmw_pbr_paint.orig_emissive_single_channel = orig_emissive_single_channel;
+        self.cdmw_pbr_paint.saved_view_mode_before_diagnostic = None;
         self.cdmw_pbr_paint.session_part_name = part_name;
         self.cdmw_pbr_paint.session_material_name = material_name;
         self.cdmw_pbr_paint.sync_strokes_to_undo =
@@ -1869,6 +1962,17 @@ impl LabApplication {
     }
 
     pub(super) fn end_pbr_paint_session(&mut self) {
+        self.cancel_pbr_paint_live_stroke();
+        self.cdmw_pbr_paint.session_generation =
+            self.cdmw_pbr_paint.session_generation.wrapping_add(1);
+        self.cdmw_pbr_paint.browsing_saved_active = false;
+        self.cdmw_pbr_paint.finish_waiting = false;
+        self.cdmw_pbr_paint.stroke_in_flight = false;
+        self.cdmw_pbr_paint.uv_drag_active = false;
+        self.cdmw_pbr_paint.bake_rx = None;
+        self.cdmw_pbr_paint.bake_status = BakeStatus::Idle;
+        self.cdmw_pbr_paint.uv_preview_texture = None;
+        self.cdmw_pbr_paint.opacity_drag_layer = None;
         self.flush_pbr_paint_save();
         self.cdmw_pbr_paint.persist.forget_part();
         self.cdmw_pbr_paint.active = false;
@@ -1954,12 +2058,18 @@ impl LabApplication {
         }
     }
 
-    /// The height-to-normal setting the brush controls ask for.
+    /// The height-to-normal setting the brush controls ask for, scaled to resolution
+    /// around 512px so identical world-space bumps maintain consistent relief across sizes.
     fn wanted_height_to_normal(&self) -> Option<cdmw_texel::HeightToNormal> {
         let p = &self.cdmw_pbr_paint;
         (p.height_to_normal && p.paint_mode == PbrPaintMode::FullPbr).then(|| {
+            let active_res = p
+                .session
+                .as_ref()
+                .map_or(p.resolution, |s| s.stack().width.max(s.stack().height));
+            let res_scale = (active_res.max(128) as f32 / 512.0).clamp(0.25, 4.0);
             cdmw_texel::HeightToNormal {
-                strength: p.height_strength.clamp(0.5, 32.0),
+                strength: p.height_strength.clamp(0.5, 32.0) * res_scale,
                 // Materials whose shader reads normal Y inverted store green the other way.
                 invert_green: p.session_normal_y_inverted,
             }
@@ -2142,10 +2252,11 @@ impl LabApplication {
         if p.persist.cache_rx.is_some() {
             return;
         }
+        let session_gen = p.session_generation;
         let name = baked_cache_name(&key, session.snapshot(), &pbr_bake_config(session));
         p.persist.cache_name = Some(name.clone());
         let (tx, rx) = bounded(1);
-        p.persist.cache_rx = Some(rx);
+        p.persist.cache_rx = Some((session_gen, key, rx));
         std::thread::spawn(move || {
             let bytes = cdmw_texel::encode_baked_maps_cache(&maps, &name);
             let _ = tx.send(write_baked_cache(&root, &name, &bytes));
@@ -2154,11 +2265,12 @@ impl LabApplication {
 
     /// Reset Paint: forget the part's kept layers, here and (through CDMW) in the draft.
     fn discard_kept_pbr_part(&mut self) {
-        if let Some(rx) = self.cdmw_pbr_paint.persist.save_rx.take()
-            && let Ok(outcome) = rx.recv_timeout(Duration::from_secs(10))
+        if let Some(rx) = self.cdmw_pbr_paint.persist.cancel_and_take_save_rx()
+            && let Ok((_, memo)) = rx.recv_timeout(Duration::from_secs(10))
         {
-            self.finish_pbr_paint_save(outcome);
+            self.cdmw_pbr_paint.persist.memo = Some(memo);
         }
+        self.cdmw_pbr_paint.persist.cache_rx = None;
         if let Some(session) = &self.cdmw_pbr_paint.session {
             // Nothing painted since the last save is saved now.
             self.cdmw_pbr_paint.persist.saved_revision = session.revision();
@@ -2170,9 +2282,28 @@ impl LabApplication {
         ) else {
             return;
         };
+        let textures: Vec<String> = {
+            let p = &self.cdmw_pbr_paint;
+            [
+                &p.orig_base_color_sha,
+                &p.orig_material_sha,
+                &p.orig_normal_sha,
+                &p.orig_detail_mask_sha,
+                &p.orig_layer_mask_sha,
+                &p.orig_overlay_sha,
+            ]
+            .into_iter()
+            .filter_map(|opt| opt.as_ref().cloned())
+            .collect()
+        };
+        let part_index = self.cdmw_pbr_paint.session_material;
         match crate::cdmw_pbr_paint_persist::remove_part_edit(&root, &key) {
-            Ok(true) => self.publish_pbr_paint_edit_saved(json!({"what": "removed", "key": key})),
-            Ok(false) => {}
+            Ok(_) => self.publish_pbr_paint_edit_saved(json!({
+                "what": "removed",
+                "key": key,
+                "part_index": part_index,
+                "textures": textures,
+            })),
             Err(err) => {
                 self.cdmw_pbr_paint.last_message =
                     format!("Could not discard the kept paint layers: {err}");
@@ -2187,10 +2318,15 @@ impl LabApplication {
         {
             self.finish_pbr_paint_save(outcome);
         }
-        self.start_pbr_paint_save_if_changed(true);
+        if self.start_pbr_paint_save_if_changed(true)
+            && let Some(rx) = self.cdmw_pbr_paint.persist.save_rx.take()
+            && let Ok(outcome) = rx.recv_timeout(Duration::from_secs(10))
+        {
+            self.finish_pbr_paint_save(outcome);
+        }
     }
 
-    fn start_pbr_paint_save_if_changed(&mut self, now: bool) -> bool {
+    pub(super) fn start_pbr_paint_save_if_changed(&mut self, now: bool) -> bool {
         let Some(root) = self.pbr_session_root() else {
             return false;
         };
@@ -2198,7 +2334,7 @@ impl LabApplication {
         let Some(session) = p.session.as_ref() else {
             return false;
         };
-        if p.persist.key.is_none() || p.stroke_in_flight {
+        if p.persist.key.is_none() || p.stroke_in_flight || p.uv_drag_active {
             return false;
         }
         let revision = session.revision();
@@ -2242,6 +2378,7 @@ impl LabApplication {
                 }));
                 self.cdmw_pbr_paint.persist.last_report = Some(report);
             }
+            Err(ref err) if err == "save cancelled" => {}
             Err(err) => {
                 self.cdmw_pbr_paint.last_message =
                     format!("Could not keep the paint layers: {err}");
@@ -2270,21 +2407,173 @@ impl LabApplication {
             self.finish_pbr_paint_save(outcome);
             changed = true;
         }
-        if let Some(rx) = &self.cdmw_pbr_paint.persist.cache_rx
+        if let Some((session_gen, key, rx)) = &self.cdmw_pbr_paint.persist.cache_rx
             && let Ok(result) = rx.try_recv()
         {
+            let session_gen = *session_gen;
+            let key = key.clone();
             self.cdmw_pbr_paint.persist.cache_rx = None;
-            if let Ok(file) = result {
-                let key = self.cdmw_pbr_paint.persist.key.clone().unwrap_or_default();
+            if session_gen == self.cdmw_pbr_paint.session_generation
+                && self.cdmw_pbr_paint.persist.key.as_deref() == Some(key.as_str())
+                && let Ok(file) = result
+            {
                 self.publish_pbr_paint_edit_saved(json!({
                     "what": "baked_cache",
                     "key": key,
                     "file": file,
                 }));
             }
+            changed = true;
         }
         self.start_pbr_paint_save_if_changed(false);
         changed
+    }
+
+    pub(super) fn invalidate_pbr_paint_renderer_resources(&mut self) {
+        self.cdmw_pbr_paint.base_color_slot = None;
+        self.cdmw_pbr_paint.material_slot = None;
+        self.cdmw_pbr_paint.normal_slot = None;
+        self.cdmw_pbr_paint.emissive_slot = None;
+        self.cdmw_pbr_paint.writable_slots_ready = false;
+        self.cdmw_pbr_paint.uv_preview_texture = None;
+    }
+
+    pub(super) fn rebuild_pbr_paint_renderer_slots_and_sync(&mut self) {
+        let had_session = self.cdmw_pbr_paint.session.is_some();
+        if !had_session {
+            self.invalidate_pbr_paint_renderer_resources();
+            return;
+        }
+        self.invalidate_pbr_paint_renderer_resources();
+        let lod = self.active_lod_index;
+        let target_mat = self.cdmw_pbr_paint.target_material;
+        let paint_mode = self.cdmw_pbr_paint.paint_mode;
+        let lod_count = self
+            .document
+            .as_ref()
+            .map_or(1, |doc| doc.lods.len().max(1));
+        if paint_mode == PbrPaintMode::FullPbr
+            && let Some(session) = &self.cdmw_pbr_paint.session
+            && let Some(renderer) = &mut self.renderer
+        {
+            if self.cdmw_pbr_paint.session_has_layer_set {
+                let _ = renderer.set_material_layers_bypass(lod, target_mat, true);
+            }
+            let w = session.stack().width;
+            let h = session.stack().height;
+            let comp = session.cached_composite();
+            if let Some(base_img) = comp.get(&ChannelId::BaseColor) {
+                let mut albedo = base_img.to_rgba8();
+                if let Some(op) = comp.get(&ChannelId::Opacity) {
+                    apply_opacity_to_base_color_rgba8(&mut albedo, &op.to_rgba8());
+                }
+                if let Ok(slot) = renderer.ensure_writable_rgba8_material_slot(
+                    lod,
+                    target_mat,
+                    lod_count,
+                    TextureRole::BaseColor,
+                    w,
+                    h,
+                    &albedo,
+                ) {
+                    let key = format!("writable:{lod}:{target_mat}:{:?}", TextureRole::BaseColor);
+                    record_slot_sha(&mut self.cdmw_texture_sources, slot, key);
+                    self.cdmw_pbr_paint.base_color_slot = Some(slot);
+                }
+            }
+            if let (Some(rough), Some(metal)) = (
+                comp.get(&ChannelId::Roughness),
+                comp.get(&ChannelId::Metalness),
+            ) && let Ok(mat_rgba) = pack_crimson_desert_material_rgba8(
+                w,
+                h,
+                rough,
+                metal,
+                session.stack().source_material_rgba8.as_deref(),
+            ) && let Ok(slot) = renderer.ensure_writable_rgba8_material_slot(
+                lod,
+                target_mat,
+                lod_count,
+                TextureRole::Material,
+                w,
+                h,
+                &mat_rgba,
+            ) {
+                let key = format!("writable:{lod}:{target_mat}:{:?}", TextureRole::Material);
+                record_slot_sha(&mut self.cdmw_texture_sources, slot, key);
+                self.cdmw_pbr_paint.material_slot = Some(slot);
+            }
+            self.cdmw_pbr_paint.writable_slots_ready =
+                self.cdmw_pbr_paint.base_color_slot.is_some()
+                    && self.cdmw_pbr_paint.material_slot.is_some();
+        }
+        if let Some(session) = &mut self.cdmw_pbr_paint.session {
+            session.mark_all_dirty();
+        }
+        self.sync_pbr_paint_to_renderer();
+    }
+
+    pub(super) fn sync_pbr_paint_mesh_geometry(&mut self) {
+        let Some(mesh) = &self.mesh else {
+            return;
+        };
+        if self.cdmw_pbr_paint.session.is_none() {
+            return;
+        }
+        let target_mat = self.cdmw_pbr_paint.target_material;
+        let full_snap = mesh.draw_snapshot();
+        if self.cdmw_pbr_paint.synced_geometry_revision == full_snap.draw_revision
+            && self.cdmw_pbr_paint.synced_topology_generation == full_snap.topology_generation
+        {
+            return;
+        }
+        let filtered = filter_snapshot_for_material(&full_snap, target_mat);
+        if filtered.indices.is_empty() {
+            self.cdmw_pbr_paint.last_message =
+                format!("Part #{target_mat} no longer has painted geometry after mesh update.");
+            self.end_pbr_paint_session();
+            return;
+        }
+        if let Some(session) = &mut self.cdmw_pbr_paint.session {
+            if let Err(err) = session.refresh_geometry_preserving_stack(filtered) {
+                self.cdmw_pbr_paint.last_message = format!("Paint geometry refresh failed: {err}");
+                return;
+            }
+            let w = session.stack().width;
+            let h = session.stack().height;
+            let v_flip = session.uv_gbuffer().v_flip;
+            self.cdmw_pbr_paint.uv_wireframe_rgba =
+                rasterize_uv_wireframe_rgba8(session.snapshot(), w, h, v_flip);
+        }
+        self.cdmw_pbr_paint.synced_geometry_revision = full_snap.draw_revision;
+        self.cdmw_pbr_paint.synced_topology_generation = full_snap.topology_generation;
+        self.cdmw_pbr_paint.bake_rx = None;
+        self.cdmw_pbr_paint.bake_status = BakeStatus::Idle;
+        self.cdmw_pbr_paint.uv_preview_texture = None;
+        self.cdmw_pbr_paint.stroke_in_flight = false;
+        self.cdmw_pbr_paint.uv_drag_active = false;
+        self.sync_pbr_paint_to_renderer();
+    }
+
+    pub(super) fn disarm_cdmw_pbr_paint(&mut self) {
+        self.cancel_pbr_paint_live_stroke();
+        self.cdmw_pbr_paint.active = false;
+        self.cdmw_pbr_paint.last_missed_material = None;
+    }
+
+    pub(super) fn cancel_pbr_paint_live_stroke(&mut self) {
+        let mut changed = false;
+        if self.cdmw_pbr_paint.stroke_in_flight || self.cdmw_pbr_paint.uv_drag_active {
+            if let Some(session) = &mut self.cdmw_pbr_paint.session {
+                let _ = session.cancel_live_stroke();
+            }
+            self.cdmw_pbr_paint.stroke_in_flight = false;
+            self.cdmw_pbr_paint.uv_drag_active = false;
+            changed = true;
+        }
+        if changed {
+            self.sync_pbr_paint_to_renderer();
+        }
     }
 
     fn start_pbr_mesh_bake(&mut self) {
@@ -2293,8 +2582,10 @@ impl LabApplication {
         };
         let snapshot = session.snapshot().clone();
         let config = pbr_bake_config(session);
+        let session_gen = self.cdmw_pbr_paint.session_generation;
+        let key = self.cdmw_pbr_paint.persist.key.clone().unwrap_or_default();
         let (tx, rx) = bounded(1);
-        self.cdmw_pbr_paint.bake_rx = Some(rx);
+        self.cdmw_pbr_paint.bake_rx = Some((session_gen, key, rx));
         self.cdmw_pbr_paint.bake_status = BakeStatus::Baking;
         self.cdmw_pbr_paint.last_message =
             "Baking AO, Curvature, World Normal & Position...".to_owned();
@@ -2304,7 +2595,7 @@ impl LabApplication {
         });
     }
 
-    fn sync_pbr_paint_to_renderer(&mut self) {
+    pub(super) fn sync_pbr_paint_to_renderer(&mut self) {
         let Some(session) = &mut self.cdmw_pbr_paint.session else {
             return;
         };
@@ -2344,7 +2635,7 @@ impl LabApplication {
                     .cdmw_pbr_paint
                     .orig_overlay_sha
                     .clone()
-                    .map(|sha| (scalar_or_overlay_rgba, TextureRole::BaseColor, sha)),
+                    .map(|sha| (scalar_or_overlay_rgba, TextureRole::LayerMask, sha)),
                 PbrPaintMode::LiveVer2DetailMask => self
                     .cdmw_pbr_paint
                     .orig_detail_mask_sha
@@ -2438,10 +2729,42 @@ impl LabApplication {
                 display: Option<Vec<u8>>,
                 mat: Option<Vec<u8>>,
                 norm: Option<Vec<u8>>,
+                emissive: Option<Vec<u8>>,
             },
         }
 
         let comp = session.cached_composite();
+        let preview_emissive =
+            comp.contains_key(&ChannelId::Emissive) || self.cdmw_pbr_paint.emissive_slot.is_some();
+        let preview_cutout = self.cdmw_pbr_paint.session_had_cutout_alpha
+            || comp.contains_key(&ChannelId::Opacity)
+            || comp
+                .get(&ChannelId::BaseColor)
+                .is_some_and(|img| has_non_opaque_alpha(&img.to_rgba8()));
+        let diagnostic_display_rgba = |view: PbrViewChannel| -> Option<Vec<u8>> {
+            match view {
+                PbrViewChannel::PbrResult | PbrViewChannel::BaseColor => {
+                    comp.get(&ChannelId::BaseColor).map(|img| img.to_rgba8())
+                }
+                PbrViewChannel::Roughness => comp
+                    .get(&ChannelId::Roughness)
+                    .map(|img| linear_rgba8_to_srgb_display(img.to_rgba8())),
+                PbrViewChannel::Metalness => comp
+                    .get(&ChannelId::Metalness)
+                    .map(|img| linear_rgba8_to_srgb_display(img.to_rgba8())),
+                PbrViewChannel::BakedAo => session
+                    .baked()
+                    .map(|b| linear_rgba8_to_srgb_display(mask16_to_rgba8(&b.ao))),
+                PbrViewChannel::BakedCurvature => session
+                    .baked()
+                    .map(|b| linear_rgba8_to_srgb_display(mask16_to_rgba8(&b.curvature))),
+                PbrViewChannel::WorldNormal => session.baked().map(|b| b.world_normal.to_rgba8()),
+                PbrViewChannel::Position => session
+                    .baked()
+                    .map(|b| linear_rgba8_to_srgb_display(b.position.to_rgba8())),
+                PbrViewChannel::UvOverlap => Some(session.uv_gbuffer().overlap_highlight_rgba8()),
+            }
+        };
         let upload_mode = if self.cdmw_pbr_paint.writable_slots_ready {
             if view == PbrViewChannel::PbrResult {
                 match dirty_opt {
@@ -2535,8 +2858,22 @@ impl LabApplication {
                             .ok(),
                             _ => None,
                         };
-                        let norm = comp.get(&ChannelId::Normal).map(|img| img.to_rgba8());
-                        let emissive = comp.get(&ChannelId::Emissive).map(|img| img.to_rgba8());
+                        let norm = comp
+                            .get(&ChannelId::Normal)
+                            .map(|img| img.to_rgba8())
+                            .or_else(|| {
+                                self.cdmw_pbr_paint.normal_slot.map(|_| {
+                                    [128u8, 128, 255, 255].repeat((w as usize) * (h as usize))
+                                })
+                            });
+                        let emissive = comp
+                            .get(&ChannelId::Emissive)
+                            .map(|img| img.to_rgba8())
+                            .or_else(|| {
+                                self.cdmw_pbr_paint
+                                    .emissive_slot
+                                    .map(|_| [0u8, 0, 0, 255].repeat((w as usize) * (h as usize)))
+                            });
                         UploadMode::FullWritable {
                             base,
                             mat,
@@ -2546,53 +2883,24 @@ impl LabApplication {
                     }
                 }
             } else {
-                let display_rgba = match view {
-                    PbrViewChannel::PbrResult | PbrViewChannel::BaseColor => {
-                        comp.get(&ChannelId::BaseColor).map(|img| img.to_rgba8())
-                    }
-                    PbrViewChannel::Roughness => {
-                        comp.get(&ChannelId::Roughness).map(|img| img.to_rgba8())
-                    }
-                    PbrViewChannel::Metalness => {
-                        comp.get(&ChannelId::Metalness).map(|img| img.to_rgba8())
-                    }
-                    PbrViewChannel::BakedAo => session.baked().map(|b| mask16_to_rgba8(&b.ao)),
-                    PbrViewChannel::BakedCurvature => {
-                        session.baked().map(|b| mask16_to_rgba8(&b.curvature))
-                    }
-                    PbrViewChannel::WorldNormal => {
-                        session.baked().map(|b| b.world_normal.to_rgba8())
-                    }
-                    PbrViewChannel::Position => session.baked().map(|b| b.position.to_rgba8()),
-                    PbrViewChannel::UvOverlap => {
-                        Some(session.uv_gbuffer().overlap_highlight_rgba8())
-                    }
-                };
                 UploadMode::FullWritable {
-                    base: display_rgba,
+                    base: diagnostic_display_rgba(view),
                     mat: None,
                     norm: None,
                     emissive: None,
                 }
             }
         } else {
-            let display = match view {
-                PbrViewChannel::PbrResult | PbrViewChannel::BaseColor => {
-                    comp.get(&ChannelId::BaseColor).map(|img| img.to_rgba8())
-                }
-                PbrViewChannel::Roughness => {
-                    comp.get(&ChannelId::Roughness).map(|img| img.to_rgba8())
-                }
-                PbrViewChannel::Metalness => {
-                    comp.get(&ChannelId::Metalness).map(|img| img.to_rgba8())
-                }
-                PbrViewChannel::BakedAo => session.baked().map(|b| mask16_to_rgba8(&b.ao)),
-                PbrViewChannel::BakedCurvature => {
-                    session.baked().map(|b| mask16_to_rgba8(&b.curvature))
-                }
-                PbrViewChannel::WorldNormal => session.baked().map(|b| b.world_normal.to_rgba8()),
-                PbrViewChannel::Position => session.baked().map(|b| b.position.to_rgba8()),
-                PbrViewChannel::UvOverlap => Some(session.uv_gbuffer().overlap_highlight_rgba8()),
+            let display = if view == PbrViewChannel::PbrResult {
+                comp.get(&ChannelId::BaseColor).map(|img| {
+                    let mut rgba = img.to_rgba8();
+                    if let Some(op) = comp.get(&ChannelId::Opacity) {
+                        apply_opacity_to_base_color_rgba8(&mut rgba, &op.to_rgba8());
+                    }
+                    rgba
+                })
+            } else {
+                diagnostic_display_rgba(view)
             };
             let mat = if view == PbrViewChannel::PbrResult {
                 match (
@@ -2613,16 +2921,64 @@ impl LabApplication {
                 None
             };
             let norm = if view == PbrViewChannel::PbrResult {
-                comp.get(&ChannelId::Normal).map(|img| img.to_rgba8())
+                comp.get(&ChannelId::Normal)
+                    .map(|img| img.to_rgba8())
+                    .or_else(|| {
+                        self.cdmw_pbr_paint
+                            .normal_slot
+                            .map(|_| [128u8, 128, 255, 255].repeat((w as usize) * (h as usize)))
+                    })
             } else {
                 None
             };
-            UploadMode::DdsFallback { display, mat, norm }
+            let emissive = if view == PbrViewChannel::PbrResult {
+                comp.get(&ChannelId::Emissive)
+                    .map(|img| img.to_rgba8())
+                    .or_else(|| {
+                        self.cdmw_pbr_paint
+                            .emissive_slot
+                            .map(|_| [0u8, 0, 0, 255].repeat((w as usize) * (h as usize)))
+                    })
+            } else {
+                None
+            };
+            UploadMode::DdsFallback {
+                display,
+                mat,
+                norm,
+                emissive,
+            }
         };
 
         let Some(renderer) = &mut self.renderer else {
             return;
         };
+        if paint_mode == PbrPaintMode::FullPbr && view != PbrViewChannel::PbrResult {
+            if self
+                .cdmw_pbr_paint
+                .saved_view_mode_before_diagnostic
+                .is_none()
+            {
+                self.cdmw_pbr_paint.saved_view_mode_before_diagnostic = Some(self.view_mode);
+            }
+            self.view_mode = ViewMode::BaseColor;
+            renderer.set_view_mode(ViewMode::BaseColor);
+        } else if let Some(prev_view) = self.cdmw_pbr_paint.saved_view_mode_before_diagnostic.take()
+        {
+            self.view_mode = prev_view;
+            renderer.set_view_mode(prev_view);
+        }
+        if paint_mode == PbrPaintMode::FullPbr
+            && view == PbrViewChannel::PbrResult
+            && (preview_emissive || preview_cutout)
+        {
+            let _ = renderer.enable_pbr_paint_preview_overrides(
+                lod,
+                target_mat,
+                preview_emissive,
+                preview_cutout,
+            );
+        }
         let mut warn: Option<String> = None;
 
         let upload_single_or_init = |renderer: &mut WindowRenderer,
@@ -2772,7 +3128,12 @@ impl LabApplication {
                     }
                 }
             }
-            UploadMode::DdsFallback { display, mat, norm } => {
+            UploadMode::DdsFallback {
+                display,
+                mat,
+                norm,
+                emissive,
+            } => {
                 if let Some(rgba) = &display {
                     let res = if let Some(slot) = self.cdmw_pbr_paint.base_color_slot {
                         encode_rgba8_dds(w, h, rgba, TextureRole::BaseColor)
@@ -2851,6 +3212,29 @@ impl LabApplication {
                         warn = warn.or(Some(err));
                     }
                 }
+                if let Some(emissive_rgba) = &emissive {
+                    let res = if let Some(slot) = self.cdmw_pbr_paint.emissive_slot {
+                        encode_rgba8_dds(w, h, emissive_rgba, TextureRole::Emissive)
+                            .map_err(|err| err.to_string())
+                            .and_then(|dds| {
+                                renderer
+                                    .replace_material_texture(slot, &dds)
+                                    .map_err(|err| err.to_string())
+                            })
+                    } else {
+                        upload_single_or_init(
+                            renderer,
+                            &mut self.cdmw_pbr_paint.emissive_slot,
+                            &mut self.cdmw_texture_sources,
+                            TextureRole::Emissive,
+                            Vec::new(),
+                            Some(emissive_rgba.clone()),
+                        )
+                    };
+                    if let Err(err) = res {
+                        warn = warn.or(Some(err));
+                    }
+                }
             }
         }
         if let Some(err) = warn {
@@ -2901,7 +3285,7 @@ impl LabApplication {
                         .cdmw_pbr_paint
                         .orig_overlay_sha
                         .clone()
-                        .map(|sha| ("base_color", sha, scalar)),
+                        .map(|sha| ("layer_mask", sha, scalar)),
                     PbrPaintMode::LiveVer2DetailMask => self
                         .cdmw_pbr_paint
                         .orig_detail_mask_sha
@@ -3000,7 +3384,22 @@ impl LabApplication {
                             .as_ref()
                             .is_some_and(|p| has_non_black_emissive(p))
                             && orig_emissive_sha.is_none();
-                        if has_layered_or_unlinked || new_emissive {
+                        let new_cutout_opacity = packed
+                            .albedo_rgba8
+                            .as_deref()
+                            .is_some_and(has_non_opaque_alpha)
+                            && !self.cdmw_pbr_paint.session_had_cutout_alpha;
+                        let rgb_emissive_on_single_channel =
+                            self.cdmw_pbr_paint.orig_emissive_single_channel
+                                && packed
+                                    .emissive_rgba8
+                                    .as_deref()
+                                    .is_some_and(has_rgb_emissive_color);
+                        if has_layered_or_unlinked
+                            || new_emissive
+                            || new_cutout_opacity
+                            || rgb_emissive_on_single_channel
+                        {
                             if auto_sync {
                                 return Ok(None);
                             }
@@ -3170,7 +3569,10 @@ impl LabApplication {
         event: &ViewportPointerEvent,
         rectangle: egui::Rect,
     ) -> bool {
-        if !self.cdmw_pbr_paint.is_painting_active() {
+        if !self.cdmw_pbr_paint.is_painting_active()
+            || self.cdmw_browsing()
+            || self.cdmw_morph_comparison_active()
+        {
             return false;
         }
         match event {
@@ -3181,6 +3583,12 @@ impl LabApplication {
                 false
             }
             ViewportPointerEvent::PrimaryPressed(point) => {
+                if self.cdmw_busy() {
+                    self.cdmw_pbr_paint.last_message =
+                        "Wait for the pending CDMW operation to finish before painting.".to_owned();
+                    self.status = self.cdmw_pbr_paint.last_message.clone();
+                    return true;
+                }
                 let rel = [point.x - rectangle.left(), point.y - rectangle.top()];
                 let paint_cam = orbit_camera_to_paint_camera(&self.camera, rectangle);
                 if self.cdmw_pbr_paint.tool == PbrBrushTool::Eyedropper
@@ -3434,7 +3842,10 @@ impl LabApplication {
     }
 
     pub(super) fn draw_pbr_paint_viewport_overlay(&self, ui: &egui::Ui, rectangle: egui::Rect) {
-        if !self.cdmw_pbr_paint.is_painting_active() {
+        if !self.cdmw_pbr_paint.is_painting_active()
+            || self.cdmw_browsing()
+            || self.cdmw_morph_comparison_active()
+        {
             return;
         }
         let painter = ui.painter().with_clip_rect(rectangle);
@@ -3596,12 +4007,18 @@ impl LabApplication {
                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                         Color32::WHITE,
                     );
+                    let v_flip = self
+                        .cdmw_pbr_paint
+                        .session
+                        .as_ref()
+                        .is_some_and(|s| s.uv_gbuffer().v_flip);
                     if response.drag_started()
                         && let Some(pos) = response.interact_pointer_pos()
                     {
                         self.ensure_active_paint_layer();
                         let u = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
-                        let v = ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+                        let raw_v = ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+                        let v = if v_flip { 1.0 - raw_v } else { raw_v };
                         let events = ui.input(|input| input.events.clone());
                         self.cdmw_pbr_paint.take_pen_pressure(&events, true);
                         let brush = self.cdmw_pbr_paint.pressure_brush();
@@ -3616,7 +4033,8 @@ impl LabApplication {
                         && let Some(pos) = response.interact_pointer_pos()
                     {
                         let u = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
-                        let v = ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+                        let raw_v = ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+                        let v = if v_flip { 1.0 - raw_v } else { raw_v };
                         let events = ui.input(|input| input.events.clone());
                         self.cdmw_pbr_paint.take_pen_pressure(&events, false);
                         let brush = self.cdmw_pbr_paint.pressure_brush();
@@ -4426,31 +4844,32 @@ impl LabApplication {
                     }),
                     None,
                 ),
-                _ => (
-                    crate::localization::tr(format!("Fill {}", self.cdmw_pbr_paint.layer_counter)),
-                    BTreeMap::from([
-                        (
-                            ChannelId::BaseColor,
-                            [
-                                f32::from(self.cdmw_pbr_paint.brush_color[0]) / 255.0,
-                                f32::from(self.cdmw_pbr_paint.brush_color[1]) / 255.0,
-                                f32::from(self.cdmw_pbr_paint.brush_color[2]) / 255.0,
-                                1.0,
-                            ],
-                        ),
-                        (
-                            ChannelId::Roughness,
-                            [self.cdmw_pbr_paint.brush_roughness; 4],
-                        ),
-                        (
-                            ChannelId::Metalness,
-                            [self.cdmw_pbr_paint.brush_metalness; 4],
-                        ),
-                    ]),
-                    ProjectionMode::Uv,
-                    None,
-                    None,
-                ),
+                _ => {
+                    let r = self.cdmw_pbr_paint.brush_roughness.clamp(0.0, 1.0);
+                    let m = self.cdmw_pbr_paint.brush_metalness.clamp(0.0, 1.0);
+                    (
+                        crate::localization::tr(format!(
+                            "Fill {}",
+                            self.cdmw_pbr_paint.layer_counter
+                        )),
+                        BTreeMap::from([
+                            (
+                                ChannelId::BaseColor,
+                                [
+                                    f32::from(self.cdmw_pbr_paint.brush_color[0]) / 255.0,
+                                    f32::from(self.cdmw_pbr_paint.brush_color[1]) / 255.0,
+                                    f32::from(self.cdmw_pbr_paint.brush_color[2]) / 255.0,
+                                    1.0,
+                                ],
+                            ),
+                            (ChannelId::Roughness, [r, r, r, 1.0]),
+                            (ChannelId::Metalness, [m, m, m, 1.0]),
+                        ]),
+                        ProjectionMode::Uv,
+                        None,
+                        None,
+                    )
+                }
             };
             if let Some(session) = &mut self.cdmw_pbr_paint.session
                 && session
@@ -4478,12 +4897,19 @@ impl LabApplication {
         let mut remove_id: Option<String> = None;
         let mut set_op: Option<(String, f32)> = None;
         let mut set_blend: Option<(String, BlendMode)> = None;
+        let mut next_opacity_drag: Option<(String, f32)> = None;
+        let mut finish_opacity_drag = false;
 
         if let Some(session) = &self.cdmw_pbr_paint.session {
             for layer in session.stack().layers.iter().rev() {
                 let is_active = self.cdmw_pbr_paint.active_layer_id == layer.id;
                 let mut vis = layer.visible;
-                let mut opacity = layer.opacity;
+                let mut opacity = self
+                    .cdmw_pbr_paint
+                    .opacity_drag_layer
+                    .as_ref()
+                    .filter(|(id, _)| id == &layer.id)
+                    .map_or(layer.opacity, |(_, val)| *val);
                 let current_blend = layer
                     .channel_blends
                     .get(&ChannelId::BaseColor)
@@ -4503,14 +4929,23 @@ impl LabApplication {
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(
-                            egui::Slider::new(&mut opacity, 0.0..=1.0)
-                                .text(crate::localization::tr("Opacity")),
-                        )
-                        .changed()
-                    {
+                    let op_resp = ui.add(
+                        egui::Slider::new(&mut opacity, 0.0..=1.0)
+                            .text(crate::localization::tr("Opacity")),
+                    );
+                    if op_resp.dragged() {
+                        next_opacity_drag = Some((layer.id.clone(), opacity));
+                    } else if op_resp.drag_stopped() || (op_resp.changed() && !op_resp.dragged()) {
                         set_op = Some((layer.id.clone(), opacity));
+                        finish_opacity_drag = true;
+                    } else if let Some((_, draft)) = self
+                        .cdmw_pbr_paint
+                        .opacity_drag_layer
+                        .as_ref()
+                        .filter(|(id, _)| id == &layer.id)
+                    {
+                        set_op = Some((layer.id.clone(), *draft));
+                        finish_opacity_drag = true;
                     }
                     egui::ComboBox::from_id_salt(("pbr_blend", &layer.id))
                         .width(96.0)
@@ -4536,6 +4971,11 @@ impl LabApplication {
                     }
                 });
             }
+        }
+        if let Some(drag) = next_opacity_drag {
+            self.cdmw_pbr_paint.opacity_drag_layer = Some(drag);
+        } else if finish_opacity_drag {
+            self.cdmw_pbr_paint.opacity_drag_layer = None;
         }
 
         if let Some((id, vis)) = toggle_vis
@@ -5537,5 +5977,28 @@ mod tests {
             stacked, 0,
             "no stacked-overlap colour on a purely mirrored island"
         );
+    }
+
+    #[test]
+    fn filter_snapshot_for_material_returns_empty_when_no_triangles_match() {
+        let snap = mirrored_island_front_facing();
+        let filtered = filter_snapshot_for_material(&snap, 999);
+        assert!(filtered.indices.is_empty());
+        assert!(filtered.triangle_materials.is_empty());
+    }
+
+    #[test]
+    fn linear_rgba8_to_srgb_display_brightens_mid_grey_for_unlit_srgb_preview() {
+        let linear_mid = vec![128u8, 128, 128, 255];
+        let srgb = linear_rgba8_to_srgb_display(linear_mid);
+        // 0.502^(1/2.2) ~ 0.73 -> ~186..188 in sRGB byte encoding.
+        assert!(srgb[0] >= 184 && srgb[0] <= 190, "got {}", srgb[0]);
+        assert_eq!(srgb[3], 255);
+    }
+
+    #[test]
+    fn has_rgb_emissive_color_distinguishes_tinted_from_grayscale_emission() {
+        assert!(!has_rgb_emissive_color(&[180, 180, 180, 255]));
+        assert!(has_rgb_emissive_color(&[255, 80, 10, 255]));
     }
 }

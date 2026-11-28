@@ -79,17 +79,9 @@ static NativeMaterialHints material_hints_for_bindings(const std::vector<const T
     float height_scale_hint = 0.0f;
     for (const TextureBinding* binding : bindings) {
         if (binding == nullptr) continue;
-        const std::string packed = lower_copy(binding->packed_channels + " " + binding->parameter_name);
-        const bool response_map = !binding_is_layer_selector_mask(*binding)
-            && (binding->role == "material" || binding->role == "specular");
-        hints.roughness_authored = hints.roughness_authored
-            || binding->roughness_hint_present
-            || (response_map && (binding->role == "specular" || packed.find("rough") != std::string::npos));
-        hints.metalness_authored = hints.metalness_authored
-            || binding->metalness_hint_present
-            || (response_map && packed.find("metal") != std::string::npos);
-        hints.specular_authored = hints.specular_authored
-            || binding->specular_hint_present || binding->role == "specular";
+        hints.roughness_authored = hints.roughness_authored || binding->roughness_hint_present;
+        hints.metalness_authored = hints.metalness_authored || binding->metalness_hint_present;
+        hints.specular_authored = hints.specular_authored || binding->specular_hint_present;
         hints.height_scale_authored = hints.height_scale_authored
             || binding->height_scale_hint_present;
         hints.anisotropy_authored = hints.anisotropy_authored

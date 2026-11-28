@@ -2,7 +2,8 @@
 
 use crate::TexelError;
 use crate::height_normal::{
-    HeightToNormal, apply_height_to_normal_tiles, tiles_with_neighbours, widen_dirty_rects,
+    HeightToNormal, apply_height_to_normal_tiles, tiles_with_neighbours, unpack_tangent_normal_01,
+    widen_dirty_rects,
 };
 use crate::noise::fbm_3d;
 use crate::tile::{
@@ -208,10 +209,33 @@ impl TextureSetStack {
             );
         }
         if let Some(normal) = normal_rgba8 {
-            stack.base_channels.insert(
-                ChannelId::Normal,
-                Rgba16TileImage::from_rgba8(width, height, normal)?,
-            );
+            let expected = (width as usize) * (height as usize) * 4;
+            if normal.len() != expected {
+                return Err(TexelError::BufferLengthMismatch {
+                    expected,
+                    actual: normal.len(),
+                });
+            }
+            if normal.chunks_exact(4).any(|px| px[2] == 0) {
+                let mut fixed = normal.to_vec();
+                for px in fixed.chunks_exact_mut(4) {
+                    if px[2] == 0 {
+                        let nx = (f32::from(px[0]) / 255.0) * 2.0 - 1.0;
+                        let ny = (f32::from(px[1]) / 255.0) * 2.0 - 1.0;
+                        let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+                        px[2] = ((nz * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+                stack.base_channels.insert(
+                    ChannelId::Normal,
+                    Rgba16TileImage::from_rgba8(width, height, &fixed)?,
+                );
+            } else {
+                stack.base_channels.insert(
+                    ChannelId::Normal,
+                    Rgba16TileImage::from_rgba8(width, height, normal)?,
+                );
+            }
         }
         if let Some(material) = material_rgba8 {
             let expected = (width as usize) * (height as usize) * 4;
@@ -290,7 +314,7 @@ impl TextureSetStack {
             })
     }
 
-    fn synthesizes_normal(&self) -> bool {
+    pub fn synthesizes_normal(&self) -> bool {
         self.height_to_normal.is_some() && self.paints_height()
     }
 
@@ -482,8 +506,17 @@ impl TextureSetStack {
                 if !layer.visible || layer.opacity <= 0.0 {
                     continue;
                 }
-                let Some(src_tile) = sample_layer_tile(layer, ch, x0, y0, tile_w, tile_h, baked)
-                else {
+                let Some(src_tile) = sample_layer_tile(
+                    layer,
+                    ch,
+                    x0,
+                    y0,
+                    tile_w,
+                    tile_h,
+                    self.width,
+                    self.height,
+                    baked,
+                ) else {
                     continue;
                 };
                 let blend_mode = layer
@@ -521,6 +554,7 @@ impl TextureSetStack {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sample_layer_tile(
     layer: &Layer,
     ch: ChannelId,
@@ -528,6 +562,8 @@ fn sample_layer_tile(
     y0: u32,
     tile_w: u32,
     tile_h: u32,
+    image_width: u32,
+    image_height: u32,
     baked: Option<&BakedMeshMaps>,
 ) -> Option<Vec<[f32; 4]>> {
     match &layer.kind {
@@ -563,8 +599,10 @@ fn sample_layer_tile(
                                     )
                                 }
                                 _ => {
-                                    let u = px as f32 * noise_cfg.scale;
-                                    let v = py as f32 * noise_cfg.scale;
+                                    let u =
+                                        (px as f32 / image_width.max(1) as f32) * noise_cfg.scale;
+                                    let v =
+                                        (py as f32 / image_height.max(1) as f32) * noise_cfg.scale;
                                     fbm_3d(
                                         Vec3::new(u, v, 0.0),
                                         noise_cfg.octaves,
@@ -772,8 +810,8 @@ fn blend_scalar(dst: f32, src: f32, mode: BlendMode) -> f32 {
 }
 
 fn reoriented_normal_rgb(dst: [f32; 3], src: [f32; 3]) -> [f32; 3] {
-    let n1 = Vec3::new(dst[0] * 2.0 - 1.0, dst[1] * 2.0 - 1.0, dst[2] * 2.0 - 1.0);
-    let n2 = Vec3::new(src[0] * 2.0 - 1.0, src[1] * 2.0 - 1.0, src[2] * 2.0 - 1.0);
+    let n1 = unpack_tangent_normal_01([dst[0], dst[1], dst[2], 1.0]);
+    let n2 = unpack_tangent_normal_01([src[0], src[1], src[2], 1.0]);
     let t = n1 + Vec3::Z;
     let u = Vec3::new(-n2.x, -n2.y, n2.z);
     let r = t * t.dot(u) - u * t.z;
@@ -790,12 +828,7 @@ fn reoriented_normal_rgb(dst: [f32; 3], src: [f32; 3]) -> [f32; 3] {
 }
 
 fn normalize_normal_01(rgb: [f32; 3]) -> [f32; 3] {
-    let n = Vec3::new(rgb[0] * 2.0 - 1.0, rgb[1] * 2.0 - 1.0, rgb[2] * 2.0 - 1.0);
-    let unit = if n.length_squared() > 1e-12 {
-        n.normalize()
-    } else {
-        Vec3::Z
-    };
+    let unit = unpack_tangent_normal_01([rgb[0], rgb[1], rgb[2], 1.0]);
     [
         (unit.x * 0.5 + 0.5).clamp(0.0, 1.0),
         (unit.y * 0.5 + 0.5).clamp(0.0, 1.0),
@@ -811,6 +844,18 @@ fn blend_pixel_f32(
     preserve_hidden_rgb: bool,
     is_normal: bool,
 ) -> [f32; 4] {
+    let dst = if is_normal && dst[2] < 0.5 {
+        let u = unpack_tangent_normal_01(dst);
+        [dst[0], dst[1], (u.z * 0.5 + 0.5).clamp(0.0, 1.0), dst[3]]
+    } else {
+        dst
+    };
+    let src = if is_normal && src[2] < 0.5 {
+        let u = unpack_tangent_normal_01(src);
+        [src[0], src[1], (u.z * 0.5 + 0.5).clamp(0.0, 1.0), src[3]]
+    } else {
+        src
+    };
     let src_alpha = (src[3] * effective_opacity).clamp(0.0, 1.0);
     let dst_alpha = dst[3].clamp(0.0, 1.0);
     let mode_rgb = if mode == BlendMode::ReorientedNormal {
@@ -966,5 +1011,60 @@ impl TexelHistory {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod wave5a_tests {
+    use super::*;
+
+    #[test]
+    fn bc5_zero_blue_normal_map_is_reconstructed_on_load() {
+        // Flat normal with B=0 (raw two-channel decode) gets Z = 255 in ChannelId::Normal.
+        let mut norm = [128_u8, 128, 0, 255].repeat(4 * 4);
+        // Tilted normal (nx = 0.5 -> r = 191, ny = 0 -> g = 128, b = 0)
+        norm[0] = 191;
+        let stack =
+            TextureSetStack::from_crimson_desert_maps(4, 4, None, Some(&norm), None).expect("ok");
+        let img = stack.base_channels.get(&ChannelId::Normal).expect("norm");
+        assert_eq!(u16_to_u8(img.get_pixel(1, 0)[2]), 255);
+        let tilted_z = u16_to_u8(img.get_pixel(0, 0)[2]);
+        assert!(tilted_z > 220 && tilted_z < 250, "tilted_z={tilted_z}");
+    }
+
+    #[test]
+    fn uv_noise_fill_varies_smoothly_across_pixels_with_default_integer_scale() {
+        let mut stack = TextureSetStack::new(16, 16).expect("stack");
+        stack.layers.push(Layer {
+            id: "fill_1".to_owned(),
+            name: "Noise".to_owned(),
+            visible: true,
+            opacity: 1.0,
+            kind: LayerKind::Fill {
+                values: BTreeMap::from([(ChannelId::Roughness, [0.5, 0.5, 0.5, 1.0])]),
+                projection: ProjectionMode::Uv,
+                noise: Some(NoiseParams {
+                    scale: 3.0,
+                    octaves: 3,
+                    amplitude: 0.8,
+                    seed: 42,
+                }),
+            },
+            channel_blends: BTreeMap::new(),
+            mask: None,
+            mask_enabled: true,
+        });
+        let comp = stack.compose_all(None).expect("compose");
+        let rough = comp.get(&ChannelId::Roughness).expect("roughness");
+        let mut values = BTreeSet::new();
+        for y in 0..16 {
+            for x in 0..16 {
+                values.insert(rough.get_pixel(x, y)[0]);
+            }
+        }
+        assert!(
+            values.len() > 8,
+            "UV noise must produce smooth variation, got {values:?}"
+        );
     }
 }

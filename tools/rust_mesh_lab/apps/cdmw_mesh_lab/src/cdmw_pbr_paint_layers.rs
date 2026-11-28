@@ -10,7 +10,7 @@ use cdmw_render_wgpu::{
     LAYER_MODE_BLEND_HEIGHT, LAYER_MODE_LEGACY, LAYER_TEXTURE_SLOTS, LayerEntryUniform,
     LayerUniform, MaterialLayerSet, OVERLAY_SLOT,
 };
-use cdmw_texture::decode_dds_rgba8;
+use cdmw_texture::{ColorSpace, decode_dds_rgba8, inspect_dds};
 use glam::{Vec2, Vec3, Vec4};
 use std::sync::OnceLock;
 
@@ -25,6 +25,7 @@ struct DecodedImage {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
+    is_srgb: bool,
 }
 
 fn srgb_lut() -> &'static [f32; 256] {
@@ -85,6 +86,9 @@ fn safe_normalize(v: Vec3, fallback: Vec3) -> Vec3 {
 fn decode_layer_slots(set: &MaterialLayerSet) -> [Option<DecodedImage>; LAYER_TEXTURE_SLOTS] {
     std::array::from_fn(|slot| {
         let tex = set.textures[slot].as_ref()?;
+        let is_srgb = inspect_dds(&tex.bytes, tex.role)
+            .map(|m| m.color_space == ColorSpace::Srgb)
+            .unwrap_or(false);
         let decoded = decode_dds_rgba8(&tex.bytes, tex.role).ok()?;
         if decoded.width == 0 || decoded.height == 0 {
             return None;
@@ -93,18 +97,16 @@ fn decode_layer_slots(set: &MaterialLayerSet) -> [Option<DecodedImage>; LAYER_TE
             width: decoded.width,
             height: decoded.height,
             pixels: decoded.pixels,
+            is_srgb,
         })
     })
 }
 
-fn sample_image(img: Option<&DecodedImage>, u: f32, v: f32, fallback: Vec4, srgb: bool) -> Vec4 {
-    let Some(img) = img else {
-        return fallback;
-    };
-    let w = img.width as isize;
-    let h = img.height as isize;
-    if w <= 0 || h <= 0 || img.pixels.len() < (w * h * 4) as usize {
-        return fallback;
+fn sample_rgba8_slice(slice: &[u8], width: u32, height: u32, u: f32, v: f32, srgb: bool) -> Vec4 {
+    let w = width as isize;
+    let h = height as isize;
+    if w <= 0 || h <= 0 || slice.len() < (w * h * 4) as usize {
+        return Vec4::ZERO;
     }
     let fx = u.rem_euclid(1.0) * (w as f32) - 0.5;
     let fy = v.rem_euclid(1.0) * (h as f32) - 0.5;
@@ -117,14 +119,13 @@ fn sample_image(img: Option<&DecodedImage>, u: f32, v: f32, fallback: Vec4, srgb
     let iy0 = y0.rem_euclid(h) as usize;
     let iy1 = (y0 + 1).rem_euclid(h) as usize;
     let stride = w as usize;
-
     let lut = srgb_lut();
     let fetch = |x: usize, y: usize| -> Vec4 {
         let off = (y * stride + x) * 4;
-        let r = img.pixels[off];
-        let g = img.pixels[off + 1];
-        let b = img.pixels[off + 2];
-        let a = f32::from(img.pixels[off + 3]) / 255.0;
+        let r = slice[off];
+        let g = slice[off + 1];
+        let b = slice[off + 2];
+        let a = f32::from(slice[off + 3]) / 255.0;
         if srgb {
             Vec4::new(lut[r as usize], lut[g as usize], lut[b as usize], a)
         } else {
@@ -136,14 +137,27 @@ fn sample_image(img: Option<&DecodedImage>, u: f32, v: f32, fallback: Vec4, srgb
             )
         }
     };
-
-    let c00 = fetch(ix0, iy0);
-    let c10 = fetch(ix1, iy0);
-    let c01 = fetch(ix0, iy1);
-    let c11 = fetch(ix1, iy1);
-    let top = c00.lerp(c10, wx);
-    let bot = c01.lerp(c11, wx);
+    let top = fetch(ix0, iy0).lerp(fetch(ix1, iy0), wx);
+    let bot = fetch(ix0, iy1).lerp(fetch(ix1, iy1), wx);
     top.lerp(bot, wy)
+}
+
+fn sample_image(img: Option<&DecodedImage>, u: f32, v: f32, fallback: Vec4, srgb: bool) -> Vec4 {
+    let Some(img) = img else {
+        return fallback;
+    };
+    if img.width == 0 || img.height == 0 || img.pixels.len() < (img.width * img.height * 4) as usize
+    {
+        return fallback;
+    }
+    sample_rgba8_slice(
+        &img.pixels,
+        img.width,
+        img.height,
+        u,
+        v,
+        srgb && img.is_srgb,
+    )
 }
 
 #[inline]
@@ -212,9 +226,12 @@ fn legacy_dye(base_lin: Vec3, u: &LayerUniform, m: Vec4) -> Vec3 {
 }
 
 #[inline]
-fn decode_normal_xy_z(sampled: Vec3, encoding: f32) -> Vec3 {
+fn decode_normal_xy_z(sampled: Vec3, encoding: f32, normal_y_inverted: bool) -> Vec3 {
     // `decode_dds_rgba8` already shifts Bc5Snorm into unsigned [0..1] (0.5 == 0.0).
-    let xy = sampled.truncate() * 2.0 - Vec2::ONE;
+    let mut xy = sampled.truncate() * 2.0 - Vec2::ONE;
+    if normal_y_inverted {
+        xy.y = -xy.y;
+    }
     let z = if encoding > 0.0 {
         (1.0 - xy.length_squared()).max(0.0).sqrt()
     } else {
@@ -224,8 +241,8 @@ fn decode_normal_xy_z(sampled: Vec3, encoding: f32) -> Vec3 {
 }
 
 #[inline]
-fn layer_normal(sampled: Vec3, layer: &LayerEntryUniform) -> Vec3 {
-    let n = decode_normal_xy_z(sampled, layer.properties[3]);
+fn layer_normal(sampled: Vec3, layer: &LayerEntryUniform, normal_y_inverted: bool) -> Vec3 {
+    let n = decode_normal_xy_z(sampled, layer.properties[3], normal_y_inverted);
     let ax = Vec2::new(layer.affine[0], layer.affine[1]);
     let ay = Vec2::new(layer.affine[2], layer.affine[3]);
     let rotated = Vec2::new(
@@ -236,12 +253,14 @@ fn layer_normal(sampled: Vec3, layer: &LayerEntryUniform) -> Vec3 {
 }
 
 #[inline]
-fn grime_normal(sampled: Vec3, layer: &LayerEntryUniform) -> Vec3 {
-    let n = decode_normal_xy_z(sampled, layer.grime[2]);
+fn grime_normal(sampled: Vec3, layer: &LayerEntryUniform, normal_y_inverted: bool) -> Vec3 {
+    let n = decode_normal_xy_z(sampled, layer.grime[2], normal_y_inverted);
     let ax = Vec2::new(layer.grime_affine[0], layer.grime_affine[1]);
     let ay = Vec2::new(layer.grime_affine[2], layer.grime_affine[3]);
-    let denom = ax.length().max(1e-5);
-    let rotated = Vec2::new(ax.dot(n.truncate()), ay.dot(n.truncate())) / denom;
+    let rotated = Vec2::new(
+        ax.dot(n.truncate()) / ax.length().max(1e-5),
+        ay.dot(n.truncate()) / ay.length().max(1e-5),
+    );
     safe_normalize(Vec3::new(rotated.x, rotated.y, n.z), Vec3::Z)
 }
 
@@ -265,8 +284,11 @@ fn layer_rnm(base: Vec3, detail: Vec3) -> Vec3 {
 }
 
 #[inline]
-fn blend_layer_normal(sampled: Vec3, u: &LayerUniform) -> Vec3 {
-    let xy = sampled.truncate() * 2.0 - Vec2::ONE;
+fn blend_layer_normal(sampled: Vec3, u: &LayerUniform, normal_y_inverted: bool) -> Vec3 {
+    let mut xy = sampled.truncate() * 2.0 - Vec2::ONE;
+    if normal_y_inverted {
+        xy.y = -xy.y;
+    }
     let z = (1.0 - xy.length_squared()).clamp(0.0, 1.0).sqrt();
     let c = u.blend_surface[0];
     let s = u.blend_surface[1];
@@ -292,6 +314,10 @@ fn evaluate_pixel(
     sampled_base_srgb: Vec4,
     base_normal_in: Option<Vec3>,
     base_sp_in: Option<Vec3>,
+    base_albedo_slice: Option<&[u8]>,
+    base_material_slice: Option<&[u8]>,
+    base_normal_slice: Option<&[u8]>,
+    image_size: (u32, u32),
     normal_y_inverted: bool,
 ) -> (Vec3, f32, Vec3, Vec3) {
     let sampled_base = Vec4::new(
@@ -328,7 +354,7 @@ fn evaluate_pixel(
     }
 
     if u_buf.control[0] == 3 {
-        // Eye material approximation (matches evaluate_eye sans dynamic parallax)
+        // Eye material evaluation matching `evaluate_eye` in `material_layers.wgsl` sans dynamic parallax.
         let p0 = Vec4::from_array(u_buf.layers[2].dye);
         let p1 = Vec4::from_array(u_buf.layers[2].affine);
         let info = Vec4::from_array(u_buf.layers[2].properties);
@@ -348,6 +374,14 @@ fn evaluate_pixel(
             let s = a.min(a.lerp(Vec2::ONE, p1.x / 255.0));
             uvpu = (uvi - Vec2::splat(0.5)) * s / pw.max(1e-6) + Vec2::splat(0.5);
         }
+        let (sw, sh) = image_size;
+        let sclera_sample = if (u_buf.control[3] & LAYER_CONTROL_NO_BASE) != 0 {
+            Vec4::new(1.0, 1.0, 1.0, sampled_base.w)
+        } else if let Some(slice) = base_albedo_slice {
+            sample_rgba8_slice(slice, sw, sh, uvp.x, uvp.y, true)
+        } else {
+            Vec4::new(base_rgb.x, base_rgb.y, base_rgb.z, sampled_base.w)
+        };
         let iris = if u_buf.layers[0].properties[2] > 0.5 {
             sample_image(slots[1].as_ref(), uvi.x, uvi.y, Vec4::ZERO, true)
         } else {
@@ -360,25 +394,57 @@ fn evaluate_pixel(
         };
         let limbus =
             1.0 - 0.16 * ((r - 0.36) / (0.50 - 0.36)).clamp(0.0, 1.0) * iris.w.clamp(0.0, 1.0);
-        let mut color = base_rgb
+        let mut color = sclera_sample
+            .truncate()
             .lerp(iris.truncate() * limbus, iris.w.clamp(0.0, 1.0))
             .lerp(pupil.truncate(), pupil.w.clamp(0.0, 1.0));
         color = (color * info.x * 2.0).min(Vec3::ONE);
+        let sclera_sp_y = if let Some(slice) = base_material_slice {
+            sample_rgba8_slice(slice, sw, sh, uvpu.x, uvpu.y, false).y
+        } else {
+            base_sp.y
+        };
         let rough = if p1.z > 0.0 {
             let iris_sp = if info.z > 0.5 {
                 sample_image(slots[3].as_ref(), uvpu.x, uvpu.y, Vec4::splat(0.5), false).y
             } else {
                 0.5
             };
-            base_sp.y * (1.0 - iris.w.clamp(0.0, 1.0)) + iris_sp * iris.w.clamp(0.0, 1.0)
+            sclera_sp_y * (1.0 - iris.w.clamp(0.0, 1.0)) + iris_sp * iris.w.clamp(0.0, 1.0)
         } else {
             (1.0 - pupil.w.clamp(0.0, 1.0)) * if r < 0.5 { 0.0 } else { 0.1 }
         }
         .max(0.08);
+        let sclera_n = if let Some(slice) = base_normal_slice {
+            let sampled_n = sample_rgba8_slice(slice, sw, sh, uvpu.x, uvpu.y, false).truncate();
+            safe_normalize(
+                decode_normal_xy_z(sampled_n, 0.0, normal_y_inverted),
+                Vec3::Z,
+            )
+        } else {
+            base_normal
+        };
+        let iris_n = if info.y > 0.5 {
+            let sampled_in = sample_image(
+                slots[2].as_ref(),
+                uvpu.x,
+                uvpu.y,
+                Vec4::new(0.5, 0.5, 1.0, 1.0),
+                false,
+            )
+            .truncate();
+            safe_normalize(
+                decode_normal_xy_z(sampled_in, info.w, normal_y_inverted),
+                Vec3::Z,
+            )
+        } else {
+            Vec3::Z
+        };
+        let eye_normal = safe_normalize(sclera_n.lerp(iris_n, iris.w.clamp(0.0, 1.0)), Vec3::Z);
         return (
             color,
-            sampled_base.w,
-            base_normal,
+            sclera_sample.w,
+            eye_normal,
             Vec3::new(1.0, rough, 0.0),
         );
     }
@@ -452,11 +518,7 @@ fn evaluate_pixel(
             } else {
                 0.0
             };
-            let mut n = layer_normal(normals[k], layer);
-            if normal_y_inverted {
-                n.y = -n.y;
-            }
-            tnormals[k] = n;
+            tnormals[k] = layer_normal(normals[k], layer, normal_y_inverted);
         }
         let (first, h1) = if h[0] < h[1] { (1, h[1]) } else { (0, h[0]) };
         let (top, ht, second, hs) = if h1 < h[2] {
@@ -558,7 +620,7 @@ fn evaluate_pixel(
             }
             if (flags & 2) != 0 {
                 let detail = safe_normalize(
-                    Vec3::Z.lerp(layer_normal(normals[k], layer), weight),
+                    Vec3::Z.lerp(layer_normal(normals[k], layer, normal_y_inverted), weight),
                     Vec3::Z,
                 );
                 normal = layer_rnm(normal, detail);
@@ -594,7 +656,7 @@ fn evaluate_pixel(
         let layer = &u_buf.layers[k];
         if layer.properties[2] > 0.5 {
             layer_colors[k] = layer_tint(colors[k], layer.dye);
-            layer_normals[k] = layer_normal(normals[k], layer);
+            layer_normals[k] = layer_normal(normals[k], layer, normal_y_inverted);
             layer_responses[k] = responses[k];
             let flags = layer.offset[2] as u32;
             let opacity = layer.properties[0].clamp(0.0, 1.0);
@@ -660,7 +722,7 @@ fn evaluate_pixel(
         orm.z = orm.z * (1.0 - g_weight) + grime_sp.z * g_weight;
         if g_weight > 1e-5 {
             let soiled = safe_normalize(
-                Vec3::Z.lerp(grime_normal(grime_n, layer), g_weight),
+                Vec3::Z.lerp(grime_normal(grime_n, layer, normal_y_inverted), g_weight),
                 Vec3::Z,
             );
             normal = layer_rnm(safe_normalize(normal, Vec3::Z), soiled);
@@ -742,7 +804,7 @@ fn evaluate_pixel(
                     false,
                 )
                 .truncate();
-                let d = blend_layer_normal(bnorm, u_buf);
+                let d = blend_layer_normal(bnorm, u_buf, normal_y_inverted);
                 normal = if u_buf.blend_switches[1] > 1.5 {
                     d
                 } else {
@@ -886,6 +948,10 @@ pub(super) fn bake_material_layer_set_to_pbr(
                             sampled_base_srgb,
                             base_norm,
                             base_sp,
+                            base_albedo_slice,
+                            base_material_slice,
+                            base_normal_slice,
+                            (w, h),
                             normal_y_inverted,
                         );
                         let col_srgb = linear_to_srgb_vec3(col_lin);
@@ -1012,7 +1078,7 @@ mod tests {
         for x in 0..16 {
             base_alb[(15 * 16 + x) * 4 + 3] = 0;
         }
-        let mut base_mat = vec![199_u8, 128, 30, 144].repeat(16 * 16);
+        let mut base_mat = [199_u8, 128, 30, 144].repeat(16 * 16);
         base_mat[0] = 177;
         base_mat[3] = 211;
 
@@ -1073,5 +1139,93 @@ mod tests {
         // Base material channels preserved untouched
         assert_eq!(&baked.material_rgba[0..4], &[150, 95, 42, 230]);
         assert!(baked.normal_rgba.is_none());
+    }
+
+    #[test]
+    fn linear_layer_diffuse_and_eye_normal_and_nonuniform_grime_match_wgsl() {
+        // M6: linear-only R8_UNORM detail diffuse in BaseColor slot skips sRGB darken (~128 stays ~128 -> ~187 after linear->sRGB? Wait: linear 0.502 -> encoded back as sRGB ~188, whereas accidental sRGB LUT would yield 0.214 -> ~128!).
+        let r8_pixels = vec![128_u8; 4 * 4];
+        let mut r8_dds = vec![0_u8; 148 + 16];
+        r8_dds[..4].copy_from_slice(b"DDS ");
+        r8_dds[4..8].copy_from_slice(&124_u32.to_le_bytes());
+        r8_dds[12..16].copy_from_slice(&4_u32.to_le_bytes());
+        r8_dds[16..20].copy_from_slice(&4_u32.to_le_bytes());
+        r8_dds[28..32].copy_from_slice(&1_u32.to_le_bytes());
+        r8_dds[76..80].copy_from_slice(&32_u32.to_le_bytes());
+        r8_dds[80..84].copy_from_slice(&4_u32.to_le_bytes());
+        r8_dds[84..88].copy_from_slice(b"DX10");
+        r8_dds[128..132].copy_from_slice(&61_u32.to_le_bytes()); // DXGI_FORMAT_R8_UNORM
+        r8_dds[132..136].copy_from_slice(&3_u32.to_le_bytes());
+        r8_dds[140..144].copy_from_slice(&1_u32.to_le_bytes());
+        r8_dds[148..].copy_from_slice(&r8_pixels);
+        let mut linear_set = MaterialLayerSet {
+            lod_index: 0,
+            material_index: 0,
+            uniform: LayerUniform {
+                base_color: [1.0; 4],
+                control: [1, 0, 0, 0],
+                layers: [
+                    LayerEntryUniform {
+                        dye: [1.0, 1.0, 1.0, 0.0],
+                        affine: [1.0, 0.0, 0.0, 1.0],
+                        offset: [0.0, 0.0, 7.0, 0.0],
+                        properties: [1.0, 0.5, 1.0, 0.0],
+                        ..LayerEntryUniform::default()
+                    },
+                    LayerEntryUniform::default(),
+                    LayerEntryUniform::default(),
+                ],
+                ..LayerUniform::default()
+            },
+            textures: std::array::from_fn(|_| None),
+        };
+        linear_set.textures[0] = Some(solid_dds(4, 4, [255, 0, 0, 255], TextureRole::LayerMask));
+        linear_set.textures[1] = Some(LayerTexture {
+            bytes: Arc::from(r8_dds),
+            role: TextureRole::BaseColor,
+            source_sha256: "r8".to_owned(),
+        });
+        let baked_lin = bake_material_layer_set_to_pbr(&linear_set, None, None, None, 4, 4, false);
+        assert!(
+            baked_lin.albedo_rgba[0] > 165,
+            "R8 linear 0.502 baked to sRGB must not double-darken to 128, got {}",
+            baked_lin.albedo_rgba[0]
+        );
+
+        // M4: grime_normal with non-uniform scale (sx=0.25, sy=2.0) preserves unit slope without Y distortion.
+        let g_layer = LayerEntryUniform {
+            grime_affine: [0.25, 0.0, 0.0, 2.0],
+            grime: [1.0, 1.0, 0.0, 0.0],
+            ..LayerEntryUniform::default()
+        };
+        let gn = grime_normal(Vec3::new(0.5, 0.75, 1.0), &g_layer, false);
+        assert!(
+            (gn.y - 0.447_213_6).abs() < 1e-3,
+            "expected isotropic normalized Y ~0.447, got {gn:?}"
+        );
+
+        // M5: Eye Mode 3 blends slots[2] (iris_n) into output normal.
+        let mut eye_set = MaterialLayerSet {
+            lod_index: 0,
+            material_index: 0,
+            uniform: LayerUniform {
+                base_color: [1.0; 4],
+                control: [3, 0, 0, LAYER_CONTROL_NO_BASE],
+                ..LayerUniform::default()
+            },
+            textures: std::array::from_fn(|_| None),
+        };
+        eye_set.uniform.layers[0].properties[2] = 1.0;
+        eye_set.uniform.layers[2].affine = [0.0, 0.0, 1.0, 0.0];
+        eye_set.uniform.layers[2].properties = [0.5, 1.0, 0.0, 1.0];
+        eye_set.textures[1] = Some(solid_dds(4, 4, [60, 120, 220, 255], TextureRole::BaseColor));
+        eye_set.textures[2] = Some(solid_dds(4, 4, [200, 128, 230, 255], TextureRole::Normal));
+        let baked_eye = bake_material_layer_set_to_pbr(&eye_set, None, None, None, 4, 4, false);
+        let en = baked_eye.normal_rgba.expect("eye normal");
+        assert!(
+            en[0] > 180,
+            "expected iris_n tilted X preserved, got {:?}",
+            &en[..4]
+        );
     }
 }

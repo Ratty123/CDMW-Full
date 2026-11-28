@@ -32,6 +32,8 @@ def _session_return_base(
     current_mesh: ParsedMesh,
     returned_mesh: ParsedMesh,
     session_operations: Sequence[object],
+    *,
+    lod_index: int = 0,
 ) -> tuple[ParsedMesh, ParsedMesh] | None:
     """Rebuild a package return onto the session's edits, not the open-time parse.
 
@@ -59,7 +61,11 @@ def _session_return_base(
     if (not is_companion_return(returned_mesh) or not returned_operations
             or _has_topology_contract(returned_mesh) or _has_topology_contract(current_mesh)):
         return None
-    base_parts = tuple(base_mesh.submeshes or ())
+    active_lod = int(lod_index or 0)
+    base_levels = getattr(base_mesh, "lod_levels", None) or ()
+    base_parts = tuple(
+        base_levels[active_lod] if 0 < active_lod < len(base_levels) else (base_mesh.submeshes or ())
+    )
     current_parts = tuple(current_mesh.submeshes or ())
     returned_parts = tuple(returned_mesh.submeshes or ())
     if not base_parts or not len(base_parts) == len(current_parts) == len(returned_parts):
@@ -78,7 +84,7 @@ def _session_return_base(
     for raw, operation in zip(tuple(session_operations or ()), mesh_edit_operations_from_dicts(session_operations or ())):
         channel = mesh_edit_operation_changed_channel(operation.operation)
         if (not channel or operation.operation in TOPOLOGY_MESH_EDIT_OPERATIONS
-                or operation.lod_index != 0 or operation.submesh_index not in same_count
+                or int(operation.lod_index) != active_lod or operation.submesh_index not in same_count
                 or (operation.lod_index, operation.submesh_index, channel) in declared):
             continue
         carried.append(copy.deepcopy(raw))
@@ -92,12 +98,17 @@ def _session_return_base(
     if not carried and not material_parts:
         return None
     session_base = copy.deepcopy(base_mesh)
+    target_parts = (
+        session_base.lod_levels[active_lod]
+        if 0 < active_lod < len(getattr(session_base, "lod_levels", ()) or ())
+        else session_base.submeshes
+    )
     for index in material_parts:
         for name in material_attrs:
             if hasattr(current_parts[index], name):
-                setattr(session_base.submeshes[index], name, copy.deepcopy(getattr(current_parts[index], name)))
+                setattr(target_parts[index], name, copy.deepcopy(getattr(current_parts[index], name)))
     for index, channel in carried_channels:
-        _copy_operation_channel(current_parts[index], session_base.submeshes[index], channel)
+        _copy_operation_channel(current_parts[index], target_parts[index], channel)
     merged = copy.copy(returned_mesh)
     merged._cdmw_edit_operations = (
         *carried,
@@ -243,13 +254,29 @@ class MeshWorkingReplacementServiceMixin:
             output_state = replacement_state if replacement_state is not None or replace_output_state else session.replacement_state
             if output_state is not None and refit_context is not None:
                 raise ValueError("Replacement cannot be combined with active Morph & Refit bindings.")
+            has_mesh_rep = output_state is not None and output_state.has_mesh_replacement()
             rebuild_base = session.base_mesh
-            if refit_context is None and output_state is None and (not session.base_mesh.lod_levels or not session.lod_index):
+            base_levels = getattr(session.base_mesh, "lod_levels", None) or ()
+            if (
+                refit_context is None
+                and not has_mesh_rep
+                and (not base_levels or not session.lod_index or 0 < session.lod_index < len(base_levels))
+            ):
+                active_lod = int(session.lod_index or 0)
+                if 0 < active_lod < len(base_levels):
+                    lod_base = copy.copy(session.base_mesh)
+                    lod_base.submeshes = list(base_levels[active_lod])
+                else:
+                    lod_base = session.base_mesh
                 # A package return Blender split is collapsed, or refused, before its same-count
                 # channels are copied onto the source; an unnamed Part would keep the original.
-                mesh = recover_returned_vertex_splits(mesh, session.base_mesh)
+                mesh = recover_returned_vertex_splits(mesh, lod_base, lod_index=active_lod)
                 carried = _session_return_base(
-                    session.base_mesh, previous_working_mesh, mesh, session.edit_operations,
+                    session.base_mesh,
+                    previous_working_mesh,
+                    mesh,
+                    session.edit_operations,
+                    lod_index=active_lod,
                 )
                 if carried is not None:
                     rebuild_base, mesh = carried
@@ -258,10 +285,18 @@ class MeshWorkingReplacementServiceMixin:
                 rebuild_base,
                 mesh,
                 active_lod_index=session.lod_index,
-            ) if refit_context is None and output_state is None else _service_call(
+            ) if refit_context is None and not has_mesh_rep else _service_call(
                 "_clone_mesh_for_service_native_snapshot", mesh,
                 "session.archive_refit_replacement", "Archive Refit snapshot failed",
             )
+            if output_state is not None and not has_mesh_rep and previous_working_mesh is not None:
+                prev_subs = getattr(previous_working_mesh, "submeshes", None) or ()
+                curr_subs = getattr(working_mesh, "submeshes", None) or ()
+                if len(prev_subs) == len(curr_subs):
+                    for prev_sub, curr_sub in zip(prev_subs, curr_subs):
+                        part_id = getattr(prev_sub, "_cdmw_replacement_part_id", None)
+                        if part_id is not None and getattr(curr_sub, "_cdmw_replacement_part_id", None) is None:
+                            curr_sub._cdmw_replacement_part_id = part_id
             if session.original_data:
                 setattr(working_mesh, "_cdmw_original_data", session.original_data)
             if not str(working_mesh.format or "").strip():

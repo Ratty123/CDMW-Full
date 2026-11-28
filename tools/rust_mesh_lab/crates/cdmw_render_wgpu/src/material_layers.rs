@@ -137,12 +137,11 @@ impl MaterialLayerSet {
         !matches!(
             self.uniform.control[0],
             2 | 3 | LAYER_MODE_LEGACY | LAYER_MODE_BLEND_HEIGHT
-        )
-            && self
-                .uniform
-                .layers
-                .iter()
-                .all(|layer| layer.properties[2] > 0.5)
+        ) && self
+            .uniform
+            .layers
+            .iter()
+            .all(|layer| layer.properties[2] > 0.5)
     }
 }
 
@@ -250,7 +249,9 @@ pub(super) fn binding(
     uploaded: &[Option<UploadedDdsTexture>; LAYER_TEXTURE_SLOTS],
 ) -> Option<Arc<GpuLayers>> {
     let layout = layout(device)?;
-    Some(binding_with_layout(device, &layout, defaults, uniform, uploaded))
+    Some(binding_with_layout(
+        device, &layout, defaults, uniform, uploaded,
+    ))
 }
 
 pub(super) fn binding_with_layout(

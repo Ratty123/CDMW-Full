@@ -246,3 +246,59 @@ def test_planning_reads_but_never_writes_the_game(game, catalog):
     with pytest.raises(service.ShipPartsError, match="changes nothing"):
         service.plan_ship_mod(game.source(), catalog, ShipRecipe())
     assert read_material_sidecar(game.files[fx.PROW_PAMI], fx.PROW_PAMI).static_mesh == fx.PROW_PAM
+
+
+def test_from_entries_resolves_dlc_status_display_names_gimmick_paloc_multi_shop_and_per_clone_files(tmp_path, monkeypatch):
+    from cdmw.core.paloc_format import LocalizationEntry, LocalizationTable, encode_paloc, parse_paloc
+    from cdmw.core.ship_part_records import gimmick_text_key
+    from cdmw.models import ArchiveEntry
+
+    fx.install_fake_prefabs(monkeypatch)
+    g = fx.Game(tmp_path / "game")
+    # Add DLC statusinfo layer with a new status name, and gimmick.paloc for donor gimmick names.
+    status_dlc_b, status_dlc_h = fx.table([(1000099, fx.text("TurnSpeed_Ship") + b"\x00\x00\x00\x00")], width=4)
+    # Use base statusinfo layout with width=4 and simple row via parse_status_names convention: u32 key + text + 4 bytes
+    import struct
+    st_row = struct.pack("<II", 1000099, len("TurnSpeed_Ship")) + b"TurnSpeed_Ship\x00\x00\x00\x00"
+    status_dlc_b, status_dlc_h = fx.table([(1000099, st_row)], width=4)
+    g.add(fx.BIN + "statusinfo.dlc_01.staticinfobody", status_dlc_b)
+    g.add(fx.BIN + "statusinfo.dlc_01.staticinfoheader", status_dlc_h)
+
+    gimmick_paloc_path = "gamedata/stringtable/binary__/eng/gimmick.paloc"
+    g.add(fx.PALOC, encode_paloc(LocalizationTable(entries=(
+        LocalizationEntry(7, str((fx.SAIL << 32) | 0x70), "Small Sail"),
+        LocalizationEntry(7, str((fx.CANNON << 32) | 0x70), "Big Cannon"),
+    ))))
+    g.add(gimmick_paloc_path, encode_paloc(LocalizationTable(entries=(
+        LocalizationEntry(7, str(gimmick_text_key(1012326)), "Small Sail"),
+        LocalizationEntry(7, str(gimmick_text_key(1012337)), "Big Cannon"),
+    ))))
+
+    entries = [
+        ArchiveEntry(path=p, pamt_path=tmp_path / ("dlc/dlc_01/0.pamt" if ".dlc_" in p else "0009/0.pamt"),
+                     paz_file=tmp_path / "0.paz", offset=0, comp_size=len(d), orig_size=len(d), flags=0, paz_index=0)
+        for p, d in g.files.items()
+    ]
+    source = service.ShipPartsSource.from_entries(entries, lambda e: g.files[e.path])
+    assert source.status_names[1000099] == "TurnSpeed_Ship"
+    assert source.display_names[fx.SAIL] == "Small Sail"
+    assert source.gimmick_paloc["eng"] == gimmick_paloc_path
+
+    cat = service.load_ship_catalog(source)
+    recipe = ShipRecipe(clones=(
+        ShipPartClone(donor=fx.SAIL, names={"eng": "Fast Sail A"}, clone_id="a",
+                      edit=ShipPartEdit(shops=("Store_Del_Shipitem_01",))),
+        ShipPartClone(donor=fx.CANNON, names={"eng": "Heavy Gun B"}, clone_id="b",
+                      edit=ShipPartEdit(shops=("Store_Del_Shipitem_01",))),
+    ))
+    plan = service.plan_ship_mod(source, cat, recipe)
+    intents = plan.operations[0]["intents"]
+    assert len(intents) == 2
+    assert len({intent["new"]["raw_d"] for intent in intents}) == 2
+    assert set(plan.clones["a"]["files"]).isdisjoint(set(plan.clones["b"]["files"]))
+
+    gimmick_texts = {e.key: e.text for e in parse_paloc(plan.patches[gimmick_paloc_path]).entries}
+    for gk in plan.clones["a"]["gimmicks"].values():
+        assert gimmick_texts[str(gimmick_text_key(int(gk)))] == "Fast Sail A"
+    for gk in plan.clones["b"]["gimmicks"].values():
+        assert gimmick_texts[str(gimmick_text_key(int(gk)))] == "Heavy Gun B"

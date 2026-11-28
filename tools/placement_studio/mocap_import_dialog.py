@@ -101,6 +101,7 @@ class MocapImportDialog(QDialog):
         self._request_id = 0
         self._active_thread: Optional[QThread] = None
         self._active_worker: Optional[_MocapImportWorker] = None
+        self._stopping_threads: list[tuple[QThread, object]] = []
         self._stop_event = threading.Event()
         self._source_joints: tuple[str, ...] = ()
         self._custom_mapping: Dict[str, str] = {}
@@ -344,7 +345,7 @@ class MocapImportDialog(QDialog):
         self._status_label.setVisible(True)
 
         custom_map = dict(self._custom_mapping) if self._source_joints else None
-        thread = QThread(self)
+        thread = QThread()
         worker = _MocapImportWorker(
             req_id,
             path_text,
@@ -360,10 +361,54 @@ class MocapImportDialog(QDialog):
         thread.started.connect(worker.run)
         worker.finished.connect(self._on_import_finished, Qt.ConnectionType.QueuedConnection)
         worker.finished.connect(thread.quit)
-        thread.finished.connect(lambda t=thread, w=worker: release_worker_after_thread(t, w))
+        from .background import schedule_release
+        schedule_release(thread)
+        release_worker_after_thread(thread, worker)
         self._active_thread = thread
         self._active_worker = worker
         thread.start()
+
+    def _prune_stopping_threads(self) -> None:
+        from shiboken6 import isValid
+
+        kept: list[tuple[QThread, object]] = []
+        for thread, worker in self._stopping_threads:
+            try:
+                if isValid(thread) and thread.isRunning():
+                    kept.append((thread, worker))
+            except RuntimeError:
+                continue
+        self._stopping_threads = kept
+
+    def iter_shutdown_workers(self):
+        from shiboken6 import isValid
+
+        self._prune_stopping_threads()
+        rows: list[tuple[str, QThread, object]] = []
+        t = self._active_thread
+        if t is not None:
+            try:
+                if isValid(t):
+                    rows.append(("mocap_import", t, self._active_worker))
+            except RuntimeError:
+                pass
+        for st, sw in self._stopping_threads:
+            if all(st is not row[1] for row in rows):
+                rows.append(("mocap_import", st, sw))
+        return tuple(rows)
+
+    def request_shutdown(self) -> None:
+        from shiboken6 import isValid
+
+        self._request_id += 1
+        self._stop_event.set()
+        for _name, t, _worker in self.iter_shutdown_workers():
+            try:
+                if isValid(t) and t.isRunning():
+                    t.requestInterruption()
+                    t.quit()
+            except RuntimeError:
+                continue
 
     @Slot(int, object, object, str)
     def _on_import_finished(self, request_id: int, report, raw_clip, error: str) -> None:
@@ -384,12 +429,20 @@ class MocapImportDialog(QDialog):
         self.accept()
 
     def _cancel_worker(self) -> None:
+        from shiboken6 import isValid
+
         self._request_id += 1
         self._stop_event.set()
         thread = self._active_thread
-        if thread is not None and thread.isRunning():
-            thread.quit()
-            thread.wait(1500)
+        worker = self._active_worker
+        if thread is not None:
+            try:
+                if isValid(thread) and thread.isRunning():
+                    thread.requestInterruption()
+                    thread.quit()
+                    self._stopping_threads.append((thread, worker))
+            except RuntimeError:
+                pass
         self._active_thread = None
         self._active_worker = None
 

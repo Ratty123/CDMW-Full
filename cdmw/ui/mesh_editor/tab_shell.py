@@ -348,7 +348,7 @@ class MeshEditorTabShellMixin(
             and not self.standalone_dotnet_material_publications.has_compile_work()
         )
     def iter_shutdown_workers(self) -> tuple[tuple[str, _tab.QThread | None, object | None], ...]:
-        return (
+        workers: list[tuple[str, _tab.QThread | None, object | None]] = [
             ("archive_session_load", self.archive_session_load_thread, self.archive_session_load_worker),
             ("archive_material_context", self.archive_material_context_thread, self.archive_material_context_worker),
             ("standalone_file_load", self.standalone_file_load_thread, self.standalone_file_load_worker),
@@ -365,10 +365,35 @@ class MeshEditorTabShellMixin(
             ("standalone_rust_prepare", self.standalone_rust_prepare_thread, self.standalone_rust_prepare_worker),
             ("standalone_rust_protocol", self.standalone_rust_protocol_thread, self.standalone_rust_protocol_worker),
             ("standalone_rust_dispose", self.standalone_rust_dispose_thread, self.standalone_rust_dispose_worker),
-        )
+        ]
+        tools = getattr(getattr(self, "standalone_workspace", None), "texture_tools_dock", None)
+        dock_iter = getattr(tools, "iter_shutdown_workers", None)
+        if callable(dock_iter):
+            workers.extend(dock_iter())
+        from cdmw.ui.mesh_editor import blender_bridge_flow
+
+        bridge_iter = getattr(blender_bridge_flow, "iter_shutdown_workers", None)
+        if callable(bridge_iter):
+            workers.extend(bridge_iter(self))
+            live_edit = getattr(self, "live_edit", None)
+            if live_edit is not None and live_edit is not self:
+                workers.extend(bridge_iter(live_edit))
+        return tuple(workers)
     def request_shutdown(self) -> None:
         if self.item_set_preparation is not None:
             self.item_set_preparation.cancel()
+        tools = getattr(getattr(self, "standalone_workspace", None), "texture_tools_dock", None)
+        dock_shutdown = getattr(tools, "request_shutdown", None)
+        if callable(dock_shutdown):
+            dock_shutdown()
+        from cdmw.ui.mesh_editor import blender_bridge_flow
+
+        bridge_shutdown = getattr(blender_bridge_flow, "shutdown", None)
+        if callable(bridge_shutdown):
+            live_edit = getattr(self, "live_edit", None)
+            if live_edit is not None and live_edit is not self:
+                bridge_shutdown(live_edit)
+            bridge_shutdown(self)
         self._cancel_dotnet_material_compile()
         self._discard_queued_archive_session_open()
         self.close_standalone_session()

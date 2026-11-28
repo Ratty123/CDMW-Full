@@ -612,7 +612,28 @@ class MeshDirectOutputWorker(QObject):
                             else:
                                 additions.append(ArchiveAddRequest(Path(target_entry.pamt_path), file.path, file_data))
                     requests.append(ArchivePatchRequest(target_entry, rebuilt.data))
+                    if self.texture_outputs:
+                        from cdmw.services.mesh_live_texture_output import encode_live_texture_outputs
+
+                        taken = {str(request.entry.path).replace("\\", "/").casefold() for request in requests}
+                        taken.update(str(item.path).replace("\\", "/").casefold() for item in additions)
+                        for texture in encode_live_texture_outputs(self.texture_outputs, self.texture_work_root,
+                                                                   stop_event=self.stop_event):
+                            if str(texture.entry.path).replace("\\", "/").casefold() in taken:
+                                raise ValueError(f"{texture.entry.path} is already part of this mod; the edited texture "
+                                                 "cannot change it as well.")
+                            requests.append(texture)
+                    baked_metadata = self._merge_baked_pbr_outputs(requests, additions)
                     metadata = self._metadata(snapshot, report)
+                    if self.texture_outputs or baked_metadata:
+                        from cdmw.services.mesh_live_texture_output import live_texture_metadata
+
+                        meta_payload = json.loads(metadata)
+                        if self.texture_outputs:
+                            meta_payload["textures"] = live_texture_metadata(self.texture_outputs)
+                        if baked_metadata:
+                            meta_payload["baked_pbr_materials"] = baked_metadata
+                        metadata = (json.dumps(meta_payload, indent=2, default=str) + "\n").encode("utf-8")
                     if self.send_to_dmm_mods is not None:
                         title = (
                             str(getattr(self.package_info, "title", "") or "").strip()
@@ -646,6 +667,39 @@ class MeshDirectOutputWorker(QObject):
                 rebuilt, report = self.service.rebuild_result_from_snapshot(snapshot)
                 use_additive = self.hair_export_mode != "add_full"
                 notes: list[str] = []
+                extra_overrides: dict[str, bytes] = {}
+                extra_additions: dict[str, bytes] = {}
+                if self.texture_outputs:
+                    from cdmw.services.mesh_live_texture_output import encode_live_texture_outputs
+
+                    for tex_req in encode_live_texture_outputs(
+                        self.texture_outputs, self.texture_work_root, stop_event=self.stop_event,
+                    ):
+                        extra_overrides[str(tex_req.entry.path)] = tex_req.payload_data
+                if self.baked_pbr_plan is not None and getattr(self.baked_pbr_plan, "outputs", ()):
+                    from cdmw.services.mesh_pbr_paint_output import (
+                        apply_baked_pbr_xml_patch,
+                        encode_baked_pbr_material_outputs,
+                    )
+
+                    baked_patches, baked_adds = encode_baked_pbr_material_outputs(
+                        self.baked_pbr_plan, self.texture_work_root, stop_event=self.stop_event,
+                    )
+                    rebuilt_comp = {
+                        file.path.replace("\\", "/").casefold(): file.data
+                        for file in rebuilt.companion_files
+                    }
+                    for patch in baked_patches:
+                        patch_key = str(patch.entry.path).replace("\\", "/").casefold()
+                        if patch_key in rebuilt_comp:
+                            extra_overrides[str(patch.entry.path)] = apply_baked_pbr_xml_patch(
+                                rebuilt_comp[patch_key].decode("utf-8-sig"),
+                                self.baked_pbr_plan,
+                            )
+                        else:
+                            extra_overrides[str(patch.entry.path)] = patch.payload_data
+                    for add in baked_adds:
+                        extra_additions[str(add.path)] = add.payload_data
                 if self.send_to_dmm_mods is not None:
                     title = (
                         str(getattr(self.package_info, "title", "") or "").strip()
@@ -667,6 +721,10 @@ class MeshDirectOutputWorker(QObject):
                             export_kwargs["target_stem_override"] = self.hair_target_stem
                         if self.hair_custom_icon_path is not None:
                             export_kwargs["custom_icon_path"] = self.hair_custom_icon_path
+                        if extra_overrides:
+                            export_kwargs["extra_overrides"] = extra_overrides
+                        if extra_additions:
+                            export_kwargs["extra_additions"] = extra_additions
                         export_hair_package(snapshot, rebuilt, self.entry, staged_dir, **export_kwargs)
 
                     output, _replaced = export_hair_to_dmm(
@@ -691,6 +749,10 @@ class MeshDirectOutputWorker(QObject):
                         export_kwargs["target_stem_override"] = self.hair_target_stem
                     if self.hair_custom_icon_path is not None:
                         export_kwargs["custom_icon_path"] = self.hair_custom_icon_path
+                    if extra_overrides:
+                        export_kwargs["extra_overrides"] = extra_overrides
+                    if extra_additions:
+                        export_kwargs["extra_additions"] = extra_additions
                     output = export_hair_package(snapshot, rebuilt, self.entry, self.output_path, **export_kwargs)
                     candidate_zip = output.with_name(output.name + ".zip")
                     zip_path = candidate_zip if (self.create_zip and candidate_zip.is_file()) else None
@@ -927,24 +989,43 @@ class MeshDirectOutputWorker(QObject):
         plan = self.baked_pbr_plan
         if plan is None or not getattr(plan, "outputs", ()):
             return []
-        from cdmw.services.mesh_pbr_paint_output import encode_baked_pbr_material_outputs
+        from cdmw.services.mesh_pbr_paint_output import (
+            apply_baked_pbr_xml_patch,
+            encode_baked_pbr_material_outputs,
+        )
 
         baked_patches, baked_additions = encode_baked_pbr_material_outputs(
             plan,
             self.texture_work_root,
             stop_event=self.stop_event,
         )
+        xml_norm = str(getattr(getattr(plan, "xml_entry", None), "path", "") or "").replace("\\", "/").casefold()
         for patch in baked_patches:
             norm = str(patch.entry.path).replace("\\", "/").casefold()
             replaced = False
             for idx, existing in enumerate(requests):
                 if str(existing.entry.path).replace("\\", "/").casefold() == norm:
-                    requests[idx] = patch
+                    if xml_norm and norm == xml_norm:
+                        try:
+                            composed = apply_baked_pbr_xml_patch(
+                                existing.payload_data.decode("utf-8"),
+                                plan,
+                            )
+                            requests[idx] = ArchivePatchRequest(existing.entry, composed)
+                        except (UnicodeDecodeError, ValueError):
+                            requests[idx] = patch
+                    else:
+                        requests[idx] = patch
                     replaced = True
                     break
             if not replaced:
                 requests.append(patch)
-        additions.extend(baked_additions)
+        seen_additions = {str(item.path).replace("\\", "/").casefold() for item in additions}
+        for addition in baked_additions:
+            norm_add = str(addition.path).replace("\\", "/").casefold()
+            if norm_add not in seen_additions:
+                seen_additions.add(norm_add)
+                additions.append(addition)
         return [
             {
                 "part": out.wrapper_submesh_name,
@@ -983,10 +1064,39 @@ class MeshDirectOutputWorker(QObject):
         metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
         self.progress_changed.emit(self.request_id, 80, "Writing the mod folder...")
         if self.kind == "loose_mod":
-            result = (
-                self._write_loose_mod(tuple(requests), metadata, None, additions=tuple(additions))
-                if additions else self._write_loose_mod(tuple(requests), metadata, None)
-            )
+            if self.send_to_dmm_mods is not None:
+                from cdmw.services.mesh_hair_output import export_hair_to_dmm
+
+                title = (
+                    str(getattr(self.package_info, "title", "") or "").strip()
+                    or Path(str(getattr(self.entry, "path", "") or "hair")).stem
+                    or "Hair Textures"
+                )
+                saved_output, saved_zip = self.output_path, self.create_zip
+
+                def _write_staged(staged_dir: Path) -> None:
+                    self.output_path = staged_dir
+                    self.create_zip = False
+                    (
+                        self._write_loose_mod(tuple(requests), metadata, None, additions=tuple(additions))
+                        if additions else self._write_loose_mod(tuple(requests), metadata, None)
+                    )
+
+                try:
+                    folder, _replaced = export_hair_to_dmm(
+                        self.send_to_dmm_mods, title, _write_staged, stop_event=self.stop_event,
+                    )
+                finally:
+                    self.output_path = saved_output
+                    self.create_zip = saved_zip
+                result = MeshDirectOutputResult(
+                    kind=self.kind, output_path=folder, manager_profile="dmm",
+                )
+            else:
+                result = (
+                    self._write_loose_mod(tuple(requests), metadata, None, additions=tuple(additions))
+                    if additions else self._write_loose_mod(tuple(requests), metadata, None)
+                )
         elif self.kind == "overlay_package":
             result = (
                 self._write_overlay_package(tuple(requests), metadata, None, additions=tuple(additions))
@@ -1000,8 +1110,11 @@ class MeshDirectOutputWorker(QObject):
     def _layer_visibility(self, requests: list, additions: list):
         """Append the experimental prefab and shrink-rule patches for the edited PAC."""
         from cdmw.core.archive_extraction import read_archive_entry_data
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
         from cdmw.services.mesh_layer_visibility import mounted_entries, prepare_layer_visibility, wanted_for_layers
 
+        if is_local_mesh_entry(self.entry):
+            raise ValueError("Layers underneath require a game archive mesh, not a standalone local file.")
         self.progress_changed.emit(self.request_id, 60, "Reading the game's prefabs and shrink rules...")
         entries = mounted_entries(archive_entry_game_root(self.entry), wanted_for_layers, stop_event=self.stop_event)
         status = ["Reading the game's prefabs and shrink rules..."]
@@ -1031,10 +1144,13 @@ class MeshDirectOutputWorker(QObject):
     def _body_hiding_patches(self, requests: list, additions: list, written: list):
         """Append the outfit prefabs' shrink-tag patches (and a custom rule's descriptor)."""
         from cdmw.core.archive_extraction import read_archive_entry_data
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
         from cdmw.services.mesh_body_hiding import prepare_body_hiding
         from cdmw.services.mesh_layer_visibility import mounted_entries, wanted_for_layers
         from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
 
+        if is_local_mesh_entry(self.entry):
+            raise ValueError("Body hiding requires a game archive mesh, not a standalone local file.")
         pacs = [entry.path for entry, _component in written
                 if str(entry.path).casefold().endswith(".pac") and not is_reference_body_entry(entry)]
         self.progress_changed.emit(self.request_id, 60, "Reading the game's prefabs and shrink rules...")
@@ -1166,6 +1282,9 @@ class MeshDirectOutputWorker(QObject):
         root = self.output_path.resolve()
         if root.exists():
             raise FileExistsError(f"Mesh mod output already exists: {root}")
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
+        entry_is_local = is_local_mesh_entry(self.entry)
         assets = []
         files = []
         relative_paths = []
@@ -1176,7 +1295,7 @@ class MeshDirectOutputWorker(QObject):
             if relative in relative_paths:
                 raise ValueError("Archive Refit output has duplicate asset paths")
             relative_paths.append(relative)
-            package_group = archive_entry_package_group(request.entry)
+            package_group = "local" if is_local_mesh_entry(request.entry) else archive_entry_package_group(request.entry)
             mesh_format = relative.suffix.lstrip(".").lower()
             assets.append(MeshLooseModAsset(entry_path=relative.as_posix(), package_group=package_group,
                                            format=mesh_format, note="Validated Mesh Editor replacement"))
@@ -1195,7 +1314,7 @@ class MeshDirectOutputWorker(QObject):
                 if relative.is_absolute() or relative.drive or ".." in relative.parts or not relative.name or relative in relative_paths:
                     raise ValueError("Replacement companion has an invalid or duplicate package path")
                 relative_paths.append(relative)
-                package_group = archive_entry_package_group(addition)
+                package_group = "local" if entry_is_local else archive_entry_package_group(addition)
                 mesh_format = relative.suffix.lstrip(".").lower()
                 assets.append(MeshLooseModAsset(entry_path=relative.as_posix(), package_group=package_group,
                                                format=mesh_format, note="Replacement companion"))
@@ -1207,8 +1326,9 @@ class MeshDirectOutputWorker(QObject):
             atomic_write_bytes(staging / "mesh-editor-session.json", metadata)
             options = mod_package_export_options_for_manager(self.manager_profile)
             from cdmw.core.mod_compatibility import capture_patch_compatibility
+            game_root = None if entry_is_local else archive_entry_game_root(self.entry)
             compatibility = capture_patch_compatibility(requests, additions,
-                game_root=archive_entry_game_root(self.entry), stop_event=self.stop_event,
+                game_root=game_root, stop_event=self.stop_event,
                 read_entry=_game_original_reader(self.stop_event))
             write_mesh_loose_mod_package_metadata(
                 staging,
@@ -1241,12 +1361,14 @@ class MeshDirectOutputWorker(QObject):
         *,
         additions: tuple[ArchiveAddRequest, ...] = (),
     ) -> MeshDirectOutputResult:
+        from cdmw.services.local_mesh_source import is_local_mesh_entry
+
         if self.output_path is None:
             raise ValueError("DMM Mesh Editor output needs a package folder")
         root = self.output_path.resolve()
         if root.exists():
             raise FileExistsError(f"Mesh mod output already exists: {root}")
-        game_root = archive_entry_game_root(self.entry)
+        game_root = None if is_local_mesh_entry(self.entry) else archive_entry_game_root(self.entry)
         root.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=f".{root.name}.staging-", dir=root.parent))
         try:

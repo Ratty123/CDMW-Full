@@ -41,6 +41,9 @@ def _load_rgba_array(path: Path) -> np.ndarray:
 
 
 def save_rgba_array_png(array: np.ndarray, output_path: Path) -> Path:
+    from cdmw.core.protected_roots import check_writable
+
+    check_writable(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.asarray(array, dtype=np.uint8), "RGBA").save(output_path, format="PNG")
     return output_path

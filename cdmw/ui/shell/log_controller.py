@@ -118,6 +118,22 @@ class LogControllerMixin:
             current_widget = self._current_navigation_widget()
             resolved_tool_key = self._tool_key_for_widget(current_widget)
         resolved_severity = str(severity or ("error" if error else "info"))
+        if error:
+            try:
+                from cdmw.domain.error_reporting import is_error_like_message
+                from cdmw.services.diagnostics_service import is_expected_cancellation_message
+                from cdmw.services.error_capture_service import active_error_capture
+
+                if not is_expected_cancellation_message(message) and is_error_like_message("", str(message or "")):
+                    active_error_capture().capture_error(
+                        kind="ui_error",
+                        title="Operation Failed",
+                        message=str(message or ""),
+                        tool_key=resolved_tool_key,
+                        auto_popup=False,
+                    )
+            except Exception:
+                pass
         if error and resolved_tool_key == "mesh_editor":
             # append_log also writes Activity, so one rejection produces one
             # item there and a durable line in the user-visible Log tool.
@@ -146,6 +162,8 @@ class LogControllerMixin:
                            self.copy_problem_summary_action, self.open_crash_reports_action, self.open_settings_action,
                            self.open_documentation_action, self.open_about_action):
                 action.setEnabled(not busy)
+            if hasattr(self, "view_error_report_action"):
+                self.view_error_report_action.setEnabled(True)
         from cdmw import constants
         self.mod_package_tool_action.setEnabled(not busy and self.mod_management_tab.isEnabled()
                                                 and constants.MOD_FOLDER_TOOLS_ENABLED)

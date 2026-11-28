@@ -476,8 +476,11 @@ def _collada_material_parameters(
                 opacity = luminance
             else:
                 opacity = alpha
-        if transparency is not None:
-            opacity *= float(transparency)
+            if transparency is not None:
+                opacity *= float(transparency)
+        elif transparency is not None:
+            factor = float(transparency)
+            opacity = (1.0 - factor) if mode in {"A_ZERO", "RGB_ZERO"} else factor
         return max(0.0, min(1.0, opacity))
 
     for effect in root.findall(f".//{prefix}library_effects/{prefix}effect", ns):
@@ -638,7 +641,7 @@ def _collada_local_name(tag: str) -> str:
 
 def _collada_transform_matrix(kind: str, values: list[float]) -> Optional[tuple[float, ...]]:
     if kind == "matrix" and len(values) >= 16:
-        return tuple(values[column * 4 + row] for row in range(4) for column in range(4))
+        return tuple(float(v) for v in values[:16])
     if kind == "translate" and len(values) >= 3:
         return (1.0, 0.0, 0.0, values[0], 0.0, 1.0, 0.0, values[1], 0.0, 0.0, 1.0, values[2], 0.0, 0.0, 0.0, 1.0)
     if kind == "scale" and len(values) >= 3:

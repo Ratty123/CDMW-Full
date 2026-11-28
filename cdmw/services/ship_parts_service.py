@@ -124,6 +124,7 @@ class ShipPartsSource:
     display_names: Mapping[int, str] = field(default_factory=dict)
     string_display_names: Mapping[str, str] = field(default_factory=dict)
     item_paloc: Mapping[str, str] = field(default_factory=dict)
+    gimmick_paloc: Mapping[str, str] = field(default_factory=dict)
     overlay: Mapping[str, Callable[[], bytes]] = field(default_factory=dict)
     _cache: Dict[str, bytes] = field(default_factory=dict, repr=False)
     _rows: Dict[str, Dict[int, bytes]] = field(default_factory=dict, repr=False)
@@ -137,6 +138,12 @@ class ShipPartsSource:
         tables = {stem: (pair[0].path, pair[1].path) for stem, pair in sources.tables.items()}
         getter = getattr(snapshot, "item_display_names", None)
         names = dict(getter()) if callable(getter) else {}
+        palocs = {language: entry.path for language, entry in (getattr(snapshot, "paloc_entries", {}) or {}).items()}
+        gimmick_palocs = {}
+        for language, item_path in palocs.items():
+            gp = str(PurePosixPath(item_path).with_name("gimmick.paloc"))
+            if snapshot.has_entry(gp):
+                gimmick_palocs[language] = gp
         return cls(
             entry_of=lambda path: snapshot.entries.get(_normal(path)),
             read_game=snapshot.payload,
@@ -145,7 +152,8 @@ class ShipPartsSource:
             status_names=dict(getattr(snapshot, "status_names", {}) or {}),
             equip_type_names=dict(getattr(snapshot, "equip_type_names", {}) or {}),
             display_names=names,
-            item_paloc={language: entry.path for language, entry in (getattr(snapshot, "paloc_entries", {}) or {}).items()},
+            item_paloc=palocs,
+            gimmick_paloc=gimmick_palocs,
             overlay=dict(overlay or {}),
         )
 
@@ -180,10 +188,23 @@ class ShipPartsSource:
                 raise ShipPartsError(f"The game has no {stem} table. Check the game folder.")
             return read(paths[0]), read(paths[1])
 
-        equip = dict(_parse_names_by_key(TablePair(None, None, *pair("equiptypeinfo"))))
-        status = dict(parse_status_names(*pair("statusinfo")))
+        def _layer_stems(stem: str) -> list[str]:
+            matched = [s for s in tables if s == stem or s.startswith(stem + ".")]
+            if not matched:
+                pair(stem)
+            return sorted(matched, key=lambda s: (s != stem, s))
+
+        equip: Dict[int, str] = {}
+        for stem in _layer_stems("equiptypeinfo"):
+            equip.update(_parse_names_by_key(TablePair(None, None, *pair(stem))))
+        status: Dict[int, str] = {}
+        for stem in _layer_stems("statusinfo"):
+            status.update(parse_status_names(*pair(stem)))
         palocs = {path.split("/")[-2]: path for path in by_path
                   if path.startswith("gamedata/stringtable/binary__/") and path.endswith("/item.paloc")}
+        gimmick_palocs = {path.split("/")[-2]: path for path in by_path
+                          if path.startswith("gamedata/stringtable/binary__/") and path.endswith("/gimmick.paloc")}
+        display_names: Dict[int, str] = {}
         string_names: Dict[str, str] = {}
         eng_dir = "gamedata/stringtable/binary__/eng/"
         eng_palocs = []
@@ -201,11 +222,14 @@ class ShipPartsSource:
                     table = parse_paloc(read(paloc_path), name=paloc_path)
                     for key, entry_item in table.index().items():
                         if entry_item.text:
-                            string_names[key] = entry_item.text
+                            string_names[key.casefold()] = entry_item.text
+                            if key.isdigit() and (int(key) & 0xFFFFFFFF) == 0x70:
+                                display_names[int(key) >> 32] = entry_item.text
             except Exception:  # noqa: BLE001 - unreadable localization falls back to string_key
                 pass
         return cls(entry_of=by_path.get, read_game=read, tables=tables, status_names=status, equip_type_names=equip,
-                   string_display_names=string_names, item_paloc=palocs, overlay=dict(overlay or {}))
+                   display_names=display_names, string_display_names=string_names,
+                   item_paloc=palocs, gimmick_paloc=gimmick_palocs, overlay=dict(overlay or {}))
 
     def has(self, path: str) -> bool:
         return _normal(path) in self.overlay or self.entry_of(_normal(path)) is not None
@@ -483,6 +507,8 @@ class _Builder:
         self.rows: Dict[str, Dict[int, bytes]] = {}
         self.appended: Dict[str, List[Tuple[int, bytes, str]]] = {}
         self.files: Dict[str, bytes] = {}
+        self.added_by_shop: Dict[int, int] = {}
+        self.planned_shop_items: set[tuple[int, int]] = set()
 
     # -- tables
     def row(self, stem: str, key: int) -> bytes:
@@ -778,7 +804,7 @@ def _plan_shops(builder: _Builder, item_key: int, shops: Sequence[str], label: s
                 continue
         if row is None:
             raise ShipPartsError(f"{label}: the shop {name} cannot be read.")
-        if row.entries_for(item_key):
+        if row.entries_for(item_key) or (shop.key, int(item_key)) in builder.planned_shop_items:
             builder.plan.warnings.append(f"{label}: {name} already sells it; no stock line added.")
             continue
         # A shop's restore row (flag byte 3) refuses items mods make; copy an ordinary line.
@@ -793,10 +819,13 @@ def _plan_shops(builder: _Builder, item_key: int, shops: Sequence[str], label: s
             raise ShipPartsError(f"{label}: {name}: {exc}") from exc
         entry = grown.entries_for(item_key)[0]
         entry_kl = entry.key_layout or shop_key_layout
+        offset = builder.added_by_shop.get(shop.key, 0)
         value = stock_value(
-            encode_stock_entry(dc_replace(entry, stock_index=len(row.entries)), key_layout=entry_kl),
+            encode_stock_entry(dc_replace(entry, stock_index=len(row.entries) + offset), key_layout=entry_kl),
             key_layout=entry_kl,
         )
+        builder.added_by_shop[shop.key] = offset + 1
+        builder.planned_shop_items.add((shop.key, int(item_key)))
         target = next((t for t in builder.plan.operations if t["file"] == "storeinfo.pabgb"), None)
         if target is None:
             target = {"file": "storeinfo.pabgb", "intents": []}
@@ -813,6 +842,7 @@ def _localization(builder: _Builder, plans: Sequence[Tuple[ShipPartClone, CloneK
     """Names and descriptions of new parts in every language's base `item.paloc`."""
 
     from cdmw.core.paloc_format import LocalizationEntry, add_localization_entries, encode_paloc, parse_paloc, text_for_language
+    from cdmw.core.ship_part_records import gimmick_text_key
     from cdmw.domain.new_item.allocation import localization_keys
 
     source = builder.source
@@ -842,6 +872,29 @@ def _localization(builder: _Builder, plans: Sequence[Tuple[ShipPartClone, CloneK
                                              reserved=described.reserved))
         builder.put(path, encode_paloc(add_localization_entries(table, entries)))
         builder.plan.summary.append(f"{language}: {len(entries)} item text(s)")
+        gimmick_path = source.gimmick_paloc.get(language) or str(PurePosixPath(path).with_name("gimmick.paloc"))
+        if source.has(gimmick_path):
+            g_table = parse_paloc(builder.current(gimmick_path), name=gimmick_path)
+            g_index = dict(g_table.index())
+            g_dlc = str(PurePosixPath(gimmick_path).with_name("gimmick." + delivery.TABLE_LAYER + ".paloc"))
+            if source.has(g_dlc):
+                for key, entry in parse_paloc(source.read(g_dlc), name=g_dlc).index().items():
+                    g_index.setdefault(key, entry)
+            g_template = next(iter(g_table.entries), None)
+            g_entries = []
+            for clone, keys, donor in plans:
+                clone_name = text_for_language(clone.names, language).strip() or clone.names["eng"]
+                for old_gimmick, new_gimmick in keys.gimmick_map(donor.graph.gimmick_keys).items():
+                    g_like = g_index.get(str(gimmick_text_key(old_gimmick))) or g_template
+                    if g_like is None:
+                        continue
+                    g_entries.append(LocalizationEntry(
+                        category=g_like.category, key=str(gimmick_text_key(new_gimmick)),
+                        text=clone_name, reserved=g_like.reserved,
+                    ))
+            if g_entries:
+                builder.put(gimmick_path, encode_paloc(add_localization_entries(g_table, g_entries)))
+                builder.plan.summary.append(f"{language}: {len(g_entries)} gimmick text(s)")
 
 
 def _clone_files(builder: _Builder, donor: ShipPart, keys: CloneKeys, edit: ShipPartEdit, label: str) -> Dict[int, str]:
@@ -981,6 +1034,7 @@ def _plan_clone(builder: _Builder, clone: ShipPartClone, keys: CloneKeys) -> Tup
     label = f"{clone.names['eng']} (copy of {donor.item_key})"
     family = donor.graph.gimmick_keys
     gimmick_map = keys.gimmick_map(family)
+    files_before = set(builder.files)
     prefab_values = _clone_files(builder, donor, keys, clone.edit, label)
     gimmick_rows = builder.source.layered_rows("gimmickinfo")
     item_layer = _item_layer(donor)
@@ -1013,7 +1067,7 @@ def _plan_clone(builder: _Builder, clone: ShipPartClone, keys: CloneKeys) -> Tup
         f"{old}->{new}" for old, new in gimmick_map.items()))
     builder.plan.clones[clone.clone_id] = {
         "item_key": keys.item, "gimmicks": {str(old): new for old, new in gimmick_map.items()},
-        "donor": donor.item_key, "names": dict(clone.names), "files": sorted(builder.files),
+        "donor": donor.item_key, "names": dict(clone.names), "files": sorted(set(builder.files) - files_before),
     }
     return keys, donor
 

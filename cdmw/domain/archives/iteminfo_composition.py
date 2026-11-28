@@ -17,7 +17,7 @@ def item_pair(values):
 
 def rows_of(body, header):
     table, records = _table(body, header)
-    if (table.key_width, table.header_size) != (4, 2):
+    if table.key_width != 4 or (table.header_size != 2 and table.header_format != 'indexed_3840'):
         raise OverlayConflict('Typed ItemInfo edits require the verified u32-key, u16-count table directory.')
     return {int.from_bytes(key, 'little'): raw for key, raw in records}
 
@@ -37,19 +37,25 @@ def replace_rows(body, header, replacements):
 
 def replace_rows_with_header(body,header,replacements):
     """Replace complete records and rebuild offsets, retaining every key/order."""
-    from cdmw.core.structured_binary_editor import table_row_key
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header, table_row_key
     table,records=_table(body,header)
-    if (table.key_width,table.header_size)!=(4,2):
+    if table.key_width != 4 or (table.header_size != 2 and table.header_format != 'indexed_3840'):
         raise OverlayConflict('Declared ItemInfo edits require the verified table directory.')
     keys={int.from_bytes(key,'little') for key,_raw in records}
     if set(replacements)-keys: raise OverlayConflict('Declared ItemInfo edits cannot add or delete records.')
-    payload=bytearray(); offsets={}
+    payload=bytearray(); offsets={}; sizes={}
     for key,raw in records:
         replacement=replacements.get(int.from_bytes(key,'little'),raw)
         if not isinstance(replacement,bytes) or table_row_key(replacement,table.key_width,table.key_layout) != key:
             raise OverlayConflict('Declared ItemInfo edits cannot change record identities.')
-        offsets[key]=len(payload); payload.extend(replacement)
-    directory=header[:2]+b''.join(row.key+struct.pack('<I',offsets[row.key]) for row in table.rows)
+        offsets[key]=len(payload); sizes[key]=len(replacement); payload.extend(replacement)
+    if table.header_format == 'indexed_3840':
+        directory = encode_staticinfo_3840_header(
+            table.header_size,
+            [(row.key, row.string_key, offsets[row.key], sizes[row.key]) for row in table.rows],
+        )
+    else:
+        directory=header[:2]+b''.join(row.key+struct.pack('<I',offsets[row.key]) for row in table.rows)
     result=bytes(payload)
     actual_table,actual_records=_table(result,directory)
     if [row.key for row in actual_table.rows]!=[row.key for row in table.rows]:
@@ -77,13 +83,15 @@ def prepare_fields(layers, baseline, *, stop_event=None):
     if not selected:
         return {}, None
     body, header = item_pair(baseline)
+    base_kl = _table(baseline[body], baseline[header])[0].key_layout
     source = rows_of(baseline[body], baseline[header])
-    compiled = compile_assignments([row for layer, _ in selected for row in operation_contributions(layer)], source, stop_event=stop_event)
+    compiled = compile_assignments([row for layer, _ in selected for row in operation_contributions(layer)], source, stop_event=stop_event, key_layout=base_kl)
     normalized = {}
     for layer, changes in selected:
+        before_kl = _table(changes[body]['before'], changes[header]['before'])[0].key_layout
         before = rows_of(changes[body]['before'], changes[header]['before'])
-        own = compile_assignments(operation_contributions(layer), before, stop_event=stop_event)
-        expected = compose_assignments(before, own, stop_event=stop_event)
+        own = compile_assignments(operation_contributions(layer), before, stop_event=stop_event, key_layout=before_kl)
+        expected = compose_assignments(before, own, stop_event=stop_event, key_layout=before_kl)
         touched = {item.operation.record for item in own}
         after = rows_of(changes[body]['after'], changes[header]['after'])
         if any(after.get(key) != expected[key] for key in touched):
@@ -93,19 +101,19 @@ def prepare_fields(layers, baseline, *, stop_event=None):
         values[body]=dict(changes[body],after=payload)
         values[header]=dict(changes[header],after=directory)
         normalized[layer['id']] = values
-    return normalized, (body, header, source, compiled)
+    return normalized, (body, header, source, compiled, base_kl)
 
 
 def finish_fields(current, prepared, *, stop_event=None):
     if prepared is None:
         return current
-    body, header, source, compiled = prepared
+    body, header, source, compiled, base_kl = prepared
     present = rows_of(current[body], current[header])
     touched = {item.operation.record for item in compiled}
     for key in touched:
         if present.get(key) != source[key]:
             raise OverlayConflict(f'ItemInfo record {key}: an untyped overlay changes a row required by typed field operations.')
-    changed = compose_assignments(source, compiled, stop_event=stop_event)
+    changed = compose_assignments(source, compiled, stop_event=stop_event, key_layout=base_kl)
     result = dict(current)
     result[body],result[header]=replace_rows_with_header(current[body],current[header],{key:changed[key] for key in touched})
     return result

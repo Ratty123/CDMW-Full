@@ -133,8 +133,8 @@ class SecondaryMotionMixin:
         # One line instead of four paragraphs. The badge carries the single fact that
         # matters -- this format may never reach the game -- and the button carries the
         # rest, which is reference material read once and in the way afterwards.
-        self._guide = constraints_guide()
-        strip, badge, button = guide_strip(self._guide, panel)
+        self._constraints_guide = constraints_guide()
+        strip, badge, button = guide_strip(self._constraints_guide, panel)
         self._constraint_badge = badge
         self._constraint_guide_button = button
         outer.addWidget(strip)
@@ -399,8 +399,10 @@ class SecondaryMotionMixin:
         if self._constraint_updating:
             return
         chain = self._selected_chain()
+        orig_rig = getattr(self, "_rig_constraints_original", None)
+        orig_chain = orig_rig.chain_named(chain.name) if (chain is not None and orig_rig is not None) else None
         self._chain_detail.setRowCount(0)
-        self._set_controls_enabled(chain is not None and chain.weight_count > 0)
+        self._set_controls_enabled(orig_chain is not None and orig_chain.weight_count > 0)
         if chain is None:
             self._chain_value.setText("--")
             return

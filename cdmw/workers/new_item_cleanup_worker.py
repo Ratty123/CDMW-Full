@@ -21,8 +21,16 @@ _retained_cleanup_lanes: set[ModelSourceCleanupLane] = set()
 
 def iter_retained_cleanup_workers() -> Tuple[Tuple[str, QThread, object], ...]:
     """Expose cleanup whose widget owner was deleted to the application close sweep."""
-    return tuple(worker for lane in tuple(_retained_cleanup_lanes)
-                 for worker in lane.iter_shutdown_workers())
+    workers: list[Tuple[str, QThread, object]] = []
+    for lane in tuple(_retained_cleanup_lanes):
+        if not isValid(lane):
+            _retained_cleanup_lanes.discard(lane)
+            continue
+        try:
+            workers.extend(lane.iter_shutdown_workers())
+        except (RuntimeError, AttributeError):
+            _retained_cleanup_lanes.discard(lane)
+    return tuple(workers)
 
 
 def preview_process_barrier(controller: object) -> threading.Event:
@@ -150,10 +158,19 @@ class ModelSourceCleanupLane(QObject):
     def iter_shutdown_workers(self) -> Tuple[Tuple[str, QThread, object], ...]:
         # A close poll can precede delivery of thread.finished. Promote queued
         # cleanup before reporting that the lane has no running workers.
+        if not isValid(self) or not hasattr(self, "_jobs"):
+            return ()
         for thread, _worker, _source in tuple(self._jobs):
+            if not isValid(thread):
+                self._jobs = [item for item in self._jobs if item[0] is not thread]
+                continue
             if thread.isFinished():
                 self._retire_thread(thread)
-        return tuple(("new item model source cleanup", thread, worker) for thread, worker, _source in self._jobs)
+        return tuple(
+            ("new item model source cleanup", thread, worker)
+            for thread, worker, _source in self._jobs
+            if isValid(thread)
+        )
 
     def _worker_finished(self) -> None:
         worker = self.sender()

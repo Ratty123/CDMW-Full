@@ -35,9 +35,8 @@ impl LabApplication {
             self.status = shown;
             return;
         }
-        self.egui_context.data_mut(|data| {
-            data.insert_temp(guidance_id(), (message.to_owned(), about_output))
-        });
+        self.egui_context
+            .data_mut(|data| data.insert_temp(guidance_id(), (message.to_owned(), about_output)));
         self.egui_context.request_repaint();
     }
 

@@ -49,7 +49,7 @@ class OriginalTextureOutput:
 def _beyond_eight_bits(dds_format: str) -> bool:
     """Formats whose values an 8-bit-per-channel document cannot hold."""
     name = normalize_texture_editor_dds_format(dds_format)
-    return ("FLOAT" in name or "SNORM" in name or name.startswith("BC6H")
+    return ("FLOAT" in name or "SNORM" in name or "UINT" in name or "SINT" in name or name.startswith("BC6H")
             or name.startswith(("R16_", "R16G16_", "R16G16B16A16_", "R32", "R10G10B10A2", "R11G11B10")))
 
 
@@ -66,6 +66,12 @@ def original_texture_output(info: DdsInfo, *, width: int | None = None, height: 
     dds_format = normalize_texture_editor_dds_format(info.dds_format)
     if not dds_format or dds_format == "UNKNOWN":
         raise TextureOutputRefused("This texture's format is unknown, so CDMW cannot write it back unchanged.")
+    layout_kind = str(getattr(info, "layout_kind", "") or "").strip()
+    if layout_kind:
+        raise TextureOutputRefused(
+            f"This texture is a {layout_kind}. The editor edits one flat image, so it stays as it is.",
+            dds_format=dds_format,
+        )
     if dds_format not in WRITABLE_DDS_FORMATS:
         raise TextureOutputRefused(
             f"This texture is stored as {dds_format}, which CDMW's texture encoder cannot write. "
@@ -143,12 +149,14 @@ def _texture_layout_kind(path: Path) -> str:
         return "cubemap"
     if caps2 & 0x200000:
         return "volume texture"
-    if blob[84:88] == b"DX10" and len(blob) >= 148:
+    if (blob[80] & 0x4) and blob[84:88] == b"DX10" and len(blob) >= 148:
         dimension, misc, array_size = struct.unpack_from("<3I", blob, 132)
         if misc & 0x4:
             return "cubemap"
         if dimension == 4:
             return "volume texture"
+        if dimension == 2:
+            return "1d texture"
         if array_size > 1:
             return "texture array"
     return ""

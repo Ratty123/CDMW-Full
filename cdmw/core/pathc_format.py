@@ -90,6 +90,10 @@ class DdsTextureDescriptor:
         sizes = list(self.mip_bytes[:4]) + [0] * max(0, 4 - len(self.mip_bytes))
         if len(self.mip_bytes) == 1:
             sizes[1] = sizes[0]
+        elif 2 <= len(self.mip_bytes) <= 5:
+            # Single-chunk partial DDS (<=5 mips) uses block_infos[0..1] as
+            # (compressed_size, decoded_size); shipped 0.pathc rows store zeros.
+            return bytes(16)
         return struct.pack("<4I", *sizes)
 
 
@@ -108,8 +112,17 @@ def _dds_descriptor(data: bytes) -> DdsTextureDescriptor:
             if dimension != 3 or misc != 0 or array_size != 1 or alpha > 4:
                 raise PathcError("unsupported DDS DX10 dimensions, array, cube or alpha flags")
             block = _DXGI_BLOCK_BYTES.get(dxgi)
+            if block is None:
+                block = _DXGI_UNCOMPRESSED_BPP.get(dxgi)
+                if block is not None:
+                    block_side = 1
         else:
             block = _BLOCK_BYTES.get(fourcc)
+            if block is None:
+                numeric_fourcc = struct.unpack_from("<I", fourcc, 0)[0]
+                block = _NUMERIC_FOURCC_BPP.get(numeric_fourcc)
+                if block is not None:
+                    block_side = 1
     elif pixel_flags & _DDPF_UNCOMPRESSED and bits in (8, 16, 24, 32):
         # Shipped registry rows of these headers hold width x bytes per pixel x
         # height per mip, wherever the texture is stored raw.
@@ -188,7 +201,7 @@ class PathcTable:
 
 
 def pathc_checksum(path: str) -> int:
-    normalized = str(path or "").replace("\\", "/").lstrip("/")
+    normalized = str(path or "").replace("\\", "/").lstrip("/").lower()
     return calculate_pa_checksum(f"/{normalized}")
 
 
@@ -261,7 +274,7 @@ def register_texture(
 
     reference = None if any(other.find(like) is not None for other in reference_tables) else table.find(like)
     if reference is None:
-        for other in reference_tables:
+        for other in reversed(reference_tables):
             found = other.find(like)
             if found is None:
                 continue
@@ -331,15 +344,29 @@ def header_tag(header: bytes) -> int:
 
     return struct.unpack_from("<I", bytes(header[:_DDS_HEADER_LENGTH]), 124)[0]
 _DDPF_FOURCC = 0x4
-_DDPF_UNCOMPRESSED = 0x2 | 0x40 | 0x20000  # alpha, RGB, luminance
-_BLOCK_BYTES = {b"DXT1": 8, b"BC4U": 8, b"ATI1": 8, b"BC4S": 8, b"DXT3": 16, b"DXT5": 16, b"BC5U": 16, b"ATI2": 16, b"BC5S": 16}
-_DXGI_BLOCK_BYTES = {70: 8, 71: 8, 72: 8, 79: 8, 80: 8, 81: 8, 73: 16, 74: 16, 75: 16, 76: 16, 77: 16, 78: 16, 82: 16, 83: 16, 84: 16, 94: 16, 95: 16, 96: 16, 97: 16, 98: 16, 99: 16}
+_DDPF_UNCOMPRESSED = 0x2 | 0x40 | 0x20000 | 0x80000  # alpha, RGB, luminance, bumpdudv
+_BLOCK_BYTES = {
+    b"DXT1": 8, b"BC4U": 8, b"ATI1": 8, b"BC4S": 8,
+    b"DXT2": 16, b"DXT3": 16, b"DXT4": 16, b"DXT5": 16,
+    b"BC5U": 16, b"ATI2": 16, b"BC5S": 16, b"RXGB": 16,
+}
+_DXGI_BLOCK_BYTES = {
+    70: 8, 71: 8, 72: 8, 79: 8, 80: 8, 81: 8,
+    73: 16, 74: 16, 75: 16, 76: 16, 77: 16, 78: 16,
+    82: 16, 83: 16, 84: 16, 94: 16, 95: 16, 96: 16, 97: 16, 98: 16, 99: 16,
+}
+_DXGI_UNCOMPRESSED_BPP = {
+    2: 16, 10: 8, 11: 8, 13: 8, 16: 8, 24: 4, 25: 4,
+    28: 4, 29: 4, 30: 4, 31: 4, 34: 4, 35: 4, 41: 4, 43: 4,
+    49: 2, 51: 2, 54: 2, 56: 2, 61: 1, 62: 1, 63: 1, 65: 1,
+    87: 4, 88: 4, 91: 4, 93: 4,
+}
+_NUMERIC_FOURCC_BPP = {36: 8, 110: 8, 111: 2, 112: 4, 113: 8, 114: 4, 115: 8, 116: 16}
 
 
 def block_infos_for(dds_data: bytes) -> bytes:
-    """The four block-info words for a texture stored raw: the byte sizes of mips 0..3
-    (zero beyond the mip count), except a one-mip texture, whose registry rows repeat
-    the top size in the second word (all 7,260 shipped icons)."""
+    """The four block-info words for a texture stored raw: (mip0, mip0, 0, 0) for 1-mip,
+    (0, 0, 0, 0) for 2..5-mip single-chunk layouts, and mips 0..3 for 6+ mips."""
 
     return _dds_descriptor(dds_data).block_infos
 
@@ -379,7 +406,8 @@ def register_dds(table: PathcTable, path: str, dds_data: bytes, *, tag: Optional
     at = bisect_left(checksums, checksum)
     if at < len(checksums) and checksums[at] == checksum:
         raise PathcError(f"checksum {checksum:#010x} of {path!r} is already registered (a collision would need the collision table)")
-    exact = [index for index, candidate in enumerate(table.headers) if candidate[:len(header)] == header and header_tag(candidate) == tag]
+    expected_header = registry_header_for(dds_data, tag=tag)[:len(header)]
+    exact = [index for index, candidate in enumerate(table.headers) if candidate[:len(header)] == expected_header and header_tag(candidate) == tag]
     shape = dds_shape(header)
     matches = exact + [
         index for index, candidate in enumerate(table.headers)

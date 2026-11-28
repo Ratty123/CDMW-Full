@@ -482,6 +482,9 @@ def composite_texture_set(doc: TextureSetDocument) -> Dict[str, np.ndarray]:
 def pack_texture_set_to_maps(
     doc: TextureSetDocument,
     composited: Mapping[str, np.ndarray],
+    *,
+    coverage_mask: Optional[np.ndarray] = None,
+    dilation_px: int = 0,
 ) -> Dict[str, np.ndarray]:
     """Pack composited logical channels back into Crimson Desert DDS role arrays."""
     packed: Dict[str, np.ndarray] = {}
@@ -503,6 +506,11 @@ def pack_texture_set_to_maps(
     if "material" in doc.source_maps or has_roughness or has_metalness:
         if "material" in doc.source_maps:
             material = doc.source_maps["material"].copy()
+            if coverage_mask is not None and int(dilation_px) > 0 and np.any(coverage_mask):
+                from cdmw.domain.textures.uv_wireframe_and_dilation import dilate_uv_seams
+
+                material[..., 0] = dilate_uv_seams(material[..., 0], coverage_mask, radius=int(dilation_px))
+                material[..., 3] = dilate_uv_seams(material[..., 3], coverage_mask, radius=int(dilation_px))
         else:
             material = np.zeros((doc.height, doc.width, 4), dtype=np.uint8)
             material[..., 0] = 255

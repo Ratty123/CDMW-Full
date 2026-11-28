@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import threading
 import logging
+import sys
+import threading
 from dataclasses import dataclass
 from typing import Callable, Literal
 
@@ -67,6 +68,15 @@ class UtilityWorker(QObject):
             if not isinstance(exc, RunCancelled):
                 try:
                     logging.getLogger(__name__).exception("Background utility task failed: %s", exc)
+                except Exception:
+                    pass
+                try:
+                    from cdmw.services.error_capture_service import active_error_capture
+
+                    active_error_capture().record_worker_exception(
+                        str(exc),
+                        exc_info=sys.exc_info(),
+                    )
                 except Exception:
                     pass
             self.outcome.emit(UtilityTaskOutcome('cancelled' if isinstance(exc, RunCancelled) else 'failed',

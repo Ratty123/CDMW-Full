@@ -330,7 +330,7 @@ class ShipPartEditor(QWidget):
         row = self.materials.rowCount()
         self.materials.insertRow(row)
         scope = _cell(value.file.rsplit("/", 1)[-1] if value.file else "Every material file")
-        scope.setData(Qt.ItemDataRole.UserRole, (value.gimmick, value.file, value.kind))
+        scope.setData(Qt.ItemDataRole.UserRole, (value.gimmick, value.file, value.kind, value.material))
         self.materials.setItem(row, 0, scope)
         self.materials.setItem(row, 1, _cell(value.material or "Every material", editable=False))
         self.materials.setItem(row, 2, _cell(value.parameter))
@@ -415,10 +415,15 @@ class ShipPartEditor(QWidget):
                 prices.append(PriceEdit(currency, value))
         materials = []
         for row in range(self.materials.rowCount()):
-            gimmick, file, kind = self.materials.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            data = self.materials.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            if len(data) == 4:
+                gimmick, file, kind, material = data
+            else:
+                gimmick, file, kind = data
+                material = ""
             materials.append(MaterialEdit(parameter=self.materials.item(row, 2).text(),
                                           value=self.materials.item(row, 3).text(), kind=kind, gimmick=gimmick,
-                                          file=file))
+                                          file=file, material=material))
         meshes = tuple(MeshSwap(target, source, sha) for target, (source, sha) in sorted(self._meshes.items()))
         shipped = set(getattr(self._part, "hulls", ()))
         hulls = tuple(key for key, box in self.hull_boxes.items()

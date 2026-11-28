@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtGui import QImage, QPixmap
@@ -25,8 +25,9 @@ from PySide6.QtWidgets import (
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.services.mocap_models import resolve_model_path
-from cdmw.services.mocap_tracker import enumerate_cameras
-from cdmw.workers.mocap_worker import MocapWorkerOwner
+
+if TYPE_CHECKING:
+    from cdmw.workers.mocap_worker import MocapWorkerOwner
 
 
 class LiveMocapMixin:
@@ -233,6 +234,8 @@ class LiveMocapMixin:
 
     def _ensure_live_mocap_owner(self) -> MocapWorkerOwner:
         if self._live_mocap_owner is None:
+            from cdmw.workers.mocap_worker import MocapWorkerOwner
+
             self._live_mocap_owner = MocapWorkerOwner(self)
         return self._live_mocap_owner
 
@@ -284,7 +287,11 @@ class LiveMocapMixin:
         self._sync_live_weapon_hint()
 
     def _refresh_live_cameras(self) -> None:
-        probe = self._live_mocap_camera_probe or enumerate_cameras
+        probe = self._live_mocap_camera_probe
+        if probe is None:
+            from cdmw.services.mocap_tracker import enumerate_cameras
+
+            probe = enumerate_cameras
         cams = probe()
         self._live_mocap_camera_combo.blockSignals(True)
         try:
@@ -562,6 +569,12 @@ class LiveMocapMixin:
             QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet"), error)
             return
         if seq is None or not seq.frames:
+            self._live_mocap_sequence = None
+            self._live_mocap_review_jpegs = ()
+            self._live_mocap_trim_widget.setVisible(False)
+            self._live_mocap_status.setText(translate_active_ui_text(
+                "No human pose was detected in the captured take."
+            ))
             return
         self._live_mocap_sequence = seq
         self._live_mocap_review_jpegs = tuple(getattr(seq, "preview_jpegs", ()) or ())

@@ -199,6 +199,9 @@ def append_hair_choice(data: bytes, *, template_index: int, prefab_stem: str,
 
 def _end_element_offset_by_tag_and_filters(data: bytes, into_tag: str, filters: dict[str, str]) -> int:
     """Find closing tag byte offset of the unique XML element matching tag and all `match-*` attrs."""
+    from cdmw.core.pa_xml import expand_anonymous_closes, to_original_offset
+
+    expanded, exp_ends, cum_deltas = expand_anonymous_closes(data, 0)
     parser = expat.ParserCreate()
     stack: list[tuple[str, dict[str, str]]] = []
     offsets: list[int] = []
@@ -209,12 +212,12 @@ def _end_element_offset_by_tag_and_filters(data: bytes, into_tag: str, filters: 
     def end(tag):
         current, attrs = stack.pop()
         if current == into_tag and all(attrs.get(key) == val for key, val in filters.items()):
-            offsets.append(parser.CurrentByteIndex)
+            offsets.append(to_original_offset(parser.CurrentByteIndex, 0, exp_ends, cum_deltas))
 
     parser.StartElementHandler = start
     parser.EndElementHandler = end
     try:
-        parser.Parse(data, True)
+        parser.Parse(expanded, True)
     except expat.ExpatError as exc:
         raise HairRegistrationError(f"Invalid hair option XML: {exc}") from exc
     if len(offsets) != 1:

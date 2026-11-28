@@ -232,6 +232,14 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
     elif key == "more":
         for x in (5.0, 9.0, 13.0):
             painter.drawEllipse(QPointF(x, 9), 0.9, 0.9)
+    elif key == "alert":
+        path = QPainterPath(QPointF(9.0, 2.5))
+        path.lineTo(15.5, 14.5)
+        path.lineTo(2.5, 14.5)
+        path.closeSubpath()
+        painter.drawPath(path)
+        _line(painter, (9.0, 6.8), (9.0, 10.6))
+        painter.drawEllipse(QPointF(9.0, 12.6), 0.65, 0.65)
     else:
         painter.drawEllipse(QRectF(3.0, 3.0, 12.0, 12.0))
 

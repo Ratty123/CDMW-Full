@@ -42,7 +42,8 @@ std::string hresult_message(const char* operation, HRESULT hr) {
 
 DirectX::TEX_FILTER_FLAGS mip_filter_flags(const EncodeJob& job) {
     unsigned int flags = static_cast<unsigned int>(DirectX::TEX_FILTER_DEFAULT);
-    if (lower_copy(job.mip_alpha_policy) == "separate") {
+    const std::string policy = lower_copy(job.mip_alpha_policy);
+    if (policy == "separate" || policy == "preserve_coverage") {
         flags |= static_cast<unsigned int>(DirectX::TEX_FILTER_SEPARATE_ALPHA);
     }
     return static_cast<DirectX::TEX_FILTER_FLAGS>(flags);
@@ -57,7 +58,13 @@ DirectX::TEX_ALPHA_MODE alpha_mode_from_name(const std::string& raw_mode) {
     return DirectX::TEX_ALPHA_MODE_UNKNOWN;
 }
 
-DXGI_FORMAT intermediate_format_for_target(DXGI_FORMAT target_format) {
+bool is_16bit_unorm_format(DXGI_FORMAT format) {
+    return format == DXGI_FORMAT_R16_UNORM ||
+        format == DXGI_FORMAT_R16G16_UNORM ||
+        format == DXGI_FORMAT_R16G16B16A16_UNORM;
+}
+
+DXGI_FORMAT intermediate_format_for_target(DXGI_FORMAT target_format, DXGI_FORMAT source_format) {
     switch (target_format) {
     case DXGI_FORMAT_BC6H_UF16:
     case DXGI_FORMAT_BC6H_SF16:
@@ -65,6 +72,12 @@ DXGI_FORMAT intermediate_format_for_target(DXGI_FORMAT target_format) {
     case DXGI_FORMAT_BC4_SNORM:
     case DXGI_FORMAT_BC5_SNORM:
         return DXGI_FORMAT_R16G16B16A16_FLOAT;
+    case DXGI_FORMAT_BC4_UNORM:
+    case DXGI_FORMAT_BC5_UNORM:
+        if (is_16bit_unorm_format(source_format)) {
+            return DXGI_FORMAT_R16G16B16A16_UNORM;
+        }
+        return DXGI_FORMAT_R8G8B8A8_UNORM;
     default:
         if (DirectX::IsCompressed(target_format)) {
             return is_srgb_format(target_format)
@@ -72,6 +85,41 @@ DXGI_FORMAT intermediate_format_for_target(DXGI_FORMAT target_format) {
                 : DXGI_FORMAT_R8G8B8A8_UNORM;
         }
         return target_format;
+    }
+}
+
+void renormalize_normal_mips(DirectX::ScratchImage& image) {
+    const DirectX::TexMetadata& meta = image.GetMetadata();
+    if (meta.mipLevels <= 1 || meta.format != DXGI_FORMAT_R8G8B8A8_UNORM) {
+        return;
+    }
+    for (size_t item = 0; item < meta.arraySize; ++item) {
+        for (size_t mip = 1; mip < meta.mipLevels; ++mip) {
+            const DirectX::Image* level = image.GetImage(mip, item, 0);
+            if (!level || !level->pixels) continue;
+            for (size_t y = 0; y < level->height; ++y) {
+                uint8_t* row = level->pixels + y * level->rowPitch;
+                for (size_t x = 0; x < level->width; ++x) {
+                    uint8_t* px = row + x * 4;
+                    float nx = (static_cast<float>(px[0]) / 127.5f) - 1.0f;
+                    float ny = (static_cast<float>(px[1]) / 127.5f) - 1.0f;
+                    float nz = (px[2] == 0)
+                        ? std::sqrt(std::max(0.0f, 1.0f - (nx * nx + ny * ny)))
+                        : ((static_cast<float>(px[2]) / 127.5f) - 1.0f);
+                    const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+                    if (len > 1e-6f) {
+                        nx /= len;
+                        ny /= len;
+                        nz /= len;
+                        px[0] = static_cast<uint8_t>(std::clamp(std::lround((nx * 0.5f + 0.5f) * 255.0f), 0L, 255L));
+                        px[1] = static_cast<uint8_t>(std::clamp(std::lround((ny * 0.5f + 0.5f) * 255.0f), 0L, 255L));
+                        if (px[2] != 0) {
+                            px[2] = static_cast<uint8_t>(std::clamp(std::lround((nz * 0.5f + 0.5f) * 255.0f), 0L, 255L));
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -203,15 +251,12 @@ HRESULT compress_bc7_repeated_blocks(
 
 static DirectX::WIC_FLAGS source_policy_wic_flags(const std::string& source_color_policy) {
     DirectX::WIC_FLAGS wic_flags = DirectX::WIC_FLAGS_NONE;
-    if (source_color_policy == "ignore_srgb_metadata") {
+    if (source_color_policy == "ignore_srgb_metadata" || source_color_policy == "assume_srgb") {
+        // For "assume_srgb", bypass WIC's sRGB/gAMA inspection (which otherwise lets
+        // gAMA=100000 override WIC_FLAGS_DEFAULT_SRGB) and override to UNORM_SRGB below.
         wic_flags = static_cast<DirectX::WIC_FLAGS>(
             static_cast<unsigned int>(wic_flags) |
             static_cast<unsigned int>(DirectX::WIC_FLAGS_IGNORE_SRGB)
-        );
-    } else if (source_color_policy == "assume_srgb") {
-        wic_flags = static_cast<DirectX::WIC_FLAGS>(
-            static_cast<unsigned int>(wic_flags) |
-            static_cast<unsigned int>(DirectX::WIC_FLAGS_DEFAULT_SRGB)
         );
     }
 
@@ -227,6 +272,10 @@ std::string encode_dds_job(const EncodeJob& job) {
     const DXGI_FORMAT target_format = dxgi_format_from_name(job.format);
     if (target_format == DXGI_FORMAT_UNKNOWN) {
         return encode_error(job, "unsupported DDS format " + job.format);
+    }
+    const auto target_data_type = DirectX::FormatDataType(target_format);
+    if (target_data_type == DirectX::FORMAT_TYPE_UINT || target_data_type == DirectX::FORMAT_TYPE_SINT) {
+        return encode_error(job, "integer DDS target format " + job.format + " is not supported");
     }
 
     const std::string source_color_policy = lower_copy(job.source_color_policy);
@@ -260,14 +309,42 @@ std::string encode_dds_job(const EncodeJob& job) {
         return encode_error(job, "input image has no first frame");
     }
 
-    const DXGI_FORMAT intermediate_format = intermediate_format_for_target(target_format);
-    DirectX::ScratchImage converted;
     DirectX::ScratchImage* working = &source_image;
+    DirectX::ScratchImage assumed_srgb_rgba;
+    if (source_color_policy == "assume_srgb") {
+        if (image->format != DXGI_FORMAT_R8G8B8A8_UNORM && image->format != DXGI_FORMAT_R8G8B8A8_UNORM_SRGB) {
+            hr = DirectX::Convert(
+                *image,
+                DXGI_FORMAT_R8G8B8A8_UNORM,
+                DirectX::TEX_FILTER_DEFAULT,
+                DirectX::TEX_THRESHOLD_DEFAULT,
+                assumed_srgb_rgba
+            );
+            if (FAILED(hr)) {
+                return encode_error(job, hresult_message("Convert assume_srgb", hr));
+            }
+            working = &assumed_srgb_rgba;
+        }
+        working->OverrideFormat(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+        image = working->GetImage(0, 0, 0);
+        if (!image) {
+            return encode_error(job, "assumed sRGB image is empty");
+        }
+    }
+
+    const DXGI_FORMAT intermediate_format = intermediate_format_for_target(target_format, image->format);
+    DirectX::ScratchImage converted;
     if (image->format != intermediate_format) {
+        unsigned int convert_flags = static_cast<unsigned int>(mip_filter_flags(job));
+        if ((target_format == DXGI_FORMAT_BC4_SNORM || target_format == DXGI_FORMAT_BC5_SNORM) &&
+            intermediate_format == DXGI_FORMAT_R16G16B16A16_FLOAT &&
+            DirectX::FormatDataType(image->format) == DirectX::FORMAT_TYPE_UNORM) {
+            convert_flags |= static_cast<unsigned int>(DirectX::TEX_FILTER_FLOAT_X2BIAS);
+        }
         hr = DirectX::Convert(
             *image,
             intermediate_format,
-            mip_filter_flags(job),
+            static_cast<DirectX::TEX_FILTER_FLAGS>(convert_flags),
             DirectX::TEX_THRESHOLD_DEFAULT,
             converted
         );
@@ -302,14 +379,17 @@ std::string encode_dds_job(const EncodeJob& job) {
     DirectX::ScratchImage mip_chain;
     const size_t max_mips = maximum_mip_count(target_width, target_height);
     const size_t requested_mips = job.mip_count == 0
-        ? 0
+        ? max_mips
         : std::min(max_mips, static_cast<size_t>(std::max(1, job.mip_count)));
-    if (job.mip_count == 0 || requested_mips > 1) {
+    if (requested_mips > 1) {
         hr = DirectX::GenerateMipMaps(*image, mip_filter_flags(job), requested_mips, mip_chain);
         if (FAILED(hr)) {
             return encode_error(job, hresult_message("GenerateMipMaps", hr));
         }
         working = &mip_chain;
+    }
+    if (job.renormalize_normals) {
+        renormalize_normal_mips(*working);
     }
 
     DirectX::ScratchImage coverage_adjusted;

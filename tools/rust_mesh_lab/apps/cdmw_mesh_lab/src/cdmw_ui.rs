@@ -6,14 +6,15 @@ use egui::{Button, ComboBox, ScrollArea, Spinner};
 mod blender_bridge;
 mod delete_guidance;
 mod morph_refit_extensions;
-pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) use delete_guidance::driven_by_automation;
+pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) mod keyboard;
 mod morph_authoring;
 mod morph_body_controls;
 mod morph_outfit_workflows;
 mod morph_workflow;
 mod refit_diagnostics;
+#[cfg(test)]
 pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
 #[cfg(test)]
 mod theme_readability;
@@ -1540,7 +1541,10 @@ fn cdmw_side_panel_fit(ui: &egui::Ui, rows: impl IntoIterator<Item = f32>) -> f3
     let scroll = &ui.spacing().scroll;
     let content = rows.into_iter().fold(0.0, f32::max);
     (content
-        + egui::Frame::side_top_panel(ui.style()).total_margin().sum().x
+        + egui::Frame::side_top_panel(ui.style())
+            .total_margin()
+            .sum()
+            .x
         + ui.visuals().widgets.noninteractive.bg_stroke.width.round()
         + scroll.bar_inner_margin
         + scroll.bar_width
@@ -1572,7 +1576,11 @@ pub(super) fn cdmw_list_columns(ui: &egui::Ui, detail: &str) -> [f32; 4] {
 /// wide as its header or its widest value, whichever is wider, but it leaves the name
 /// at least 30 % of the list. A value that still does not fit truncates in its cell,
 /// and its tooltip has the whole text.
-pub(super) fn cdmw_list_columns_fitting(ui: &egui::Ui, detail: &str, values: &[String]) -> [f32; 4] {
+pub(super) fn cdmw_list_columns_fitting(
+    ui: &egui::Ui,
+    detail: &str,
+    values: &[String],
+) -> [f32; 4] {
     let measure = |text: String, style: egui::TextStyle| {
         ui.painter()
             .layout_no_wrap(text, style.resolve(ui.style()), ui.visuals().text_color())
@@ -1720,7 +1728,10 @@ fn cdmw_sidebar_visible(context: &egui::Context, id: &str) -> bool {
 /// Closing it comes before clearing the selection.
 pub(super) fn cdmw_escape_closes_a_panel(context: &egui::Context) -> bool {
     let current = CdmwSidebarSettings::load(context);
-    current.open.iter().any(|page| Some(*page) != current.pinned)
+    current
+        .open
+        .iter()
+        .any(|page| Some(*page) != current.pinned)
 }
 
 pub(super) fn set_cdmw_sidebar_expanded(context: &egui::Context, id: &str, expanded: bool) {
@@ -2088,10 +2099,13 @@ impl LabApplication {
         // The spacing the Qt stylesheet uses (P11 step 4).
         // ...but never looser than CDMW Native's editor (6,4 spacing, 5,3 padding,
         // 5,4 window margin): the side panels stay tight at every density.
-        style.spacing.item_spacing = metric_pair("item_spacing", item_spacing).min(egui::vec2(6.0, 4.0));
-        style.spacing.button_padding = metric_pair("frame_pad", button_padding).min(egui::vec2(5.0, 3.0));
+        style.spacing.item_spacing =
+            metric_pair("item_spacing", item_spacing).min(egui::vec2(6.0, 4.0));
+        style.spacing.button_padding =
+            metric_pair("frame_pad", button_padding).min(egui::vec2(5.0, 3.0));
         let window_pad = metric_pair("window_pad", egui::vec2(7.0, 6.0)).min(egui::vec2(5.0, 4.0));
-        style.spacing.window_margin = egui::Margin::symmetric(window_pad.x as i8, window_pad.y as i8);
+        style.spacing.window_margin =
+            egui::Margin::symmetric(window_pad.x as i8, window_pad.y as i8);
         if let Some(indent) = metric("indent") {
             style.spacing.indent = indent as f32;
         }
@@ -2226,6 +2240,8 @@ impl LabApplication {
         self.shortcuts_live = true;
         let escape_free = self.selection_gesture.is_none()
             && self.edit_gesture.is_none()
+            && !self.cdmw_pbr_paint.stroke_in_flight
+            && !self.cdmw_pbr_paint.uv_drag_active
             && !self.egui_context.text_edit_focused()
             && !egui::Popup::is_any_open(&self.egui_context)
             && !self.cdmw_delete_guidance_open()
@@ -2788,6 +2804,13 @@ impl LabApplication {
         page: CdmwRailPage,
         tool: Option<ViewportTool>,
     ) {
+        self.disarm_cdmw_pbr_paint();
+        if page != CdmwRailPage::RigWeights {
+            self.cdmw_rig.brush = None;
+        }
+        if page != CdmwRailPage::Cloth {
+            self.cdmw_cloth_paint.brush = None;
+        }
         self.cdmw_rail_page = Some(page);
         if page == CdmwRailPage::MorphRefit {
             self.cancel_active_gesture("Morph & Refit opened");
@@ -3074,34 +3097,39 @@ impl LabApplication {
         // widens the panel.
         let compact = cdmw_side_panel_fit(
             root_ui,
-            std::iter::once(cdmw_panel_title_width(root_ui, "Tools")).chain(
-                [
-                    "Viewport",
-                    "Output",
-                    "Selection",
-                    "Transform",
-                    "Sculpt",
-                    "Mesh Data",
-                    "Rig",
-                    "Morph & Refit",
-                ]
-                .map(|title| cdmw_collapsed_header_width(root_ui, title)),
-            )
-            // An open group's buttons fit at this width (two to a row, long
-            // names wrapped between words), so opening a group never needs a
-            // wider rail.
-            .chain(std::iter::once(
-                CDMW_RAIL_TOOLS[1..17]
-                    .iter()
-                    .map(|(_, label, _)| cdmw_tool_button_word_width(root_ui, label))
-                    .fold(0.0_f32, f32::max)
-                    * 2.0
-                    + root_ui.spacing().item_spacing.x,
-            ))
-            .chain(
-                [CDMW_RAIL_TOOLS[1].1, CDMW_RAIL_TOOLS[2].1, CDMW_RAIL_TOOLS[3].1]
+            std::iter::once(cdmw_panel_title_width(root_ui, "Tools"))
+                .chain(
+                    [
+                        "Viewport",
+                        "Output",
+                        "Selection",
+                        "Transform",
+                        "Sculpt",
+                        "Mesh Data",
+                        "Rig",
+                        "Morph & Refit",
+                    ]
+                    .map(|title| cdmw_collapsed_header_width(root_ui, title)),
+                )
+                // An open group's buttons fit at this width (two to a row, long
+                // names wrapped between words), so opening a group never needs a
+                // wider rail.
+                .chain(std::iter::once(
+                    CDMW_RAIL_TOOLS[1..17]
+                        .iter()
+                        .map(|(_, label, _)| cdmw_tool_button_word_width(root_ui, label))
+                        .fold(0.0_f32, f32::max)
+                        * 2.0
+                        + root_ui.spacing().item_spacing.x,
+                ))
+                .chain(
+                    [
+                        CDMW_RAIL_TOOLS[1].1,
+                        CDMW_RAIL_TOOLS[2].1,
+                        CDMW_RAIL_TOOLS[3].1,
+                    ]
                     .map(|label| cdmw_tool_button_width(root_ui, label)),
-            ),
+                ),
         );
         let panel = egui::Panel::left("cdmw_tool_rail")
             .default_size(264.0_f32.max(compact))
@@ -3330,8 +3358,7 @@ impl LabApplication {
                                     .fold(0.0_f32, f32::max);
                                 ui.horizontal(|ui| {
                                     for (column, &width) in grid.columns.iter().enumerate() {
-                                        let Some(&tool) = tools.get(grid.index(row, column))
-                                        else {
+                                        let Some(&tool) = tools.get(grid.index(row, column)) else {
                                             continue;
                                         };
                                         self.draw_cdmw_tool_tab(
@@ -3395,10 +3422,21 @@ impl LabApplication {
     ) {
         // Every button is one grid column wide and as tall as its row; a
         // longer name (a "Preparing" note) wraps inside it.
-        ui.allocate_ui_with_layout(size, egui::Layout::top_down_justified(egui::Align::Center), |ui| {
-            ui.set_width(size.x);
-            self.draw_cdmw_tool_tab_button(ui, (page, label, tool), size, busy, authoring, policy_reason);
-        });
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::top_down_justified(egui::Align::Center),
+            |ui| {
+                ui.set_width(size.x);
+                self.draw_cdmw_tool_tab_button(
+                    ui,
+                    (page, label, tool),
+                    size,
+                    busy,
+                    authoring,
+                    policy_reason,
+                );
+            },
+        );
     }
 
     fn draw_cdmw_tool_tab_button(
@@ -3560,7 +3598,10 @@ impl LabApplication {
             // Its own row: beside the slider it is cut off at large font sizes.
             let is_default = self.studio_look == cdmw_render_wgpu::StudioLookSettings::default();
             if ui
-                .add_enabled(!is_default, egui::Button::new(crate::localization::tr("Reset")))
+                .add_enabled(
+                    !is_default,
+                    egui::Button::new(crate::localization::tr("Reset")),
+                )
                 .clicked()
             {
                 self.studio_look = cdmw_render_wgpu::StudioLookSettings::default();
@@ -3948,7 +3989,10 @@ impl LabApplication {
     /// A static model (PAM or PAMLOD). Their exact writers keep the source
     /// faces and store no normals or tangents.
     pub(super) fn cdmw_static_model(&self) -> bool {
-        matches!(state_str(&self.cdmw_state, "mesh_format"), Some("pam") | Some("pamlod"))
+        matches!(
+            state_str(&self.cdmw_state, "mesh_format"),
+            Some("pam") | Some("pamlod")
+        )
     }
 
     fn draw_cdmw_selection_page(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
@@ -4266,7 +4310,8 @@ impl LabApplication {
         let free_edit = state_str(&self.cdmw_state, "output_policy") == Some("free_edit_rebuild");
         // The PAM and PAMLOD exact writers keep the source face list, so an
         // exact Delete Selection there would only be refused at Finish.
-        let static_exact_delete = state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset")
+        let static_exact_delete = state_str(&self.cdmw_state, "output_policy")
+            == Some("exact_game_asset")
             && !self.cdmw_has_item_set()
             && self.cdmw_static_model();
         let selected = self.selected_counts();
@@ -5603,7 +5648,10 @@ impl LabApplication {
                         set_cdmw_sidebar_expanded(ui.ctx(), CDMW_INSPECTOR_SIDEBAR, false);
                     }
                     if parts_open {
-                        if ui.button(crate::localization::tr("Back to Inspector")).clicked() {
+                        if ui
+                            .button(crate::localization::tr("Back to Inspector"))
+                            .clicked()
+                        {
                             parts_open = false;
                             ui.ctx().data_mut(|data| data.insert_temp(panel_id, false));
                         }
@@ -5615,13 +5663,25 @@ impl LabApplication {
                 // Keep the scrollbar out of the inspector controls' hitboxes.
                 ui.spacing_mut().scroll.floating = false;
                 if parts_open {
-                    let mut islands = ui.ctx().data_mut(|data| data.get_temp::<bool>(tab_id).unwrap_or(false));
+                    let mut islands = ui
+                        .ctx()
+                        .data_mut(|data| data.get_temp::<bool>(tab_id).unwrap_or(false));
                     ui.horizontal_wrapped(|ui| {
                         ui.selectable_value(&mut islands, false, crate::localization::tr("Parts"));
-                        ui.selectable_value(&mut islands, true, crate::localization::tr("Mesh islands"))
-                            .on_hover_text(format!("{}\n{}",
-                                crate::localization::tr("Select a part, then an island to move, scale or edit it."),
-                                crate::localization::tr("Coincident seam vertices are grouped without welding the model.")));
+                        ui.selectable_value(
+                            &mut islands,
+                            true,
+                            crate::localization::tr("Mesh islands"),
+                        )
+                        .on_hover_text(format!(
+                            "{}\n{}",
+                            crate::localization::tr(
+                                "Select a part, then an island to move, scale or edit it."
+                            ),
+                            crate::localization::tr(
+                                "Coincident seam vertices are grouped without welding the model."
+                            )
+                        ));
                     });
                     ui.ctx().data_mut(|data| data.insert_temp(tab_id, islands));
                     ui.horizontal_wrapped(|ui| {
@@ -5644,84 +5704,115 @@ impl LabApplication {
                     }
                     ui.separator();
                     ui.add_enabled_ui(!busy, |ui| {
-                        if islands { self.draw_cdmw_islands(ui, actions); }
-                        else { self.draw_cdmw_parts(ui, actions); }
+                        if islands {
+                            self.draw_cdmw_islands(ui, actions);
+                        } else {
+                            self.draw_cdmw_parts(ui, actions);
+                        }
                     });
                     return;
                 }
                 ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                    self.draw_hair_controls(ui, actions);
-                    *open |= ui
-                        .add_enabled_ui(!busy, |ui| self.draw_item_set_references(ui, actions))
-                        .inner;
-                    if self.hair.active() {
-                        crate::localization::collapsing("Parts")
-                            .show(ui, |ui| self.draw_hair_parts(ui, actions));
-                        crate::localization::collapsing("Action History")
-                            .show(ui, |ui| self.draw_cdmw_history(ui, actions));
-                        return;
-                    }
-                    ui.add_enabled_ui(!busy, |ui| {
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            if ui.add_sized([ui.available_width(), ui.spacing().interact_size.y],
-                                Button::new((crate::localization::tr("Parts"), egui::Atom::grow(), "›")))
-                                .on_hover_text(crate::localization::tr("Parts / Mesh islands"))
-                                .clicked() {
-                                ui.ctx().data_mut(|data| data.insert_temp(panel_id, true));
-                            }
-                        });
-                        if ["translucency", "emission", "shader_controls", "material_colours"]
+                        self.draw_hair_controls(ui, actions);
+                        *open |= ui
+                            .add_enabled_ui(!busy, |ui| self.draw_item_set_references(ui, actions))
+                            .inner;
+                        if self.hair.active() {
+                            crate::localization::collapsing("Parts")
+                                .show(ui, |ui| self.draw_hair_parts(ui, actions));
+                            crate::localization::collapsing("Action History")
+                                .show(ui, |ui| self.draw_cdmw_history(ui, actions));
+                            return;
+                        }
+                        ui.add_enabled_ui(!busy, |ui| {
+                            egui::Frame::group(ui.style()).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                if ui
+                                    .add_sized(
+                                        [ui.available_width(), ui.spacing().interact_size.y],
+                                        Button::new((
+                                            crate::localization::tr("Parts"),
+                                            egui::Atom::grow(),
+                                            "›",
+                                        )),
+                                    )
+                                    .on_hover_text(crate::localization::tr("Parts / Mesh islands"))
+                                    .clicked()
+                                {
+                                    ui.ctx().data_mut(|data| data.insert_temp(panel_id, true));
+                                }
+                            });
+                            if [
+                                "translucency",
+                                "emission",
+                                "shader_controls",
+                                "material_colours",
+                            ]
                             .iter()
                             .any(|key| self.cdmw_state.get(*key).is_some())
-                        {
+                            {
+                                ui.add_space(6.0);
+                                ui.push_id("cdmw-materials", |ui| {
+                                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        *open |= self.draw_cdmw_translucency(ui, actions);
+                                        *open |= self.draw_cdmw_material_colours(ui, actions);
+                                        *open |= self.draw_cdmw_emission(ui, actions);
+                                        *open |= self.draw_cdmw_shader_controls(ui, actions);
+                                    });
+                                });
+                            }
                             ui.add_space(6.0);
-                            ui.push_id("cdmw-materials", |ui| {
-                                egui::Frame::group(ui.style()).show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    *open |= self.draw_cdmw_translucency(ui, actions);
-                                    *open |= self.draw_cdmw_material_colours(ui, actions);
-                                    *open |= self.draw_cdmw_emission(ui, actions);
-                                    *open |= self.draw_cdmw_shader_controls(ui, actions);
-                                });
+                            egui::Frame::group(ui.style()).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let layers = cdmw_section(
+                                    ui,
+                                    "cdmw-layers",
+                                    "Geometry Layers",
+                                    None,
+                                    |ui| {
+                                        ui.add_enabled_ui(
+                                            !self.cdmw_morph_comparison_active(),
+                                            |ui| {
+                                                self.draw_cdmw_layers(ui, actions);
+                                            },
+                                        );
+                                    },
+                                );
+                                *open |= layers.openness > 0.0;
                             });
-                        }
-                        ui.add_space(6.0);
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            let layers = cdmw_section(ui, "cdmw-layers", "Geometry Layers", None, |ui| {
-                                ui.add_enabled_ui(!self.cdmw_morph_comparison_active(), |ui| {
-                                    self.draw_cdmw_layers(ui, actions);
-                                });
+                            ui.add_space(6.0);
+                            egui::Frame::group(ui.style()).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let pbr = cdmw_section(
+                                    ui,
+                                    "cdmw-pbr-paint",
+                                    "3D PBR Paint (experimental)",
+                                    None,
+                                    |ui| {
+                                        self.draw_cdmw_pbr_paint_section(ui);
+                                    },
+                                );
+                                *open |= pbr.openness > 0.0;
                             });
-                            *open |= layers.openness > 0.0;
-                        });
-                        ui.add_space(6.0);
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            let pbr = cdmw_section(
-                                ui,
-                                "cdmw-pbr-paint",
-                                "3D PBR Paint (experimental)",
-                                None,
-                                |ui| {
-                                    self.draw_cdmw_pbr_paint_section(ui);
-                                },
-                            );
-                            *open |= pbr.openness > 0.0;
-                        });
-                        ui.add_space(6.0);
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            let history = cdmw_section(ui, "cdmw-history", "Action History", None, |ui| {
-                                self.draw_cdmw_history(ui, actions);
+                            ui.add_space(6.0);
+                            egui::Frame::group(ui.style()).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let history = cdmw_section(
+                                    ui,
+                                    "cdmw-history",
+                                    "Action History",
+                                    None,
+                                    |ui| {
+                                        self.draw_cdmw_history(ui, actions);
+                                    },
+                                );
+                                *open |= history.openness > 0.0;
                             });
-                            *open |= history.openness > 0.0;
                         });
                     });
-                });
             },
         );
     }
@@ -5733,7 +5824,11 @@ impl LabApplication {
         let padding = ui.spacing().button_padding.x * 2.0;
         let parts = group
             + padding
-            + cdmw_text_width(ui, crate::localization::tr("Parts"), egui::TextStyle::Button)
+            + cdmw_text_width(
+                ui,
+                crate::localization::tr("Parts"),
+                egui::TextStyle::Button,
+            )
             + ui.spacing().icon_spacing * 2.0
             + cdmw_text_width(ui, "\u{203a}".to_owned(), egui::TextStyle::Button);
         let mut rows = vec![cdmw_panel_title_width(ui, "Inspector"), parts];
@@ -5747,7 +5842,11 @@ impl LabApplication {
                 rows.push(group + cdmw_collapsed_header_width(ui, title));
             }
         }
-        for title in ["Geometry Layers", "3D PBR Paint (experimental)", "Action History"] {
+        for title in [
+            "Geometry Layers",
+            "3D PBR Paint (experimental)",
+            "Action History",
+        ] {
             rows.push(group + cdmw_collapsed_header_width(ui, title));
         }
         if !self.cdmw_reference_pieces.is_empty() {
@@ -6032,16 +6131,21 @@ impl LabApplication {
                         // refuses when no chosen part has one.
                         let untextured = pending["materials"]["untextured_targets"].as_array().cloned().unwrap_or_default();
                         let is_untextured = |choice: &str| untextured.iter().any(|id| id.as_str() == Some(choice));
-                        if choices.iter().all(|choice| is_untextured(choice.as_str()) || is_helper(choice.as_str())) {
-                            if let Some((source, choice)) = sources.iter().zip(&choices).find(|(_, choice)| is_untextured(choice.as_str())) {
-                                let target = targets.iter().find(|row| row["id"].as_str() == Some(choice.as_str()))
-                                    .and_then(|row| row["name"].as_str()).unwrap_or(choice.as_str());
-                                let part = source["name"].as_str().unwrap_or("");
-                                ui.colored_label(
-                                    ui.visuals().warn_fg_color,
-                                    crate::localization::tr(format!("{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.")),
-                                );
-                            }
+                        if choices
+                            .iter()
+                            .all(|choice| is_untextured(choice.as_str()) || is_helper(choice.as_str()))
+                            && let Some((source, choice)) = sources
+                                .iter()
+                                .zip(&choices)
+                                .find(|(_, choice)| is_untextured(choice.as_str()))
+                        {
+                            let target = targets.iter().find(|row| row["id"].as_str() == Some(choice.as_str()))
+                                .and_then(|row| row["name"].as_str()).unwrap_or(choice.as_str());
+                            let part = source["name"].as_str().unwrap_or("");
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                crate::localization::tr(format!("{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.")),
+                            );
                         }
                     }
                     // Keep Original Materials draws the game's textures on the
@@ -6516,7 +6620,10 @@ impl LabApplication {
             .map_or(0, |lod| lod.submeshes.len());
         // A number past the parts changes nothing, as for highlight_part.
         let known = |parts: Vec<u32>| -> Vec<u32> {
-            parts.into_iter().filter(|part| (*part as usize) < count).collect()
+            parts
+                .into_iter()
+                .filter(|part| (*part as usize) < count)
+                .collect()
         };
         let show = known(change.show_parts);
         if !show.is_empty() {
@@ -6532,7 +6639,8 @@ impl LabApplication {
     pub(super) fn view_state_report(&self) -> serde_json::Value {
         use crate::viewport::{BrushFalloff, SelectionTool};
         use cdmw_interaction::SelectionOperation;
-        let hex = |colour: Color32| crate::view_modes::hex_colour([colour.r(), colour.g(), colour.b()]);
+        let hex =
+            |colour: Color32| crate::view_modes::hex_colour([colour.r(), colour.g(), colour.b()]);
         let mut hidden: Vec<u32> = self.cdmw_hidden_parts.iter().copied().collect();
         hidden.sort_unstable();
         serde_json::json!({
@@ -7094,7 +7202,11 @@ fn pair_number_list(state: &Value, key: &str) -> Vec<(String, f64)> {
 
 impl LabApplication {
     /// Draws the Translucency section and says whether it is (still partly) open.
-    pub(super) fn draw_cdmw_translucency(&self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) -> bool {
+    pub(super) fn draw_cdmw_translucency(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+    ) -> bool {
         let Some(state) = self.cdmw_state.get("translucency") else {
             return false;
         };
@@ -7257,7 +7369,8 @@ mod tests {
         // launch theme's shared settings were ignored until a later theme update.
         let root = std::env::temp_dir().join(format!("cdmw-launch-theme-{}", std::process::id()));
         std::fs::create_dir_all(&root).expect("root");
-        let mut bridge = crate::cdmw_session::CdmwBridge::for_test(root.clone(), "launch-theme", 1, 0);
+        let mut bridge =
+            crate::cdmw_session::CdmwBridge::for_test(root.clone(), "launch-theme", 1, 0);
         let shared = json!({
             "lighting_preset": "showcase", "shadows": false, "ambient_occlusion": false,
             "ground": false, "ground_grid": false, "view_mode": "textured",
@@ -7265,13 +7378,21 @@ mod tests {
         });
         bridge.set_theme_for_test(json!({"preview_settings": shared.clone()}));
         let mut application = LabApplication::new(None, None);
-        assert_ne!(application.viewport_background_colour, Color32::from_rgb(0x3B, 0x3B, 0x3B));
+        assert_ne!(
+            application.viewport_background_colour,
+            Color32::from_rgb(0x3B, 0x3B, 0x3B)
+        );
         application.cdmw_bridge = Some(bridge);
         application.apply_cdmw_theme();
         assert_eq!(application.lighting_preset.id(), "showcase");
-        assert!(!application.lighting_depth.shadows && !application.lighting_depth.ambient_occlusion);
+        assert!(
+            !application.lighting_depth.shadows && !application.lighting_depth.ambient_occlusion
+        );
         assert!(!application.ground_visible && !application.ground_grid);
-        assert_eq!(application.viewport_background_colour, Color32::from_rgb(0x3B, 0x3B, 0x3B));
+        assert_eq!(
+            application.viewport_background_colour,
+            Color32::from_rgb(0x3B, 0x3B, 0x3B)
+        );
         // What the editor now draws with is exactly what the host sent, so a later
         // change in the editor is published back to the other viewports.
         assert_eq!(application.current_shared_preview_settings(), shared);

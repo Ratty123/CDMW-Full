@@ -1,6 +1,7 @@
 """Undoable experimental material edits in the existing Mesh Editor workflow."""
 from dataclasses import replace
 from pathlib import PurePosixPath
+import re
 import xml.etree.ElementTree as ET
 
 from cdmw.core.common import raise_if_cancelled
@@ -87,7 +88,8 @@ def build_shader_control_files(state, original, companion_files, *, stop_event=N
 
 def owned_texture_path(target_path, parameter, digest):
     """A private archive path for a user's texture, beside where baked ones go."""
-    stem = str(PurePosixPath(target_path.replace("\\", "/").replace("character/model/", "character/texture/", 1)).with_suffix(""))
+    normalized = re.sub(r"character/(?:modelproperty|model)/", "character/texture/", target_path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+    stem = str(PurePosixPath(normalized).with_suffix(""))
     role = parameter.strip("_").removesuffix("Texture").lower() or "texture"
     return f"{stem}_cdmw_tex_{digest[:10]}_{role}.dds"
 
@@ -377,11 +379,13 @@ def set_shader_controls(authoring, snapshot, args, *, entry, dependencies, stop_
                               label="Restore shader controls" if reset else "Edit shader controls", stop_event=stop_event)
 
 
-def import_shader_texture(path, *, stop_event=None):
-    """Read a user's texture file as DDS bytes. A DDS is kept as it is; an image is encoded as BC7."""
+def import_shader_texture(path, *, parameter_name="", stop_event=None):
+    """Read a user's texture file as DDS bytes. Validate DDS inputs; encode images to match the target slot."""
     import tempfile
     from pathlib import Path
+    from cdmw.core.dds_native import inspect_dds_native
     from cdmw.core.shader_texture_store import DDS_MAGIC, MAX_TEXTURE_BYTES
+    from cdmw.domain.mesh.normal_y_policy import _GREEN_UP_PATH
 
     source = Path(str(path or "")).expanduser()
     if not source.is_file():
@@ -390,6 +394,9 @@ def import_shader_texture(path, *, stop_event=None):
         raise ValueError("The chosen texture file exceeds the 256 MiB limit.")
     data = source.read_bytes()
     if data.startswith(DDS_MAGIC):
+        info = inspect_dds_native(data)
+        if info.reason or not info.mip_levels:
+            raise ValueError(f"The chosen texture is not a valid DDS: {info.reason or 'corrupt header'}")
         return data
     from PIL import Image, UnidentifiedImageError
     from cdmw.core.texture_native import encode_dds_with_directxtex
@@ -401,13 +408,24 @@ def import_shader_texture(path, *, stop_event=None):
     width, height = pixels.size
     if not all(4 <= side <= 8192 and side & (side - 1) == 0 for side in (width, height)):
         raise ValueError(f"Texture sides must be powers of two between 4 and 8192; this image is {width}x{height}.")
+    is_normal = str(parameter_name or "").strip().lower() == "_normaltexture"
+    if is_normal and _GREEN_UP_PATH.search(source.name.casefold()):
+        r, g, b, a = pixels.split()
+        g = g.point(lambda value: 255 - value)
+        pixels = Image.merge("RGBA", (r, g, b, a))
+    dds_format = "BC5_UNORM" if is_normal else "BC7_UNORM"
     with tempfile.TemporaryDirectory(prefix="cdmw_shader_texture_") as directory:
         png, dds = Path(directory) / "texture.png", Path(directory) / "texture.dds"
         pixels.save(png)
         raise_if_cancelled(stop_event)
         try:
-            report = encode_dds_with_directxtex(png, dds, dds_format="BC7_UNORM", width=width, height=height,
-                                                mip_count=max(width, height).bit_length(), stop_event=stop_event)
+            report = encode_dds_with_directxtex(
+                png, dds, dds_format=dds_format, width=width, height=height,
+                mip_count=max(width, height).bit_length(),
+                source_color_policy="ignore_srgb_metadata",
+                mip_alpha_policy="separate",
+                stop_event=stop_event,
+            )
         except Exception as exc:
             raise ValueError("The image could not be encoded as DDS. Choose a DDS file instead.") from exc
         if not report or not dds.is_file():
@@ -426,7 +444,7 @@ def _with_chosen_textures(controls, texture_files, stop_event):
     textures = dict(controls.textures)
     for name, path in texture_files.items():
         if path:
-            textures[name] = store_texture(import_shader_texture(path, stop_event=stop_event))
+            textures[name] = store_texture(import_shader_texture(path, parameter_name=name, stop_event=stop_event))
         else:
             textures.pop(name, None)
     result = replace(controls, textures=tuple(textures.items()))

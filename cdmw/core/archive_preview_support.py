@@ -376,7 +376,8 @@ class PathcCollection:
                 end = len(filenames)
             name = filenames[entry.filename_offset:end].decode("utf-8", errors="replace")
             entry.path = name
-            self.hash_collision_entries[name] = entry
+            normalized_key = name.replace("\\", "/").lstrip("/").lower()
+            self.hash_collision_entries[normalized_key] = entry
         self.collision_entries = tuple(collision_entries)
         self.direct_mapping_count = 0
         self.collision_mapping_count = 0
@@ -405,7 +406,7 @@ class PathcCollection:
         return header
 
     def lookup_file(self, path: str) -> PathcLookupResult:
-        normalized = str(path or "").replace("\\", "/").lstrip("/")
+        normalized = str(path or "").replace("\\", "/").lstrip("/").lower()
         checksum = calculate_pa_checksum(f"/{normalized}")
         entry = self.entries.get(checksum)
         if entry is None:

@@ -7,7 +7,7 @@ class RustModManagementTab(RustNewItemStudioTab):
     def __init__(self, parent=None, **kwargs):
         workflow = ModManagementTab(**kwargs)
         super().__init__(parent, window=kwargs.get('window'), workflow=workflow,
-                         tool_key='mod_management', title='Mod Management')
+                         tool_key='mod_management', title='Mod Management', show_live_link=False)
 
     def prewarm(self):
         # Mod Management reads its own inventory; opening it never starts the

@@ -195,7 +195,7 @@ def test_edited_input_uses_current_pixels_and_original_dds_metadata(tmp_path, mo
     source = next(_write_mod(tmp_path).rglob("*.dds"))
     info = parse_dds(source)
     png = tmp_path / "edit.png"
-    Image.new("RGBA", (8, 8), (20, 40, 160, 255)).save(png)
+    Image.new("RGBA", (info.width, info.height), (20, 40, 160, 255)).save(png)
     document, pixels, _ = TextureEditorService.create_document_from_source(png, workspace_root=tmp_path / "editor")
     observed = []
     def encode(png_path, destination, **options):
@@ -208,4 +208,5 @@ def test_edited_input_uses_current_pixels_and_original_dds_metadata(tmp_path, mo
     assert observed[0][0] == (20, 40, 160, 255)
     assert observed[0][1]["dds_format"] == info.dds_format
     assert observed[0][1]["mip_count"] == info.mip_count
+    assert observed[0][1]["mip_alpha_policy"] == ("default" if info.dds_format.upper().endswith("_SRGB") else "separate")
     assert destination.read_bytes() == b"edited DDS"

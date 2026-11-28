@@ -4,7 +4,7 @@
 //! so its falloff, symmetry, selection clipping, Undo step and CDMW commit are the
 //! brush's own. The brush settings the panel shows are put back afterwards.
 use super::*;
-use crate::cdmw_host_controls::{control_number, ControlOutcome};
+use crate::cdmw_host_controls::{ControlOutcome, control_number};
 
 /// At most this many points in one stroke, and dabs at each.
 pub(crate) const SCULPT_MAX_POINTS: usize = 256;
@@ -32,7 +32,9 @@ fn sculpt_points(arguments: &Value) -> Result<Vec<Vec3>, String> {
         .and_then(Value::as_array)
         .ok_or("points must list [x, y, z] positions in model space")?;
     if items.is_empty() || items.len() > SCULPT_MAX_POINTS {
-        return Err(format!("points must list 1 to {SCULPT_MAX_POINTS} positions"));
+        return Err(format!(
+            "points must list 1 to {SCULPT_MAX_POINTS} positions"
+        ));
     }
     items
         .iter()
@@ -61,16 +63,28 @@ impl LabApplication {
     }
 
     fn sculpt_stroke(&mut self, arguments: &Value) -> Result<Value, String> {
-        let tool_name = arguments.get("tool").and_then(Value::as_str).unwrap_or_default();
+        let tool_name = arguments
+            .get("tool")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let tool = sculpt_tool(tool_name).ok_or("tool must be grab, smooth, inflate or pinch")?;
         let points = sculpt_points(arguments)?;
         if tool == ViewportTool::Grab && points.len() < 2 {
-            return Err("Grab moves the surface from the first point to the last: give at least two points".into());
+            return Err(
+                "Grab moves the surface from the first point to the last: give at least two points"
+                    .into(),
+            );
         }
-        let radius = control_number(arguments, "radius", 1.0e-5, 1.0e4)?.ok_or("radius (model units) is required")?;
-        let strength_range = if tool == ViewportTool::Inflate { -1.0 } else { 0.01 };
+        let radius = control_number(arguments, "radius", 1.0e-5, 1.0e4)?
+            .ok_or("radius (model units) is required")?;
+        let strength_range = if tool == ViewportTool::Inflate {
+            -1.0
+        } else {
+            0.01
+        };
         let strength = control_number(arguments, "strength", strength_range, 1.0)?;
-        let dabs = control_number(arguments, "dabs", 1.0, SCULPT_MAX_DABS as f32)?.map_or(1, |dabs| dabs as usize);
+        let dabs = control_number(arguments, "dabs", 1.0, SCULPT_MAX_DABS as f32)?
+            .map_or(1, |dabs| dabs as usize);
         if points.len() * dabs > SCULPT_MAX_APPLICATIONS {
             return Err(format!(
                 "points × dabs is {}; one stroke takes at most {SCULPT_MAX_APPLICATIONS}",
@@ -98,7 +112,9 @@ impl LabApplication {
         if self.edit_gesture.is_some() || self.selection_gesture.is_some() {
             return Err("A drag is in progress in the 3D view; try again when it ends.".into());
         }
-        let rectangle = self.viewport_rect.ok_or("The 3D view has not been laid out yet.")?;
+        let rectangle = self
+            .viewport_rect
+            .ok_or("The 3D view has not been laid out yet.")?;
         let pixels_per_unit = 1.0 / self.camera.world_units_per_pixel(rectangle).max(1.0e-9);
         let brush_pixels = radius * pixels_per_unit;
         if !(2.0..=4096.0).contains(&brush_pixels) {
@@ -120,7 +136,13 @@ impl LabApplication {
         }
         let reached = self.sculpt_aim(rectangle, &points, &screen, radius, brush_pixels)?;
 
-        let saved = (self.viewport_tool, self.brush_radius, self.brush_strength, self.brush_falloff, self.sculpt_symmetry);
+        let saved = (
+            self.viewport_tool,
+            self.brush_radius,
+            self.brush_strength,
+            self.brush_falloff,
+            self.sculpt_symmetry,
+        );
         self.viewport_tool = tool;
         self.brush_radius = brush_pixels;
         if let Some(strength) = strength {
@@ -135,7 +157,13 @@ impl LabApplication {
         let used_strength = self.brush_strength;
         let used_symmetry = self.sculpt_symmetry.label();
         let result = self.drive_sculpt_stroke(rectangle, &screen, dabs);
-        (self.viewport_tool, self.brush_radius, self.brush_strength, self.brush_falloff, self.sculpt_symmetry) = saved;
+        (
+            self.viewport_tool,
+            self.brush_radius,
+            self.brush_strength,
+            self.brush_falloff,
+            self.sculpt_symmetry,
+        ) = saved;
         let status = result?;
         Ok(json!({
             "tool": tool_name,
@@ -162,15 +190,28 @@ impl LabApplication {
         brush_pixels: f32,
     ) -> Result<usize, String> {
         if !self.ensure_projection(rectangle) {
-            return Err(if self.status.is_empty() { "The 3D view is not ready.".to_owned() } else { self.status.clone() });
+            return Err(if self.status.is_empty() {
+                "The 3D view is not ready.".to_owned()
+            } else {
+                self.status.clone()
+            });
         }
         let (Some(mesh), Some(projection)) = (&self.mesh, &self.projection) else {
             return Err("No mesh is open.".into());
         };
         let mut reached = std::collections::HashSet::new();
         for (index, (point, position)) in points.iter().zip(screen).enumerate() {
-            let weights = brush_vertex_weights(mesh, projection, *position, brush_pixels, true, BrushFalloff::Smooth)
-                .map_err(|error| format!("Point {index}: the brush cannot be placed there ({error})."))?;
+            let weights = brush_vertex_weights(
+                mesh,
+                projection,
+                *position,
+                brush_pixels,
+                true,
+                BrushFalloff::Smooth,
+            )
+            .map_err(|error| {
+                format!("Point {index}: the brush cannot be placed there ({error}).")
+            })?;
             let mut total = Vec3::ZERO;
             let mut count = 0usize;
             for handle in weights.keys() {
@@ -197,7 +238,12 @@ impl LabApplication {
         Ok(reached.len())
     }
 
-    fn drive_sculpt_stroke(&mut self, rectangle: egui::Rect, screen: &[Vec2], dabs: usize) -> Result<String, String> {
+    fn drive_sculpt_stroke(
+        &mut self,
+        rectangle: egui::Rect,
+        screen: &[Vec2],
+        dabs: usize,
+    ) -> Result<String, String> {
         let first = screen[0];
         self.begin_primary_gesture(rectangle, first);
         if self.edit_gesture.is_none() {
@@ -232,19 +278,61 @@ mod tests {
     fn sculpt_refuses_what_the_brush_cannot_take_and_leaves_the_panel_as_it_was() {
         let mut app = LabApplication::new(None, None);
         let tool_before = app.viewport_tool;
-        let wrong_tool = app.apply_editor_control("sculpt", &json!({"tool": "carve", "points": [[0, 0, 0]], "radius": 0.1}));
-        assert!(!wrong_tool.ok && wrong_tool.message.contains("grab, smooth, inflate or pinch"), "{}", wrong_tool.message);
-        let no_points = app.apply_editor_control("sculpt", &json!({"tool": "inflate", "points": [], "radius": 0.1}));
-        assert!(!no_points.ok && no_points.message.contains("points"), "{}", no_points.message);
-        let one_grab = app.apply_editor_control("sculpt", &json!({"tool": "grab", "points": [[0, 0, 0]], "radius": 0.1}));
-        assert!(!one_grab.ok && one_grab.message.contains("at least two"), "{}", one_grab.message);
-        let no_radius = app.apply_editor_control("sculpt", &json!({"tool": "smooth", "points": [[0, 0, 0]]}));
-        assert!(!no_radius.ok && no_radius.message.contains("radius"), "{}", no_radius.message);
-        let deflate_pinch =
-            app.apply_editor_control("sculpt", &json!({"tool": "pinch", "points": [[0, 0, 0]], "radius": 0.1, "strength": -0.5}));
-        assert!(!deflate_pinch.ok && deflate_pinch.message.contains("strength"), "{}", deflate_pinch.message);
-        let no_mesh = app.apply_editor_control("sculpt", &json!({"tool": "inflate", "points": [[0, 0, 0]], "radius": 0.1, "strength": -0.5}));
-        assert!(!no_mesh.ok && no_mesh.message.contains("No mesh"), "{}", no_mesh.message);
+        let wrong_tool = app.apply_editor_control(
+            "sculpt",
+            &json!({"tool": "carve", "points": [[0, 0, 0]], "radius": 0.1}),
+        );
+        assert!(
+            !wrong_tool.ok
+                && wrong_tool
+                    .message
+                    .contains("grab, smooth, inflate or pinch"),
+            "{}",
+            wrong_tool.message
+        );
+        let no_points = app.apply_editor_control(
+            "sculpt",
+            &json!({"tool": "inflate", "points": [], "radius": 0.1}),
+        );
+        assert!(
+            !no_points.ok && no_points.message.contains("points"),
+            "{}",
+            no_points.message
+        );
+        let one_grab = app.apply_editor_control(
+            "sculpt",
+            &json!({"tool": "grab", "points": [[0, 0, 0]], "radius": 0.1}),
+        );
+        assert!(
+            !one_grab.ok && one_grab.message.contains("at least two"),
+            "{}",
+            one_grab.message
+        );
+        let no_radius =
+            app.apply_editor_control("sculpt", &json!({"tool": "smooth", "points": [[0, 0, 0]]}));
+        assert!(
+            !no_radius.ok && no_radius.message.contains("radius"),
+            "{}",
+            no_radius.message
+        );
+        let deflate_pinch = app.apply_editor_control(
+            "sculpt",
+            &json!({"tool": "pinch", "points": [[0, 0, 0]], "radius": 0.1, "strength": -0.5}),
+        );
+        assert!(
+            !deflate_pinch.ok && deflate_pinch.message.contains("strength"),
+            "{}",
+            deflate_pinch.message
+        );
+        let no_mesh = app.apply_editor_control(
+            "sculpt",
+            &json!({"tool": "inflate", "points": [[0, 0, 0]], "radius": 0.1, "strength": -0.5}),
+        );
+        assert!(
+            !no_mesh.ok && no_mesh.message.contains("No mesh"),
+            "{}",
+            no_mesh.message
+        );
         assert_eq!(app.viewport_tool, tool_before);
     }
 }

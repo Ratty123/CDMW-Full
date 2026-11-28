@@ -874,7 +874,7 @@ def retarget_bvh_to_clip(
 
     src_hips_name = next((s for s, t in mapping_res.mapping.items() if target_to_canonical.get(t) == "hips"), src_names[0])
     src_hips_idx = bvh.joint_index(src_hips_name) or 0
-    tgt_hips_bone = target_by_name.get(mapping_res.mapping[src_hips_name])
+    tgt_hips_bone = target_by_name.get(mapping_res.mapping.get(src_hips_name, ""))
     tgt_hips_idx = tgt_hips_bone.index if tgt_hips_bone is not None else None
     tgt_hips_rest = tuple(bind_world[tgt_hips_idx][12:15]) if tgt_hips_idx is not None else (0.0, 0.95, 0.0)
     src_hips_rest = src_rest_pos[src_hips_idx]
@@ -1000,14 +1000,8 @@ def retarget_gltf_to_clip(
     for node in nodes:
         if "matrix" in node and len(node["matrix"]) == 16:
             mat = tuple(float(v) for v in node["matrix"])
-            # Column-major glTF matrix -> row-major transform_of input.
-            row_major = (
-                mat[0], mat[4], mat[8], mat[12],
-                mat[1], mat[5], mat[9], mat[13],
-                mat[2], mat[6], mat[10], mat[14],
-                mat[3], mat[7], mat[11], mat[15],
-            )
-            tr = transform_of(row_major)  # type: ignore[arg-type]
+            # Column-major glTF matrix is element-for-element the row-vector affine matrix `transform_of` expects.
+            tr = transform_of(mat)  # type: ignore[arg-type]
         else:
             t = tuple(float(v) for v in node.get("translation", (0.0, 0.0, 0.0))[:3])
             r = quat_normalize(tuple(float(v) for v in node.get("rotation", (0.0, 0.0, 0.0, 1.0))[:4]))  # type: ignore[arg-type]
@@ -1090,7 +1084,7 @@ def retarget_gltf_to_clip(
 
     src_hips_name = next((s for s, t in mapping_res.mapping.items() if target_to_canonical.get(t) == "hips"), anim_names[0])
     src_hips_idx = node_by_name.get(src_hips_name, 0)
-    tgt_hips_bone = target_by_name.get(mapping_res.mapping[src_hips_name])
+    tgt_hips_bone = target_by_name.get(mapping_res.mapping.get(src_hips_name, ""))
     tgt_hips_idx = tgt_hips_bone.index if tgt_hips_bone is not None else None
     tgt_hips_rest = tuple(bind_world[tgt_hips_idx][12:15]) if tgt_hips_idx is not None else (0.0, 0.95, 0.0)
     src_hips_rest = src_rest_pos[src_hips_idx]

@@ -401,16 +401,63 @@ class PresentationDocument:
         props = node["props"]
         if widget.__class__.__name__ == "NewItemStudioTab" and widget._panels_built:
             node["kind"] = "workspace"
-            # These slots retain the existing workflow's stable navigation. Page
-            # scrolling must never push Back/Continue out of the native window.
-            for name, value in (("notice", widget._read_failure), ("header", widget.steps),
-                                ("body", widget.pages.currentWidget()),
-                                ("back", widget.back_button), ("hint", widget.step_hint),
-                                ("next", widget.continue_button)):
-                child = self.widget(value)
-                if child is not None:
-                    child["slot"] = name
-                    node["children"].append(child)
+            mode_stack = getattr(widget, "_mode_stack", None)
+            ship_ws = getattr(widget, "ship_part_workspace", None)
+            in_ship_mode = mode_stack is not None and ship_ws is not None and mode_stack.currentWidget() is ship_ws
+            mode_buttons = [
+                btn
+                for btn in (
+                    self.widget(getattr(widget, "equipment_mode_button", None), force=True),
+                    self.widget(getattr(widget, "ship_parts_mode_button", None), force=True),
+                )
+                if btn is not None
+            ]
+            mode_row = (
+                {
+                    "kind": "row",
+                    "name": "new_item_mode_bar",
+                    "enabled": True,
+                    "label": "",
+                    "tooltip": "",
+                    "props": {"spacing": 6},
+                    "children": mode_buttons,
+                }
+                if mode_buttons
+                else None
+            )
+            if in_ship_mode:
+                notice = self.widget(widget._read_failure)
+                if notice is not None:
+                    notice["slot"] = "notice"
+                    node["children"].append(notice)
+                if mode_row is not None:
+                    mode_row["slot"] = "header"
+                    node["children"].append(mode_row)
+                body = self.widget(ship_ws, force=True)
+                if body is not None:
+                    body["slot"] = "body"
+                    node["children"].append(body)
+            else:
+                # These slots retain the existing workflow's stable navigation. Page
+                # scrolling must never push Back/Continue out of the native window.
+                for name, value in (("notice", widget._read_failure), ("header", widget.steps),
+                                    ("body", widget.pages.currentWidget()),
+                                    ("back", widget.back_button), ("hint", widget.step_hint),
+                                    ("next", widget.continue_button)):
+                    child = self.widget(value)
+                    if child is not None:
+                        if name == "header" and mode_row is not None:
+                            child = {
+                                "kind": "column",
+                                "name": "new_item_header_with_modes",
+                                "enabled": True,
+                                "label": "",
+                                "tooltip": "",
+                                "props": {"spacing": 4},
+                                "children": [mode_row, child],
+                            }
+                        child["slot"] = name
+                        node["children"].append(child)
         elif isinstance(widget, WorkflowHeader):
             node["kind"] = "steps"
             props.update(selected=widget.currentRow(), steps=[

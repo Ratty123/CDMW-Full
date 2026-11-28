@@ -105,7 +105,7 @@ bool write_rgba8_raw(const DirectX::Image& image, const std::wstring& path) {
 
 }  // namespace
 
-static std::string preview_result_json(const PreviewJob& job, const DirectX::TexMetadata& metadata, size_t target_width, size_t target_height, const std::string& output_pixel_type, double elapsed) {
+static std::string preview_result_json(const PreviewJob& job, const DirectX::TexMetadata& metadata, size_t target_width, size_t target_height, const std::string& output_pixel_type, const std::string& srgb_mode, double elapsed) {
     const bool bc_compressed = is_bc_compressed_format(metadata.format);
     const bool normal_green_inverted = should_invert_green(job);
     std::ostringstream out;
@@ -117,6 +117,7 @@ static std::string preview_result_json(const PreviewJob& job, const DirectX::Tex
         << "\"source_path\":\"" << json_escape(wide_to_utf8(job.input)) << "\","
         << "\"output_path\":\"" << json_escape(wide_to_utf8(job.output)) << "\","
         << "\"slot\":\"" << json_escape(job.slot) << "\","
+        << "\"srgb_policy\":\"" << json_escape(srgb_mode) << "\","
         << "\"format\":\"" << dxgi_format_name(metadata.format) << "\","
         << "\"dxgi_format\":" << static_cast<unsigned int>(metadata.format) << ","
         << "\"compressed\":" << (bc_compressed ? "true" : "false") << ","
@@ -143,6 +144,10 @@ static std::string preview_result_json(const PreviewJob& job, const DirectX::Tex
 std::string decode_preview_job(const PreviewJob& job) {
     const auto started = std::chrono::steady_clock::now();
     const std::string output_pixel_type = lower_copy(job.output_pixel_type);
+    const std::string srgb_mode = lower_copy(job.srgb.empty() ? "auto" : job.srgb);
+    if (srgb_mode != "auto" && srgb_mode != "srgb" && srgb_mode != "linear" && srgb_mode != "off") {
+        return preview_error(job, "unsupported srgb policy " + job.srgb);
+    }
     const bool raw_rgba8 = wants_raw_rgba8(job);
     if ((output_pixel_type != "rgba8" && output_pixel_type != "gray16")
         || (raw_rgba8 && output_pixel_type != "rgba8")) {
@@ -175,16 +180,87 @@ std::string decode_preview_job(const PreviewJob& job) {
         ? DXGI_FORMAT_R16_UNORM
         : DXGI_FORMAT_R8G8B8A8_UNORM;
     DirectX::ScratchImage converted;
-    const DirectX::Image* convert_source = selected;
-    if (DirectX::IsCompressed(selected->format)) {
-        hr = DirectX::Decompress(*selected, output_format, converted);
+    DirectX::Image linear_view = *selected;
+    if (output_format == DXGI_FORMAT_R8G8B8A8_UNORM && DirectX::IsSRGB(linear_view.format)) {
+        // Reinterpret sRGB formats (compressed BC*_UNORM_SRGB and uncompressed *_UNORM_SRGB)
+        // as linear UNORM before Decompress/Convert so DirectXTex does not apply sRGB->linear
+        // gamma conversion (~2.2 darkening) on preview decode.
+        linear_view.format = DirectX::MakeLinear(linear_view.format);
+    }
+    const DirectX::Image* convert_source = &linear_view;
+    if (output_format == DXGI_FORMAT_R8G8B8A8_UNORM &&
+        (linear_view.format == DXGI_FORMAT_BC4_SNORM || linear_view.format == DXGI_FORMAT_BC5_SNORM)) {
+        DirectX::ScratchImage float_img;
+        hr = DirectX::Decompress(linear_view, DXGI_FORMAT_R16G16B16A16_FLOAT, float_img);
+        if (FAILED(hr)) {
+            return preview_error(job, hresult_message("Decompress SNORM", hr));
+        }
+        const DirectX::Image* fframe = float_img.GetImage(0, 0, 0);
+        if (!fframe) {
+            return preview_error(job, "SNORM float image is empty");
+        }
+        hr = converted.Initialize2D(output_format, fframe->width, fframe->height, 1, 1);
+        if (FAILED(hr)) {
+            return preview_error(job, hresult_message("Initialize SNORM RGBA8", hr));
+        }
+        const DirectX::Image* out_frame = converted.GetImage(0, 0, 0);
+        const bool is_bc4 = linear_view.format == DXGI_FORMAT_BC4_SNORM;
+        for (size_t y = 0; y < fframe->height; ++y) {
+            const uint16_t* src_row = reinterpret_cast<const uint16_t*>(fframe->pixels + y * fframe->rowPitch);
+            uint8_t* dst_row = out_frame->pixels + y * out_frame->rowPitch;
+            for (size_t x = 0; x < fframe->width; ++x) {
+                const uint16_t* src_px = src_row + x * 4;
+                // Convert IEEE 754 binary16 to float32
+                auto f16_to_f32 = [](uint16_t h) -> float {
+                    const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
+                    const uint32_t exp = (h >> 10) & 0x1Fu;
+                    const uint32_t mant = h & 0x03FFu;
+                    uint32_t f;
+                    if (exp == 0) {
+                        if (mant == 0) f = sign;
+                        else {
+                            uint32_t m = mant;
+                            uint32_t e = 127 - 15 + 1;
+                            while ((m & 0x0400u) == 0) { m <<= 1; --e; }
+                            f = sign | (e << 23) | ((m & 0x03FFu) << 13);
+                        }
+                    } else if (exp == 31) {
+                        f = sign | 0x7F800000u | (mant << 13);
+                    } else {
+                        f = sign | ((exp + (127 - 15)) << 23) | (mant << 13);
+                    }
+                    float out_val;
+                    std::memcpy(&out_val, &f, sizeof(out_val));
+                    return out_val;
+                };
+                const auto to_u8 = [](float snorm) -> uint8_t {
+                    const float unit = std::clamp(snorm * 0.5f + 0.5f, 0.0f, 1.0f);
+                    return static_cast<uint8_t>(std::clamp(std::lround(unit * 255.0f), 0L, 255L));
+                };
+                const uint8_t r = to_u8(f16_to_f32(src_px[0]));
+                if (is_bc4) {
+                    dst_row[x * 4 + 0] = r;
+                    dst_row[x * 4 + 1] = r;
+                    dst_row[x * 4 + 2] = r;
+                    dst_row[x * 4 + 3] = 255;
+                } else {
+                    dst_row[x * 4 + 0] = r;
+                    dst_row[x * 4 + 1] = to_u8(f16_to_f32(src_px[1]));
+                    dst_row[x * 4 + 2] = 0;
+                    dst_row[x * 4 + 3] = 255;
+                }
+            }
+        }
+        convert_source = out_frame;
+    } else if (DirectX::IsCompressed(linear_view.format)) {
+        hr = DirectX::Decompress(linear_view, output_format, converted);
         if (FAILED(hr)) {
             return preview_error(job, hresult_message("Decompress", hr));
         }
         convert_source = converted.GetImage(0, 0, 0);
-    } else if (selected->format != output_format) {
+    } else if (linear_view.format != output_format) {
         hr = DirectX::Convert(
-            *selected,
+            linear_view,
             output_format,
             DirectX::TEX_FILTER_DEFAULT,
             DirectX::TEX_THRESHOLD_DEFAULT,
@@ -192,6 +268,12 @@ std::string decode_preview_job(const PreviewJob& job) {
         );
         if (FAILED(hr)) {
             return preview_error(job, hresult_message("Convert", hr));
+        }
+        convert_source = converted.GetImage(0, 0, 0);
+    } else {
+        hr = converted.InitializeFromImage(linear_view);
+        if (FAILED(hr)) {
+            return preview_error(job, hresult_message("Initialize decoded image", hr));
         }
         convert_source = converted.GetImage(0, 0, 0);
     }
@@ -205,6 +287,7 @@ std::string decode_preview_job(const PreviewJob& job) {
         return preview_error(job, hresult_message("Initialize output image", hr));
     }
 
+    const bool treat_as_srgb = (srgb_mode == "srgb") || (srgb_mode == "auto" && is_srgb_format(metadata.format));
     DirectX::ScratchImage resized;
     const DirectX::Image* prepared_image = prepared.GetImage(0, 0, 0);
     size_t target_width = prepared_image ? prepared_image->width : 0;
@@ -222,13 +305,22 @@ std::string decode_preview_job(const PreviewJob& job) {
                 1,
                 static_cast<size_t>(std::llround(prepared_image->height * scale))
             );
+            if (output_format == DXGI_FORMAT_R8G8B8A8_UNORM && treat_as_srgb) {
+                prepared.OverrideFormat(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+            }
             hr = DirectX::Resize(
-                *prepared_image,
+                *prepared.GetImage(0, 0, 0),
                 target_width,
                 target_height,
                 DirectX::TEX_FILTER_DEFAULT,
                 resized
             );
+            if (output_format == DXGI_FORMAT_R8G8B8A8_UNORM && treat_as_srgb) {
+                prepared.OverrideFormat(DXGI_FORMAT_R8G8B8A8_UNORM);
+                if (SUCCEEDED(hr)) {
+                    resized.OverrideFormat(DXGI_FORMAT_R8G8B8A8_UNORM);
+                }
+            }
             if (FAILED(hr)) {
                 return preview_error(job, hresult_message("Resize", hr));
             }
@@ -255,9 +347,12 @@ std::string decode_preview_job(const PreviewJob& job) {
         const GUID* target_wic_format = output_pixel_type == "gray16"
             ? &GUID_WICPixelFormat16bppGray
             : nullptr;
+        const DirectX::WIC_FLAGS save_flags = (output_pixel_type == "rgba8" && treat_as_srgb)
+            ? DirectX::WIC_FLAGS_FORCE_SRGB
+            : DirectX::WIC_FLAGS_NONE;
         hr = DirectX::SaveToWICFile(
             *final_image,
-            DirectX::WIC_FLAGS_NONE,
+            save_flags,
             GUID_ContainerFormatPng,
             output_path.c_str(),
             target_wic_format
@@ -270,7 +365,7 @@ std::string decode_preview_job(const PreviewJob& job) {
         return preview_error(job, hresult_message(raw_rgba8 ? "Write RGBA8 output" : "SaveToWICFile", hr));
     }
 
-    return preview_result_json(job, metadata, target_width, target_height, output_pixel_type, elapsed);
+    return preview_result_json(job, metadata, target_width, target_height, output_pixel_type, srgb_mode, elapsed);
 }
 
 static std::string decode_preview_guarded(const PreviewJob& job) {

@@ -15,9 +15,11 @@ from cdmw.core.dds_resource_limits import (
 DDS_MAGIC = b"DDS "
 DDS_HEADER_SIZE = 124
 DDS_PIXELFORMAT_SIZE = 32
+DDS_ALPHA = 0x00000002
 DDS_FOURCC = 0x00000004
 DDS_RGB = 0x00000040
 DDS_LUMINANCE = 0x00020000
+DDS_BUMPDUDV = 0x00080000
 DDS_ALPHA_PIXELS = 0x00000001
 
 
@@ -81,13 +83,16 @@ _DXGI_UNCOMPRESSED_FORMATS: Dict[int, Tuple[str, str, int, bool, bool]] = {
     30: ("R8G8B8A8_UINT", "rgba8u", 4, False, True),
     31: ("R8G8B8A8_SNORM", "rgba8s", 4, False, True),
     34: ("R16G16_FLOAT", "rg16f", 4, False, False),
+    35: ("R16G16_UNORM", "rg16", 4, False, False),
     41: ("R32_FLOAT", "r32f", 4, False, False),
     43: ("R32_UINT", "r32u", 4, False, False),
     49: ("R8G8_UNORM", "rg8", 2, False, False),
+    51: ("R8G8_SNORM", "rg8s", 2, False, False),
     54: ("R16_FLOAT", "r16f", 2, False, False),
     56: ("R16_UNORM", "r16", 2, False, False),
     61: ("R8_UNORM", "r8", 1, False, False),
     62: ("R8_UINT", "r8u", 1, False, False),
+    63: ("R8_SNORM", "r8s", 1, False, False),
     65: ("A8_UNORM", "a8", 1, False, True),
     87: ("B8G8R8A8_UNORM", "bgra8", 4, False, True),
     88: ("B8G8R8X8_UNORM", "bgrx8", 4, False, False),
@@ -107,9 +112,11 @@ _FOURCC_COMPRESSED_FORMATS: Dict[bytes, Tuple[str, str, int, bool, bool]] = {
     b"ATI2": ("BC5_UNORM", "bc5", 16, False, False),
     b"BC5U": ("BC5_UNORM", "bc5", 16, False, False),
     b"BC5S": ("BC5_SNORM", "bc5", 16, False, False),
+    b"RXGB": ("BC3_UNORM", "bc3", 16, False, True),
 }
 
 _NUMERIC_FOURCC_UNCOMPRESSED_FORMATS: Dict[int, Tuple[str, str, int, bool, bool]] = {
+    36: ("R16G16B16A16_UNORM", "rgba16", 8, False, True),
     110: ("R16G16B16A16_SNORM", "rgba16s", 8, False, True),
     111: ("R16_FLOAT", "r16f", 2, False, False),
     112: ("R16G16_FLOAT", "rg16f", 4, False, False),
@@ -177,7 +184,9 @@ def inspect_dds_native(data: bytes, *, payload_size: Optional[int] = None) -> Dd
         return DdsNativeInfo(0, 0, 0, "", reason=f"unsupported DDS header size: {header_size}")
     height = _read_u32(data, 12)
     width = _read_u32(data, 16)
+    depth = _read_u32(data, 24)
     mip_count = max(1, _read_u32(data, 28))
+    caps2 = _read_u32(data, 112)
     try:
         width, height, mip_count = validate_dds_dimensions(width, height, mip_count)
     except ValueError as exc:
@@ -198,12 +207,31 @@ def inspect_dds_native(data: bytes, *, payload_size: Optional[int] = None) -> Dd
     format_tuple: Optional[Tuple[str, str, int, bool, bool]] = None
     is_compressed = True
     fourcc = ""
+    non_2d_kind = ""
+    if caps2 & 0x200:
+        non_2d_kind = "cubemap"
+    elif (caps2 & 0x200000) or depth > 1:
+        non_2d_kind = "volume texture"
     if pf_flags & DDS_FOURCC:
         fourcc = fourcc_bytes.decode("ascii", errors="replace").rstrip("\0")
         if fourcc_bytes == b"DX10":
             if len(data) < 148:
                 return DdsNativeInfo(width, height, mip_count, "DX10", fourcc="DX10", reason="DDS DX10 header is truncated")
             dxgi_format = _read_u32(data, 128)
+            resource_dim = _read_u32(data, 132)
+            misc_flag = _read_u32(data, 136)
+            array_size = _read_u32(data, 140)
+            if not non_2d_kind:
+                if misc_flag & 0x4:
+                    non_2d_kind = "cubemap"
+                elif resource_dim == 4:
+                    non_2d_kind = "volume texture"
+                elif resource_dim == 2:
+                    non_2d_kind = "1d texture"
+                elif resource_dim not in (0, 3):
+                    non_2d_kind = f"dimension {resource_dim}"
+                elif array_size > 1:
+                    non_2d_kind = "texture array"
             data_offset = 148
             format_tuple = _DXGI_COMPRESSED_FORMATS.get(dxgi_format)
             if format_tuple is None:
@@ -219,8 +247,25 @@ def inspect_dds_native(data: bytes, *, payload_size: Optional[int] = None) -> Dd
     elif pf_flags & DDS_LUMINANCE:
         if rgb_bit_count == 8 and red_mask == 0x000000FF:
             dxgi_format = 61
+        elif rgb_bit_count == 16 and red_mask == 0x000000FF and alpha_mask == 0x0000FF00:
+            dxgi_format = 49
         elif rgb_bit_count == 16 and red_mask == 0x0000FFFF:
             dxgi_format = 56
+        if dxgi_format:
+            format_tuple = _DXGI_UNCOMPRESSED_FORMATS.get(dxgi_format)
+            is_compressed = False
+    elif pf_flags & DDS_ALPHA:
+        if rgb_bit_count == 8 and alpha_mask in (0x000000FF, 0x00000000) and red_mask in (0x00000000, 0x000000FF):
+            dxgi_format = 65
+        if dxgi_format:
+            format_tuple = _DXGI_UNCOMPRESSED_FORMATS.get(dxgi_format)
+            is_compressed = False
+    elif pf_flags & DDS_BUMPDUDV:
+        masks = (red_mask, green_mask, blue_mask, alpha_mask)
+        if rgb_bit_count == 32 and masks == (0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000):
+            dxgi_format = 31
+        elif rgb_bit_count == 16 and masks == (0x000000FF, 0x0000FF00, 0x00000000, 0x00000000):
+            dxgi_format = 51
         if dxgi_format:
             format_tuple = _DXGI_UNCOMPRESSED_FORMATS.get(dxgi_format)
             is_compressed = False
@@ -228,11 +273,23 @@ def inspect_dds_native(data: bytes, *, payload_size: Optional[int] = None) -> Dd
         masks = (red_mask, green_mask, blue_mask, alpha_mask)
         if rgb_bit_count == 32 and masks == (0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000):
             dxgi_format = 28
+        elif rgb_bit_count == 32 and masks == (0x000000FF, 0x0000FF00, 0x00FF0000, 0x00000000):
+            dxgi_format = 28
         elif rgb_bit_count == 32 and masks == (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000):
             dxgi_format = 87
         elif rgb_bit_count == 32 and masks == (0x00FF0000, 0x0000FF00, 0x000000FF, 0x00000000):
             dxgi_format = 88
-        if dxgi_format:
+        elif rgb_bit_count == 32 and masks == (0x0000FFFF, 0xFFFF0000, 0x00000000, 0x00000000):
+            dxgi_format = 35
+        elif rgb_bit_count == 24 and masks == (0x00FF0000, 0x0000FF00, 0x000000FF, 0x00000000):
+            format_tuple = ("B8G8R8_UNORM", "bgr8", 3, False, False)
+            is_compressed = False
+        elif rgb_bit_count == 24 and masks == (0x000000FF, 0x0000FF00, 0x00FF0000, 0x00000000):
+            format_tuple = ("R8G8B8_UNORM", "rgb8", 3, False, False)
+            is_compressed = False
+        elif rgb_bit_count == 8 and masks == (0x000000FF, 0x00000000, 0x00000000, 0x00000000):
+            dxgi_format = 61
+        if dxgi_format and format_tuple is None:
             format_tuple = _DXGI_UNCOMPRESSED_FORMATS.get(dxgi_format)
             is_compressed = False
     if format_tuple is None:
@@ -248,6 +305,20 @@ def inspect_dds_native(data: bytes, *, payload_size: Optional[int] = None) -> Dd
             reason="DDS format is not a supported 2D texture format",
         )
     format_name, family, bytes_per_block, srgb, default_alpha = format_tuple
+    if non_2d_kind:
+        return DdsNativeInfo(
+            width,
+            height,
+            mip_count,
+            format_name,
+            dxgi_format=dxgi_format,
+            fourcc=fourcc,
+            data_offset=data_offset,
+            compressed_family=family,
+            srgb=srgb,
+            has_alpha=default_alpha or bool(pf_flags & DDS_ALPHA_PIXELS),
+            reason=f"DDS is not a single-surface 2D texture ({non_2d_kind})",
+        )
     block_width = 4 if is_compressed else 1
     block_height = 4 if is_compressed else 1
     has_alpha = default_alpha or bool(pf_flags & DDS_ALPHA_PIXELS)

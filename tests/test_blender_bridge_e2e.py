@@ -50,7 +50,7 @@ def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tm
     env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(profile)}
     staged = launcher.stage_addon(tmp_path / "source", bridge_root=tmp_path / "bridge")
     archive = launcher.build_extension(blender, staged, tmp_path / "dist")
-    assert archive.name.startswith("cdmw_blender_bridge-1.0.0")
+    assert archive.name.startswith(f"cdmw_blender_bridge-{launcher.addon_version()}")
     launcher.validate_extension(blender, archive)
     launcher.install_extension(blender, archive, env=env)
     installed = profile / "extensions" / "user_default" / "cdmw_blender_bridge"

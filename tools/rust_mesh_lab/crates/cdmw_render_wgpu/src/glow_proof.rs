@@ -358,7 +358,8 @@ pub(super) fn verify(
     ] {
         *camera = saved_camera;
         camera.scene_model = Mat4::IDENTITY.to_cols_array_2d();
-        (camera.effect_light_position, camera.effect_light_colour) = EffectPointLight::uniform(light);
+        (camera.effect_light_position, camera.effect_light_colour) =
+            EffectPointLight::uniform(light);
         let (buffer, width, height) = render_headless_readback_at(
             device,
             queue,
@@ -380,7 +381,10 @@ pub(super) fn verify(
         );
         let pixels = read_headless_pixels(device, &buffer, width, height)?;
         let center = ((height / 2 * width + width / 2) * 4) as usize;
-        lit.insert(case, <[u8; 4]>::try_from(&pixels[center..center + 4]).unwrap());
+        lit.insert(
+            case,
+            <[u8; 4]>::try_from(&pixels[center..center + 4]).unwrap(),
+        );
     }
     // BGRA readback: index 2 is red.
     if lit["near"][2] <= lit["off"][2].saturating_add(15)

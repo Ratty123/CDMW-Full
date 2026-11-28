@@ -545,29 +545,38 @@ fn select_parts_from_the_host_selects_whole_parts_as_a_row_click_does() -> TestR
         bridge.decode_host_event_for_test(message(json!(["one"]))),
         HostEvent::Fatal(_)
     ));
-    let mut ui = HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
     // Out-of-range numbers are dropped; the rest are selected as whole parts.
     ui.application
         .handle_cdmw_host_event(HostEvent::SelectParts(vec![1, 9, 1]));
     let mesh = ui.application.mesh.as_ref().ok_or("mesh")?;
-    assert_eq!(mesh.selection.submeshes.iter().copied().collect::<Vec<_>>(), vec![1]);
+    assert_eq!(
+        mesh.selection.submeshes.iter().copied().collect::<Vec<_>>(),
+        vec![1]
+    );
     // The rows are in the Parts list, so it is shown.
-    assert!(ui.application.egui_context.data_mut(|data| data
-        .get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
-        .unwrap_or(false)));
+    assert!(ui.application.egui_context.data_mut(|data| {
+        data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
+            .unwrap_or(false)
+    }));
     Ok(())
 }
 
 #[test]
 fn escape_clears_the_selection_when_there_is_nothing_to_cancel() -> TestResult {
     // Fredric (2026-11-15): nothing stays selected unless clicked; Esc clears it.
-    let mut ui = HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
     ui.application
         .handle_actions(vec![UiAction::SetPartSelection(vec![0, 1])]);
     ui.settle_layout();
     assert_eq!(ui.application.selected_part_indices(), vec![0, 1]);
     let centre = ui.application.viewport_rect.ok_or("viewport")?.center();
-    ui.frame(vec![Event::PointerMoved(centre), key_event(egui::Key::Escape, true)]);
+    ui.frame(vec![
+        Event::PointerMoved(centre),
+        key_event(egui::Key::Escape, true),
+    ]);
     ui.frame(vec![key_event(egui::Key::Escape, false)]);
     ui.frame(Vec::new());
     assert!(ui.application.selected_part_indices().is_empty());
@@ -576,7 +585,8 @@ fn escape_clears_the_selection_when_there_is_nothing_to_cancel() -> TestResult {
 
 #[test]
 fn a_click_on_empty_space_in_the_view_clears_a_part_selection() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
     ui.application
         .handle_actions(vec![UiAction::SetPartSelection(vec![0])]);
     ui.settle_layout();
@@ -751,15 +761,26 @@ fn a_texture_update_names_a_file_inside_the_session_and_waits_for_the_textures()
                "revision": 3})
     };
     let event = bridge.decode_host_event_for_test(message("texture_edits/base-3.dds"));
-    let HostEvent::TextureUpdate { source_sha256, path, revision } = event else {
+    let HostEvent::TextureUpdate {
+        source_sha256,
+        path,
+        revision,
+    } = event
+    else {
         panic!("texture_update was not decoded");
     };
     assert_eq!(source_sha256, sha);
     assert_eq!(revision, 3);
-    assert!(path.starts_with(root.path()) || path.starts_with(std::fs::canonicalize(root.path()).unwrap()));
+    assert!(
+        path.starts_with(root.path())
+            || path.starts_with(std::fs::canonicalize(root.path()).unwrap())
+    );
     for outside in ["../elsewhere.dds", "C:/elsewhere.dds", "/elsewhere.dds"] {
         assert!(
-            matches!(bridge.decode_host_event_for_test(message(outside)), HostEvent::Fatal(_)),
+            matches!(
+                bridge.decode_host_event_for_test(message(outside)),
+                HostEvent::Fatal(_)
+            ),
             "{outside} was accepted"
         );
     }
@@ -801,13 +822,20 @@ fn highlight_part_from_the_host_lights_a_part_without_selecting_it() -> TestResu
         bridge.decode_host_event_for_test(message(json!("one"))),
         HostEvent::Fatal(_)
     ));
-    let mut ui = HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
     ui.application.cdmw_bridge = Some(bridge);
     // Both parts are in the shown layer.
     ui.application.cdmw_state["geometry_layers"]["layers"][0]["submesh_indices"] = json!([0, 1]);
     ui.frame(Vec::new());
     assert!(ui.application.cdmw_part_hover_overlay.is_none());
-    let selection = ui.application.mesh.as_ref().ok_or("mesh")?.selection.clone();
+    let selection = ui
+        .application
+        .mesh
+        .as_ref()
+        .ok_or("mesh")?
+        .selection
+        .clone();
     let parts_open = |ui: &HeadlessUi| {
         ui.application.egui_context.data_mut(|data| {
             data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
@@ -839,7 +867,10 @@ fn highlight_part_from_the_host_lights_a_part_without_selecting_it() -> TestResu
             .positions,
         lit
     );
-    assert_eq!(ui.application.mesh.as_ref().ok_or("mesh")?.selection, selection);
+    assert_eq!(
+        ui.application.mesh.as_ref().ok_or("mesh")?.selection,
+        selection
+    );
     assert_eq!(parts_open(&ui), parts_were_open);
     // Another part replaces it; a number past the parts and null both end it.
     ui.application
@@ -866,6 +897,9 @@ fn highlight_part_from_the_host_lights_a_part_without_selecting_it() -> TestResu
         .handle_cdmw_host_event(HostEvent::HighlightPart(None));
     ui.frame(Vec::new());
     assert!(ui.application.cdmw_part_hover_overlay.is_none());
-    assert_eq!(ui.application.mesh.as_ref().ok_or("mesh")?.selection, selection);
+    assert_eq!(
+        ui.application.mesh.as_ref().ok_or("mesh")?.selection,
+        selection
+    );
     Ok(())
 }

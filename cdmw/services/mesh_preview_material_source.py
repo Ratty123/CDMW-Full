@@ -498,15 +498,20 @@ def bind_item_set_piece_from_preview_core_package(
     if not submeshes:
         return None
     matched_pairs: list[tuple[object, Mapping[str, object]]] = []
-    for index, part in enumerate(submeshes):
-        original_index = getattr(part, "cdmw_mesh_edit_topology_source_submesh_index", index)
-        rows = batches_by_local.get(original_index, ())
-        if len(rows) != 1:
-            return None
-        batch = rows[0]
-        if str(batch.get("material_name", "") or "") != str(getattr(part, "material", "") or ""):
-            return None
-        matched_pairs.append((part, batch))
+    for level_index, level in enumerate(_mesh_lods(mesh)):
+        for index, part in enumerate(level):
+            original_index = getattr(part, "cdmw_mesh_edit_topology_source_submesh_index", index)
+            rows = batches_by_local.get(original_index, ())
+            if len(rows) != 1:
+                if level_index == 0:
+                    return None
+                continue
+            batch = rows[0]
+            if str(batch.get("material_name", "") or "") != str(getattr(part, "material", "") or ""):
+                if level_index == 0:
+                    return None
+                continue
+            matched_pairs.append((part, batch))
 
     lease = acquire_native_preview_package_cache_lease_for_path(set_package.package)
     if lease is None:
@@ -558,12 +563,8 @@ def bind_item_set_piece_from_preview_core_package(
             lease.release()
             return None
         conservation = set_package.manifest["material_conservation"]
-        for level in _mesh_lods(mesh):
-            for index, part in enumerate(level):
-                original_index = getattr(part, "cdmw_mesh_edit_topology_source_submesh_index", index)
-                rows = batches_by_local.get(original_index, ())
-                if len(rows) == 1 and str(rows[0].get("material_name", "") or "") == str(getattr(part, "material", "") or ""):
-                    bind_preview_core_material_source(part, set_package.package, rows[0], conservation)
+        for part, batch in matched_pairs:
+            bind_preview_core_material_source(part, set_package.package, batch, conservation)
         raise_if_cancelled(stop_event, "Item set loading cancelled")
         return ArchiveRefitPreviewLease(SimpleNamespace(material_package_lease=lease), context)
     except BaseException:

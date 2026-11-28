@@ -175,14 +175,16 @@ def _read_entry_text(entry: ArchiveEntry) -> str:
 
 
 def _parse_xml(text: str) -> Optional[ET.Element]:
+    from cdmw.core.pa_xml import parse_pa_xml
+
     raw = str(text or "").strip()
     if not raw:
         return None
     try:
-        return ET.fromstring(raw)
+        return parse_pa_xml(raw)
     except ET.ParseError:
         try:
-            return ET.fromstring(f"<Root>{raw}</Root>")
+            return parse_pa_xml(f"<Root>{raw}</Root>")
         except ET.ParseError:
             return None
 

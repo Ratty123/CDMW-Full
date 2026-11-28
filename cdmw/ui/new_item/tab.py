@@ -567,12 +567,12 @@ class NewItemStudioTab(QWidget):
 
         body = QWidget()
         body_layout = QVBoxLayout(body)
-        body_layout.setContentsMargins(10, 6, 10, 6)
+        body_layout.setContentsMargins(10, 0, 10, 0)
         body_layout.setSpacing(0)
         body_layout.addWidget(self.steps)
         body_layout.addWidget(self.pages, 1)
         footer = QHBoxLayout()
-        footer.setContentsMargins(0, 2, 0, 0)
+        footer.setContentsMargins(0, 0, 0, 0)
         self.back_button = QPushButton("Back")
         self.back_button.clicked.connect(lambda: self._step_by(-1))
         self.continue_button = QPushButton("Continue")
@@ -591,9 +591,9 @@ class NewItemStudioTab(QWidget):
         host = QWidget()
         host_layout = QVBoxLayout(host)
         host_layout.setContentsMargins(0, 0, 0, 0)
-        host_layout.setSpacing(4)
+        host_layout.setSpacing(0)
         mode_bar = QHBoxLayout()
-        mode_bar.setContentsMargins(10, 6, 10, 0)
+        mode_bar.setContentsMargins(10, 0, 10, 0)
         mode_bar.setSpacing(6)
         self.equipment_mode_button = QPushButton("Equipment & Usables")
         self.equipment_mode_button.setObjectName("newItemEquipmentMode")
@@ -1085,6 +1085,7 @@ class NewItemStudioTab(QWidget):
             if not self.controller.ready:
                 self.start_snapshot()
             return
+        self._switch_studio_mode("equipment")
         self.template_panel.prefill(int(template_key))
 
     def _ensure_ship_part_workspace(self):
@@ -1163,6 +1164,7 @@ class NewItemStudioTab(QWidget):
             if not self.controller.ready:
                 self.start_snapshot()
             return
+        self._switch_studio_mode("equipment")
         self.steps.setCurrentRow(2)
         if self.controller._template_request is not None or self.controller.draft.template_key is None:
             self._pending_model_import = model_path
@@ -1184,6 +1186,7 @@ class NewItemStudioTab(QWidget):
         if self.controller.busy:
             self._append_log("Create New Item is busy. Choose Continue Editing again when it finishes.")
             return
+        self._switch_studio_mode("equipment")
         self._pending_package, self._pending_package_requested = launch, True
         if launch.package_path is not None:
             self.output_panel.show_continued_package()
@@ -1272,6 +1275,10 @@ class NewItemStudioTab(QWidget):
 
         editor = getattr(self, "_model_part_editor_widget", None)
         if kind != "blender" or editor is None or not self._model_part_editor_is_open():
+            return False
+        if getattr(self.controller, "model_import", None) is not getattr(self, "_model_part_editor_source", None):
+            return False
+        if not getattr(editor, "standalone_rust_ready", False) or getattr(editor, "standalone_rust_parked", False):
             return False
         if not getattr(editor, "standalone_rust_host_output_commands_supported", False):
             return False

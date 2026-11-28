@@ -79,6 +79,10 @@ class RefitBatchQueue(QObject):
         return self._worker is not None
 
     def next_request_id(self) -> int:
+        if self._closed:
+            raise RuntimeError("The batch queue has shut down.")
+        if self.busy:
+            raise RuntimeError("A batch is already running; cancel it or wait for it to finish.")
         self._request_id += 1
         return self._request_id
 

@@ -57,6 +57,7 @@ def export_archive_overlay_package(
     on_log: Optional[Callable[[str], None]] = None,
     stop_event: threading.Event | None = None,
     compatibility=None,
+    record_compatibility: bool = True,
 ) -> ArchiveOverlayPackageResult:
     """Write one archive group; DMM owns texture registration for its packages."""
 
@@ -151,7 +152,8 @@ def export_archive_overlay_package(
         target.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(target, payload)
         written.append(normalized)
-    written.extend(path.name for path in write_compatibility(root, compatibility, stop_event=stop_event))
+    if record_compatibility:
+        written.extend(path.name for path in write_compatibility(root, compatibility, stop_event=stop_event))
 
     if on_log is not None:
         on_log(

@@ -334,13 +334,18 @@ def save_mod(
                 ), manual_operation=manual_id, destination=destination)
         operation_ids = [op.operation_id for op in edits.operations() if op.operation_id in include]
     extra: Dict[str, bytes] = {}
+    extra_keys: Dict[str, str] = {}
     for key in (DRIVEN_BONES, RIG_BEHAVIOUR):
         if key in include:
             for path, data in (other_files or {}).get(key, {}).items():
-                if path in extra and extra[path] != data:
+                lowered = path.lower()
+                existing_path = extra_keys.get(lowered)
+                if existing_path is not None and extra[existing_path] != data:
                     return SaveOutcome(problems=(translate_active_ui_text(
                         f"Two panels changed {path} differently."),))
-                extra[path] = data
+                if existing_path is None:
+                    extra_keys[lowered] = path
+                    extra[path] = data
     groups = [group for group in chart_groups if group.key in include]
     try:
         from cdmw.services.motion_mod_compose import compose_transforms, merge_manifest_blocks
@@ -351,7 +356,7 @@ def save_mod(
     except ValueError as exc:
         return SaveOutcome(problems=(str(exc),))
     for path in transforms:
-        if path in extra:
+        if path.lower() in extra_keys:
             return SaveOutcome(problems=(translate_active_ui_text(
                 f"Two panels changed {path} differently."),))
     if not operation_ids and not extra and not transforms:

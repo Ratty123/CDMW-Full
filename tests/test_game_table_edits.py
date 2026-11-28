@@ -348,3 +348,37 @@ def test_a_multiplied_table_composes_and_reads_back():
     edited = compose_table_edits("gimmickinfo", layers, result.edits)
     again = load_table_index("gimmickinfo", [TableLayer("gimmickinfo", edited.header, edited.body)])
     assert [row.values[0].value for row in again.rows] == [2.0, 2.0, 2.0]
+
+
+def test_indexed_3840_compose_preserves_base_static_info_index_for_dlc_edited_rows():
+    import struct
+    from cdmw.core.compact_static import read_compact_layout
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header, parse_pabgh_table
+
+    def inv_idx_row(key: int, name: str, idx: int, default_slots: int, max_slots: int) -> bytes:
+        raw = inventory_row(key, name, default_slots, max_slots)
+        gl = read_compact_layout(raw, "inventory")
+        return gl.data("_key") + struct.pack("<I", idx) + raw[gl.fields["_key"].end:]
+
+    def idx_table(rows: list[tuple[int, str, bytes]]) -> tuple[bytes, bytes]:
+        body = bytearray()
+        specs = []
+        for k, sk, r in rows:
+            specs.append((k.to_bytes(2, "little"), sk, len(body), len(r)))
+            body.extend(r)
+        return bytes(body), encode_staticinfo_3840_header(2, specs)
+
+    base_b, base_h = idx_table([(1, "Money", inv_idx_row(1, "Money", 0, 20, 240)), (2, "Character", inv_idx_row(2, "Character", 5, 50, 240))])
+    dlc_b, dlc_h = idx_table([(2, "Character", inv_idx_row(2, "Character", 42, 60, 240))])
+    composed = compose_table_edits(
+        "inventory",
+        [TableLayer("inventory", base_h, base_b), TableLayer("inventory.dlc_01", dlc_h, dlc_b)],
+        [TableFieldEdit("inventory", 2, "_maxSlotCount", 480)],
+    )
+    parsed = parse_pabgh_table(composed.header, payload=composed.body)
+    indices = {
+        row.row_id: struct.unpack_from("<I", composed.body, s + 2)[0]
+        for row, s, _e in parsed.row_spans(len(composed.body))
+    }
+    assert indices == {1: 0, 2: 5}
+    assert (row(composed, 2).field("_defaultSlotCount").value, row(composed, 2).field("_maxSlotCount").value) == (60, 480)

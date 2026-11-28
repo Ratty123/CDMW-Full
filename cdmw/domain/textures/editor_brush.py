@@ -89,13 +89,14 @@ def texture_editor_stroke_pressures(
         raise ValueError("Pen pressure must be between 0 and 1.")
     return values
 
+@lru_cache(maxsize=32)
 def _load_custom_brush_tip_alpha(path_text: str, mtime_ns: int) -> Optional[np.ndarray]:
     try:
         path = Path(path_text).expanduser().resolve()
         with Image.open(path) as image:
             rgba = image.convert("RGBA")
             alpha = np.asarray(rgba.getchannel("A"), dtype=np.uint8)
-            if not np.any(alpha):
+            if not np.any(alpha) or np.all(alpha == 255):
                 grayscale = np.asarray(rgba.convert("L"), dtype=np.uint8)
                 alpha = grayscale
     except Exception:
@@ -359,19 +360,22 @@ def _blend_constant_color(
     src_rgb[..., 1] = rgb[1] / 255.0
     src_rgb[..., 2] = rgb[2] / 255.0
     mode_key = (mode or "normal").strip().lower()
+    dst_alpha = dst[..., 3:4]
     if mode_key == "multiply":
-        paint_rgb = dst[..., :3] * src_rgb
+        blended_rgb = dst[..., :3] * src_rgb
+        paint_rgb = src_rgb * (1.0 - dst_alpha) + blended_rgb * dst_alpha
     elif mode_key == "screen":
-        paint_rgb = 1.0 - ((1.0 - dst[..., :3]) * (1.0 - src_rgb))
+        blended_rgb = 1.0 - ((1.0 - dst[..., :3]) * (1.0 - src_rgb))
+        paint_rgb = src_rgb * (1.0 - dst_alpha) + blended_rgb * dst_alpha
     elif mode_key == "overlay":
-        paint_rgb = np.where(
+        blended_rgb = np.where(
             dst[..., :3] <= 0.5,
             2.0 * dst[..., :3] * src_rgb,
             1.0 - (2.0 * (1.0 - dst[..., :3]) * (1.0 - src_rgb)),
         )
+        paint_rgb = src_rgb * (1.0 - dst_alpha) + blended_rgb * dst_alpha
     else:
         paint_rgb = src_rgb
-    dst_alpha = dst[..., 3:4]
     out_alpha = src_alpha + dst_alpha * (1.0 - src_alpha)
     safe_alpha = np.where(out_alpha > 1e-6, out_alpha, 1.0)
     out_rgb = (paint_rgb * src_alpha + dst[..., :3] * dst_alpha * (1.0 - src_alpha)) / safe_alpha
@@ -450,6 +454,34 @@ class _StrokeContext:
     layer_height: int
     #: Pen pressure per stroke point (0 to 1), or None for full pressure (the stroke as before).
     stroke_pressures: Optional[Tuple[float, ...]] = None
+    editing_mask: bool = False
+
+
+def _resolve_editable_layer(
+    document: TextureEditorDocument,
+    layer_pixels: Dict[str, np.ndarray],
+) -> Tuple[Optional[TextureEditorLayer], bool]:
+    active_id = document.active_layer_id
+    if not active_id or active_id not in layer_pixels:
+        return None, False
+    direct = next((layer for layer in document.layers if layer.layer_id == active_id), None)
+    if direct is not None:
+        return direct, False
+    owner = next((layer for layer in document.layers if layer.mask_layer_id == active_id), None)
+    return owner, owner is not None
+
+
+def _mask_rgba_from_values(values: np.ndarray, template: np.ndarray) -> np.ndarray:
+    clipped = np.clip(np.round(values), 0.0, 255.0).astype(np.uint8)
+    out = np.empty_like(template)
+    out[..., :] = clipped[..., None]
+    return out
+
+
+def _sync_mask_luma(rgba: np.ndarray) -> np.ndarray:
+    rgb = rgba[..., :3].astype(np.float32)
+    luma = rgb[..., 0] * np.float32(0.299) + rgb[..., 1] * np.float32(0.587) + rgb[..., 2] * np.float32(0.114)
+    return _mask_rgba_from_values(luma, rgba)
 
 
 def _stroke_sample_snapshot(
@@ -493,9 +525,7 @@ def _prepare_stroke_context(
     mutate_active_layer: bool,
     pressures: Optional[Sequence[float]] = None,
 ) -> Tuple[Dict[str, np.ndarray], Optional[_StrokeContext]]:
-    if not document.active_layer_id or document.active_layer_id not in layer_pixels:
-        return layer_pixels, None
-    active_layer = next((layer for layer in document.layers if layer.layer_id == document.active_layer_id), None)
+    active_layer, editing_mask = _resolve_editable_layer(document, layer_pixels)
     if active_layer is None or active_layer.locked:
         return layer_pixels, None
     selection_mask = build_texture_editor_selection_mask(document.width, document.height, document.selection)
@@ -549,6 +579,7 @@ def _prepare_stroke_context(
         layer_width=layer_width,
         layer_height=layer_height,
         stroke_pressures=tuple(stroke_pressures) if stroke_pressures is not None else None,
+        editing_mask=editing_mask,
     )
 
 
@@ -568,6 +599,8 @@ def _apply_stroke_locks(
     before: np.ndarray,
     after: np.ndarray,
 ) -> np.ndarray:
+    if context.editing_mask:
+        return after
     locked = _apply_channel_edit_locks(context.document, before, after)
     if context.active_layer.alpha_locked:
         locked = locked.copy()
@@ -683,8 +716,34 @@ def _apply_soften_or_sharpen(
     processed = context.sample_snapshot.astype(np.float32)
     processed[..., :3] = np.clip(processed_rgb, 0.0, 255.0)
     blended = _blend_patch(rgba, processed, np.clip(coverage * blend_strength, 0.0, 1.0))
+    if context.editing_mask:
+        blended = _sync_mask_luma(blended)
     context.updated[context.document.active_layer_id] = _apply_stroke_locks(context, rgba, blended)
     return context.updated
+
+
+def _intersect_stamp_slices(
+    dst_bounds: Tuple[int, int, int, int],
+    dst_stamp_bounds: Tuple[int, int, int, int],
+    src_bounds: Tuple[int, int, int, int],
+    src_stamp_bounds: Tuple[int, int, int, int],
+) -> Optional[Tuple[Tuple[int, int, int, int], Tuple[int, int, int, int], Tuple[int, int, int, int]]]:
+    lx0, ly0, _lx1, _ly1 = dst_bounds
+    dsx0, dsy0, dsx1, dsy1 = dst_stamp_bounds
+    px0, py0, _px1, _py1 = src_bounds
+    ssx0, ssy0, ssx1, ssx2 = src_stamp_bounds
+    ix0, iy0 = max(dsx0, ssx0), max(dsy0, ssy0)
+    ix1, iy1 = min(dsx1, ssx1), min(dsy1, ssx2)
+    if ix1 <= ix0 or iy1 <= iy0:
+        return None
+    w, h = ix1 - ix0, iy1 - iy0
+    dx = lx0 + (ix0 - dsx0)
+    dy = ly0 + (iy0 - dsy0)
+    sx = px0 + (ix0 - ssx0)
+    sy = py0 + (iy0 - ssy0)
+    ax = ix0 - dsx0
+    ay = iy0 - dsy0
+    return (dx, dy, dx + w, dy + h), (sx, sy, sx + w, sy + h), (ax, ay, ax + w, ay + h)
 
 
 def _apply_smudge_point(
@@ -692,28 +751,28 @@ def _apply_smudge_point(
     settings: TextureEditorToolSettings,
     point_index: int,
     bounds: Tuple[int, int, int, int],
+    stamp_bounds: Tuple[int, int, int, int],
     alpha: np.ndarray,
 ) -> None:
-    if context.sample_snapshot is None:
-        return
     previous = context.stroke_points[0] if point_index == 0 else context.stroke_points[point_index - 1]
     previous_clip = _clip_stroke_to_active_layer(context, previous)
     if previous_clip is None:
         return
-    lx0, ly0, lx1, ly1 = bounds
-    px0, py0, px1, py1 = previous_clip[0]
-    width, height = min(lx1 - lx0, px1 - px0), min(ly1 - ly0, py1 - py0)
-    if width <= 0 or height <= 0:
+    slices = _intersect_stamp_slices(bounds, stamp_bounds, previous_clip[0], previous_clip[1])
+    if slices is None:
         return
-    source = context.sample_snapshot[py0:py0 + height, px0:px0 + width].copy()
-    target = context.active[ly0:ly0 + height, lx0:lx0 + width]
+    (dx0, dy0, dx1, dy1), (sx0, sy0, sx1, sy1), (ax0, ay0, ax1, ay1) = slices
+    source = context.active[sy0:sy1, sx0:sx1].copy()
+    target = context.active[dy0:dy1, dx0:dx1]
     changed = _apply_smudge_patch(
         target,
         source,
-        alpha[:height, :width],
+        alpha[ay0:ay1, ax0:ax1],
         max(0.0, min(1.0, getattr(settings, "smudge_strength", 45) / 100.0)),
     )
-    context.active[ly0:ly0 + height, lx0:lx0 + width] = _apply_stroke_locks(context, target, changed)
+    if context.editing_mask:
+        changed = _sync_mask_luma(changed)
+    context.active[dy0:dy1, dx0:dx1] = _apply_stroke_locks(context, target, changed)
 
 
 def _apply_clone_or_heal_point(
@@ -721,6 +780,7 @@ def _apply_clone_or_heal_point(
     settings: TextureEditorToolSettings,
     point: Tuple[int, int],
     bounds: Tuple[int, int, int, int],
+    stamp_bounds: Tuple[int, int, int, int],
     alpha: np.ndarray,
 ) -> None:
     if context.sample_snapshot is None or context.clone_delta is None:
@@ -741,18 +801,21 @@ def _apply_clone_or_heal_point(
         patch_source = context.sample_snapshot
     if source_clip is None or patch_source is None:
         return
-    lx0, ly0, lx1, ly1 = bounds
-    px0, py0, px1, py1 = source_clip[0]
-    width, height = min(lx1 - lx0, px1 - px0), min(ly1 - ly0, py1 - py0)
-    if width <= 0 or height <= 0:
+    slices = _intersect_stamp_slices(bounds, stamp_bounds, source_clip[0], source_clip[1])
+    if slices is None:
         return
-    patch = patch_source[py0:py0 + height, px0:px0 + width].copy()
-    target = context.active[ly0:ly0 + height, lx0:lx0 + width]
+    (dx0, dy0, dx1, dy1), (sx0, sy0, sx1, sy1), (ax0, ay0, ax1, ay1) = slices
+    patch = patch_source[sy0:sy1, sx0:sx1].copy()
+    target = context.active[dy0:dy1, dx0:dx1]
     if settings.tool == "heal":
         patch_rgb, target_rgb = patch[..., :3].astype(np.float32), target[..., :3].astype(np.float32)
-        patch[..., :3] = np.clip(np.round(patch_rgb * 0.7 + target_rgb * 0.3), 0, 255).astype(np.uint8)
-    changed = _blend_patch(target, patch, alpha[:height, :width])
-    context.active[ly0:ly0 + height, lx0:lx0 + width] = _apply_stroke_locks(context, target, changed)
+        target_alpha = target[..., 3:4].astype(np.float32) / np.float32(255.0)
+        w_target = np.float32(0.3) * target_alpha
+        patch[..., :3] = np.clip(np.round(patch_rgb * (np.float32(1.0) - w_target) + target_rgb * w_target), 0, 255).astype(np.uint8)
+    changed = _blend_patch(target, patch, alpha[ay0:ay1, ax0:ax1])
+    if context.editing_mask:
+        changed = _mask_rgba_from_values(changed[..., 3], target)
+    context.active[dy0:dy1, dx0:dx1] = _apply_stroke_locks(context, target, changed)
 
 
 def _apply_stroke_point(
@@ -771,14 +834,25 @@ def _apply_stroke_point(
         return
     region = context.active[ly0:ly1, lx0:lx1]
     if settings.tool == "paint":
-        changed = _blend_constant_color(region, alpha, context.color_rgb, mode=getattr(settings, "paint_blend_mode", "normal"))
+        if context.editing_mask:
+            r, g, b = context.color_rgb
+            paint_luma = np.float32(0.299 * r + 0.587 * g + 0.114 * b)
+            before_v = region[..., 3].astype(np.float32)
+            changed = _mask_rgba_from_values(before_v * (1.0 - alpha) + paint_luma * alpha, region)
+        else:
+            changed = _blend_constant_color(region, alpha, context.color_rgb, mode=getattr(settings, "paint_blend_mode", "normal"))
         context.active[ly0:ly1, lx0:lx1] = _apply_stroke_locks(context, region, changed)
     elif settings.tool == "erase":
-        changed = region.copy().astype(np.float32)
-        changed[..., 3] = np.clip(np.round((changed[..., 3] / 255.0) * (1.0 - alpha) * 255.0), 0, 255)
-        context.active[ly0:ly1, lx0:lx1] = _apply_stroke_locks(context, region, changed.astype(np.uint8))
+        if context.editing_mask:
+            erased_v = (region[..., 3].astype(np.float32) / 255.0) * (1.0 - alpha) * 255.0
+            changed = _mask_rgba_from_values(erased_v, region)
+        else:
+            changed_f = region.copy().astype(np.float32)
+            changed_f[..., 3] = np.clip(np.round((changed_f[..., 3] / 255.0) * (1.0 - alpha) * 255.0), 0, 255)
+            changed = changed_f.astype(np.uint8)
+        context.active[ly0:ly1, lx0:lx1] = _apply_stroke_locks(context, region, changed)
     elif settings.tool == "smudge":
-        _apply_smudge_point(context, settings, point_index, bounds, alpha)
+        _apply_smudge_point(context, settings, point_index, bounds, stamp_bounds, alpha)
     elif settings.tool == "dodge_burn":
         changed = _apply_dodge_burn_region(
             region,
@@ -786,9 +860,11 @@ def _apply_stroke_point(
             exposure=max(0.0, min(1.0, getattr(settings, "dodge_burn_exposure", 20) / 100.0)),
             mode=str(getattr(settings, "dodge_burn_mode", "dodge_midtones")),
         )
+        if context.editing_mask:
+            changed = _sync_mask_luma(changed)
         context.active[ly0:ly1, lx0:lx1] = _apply_stroke_locks(context, region, changed)
     elif settings.tool in {"clone", "heal"}:
-        _apply_clone_or_heal_point(context, settings, point, bounds, alpha)
+        _apply_clone_or_heal_point(context, settings, point, bounds, stamp_bounds, alpha)
 
 
 def apply_texture_editor_stroke(
@@ -840,7 +916,14 @@ def apply_texture_editor_stroke(
     weight = _stroke_opacity(context, stroke_pressures, opacity)
     if isinstance(weight, np.ndarray):
         weight = weight[y0:y1, x0:x1, None]
-    return _cap_stroke(updated, context.document.active_layer_id, before, window, weight)
+    return _cap_stroke(
+        updated,
+        context.document.active_layer_id,
+        before,
+        window,
+        weight,
+        editing_mask=context.editing_mask,
+    )
 
 
 def _stroke_window(context: _StrokeContext) -> Optional[Tuple[int, int, int, int]]:
@@ -893,6 +976,8 @@ def _cap_stroke(
     before: np.ndarray,
     window: Tuple[int, int, int, int],
     weight: object,
+    *,
+    editing_mask: bool = False,
 ) -> Dict[str, np.ndarray]:
     after = updated.get(layer_id)
     if after is None:
@@ -901,21 +986,24 @@ def _cap_stroke(
     if not after.flags.writeable:
         after = after.copy()
         updated[layer_id] = after
+    w = np.clip(np.asarray(weight, dtype=np.float32), 0.0, 1.0)
+    if w.ndim == 2:
+        w = w[..., None]
     start = before.astype(np.float32)
     end = after[y0:y1, x0:x1].astype(np.float32)
-    after[y0:y1, x0:x1] = np.clip(np.round(start + (end - start) * weight), 0, 255).astype(np.uint8)
-    return updated
-    changed = np.any(after != before, axis=2)
-    rows = np.flatnonzero(changed.any(axis=1))
-    if rows.size == 0:
+    if editing_mask:
+        out_v = np.clip(np.round(start[..., 3:4] + (end[..., 3:4] - start[..., 3:4]) * w), 0.0, 255.0).astype(np.uint8)
+        after[y0:y1, x0:x1, :4] = out_v
         return updated
-    cols = np.flatnonzero(changed.any(axis=0))
-    y0, y1, x0, x1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
-    if not after.flags.writeable:
-        after = after.copy()
-        updated[layer_id] = after
-    local = weight[y0:y1, x0:x1, None] if isinstance(weight, np.ndarray) and weight.ndim == 2 else weight
-    start = before[y0:y1, x0:x1].astype(np.float32)
-    end = after[y0:y1, x0:x1].astype(np.float32)
-    after[y0:y1, x0:x1] = np.clip(np.round(start + (end - start) * local), 0, 255).astype(np.uint8)
+    sa = start[..., 3:4] / np.float32(255.0)
+    ea = end[..., 3:4] / np.float32(255.0)
+    out_a = np.clip(sa + (ea - sa) * w, 0.0, 1.0)
+    pre_rgb = start[..., :3] * sa * (1.0 - w) + end[..., :3] * ea * w
+    opaque_rgb = pre_rgb / np.maximum(out_a, np.float32(1e-6))
+    transparent_rgb = start[..., :3] + (end[..., :3] - start[..., :3]) * w
+    safe_rgb = np.where(out_a > 1e-6, opaque_rgb, transparent_rgb)
+    out = np.empty_like(start)
+    out[..., :3] = np.clip(np.round(safe_rgb), 0.0, 255.0)
+    out[..., 3:4] = np.clip(np.round(out_a * np.float32(255.0)), 0.0, 255.0)
+    after[y0:y1, x0:x1] = out.astype(np.uint8)
     return updated

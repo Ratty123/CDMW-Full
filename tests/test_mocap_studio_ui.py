@@ -433,3 +433,42 @@ def test_live_webcam_puppet_drives_3d_session_scrub_trims_and_applies_custom_paa
         studio._close_speed_draft()
         studio.close()
         studio.deleteLater()
+
+
+def test_mocap_worker_owner_and_placement_tab_track_shutdown_without_blocking(tmp_path) -> None:
+    from PySide6.QtCore import QThread
+    from PySide6.QtWidgets import QWidget
+    from cdmw.workers.mocap_worker import MocapWorkerOwner
+    from tools.placement_studio.mocap_import_dialog import MocapImportDialog
+    from tools.placement_studio.tab import PlacementStudioTab
+
+    QApplication.instance() or QApplication([])
+    parent = QWidget()
+    owner = MocapWorkerOwner(parent)
+    fake_thread = QThread(parent)
+    fake_worker = object()
+    owner._thread = fake_thread
+    owner._worker = fake_worker
+
+    dlg = MocapImportDialog(humanoid_skeleton(), parent=parent)
+    imp_thread = QThread(dlg)
+    imp_worker = object()
+    dlg._active_thread = imp_thread
+    dlg._active_worker = imp_worker
+
+    class _TabStub:
+        _studio = parent
+        _thread = None
+        _worker = None
+        iter_shutdown_workers = PlacementStudioTab.iter_shutdown_workers
+
+        def findChildren(self, cls):
+            return []
+
+    tracked = PlacementStudioTab.iter_shutdown_workers(_TabStub())
+    threads = [row[1] for row in tracked]
+    assert fake_thread in threads and imp_thread in threads
+    PlacementStudioTab.request_shutdown(_TabStub())
+    assert owner.current_request_id() >= 1
+    parent.close()
+    parent.deleteLater()

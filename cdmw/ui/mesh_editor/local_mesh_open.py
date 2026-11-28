@@ -158,7 +158,11 @@ def _launch_prepared_session(
     if view is not None:
         active_doc = getattr(view, "active", None)
         has_active = getattr(active_doc, "has_active_standalone_session", None)
-        if (open_in_new_tab and callable(has_active) and has_active()) or has_pending_edit(active_doc):
+        active_busy = (
+            (callable(has_active) and has_active())
+            or getattr(active_doc, "current_archive_selection", None) is not None
+        )
+        if (open_in_new_tab and active_busy) or has_pending_edit(active_doc):
             opened = view.open_new_document()
             if opened is None:
                 set_status = getattr(shell, "set_status_message", None)
@@ -184,6 +188,7 @@ def _resolve_optional_archive_dependencies(
     *,
     open_in_new_tab: bool,
     on_error: Callable[[str], None] | None,
+    on_cancelled: Callable[[], None] | None = None,
     on_finished: Callable[[], None] | None = None,
 ) -> None:
     def is_current() -> bool:
@@ -194,15 +199,21 @@ def _resolve_optional_archive_dependencies(
 
     def launch(merged: tuple[object, ...], *, remote: bool) -> None:
         if not is_current():
+            if callable(on_cancelled):
+                on_cancelled()
+            if callable(on_finished):
+                on_finished()
             return
         try:
-            _launch_prepared_session(
+            opened = _launch_prepared_session(
                 shell,
                 prepared,
                 merged,
                 remote=remote,
                 open_in_new_tab=open_in_new_tab,
             )
+            if not opened and callable(on_cancelled):
+                on_cancelled()
         except Exception as exc:
             if callable(on_error):
                 on_error(str(exc))
@@ -339,6 +350,13 @@ def _resolve_optional_archive_dependencies(
         def on_cancelled(req_id: str) -> None:
             if not finished and prepare_request_id is not None and str(req_id) == prepare_request_id:
                 cleanup(cancel_service=False)
+                if is_current():
+                    launch_fallback()
+                else:
+                    if callable(on_cancelled):
+                        on_cancelled()
+                    if callable(on_finished):
+                        on_finished()
 
         setattr(shell, _PREPARE_CLEANUP_ATTR, cleanup)
         for signal_name, handler in (
@@ -384,7 +402,13 @@ def _drain_local_mesh_queue(shell: object) -> None:
     _start_local_mesh_open_item(shell, **item)
 
 
-def _finish_local_mesh_open(shell: object) -> None:
+def _finish_local_mesh_open(shell: object, generation: int | None = None) -> None:
+    if (
+        generation is not None
+        and int(getattr(shell, _GENERATION_ATTR, -1)) != generation
+        and not bool(getattr(shell, "_shutting_down", False))
+    ):
+        return
     setattr(shell, _IN_FLIGHT_ATTR, False)
     _drain_local_mesh_queue(shell)
 
@@ -398,14 +422,15 @@ def open_local_mesh_file(
     open_in_new_tab: bool = False,
     supersede_pending: bool = True,
     on_error: Callable[[str], None] | None = None,
-) -> None:
+    on_cancelled: Callable[[], None] | None = None,
+) -> bool:
     """Open a standalone/non-vanilla loose mesh file off the UI thread."""
 
     if bool(getattr(shell, "_shutting_down", False)):
-        return
+        return False
     blocked = getattr(shell, "_mesh_editor_open_blocked", None)
     if callable(blocked) and blocked():
-        return
+        return False
 
     raw_path = Path(mesh_path).expanduser()
     try:
@@ -422,7 +447,7 @@ def open_local_mesh_file(
         set_status = getattr(shell, "set_status_message", None)
         if callable(set_status):
             set_status(f"Mesh Editor is already open for {resolved_candidate.name}.")
-        return
+        return True
 
     if supersede_pending:
         cancel_pending_local_mesh_open(shell)
@@ -433,6 +458,7 @@ def open_local_mesh_file(
         "display_name": display_name,
         "open_in_new_tab": bool(open_in_new_tab),
         "on_error": on_error,
+        "on_cancelled": on_cancelled,
     }
     queue = getattr(shell, _QUEUE_ATTR, None)
     if not isinstance(queue, list):
@@ -440,8 +466,9 @@ def open_local_mesh_file(
         setattr(shell, _QUEUE_ATTR, queue)
     if bool(getattr(shell, _IN_FLIGHT_ATTR, False)):
         queue.append(item)
-        return
+        return True
     _start_local_mesh_open_item(shell, **item)
+    return True
 
 
 def _start_local_mesh_open_item(
@@ -452,6 +479,7 @@ def _start_local_mesh_open_item(
     display_name: str,
     open_in_new_tab: bool,
     on_error: Callable[[str], None] | None,
+    on_cancelled: Callable[[], None] | None = None,
 ) -> None:
     setattr(shell, _IN_FLIGHT_ATTR, True)
     generation = int(getattr(shell, _GENERATION_ATTR, 0) or 0)
@@ -477,10 +505,13 @@ def _start_local_mesh_open_item(
 
     def _on_done(done_gen: int, payload: object, error: str, new_tab: bool) -> None:
         if done_gen != int(getattr(shell, _GENERATION_ATTR, -1)) or bool(getattr(shell, "_shutting_down", False)):
+            if callable(on_cancelled):
+                on_cancelled()
+            _finish_local_mesh_open(shell, done_gen)
             return
         if error or not isinstance(payload, LocalMeshPreparedSource):
             _report_error(error or "Local mesh preparation failed.")
-            _finish_local_mesh_open(shell)
+            _finish_local_mesh_open(shell, done_gen)
             return
         _resolve_optional_archive_dependencies(
             shell,
@@ -488,7 +519,8 @@ def _start_local_mesh_open_item(
             payload,
             open_in_new_tab=new_tab,
             on_error=_report_error,
-            on_finished=lambda: _finish_local_mesh_open(shell),
+            on_cancelled=on_cancelled,
+            on_finished=lambda: _finish_local_mesh_open(shell, done_gen),
         )
 
     try:

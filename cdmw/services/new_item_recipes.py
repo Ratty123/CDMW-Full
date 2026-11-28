@@ -21,11 +21,11 @@ def table_keys(payload, header):
     return {row.row_id for row in parse_pabgh_table(header, payload=payload).rows}
 
 
-def replace_recipe_references(row, known_keys, selected, *, source_keys=None):
+def replace_recipe_references(row, known_keys, selected, *, source_keys=None, key_layout=None):
     from cdmw.core.item_layout import read_item_layout, counted_integers, replace_layout_fields
     from cdmw.core.new_item_record import RecordError
     try:
-        layout = read_item_layout(row.raw)
+        layout = read_item_layout(row.raw, key_layout=key_layout)
     except RecordError:
         layout = None
     if layout is not None:
@@ -122,9 +122,11 @@ def plan_recipes(planner):
                           "inputs": [{"item_key": i.item_key, "quantity": i.quantity, "enhancement": i.enhancement} for i in ingredients],
                           "group_inputs": [{"group_key": i.group_key, "quantity": i.quantity, "enhancement": i.enhancement} for i in groups]})
     if recipe_rows:
+        from cdmw.services.new_item_tables import sibling_table_pairs
         recipe_table = parse_pabgh_table(recipe_header, payload=recipe_body)
         if recipe_table.header_format == "indexed_3840":
-            next_recipe_idx = next_static_info_index(recipe_body, recipe_header)
+            extra_recipes = sibling_table_pairs(snapshot, "multichangeinfo", recipe_pair, planner.table_data)
+            next_recipe_idx = next_static_info_index((recipe_body, recipe_header), *extra_recipes)
             recipe_rows = [set_row_static_info_index(r, recipe_table.key_width, next_recipe_idx + i)
                            for i, r in enumerate(recipe_rows)]
             recipe_body, recipe_header = append_table_rows(recipe_body, recipe_header, recipe_rows, string_keys=recipe_names)
@@ -132,7 +134,8 @@ def plan_recipes(planner):
             recipe_body, recipe_header = append_table_rows(recipe_body, recipe_header, recipe_rows)
         reward_table = parse_pabgh_table(reward_header, payload=reward_body)
         if reward_table.header_format == "indexed_3840":
-            next_reward_idx = next_static_info_index(reward_body, reward_header)
+            extra_rewards = sibling_table_pairs(snapshot, "dropsetinfo", reward_pair, planner.table_data)
+            next_reward_idx = next_static_info_index((reward_body, reward_header), *extra_rewards)
             reward_rows = [set_row_static_info_index(r, reward_table.key_width, next_reward_idx + i)
                            for i, r in enumerate(reward_rows)]
             reward_body, reward_header = append_table_rows(reward_body, reward_header, reward_rows, string_keys=reward_names)

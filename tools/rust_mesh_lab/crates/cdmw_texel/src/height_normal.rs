@@ -84,6 +84,20 @@ pub fn reorient_detail_over_base(base: Vec3, detail: Vec3) -> Vec3 {
     }
 }
 
+/// Reconstruct tangent-space unit normal from `[0, 1]` RGBA channels, recovering
+/// missing `Z` when a two-channel BC5/RG8 source leaves blue at `0.0`.
+#[must_use]
+pub fn unpack_tangent_normal_01(px: [f32; 4]) -> Vec3 {
+    let nx = px[0] * 2.0 - 1.0;
+    let ny = px[1] * 2.0 - 1.0;
+    let nz = if px[2] < 0.5 {
+        (1.0 - nx * nx - ny * ny).max(0.0).sqrt()
+    } else {
+        (px[2] * 2.0 - 1.0).max(0.0)
+    };
+    Vec3::new(nx, ny, nz).normalize_or(Vec3::Z)
+}
+
 /// One output texel: the base normal pixel kept bit-exact where the height is flat,
 /// otherwise the Sobel detail reoriented over it (alpha kept).
 #[must_use]
@@ -98,12 +112,7 @@ pub fn synthesize_normal_texel(
     if gx == 0.0 && gy == 0.0 {
         return base_pixel;
     }
-    let base = Vec3::new(
-        u16_to_f32(base_pixel[0]) * 2.0 - 1.0,
-        u16_to_f32(base_pixel[1]) * 2.0 - 1.0,
-        u16_to_f32(base_pixel[2]) * 2.0 - 1.0,
-    )
-    .normalize_or(Vec3::Z);
+    let base = unpack_tangent_normal_01(base_pixel.map(u16_to_f32));
     let mut detail = detail_normal_directx(gx, gy, params.strength);
     if params.invert_green {
         detail.y = -detail.y;
@@ -366,5 +375,22 @@ mod tests {
     fn neighbour_tiles_stay_inside_the_image() {
         assert_eq!(tiles_with_neighbours(&[(0, 0)], 2, 1), vec![(0, 0), (1, 0)]);
         assert_eq!(tiles_with_neighbours(&[(1, 1)], 3, 3).len(), 9);
+    }
+
+    #[test]
+    fn bc5_zero_blue_base_normal_reconstructs_unit_z() {
+        // Two-channel BC5-decoded flat normal `[128, 128, 0, 255]` must treat Z as +1, not -1.
+        let flat = f32_to_u16(0.5);
+        let bc5_zero_b = [flat, flat, 0, 65_535];
+        let u = unpack_tangent_normal_01(bc5_zero_b.map(crate::tile::u16_to_f32));
+        assert!(u.z > 0.99, "expected reconstructed +Z, got {u:?}");
+
+        let tilted = [f32_to_u16(0.75), f32_to_u16(0.5), 0, 65_535];
+        let img = height_image(|x, _| if x > 8 { 0.8 } else { 0.2 });
+        let out = synthesize_normal_texel(&img, tilted, 8, 8, HeightToNormal::default());
+        assert!(
+            crate::tile::u16_to_f32(out[2]) > 0.5,
+            "synthesized normal must stay in +Z hemisphere"
+        );
     }
 }

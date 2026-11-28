@@ -17,11 +17,23 @@ const VIEWPORT_BACKDROPS: [(&str, Color32); 5] = [
     ("White", Color32::WHITE),
     ("Skin tone", Color32::from_rgb(224, 172, 150)),
 ];
-const MASK_KEYS: [&str; 5] = ["transparency_mask", "surface_response_mask", "cutout_mask", "coverage_mapping", "colour_coverage"];
+const MASK_KEYS: [&str; 5] = [
+    "transparency_mask",
+    "surface_response_mask",
+    "cutout_mask",
+    "coverage_mapping",
+    "colour_coverage",
+];
 
 fn numbers_text(numbers: &Value) -> String {
-    numbers.as_array().into_iter().flatten().filter_map(Value::as_f64)
-        .map(|n| format!("{n:.3}")).collect::<Vec<_>>().join(", ")
+    numbers
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .map(|n| format!("{n:.3}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The factor vector the viewport draws for `value` on one part: the host's
@@ -45,7 +57,10 @@ pub(crate) fn shader_live_factors(row: &Value, family: &Value, value: &Value) ->
         if let Some(numbers) = value["values"][field["name"].as_str()?].as_array()
             && numbers.len() == width
         {
-            let (minimum, maximum) = (field["minimum"].as_f64().unwrap_or(0.0), field["maximum"].as_f64().unwrap_or(1.0));
+            let (minimum, maximum) = (
+                field["minimum"].as_f64().unwrap_or(0.0),
+                field["maximum"].as_f64().unwrap_or(1.0),
+            );
             for (offset, number) in numbers.iter().enumerate() {
                 *factors.get_mut(lane + offset)? = number.as_f64()?.clamp(minimum, maximum) as f32;
             }
@@ -78,7 +93,11 @@ pub(crate) fn shader_live_factors(row: &Value, family: &Value, value: &Value) ->
 
 impl LabApplication {
     /// Draws the section and says whether it is (still partly) open.
-    pub(super) fn draw_cdmw_shader_controls(&self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) -> bool {
+    pub(super) fn draw_cdmw_shader_controls(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+    ) -> bool {
         let Some(state) = self.cdmw_state.get("shader_controls") else {
             return false;
         };
@@ -199,7 +218,7 @@ impl LabApplication {
                 && families.iter().any(|family| family["shader"] == shader && family["rebuild"].as_bool() == Some(true))
                 && rows.iter().all(|row| row["forceable"][shader].as_bool() == Some(true));
             let force_key = key.with("force");
-            let any_forceable = families.iter().filter_map(|family| family["shader"].as_str()).any(|shader| forceable(shader));
+            let any_forceable = families.iter().filter_map(|family| family["shader"].as_str()).any(&forceable);
             let mut force_mode = any_forceable && ui.ctx().data_mut(|data| data.get_temp::<bool>(force_key))
                 .unwrap_or(value["force"].as_bool() == Some(true));
             if any_forceable {
@@ -469,8 +488,10 @@ impl LabApplication {
                                 .on_hover_text(crate::localization::tr("Use the source material's texture again.")).clicked() {
                                 let mut controls = value.clone();
                                 if let Some(map) = controls["textures"].as_object_mut() { map.remove(parameter); }
-                                if controls["textures"].as_object().is_some_and(|map| map.is_empty()) {
-                                    if let Some(object) = controls.as_object_mut() { object.remove("textures"); }
+                                if controls["textures"].as_object().is_some_and(|map| map.is_empty())
+                                    && let Some(object) = controls.as_object_mut()
+                                {
+                                    object.remove("textures");
                                 }
                                 actions.push(UiAction::CdmwCommand { command: "replacement_shader_controls",
                                     arguments: json!({"part_ids": ids, "shader_controls": controls}), label: "Restore shader texture" });
@@ -626,16 +647,21 @@ impl LabApplication {
 
 /// A net veil part that draws Ver2 detail layers, unless it is being rewritten to the older layout.
 fn veil_reads_detail_layers(row: Option<&Value>, shader: &str, value: &Value) -> bool {
-    shader == "SkinnedMeshTransparency" && value["rebuild"].as_bool() != Some(true)
+    shader == "SkinnedMeshTransparency"
+        && value["rebuild"].as_bool() != Some(true)
         && row.is_some_and(|row| row["veil_layers"].is_object())
 }
 
 /// A layered veil does not read the map scale or the colour; any other veil
 /// does not read the two displacement scales.
 fn veil_field_unread(shader: &str, name: &str, layered: bool) -> bool {
-    shader == "SkinnedMeshTransparency" && if layered {
-        matches!(name, "_uvScale" | "_dyeingColor")
-    } else {
-        matches!(name, "_screenSpaceDisplacementScale" | "_detailScreenSpaceDisplacementScale")
-    }
+    shader == "SkinnedMeshTransparency"
+        && if layered {
+            matches!(name, "_uvScale" | "_dyeingColor")
+        } else {
+            matches!(
+                name,
+                "_screenSpaceDisplacementScale" | "_detailScreenSpaceDisplacementScale"
+            )
+        }
 }

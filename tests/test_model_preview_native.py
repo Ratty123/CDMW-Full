@@ -913,7 +913,7 @@ class NativePreviewPayloadTests(unittest.TestCase):
                             material_parameters=(
                                 PreviewMaterialParameterInput(
                                     parameter_kind="byte4",
-                                    parameter_name="_scratchMetallic",
+                                    parameter_name="_metallic",
                                     value="16777215",
                                 ),
                             ),
@@ -931,7 +931,7 @@ class NativePreviewPayloadTests(unittest.TestCase):
                             material_parameters=(
                                 PreviewMaterialParameterInput(
                                     parameter_kind="byte4",
-                                    parameter_name="_scratchMetallic",
+                                    parameter_name="_metallic",
                                     value="16777215",
                                 ),
                             ),
@@ -1802,13 +1802,16 @@ class NativePreviewPayloadTests(unittest.TestCase):
             )
 
             self.assertEqual(("skin_material",), combined.decode_modes)
-            self.assertEqual(("roughness", "specular"), combined.material_slots)
+            self.assertEqual(("occlusion", "roughness", "specular"), combined.material_slots)
             self.assertEqual("", combined.metalness_source)
+            occlusion_image = QImage(QUrl(combined.occlusion_source).toLocalFile())
             roughness_image = QImage(QUrl(combined.roughness_source).toLocalFile())
             specular_image = QImage(QUrl(combined.specular_source).toLocalFile())
+            self.assertFalse(occlusion_image.isNull())
             self.assertFalse(roughness_image.isNull())
             self.assertFalse(specular_image.isNull())
-            self.assertLess(specular_image.pixelColor(0, 0).red(), 120)
+            self.assertEqual(occlusion_image.pixelColor(0, 0).red(), 72)
+            self.assertLessEqual(specular_image.pixelColor(0, 0).red(), 20)
 
     def test_material_combiner_caps_nonmetal_surface_material_response(self) -> None:
         from PySide6.QtCore import QUrl

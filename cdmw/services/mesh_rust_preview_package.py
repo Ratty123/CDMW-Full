@@ -858,6 +858,11 @@ def _preview_core_layer_float(value: object, *, fallback: float = 0.0) -> float:
     return max(0.0, min(1.0, result))
 
 
+def _preview_core_nonnegative_float(value: object, *, fallback: float = 0.0, maximum: float = 16.0) -> float:
+    result = _preview_core_float(value, fallback)
+    return max(0.0, min(maximum, result))
+
+
 def _preview_core_layer_tint(value: object) -> list[float]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray)):
         return [1.0, 1.0, 1.0, 1.0]
@@ -1358,15 +1363,26 @@ def _copy_preview_core_material_layers(
         )
         raw_layers = _preview_core_eye_layers(raw_layers, parameter_index, source_package)
         layers: list[dict[str, object]] = []
-        # Each wrapper's authored parameters, as the batch's material inputs carry them.
-        wrapper_parameters: dict[str, Sequence[object]] = {}
+        # Each wrapper's authored parameters, scoped by component and wrapper owner.
+        wrapper_parameters: dict[tuple[str, str], Sequence[object]] = {}
+        batch_identity = raw_batch.get("editor_identity")
+        batch_scope = (
+            str(batch_identity.get("component_scope_id", "") or "").strip()
+            if isinstance(batch_identity, Mapping)
+            else ""
+        )
         for raw_input in _preview_core_batch_material_inputs(raw_batch):
             if isinstance(raw_input, Mapping):
                 input_owner = str(raw_input.get("owner_wrapper_item_id", "") or "").strip()
+                input_scope = str(raw_input.get("component_scope_id", "") or batch_scope or "").strip()
                 input_parameters = raw_input.get("material_parameters")
-                if (input_owner and input_owner not in wrapper_parameters and isinstance(input_parameters, Sequence)
-                        and not isinstance(input_parameters, (str, bytes))):
-                    wrapper_parameters[input_owner] = input_parameters
+                if (
+                    input_owner
+                    and isinstance(input_parameters, Sequence)
+                    and not isinstance(input_parameters, (str, bytes))
+                ):
+                    wrapper_parameters.setdefault((input_scope, input_owner), input_parameters)
+                    wrapper_parameters.setdefault(("", input_owner), input_parameters)
         for raw_layer in raw_layers:
             if not isinstance(raw_layer, Mapping):
                 raise ValueError("Preview Core material graph contains an invalid layer.")
@@ -1417,7 +1433,7 @@ def _copy_preview_core_material_layers(
                 "roughness_hint": _preview_core_layer_float(raw_layer.get("roughness_hint")),
                 "metalness_hint": _preview_core_layer_float(raw_layer.get("metalness_hint")),
                 "specular_hint": _preview_core_layer_float(raw_layer.get("specular_hint")),
-                "height_scale_hint": _preview_core_layer_float(
+                "height_scale_hint": _preview_core_nonnegative_float(
                     raw_layer.get("height_scale_hint")
                 ),
                 "tint": _preview_core_layer_tint(raw_layer.get("tint")),
@@ -1475,7 +1491,9 @@ def _copy_preview_core_material_layers(
             layer_has_source = False
             # A net veil's detail height is not blended over its base height: the
             # game adds it to the thread width, and the renderer samples it itself.
-            veil_detail = role != "base" and _is_net_veil_wrapper(wrapper_parameters.get(owner, ()))
+            layer_scope = str(raw_layer.get("component_scope_id", "") or batch_scope or "").strip()
+            scoped_params = wrapper_parameters.get((layer_scope, owner)) or wrapper_parameters.get(("", owner), ())
+            veil_detail = role != "base" and _is_net_veil_wrapper(scoped_params)
             for resource_role in ("diffuse", "normal", "material", "height", "mask", "detail_mask"):
                 _cancelled(cancelled)
                 source_key = f"{resource_role}_source"
@@ -2107,8 +2125,15 @@ def _preview_core_metadata_mesh(
             scale=scale,
             cancelled=cancelled,
         )
+        part_name = str(identity.get("part_name", "") or "").strip()
+        is_prefab = bool(identity.get("prefab_component", False))
+        submesh_name = (
+            part_name
+            if (part_name and not is_prefab)
+            else f"reference_prefab_{component_index}_{local_index}_{part_name or component_label}"
+        )
         submesh = SubMesh(
-            name=f"reference_prefab_{component_index}_{local_index}_{component_label}",
+            name=submesh_name,
             material=str(batch.get("material_name", "") or component_label),
             texture=str(batch.get("texture_name", "") or ""),
             vertices=positions,
@@ -2585,9 +2610,12 @@ def build_rust_preview_package_from_preview_core(
         "state": {"preview_scene": scene_payload},
     }
     manifest_path = package_dir / "manifest.json"
+    manifest_json = json.dumps(manifest_payload, separators=(",", ":"), sort_keys=True)
+    if len(manifest_json) > _PREVIEW_MANIFEST_MAX_BYTES:
+        raise ValueError("preview manifest exceeds its size limit")
     atomic_write_text(
         manifest_path,
-        json.dumps(manifest_payload, separators=(",", ":"), sort_keys=True),
+        manifest_json,
         durable=_preview_files.PREVIEW_CACHE_FSYNC,
     )
     return RustPreviewPackage(
@@ -2766,6 +2794,43 @@ def _composite_preview_core_material_graph(package_dir, scene, textures, present
         if channels:
             materials[-1]["authoring_channels"] = channels
         next_index = max(next_index, len(resources))
+    grouped_entries: dict[tuple[str, int], tuple[Path, Mapping[str, object], list[Mapping[str, object]], list[dict[str, object]]]] = {}
+    for (_lod_index, _material_index, source, _channels), material in zip(sources, materials):
+        package_key = str(source["package"])
+        conservation = source["conservation"]
+        group_key = (package_key, id(conservation))
+        bucket = grouped_entries.get(group_key)
+        if bucket is None:
+            bucket = (Path(source["package"]), conservation, [], [])
+            grouped_entries[group_key] = bucket
+        bucket[2].append(source["batch"])
+        bucket[3].append(material)
+    for source_pkg_path, conservation, group_raw_batches, group_materials in grouped_entries.values():
+        center = (0.0, 0.0, 0.0)
+        scale = 1.0
+        source_manifest_path = source_pkg_path / "manifest.json"
+        if source_manifest_path.is_file() and source_manifest_path.stat().st_size <= _PREVIEW_MANIFEST_MAX_BYTES:
+            try:
+                source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+                raw_center = source_manifest.get("normalization_center", ())
+                if isinstance(raw_center, (list, tuple)) and len(raw_center) >= 3:
+                    center = (float(raw_center[0]), float(raw_center[1]), float(raw_center[2]))
+                scale = float(source_manifest.get("normalization_scale", 1.0) or 1.0)
+            except (OSError, ValueError, TypeError):
+                pass
+        group_graph = {"materials": group_materials}
+        _apply_preview_core_ghost_shells(
+            presentations, group_graph, group_raw_batches,
+            conservation.get("parameters", ()), source_pkg_path, center, scale,
+        )
+        _apply_preview_core_family_surfaces(
+            presentations, group_graph, group_raw_batches,
+            conservation.get("parameters", ()),
+        )
+        _apply_preview_core_no_render_parts(
+            presentations, group_graph, group_raw_batches,
+            conservation.get("wrappers", ()),
+        )
     return {
         "schema_version": _PREVIEW_CORE_MATERIAL_GRAPH_SCHEMA,
         "graph_version": _PREVIEW_CORE_MATERIAL_GRAPH_VERSION,

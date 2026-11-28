@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import tempfile
@@ -9,13 +10,15 @@ from collections import deque
 from pathlib import Path, PurePosixPath
 from typing import Callable, Mapping, Optional, Sequence
 
+import numpy as np
 from PIL import Image, ImageFilter
 
 from cdmw.core.atomic_file import atomic_publish_directory, atomic_publish_files, atomic_write_text
 from cdmw.core.common import raise_if_cancelled
 from cdmw.core.texture_pipeline.inspection import parse_dds
 from cdmw.core.texture_pipeline.preview import ensure_dds_display_preview_png
-from cdmw.core.texture_native import encode_dds_with_directxtex
+from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
+from cdmw.domain.textures.uv_wireframe_and_dilation import dilate_uv_seams
 from cdmw.domain.library.item_icons import (
     ITEM_ICON_BACKGROUND_MODES,
     ITEM_ICON_DEFAULT_BACKGROUND_MODE,
@@ -124,8 +127,16 @@ def _fit_rgba_on_canvas(
         canvas.alpha_composite(background)
     max_width = max(1, int(round(width * max(0.01, min(1.0, scale)))))
     max_height = max(1, int(round(height * max(0.01, min(1.0, scale)))))
-    fitted = working.copy()
-    fitted.thumbnail((max_width, max_height), _resampling_lanczos())
+    src_w = max(1, int(working.width))
+    src_h = max(1, int(working.height))
+    scale_factor = min(max_width / float(src_w), max_height / float(src_h))
+    new_w = max(1, min(max_width, int(round(src_w * scale_factor))))
+    new_h = max(1, min(max_height, int(round(src_h * scale_factor))))
+    fitted = (
+        working.resize((new_w, new_h), _resampling_lanczos())
+        if (new_w, new_h) != (src_w, src_h)
+        else working.copy()
+    )
     x = max(0, (int(width) - int(fitted.width)) // 2)
     y = max(0, (int(height) - int(fitted.height)) // 2)
     canvas.alpha_composite(fitted, (x, y))
@@ -269,6 +280,14 @@ def _remove_edge_connected_background(
     foreground_area = sum(new_alpha.histogram()[17:])
     if foreground_area < max(16, (width * height) // 250):
         return None
+    rgba_arr = np.asarray(result.convert("RGBA"), dtype=np.uint8).copy()
+    alpha_arr = rgba_arr[..., 3]
+    fg_mask = alpha_arr >= 200
+    if not np.any(fg_mask):
+        fg_mask = alpha_arr > 16
+    if np.any(fg_mask):
+        decontaminated = dilate_uv_seams(rgba_arr, fg_mask, radius=6, preserve_alpha=True)
+        result = Image.fromarray(decontaminated, mode="RGBA")
     return result
 
 
@@ -1089,7 +1108,7 @@ def build_item_icon_payload(
                 source_matches_target = (
                     int(source_info.width) == target_width
                     and int(source_info.height) == target_height
-                    and str(source_info.dds_format or "").strip() == target_format
+                    and str(source_info.dds_format or "").strip().upper() == target_format.upper()
                     and int(source_info.mip_count or 1) == target_mip_count
                 )
                 if source_matches_target and background_mode == "keep_source":
@@ -1140,8 +1159,24 @@ def build_item_icon_payload(
         if target_suffix != ".dds":
             _log(on_log, f"Writing custom image icon payload: {source_path.name} -> {target_path}")
             raise_if_cancelled(stop_event, "Item icon build cancelled.")
+            format_map = {
+                ".jpg": "JPEG",
+                ".jpeg": "JPEG",
+                ".bmp": "BMP",
+                ".tga": "TGA",
+                ".webp": "WEBP",
+            }
+            pil_format = format_map.get(target_suffix)
+            if pil_format is not None:
+                with Image.open(prepared_png) as img:
+                    out_img = img.convert("RGB") if pil_format == "JPEG" else img.convert("RGBA")
+                    buf = io.BytesIO()
+                    out_img.save(buf, format=pil_format)
+                    payload_bytes = buf.getvalue()
+            else:
+                payload_bytes = prepared_png.read_bytes()
             return ItemIconBuildResult(
-                payload_data=prepared_png.read_bytes(),
+                payload_data=payload_bytes,
                 target_path=target_path,
                 source_path=source_path,
                 source_width=source_width,
@@ -1167,6 +1202,7 @@ def build_item_icon_payload(
             width=target_width,
             height=target_height,
             mip_count=target_mip_count,
+            source_color_policy=default_png_source_color_policy(target_format),
             stop_event=stop_event,
         )
         if native_report and produced.is_file() and produced.stat().st_size > 0:
@@ -1177,12 +1213,16 @@ def build_item_icon_payload(
             raise FileNotFoundError(f"DDS encoder did not produce {produced.name}")
         produced_info = parse_dds(produced)
         if (int(produced_info.width), int(produced_info.height)) != (target_width, target_height):
-            warnings.append(
+            raise ValueError(
                 f"Generated icon dimensions {produced_info.width}x{produced_info.height} did not match target {target_width}x{target_height}."
             )
-        if str(produced_info.dds_format or "").strip() != target_format:
-            warnings.append(
+        if str(produced_info.dds_format or "").strip().upper() != target_format.upper():
+            raise ValueError(
                 f"Generated icon format {produced_info.dds_format} did not match target {target_format}."
+            )
+        if int(produced_info.mip_count or 1) != target_mip_count:
+            raise ValueError(
+                f"Generated icon mip count {produced_info.mip_count} did not match target {target_mip_count}."
             )
         raise_if_cancelled(stop_event, "Item icon build cancelled.")
         return ItemIconBuildResult(

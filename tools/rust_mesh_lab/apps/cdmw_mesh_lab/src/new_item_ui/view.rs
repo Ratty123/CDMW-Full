@@ -1952,7 +1952,11 @@ impl PresentationView {
         let height = if fill_height {
             height
         } else {
-            height.min(rows_height(ui, node, &columns, &widths, rows) + rows * ui.spacing().item_spacing.y + header_space)
+            height.min(
+                rows_height(ui, node, &columns, &widths, rows)
+                    + rows * ui.spacing().item_spacing.y
+                    + header_space,
+            )
         };
         let mut at_end = false;
         let response = egui::ScrollArea::horizontal().id_salt("table-columns").auto_shrink([false,!fill_height])
@@ -2071,7 +2075,8 @@ impl PresentationView {
     ) {
         if let Some(rows) = props["rows"].as_array() {
             for row in rows {
-                let height = row_height(ui, node).max(wrapped_row_height(ui, node, row, columns, widths));
+                let height =
+                    row_height(ui, node).max(wrapped_row_height(ui, node, row, columns, widths));
                 let tall = height > control_height(ui);
                 ui.push_id(row["path"].to_string(), |ui| {
                     ui.horizontal(|ui| {
@@ -2265,7 +2270,13 @@ fn rows_height(ui: &Ui, node: &Node, columns: &[&Value], widths: &[f32], count: 
 }
 
 /// How tall a row of tall icon rows must be for its wrapped text; nothing for one-line rows.
-fn wrapped_row_height(ui: &Ui, node: &Node, row: &Value, columns: &[&Value], widths: &[f32]) -> f32 {
+fn wrapped_row_height(
+    ui: &Ui,
+    node: &Node,
+    row: &Value,
+    columns: &[&Value],
+    widths: &[f32],
+) -> f32 {
     let Some(icon) = node.icon_size() else {
         return 0.0;
     };
@@ -2282,9 +2293,20 @@ fn wrapped_row_height(ui: &Ui, node: &Node, row: &Value, columns: &[&Value], wid
             if text.is_empty() {
                 return 0.0;
             }
-            let room = width - 2.0 * padding.x - if cell["image"].is_string() { icon.x + ui.spacing().icon_spacing } else { 0.0 };
+            let room = width
+                - 2.0 * padding.x
+                - if cell["image"].is_string() {
+                    icon.x + ui.spacing().icon_spacing
+                } else {
+                    0.0
+                };
             ui.painter()
-                .layout(text.to_owned(), TextStyle::Button.resolve(ui.style()), ui.visuals().text_color(), room.max(8.0))
+                .layout(
+                    text.to_owned(),
+                    TextStyle::Button.resolve(ui.style()),
+                    ui.visuals().text_color(),
+                    room.max(8.0),
+                )
                 .size()
                 .y
                 + 2.0 * padding.y

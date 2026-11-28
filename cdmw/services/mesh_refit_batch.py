@@ -15,7 +15,7 @@ Run :func:`run_refit_batch` off the UI thread (``cdmw.workers.mesh_refit_batch_w
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import json
 import os
@@ -95,6 +95,74 @@ def _snapshot(service_type, data: bytes, path: str):
         service.close_edit_session(session_id, force_without_saving=True)
 
 
+class _MergedDependencies:
+    """Resolve candidate entries across primary outfit and fallback body dependency sets."""
+
+    def __init__(self, primary, secondary):
+        self._sources = tuple(src for src in (primary, secondary) if src is not None)
+        merged_paths: dict[str, list[object]] = {}
+        seen_paths: dict[str, set[tuple[str, str, int]]] = {}
+        merged_bases: dict[str, list[object]] = {}
+        seen_bases: dict[str, set[tuple[str, str, int]]] = {}
+        for source in self._sources:
+            for attr, dst_map, seen_map in (
+                ("entries_by_normalized_path", merged_paths, seen_paths),
+                ("entries_by_basename", merged_bases, seen_bases),
+            ):
+                mapping = getattr(source, attr, None)
+                if not isinstance(mapping, Mapping):
+                    continue
+                for key, bucket in mapping.items():
+                    target = dst_map.setdefault(key, [])
+                    seen = seen_map.setdefault(key, set())
+                    for entry in bucket or ():
+                        dedup = (
+                            str(getattr(entry, "path", "") or ""),
+                            str(getattr(entry, "paz_file", "") or ""),
+                            int(getattr(entry, "offset", 0) or 0),
+                        )
+                        if dedup not in seen:
+                            seen.add(dedup)
+                            target.append(entry)
+        self.entries_by_normalized_path = merged_paths
+        self.entries_by_basename = merged_bases
+
+    def entry_for_path(self, rel_path: str):
+        for source in self._sources:
+            finder = getattr(source, "entry_for_path", None)
+            if callable(finder):
+                found = finder(rel_path)
+                if found is not None:
+                    return found
+        key = str(rel_path or "").replace("\\", "/").strip("/").lower()
+        return next(iter(self.entries_by_normalized_path.get(key, ())), None)
+
+    def resolve(self, rel_path: str):
+        seen: set[int] = set()
+        merged: list = []
+        for source in self._sources:
+            resolver = getattr(source, "resolve", None)
+            items = resolver(rel_path) if callable(resolver) else ()
+            for entry in items or ():
+                marker = id(entry)
+                if marker not in seen:
+                    seen.add(marker)
+                    merged.append(entry)
+        return tuple(merged)
+
+    def __getattr__(self, name: str):
+        for source in self._sources:
+            if hasattr(source, name):
+                return getattr(source, name)
+        raise AttributeError(name)
+
+
+def _merge_batch_dependencies(outfit_deps, body_deps):
+    if outfit_deps is not None and body_deps is not None and outfit_deps is not body_deps:
+        return _MergedDependencies(outfit_deps, body_deps)
+    return outfit_deps if outfit_deps is not None else body_deps
+
+
 class _Run:
     """One outfit's headless editing session; always closed."""
 
@@ -105,14 +173,17 @@ class _Run:
         self.service = MeshService()
         mesh = self.service.load_mesh_bytes(outfit.data, str(outfit.entry.path), run_roundtrip=True)
         self.view = self.service.open_edit_session(mesh, mode="edit")
-        if self.view.output_policy != "exact_game_asset":
+        try:
+            if self.view.output_policy != "exact_game_asset":
+                raise ValueError("The outfit cannot be written back exactly (not an exact game asset).")
+            self.parts = tuple(range(len(mesh.submeshes)))
+            self.editor = RustMeshAuthoringSession.create(
+                SimpleNamespace(mesh_service=self.service, active_session_id=self.view.session_id), root,
+                process_generation=1)
+            self._request_id = 0
+        except Exception:
             self.close()
-            raise ValueError("The outfit cannot be written back exactly (not an exact game asset).")
-        self.parts = tuple(range(len(mesh.submeshes)))
-        self.editor = RustMeshAuthoringSession.create(
-            SimpleNamespace(mesh_service=self.service, active_session_id=self.view.session_id), root,
-            process_generation=1)
-        self._request_id = 0
+            raise
 
     def request(self, event: str) -> dict:
         from cdmw.services.mesh_rust_authoring import RUST_MESH_EDITOR_PROTOCOL
@@ -123,10 +194,16 @@ class _Run:
                 "base_revision": self.editor.shadow_service.session_view(self.editor.shadow_session_id).revision,
                 "process_generation": self.editor.process_generation}
 
-    def command(self, name: str, arguments: dict) -> dict:
+    def command(self, name: str, arguments: dict, *, stop_event=None) -> dict:
+        import inspect
+
         request = self.request("command_request")
         request.update(command=name, arguments=arguments)
-        result = self.editor.run_command(request)
+        sig = inspect.signature(self.editor.run_command)
+        accepts_stop = "stop_event" in sig.parameters or any(
+            p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        result = self.editor.run_command(request, stop_event=stop_event) if accepts_stop else self.editor.run_command(request)
         if not isinstance(result, dict):
             raise ValueError(f"{name} returned no state.")
         status = str(result.get("status", "ok") or "ok")
@@ -169,19 +246,21 @@ def refit_one_outfit(request: RefitBatchRequest, outfit: RefitBatchOutfit, root:
         body = _snapshot(MeshService, request.body_data, str(request.body_entry.path))
         raise_if_cancelled(stop_event, "Batch cancelled.")
         say("Loading the body...")
+        merged_deps = _merge_batch_dependencies(outfit.dependencies, request.body_dependencies)
         # The lease carries the archive set the Fit's reference lookup reads; no preview cache.
-        lease = (ArchiveRefitPreviewLease(SimpleNamespace(material_package_lease=None), request.body_dependencies)
-                 if request.body_dependencies is not None else None)
+        lease = (ArchiveRefitPreviewLease(SimpleNamespace(material_package_lease=None), merged_deps)
+                 if merged_deps is not None else None)
         arguments = {"role": "body", "_primary_entry": outfit.entry, "_archive_entry": request.body_entry,
                      "_archive_snapshot": body, "_archive_preview_lease": lease}
         if request.recipe.cross_body is not None:
             arguments["_cross_body"] = request.recipe.cross_body.to_dict()
-        run.command("refit_choose_archive", arguments)
-        run.command("refit_bind", {"submesh_indices": list(run.parts)})
+        run.command("refit_choose_archive", arguments, stop_event=stop_event)
+        run.command("refit_bind", {"submesh_indices": list(run.parts)}, stop_event=stop_event)
         raise_if_cancelled(stop_event, "Batch cancelled.")
         say("Fitting to the body...")
         fitted = run.command("refit_fit_to_body", {"reference_body": request.recipe.reference_body,
-                                                   "body_weights": request.recipe.body_weights})
+                                                   "body_weights": request.recipe.body_weights},
+                             stop_event=stop_event)
         result.fit_notes = [str(line) for line in _diagnostic_lines(fitted)]
         diagnostics = run.editor.shadow_service.refit_diagnostics(run.editor.shadow_session_id, run.parts)
         clearance = body_clearance(diagnostics)
@@ -193,8 +272,8 @@ def refit_one_outfit(request: RefitBatchRequest, outfit: RefitBatchOutfit, root:
         else:
             result.fit_notes.append("The fit check was not available for this outfit.")
         result.clearance = requested_clearance(diagnostics)
-        run.command("morph_bake", {})
-        run.editor.finish(run.request("finish_request"))
+        run.command("morph_bake", {}, stop_event=stop_event)
+        run.editor.finish(run.request("finish_request"), stop_event=stop_event)
         raise_if_cancelled(stop_event, "Batch cancelled.")
         say("Building the mod...")
         errors, completed = [], []
@@ -258,8 +337,10 @@ def bundle_outfits(report: RefitBatchReport, work_root: Path, bundle_root: Path,
         for index, result in ready:
             stem = _FOLDER.sub("_", PurePosixPath(result.outfit).stem)[:60] or f"outfit_{index}"
             name = stem
+            suffix = index
             while name.casefold() in names:
-                name = f"{stem}_{index}"
+                name = f"{stem}_{suffix}"
+                suffix += 1
             names.add(name.casefold())
             shutil.copytree(work_root / f"{index:03d}" / "mod", staging / name)
         pack = {"title": title, "name": title, "version": "1.0", "author": "",

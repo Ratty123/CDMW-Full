@@ -335,10 +335,14 @@ def patch_material_sidecar_text(
             replacement_variants.append(slashless_old)
         replaced_any = False
         for candidate_old in replacement_variants:
-            occurrences = patched.count(candidate_old)
+            patched, occurrences = re.subn(
+                re.escape(candidate_old),
+                lambda _match, replacement=new_value: replacement,
+                patched,
+                flags=re.IGNORECASE,
+            )
             if occurrences <= 0:
                 continue
-            patched = patched.replace(candidate_old, new_value)
             report.replaced_count += occurrences
             replaced_any = True
         if not replaced_any:

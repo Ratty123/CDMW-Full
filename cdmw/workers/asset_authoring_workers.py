@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import threading
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -45,20 +46,49 @@ class OpenImageIOTaskWorker(QObject):
             if self.stop_event.is_set():
                 self.cancelled.emit("OpenImageIO task stopped.")
                 return
+            if isinstance(result, Mapping) and result.get("status") == "cancelled":
+                self.cancelled.emit(str(result.get("stderr") or "OpenImageIO task stopped."))
+                return
             self.completed.emit(result)
         except Exception as exc:
             self.error.emit(str(exc))
         finally:
             self.finished.emit()
 
+    @staticmethod
+    def _supports_stop_event(fn) -> bool:
+        try:
+            params = inspect.signature(fn).parameters.values()
+        except (TypeError, ValueError):
+            return False
+        return any(
+            p.name == "stop_event" or p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in params
+        )
+
     def _run_operation(self) -> dict[str, object]:
         if self.operation == "metadata" and len(self.paths) == 1:
+            if self._supports_stop_event(self.service.run_openimageio_metadata):
+                return self.service.run_openimageio_metadata(
+                    self.paths[0],
+                    self.configured_paths,
+                    timeout_s=self.timeout_s,
+                    stop_event=self.stop_event,
+                )
             return self.service.run_openimageio_metadata(
                 self.paths[0],
                 self.configured_paths,
                 timeout_s=self.timeout_s,
             )
         if self.operation == "convert" and len(self.paths) == 2:
+            if self._supports_stop_event(self.service.run_openimageio_convert):
+                return self.service.run_openimageio_convert(
+                    self.paths[0],
+                    self.paths[1],
+                    self.configured_paths,
+                    timeout_s=self.timeout_s,
+                    stop_event=self.stop_event,
+                )
             return self.service.run_openimageio_convert(
                 self.paths[0],
                 self.paths[1],
@@ -66,6 +96,14 @@ class OpenImageIOTaskWorker(QObject):
                 timeout_s=self.timeout_s,
             )
         if self.operation == "diff" and len(self.paths) == 2:
+            if self._supports_stop_event(self.service.run_openimageio_diff):
+                return self.service.run_openimageio_diff(
+                    self.paths[0],
+                    self.paths[1],
+                    self.configured_paths,
+                    timeout_s=self.timeout_s,
+                    stop_event=self.stop_event,
+                )
             return self.service.run_openimageio_diff(
                 self.paths[0],
                 self.paths[1],

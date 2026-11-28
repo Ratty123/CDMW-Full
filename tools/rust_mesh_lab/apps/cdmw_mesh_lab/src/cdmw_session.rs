@@ -776,11 +776,16 @@ pub const HOST_EDITOR_CONTROLS_CAPABILITY: &str = "host_editor_controls_v1";
 /// diagnostic overlays, rig helpers and material inspection aids; capture draws the 3D
 /// view to a PNG in the session folder. The helper checks each action as its button
 /// checks it.
-pub const HOST_EDITOR_CONTROLS: [&str; 6] = ["hair", "islands", "document", "overlays", "capture", "sculpt"];
+pub const HOST_EDITOR_CONTROLS: [&str; 6] = [
+    "hair", "islands", "document", "overlays", "capture", "sculpt",
+];
 
 /// The name of a control CDMW may send in `editor_control`, as the helper knows it.
 pub fn host_editor_control(name: &str) -> Option<&'static str> {
-    HOST_EDITOR_CONTROLS.iter().copied().find(|control| *control == name)
+    HOST_EDITOR_CONTROLS
+        .iter()
+        .copied()
+        .find(|control| *control == name)
 }
 
 /// The overlay colours `set_view_state` takes under `colours`, by the names the
@@ -1171,7 +1176,9 @@ pub fn host_cdmw_output_command(name: &str) -> Option<(&'static str, &'static st
         "blender_bridge_review" => Some(("blender_bridge_review", "Review Blender return")),
         "blender_bridge_apply" => Some(("blender_bridge_apply", "Apply Blender Edit")),
         "blender_bridge_discard" => Some(("blender_bridge_discard", "Discard Blender return")),
-        "blender_bridge_update_blender" => Some(("blender_bridge_update_blender", "Update Blender")),
+        "blender_bridge_update_blender" => {
+            Some(("blender_bridge_update_blender", "Update Blender"))
+        }
         "blender_bridge_fast_apply" => Some(("blender_bridge_fast_apply", "Fast Apply")),
         _ => None,
     }
@@ -1512,17 +1519,17 @@ impl JiggleSource {
 impl CdmwBridge {
     /// The Rig page's posed preview positions (`rig-pose.json`). Display only.
     pub(super) fn read_rig_pose(&self, state: &Value) -> Result<Vec<u8>, SessionError> {
-        let reference: FileReference = serde_json::from_value(
-            state["rig_pose"]
-                .get("file")
-                .cloned()
-                .ok_or_else(|| SessionError::InvalidPayload("pose preview file is unavailable".into()))?,
-        )?;
+        let reference: FileReference =
+            serde_json::from_value(state["rig_pose"].get("file").cloned().ok_or_else(|| {
+                SessionError::InvalidPayload("pose preview file is unavailable".into())
+            })?)?;
         if reference.path != "rig-pose.json"
             || reference.data_type != "rig_pose_json"
             || reference.byte_length > 64 * 1024 * 1024
         {
-            return Err(SessionError::InvalidPayload("invalid pose preview reference".into()));
+            return Err(SessionError::InvalidPayload(
+                "invalid pose preview reference".into(),
+            ));
         }
         read_json_reference(&self.root, &reference)
     }
@@ -1538,9 +1545,17 @@ impl CdmwBridge {
         )
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn open(manifest_path: &Path) -> Result<(Self, MeshDocument), SessionError> {
+        Self::open_with_wake(manifest_path, None)
+    }
+
+    pub fn open_with_wake(
+        manifest_path: &Path,
+        waker: Option<HostWake>,
+    ) -> Result<(Self, MeshDocument), SessionError> {
         let (incoming_tx, incoming_rx) = bounded(CONTROL_QUEUE_BOUND);
-        spawn_input_reader(incoming_tx.clone(), None);
+        spawn_input_reader(incoming_tx.clone(), waker);
         Self::open_with_input(manifest_path, incoming_tx, incoming_rx, &HashMap::new())
     }
 
@@ -4346,7 +4361,8 @@ fn prefetch_texture_sources<'a>(
     }
     for chunk in unique.chunks(4) {
         check_preview_cancelled(cancelled)?;
-        let batch_results: Vec<Option<(Vec<u8>, Arc<[u8]>)>> = thread::scope(|scope| {
+        type DecodedBatchSlot = Option<(Vec<u8>, Arc<[u8]>)>;
+        let batch_results: Vec<DecodedBatchSlot> = thread::scope(|scope| {
             let handles: Vec<_> = chunk
                 .iter()
                 .map(|(key, reference)| {
@@ -4380,10 +4396,12 @@ fn read_texture_resources(
     })
 }
 
+type FileRefReader<'a> = &'a mut dyn FnMut(&FileReference) -> Result<Arc<[u8]>, SessionError>;
+
 fn read_texture_resources_with(
     manifest: &SessionManifest,
     document: &MeshDocument,
-    read: &mut dyn FnMut(&FileReference) -> Result<Arc<[u8]>, SessionError>,
+    read: FileRefReader<'_>,
 ) -> Result<Vec<CdmwTextureResource>, SessionError> {
     if manifest.textures.len() > MAX_TEXTURE_RESOURCES {
         return Err(SessionError::InvalidManifest(
@@ -4711,7 +4729,8 @@ fn reject_unexpected_initial_files(
         // context, such as a set whose pieces carry colour or Glow edits, whose keys
         // are its own and never "base" (2026-11-24: undeclared, the files were refused).
         let replacement = manifest.state["replacement"]["active"] == true;
-        let archive_context = !replacement && manifest.state.get("archive_refit_materials").is_some();
+        let archive_context =
+            !replacement && manifest.state.get("archive_refit_materials").is_some();
         if manifest.schema != PACKAGE_SCHEMA
             || (!replacement && !archive_context)
             || manifest.replacement_material_states.len() > 2
@@ -4859,15 +4878,28 @@ fn plain_files(
 
 /// The folders 3D PBR Paint writes in the session (`cdmw_pbr_paint_persist`), with only
 /// the names it writes: false for any other folder name.
-pub(crate) fn validate_pbr_paint_directory(name: &str, directory: &Path) -> Result<bool, SessionError> {
+pub(crate) fn validate_pbr_paint_directory(
+    name: &str,
+    directory: &Path,
+) -> Result<bool, SessionError> {
     use crate::cdmw_pbr_paint_persist as kept;
 
     if name == kept::APPLY_DIR {
-        plain_files(directory, kept::MAX_APPLY_FILES, 1 << 30, kept::is_apply_file)?;
+        plain_files(
+            directory,
+            kept::MAX_APPLY_FILES,
+            1 << 30,
+            kept::is_apply_file,
+        )?;
         return Ok(true);
     }
     if name == kept::CACHE_DIR {
-        plain_files(directory, kept::MAX_KEPT_PARTS * 2, kept::MAX_CACHE_FILE_BYTES, kept::is_cache_file)?;
+        plain_files(
+            directory,
+            kept::MAX_KEPT_PARTS * 2,
+            kept::MAX_CACHE_FILE_BYTES,
+            kept::is_cache_file,
+        )?;
         return Ok(true);
     }
     if name != kept::EDIT_DIR {
@@ -4885,7 +4917,12 @@ pub(crate) fn validate_pbr_paint_directory(name: &str, directory: &Path) -> Resu
         let entry_name = entry.file_name().to_string_lossy().into_owned();
         let file_type = entry.file_type()?;
         if file_type.is_dir() && !file_type.is_symlink() && entry_name == kept::TILES_DIR {
-            plain_files(&entry.path(), kept::MAX_KEPT_TILES, kept::MAX_TILE_FILE_BYTES, kept::is_tile_file)?;
+            plain_files(
+                &entry.path(),
+                kept::MAX_KEPT_TILES,
+                kept::MAX_TILE_FILE_BYTES,
+                kept::is_tile_file,
+            )?;
             continue;
         }
         if count > kept::MAX_KEPT_PARTS * 2 + 1
@@ -5231,9 +5268,6 @@ fn spawn_input_reader(sender: Sender<Incoming>, waker: Option<HostWake>) {
     thread::Builder::new()
         .name("cdmw-rust-control-input".to_owned())
         .spawn(move || {
-            // A pending helper's reader also reports the end of input, so the helper
-            // ends with its host instead of waiting for a session that never comes.
-            let reports_end = waker.is_some();
             let wake = || {
                 if let Some(waker) = &waker {
                     waker();
@@ -5245,17 +5279,17 @@ fn spawn_input_reader(sender: Sender<Incoming>, waker: Option<HostWake>) {
                 let mut line = Vec::new();
                 match reader.read_until(b'\n', &mut line) {
                     Ok(0) => {
-                        if reports_end {
-                            let _ = sender.send(Incoming::LocalError(
-                                "CDMW closed the control input".to_owned(),
-                            ));
-                        }
+                        let _ = sender.send(Incoming::LocalError(
+                            "CDMW closed the control input".to_owned(),
+                        ));
+                        wake();
                         break;
                     }
                     Ok(_) if line.len() > MAX_CONTROL_LINE_BYTES => {
                         let _ = sender.send(Incoming::LocalError(
                             "CDMW control line exceeded 256 KiB".to_owned(),
                         ));
+                        wake();
                         break;
                     }
                     Ok(_) => {
@@ -6670,7 +6704,10 @@ pub(crate) mod tests {
         let mut manifest: Value =
             serde_json::from_slice(&fs::read(&manifest_path).expect("manifest bytes"))
                 .expect("manifest JSON");
-        let (set_key, key) = ("fedcba9876543210fedcba9876543210", "0123456789abcdef0123456789abcdef");
+        let (set_key, key) = (
+            "fedcba9876543210fedcba9876543210",
+            "0123456789abcdef0123456789abcdef",
+        );
         let mut references = Vec::new();
         for material_key in [set_key, key] {
             let payload = json!({
@@ -6692,7 +6729,11 @@ pub(crate) mod tests {
         });
         manifest["replacement_material_states"] = json!(references);
         let publish = |value: &Value| {
-            fs::write(&manifest_path, serde_json::to_vec(value).expect("manifest bytes")).expect("manifest");
+            fs::write(
+                &manifest_path,
+                serde_json::to_vec(value).expect("manifest bytes"),
+            )
+            .expect("manifest");
         };
         publish(&manifest);
         let loaded = LoadedCdmwSessionPackage::load(&manifest_path).expect("reopened set");
@@ -8035,7 +8076,10 @@ pub(crate) mod tests {
         ] {
             let mut wrong = value.clone();
             wrong[key] = bad;
-            assert!(matches!(bridge.decode_host_event(wrong), HostEvent::Fatal(_)));
+            assert!(matches!(
+                bridge.decode_host_event(wrong),
+                HostEvent::Fatal(_)
+            ));
         }
         assert_eq!(host_editor_control("hair"), Some("hair"));
         assert_eq!(host_editor_control("Hair"), None);
@@ -8051,11 +8095,22 @@ pub(crate) mod tests {
         let Outbound::Message(hello) = receiver.recv().expect("hello line") else {
             panic!("missing hello");
         };
-        assert!(hello["capabilities"].as_array().expect("capabilities").iter()
-            .any(|value| value == HOST_EDITOR_CONTROLS_CAPABILITY));
+        assert!(
+            hello["capabilities"]
+                .as_array()
+                .expect("capabilities")
+                .iter()
+                .any(|value| value == HOST_EDITOR_CONTROLS_CAPABILITY)
+        );
         assert_eq!(hello["editor_controls"], json!(HOST_EDITOR_CONTROLS));
         bridge
-            .publish_editor_control(7, "hair", false, "Open Hair first", json!({"active": false}))
+            .publish_editor_control(
+                7,
+                "hair",
+                false,
+                "Open Hair first",
+                json!({"active": false}),
+            )
             .expect("answer");
         let Outbound::Message(answer) = receiver.recv().expect("answer line") else {
             panic!("missing answer");

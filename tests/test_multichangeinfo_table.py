@@ -124,7 +124,8 @@ class VanillaMultiChangeTests(unittest.TestCase):
         self.assertEqual([r.name for r in own], [f"Ziane_OneHandSword_{n}" for n in range(14)])
         # every item with a list resolves at least one own transition row or none at all; no row names a wrong item
         with_list = sum(1 for item in items.values() if find_multichange_keys(item, rows))
-        self.assertGreater(with_list, 3500)
+        # On 1.0.0.3840 (2.06), base multichangeinfo carries 1,507 rows (dlc_01: 1,730), down from pre-2.05.
+        self.assertGreaterEqual(with_list, 1200)
 
 
 if __name__ == "__main__":

@@ -1042,6 +1042,11 @@ impl SelectionGesture {
         self.last_query_stats
     }
 
+    #[must_use]
+    pub fn touched_vertices(&self) -> bool {
+        !self.accumulated.vertices.is_empty()
+    }
+
     pub fn commit(self, mesh: &WorkingMesh, history: &mut History) -> Result<bool, MeshError> {
         if self.before.selection == mesh.selection {
             return Ok(false);

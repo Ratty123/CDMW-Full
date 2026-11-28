@@ -8,8 +8,14 @@ use super::*;
 use crate::cdmw_host_controls::{ControlOutcome, control_action, control_bool, control_number};
 
 /// The overlays' actions CDMW may name.
-pub(super) const OVERLAY_HOST_ACTIONS: [&str; 6] =
-    ["state", "set", "frame_bone", "frame_influence", "select_influence", "inspection"];
+pub(super) const OVERLAY_HOST_ACTIONS: [&str; 6] = [
+    "state",
+    "set",
+    "frame_bone",
+    "frame_influence",
+    "select_influence",
+    "inspection",
+];
 
 fn placement_named(name: &str) -> Option<LightPlacement> {
     match name {
@@ -52,7 +58,11 @@ fn screen_name(screen: VeilScreen) -> &'static str {
 impl LabApplication {
     pub(crate) fn overlays_host_control(&mut self, arguments: &Value) -> ControlOutcome {
         let action = control_action(arguments).to_owned();
-        let result = if action == "state" { Ok(()) } else { self.overlays_host_action(&action, arguments) };
+        let result = if action == "state" {
+            Ok(())
+        } else {
+            self.overlays_host_action(&action, arguments)
+        };
         let state = self.overlays_host_state();
         match result {
             Ok(()) => ControlOutcome::done(state),
@@ -69,7 +79,8 @@ impl LabApplication {
                 if let Some(enabled) = control_bool(a, "weight_colours")? {
                     if enabled && !self.cdmw_rig.available {
                         return Err(if self.cdmw_rig.reason.is_empty() {
-                            "Weight colours need a bone with resolved influence (Rig page).".to_owned()
+                            "Weight colours need a bone with resolved influence (Rig page)."
+                                .to_owned()
                         } else {
                             self.cdmw_rig.reason.clone()
                         });
@@ -83,7 +94,9 @@ impl LabApplication {
             }
             "frame_bone" => {
                 if self.rig_active_bone().is_none() {
-                    return Err("Frame bone needs a labelled bone (select one on the Rig page).".into());
+                    return Err(
+                        "Frame bone needs a labelled bone (select one on the Rig page).".into(),
+                    );
                 }
                 self.handle_actions(vec![UiAction::FrameRigBone]);
                 Ok(())
@@ -122,13 +135,23 @@ impl LabApplication {
                     changes.push(MaterialInspectionChange::VeilScreen(screen));
                 }
                 if changes.is_empty() {
-                    return Err("inspection needs hide_selection, light, light_strength or veil_screen.".into());
+                    return Err(
+                        "inspection needs hide_selection, light, light_strength or veil_screen."
+                            .into(),
+                    );
                 }
-                self.handle_actions(changes.into_iter().map(UiAction::MaterialInspection).collect());
+                self.handle_actions(
+                    changes
+                        .into_iter()
+                        .map(UiAction::MaterialInspection)
+                        .collect(),
+                );
                 Ok(())
             }
-            _ => Err(format!("The overlays have no action {action}; their actions are {}.",
-                             OVERLAY_HOST_ACTIONS.join(", "))),
+            _ => Err(format!(
+                "The overlays have no action {action}; their actions are {}.",
+                OVERLAY_HOST_ACTIONS.join(", ")
+            )),
         }
     }
 
@@ -160,18 +183,26 @@ mod tests {
     #[test]
     fn overlays_control_toggles_the_heatmap_and_inspection_light_as_their_controls_do() {
         let mut app = LabApplication::new(None, None);
-        let set = app.apply_editor_control("overlays", &json!({"action": "set", "deformation_heatmap": true}));
+        let set = app.apply_editor_control(
+            "overlays",
+            &json!({"action": "set", "deformation_heatmap": true}),
+        );
         assert!(set.ok, "{}", set.message);
         assert!(app.deformation_heatmap_enabled && set.state["deformation_heatmap"] == true);
         let lit = app.apply_editor_control(
-            "overlays", &json!({"action": "inspection", "light": "behind", "light_strength": 1.5,
-                                "veil_screen": "3840x2160", "hide_selection": false}));
+            "overlays",
+            &json!({"action": "inspection", "light": "behind", "light_strength": 1.5,
+                                "veil_screen": "3840x2160", "hide_selection": false}),
+        );
         assert!(lit.ok, "{}", lit.message);
         assert_eq!(lit.state["inspection"]["light"], "behind");
         assert_eq!(lit.state["inspection"]["veil_screen"], "3840x2160");
         assert_eq!(lit.state["inspection"]["hide_selection"], false);
         assert_eq!(app.material_inspection.light_strength, 1.5);
-        let hidden = app.apply_editor_control("overlays", &json!({"action": "set", "hide_selection_highlight": true}));
+        let hidden = app.apply_editor_control(
+            "overlays",
+            &json!({"action": "set", "hide_selection_highlight": true}),
+        );
         assert!(hidden.ok && app.selection_highlight_hidden);
     }
 
@@ -180,18 +211,37 @@ mod tests {
         let mut app = LabApplication::new(None, None);
         for (arguments, reason) in [
             (json!({"action": "frame_bone"}), "labelled bone"),
-            (json!({"action": "frame_influence"}), "no resolved influence"),
-            (json!({"action": "select_influence"}), "no resolved influence"),
+            (
+                json!({"action": "frame_influence"}),
+                "no resolved influence",
+            ),
+            (
+                json!({"action": "select_influence"}),
+                "no resolved influence",
+            ),
             (json!({"action": "set", "weight_colours": true}), ""),
             (json!({"action": "inspection"}), "needs hide_selection"),
-            (json!({"action": "inspection", "light": "moon"}), "camera, front"),
-            (json!({"action": "inspection", "veil_screen": "800x600"}), "1920x1080"),
-            (json!({"action": "inspection", "light_strength": 3}), "0 to 2"),
+            (
+                json!({"action": "inspection", "light": "moon"}),
+                "camera, front",
+            ),
+            (
+                json!({"action": "inspection", "veil_screen": "800x600"}),
+                "1920x1080",
+            ),
+            (
+                json!({"action": "inspection", "light_strength": 3}),
+                "0 to 2",
+            ),
             (json!({"action": "explode"}), "no action explode"),
         ] {
             let outcome = app.apply_editor_control("overlays", &arguments);
             assert!(!outcome.ok, "{arguments} was taken");
-            assert!(outcome.message.contains(reason), "{arguments}: {}", outcome.message);
+            assert!(
+                outcome.message.contains(reason),
+                "{arguments}: {}",
+                outcome.message
+            );
         }
         assert!(!app.cdmw_rig.show_weights || !app.cdmw_rig.available);
     }

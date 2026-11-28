@@ -33,6 +33,11 @@ impl LabApplication {
         })
     }
 
+    pub(crate) fn retry_pending_blender_bridge_fast_apply(&mut self) -> Option<UiAction> {
+        let state = self.cdmw_blender_bridge.clone();
+        self.apply_cdmw_blender_bridge_state(state)
+    }
+
     pub(crate) fn cdmw_blender_bridge_blocked_reason(&self) -> Option<String> {
         // A worn set edits in Blender; an Archive Refit keeps its documented stop.
         if self.cdmw_has_archive_refit() {
@@ -152,20 +157,20 @@ impl LabApplication {
         let waiting = bridge
             .get("return_waiting")
             .filter(|value| !value.is_null());
-        if review.is_none() && waiting.is_some() {
-            if ui
+        if review.is_none()
+            && waiting.is_some()
+            && ui
                 .add_enabled(
                     !self.cdmw_busy(),
                     Button::new(crate::localization::tr("Review Blender's return")).wrap(),
                 )
                 .clicked()
-            {
-                actions.push(UiAction::CdmwCommand {
-                    command: "blender_bridge_review",
-                    arguments: json!({}),
-                    label: "Review Blender return",
-                });
-            }
+        {
+            actions.push(UiAction::CdmwCommand {
+                command: "blender_bridge_review",
+                arguments: json!({}),
+                label: "Review Blender return",
+            });
         }
         if let Some(review) = review {
             self.draw_cdmw_blender_bridge_review(ui, actions, &review);
@@ -327,5 +332,39 @@ impl LabApplication {
                 });
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_apply_retries_after_cdmw_busy_clears() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let document = cdmw_formats::decode_mesh(
+            &cdmw_formats::synthetic::triangle_pam("body_base.dds"),
+            cdmw_formats::MeshFormat::Pam,
+        )
+        .expect("triangle");
+        let bridge =
+            crate::cdmw_session::CdmwBridge::for_test(root.path().to_path_buf(), "b", 1, 0);
+        let mut app = crate::LabApplication::new_cdmw(bridge, document, None).expect("app");
+        let state = json!({
+            "fast_apply": true,
+            "return_waiting": {"seq": 1},
+            "review": null,
+        });
+        assert!(app.apply_cdmw_blender_bridge_state(state.clone()).is_some());
+        // Simulate cdmw_busy returning true earlier (reset auto_review and retry once clear).
+        app.cdmw_blender_bridge_auto_review = None;
+        let retried = app.retry_pending_blender_bridge_fast_apply();
+        assert!(matches!(
+            retried,
+            Some(UiAction::CdmwCommand {
+                command: "blender_bridge_review",
+                ..
+            })
+        ));
     }
 }

@@ -98,13 +98,60 @@ def _assets_for(context, indices: Sequence[int]) -> tuple[object, ...]:
     return tuple(asset for asset in context.assets if wanted.intersection(asset.part_indices))
 
 
+class _MergedArchiveDependencies:
+    __slots__ = ("entries_by_normalized_path", "entries_by_basename")
+
+    def __init__(self, entries_by_normalized_path, entries_by_basename) -> None:
+        self.entries_by_normalized_path = entries_by_normalized_path
+        self.entries_by_basename = entries_by_basename
+
+    def entry_for_path(self, path: str):
+        normalized = _normalized(path)
+        return next(iter(self.entries_by_normalized_path.get(normalized, ())), None)
+
+
+def _entry_dedup_key(entry) -> object:
+    identity = getattr(entry, "identity", None)
+    if identity is not None:
+        return identity
+    return (str(getattr(entry, "path", "")), str(getattr(entry, "paz_file", "")), int(getattr(entry, "offset", 0)))
+
+
 def _dependencies(context):
+    found = []
+    seen_dep_ids: set[int] = set()
     for asset in context.assets:
         lease = getattr(asset, "preview_lease", None)
         dependencies = getattr(lease, "archive_dependencies", None)
-        if dependencies is not None:
-            return dependencies
-    return None
+        if dependencies is not None and id(dependencies) not in seen_dep_ids:
+            seen_dep_ids.add(id(dependencies))
+            found.append(dependencies)
+    if not found:
+        return None
+    if len(found) == 1:
+        return found[0]
+    merged_paths: dict[str, list[object]] = {}
+    seen_path_keys: dict[str, set[object]] = {}
+    merged_basenames: dict[str, list[object]] = {}
+    seen_base_keys: dict[str, set[object]] = {}
+    for dep in found:
+        for path_key, bucket in (getattr(dep, "entries_by_normalized_path", None) or {}).items():
+            target = merged_paths.setdefault(path_key, [])
+            seen = seen_path_keys.setdefault(path_key, set())
+            for entry in bucket:
+                ekey = _entry_dedup_key(entry)
+                if ekey not in seen:
+                    seen.add(ekey)
+                    target.append(entry)
+        for base_key, bucket in (getattr(dep, "entries_by_basename", None) or {}).items():
+            target = merged_basenames.setdefault(base_key, [])
+            seen = seen_base_keys.setdefault(base_key, set())
+            for entry in bucket:
+                ekey = _entry_dedup_key(entry)
+                if ekey not in seen:
+                    seen.add(ekey)
+                    target.append(entry)
+    return _MergedArchiveDependencies(merged_paths, merged_basenames)
 
 
 def _reader(read_entry: Callable[[object], bytes] | None) -> Callable[[object], bytes]:

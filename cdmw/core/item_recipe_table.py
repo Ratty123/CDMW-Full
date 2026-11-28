@@ -49,6 +49,7 @@ class ItemRecipe:
     reward_keys: tuple[int, ...]
     additional_reward_keys: tuple[int, ...] = ()
     compact_raw: bytes = field(default=b'', compare=False, repr=False)
+    key_layout: str | None = field(default=None, compare=False, repr=False)
 
 
 def _local_string(reader):

@@ -98,20 +98,31 @@ class XmlDocument:
     # ── reading ─────────────────────────────────────────────────────
 
     def container_body(self, tag: str) -> Optional[Tuple[int, int]]:
-        """Span between `<tag ...>` and `</tag>`, or None when absent."""
+        """Span between `<tag ...>` and its matching `</tag>` or anonymous `</>`."""
 
-        opening = re.search(rf"<{re.escape(tag)}\b[^>]*?>", self._text)
+        opening = re.search(rf"<{re.escape(tag)}(?=\s|/?>)[^>]*?>", self._text)
         if opening is None:
             return None
         if opening.group(0).rstrip().endswith("/>"):
             return (opening.end(), opening.end())
-        closing = self._text.find(f"</{tag}>", opening.end())
-        if closing < 0:
-            return None
-        return (opening.end(), closing)
+        depth = 1
+        token_re = re.compile(
+            r"<!--.*?--!?>|<!\[CDATA\[.*?\]\]>|<\?.*?\?>"
+            r"|(?P<close></\s*(?P<close_name>[A-Za-z_][\w.\-]*)?\s*>)"
+            r"|(?P<open><\s*[A-Za-z_][\w.\-]*(?:\s[^<>]*?)?(?P<selfclose>/?)>)",
+            re.DOTALL,
+        )
+        for match in token_re.finditer(self._text, opening.end()):
+            if match.group("close") is not None:
+                depth -= 1
+                if depth == 0:
+                    return (opening.end(), match.start())
+            elif match.group("open") is not None and not match.group("selfclose"):
+                depth += 1
+        return None
 
     def container_count(self, tag: str) -> Optional[int]:
-        match = re.search(rf'<{re.escape(tag)}\b[^>]*?\bCount="(\d+)"', self._text)
+        match = re.search(rf'<{re.escape(tag)}(?=\s|/?>)[^>]*?\bCount="(\d+)"', self._text)
         return int(match.group(1)) if match else None
 
     def elements(self, key_attribute: str, *, container: Optional[str] = None) -> List[Element]:
@@ -167,8 +178,12 @@ class XmlDocument:
         if attribute not in target.attributes:
             raise XmlDocumentError(f"{identity!r} has no {attribute!r}")
         chunk = self._text[target.start : target.end]
-        needle = f'{attribute}="{target.attributes[attribute]}"'
-        replaced = chunk.replace(needle, f'{attribute}="{value}"', 1)
+        old_val = target.attributes[attribute]
+        pattern = re.compile(rf'(?<=\s){re.escape(attribute)}="{re.escape(old_val)}"')
+        replaced, count = pattern.subn(lambda _m: f'{attribute}="{value}"', chunk, count=1)
+        if count == 0:
+            needle = f'{attribute}="{old_val}"'
+            replaced = chunk.replace(needle, f'{attribute}="{value}"', 1)
         self._text = self._text[: target.start] + replaced + self._text[target.end :]
 
     def add_attribute(
@@ -211,23 +226,49 @@ class XmlDocument:
         """Insert a new element. `raw` supplies its own leading separator and indentation."""
 
         insert_at: Optional[int] = None
+        expanded_self_closing = False
         if after:
             anchor = self.element(key_attribute, after, container=container)
             if anchor is not None:
                 insert_at = anchor.end
         if insert_at is None:
-            body = self.container_body(container) if container else None
-            if body is None:
-                raise XmlDocumentError("No insertion anchor available")
-            insert_at = body[1]
-        self._text = self._text[:insert_at] + raw + self._text[insert_at:]
+            if container:
+                opening = re.search(rf"<{re.escape(container)}(?=\s|/?>)[^>]*?>", self._text)
+                if opening is not None and opening.group(0).rstrip().endswith("/>"):
+                    slash_pos = opening.group(0).rfind("/>")
+                    open_start = opening.start() + slash_pos
+                    line_start = self._text.rfind("\n", 0, opening.start())
+                    indent = ""
+                    if line_start >= 0:
+                        prefix = self._text[line_start + 1 : opening.start()]
+                        if prefix.isspace():
+                            indent = prefix
+                    close_tag = "</>" if "</>" in self._text and f"</{container}>" not in self._text else f"</{container}>"
+                    nl = "\r\n" if "\r\n" in self._text else "\n"
+                    tail = indent if raw.endswith(("\n", "\r")) else f"{nl}{indent}"
+                    self._text = (
+                        self._text[:open_start]
+                        + ">"
+                        + raw
+                        + tail
+                        + close_tag
+                        + self._text[opening.end() :]
+                    )
+                    expanded_self_closing = True
+            if not expanded_self_closing:
+                body = self.container_body(container) if container else None
+                if body is None:
+                    raise XmlDocumentError("No insertion anchor available")
+                insert_at = body[1]
+        if not expanded_self_closing and insert_at is not None:
+            self._text = self._text[:insert_at] + raw + self._text[insert_at:]
         if bump_count and container:
             self.adjust_count(container, 1)
 
     def adjust_count(self, tag: str, delta: int) -> None:
         """Keep a container's declared `Count` in step with its contents."""
 
-        match = re.search(rf'(<{re.escape(tag)}\b[^>]*?\bCount=")(\d+)(")', self._text)
+        match = re.search(rf'(<{re.escape(tag)}(?=\s|/?>)[^>]*?\bCount=")(\d+)(")', self._text)
         if match is None:
             return
         updated = max(0, int(match.group(2)) + delta)

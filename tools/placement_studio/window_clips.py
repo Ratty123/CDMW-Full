@@ -441,9 +441,27 @@ class ClipBrowserMixin:
         task = getattr(self, "_clip_task", None)
         if task is not None:
             task.shutdown()
+        close_draft = getattr(self, "_close_speed_draft", None)
+        if callable(close_draft):
+            close_draft()
+        drag_timer = getattr(self, "_drag_settle_timer", None)
+        if drag_timer is not None:
+            drag_timer.stop()
+        for effect in list(getattr(self, "_active_sound_effects", ()) or ()):
+            try:
+                effect.stop()
+                effect.deleteLater()
+            except RuntimeError:
+                pass
+        if isinstance(getattr(self, "_active_sound_effects", None), list):
+            self._active_sound_effects.clear()
         for name in ("_stop_loading", "_stop_armour_index", "_stop_carry_index", "_stop_swap",
                      "_stop_animation_editor"):
             stop = getattr(self, name, None)
             if stop is not None:
                 stop()
+        from .background import LatestTask
+
+        for latest in self.findChildren(LatestTask):
+            latest.shutdown()
         super().closeEvent(event)

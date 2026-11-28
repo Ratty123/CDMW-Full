@@ -833,7 +833,7 @@ def _preview_material_authority_fields(
             )
         ),
     }
-    return declared_emissive_color or (0.35, 0.68, 1.0), authority_fields
+    return declared_emissive_color or (1.0, 1.0, 1.0), authority_fields
 
 
 def _native_material_hints_for_batch(batch: PreparedModelPreviewBatch) -> Dict[str, object]:
@@ -858,7 +858,7 @@ def _native_material_hints_for_batch(batch: PreparedModelPreviewBatch) -> Dict[s
     for texture_input in inputs:
         for parameter in tuple(getattr(texture_input, "material_parameters", ()) or ()):
             key = _normalized_material_key(getattr(parameter, "parameter_name", ""))
-            if not key:
+            if not key or "scratch" in key:
                 continue
             raw_value = str(getattr(parameter, "value", "") or "").strip()
             if "emissivecolor" in key and raw_value:
@@ -884,9 +884,9 @@ def _native_material_hints_for_batch(batch: PreparedModelPreviewBatch) -> Dict[s
             if not channels:
                 continue
             channel_peak = max(channels)
-            if "scratchroughness" in key or key.endswith("roughness"):
+            if key.endswith("roughness"):
                 roughness_values.append(channel_peak)
-            if "scratchmetallic" in key or "metallic" in key or "metalness" in key:
+            if "metallic" in key or "metalness" in key:
                 metalness_values.append(channel_peak)
             if "specular" in key:
                 specular_values.append(channel_peak)
@@ -1359,7 +1359,6 @@ def _batch_has_authoritative_family_material_response(batch: PreparedModelPrevie
         material_response = (
             input_kind in {"packed_material", "material", "specular", "roughness", "metalness", "glossiness", "specular_glossiness"}
             or _batch_has_explicit_metalness_slot(batch)
-            or (parameter_key == "colorblendingmasktexture" and "_ma" in source_text)
             or ("occlusion" in packed and "roughness" in packed and ("metalness" in packed or "metallic" in packed))
         )
         if not material_response:

@@ -12,6 +12,7 @@ struct PreviewJob {
     std::wstring input;
     std::wstring output;
     std::string slot = "base";
+    std::string srgb = "auto";
     std::string normal_space = "auto";
     int max_dimension = 4096;
     int requested_mip = 0;
@@ -35,6 +36,7 @@ struct EncodeJob {
     std::string dds_alpha_mode = "unknown";
     // Preview-only: DirectXTex's quick BC7 search (mode 6) instead of the full one.
     bool bc7_quick = false;
+    bool renormalize_normals = false;
 };
 
 std::wstring utf8_to_wide(const std::string& text);

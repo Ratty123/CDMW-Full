@@ -216,8 +216,18 @@ impl DecalFrame {
     }
 }
 
+fn srgb_to_linear_u8(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
 fn luminance(rgb: [f32; 3]) -> f32 {
-    0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    0.2126 * srgb_to_linear_u8(rgb[0])
+        + 0.7152 * srgb_to_linear_u8(rgb[1])
+        + 0.0722 * srgb_to_linear_u8(rgb[2])
 }
 
 /// Stamp `decal` where the ray through `screen_point` hits the mesh.
@@ -365,4 +375,18 @@ pub fn apply_3d_decal(
         texels_touched: texels.len(),
         dirty_tiles,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::luminance;
+
+    #[test]
+    fn decal_luminance_linearizes_srgb_midtones() {
+        // Mid-grey sRGB ~0.5 has ~0.214 linear luminance, NOT 0.5.
+        let lum = luminance([0.5, 0.5, 0.5]);
+        assert!((lum - 0.214_041_14).abs() < 1e-4, "lum={lum}");
+        assert!((luminance([1.0, 1.0, 1.0]) - 1.0).abs() < 1e-5);
+        assert_eq!(luminance([0.0, 0.0, 0.0]), 0.0);
+    }
 }

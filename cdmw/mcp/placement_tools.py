@@ -951,7 +951,10 @@ def _save(call):
         raise ToolError(REFUSED, str(error)) from None
 
     edits = EditSession.from_snapshot(snapshot)
-    inputs = build_inputs()
+    try:
+        inputs = build_inputs()
+    except (ValueError, OSError) as error:
+        raise ToolError(UNAVAILABLE, str(error)) from None
 
     def current():
         return not baseline_is_stale(inputs["baseline"])
@@ -977,6 +980,9 @@ def _save(call):
                 window._edits.adopt_loose_commands("Manual adjustments")
                 window._refresh_mod_list()
             if result.saved:
+                groups = inputs.get("chart_groups") or ()
+                if groups:
+                    window._forget_saved_speed({group.key for group in groups})
                 window._show_saved_mod(request, result.results[0].root, window._backup_note(result.backup))
             return _history(window)
         return None

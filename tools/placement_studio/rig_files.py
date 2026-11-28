@@ -40,7 +40,9 @@ _SLICE = 20_000
 #: Longest the UI thread spends in one slice of the walk.
 _SLICE_SECONDS = 0.025
 
+POSE_MODIFIER_COMMON_PATH = "character/descriptors/posemodifierdata/posemodifierdata_common.xml"
 POSE_MODIFIER_PATH = "character/descriptors/posemodifierdata/posemodifierdata.xml"
+POSE_MODIFIER_PATHS = (POSE_MODIFIER_COMMON_PATH, POSE_MODIFIER_PATH)
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class RigFiles:
     constraints: Dict[str, bytes] = field(default_factory=dict)
     #: The pose-modifier descriptor, or empty when the archives do not carry it.
     pose_modifier: bytes = b""
+    #: Archive path of the active pose-modifier descriptor (common vs legacy stub).
+    pose_modifier_path: str = POSE_MODIFIER_PATH
 
     @property
     def available(self) -> bool:
@@ -105,7 +109,7 @@ def scan_rig_files(
             return
     total = _package_count(root)
     constraints: Dict[str, bytes] = {}
-    pose_modifier = b""
+    pose_candidates: Dict[str, bytes] = {}
     seen_package = None
     done = 0
     since_yield = 0
@@ -138,8 +142,10 @@ def scan_rig_files(
         if path.endswith(".papr"):
             if path not in constraints:
                 constraints[path] = _read(read_archive_entry_data, entry)
-        elif path == POSE_MODIFIER_PATH and not pose_modifier:
-            pose_modifier = _read(read_archive_entry_data, entry)
+        elif path in POSE_MODIFIER_PATHS and path not in pose_candidates:
+            data = _read(read_archive_entry_data, entry)
+            if data:
+                pose_candidates[path] = data
         since_yield += 1
         # Bounded by time as well as count: 20,000 entries took 0.2 to 0.7 s on one install,
         # long enough to freeze the window, so a slice also ends after about 25 ms.
@@ -151,10 +157,18 @@ def scan_rig_files(
 
     if catalogue is not None:
         catalogue.validate_sources()
+    pose_modifier = b""
+    pose_modifier_path = POSE_MODIFIER_PATH
+    for candidate_path in POSE_MODIFIER_PATHS:
+        if pose_candidates.get(candidate_path):
+            pose_modifier = pose_candidates[candidate_path]
+            pose_modifier_path = candidate_path
+            break
     files = RigFiles(
         constraint_paths=tuple(sorted(constraints)),
         constraints=constraints,
         pose_modifier=pose_modifier,
+        pose_modifier_path=pose_modifier_path,
     )
     if game_root is None:
         _CACHE = files
@@ -211,7 +225,7 @@ def _stamp(root: Path) -> dict:
         except OSError:
             continue
         packages.append([str(pamt), info.st_size, int(info.st_mtime)])
-    return {"version": 1, "packages": packages}
+    return {"version": 2, "packages": packages}
 
 
 def _load_from_disk(root: Path) -> Optional[RigFiles]:
@@ -228,12 +242,14 @@ def _load_from_disk(root: Path) -> Optional[RigFiles]:
         }
         descriptor = manifest.get("pose_modifier") or ""
         pose_modifier = (directory / descriptor).read_bytes() if descriptor else b""
+        pose_modifier_path = str(manifest.get("pose_modifier_path") or POSE_MODIFIER_PATH)
     except Exception:  # noqa: BLE001 - a stale or damaged cache means rescan, not fail
         return None
     return RigFiles(
         constraint_paths=tuple(sorted(constraints)),
         constraints=constraints,
         pose_modifier=pose_modifier,
+        pose_modifier_path=pose_modifier_path,
     )
 
 
@@ -252,7 +268,12 @@ def _save_to_disk(root: Path, files: RigFiles) -> None:
         if files.pose_modifier:
             descriptor = "posemodifierdata.xml"
             (directory / descriptor).write_bytes(files.pose_modifier)
-        manifest = {"stamp": _stamp(root), "constraints": names, "pose_modifier": descriptor}
+        manifest = {
+            "stamp": _stamp(root),
+            "constraints": names,
+            "pose_modifier": descriptor,
+            "pose_modifier_path": files.pose_modifier_path,
+        }
         (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     except Exception:  # noqa: BLE001 - caching is an optimisation, never a failure mode
         return

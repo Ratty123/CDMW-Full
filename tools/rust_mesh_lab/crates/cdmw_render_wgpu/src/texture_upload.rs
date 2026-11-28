@@ -251,11 +251,19 @@ impl PendingDdsUpload {
         bytes: &[u8],
         budget: usize,
     ) -> Result<usize, RenderError> {
+        if budget == 0 {
+            return Err(RenderError::Texture(
+                "DDS upload byte budget must be non-zero".into(),
+            ));
+        }
         let mut used = 0;
         while let Some(level) = self.plan.levels.get(self.level) {
             let row_bytes = level.bytes_per_row as usize;
-            let rows = ((budget - used) / row_bytes).min((level.rows_per_image - self.row) as usize)
-                as u32;
+            let mut rows = ((budget.saturating_sub(used)) / row_bytes)
+                .min((level.rows_per_image - self.row) as usize) as u32;
+            if rows == 0 && used == 0 {
+                rows = 1;
+            }
             if rows == 0 {
                 break;
             }
@@ -303,6 +311,7 @@ impl PendingDdsUpload {
             view_format: self.view_format,
             source_sha256: self.plan.metadata.source_sha256,
             single_channel: dds_format_is_single_channel(&self.plan.metadata.format),
+            signed_normal: dds_format_is_signed_normal(&self.plan.metadata.format),
         })
     }
 }

@@ -123,11 +123,13 @@ def open_item(window, target: str, item: GameItem) -> tuple[bool, str]:
             reveal(path)
         return False, f"{path} is not in the scanned archives yet. Scan in Browse Archives, then pick it again."
     if target in ("mesh", "refit"):
-        open_entry = getattr(window, "_open_mesh_editor_for_entry", None)
+        open_entry = getattr(window, "_launch_archive_mesh_editor_for_entry", None) or getattr(
+            window, "_open_mesh_editor_for_entry", None
+        )
         if not callable(open_entry):
             return False, "The Mesh Editor is not available in this window."
         request = open_entry(entry)
-        if request is None:
+        if request is False or request is None:
             return False, f"The Mesh Editor cannot open {path}."
         if target == "refit":
             return True, f"{item.label} is open in the Mesh Editor; Morph & Refit is in its side panel."

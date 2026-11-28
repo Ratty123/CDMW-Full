@@ -1030,19 +1030,19 @@ class EditPanelMixin:
     def _visible_history(self):
         from .layout_util import is_current_page
 
-        if is_current_page(self._built_attr("_constraints_page")) and any(self._history_position("constraints")):
+        if is_current_page(self._built_attr("_constraints_page")) and self._history_position("constraints") != (0, False):
             return "constraints"
-        if is_current_page(self._built_attr("_behaviour_page")) and any(self._history_position("rig")):
+        if is_current_page(self._built_attr("_behaviour_page")) and self._history_position("rig") != (0, False):
             return "rig"
         if is_current_page(self._built_attr("_animation_editor_page")):
-            if any(self._history_position("animation")):
+            if self._history_position("animation") != (0, False):
                 return "animation"
-            if any(self._history_position("combat")):
+            if self._history_position("combat") != (0, False):
                 return "combat"
-        if is_current_page(self._built_attr("_animation_page")) and any(self._history_position("combat")):
+        if is_current_page(self._built_attr("_animation_page")) and self._history_position("combat") != (0, False):
             return "combat"
         for area in reversed(getattr(self, "_undo_context_stack", ())):
-            if any(self._history_position(area)):
+            if self._history_position(area) != (0, False):
                 return area
         return "placement"
 

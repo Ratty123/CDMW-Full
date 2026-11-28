@@ -41,7 +41,8 @@ def _encode_prepared_base(path, output, name, width, height, *, on_log, stop_eve
             on_log(f"Encoding {name} translucent base colour from source (BC7, full mipmaps)")
         report = encode_dds_with_directxtex(
             path, output, dds_format="BC7_UNORM", width=width, height=height,
-            mip_count=mip_count, on_log=on_log, stop_event=stop_event,
+            mip_count=mip_count, source_color_policy="ignore_srgb_metadata",
+            on_log=on_log, stop_event=stop_event,
         )
         raise_if_cancelled(stop_event)
         if not report or not output.is_file() or not output.stat().st_size:

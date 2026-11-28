@@ -258,3 +258,57 @@ def test_active_composition_operation_budget_refuses_before_publication(tmp_path
     assert files_in(root) == before
 
 
+def test_replace_rows_with_header_rebuilds_indexed_3840_header():
+    import struct
+    from cdmw.core.item_layout import read_item_layout, replace_layout_fields
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header, parse_pabgh_table
+    from cdmw.domain.archives.iteminfo_composition import replace_rows_with_header
+    from tests.compact_item_fixtures import item as compact_item
+    from tests.test_iteminfo_patch_3732 import patched as patched_3732
+    from tests.test_iteminfo_patch_layout import patched as patched_3527
+
+    def to_indexed(key: int, idx: int) -> bytes:
+        c = patched_3732(patched_3527(compact_item(absent=('_dropDefaultData',))))
+        cl = read_item_layout(c, generation='compact')
+        return struct.pack('<II', key, idx) + c[cl.fields['_key'].end:]
+
+    r1 = to_indexed(1001295, 0)
+    r2 = to_indexed(1001296, 1)
+    body = r1 + r2
+    header = encode_staticinfo_3840_header(
+        4,
+        [
+            ((1001295).to_bytes(4, 'little'), 'FirstSword', 0, len(r1)),
+            ((1001296).to_bytes(4, 'little'), 'SecondSword', len(r1), len(r2)),
+        ],
+    )
+    l1 = read_item_layout(r1, key_layout='indexed')
+    resized = replace_layout_fields(l1, {'_itemName': b'\x07\x70\x00\x00\x00' + (999).to_bytes(4, 'little') + struct.pack('<I', 15) + b'123456789012345'}).raw
+    new_body, new_header = replace_rows_with_header(body, header, {1001295: resized})
+    rebuilt = parse_pabgh_table(new_header, payload=new_body)
+    assert rebuilt.header_format == 'indexed_3840'
+    assert [(row.row_id, row.string_key, row.size) for row in rebuilt.rows] == [
+        (1001295, 'FirstSword', len(resized)),
+        (1001296, 'SecondSword', len(r2)),
+    ]
+
+
+def test_declared_fields_read_write_respect_page_rotation():
+    from cdmw.core.iteminfo_declared_fields import read_field, write_field
+    from cdmw.domain.new_item.item_behavior import PAGE_ROTATION
+    from tests.compact_item_fixtures import item as compact_item
+    from tests.test_iteminfo_patch_3732 import patched as patched_3732
+    from tests.test_iteminfo_patch_layout import patched as patched_3527
+
+    raw_3732 = patched_3732(patched_3527(compact_item()))
+    pages = [{
+        'left_texture': 'ui/left.dds',
+        'right_texture': 'ui/right.dds',
+        'left_knowledge': 10,
+        'right_knowledge': 20,
+        PAGE_ROTATION: 2,
+    }]
+    updated = write_field(raw_3732, ('behavior', 'fixed_pages'), pages)
+    assert read_field(updated, ('behavior', 'fixed_pages')) == pages
+
+

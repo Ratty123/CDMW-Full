@@ -192,6 +192,17 @@ def _painting_set(call) -> dict[str, object]:
     arguments = {key: value for key, value in call.arguments.items() if value is not None}
     if not arguments.get("add"):
         arguments.pop("add", None)
+    for key in ("select", "current"):
+        if key in arguments:
+            idx = int(arguments[key])
+            if idx < 1:
+                raise ValueError(f"{key} is 1-based and must be >= 1, got {idx}.")
+            arguments[key] = idx - 1
+    if "remove" in arguments and isinstance(arguments["remove"], int) and not isinstance(arguments["remove"], bool):
+        remove_idx = int(arguments["remove"])
+        if remove_idx < 1:
+            raise ValueError(f"remove index is 1-based and must be >= 1, got {remove_idx}.")
+        arguments["remove"] = remove_idx - 1
     return _act(call, lambda: _automation(authoring_commands.painting_set, getattr(context, "window", None),
                                           arguments))
 
@@ -209,13 +220,14 @@ def _painting_build(call) -> dict[str, object]:
             dialog = authoring_commands._open_dialog(window)
         except RuntimeError:
             raise ToolError(UNAVAILABLE, NO_PAINTING) from None
-        # The folder field, typed as the user types it; the path rule has passed for it.
-        dialog.folder.setText(str(Path(str(call.arguments["folder"]))))
-        folder = dialog.folder.text().strip()
+        folder_arg = str(Path(str(call.arguments["folder"])))
         try:
-            check_output_path(folder, game_folder=context.game_folder(), allow_existing=True)
+            check_output_path(folder_arg, game_folder=context.game_folder(), allow_existing=True)
         except OutputPathRefused as refused:
             raise ToolError(REFUSED, str(refused)) from None
+        # The folder field, typed as the user types it; the path rule has passed for it.
+        dialog.folder.setText(folder_arg)
+        folder = dialog.folder.text().strip()
         if not dialog.build_button.isEnabled():
             return {"started": False, "status": dialog.status.text()}
         dialog.build_button.click()
@@ -397,20 +409,28 @@ def new_item_tools() -> list[Tool]:
              input_schema=object_schema(), effect=EDIT, route="ui:TemplatePanel.painting_button",
              handler=_painting_open, runs_on=ON_CALL),
         Tool(name="new_item.painting_set", family="new_item", title="Fill New painting",
-             description="Fills the shown painting as the user would: 'add' (Add painting first), 'frame' (its "
-                         "mesh path or file stem), 'picture' (the file Choose picture... answers with), 'fit' "
-                         "(fill or whole), 'texts' ({language: {name, description}}), 'mod_name' and 'view' "
-                         "(front or 3d).",
+             description="Fills the shown painting as the user would: 'add' (Add painting first), 'remove' "
+                         "(remove a painting by 1-based index or current), 'select'/'current' (select 1-based), "
+                         "'frame' (its mesh path or file stem), 'picture' (the file Choose picture... answers with), "
+                         "'fit' (fill or whole), 'texts' ({language: {name, description}}), 'mod_name', "
+                         "'loose_files' (write decoded files instead of a compact archive), and 'view' (front or 3d).",
              input_schema=object_schema({
-                 "add": {"type": "boolean"}, "frame": text, "picture": {"type": "string", "maxLength": 1024},
-                 "fit": {"type": "string", "enum": ["fill", "whole"]}, "texts": {"type": "object"},
+                 "add": {"type": "boolean"},
+                 "remove": {"type": ["boolean", "integer"]},
+                 "select": {"type": "integer", "minimum": 1},
+                 "current": {"type": "integer", "minimum": 1},
+                 "frame": text,
+                 "picture": {"type": "string", "maxLength": 1024},
+                 "fit": {"type": "string", "enum": ["fill", "whole"]},
+                 "texts": {"type": "object"},
                  "mod_name": text,
+                 "loose_files": {"type": "boolean"},
                  "view": {"type": "string", "enum": ["front", "3d"]}}),
              effect=EDIT, route="ui:PaintingDialog", handler=_painting_set, runs_on=ON_CALL),
         Tool(name="new_item.painting_build", family="new_item", title="Build the painting mod",
-             description="Presses Build mod in New painting: the mod is written as a new folder inside "
-                         "'folder' (an existing folder outside the game). new_item_painting_state shows the "
-                         "status and log while it builds.",
+             description="Presses Build mod in New painting: writes the painting mod into 'folder' itself "
+                         "(extending an earlier painting mod in that folder, outside the game). "
+                         "new_item_painting_state shows the status and log while it builds.",
              input_schema=object_schema({"folder": {"type": "string", "minLength": 3, "maxLength": 1024}},
                                         ["folder"]),
              effect=OUTPUT, route="ui:PaintingDialog.build_button", handler=_painting_build, runs_on=ON_CALL,

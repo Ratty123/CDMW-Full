@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from cdmw.core.pa_xml import parse_pa_xml
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -110,7 +111,7 @@ class ArchiveAttachmentSocketEditorMixin:
         decoded_socket_xml = decode_xml_text_payload(data)
         original_text = decoded_socket_xml.text
         try:
-            root = ET.fromstring(original_text)
+            root = parse_pa_xml(original_text)
         except Exception as exc:
             QMessageBox.warning(owner or self, "Socket XML Editor", f"Could not parse socket XML:\n{exc}")
             return
@@ -373,7 +374,7 @@ class ArchiveAttachmentSocketEditorMixin:
 
         def _parse_compare_socket_xml(text: str, source_path: str) -> Tuple[AttachmentSocketInfo, ...]:
             try:
-                compare_root = ET.fromstring(str(text or ""))
+                compare_root = parse_pa_xml(str(text or ""))
             except Exception:
                 return ()
             sockets: List[AttachmentSocketInfo] = []

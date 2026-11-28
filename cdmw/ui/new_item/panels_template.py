@@ -205,7 +205,9 @@ class TemplatePanel(QGroupBox):
 
     def _open_in_mesh_editor(self, path) -> bool:
         """Open a mesh file in the Mesh Editor (where 3D PBR Paint and Edit in Blender are)."""
-        shell = getattr(self.window(), "shell", None)
+        owner = self._owning_tab()
+        host_window = getattr(owner, "_window", None) or self.window()
+        shell = getattr(host_window, "shell", None) or getattr(self.window(), "shell", None)
         container = getattr(shell, "mesh_editor_tab", None)
         activate = getattr(shell, "_activate_tool_key", None)
         ensure = getattr(container, "ensure_widget", None)

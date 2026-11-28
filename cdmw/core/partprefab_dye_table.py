@@ -7,6 +7,7 @@ Bindings contain three material tags, twelve preserved grime flags and one signe
 property index (-1 for the default). No submesh-name matching is inferred.
 """
 from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
 import struct
 from cdmw.core.archive_format import hashlittle
 from cdmw.core.structured_binary_editor import parse_pabgh_table
@@ -44,6 +45,7 @@ class PrefabDyeRow:
     def for_model(self, path: str, *, submeshes=None):
         normalized = path.replace("\\", "/")
         return replace(self, key=hashlittle(normalized.encode("utf-8"), 0xC5EDE), model_path=normalized,
+                       string_key=PurePosixPath(normalized).stem,
                        submeshes=self.submeshes if submeshes is None else tuple(submeshes))
 
 

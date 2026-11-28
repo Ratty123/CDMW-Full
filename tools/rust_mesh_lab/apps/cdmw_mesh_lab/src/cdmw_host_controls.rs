@@ -14,21 +14,37 @@ pub(crate) struct ControlOutcome {
 
 impl ControlOutcome {
     pub(crate) fn done(state: Value) -> Self {
-        Self { ok: true, message: String::new(), state }
+        Self {
+            ok: true,
+            message: String::new(),
+            state,
+        }
     }
 
     pub(crate) fn refused(message: impl Into<String>, state: Value) -> Self {
-        Self { ok: false, message: message.into(), state }
+        Self {
+            ok: false,
+            message: message.into(),
+            state,
+        }
     }
 }
 
 /// The action an `editor_control` names in `arguments.action`.
 pub(crate) fn control_action(arguments: &Value) -> &str {
-    arguments.get("action").and_then(Value::as_str).unwrap_or("state")
+    arguments
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("state")
 }
 
 /// An optional number from `low` to `high`; anything else is refused with its name.
-pub(crate) fn control_number(arguments: &Value, key: &str, low: f32, high: f32) -> Result<Option<f32>, String> {
+pub(crate) fn control_number(
+    arguments: &Value,
+    key: &str,
+    low: f32,
+    high: f32,
+) -> Result<Option<f32>, String> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(item) => item
@@ -44,7 +60,10 @@ pub(crate) fn control_number(arguments: &Value, key: &str, low: f32, high: f32) 
 pub(crate) fn control_bool(arguments: &Value, key: &str) -> Result<Option<bool>, String> {
     match arguments.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(item) => item.as_bool().map(Some).ok_or_else(|| format!("{key} must be true or false")),
+        Some(item) => item
+            .as_bool()
+            .map(Some)
+            .ok_or_else(|| format!("{key} must be true or false")),
     }
 }
 
@@ -54,7 +73,10 @@ pub(crate) fn control_ids(arguments: &Value, key: &str) -> Result<Option<Vec<u64
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(items)) => items
             .iter()
-            .map(|item| item.as_u64().ok_or_else(|| format!("{key} must list whole numbers")))
+            .map(|item| {
+                item.as_u64()
+                    .ok_or_else(|| format!("{key} must list whole numbers"))
+            })
             .collect::<Result<Vec<_>, _>>()
             .map(Some),
         Some(_) => Err(format!("{key} must list whole numbers")),
@@ -63,7 +85,11 @@ pub(crate) fn control_ids(arguments: &Value, key: &str) -> Result<Option<Vec<u64
 
 impl LabApplication {
     /// Use one control and say what it did (`editor_control`).
-    pub(crate) fn apply_editor_control(&mut self, control: &str, arguments: &Value) -> ControlOutcome {
+    pub(crate) fn apply_editor_control(
+        &mut self,
+        control: &str,
+        arguments: &Value,
+    ) -> ControlOutcome {
         let outcome = match control {
             "hair" => self.hair_host_control(arguments),
             "islands" => self.islands_host_control(arguments),
@@ -71,7 +97,10 @@ impl LabApplication {
             "overlays" => self.overlays_host_control(arguments),
             "capture" => self.capture_host_control(arguments),
             "sculpt" => self.sculpt_host_control(arguments),
-            _ => ControlOutcome::refused(format!("The editor has no control {control}."), Value::Null),
+            _ => ControlOutcome::refused(
+                format!("The editor has no control {control}."),
+                Value::Null,
+            ),
         };
         self.egui_context.request_repaint();
         if let Some(window) = &self.window {
@@ -99,7 +128,9 @@ impl LabApplication {
     fn capture_view(&mut self, arguments: &Value) -> Result<Value, String> {
         let max_side = control_number(arguments, "max_side", 64.0, CAPTURE_MAX_SIDE as f32)?
             .map_or(CAPTURE_MAX_SIDE, |side| side as u32);
-        let rect = self.viewport_rect.ok_or("The 3D view has not been laid out yet.")?;
+        let rect = self
+            .viewport_rect
+            .ok_or("The 3D view has not been laid out yet.")?;
         let scale = self.egui_context.pixels_per_point().max(0.25);
         let (width, height) = (rect.width() * scale, rect.height() * scale);
         if width < 1.0 || height < 1.0 {
@@ -113,10 +144,17 @@ impl LabApplication {
             .as_ref()
             .map(|bridge| bridge.session_root().to_path_buf())
             .ok_or("This editor has no CDMW session to write the picture into.")?;
-        let renderer = self.renderer.as_mut().ok_or("The 3D view has no renderer (its GPU is not available).")?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or("The 3D view has no renderer (its GPU is not available).")?;
         let folder = root.join("captures");
-        fs::create_dir_all(&folder).map_err(|error| format!("Could not make the capture folder: {error}"))?;
-        let path = folder.join(format!("view-{}.png", CAPTURES.fetch_add(1, Ordering::Relaxed) + 1));
+        fs::create_dir_all(&folder)
+            .map_err(|error| format!("Could not make the capture folder: {error}"))?;
+        let path = folder.join(format!(
+            "view-{}.png",
+            CAPTURES.fetch_add(1, Ordering::Relaxed) + 1
+        ));
         renderer
             .capture_frame(width, height, None)
             .and_then(|capture| capture.write(&path))
@@ -133,16 +171,40 @@ mod tests {
     fn capture_says_why_it_cannot_draw_the_view() {
         let mut app = LabApplication::new(None, None);
         let unlaid = app.apply_editor_control("capture", &json!({}));
-        assert!(!unlaid.ok && unlaid.message.contains("laid out"), "{}", unlaid.message);
-        app.viewport_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0)));
+        assert!(
+            !unlaid.ok && unlaid.message.contains("laid out"),
+            "{}",
+            unlaid.message
+        );
+        app.viewport_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(640.0, 360.0),
+        ));
         let sessionless = app.apply_editor_control("capture", &json!({"max_side": 512}));
-        assert!(!sessionless.ok && sessionless.message.contains("no CDMW session"), "{}", sessionless.message);
+        assert!(
+            !sessionless.ok && sessionless.message.contains("no CDMW session"),
+            "{}",
+            sessionless.message
+        );
         let root = tempfile::tempdir().expect("root");
-        app.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "capture", 1, 0));
+        app.cdmw_bridge = Some(CdmwBridge::for_test(
+            root.path().to_path_buf(),
+            "capture",
+            1,
+            0,
+        ));
         let headless = app.apply_editor_control("capture", &json!({}));
-        assert!(!headless.ok && headless.message.contains("no renderer"), "{}", headless.message);
+        assert!(
+            !headless.ok && headless.message.contains("no renderer"),
+            "{}",
+            headless.message
+        );
         let too_big = app.apply_editor_control("capture", &json!({"max_side": 9000}));
-        assert!(!too_big.ok && too_big.message.contains("max_side"), "{}", too_big.message);
+        assert!(
+            !too_big.ok && too_big.message.contains("max_side"),
+            "{}",
+            too_big.message
+        );
         assert!(!root.path().join("captures").exists());
     }
 }
@@ -173,23 +235,41 @@ mod gpu_tests {
         }
 
         fn run(event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
-            let window = Arc::new(event_loop.create_window(
-                Window::default_attributes()
-                    .with_visible(false)
-                    .with_inner_size(winit::dpi::PhysicalSize::new(320, 180)),
-            )?);
+            let window = Arc::new(
+                event_loop.create_window(
+                    Window::default_attributes()
+                        .with_visible(false)
+                        .with_inner_size(winit::dpi::PhysicalSize::new(320, 180)),
+                )?,
+            );
             let renderer = pollster::block_on(WindowRenderer::new(window))?;
             let root = tempfile::tempdir()?;
             let mut app = LabApplication::new(None, None);
             app.renderer = Some(renderer);
-            app.cdmw_bridge = Some(CdmwBridge::for_test(root.path().to_path_buf(), "capture", 1, 0));
-            app.viewport_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 180.0)));
+            app.cdmw_bridge = Some(CdmwBridge::for_test(
+                root.path().to_path_buf(),
+                "capture",
+                1,
+                0,
+            ));
+            app.viewport_rect = Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(320.0, 180.0),
+            ));
             let outcome = app.apply_editor_control("capture", &json!({"max_side": 160}));
             anyhow::ensure!(outcome.ok, "{}", outcome.message);
             let path = PathBuf::from(outcome.state["path"].as_str().unwrap_or_default());
             let session = fs::canonicalize(root.path())?;
-            anyhow::ensure!(path.starts_with(&session), "{} is outside the session", path.display());
-            anyhow::ensure!(outcome.state["width"] == 160 && outcome.state["height"] == 90, "{}", outcome.state);
+            anyhow::ensure!(
+                path.starts_with(&session),
+                "{} is outside the session",
+                path.display()
+            );
+            anyhow::ensure!(
+                outcome.state["width"] == 160 && outcome.state["height"] == 90,
+                "{}",
+                outcome.state
+            );
             let bytes = fs::read(&path)?;
             anyhow::ensure!(bytes.starts_with(b"\x89PNG"), "not a PNG");
             Ok(())

@@ -1,4 +1,5 @@
 """Undoable glow edits using the Mesh Editor's captured material dependencies."""
+import re
 from dataclasses import replace
 from pathlib import PurePosixPath
 
@@ -9,8 +10,10 @@ from cdmw.services.mesh_replacement_materials import _sidecar_text, material_bin
 
 
 def build_emission_files(state, original, companion_files, *, stop_event=None):
+    from cdmw.core.material_shader_controls import edit_material_variants
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, rewrite_emission, wrapper_key
     from cdmw.core.pac_xml_emission import rewrite_emission_animation
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
     from cdmw.services.new_item_materials import encode_emissive_solid
 
     if not any(part.emission is not None for part in state.parts):
@@ -51,31 +54,38 @@ def build_emission_files(state, original, companion_files, *, stop_event=None):
         return file.data if file is not None else None
 
     captured = SimpleNamespace(has_entry=lambda path: read_texture(path) is not None, payload=read_texture)
-    text, baked, _ = bake_template_skin_glow(captured, _sidecar_text(source.data), state.target_path,
+    raw_bytes = source.data
+    text, source_format = decode_pac_xml_payload(raw_bytes)
+    text, baked, _ = bake_template_skin_glow(captured, text, state.target_path,
                                             settings, stop_event=stop_event)
     for key, data in baked.items():
         files[key.casefold()] = ReplacementFile(key, data)
     text = rewrite_emission_animation(text, {name: value.animation for name, value in settings.items()})
-    emission = {}
-    for wrapper in find_material_wrappers(text):
-        raise_if_cancelled(stop_event)
-        value = settings.get(wrapper_key(wrapper.submesh_name))
-        if value is None:
-            continue
-        texture = wrapper.textures.get("_emissiveIntensityTexture", "")
-        if not texture and value.rgb is not None:
-            texture = wrapper.textures.get("_emissiveProgressTexture", "")
+
+    def edit_variant_emission(fragment):
+        emission = {}
+        for wrapper in find_material_wrappers(fragment):
+            raise_if_cancelled(stop_event)
+            value = settings.get(wrapper_key(wrapper.submesh_name))
+            if value is None:
+                continue
+            texture = wrapper.textures.get("_emissiveIntensityTexture", "")
+            if not texture and value.rgb is not None:
+                texture = wrapper.textures.get("_emissiveProgressTexture", "")
+                if not texture:
+                    raise ValueError(f"{wrapper.submesh_name}: RGB glow needs a source glow texture.")
             if not texture:
-                raise ValueError(f"{wrapper.submesh_name}: RGB glow needs a source glow texture.")
-        if not texture:
-            texture = str(PurePosixPath(state.target_path.replace("/model/", "/texture/", 1)).with_suffix("")) + "_cdmw_glow.dds"
-            if texture.casefold() not in files:
-                files[texture.casefold()] = ReplacementFile(texture, encode_emissive_solid())
-        emission[wrapper.submesh_name] = (texture, value.hex_color(), value.intensity)
-    text = rewrite_emission(text, emission)
+                normalized_target = re.sub(r"/model/", "/texture/", state.target_path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+                texture = str(PurePosixPath(normalized_target).with_suffix("")) + "_cdmw_glow.dds"
+                if texture.casefold() not in files:
+                    files[texture.casefold()] = ReplacementFile(texture, encode_emissive_solid())
+            emission[wrapper.submesh_name] = (texture, value.hex_color(), value.intensity)
+        return (rewrite_emission(fragment, emission) if emission else fragment), None
+
+    text, _ = edit_material_variants(text, edit_variant_emission)
     from cdmw.core.pac_xml_emission import rewrite_rgb_emission
     text = rewrite_rgb_emission(text, {name: (value.rgb, value.hex_color()) for name, value in settings.items()})
-    files[path] = replace(source, data=(b"\xef\xbb\xbf" if source.data.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8"))
+    files[path] = replace(source, data=encode_pac_xml_text(text, source_format))
     return tuple(files.values())
 
 

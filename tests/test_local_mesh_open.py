@@ -343,7 +343,7 @@ def test_drop_routing_handles_all_supported_types_and_rust_coalescing(
     # 2. Interchange mesh with companion -> import_editable_package
     assert handle_mesh_editor_dropped_paths(fake_shell, fake_doc, [roundtrip_glb]) is True
     assert rust_sent[-1]["command"] == "import_editable_package"
-    assert rust_sent[-1]["arguments"]["path"] == str(tmp_path)
+    assert rust_sent[-1]["arguments"]["path"] == str(roundtrip_glb)
 
     # 3. Interchange mesh without companion -> replacement_choose + source_path_override
     replacement_flow.source_path_override = None
@@ -459,3 +459,15 @@ def test_command_palette_and_saved_work_non_vanilla_loose_mod(tmp_path: Path, mo
     bridge = _FakeBridge()
     bridge._reveal_mesh_saved_work_source(row, {})
     assert routed == [(pac.resolve(), mod_root.resolve(), row.display_name)]
+
+
+def test_steamapps_common_path_is_never_classified_as_game_root_and_str_has_inferred_path(tmp_path: Path) -> None:
+    steam_mesh = tmp_path / "steamapps" / "common" / "Crimson Desert" / "loose" / "custom_armor.pac"
+    steam_mesh.parent.mkdir(parents=True)
+    steam_mesh.write_bytes(b"PAR ")
+    vpath, root, inferred = infer_local_mesh_virtual_path(steam_mesh)
+    assert inferred is False
+    assert vpath == "local/custom_armor.pac"
+    assert root == steam_mesh.parent.resolve()
+    assert has_inferred_game_path("character/model/1_pc/sword.pac") is True
+    assert has_inferred_game_path("local/custom_armor.pac") is False

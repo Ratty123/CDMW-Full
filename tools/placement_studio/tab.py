@@ -402,6 +402,16 @@ class PlacementStudioTab(QWidget):
             for number, task in enumerate(owner.findChildren(LatestTask)):
                 if task._thread is not None and all(task._thread is not row[1] for row in tracked):
                     tracked.append((task.objectName() or f'preparation_{number}', task._thread, task))
+        for owner in (self, studio):
+            if owner is not None and hasattr(owner, 'findChildren'):
+                from cdmw.workers.mocap_worker import MocapWorkerOwner
+                from tools.placement_studio.mocap_import_dialog import MocapImportDialog
+
+                for child_type in (MocapWorkerOwner, MocapImportDialog):
+                    for child in owner.findChildren(child_type):
+                        for row in child.iter_shutdown_workers():
+                            if all(row[1] is not existing[1] for existing in tracked):
+                                tracked.append(row)
         return tuple((name, thread, worker) for name, thread, worker in tracked if thread is not None)
 
     def request_shutdown(self) -> None:
@@ -415,6 +425,12 @@ class PlacementStudioTab(QWidget):
             if owner is not None and hasattr(owner, 'findChildren'):
                 for task in owner.findChildren(LatestTask):
                     task.shutdown()
+                from cdmw.workers.mocap_worker import MocapWorkerOwner
+                from tools.placement_studio.mocap_import_dialog import MocapImportDialog
+
+                for child_type in (MocapWorkerOwner, MocapImportDialog):
+                    for child in owner.findChildren(child_type):
+                        child.request_shutdown()
         studio = self._studio
         if studio is not None and hasattr(studio, 'close'):
             studio.close()

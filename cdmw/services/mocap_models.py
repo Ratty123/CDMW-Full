@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -75,7 +76,18 @@ def mocap_models_dir(override: Optional[Path | str] = None) -> Path:
     return base / "CDMW" / "mocap_models"
 
 
+_SHA256_CACHE: dict[tuple[str, int, int], str] = {}
+_LOCAL_SIDECAR_SUFFIX = ".local.sha256"
+
+
 def file_sha256(path: Path) -> str:
+    """Compute hex SHA-256 of `path`, memoized by `(path, size, mtime_ns)`."""
+
+    stat = path.stat()
+    key = (str(path), int(stat.st_size), int(stat.st_mtime_ns))
+    cached_digest = _SHA256_CACHE.get(key)
+    if cached_digest is not None:
+        return cached_digest
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         while True:
@@ -83,7 +95,15 @@ def file_sha256(path: Path) -> str:
             if not chunk:
                 break
             digest.update(chunk)
-    return digest.hexdigest()
+    out = digest.hexdigest()
+    if len(_SHA256_CACHE) > 64:
+        _SHA256_CACHE.clear()
+    _SHA256_CACHE[key] = out
+    return out
+
+
+def _local_sidecar_path(dest: Path) -> Path:
+    return dest.with_name(dest.name + _LOCAL_SIDECAR_SUFFIX)
 
 
 def resolve_model_path(
@@ -102,8 +122,16 @@ def resolve_model_path(
     cached = mocap_models_dir(cache_dir) / spec.filename
     if not cached.is_file():
         return None
-    if file_sha256(cached).lower() == spec.sha256.lower():
+    actual = file_sha256(cached).lower()
+    if actual == spec.sha256.lower():
         return cached
+    sidecar = _local_sidecar_path(cached)
+    if sidecar.is_file():
+        try:
+            if sidecar.read_text(encoding="utf-8").strip().lower() == actual:
+                return cached
+        except (OSError, UnicodeDecodeError):
+            return None
     return None
 
 
@@ -124,10 +152,12 @@ def register_local_model(
     dest_dir = mocap_models_dir(cache_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / spec.filename
-    part = dest_dir / f"{spec.filename}.part"
+    part = dest_dir / f"{spec.filename}.{uuid.uuid4().hex}.part"
     try:
         shutil.copy2(src, part)
+        digest = file_sha256(part)
         os.replace(part, dest)
+        _local_sidecar_path(dest).write_text(digest + "\n", encoding="utf-8")
     finally:
         if part.exists():
             part.unlink(missing_ok=True)
@@ -142,7 +172,7 @@ def download_model(
     should_stop: Optional[Callable[[], bool]] = None,
     opener: Optional[Callable[[Request], object]] = None,
 ) -> Path:
-    """Download `tier_id` into `<cache>/<filename>.part`, verify SHA-256, and promote atomically."""
+    """Download `tier_id` into `<cache>/<filename>.<uuid>.part`, verify SHA-256, and promote atomically."""
 
     spec = get_model_spec(tier_id)
     dest_dir = mocap_models_dir(cache_dir)
@@ -154,9 +184,9 @@ def download_model(
             on_progress(spec.size_bytes, spec.size_bytes)
         return existing
 
-    part = dest_dir / f"{spec.filename}.part"
+    part = dest_dir / f"{spec.filename}.{uuid.uuid4().hex}.part"
     req = Request(spec.url, headers={"User-Agent": "CrimsonDesertModWorkbench/mocap"})
-    open_fn = opener or (lambda r: urlopen(r, timeout=30))
+    open_fn = opener or (lambda r: urlopen(r, timeout=5))
     digest = hashlib.sha256()
     received = 0
     try:
@@ -166,9 +196,11 @@ def download_model(
                 while True:
                     if should_stop is not None and should_stop():
                         raise MocapModelError("Model download cancelled.")
-                    chunk = resp.read(256 * 1024)
+                    chunk = resp.read(64 * 1024)
                     if not chunk:
                         break
+                    if should_stop is not None and should_stop():
+                        raise MocapModelError("Model download cancelled.")
                     handle.write(chunk)
                     digest.update(chunk)
                     received += len(chunk)

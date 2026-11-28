@@ -94,6 +94,7 @@ def _doc(data: bytes):
 
 
 def install_fake_prefabs(monkeypatch):
+    import cdmw.services.atmosphere_service  # bind the real prefab decoder before patching
     import cdmw.core.prefab_binary as binary
     import cdmw.core.prefab_binary_edit as edit
 

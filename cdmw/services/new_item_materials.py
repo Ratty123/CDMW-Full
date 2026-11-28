@@ -192,7 +192,44 @@ def source_materials_from_import(result: object, scene: object) -> Dict[str, Sou
             slots.setdefault("roughness_factor", 1.0 if packed or "roughness" in slots else PREVIEW_DEFAULT_ROUGHNESS)
             slots.setdefault("metallic_factor", 1.0 if packed or "metallic" in slots else PREVIEW_DEFAULT_METALNESS)
         if name:
-            bindings.setdefault(name.casefold(), SourceMaterialTextures(name=name, **slots))
+            key = name.casefold()
+            candidate = SourceMaterialTextures(name=name, **slots)
+            existing = bindings.get(key)
+            if existing is None:
+                bindings[key] = candidate
+            else:
+                merged_rough = existing.roughness or candidate.roughness
+                merged_metal = existing.metallic or candidate.metallic
+                merged_mat = existing.material or candidate.material
+                bindings[key] = replace(
+                    existing,
+                    base=existing.base or candidate.base,
+                    normal=existing.normal or candidate.normal,
+                    material=merged_mat,
+                    emissive=existing.emissive or candidate.emissive,
+                    emissive_color=existing.emissive_color or candidate.emissive_color,
+                    emissive_intensity=(
+                        existing.emissive_intensity
+                        if existing.emissive_intensity != 1.0
+                        else candidate.emissive_intensity
+                    ),
+                    roughness=merged_rough,
+                    metallic=merged_metal,
+                    roughness_factor=(
+                        1.0
+                        if (merged_mat or merged_rough) and existing.roughness_factor != 1.0 and candidate.roughness_factor == 1.0
+                        else existing.roughness_factor
+                    ),
+                    metallic_factor=(
+                        1.0
+                        if (merged_mat or merged_metal) and existing.metallic_factor != 1.0 and candidate.metallic_factor == 1.0
+                        else existing.metallic_factor
+                    ),
+                    alpha_mode=existing.alpha_mode or candidate.alpha_mode,
+                    double_sided=existing.double_sided or candidate.double_sided,
+                    transmission_factor=existing.transmission_factor or candidate.transmission_factor,
+                    base_slot=existing.base_slot or candidate.base_slot,
+                )
     out: Dict[str, SourceMaterialTextures] = {}
     for section in tuple(getattr(result, "source_owned_output_draw_sections", ()) or ()):
         target = str(getattr(section, "target_submesh_name", "") or "").casefold()
@@ -251,7 +288,8 @@ def encode_sp_from_png(png: Path, *, on_log: Optional[Callable[[str], None]] = N
         produced = Path(temp) / f"{png.stem}_sp.dds"
         report = encode_dds_with_directxtex(
             prepared, produced, dds_format="BC1_UNORM", width=width, height=height,
-            mip_count=max_mips_for_size(width, height), on_log=on_log,
+            mip_count=max_mips_for_size(width, height),
+            source_color_policy="ignore_srgb_metadata", on_log=on_log,
         )
         if not report or not produced.is_file() or produced.stat().st_size == 0:
             raise NewItemPlanError(f"the DDS encoder produced nothing for {png.name}")
@@ -273,7 +311,11 @@ def encode_sp_from_factors(roughness: float, metallic: float, *, on_log: Optiona
         prepared = Path(temp) / f"factors_r{g}_m{b}_sp.png"
         Image.new("RGB", (16, 16), (255, g, b)).save(prepared)
         produced = Path(temp) / f"factors_r{g}_m{b}_sp.dds"
-        report = encode_dds_with_directxtex(prepared, produced, dds_format="BC1_UNORM", width=16, height=16, mip_count=max_mips_for_size(16, 16), on_log=on_log)
+        report = encode_dds_with_directxtex(
+            prepared, produced, dds_format="BC1_UNORM", width=16, height=16,
+            mip_count=max_mips_for_size(16, 16), source_color_policy="ignore_srgb_metadata",
+            on_log=on_log,
+        )
         if not report or not produced.is_file() or produced.stat().st_size == 0:
             raise NewItemPlanError("the DDS encoder produced nothing for the factor-only _sp")
         return produced.read_bytes()
@@ -288,11 +330,12 @@ def _encode_source_sp(source: SourceMaterialTextures, encode: Callable[[Path], b
         return encode(source.material)
 
     from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
     maps = {}
     for role, path in (("material", source.material), ("roughness", source.roughness), ("metallic", source.metallic)):
         if path is not None:
-            with Image.open(path) as image:
+            with open_image_with_dds_fallback(path, slot_kind="material") as image:
                 maps[role] = image.convert("RGB")
     size = (max(image.width for image in maps.values()), max(image.height for image in maps.values()))
     packed = maps.get("material")
@@ -310,15 +353,95 @@ def _encode_source_sp(source: SourceMaterialTextures, encode: Callable[[Path], b
         return encode(prepared)
 
 
+def _encode_atlas_sp(source: SourceMaterialTextures, encode: Callable[[Path], bytes]) -> Optional[bytes]:
+    """Bake a Plain PBR _sp atlas (R=255, G=roughness, B=metallic) directly from atlas_sources without matte clamping."""
+    from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
+    from cdmw.modding.material_atlas import (
+        atlas_tile_layout,
+        paste_atlas_tile_with_gutter,
+        resize_atlas_tile,
+    )
+
+    section = getattr(source, "atlas_section", None)
+    rects = tuple(getattr(section, "atlas_rects", ()) or ())
+    atlas_sources = tuple(getattr(source, "atlas_sources", ()) or ())
+    if section is None or not rects or not atlas_sources:
+        return None
+    parts_by_name = {part.name.casefold(): part for part in atlas_sources}
+    tiles = []
+    for rect in rects:
+        part = parts_by_name.get(str(getattr(rect, "source_material_name", "") or "").casefold())
+        if part is None:
+            return None
+        roughness = max(0.0, min(1.0, float(part.roughness_factor)))
+        metallic = max(0.0, min(1.0, float(part.metallic_factor)))
+        maps = {}
+        for role, path in (("material", part.material), ("roughness", part.roughness), ("metallic", part.metallic)):
+            if path is not None and Path(path).is_file():
+                with open_image_with_dds_fallback(path, slot_kind="material") as image:
+                    maps[role] = image.convert("RGB")
+        if maps:
+            size = (max(img.width for img in maps.values()), max(img.height for img in maps.values()))
+            packed = maps.get("material")
+            rgb = packed.resize(size, Image.Resampling.BILINEAR) if packed is not None else Image.new("RGB", size, "white")
+            red, green, blue = rgb.split()
+            if "roughness" in maps:
+                green = maps["roughness"].resize(size, Image.Resampling.BILINEAR).getchannel("R")
+            if "metallic" in maps:
+                blue = maps["metallic"].resize(size, Image.Resampling.BILINEAR).getchannel("R")
+            green = green.point([round(v * roughness) for v in range(256)])
+            blue = blue.point([round(v * metallic) for v in range(256)])
+            tile = Image.merge("RGBA", (Image.new("L", size, 255), green, blue, Image.new("L", size, 255)))
+            for img in maps.values():
+                img.close()
+        else:
+            tile = Image.new("RGBA", (16, 16), (255, round(roughness * 255), round(metallic * 255), 255))
+        tiles.append((rect, tile))
+
+    columns = max(1, round(1.0 / max(1e-6, min(float(getattr(rect, "width", 1.0) or 1.0) for rect in rects))))
+    rows = max(1, round(1.0 / max(1e-6, min(float(getattr(rect, "height", 1.0) or 1.0) for rect in rects))))
+    padding = int(getattr(section, "atlas_padding", 8) or 8)
+    max_width = max((tile.width for _r, tile in tiles), default=16)
+    max_height = max((tile.height for _r, tile in tiles), default=16)
+    cell_width, content_width, gutter_x = atlas_tile_layout(max(16, max_width), 4096 // columns, padding)
+    cell_height, content_height, gutter_y = atlas_tile_layout(max(16, max_height), 4096 // rows, padding)
+    if not cell_width or not cell_height or columns * cell_width > 4096 or rows * cell_height > 4096:
+        for _r, tile in tiles:
+            tile.close()
+        return None
+    atlas = Image.new("RGBA", (columns * cell_width, rows * cell_height), (255, 128, 0, 255))
+    try:
+        for rect, tile in tiles:
+            column = max(0, min(columns - 1, int(round(float(getattr(rect, "x", 0.0) or 0.0) * columns))))
+            row = max(0, min(rows - 1, int(round(float(getattr(rect, "y", 0.0) or 0.0) * rows))))
+            resized = resize_atlas_tile(tile, (content_width, content_height), "material_mask")
+            paste_atlas_tile_with_gutter(
+                atlas,
+                resized,
+                origin=(column * cell_width, (rows - 1 - row) * cell_height),
+                gutter=(gutter_x, gutter_y),
+            )
+            resized.close()
+            tile.close()
+        with tempfile.TemporaryDirectory(prefix="cdmw_new_item_atlas_sp_") as temp:
+            prepared = Path(temp) / "atlas_sp.png"
+            atlas.convert("RGB").save(prepared)
+            return encode(prepared)
+    finally:
+        atlas.close()
+
+
 def _encode_source_emissive(source: SourceMaterialTextures, encode: Callable[[Path], Tuple[bytes, str]]) -> Tuple[bytes, str]:
     """Apply the authored colour multiplier before reducing RGB to game emission."""
 
     if not source.emissive_color or source.emissive_color.upper() == "#FFFFFFFF":
         return encode(source.emissive)
     from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
 
     factor = tuple(int(source.emissive_color[index:index + 2], 16) / 255.0 for index in (1, 3, 5))
-    with Image.open(source.emissive) as image:
+    with open_image_with_dds_fallback(source.emissive, slot_kind="emissive") as image:
         channels = image.convert("RGB").split()
     adjusted = Image.merge("RGB", tuple(channel.point([round(value * scale) for value in range(256)]) for channel, scale in zip(channels, factor)))
     with tempfile.TemporaryDirectory(prefix="cdmw_new_item_emi_factor_") as temp:
@@ -352,11 +475,14 @@ def _encode_atlas_emissive(
     if peak_strength <= 0.0:
         return None
 
+    from PIL import Image
+    from cdmw.core.texture_native import open_image_with_dds_fallback
+
     with tempfile.TemporaryDirectory(prefix="cdmw_new_item_atlas_emi_") as temp:
         texture_sets = {}
         for index, (part, color, strength, override) in enumerate(choices):
             if part.emissive is not None:
-                with Image.open(part.emissive) as original:
+                with open_image_with_dds_fallback(part.emissive, slot_kind="emissive") as original:
                     image = original.convert("RGB")
                 if override:
                     # Match the separate-material route: keep the authored mask
@@ -408,10 +534,10 @@ def encode_emissive_from_png(png: Path, *, on_log: Optional[Callable[[str], None
     import numpy as np
     from PIL import Image
 
-    from cdmw.core.texture_native import encode_dds_with_directxtex
+    from cdmw.core.texture_native import encode_dds_with_directxtex, open_image_with_dds_fallback
     from cdmw.domain.textures.output import max_mips_for_size
 
-    with Image.open(png) as image:
+    with open_image_with_dds_fallback(png, slot_kind="emissive") as image:
         width, height = image.size
         rgb = image.convert("RGB")
     pixels = np.asarray(rgb, dtype=np.float64).reshape(-1, 3)
@@ -434,7 +560,8 @@ def encode_emissive_from_png(png: Path, *, on_log: Optional[Callable[[str], None
         produced = Path(temp) / f"{png.stem}_emi.dds"
         report = encode_dds_with_directxtex(
             prepared, produced, dds_format="BC4_UNORM", width=width, height=height,
-            mip_count=max_mips_for_size(width, height), on_log=on_log,
+            mip_count=max_mips_for_size(width, height),
+            source_color_policy="ignore_srgb_metadata", on_log=on_log,
         )
         if not report or not produced.is_file() or produced.stat().st_size == 0:
             raise NewItemPlanError(f"the DDS encoder produced nothing for {png.name}")
@@ -467,7 +594,8 @@ def encode_emissive_solid(*, on_log: Optional[Callable[[str], None]] = None) -> 
         produced = Path(temp) / "glow_emi.dds"
         report = encode_dds_with_directxtex(
             prepared, produced, dds_format="BC4_UNORM", width=16, height=16,
-            mip_count=max_mips_for_size(16, 16), on_log=on_log,
+            mip_count=max_mips_for_size(16, 16), source_color_policy="ignore_srgb_metadata",
+            on_log=on_log,
         )
         if not report or not produced.is_file() or produced.stat().st_size == 0:
             raise NewItemPlanError("the DDS encoder produced nothing for the solid glow map")
@@ -477,7 +605,7 @@ def encode_emissive_solid(*, on_log: Optional[Callable[[str], None]] = None) -> 
 def encode_rgb_emissive(path, *, on_log=None, stop_event=None):
     """Retain authored DDS bytes; encode other RGB/alpha inputs without greyscaling."""
     from cdmw.core.common import raise_if_cancelled
-    from cdmw.core.texture_native import encode_dds_with_directxtex
+    from cdmw.core.texture_native import encode_dds_with_directxtex, open_image_with_dds_fallback
     from cdmw.domain.textures.output import max_mips_for_size
     from PIL import Image
 
@@ -489,14 +617,14 @@ def encode_rgb_emissive(path, *, on_log=None, stop_event=None):
         if not info.mip_levels:
             raise NewItemPlanError(f"Invalid RGB glow DDS: {path.name}: {info.reason}")
         return path.read_bytes()
-    with Image.open(path) as image:
+    with open_image_with_dds_fallback(path, slot_kind="emissive") as image:
         rgba = image.convert("RGBA")
     with tempfile.TemporaryDirectory(prefix="cdmw_rgb_glow_") as temp:
         source, output = Path(temp) / "glow.png", Path(temp) / "glow.dds"
         rgba.save(source)
         report = encode_dds_with_directxtex(source, output, dds_format="BC7_UNORM",
-            width=rgba.width, height=rgba.height, mip_count=max_mips_for_size(*rgba.size), on_log=on_log,
-            stop_event=stop_event)
+            width=rgba.width, height=rgba.height, mip_count=max_mips_for_size(*rgba.size),
+            source_color_policy="ignore_srgb_metadata", on_log=on_log, stop_event=stop_event)
         raise_if_cancelled(stop_event)
         if not report or not output.is_file():
             raise NewItemPlanError(f"The DDS encoder produced no RGB glow map for {path.name}.")
@@ -733,219 +861,257 @@ def route_plain_pbr(
     glow_parts = {str(name).casefold() for name in tuple(getattr(glow, "parts", ()) or ())}
     glow_color = str(getattr(glow, "hex_color", lambda: "#FFFFFFFF")() or "#FFFFFFFF")
     glow_intensity = float(getattr(glow, "intensity", 1.0))
-    xml_key, text, bom, by_lower, wrappers, source_by_base = _plain_pbr_inputs(files, sources)
-    replacements: Dict[str, PlainMaterial] = {}
+    xml_key, text, bom, by_lower, _wrappers, source_by_base = _plain_pbr_inputs(files, sources)
+    from cdmw.core.material_shader_controls import edit_material_variants
+
     new_files: Dict[str, bytes] = {}
     emissive_done: Dict[str, Tuple[str, str]] = {}
     translucent_bases: Dict[str, str] = {}
+    atlas_sp_done: Dict[str, str] = {}
     transparency_masks = {}
     lines = list(files.notes)
     warnings = list(files.warnings)
     encoded = []
     warned_sources: set[str] = set()
-    for wrapper in wrappers:
-        raise_if_cancelled(stop_event)
-        owned = {name: path for name, path in wrapper.textures.items() if path.replace("\\", "/").casefold() in by_lower}
-        if not owned:
-            continue
-        base = owned.get("_baseColorTexture") or owned.get("_overlayColorTexture")
-        if not base:
-            warnings.append(f"{wrapper.submesh_name}: the import gave it no base colour texture, so its material is left as the Builder wrote it.")
-            continue
-        normal = owned.get("_normalTexture", "")
-        source = sources.get(wrapper.submesh_name.casefold()) or source_by_base.get(base.replace("\\", "/").casefold())
-        matches = selected_translucency(translucency, wrapper.submesh_name, source)
-        translucent_matches.update(matches)
-        # A source transmission hint is not an explicit glass edit. Keep the
-        # normal material route for every part the user has not selected.
-        absorption = translucency.values_for(*matches) if matches else None
-        if matches and translucency.surface_for(*matches) is not None:
-            surface_settings[wrapper.submesh_name] = translucency.surface_for(*matches)
-            absorption_settings[wrapper.submesh_name] = absorption
-        is_atlas = source is not None and source.atlas_section is not None
-        mask = translucency.mask_for(*matches) if translucency is not None and matches else None
-        if mask is not None:
+    all_rewritten: list[str] = []
+
+    def route_variant(fragment: str):
+        replacements: Dict[str, PlainMaterial] = {}
+        for wrapper in find_material_wrappers(fragment):
+            raise_if_cancelled(stop_event)
+            owned = {name: path for name, path in wrapper.textures.items() if path.replace("\\", "/").casefold() in by_lower}
+            if not owned:
+                continue
+            base = owned.get("_baseColorTexture") or owned.get("_overlayColorTexture")
+            if not base:
+                warnings.append(f"{wrapper.submesh_name}: the import gave it no base colour texture, so its material is left as the Builder wrote it.")
+                continue
+            normal = owned.get("_normalTexture", "")
+            source = sources.get(wrapper.submesh_name.casefold()) or source_by_base.get(base.replace("\\", "/").casefold())
+            matches = selected_translucency(translucency, wrapper.submesh_name, source)
+            translucent_matches.update(matches)
+            # A source transmission hint is not an explicit glass edit. Keep the
+            # normal material route for every part the user has not selected.
+            absorption = translucency.values_for(*matches) if matches else None
+            if matches and translucency.surface_for(*matches) is not None:
+                surface_settings[wrapper.submesh_name] = translucency.surface_for(*matches)
+                absorption_settings[wrapper.submesh_name] = absorption
+            is_atlas = source is not None and source.atlas_section is not None
+            mask = translucency.mask_for(*matches) if translucency is not None and matches else None
+            if mask is not None:
+                if is_atlas:
+                    raise NewItemPlanError("Painted transparency needs separate material textures. Import these atlas parts separately before painting.")
+                transparency_masks[wrapper.submesh_name] = mask
+            if is_atlas and (animation.active or rgb is not None) and glow_parts & {
+                wrapper.submesh_name.casefold(), source.name.casefold(),
+                str(source.atlas_section.target_submesh_name).casefold(),
+                *(part.name.casefold() for part in source.atlas_sources),
+            }:
+                raise NewItemPlanError(f"{source.name}: animated/RGB glow requires a separate material part; split this atlas before applying it.")
+            if source is not None and not is_atlas and source.normal is None:
+                normal = ""
+            source_name = source.name if source is not None else wrapper.submesh_name
+            if absorption is not None and source is not None:
+                # A base can be shared with an opaque part. Give the glass its own
+                # source-derived encode; transcoding the Builder's BC1 cannot restore
+                # the colour precision that absorption amplifies into visible noise.
+                precise_base = _sp_path_for(base, source.name).removesuffix("_sp.dds") + "_translucent_base.dds"
+                if precise_base not in translucent_bases:
+                    data = encode_translucent_base(source, on_log=on_log, stop_event=stop_event)
+                    translucent_bases[precise_base] = precise_base if data is not None else base
+                    if data is not None:
+                        new_files[precise_base] = data
+                        encoded.append(precise_base)
+                base = translucent_bases[precise_base]
+            if source is not None and source.name not in warned_sources:
+                warned_sources.add(source.name)
+                if source.alpha_mode in {"BLEND", "MASK"} and absorption is None:
+                    detail = f" (cutoff {source.alpha_cutoff:g})" if source.alpha_mode == "MASK" else ""
+                    warnings.append(
+                        f"{source.name}: source {source.alpha_mode}{detail} opacity is retained in the base DDS, "
+                        "but the plain-PBR game shader has no verified mapping for this alpha mode; "
+                        "the exported material does not support the source transparency behavior."
+                    )
+                if source.double_sided and absorption is None:
+                    warnings.append(f"{source.name}: the source is double-sided; the plain-PBR export has no verified two-sided game shader mapping.")
+            material = ""
+            how = ""
             if is_atlas:
-                raise NewItemPlanError("Painted transparency needs separate material textures. Import these atlas parts separately before painting.")
-            transparency_masks[wrapper.submesh_name] = mask
-        if is_atlas and (animation.active or rgb is not None) and glow_parts & {
-            wrapper.submesh_name.casefold(), source.name.casefold(),
-            str(source.atlas_section.target_submesh_name).casefold(),
-            *(part.name.casefold() for part in source.atlas_sources),
-        }:
-            raise NewItemPlanError(f"{source.name}: animated/RGB glow requires a separate material part; split this atlas before applying it.")
-        if source is not None and not is_atlas and source.normal is None:
-            normal = ""
-        source_name = source.name if source is not None else wrapper.submesh_name
-        if absorption is not None and source is not None:
-            # A base can be shared with an opaque part. Give the glass its own
-            # source-derived encode; transcoding the Builder's BC1 cannot restore
-            # the colour precision that absorption amplifies into visible noise.
-            precise_base = _sp_path_for(base, source.name).removesuffix("_sp.dds") + "_translucent_base.dds"
-            if precise_base not in translucent_bases:
-                data = encode_translucent_base(source, on_log=on_log, stop_event=stop_event)
-                translucent_bases[precise_base] = precise_base if data is not None else base
-                if data is not None:
-                    new_files[precise_base] = data
-                    encoded.append(precise_base)
-            base = translucent_bases[precise_base]
-        if source is not None and source.name not in warned_sources:
-            warned_sources.add(source.name)
-            if source.alpha_mode in {"BLEND", "MASK"} and absorption is None:
-                detail = f" (cutoff {source.alpha_cutoff:g})" if source.alpha_mode == "MASK" else ""
-                warnings.append(
-                    f"{source.name}: source {source.alpha_mode}{detail} opacity is retained in the base DDS, "
-                    "but the plain-PBR game shader has no verified mapping for this alpha mode; "
-                    "the exported material does not support the source transparency behavior."
-                )
-            if source.double_sided and absorption is None:
-                warnings.append(f"{source.name}: the source is double-sided; the plain-PBR export has no verified two-sided game shader mapping.")
-        material = ""
-        how = ""
-        if is_atlas:
-            material = owned.get("_detailMaskTexture", "")
-            how = "_sp from the Builder's baked material atlas"
-        elif source is not None and any(path is not None for path in (source.material, source.roughness, source.metallic)):
-            source_map_names = ", ".join(path.name for path in (source.material, source.roughness, source.metallic) if path is not None)
-            sp_path = _sp_path_for(base, source.name)
-            if sp_path.casefold() not in {k.casefold() for k in new_files}:
-                if on_log:
-                    on_log(f"Encoding {source_map_names} -> {sp_path.rsplit('/', 1)[-1]} (BC1, G roughness, B metalness)")
-                new_files[sp_path] = _encode_source_sp(source, encode)
-                encoded.append(sp_path)
-            material = sp_path
-            how = f"_sp from {source_map_names}"
-        elif source is not None:
-            # a source with factors and no map: a solid _sp says what the factors say
-            sp_path = _sp_path_for(base, source.name)
-            if sp_path.casefold() not in {k.casefold() for k in new_files}:
-                if on_log:
-                    on_log(f"Encoding a solid _sp for {source.name} (roughness {source.roughness_factor:g}, metalness {source.metallic_factor:g}) -> {sp_path.rsplit('/', 1)[-1]}")
-                new_files[sp_path] = encode_factors(source.roughness_factor, source.metallic_factor)
-                encoded.append(sp_path)
-            material = sp_path
-            how = f"_sp from the source's factors (roughness {source.roughness_factor:g}, metalness {source.metallic_factor:g})"
-        elif owned.get("_detailMaskTexture"):
-            material = owned["_detailMaskTexture"]
-            how = "_sp from the Builder's material mask (its roughness clamped towards matte)"
-            warnings.append(f"{wrapper.submesh_name}: no source metallic/roughness map is known, so the Builder's mask stands in as _sp; its roughness was clamped towards matte.")
-        else:
-            how = "no _sp (the shader's default roughness and metalness)"
-        emissive = owned.get("_emissiveIntensityTexture", "")
-        color = wrapper.value("_emissiveColor") or "#FFFFFFFF"
-        try:
-            intensity = float(wrapper.value("_emissiveIntensity") or 1.0)
-        except ValueError:
-            intensity = 1.0
-        # by the source material the reader picked, or by the wrapper name a caller used
-        wants_glow = wrapper.submesh_name.casefold() in glow_parts or (
-            source is not None and str(source.name or "").casefold() in glow_parts
-        )
-        if wants_glow and (animation.active or rgb is not None):
-            animation_settings[wrapper.submesh_name] = animation
-        if wants_glow and rgb is not None:
-            if source is None or source.emissive is None:
-                raise NewItemPlanError(f"{source_name}: RGB glow needs a source glow texture.")
-            rgb_settings[wrapper.submesh_name] = (rgb, glow_color)
-        factor_glow = (
-            source is not None and source.emissive is None
-            and bool(source.emissive_color) and source.emissive_color[:7] != "#000000" and source.emissive_intensity > 0.0
-        )
-        if is_atlas:
-            baked = _encode_atlas_emissive(source, encode_emissive, glow)
-            if baked is None:
-                emissive, color, intensity = "", "#FFFFFFFF", 0.0
+                sp_path = _sp_path_for(base, source.name)
+                sp_key = sp_path.casefold()
+                if sp_key in atlas_sp_done:
+                    material = atlas_sp_done[sp_key]
+                    how = "_sp from source atlas PBR maps/factors"
+                else:
+                    atlas_sp_data = _encode_atlas_sp(source, encode)
+                    if atlas_sp_data is not None:
+                        if sp_key not in {k.casefold() for k in new_files}:
+                            new_files[sp_path] = atlas_sp_data
+                            encoded.append(sp_path)
+                        atlas_sp_done[sp_key] = sp_path
+                        material = sp_path
+                        how = "_sp from source atlas PBR maps/factors"
+                    else:
+                        material = owned.get("_detailMaskTexture", "")
+                        how = "_sp from the Builder's baked material atlas"
+                        if material:
+                            warnings.append(
+                                f"{wrapper.submesh_name}: no raw atlas PBR sources were available, "
+                                "so the Builder's baked atlas stands in as _sp (matte-clamped)."
+                            )
+            elif source is not None and any(path is not None for path in (source.material, source.roughness, source.metallic)):
+                source_map_names = ", ".join(path.name for path in (source.material, source.roughness, source.metallic) if path is not None)
+                sp_path = _sp_path_for(base, source.name)
+                if sp_path.casefold() not in {k.casefold() for k in new_files}:
+                    if on_log:
+                        on_log(f"Encoding {source_map_names} -> {sp_path.rsplit('/', 1)[-1]} (BC1, G roughness, B metalness)")
+                    new_files[sp_path] = _encode_source_sp(source, encode)
+                    encoded.append(sp_path)
+                material = sp_path
+                how = f"_sp from {source_map_names}"
+            elif source is not None:
+                # a source with factors and no map: a solid _sp says what the factors say
+                sp_path = _sp_path_for(base, source.name)
+                if sp_path.casefold() not in {k.casefold() for k in new_files}:
+                    if on_log:
+                        on_log(f"Encoding a solid _sp for {source.name} (roughness {source.roughness_factor:g}, metalness {source.metallic_factor:g}) -> {sp_path.rsplit('/', 1)[-1]}")
+                    new_files[sp_path] = encode_factors(source.roughness_factor, source.metallic_factor)
+                    encoded.append(sp_path)
+                material = sp_path
+                how = f"_sp from the source's factors (roughness {source.roughness_factor:g}, metalness {source.metallic_factor:g})"
+            elif owned.get("_detailMaskTexture"):
+                material = owned["_detailMaskTexture"]
+                how = "_sp from the Builder's material mask (its roughness clamped towards matte)"
+                warnings.append(f"{wrapper.submesh_name}: no source metallic/roughness map is known, so the Builder's mask stands in as _sp; its roughness was clamped towards matte.")
             else:
-                data, color, intensity = baked
-                emissive = _emi_path_for(base, source_name)
-                new_files[emissive] = data
-                encoded.append(emissive)
-        elif factor_glow and not wants_glow:
-            # the model's own glow, stated as a factor rather than a map: a solid map is
-            # what "this whole material glows" means, and the colour and strength are the
-            # source's own
-            emissive = _emi_path_for(base, source_name)
-            key = emissive.replace("\\", "/").casefold()
-            if key not in emissive_done:
-                if on_log:
-                    on_log(f"Encoding a solid glow map for {source.name} -> {emissive.rsplit('/', 1)[-1]} "
-                           f"(BC4, {source.emissive_color} x{source.emissive_intensity:g} from the source's emissive factor)")
-                new_files[emissive] = encode_glow()
-                encoded.append(emissive)
-                emissive_done[key] = (emissive, source.emissive_color)
-            emissive = emissive_done[key][0]
-            color, intensity = source.emissive_color, source.emissive_intensity
-        elif wants_glow and (source is None or source.emissive is None):
-            # the reader asked for this part: a solid map, their colour, their strength
-            emissive = _emi_path_for(base, source_name)
-            key = emissive.replace("\\", "/").casefold()
-            if key not in emissive_done:
-                if on_log:
-                    on_log(f"Encoding a solid glow map for {wrapper.submesh_name} -> {emissive.rsplit('/', 1)[-1]} (BC4)")
-                new_files[emissive] = encode_glow()
-                encoded.append(emissive)
-                emissive_done[key] = (emissive, glow_color)
-            emissive = emissive_done[key][0]
-            color, intensity = glow_color, glow_intensity
-        elif emissive and (source is None or source.emissive is None):
-            # The template's material glows and the import brought nothing to glow with.
-            # The map the Builder generates for that slot is a flat mid-grey -- "glow at
-            # half strength everywhere" -- and the template's own intensity is up at 10 on
-            # a magic sword, so an imported blade came out lit like a torch, its albedo
-            # washed out under the colour the template glowed in. A model that did not ask
-            # to glow does not glow: dropping the binding takes the shader back to
-            # SkinnedMeshStandard and the flat map out of the payload with it.
-            warnings.append(
-                f"{wrapper.submesh_name}: the template's material glows and your model brought no emissive map, "
-                "so the glow is off. Choose the parts that glow on the Model step if you want it."
+                how = "no _sp (the shader's default roughness and metalness)"
+            emissive = owned.get("_emissiveIntensityTexture", "")
+            color = wrapper.value("_emissiveColor") or "#FFFFFFFF"
+            try:
+                intensity = float(wrapper.value("_emissiveIntensity") or 1.0)
+            except ValueError:
+                intensity = 1.0
+            # by the source material the reader picked, or by the wrapper name a caller used
+            wants_glow = wrapper.submesh_name.casefold() in glow_parts or (
+                source is not None and str(source.name or "").casefold() in glow_parts
             )
-            emissive, color, intensity = "", "#FFFFFFFF", 1.0
-        elif source is not None and source.emissive is not None:
-            emissive = _emi_path_for(base, source_name)
+            if wants_glow and (animation.active or rgb is not None):
+                animation_settings[wrapper.submesh_name] = animation
             if wants_glow and rgb is not None:
-                emissive = emissive.removesuffix(".dds") + "_rgb.dds"
-            key = emissive.replace("\\", "/").casefold()
-            if key not in emissive_done:
-                if on_log:
-                    format_note = "RGB and alpha retained" if wants_glow and rgb is not None else "BC4 intensity, colour from the source"
-                    on_log(f"Encoding {source.emissive.name} -> {emissive.rsplit('/', 1)[-1]} ({format_note})")
-                data, color = ((encode_rgb_emissive(source.emissive, on_log=on_log, stop_event=stop_event), glow_color)
-                               if wants_glow and rgb is not None else _encode_source_emissive(source, encode_emissive))
-                new_files[emissive] = data
-                encoded.append(emissive)
-                emissive_done[key] = (emissive, color)
-            emissive, color = emissive_done[key]
-            intensity = source.emissive_intensity
-            if wants_glow:
-                # the source glows and the reader also said how: the map is the source's,
-                # the colour and the strength are theirs
-                color, intensity = glow_color, glow_intensity
-        regions = () if wants_glow and rgb is not None else glow_surface_regions(source, wrapper.submesh_name, glow_parts)
-        if regions:
-            payload = new_files.get(base)
-            if payload is None:
-                payload = files.side_files[by_lower[base.replace("\\", "/").casefold()]]
-            identity = hashlib.sha256(payload + glow_color.encode() + repr(regions).encode()).hexdigest()[:16]
-            coloured_base = base.removesuffix(".dds") + f"_glow_{identity}.dds"
-            if coloured_base not in new_files:
-                new_files[coloured_base] = encode_glow_surface(payload, glow_color, regions,
-                    part_name=wrapper.submesh_name, stop_event=stop_event)
-                encoded.append(coloured_base)
-            base = coloured_base
-        if absorption is not None and emissive:
-            warnings.append(
-                f"{source_name}: translucent emission keeps the emissive map, colour and strength, "
-                "but the game's translucent shader does not draw glow."
+                if source is None or source.emissive is None:
+                    raise NewItemPlanError(f"{source_name}: RGB glow needs a source glow texture.")
+                rgb_settings[wrapper.submesh_name] = (rgb, glow_color)
+            factor_glow = (
+                source is not None and source.emissive is None
+                and bool(source.emissive_color) and source.emissive_color[:7] != "#000000" and source.emissive_intensity > 0.0
             )
-        replacements[wrapper.submesh_name] = PlainMaterial(
-            base=base, normal=normal, material=material,
-            emissive_texture=emissive, emissive_color=color, emissive_intensity=intensity,
-            translucency=absorption,
-        )
-        parts = ["base", "normal" if normal else "no normal", how]
-        if emissive:
-            parts.append(f"emissive {color} x{intensity:g}")
-        lines.append(f"{wrapper.submesh_name}: {replacements[wrapper.submesh_name].shader}, " + ", ".join(parts))
+            if is_atlas:
+                baked = _encode_atlas_emissive(source, encode_emissive, glow)
+                if baked is None:
+                    emissive, color, intensity = "", "#FFFFFFFF", 0.0
+                else:
+                    data, color, intensity = baked
+                    emissive = _emi_path_for(base, source_name)
+                    new_files[emissive] = data
+                    encoded.append(emissive)
+            elif factor_glow and not wants_glow:
+                # the model's own glow, stated as a factor rather than a map: a solid map is
+                # what "this whole material glows" means, and the colour and strength are the
+                # source's own
+                emissive = _emi_path_for(base, source_name)
+                key = emissive.replace("\\", "/").casefold()
+                if key not in emissive_done:
+                    if on_log:
+                        on_log(f"Encoding a solid glow map for {source.name} -> {emissive.rsplit('/', 1)[-1]} "
+                               f"(BC4, {source.emissive_color} x{source.emissive_intensity:g} from the source's emissive factor)")
+                    new_files[emissive] = encode_glow()
+                    encoded.append(emissive)
+                    emissive_done[key] = (emissive, source.emissive_color)
+                emissive = emissive_done[key][0]
+                color, intensity = source.emissive_color, source.emissive_intensity
+            elif wants_glow and (source is None or source.emissive is None):
+                # the reader asked for this part: a solid map, their colour, their strength
+                emissive = _emi_path_for(base, source_name)
+                key = emissive.replace("\\", "/").casefold()
+                if key not in emissive_done:
+                    if on_log:
+                        on_log(f"Encoding a solid glow map for {wrapper.submesh_name} -> {emissive.rsplit('/', 1)[-1]} (BC4)")
+                    new_files[emissive] = encode_glow()
+                    encoded.append(emissive)
+                    emissive_done[key] = (emissive, glow_color)
+                emissive = emissive_done[key][0]
+                color, intensity = glow_color, glow_intensity
+            elif emissive and (source is None or source.emissive is None):
+                # The template's material glows and the import brought nothing to glow with.
+                # The map the Builder generates for that slot is a flat mid-grey -- "glow at
+                # half strength everywhere" -- and the template's own intensity is up at 10 on
+                # a magic sword, so an imported blade came out lit like a torch, its albedo
+                # washed out under the colour the template glowed in. A model that did not ask
+                # to glow does not glow: dropping the binding takes the shader back to
+                # SkinnedMeshStandard and the flat map out of the payload with it.
+                warnings.append(
+                    f"{wrapper.submesh_name}: the template's material glows and your model brought no emissive map, "
+                    "so the glow is off. Choose the parts that glow on the Model step if you want it."
+                )
+                emissive, color, intensity = "", "#FFFFFFFF", 1.0
+            elif source is not None and source.emissive is not None:
+                emissive = _emi_path_for(base, source_name)
+                if wants_glow and rgb is not None:
+                    emissive = emissive.removesuffix(".dds") + "_rgb.dds"
+                key = emissive.replace("\\", "/").casefold()
+                if key not in emissive_done:
+                    if on_log:
+                        format_note = "RGB and alpha retained" if wants_glow and rgb is not None else "BC4 intensity, colour from the source"
+                        on_log(f"Encoding {source.emissive.name} -> {emissive.rsplit('/', 1)[-1]} ({format_note})")
+                    data, color = ((encode_rgb_emissive(source.emissive, on_log=on_log, stop_event=stop_event), glow_color)
+                                   if wants_glow and rgb is not None else _encode_source_emissive(source, encode_emissive))
+                    new_files[emissive] = data
+                    encoded.append(emissive)
+                    emissive_done[key] = (emissive, color)
+                emissive, color = emissive_done[key]
+                intensity = source.emissive_intensity
+                if wants_glow:
+                    # the source glows and the reader also said how: the map is the source's,
+                    # the colour and the strength are theirs
+                    color, intensity = glow_color, glow_intensity
+            regions = () if wants_glow and rgb is not None else glow_surface_regions(source, wrapper.submesh_name, glow_parts)
+            if regions:
+                payload = new_files.get(base)
+                if payload is None:
+                    payload = files.side_files[by_lower[base.replace("\\", "/").casefold()]]
+                identity = hashlib.sha256(payload + glow_color.encode() + repr(regions).encode()).hexdigest()[:16]
+                coloured_base = base.removesuffix(".dds") + f"_glow_{identity}.dds"
+                if coloured_base not in new_files:
+                    new_files[coloured_base] = encode_glow_surface(payload, glow_color, regions,
+                        part_name=wrapper.submesh_name, stop_event=stop_event)
+                    encoded.append(coloured_base)
+                base = coloured_base
+            if absorption is not None and emissive:
+                warnings.append(
+                    f"{source_name}: translucent emission keeps the emissive map, colour and strength, "
+                    "but the game's translucent shader does not draw glow."
+                )
+            replacements[wrapper.submesh_name] = PlainMaterial(
+                base=base, normal=normal, material=material,
+                emissive_texture=emissive, emissive_color=color, emissive_intensity=intensity,
+                translucency=absorption,
+            )
+            parts = ["base", "normal" if normal else "no normal", how]
+            if emissive:
+                parts.append(f"emissive {color} x{intensity:g}")
+            lines.append(f"{wrapper.submesh_name}: {replacements[wrapper.submesh_name].shader}, " + ", ".join(parts))
+        if not replacements:
+            return fragment, ()
+        try:
+            res = rewrite_materials(fragment, replacements)
+        except PacXmlMaterialError as exc:
+            raise NewItemPlanError(f"plain-PBR route: {exc}") from exc
+        all_rewritten.extend(res.rewritten)
+        return res.text, res.rewritten
+
+    text, _variant_rewrites = edit_material_variants(text, route_variant)
+    if not all_rewritten:
+        raise NewItemPlanError("the import owns no material wrapper with a base colour texture; nothing to route")
     if translucency is not None:
         missing = {name.casefold() for name in translucency.parts} - translucent_matches
         if missing:
@@ -954,26 +1120,53 @@ def route_plain_pbr(
             "Experimental SkinnedMeshTranslucent: thickness and extinction control absorption. "
             "Viewport transmission is approximate; game refraction and lighting may differ."
         )
-    result = _finish_plain_pbr_route(
-        files=files,
-        xml_key=xml_key,
-        text=text,
-        bom=bom,
-        replacements=replacements,
-        new_files=new_files,
-        lines=lines,
-        warnings=warnings,
-        encoded=encoded,
+    new_text = (_BOM if bom else "") + text
+    referenced = {
+        path.replace("\\", "/").casefold()
+        for wrapper in find_material_wrappers(text)
+        for path in wrapper.textures.values()
+    }
+    side: Dict[str, bytes] = {xml_key: new_text.encode("utf-8")}
+    dropped = []
+    for key, data in files.side_files.items():
+        if key == xml_key:
+            continue
+        if key.lower().endswith(".dds") and key.replace("\\", "/").casefold() not in referenced:
+            dropped.append(key)
+            continue
+        side[key] = data
+    side.update(new_files)
+    if dropped:
+        lines.append(f"{len(dropped)} Builder texture(s) no wrapper names any more dropped")
+    result = PlainPbrRoute(
+        files=ModelFiles(
+            pac_data=files.pac_data,
+            side_files=side,
+            material_route=MaterialRoute.PLAIN_PBR.value,
+            notes=tuple(lines),
+            warnings=tuple(warnings),
+            palette_extension=files.palette_extension,
+            skeleton_edit=files.skeleton_edit,
+            # Cloth paint already bound the skin rows to the template's cloth.
+            cloth_painted=getattr(files, "cloth_painted", False),
+            cloth_profile=getattr(files, "cloth_profile", None),
+        ),
+        rewritten=tuple(dict.fromkeys(all_rewritten)),
+        lines=tuple(lines),
+        warnings=tuple(warnings),
+        encoded=tuple(encoded),
     )
     if animation_settings:
         from cdmw.core.pac_xml_emission import rewrite_emission_animation
         side = dict(result.files.side_files)
-        side[xml_key] = rewrite_emission_animation(side[xml_key].decode("utf-8-sig"), animation_settings).encode("utf-8")
+        rewritten_text = rewrite_emission_animation(side[xml_key].decode("utf-8-sig"), animation_settings)
+        side[xml_key] = ((_BOM if bom else "") + rewritten_text).encode("utf-8")
         result = replace(result, files=replace(result.files, side_files=side))
     if rgb_settings:
         from cdmw.core.pac_xml_emission import rewrite_rgb_emission
         side = dict(result.files.side_files)
-        side[xml_key] = rewrite_rgb_emission(side[xml_key].decode("utf-8-sig"), rgb_settings).encode("utf-8")
+        rewritten_text = rewrite_rgb_emission(side[xml_key].decode("utf-8-sig"), rgb_settings)
+        side[xml_key] = ((_BOM if bom else "") + rewritten_text).encode("utf-8")
         result = replace(result, files=replace(result.files, side_files=side))
     if surface_settings:
         from cdmw.services.translucency_surface import apply_translucency_surface
@@ -981,13 +1174,13 @@ def route_plain_pbr(
         side = dict(result.files.side_files)
         sources = {key.replace("\\", "/").casefold(): data for key, data in side.items()}
         try:
-            text, generated = apply_translucency_surface(side[xml_key].decode("utf-8"),
+            text, generated = apply_translucency_surface(side[xml_key].decode("utf-8-sig"),
                 absorption_settings, surface_settings, xml_key.removesuffix("_xml"),
                 lambda path: sources.get(path.replace("\\", "/").casefold()), stop_event=stop_event)
         except ValueError as exc:
             raise NewItemPlanError(str(exc)) from exc
         side.update(generated)
-        side[xml_key] = text.encode("utf-8")
+        side[xml_key] = ((_BOM if bom else "") + text).encode("utf-8")
         result = replace(result, files=replace(result.files, side_files=side))
     if transparency_masks:
         from cdmw.services.transparency_masks import apply_translucency_masks

@@ -9,10 +9,9 @@ use crate::preview_core_material::{
 };
 use cdmw_formats::MeshDocument;
 use cdmw_render_wgpu::{
-    BLEND_MATERIAL_SLOT, BLEND_NORMAL_SLOT, BLEND_SLOT, DETAIL_MASK_SLOT, GRIME_SLOT,
-    LAYER_CONTROL_COLOUR_ONLY, LAYER_CONTROL_NO_BASE, LAYER_CONTROL_OVERLAY,
-    LAYER_CONTROL_OVERLAY_LUMA, LAYER_MODE_LEGACY, LayerEntryUniform, BLEND_HEIGHT_BASE,
-    LAYER_MODE_BLEND_HEIGHT,
+    BLEND_HEIGHT_BASE, BLEND_MATERIAL_SLOT, BLEND_NORMAL_SLOT, BLEND_SLOT, DETAIL_MASK_SLOT,
+    GRIME_SLOT, LAYER_CONTROL_COLOUR_ONLY, LAYER_CONTROL_NO_BASE, LAYER_CONTROL_OVERLAY,
+    LAYER_CONTROL_OVERLAY_LUMA, LAYER_MODE_BLEND_HEIGHT, LAYER_MODE_LEGACY, LayerEntryUniform,
     LayerTexture, LayerUniform, MaterialLayerSet, OVERLAY_SLOT,
 };
 use cdmw_texture::{
@@ -271,7 +270,7 @@ fn normal_encoding(texture: &LayerTexture) -> Result<f32, SessionError> {
             .map_err(|error| SessionError::InvalidPayload(error.to_string()))?;
     Ok(match metadata.format {
         DdsFormat::Bc5Unorm | DdsFormat::Rg8Unorm => 1.0,
-        DdsFormat::Bc5Snorm => 2.0,
+        DdsFormat::Bc5Snorm | DdsFormat::Rg8Snorm => 2.0,
         _ => 0.0,
     })
 }
@@ -320,7 +319,9 @@ fn build(
         // properties = (`_irisBrightness`, iris normal bound, iris material
         // bound, iris normal encoding).
         let base = &material.layers[0];
-        let words = base.eye_properties.unwrap_or([0x80401A00, 0xFF00FFFF, 0x0000FF00]);
+        let words = base
+            .eye_properties
+            .unwrap_or([0x80401A00, 0xFF00FFFF, 0x0000FF00]);
         result.uniform.layers[2].dye = crate::cdmw_session::byte4(words[0]);
         result.uniform.layers[2].affine = crate::cdmw_session::byte4(words[1]);
         result.uniform.layers[2].properties[0] = base.iris_brightness.unwrap_or(0.5);
@@ -478,12 +479,13 @@ fn build(
             // BlendHeight shaders do not read it either.
             continue;
         }
-        if blend_height && layer.layer_role == "detail" {
-            if let Some(reference) = &layer.height {
-                result.textures[GRIME_SLOT + k * 3] =
-                    Some(layer_texture(reference, TextureRole::Height, sources));
-                height_presence |= BLEND_HEIGHT_BASE << (k + 1);
-            }
+        if blend_height
+            && layer.layer_role == "detail"
+            && let Some(reference) = &layer.height
+        {
+            result.textures[GRIME_SLOT + k * 3] =
+                Some(layer_texture(reference, TextureRole::Height, sources));
+            height_presence |= BLEND_HEIGHT_BASE << (k + 1);
         }
         if layer.is_ver2_grime() {
             let [low, high, intensity] = layer.grime_blend.expect("ver2 grime ramp");
@@ -924,8 +926,14 @@ mod tests {
             .collect();
         let built = build(&eye, &sources).unwrap();
         assert_eq!(built.uniform.control[0], 3);
-        assert_eq!(built.textures[2].as_ref().unwrap().source_sha256, refs[2].sha256);
-        assert_eq!(built.textures[3].as_ref().unwrap().source_sha256, refs[3].sha256);
+        assert_eq!(
+            built.textures[2].as_ref().unwrap().source_sha256,
+            refs[2].sha256
+        );
+        assert_eq!(
+            built.textures[3].as_ref().unwrap().source_sha256,
+            refs[3].sha256
+        );
         assert_eq!(built.uniform.layers[2].dye, [0.0, 38.0, 255.0, 182.0]);
         assert_eq!(built.uniform.layers[2].affine, [97.0, 255.0, 1.0, 255.0]);
         assert_eq!(built.uniform.layers[2].properties[..3], [0.25, 1.0, 1.0]);
@@ -978,14 +986,20 @@ mod tests {
         assert_eq!(uvp, [0.8, 0.5]);
         assert!((r - 0.6).abs() < 1e-5);
         assert!((uvi[0] - (0.6 * (1.0 - 128.0 / 255.0) + 0.5)).abs() < 1e-5);
-        assert!((uvpu[0] - uvi[0]).abs() < 1e-5, "outside r 0.5 the pupil is not warped");
+        assert!(
+            (uvpu[0] - uvi[0]).abs() < 1e-5,
+            "outside r 0.5 the pupil is not warped"
+        );
         // The commonest animal eye: IrisSize 182 magnifies the iris 1.75 times;
         // UVScale (97, 255) squeezes the pupil's U and stretches its V.
         let (_, uvi, uvpu, _) = eye_uvs([0.8, 0.8], byte4(0xB6FF2600), byte4(0xFF01FF61));
         let iris = 1.0 - 182.0 / 255.0;
         assert!((uvi[0] - (0.6 * iris + 0.5)).abs() < 1e-5);
         let a: [f32; 2] = [97.0 * 2.0 / 255.0, 2.0];
-        let s = [a[0].min(a[0] + (1.0 - a[0]) * 97.0 / 255.0), a[1].min(a[1] + (1.0 - a[1]) * 97.0 / 255.0)];
+        let s = [
+            a[0].min(a[0] + (1.0 - a[0]) * 97.0 / 255.0),
+            a[1].min(a[1] + (1.0 - a[1]) * 97.0 / 255.0),
+        ];
         assert!((uvpu[0] - (0.6 * iris * s[0] + 0.5)).abs() < 1e-5);
         assert!((uvpu[1] - (0.6 * iris * s[1] + 0.5)).abs() < 1e-5);
         // Inside r 0.5 the pupil is warped by pow(2r, 1 - 2 stretch).
@@ -1350,7 +1364,7 @@ mod tests {
                     "red {red}: roughness {} != {expected}",
                     response[1]
                 );
-                let metal = ((100.0_f32 / 255.0 - 0.18) * 1.22 + wear).min(1.0);
+                let metal = (100.0_f32 / 255.0 + wear).min(1.0);
                 assert!(
                     (f32::from(response[2]) / 255.0 - metal).abs() <= 0.012,
                     "red {red}: metal {} != {metal}",
@@ -1868,12 +1882,18 @@ mod tests {
         base.height = Some(refs[1].clone());
         let mut layers = vec![base];
         // Heights R 0.2 x 0.25, G 1.0 x 0.3, B 1.0 x 0.1; the mask is white.
-        for (k, (channel, height, opacity)) in
-            [("r", 6, 0.25), ("g", 7, 0.3), ("b", 7, 0.1)].into_iter().enumerate()
+        for (k, (channel, height, opacity)) in [("r", 6, 0.25), ("g", 7, 0.3), ("b", 7, 0.1)]
+            .into_iter()
+            .enumerate()
         {
             let mut row = layer("detail", channel, &refs[3 + k]);
             row.shader_family = "SkinnedMeshBlendHeight".into();
-            row.source_parameter = ["_detailDiffuseMaskR", "_detailDiffuseMaskG", "_detailDiffuseMaskB"][k].into();
+            row.source_parameter = [
+                "_detailDiffuseMaskR",
+                "_detailDiffuseMaskG",
+                "_detailDiffuseMaskB",
+            ][k]
+                .into();
             row.mask = Some(refs[2].clone());
             row.mask_parameter = "_maskTexture".into();
             row.height = Some(refs[height].clone());
@@ -1908,7 +1928,9 @@ mod tests {
         let expected: [f32; 3] = std::array::from_fn(|c| {
             let base = linear(f32::from(base_rgb[c]) / 255.0);
             let layer = linear(f32::from(colours[1][c]) / 255.0)
-                + (linear(f32::from(colours[0][c]) / 255.0) - linear(f32::from(colours[1][c]) / 255.0)) * t;
+                + (linear(f32::from(colours[0][c]) / 255.0)
+                    - linear(f32::from(colours[1][c]) / 255.0))
+                    * t;
             base + (layer - base) * share
         });
         for gpu in [true, false] {
@@ -1938,8 +1960,13 @@ mod tests {
                 assert_eq!(uniform.seeds, [[0.0; 4]; 3], "no dye");
                 assert_eq!(uniform.blend_height, [0.392, 0.2, 15.0, 0.0]);
                 assert!(!set.hides_base_colour());
-                let sha = |slot: usize| set.textures[slot].as_ref().map(|t| t.source_sha256.clone());
-                assert_eq!(sha(DETAIL_MASK_SLOT), Some(refs[1].sha256.clone()), "base height");
+                let sha =
+                    |slot: usize| set.textures[slot].as_ref().map(|t| t.source_sha256.clone());
+                assert_eq!(
+                    sha(DETAIL_MASK_SLOT),
+                    Some(refs[1].sha256.clone()),
+                    "base height"
+                );
                 for (k, height) in [6, 7, 7].into_iter().enumerate() {
                     assert_eq!(sha(GRIME_SLOT + 3 * k), Some(refs[height].sha256.clone()));
                     assert_eq!(uniform.layers[k].properties[0], [0.25, 0.3, 0.1][k]);
@@ -1951,12 +1978,11 @@ mod tests {
                 .find(|r| r.role == TextureRole::BaseColor)
                 .expect("composed base colour");
             let decoded = cdmw_texture::decode_dds_rgba8(&composed.bytes, composed.role).unwrap();
-            for channel in 0..3 {
+            for (channel, &expected_val) in expected.iter().enumerate() {
                 let drawn = linear(f32::from(decoded.pixels[channel]) / 255.0);
                 assert!(
-                    (drawn - expected[channel]).abs() <= 0.004,
-                    "channel {channel}: {drawn} != {}",
-                    expected[channel]
+                    (drawn - expected_val).abs() <= 0.004,
+                    "channel {channel}: {drawn} != {expected_val}"
                 );
             }
         }
@@ -2382,9 +2408,9 @@ mod tests {
                 if gpu {
                     let uniform = &sets[0].uniform;
                     let expected = [steps[2].cos(), steps[2].sin(), steps[0], steps[1]];
-                    for k in 0..4 {
+                    for (k, &expected_val) in expected.iter().enumerate() {
                         assert!(
-                            (uniform.blend_surface[k] - expected[k]).abs() < 1e-6,
+                            (uniform.blend_surface[k] - expected_val).abs() < 1e-6,
                             "{name}: blend_surface {:?}",
                             uniform.blend_surface
                         );
@@ -2456,12 +2482,12 @@ mod tests {
                 let w = if flags & 8 != 0 { 1.0 } else { weight };
                 let v = [w * d[0], w * d[1], 1.0 - w + w * d[2]];
                 let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-                for k in 0..2 {
-                    let drawn = f32::from(normal.pixels[k]) / 255.0 * 2.0 - 1.0;
+                for (k, (&vk, &px)) in v.iter().zip(&normal.pixels).enumerate().take(2) {
+                    let drawn = f32::from(px) / 255.0 * 2.0 - 1.0;
                     assert!(
-                        (drawn - v[k] / length).abs() <= 0.02,
+                        (drawn - vk / length).abs() <= 0.02,
                         "{name}, normal {k}: {drawn} != {}",
-                        v[k] / length
+                        vk / length
                     );
                 }
             }

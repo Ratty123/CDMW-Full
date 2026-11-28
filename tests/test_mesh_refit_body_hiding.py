@@ -147,3 +147,62 @@ def test_choice_validation_and_round_trip():
         BodyHidingChoice("bad tag")
     with pytest.raises(ValueError):
         BodyHidingChoice.from_dict({"version": 9, "tag": "Hand"})
+
+
+def test_mod_export_dialog_keeps_layer_visibility_and_body_hiding_mutually_exclusive(tmp_path):
+    import time
+    from PySide6.QtWidgets import QApplication, QWidget
+    from cdmw.ui.mesh_editor.mod_export_dialog import MeshModExportDialog
+
+    app = QApplication.instance() or QApplication([])
+    parent = QWidget()
+    dialog_with_choice = MeshModExportDialog(
+        parent,
+        title="Test",
+        description="Desc",
+        output_parent=str(tmp_path),
+        output_choice="dmm_loose",
+        manager_profile="dmm",
+        refit_panels={
+            "load_descriptor": lambda _stop: SHRINK,
+            "body_hiding": BodyHidingChoice("Hand"),
+        },
+    )
+    try:
+        assert dialog_with_choice.body_hiding_panel.enabled_box.isChecked()
+        assert not dialog_with_choice.keep_layers.isEnabled()
+    finally:
+        deadline = time.monotonic() + 5.0
+        while dialog_with_choice.body_hiding_panel._runner.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        dialog_with_choice.close()
+        dialog_with_choice.deleteLater()
+
+    dialog_async = MeshModExportDialog(
+        parent,
+        title="Test",
+        description="Desc",
+        output_parent=str(tmp_path),
+        output_choice="dmm_loose",
+        manager_profile="dmm",
+        refit_panels={
+            "load_descriptor": lambda _stop: SHRINK,
+            "body_hiding": None,
+        },
+    )
+    try:
+        dialog_async.keep_layers.setChecked(True)
+        dialog_async.body_hiding_panel.set_rules(shrink_rules(SHRINK))
+        assert not dialog_async.body_hiding_panel.enabled_box.isEnabled()
+        assert not dialog_async.body_hiding_panel.enabled_box.isChecked()
+    finally:
+        deadline = time.monotonic() + 5.0
+        while dialog_async.body_hiding_panel._runner.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        dialog_async.close()
+        dialog_async.deleteLater()
+        parent.close()
+        parent.deleteLater()
+        app.processEvents()

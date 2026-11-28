@@ -378,6 +378,26 @@ pub fn dilate_rgba16(
     radius: u32,
     preserve_alpha: bool,
 ) -> Result<Rgba16TileImage, TexelError> {
+    dilate_rgba16_impl(image, coverage_mask, radius, preserve_alpha, false)
+}
+
+/// Bleed covered UV-island normal texels outward into gutter pixels, renormalizing
+/// each dilated tangent-space vector to unit length in the `+Z` hemisphere.
+pub fn dilate_normal_rgba16(
+    image: &Rgba16TileImage,
+    coverage_mask: &[bool],
+    radius: u32,
+) -> Result<Rgba16TileImage, TexelError> {
+    dilate_rgba16_impl(image, coverage_mask, radius, false, true)
+}
+
+fn dilate_rgba16_impl(
+    image: &Rgba16TileImage,
+    coverage_mask: &[bool],
+    radius: u32,
+    preserve_alpha: bool,
+    renormalize_normals: bool,
+) -> Result<Rgba16TileImage, TexelError> {
     let w = image.width();
     let h = image.height();
     let expected = (w as usize) * (h as usize);
@@ -447,10 +467,28 @@ pub fn dilate_rgba16(
                     }
                 }
                 if let Some(nz) = std::num::NonZeroU32::new(count) {
+                    let mut r = (sum[0] / nz.get()) as u16;
+                    let mut g = (sum[1] / nz.get()) as u16;
+                    let mut b = (sum[2] / nz.get()) as u16;
+                    if renormalize_normals {
+                        let nx = u16_to_f32(r) * 2.0 - 1.0;
+                        let ny = u16_to_f32(g) * 2.0 - 1.0;
+                        let nz_comp = (u16_to_f32(b) * 2.0 - 1.0).max(0.0);
+                        let len = (nx * nx + ny * ny + nz_comp * nz_comp).sqrt();
+                        if len > 1e-6 {
+                            r = f32_to_u16((nx / len) * 0.5 + 0.5);
+                            g = f32_to_u16((ny / len) * 0.5 + 0.5);
+                            b = f32_to_u16((nz_comp / len) * 0.5 + 0.5);
+                        } else {
+                            r = f32_to_u16(0.5);
+                            g = f32_to_u16(0.5);
+                            b = u16::MAX;
+                        }
+                    }
                     next_work[idx] = [
-                        (sum[0] / nz.get()) as u16,
-                        (sum[1] / nz.get()) as u16,
-                        (sum[2] / nz.get()) as u16,
+                        r,
+                        g,
+                        b,
                         if preserve_alpha {
                             orig_alpha[idx]
                         } else {

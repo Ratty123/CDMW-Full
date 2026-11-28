@@ -18,7 +18,7 @@ opaque. Cloned rows are unproven in game.
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable, Mapping, Optional, Sequence, Tuple
 
 from cdmw.core.iteminfo_row import ItemInfoRow
@@ -49,6 +49,7 @@ class MultiChangeRow:
     #: The item key 24 bytes after the name's NUL; None when the bytes are not there.
     item_key: Optional[int]
     layout: str = 'legacy'
+    key_layout: Optional[str] = field(default=None, compare=False, repr=False)
 
     @property
     def name_end(self) -> int:
@@ -71,11 +72,12 @@ def parse_multichange_row(raw: bytes, *, key: Optional[int] = None, name: str = 
         raise MultiChangeError(f'row key {own} does not match the directory key {key}')
     if generation in ('compact', 'indexed'):
         from cdmw.core.compact_static import read_compact_layout
-        layout = read_compact_layout(data, 'multichangeinfo', key_layout=key_layout or ('indexed' if generation == 'indexed' else 'named'))
+        resolved_kl = key_layout or ('indexed' if generation == 'indexed' else 'named')
+        layout = read_compact_layout(data, 'multichangeinfo', key_layout=resolved_kl)
         from cdmw.core.new_item_record import Cursor
         cursor = Cursor(layout.data('_fixedMaterialDataList'))
         item = cursor.unpack('I') if cursor.count() else None
-        return MultiChangeRow(data, own, resolved_name, item, 'compact')
+        return MultiChangeRow(data, own, resolved_name, item, 'compact', resolved_kl)
     if len(data) < 9:
         raise MultiChangeError("row is too short for a key and a name")
     row_key, length = struct.unpack_from("<II", data, 0)
@@ -152,7 +154,7 @@ def clone_multichange_row(row: MultiChangeRow, *, key: int, name: str, item_key:
         from cdmw.core.compact_static import read_compact_layout
         from cdmw.core.item_layout import replace_layout_fields
         from cdmw.core.new_item_record import text_bytes
-        layout = read_compact_layout(row.raw,'multichangeinfo')
+        layout = read_compact_layout(row.raw, 'multichangeinfo', key_layout=row.key_layout)
         materials = bytearray(layout.data('_fixedMaterialDataList'))
         if len(materials)<8 or row.item_key is None:
             raise MultiChangeError('Compact enhancement has no source item ingredient.')
@@ -192,6 +194,7 @@ def clone_transition_rows(
     new_item_key: int,
     new_item_name: str,
     new_keys: Sequence[int],
+    extra_pairs: Sequence[Tuple[bytes, bytes]] = (),
 ) -> Tuple[bytes, bytes, Mapping[int, int]]:
     """Append clones of `rows` for a new item; return (payload, header, old key -> new key)."""
 
@@ -208,7 +211,7 @@ def clone_transition_rows(
         mapping[row.key] = int(key)
     table = parse_pabgh_table(header, payload=payload)
     if table.header_format == "indexed_3840":
-        next_index = next_static_info_index(payload, header)
+        next_index = next_static_info_index((payload, header), *extra_pairs)
         encoded = [set_row_static_info_index(row, table.key_width, next_index + i) for i, row in enumerate(encoded)]
         payload, header = append_table_rows(payload, header, encoded, string_keys=names)
     else:

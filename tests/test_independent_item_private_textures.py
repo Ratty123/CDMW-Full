@@ -325,16 +325,27 @@ def test_a_private_copy_keeps_the_texture_kind_suffix():
 def test_a_whole_copy_of_a_partially_compressed_texture_records_its_real_mip_sizes():
     import struct
     from cdmw.core.pathc_format import block_infos_for, with_stored_mip_sizes
-    header = bytearray(128)
-    header[:4] = b"DDS "
-    struct.pack_into("<7I", header, 4, 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000, 8, 8, 32, 1, 2)
-    struct.pack_into("<11I", header, 32, 9, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0)  # compressed sizes, as the game stores them
-    struct.pack_into("<II4s", header, 76, 32, 0x4, b"DXT1")
-    struct.pack_into("<I", header, 124, 4)
-    data = bytes(header) + bytes(32 + 8)
-    fixed = with_stored_mip_sizes(data)
-    assert struct.unpack_from("<4I", fixed, 32) == struct.unpack("<4I", block_infos_for(data)) == (32, 8, 0, 0)
-    assert fixed[:32] == data[:32] and fixed[76:] == data[76:]
+    header_2mips = bytearray(128)
+    header_2mips[:4] = b"DDS "
+    struct.pack_into("<7I", header_2mips, 4, 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000, 8, 8, 32, 1, 2)
+    struct.pack_into("<11I", header_2mips, 32, 9, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    struct.pack_into("<II4s", header_2mips, 76, 32, 0x4, b"DXT1")
+    struct.pack_into("<I", header_2mips, 124, 4)
+    data_2mips = bytes(header_2mips) + bytes(32 + 8)
+    fixed_2mips = with_stored_mip_sizes(data_2mips)
+    assert struct.unpack_from("<4I", fixed_2mips, 32) == struct.unpack("<4I", block_infos_for(data_2mips)) == (0, 0, 0, 0)
+    assert fixed_2mips[:32] == data_2mips[:32] and fixed_2mips[76:] == data_2mips[76:]
+
+    header_6mips = bytearray(128)
+    header_6mips[:4] = b"DDS "
+    struct.pack_into("<7I", header_6mips, 4, 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000, 32, 32, 512, 1, 6)
+    struct.pack_into("<11I", header_6mips, 32, 9, 8, 7, 6, 0, 0, 0, 0, 0, 0, 0)  # compressed sizes, as the game stores them
+    struct.pack_into("<II4s", header_6mips, 76, 32, 0x4, b"DXT1")
+    struct.pack_into("<I", header_6mips, 124, 4)
+    data_6mips = bytes(header_6mips) + bytes(512 + 128 + 32 + 8 + 8 + 8)
+    fixed_6mips = with_stored_mip_sizes(data_6mips)
+    assert struct.unpack_from("<4I", fixed_6mips, 32) == struct.unpack("<4I", block_infos_for(data_6mips)) == (512, 128, 32, 8)
+    assert fixed_6mips[:32] == data_6mips[:32] and fixed_6mips[76:] == data_6mips[76:]
 
 
 def test_a_package_pinned_before_packed_mip_sizes_were_cleared_still_matches(monkeypatch):

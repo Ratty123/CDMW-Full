@@ -43,6 +43,7 @@ def build_translucency_files(state, original, companion_files, *, stop_event=Non
     if source is None:
         raise ValueError("The matching PAC XML is missing. Open this item from the archive to edit translucency.")
     from cdmw.domain.mesh.replacement import ReplacementFile
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
     from cdmw.services.translucency_surface import apply_translucency_surface
 
     def read_texture(path):
@@ -52,8 +53,9 @@ def build_translucency_files(state, original, companion_files, *, stop_event=Non
 
     from types import SimpleNamespace
     from cdmw.services.new_item_template_materials import bake_template_translucency
+    source_text, source_format = decode_pac_xml_payload(source.data)
     captured = SimpleNamespace(has_entry=lambda path: read_texture(path) is not None, payload=read_texture)
-    text, baked, _ = bake_template_translucency(captured, _sidecar_text(source.data), state.target_path,
+    text, baked, _ = bake_template_translucency(captured, source_text, state.target_path,
                                                settings, stop_event=stop_event)
     for key, data in baked.items():
         files[key.casefold()] = ReplacementFile(key, data)
@@ -61,7 +63,7 @@ def build_translucency_files(state, original, companion_files, *, stop_event=Non
                                                state.target_path, read_texture, stop_event=stop_event)
     for key, data in generated.items():
         files[key.casefold()] = ReplacementFile(key, data)
-    files[path] = replace(source, data=text.encode("utf-8"))
+    files[path] = replace(source, data=source_format.bom + text.encode(source_format.encoding))
     return tuple(files.values())
 
 

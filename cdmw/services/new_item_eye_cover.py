@@ -1,7 +1,8 @@
 """Owned texture channels for the experimental EyeCover equipment export."""
 import hashlib
-import time
 from pathlib import Path, PurePosixPath
+import re
+import time
 from tempfile import TemporaryDirectory
 
 from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
@@ -13,8 +14,8 @@ def prepare_eye_cover_textures(text, choices, model_path, read_texture, *, stop_
     """Return private bindings by material offset plus payloads, preserving source maps."""
     settings = {wrapper_key(name): controls for name, controls in choices if controls.shader == EYE_COVER.shader}
     paths, files = {}, {}
-    stem = str(PurePosixPath(model_path.replace("\\", "/").replace("/modelproperty/", "/texture/", 1)
-                            .replace("/model/", "/texture/", 1)).with_suffix(""))
+    normalized_model = re.sub(r"/modelproperty/|/model/", "/texture/", model_path.replace("\\", "/"), count=1, flags=re.IGNORECASE)
+    stem = str(PurePosixPath(normalized_model).with_suffix(""))
     for wrapper in find_material_wrappers(text):
         key = wrapper_key(wrapper.submesh_name)
         if key not in settings:

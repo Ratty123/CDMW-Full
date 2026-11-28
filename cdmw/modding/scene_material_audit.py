@@ -234,13 +234,15 @@ def _scene_material_slot(
     path_text: str = "",
     *,
     parameter_name: str = "",
+    semantic_subtype: str = "",
     texcoord: int = 0,
     transform: Sequence[float] = (),
     source: str = "",
     parameters: Sequence[PreviewMaterialParameterInput] = (),
     reference_path: str = "",
 ) -> SceneMaterialTextureSlot:
-    input_slot, semantic_type, semantic_subtype, packed_channels = _scene_slot_semantics(slot_kind)
+    input_slot, semantic_type, default_subtype, packed_channels = _scene_slot_semantics(slot_kind)
+    semantic_subtype = semantic_subtype or default_subtype
     parameter = str(parameter_name or "").strip() or _SCENE_SLOT_PARAMETER_NAMES.get(str(slot_kind or "").strip().lower(), "")
     return SceneMaterialTextureSlot(
         slot_kind=input_slot,
@@ -484,14 +486,17 @@ def _external_material_inventory_from_binding_group(
         material_name = str(getattr(group_submeshes[0], "material", "") or getattr(group_submeshes[0], "name", "") or "").strip()
     texture_slots = _external_inventory_texture_slots(group_submeshes, binding_tuple)
     sections = _external_material_section_inventory(section_pairs)
-    workflow = _normalize_external_pbr_workflow(
-        next((str(getattr(binding, "pbr_workflow", "") or "") for binding in binding_tuple if str(getattr(binding, "pbr_workflow", "") or "").strip()), "")
+    scalar_hints = _external_inventory_scalar_hints(group_submeshes)
+    workflow = (
+        _normalize_external_pbr_workflow(
+            next((str(getattr(binding, "pbr_workflow", "") or "") for binding in binding_tuple if str(getattr(binding, "pbr_workflow", "") or "").strip()), "")
+        )
+        or _external_inventory_workflow_from_slots(texture_slots, scalar_hints)
     )
     alpha_mode = _external_inventory_alpha_mode(group_submeshes, binding_tuple)
     double_sided = any(bool(getattr(binding, "double_sided", False)) for binding in binding_tuple) or any(
         bool(getattr(submesh, "preview_double_sided", False)) for submesh in group_submeshes
     )
-    scalar_hints = _external_inventory_scalar_hints(group_submeshes)
     color_factor = _external_inventory_color_factor(group_submeshes)
     vertex_color_factor = _external_inventory_vertex_color_factor(group_submeshes)
     vertex_alpha = _external_inventory_vertex_alpha(group_submeshes)
@@ -1486,12 +1491,13 @@ def _apply_scene_material_slots_to_submesh(
         elif slot_kind == "normal" and subtype != "clearcoat_normal":
             submesh.preview_normal_texture_path = path_text
             submesh.preview_normal_texture_name = Path(path_text).name
+            parsed_scale = _scene_parameter_numeric(slot.parameters, "gltftexturescale", "normaltexturescale")
+            fallback_scale = float(getattr(submesh, "preview_normal_texture_strength", 0.0) or 0.75)
             submesh.preview_normal_texture_strength = max(
                 0.0,
                 min(
                     2.0,
-                    _scene_parameter_numeric(slot.parameters, "gltftexturescale", "normaltexturescale")
-                    or float(getattr(submesh, "preview_normal_texture_strength", 0.0) or 0.75),
+                    parsed_scale if parsed_scale is not None else fallback_scale,
                 ),
             )
         elif slot_kind == "height":

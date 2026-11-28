@@ -1181,11 +1181,14 @@ class EditSession:
         """Write edited files under a directory, preserving game-relative paths."""
 
         from pathlib import Path
+        from cdmw.core.protected_roots import check_writable
 
         root = Path(out_root)
+        check_writable(root)
         written: List[str] = []
         for path, data in self.preview().items():
             target = root / path
+            check_writable(target)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             written.append(path)

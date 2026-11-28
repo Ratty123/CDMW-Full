@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 from typing import Dict
 
+from cdmw.core.texture_native import native_texture_backend_identity
 from cdmw.models import DdsOutputSettings
 
 
@@ -72,6 +73,7 @@ def build_incremental_manifest_entry(
         "mip_alpha_policy": output_settings.mip_alpha_policy,
         "alpha_coverage_reference": output_settings.alpha_coverage_reference,
         "dds_alpha_mode": output_settings.dds_alpha_mode,
+        "native_backend": native_texture_backend_identity(),
     }
 
 

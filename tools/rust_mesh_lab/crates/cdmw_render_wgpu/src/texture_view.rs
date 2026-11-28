@@ -59,6 +59,10 @@ struct Uniform {
     signed: u32,
     reconstruct_z: u32,
     single_channel: u32,
+    is_hdr: u32,
+    _pad0: u32,
+    _pad1: u32,
+    _pad2: u32,
 }
 
 pub struct TextureViewer {
@@ -70,6 +74,7 @@ pub struct TextureViewer {
     uniform: wgpu::Buffer,
     binding: Option<wgpu::BindGroup>,
     metadata: Option<cdmw_texture::DdsMetadata>,
+    cpu_rgba8_fallback: bool,
 }
 
 impl TextureViewer {
@@ -176,6 +181,7 @@ impl TextureViewer {
             uniform,
             binding: None,
             metadata: None,
+            cpu_rgba8_fallback: false,
         })
     }
 
@@ -184,6 +190,7 @@ impl TextureViewer {
         // Raw normalized samples for every mode, including sRGB-tagged DDS channels.
         plan.metadata.color_space = ColorSpace::Linear;
         let metadata = plan.metadata.clone();
+        let cpu_rgba8_fallback = needs_cpu_rgba8_upload_fallback(&plan, self.device.features())?;
         let uploaded = upload_planned_dds_texture(&self.device, &self.queue, bytes, plan)?;
         let view = uploaded.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(uploaded.view_format),
@@ -214,6 +221,7 @@ impl TextureViewer {
         });
         self.binding = Some(binding);
         self.metadata = Some(metadata.clone());
+        self.cpu_rgba8_fallback = cpu_rgba8_fallback;
         Ok(metadata)
     }
 
@@ -251,10 +259,26 @@ impl TextureViewer {
         } else {
             state.zoom * state.pixel_ratio
         };
-        let two_channels = matches!(
-            metadata.format,
-            DdsFormat::Bc5Snorm | DdsFormat::Bc5Unorm | DdsFormat::Rg8Unorm
-        );
+        let two_channels = !self.cpu_rgba8_fallback
+            && matches!(
+                metadata.format,
+                DdsFormat::Bc5Snorm
+                    | DdsFormat::Bc5Unorm
+                    | DdsFormat::Rg8Unorm
+                    | DdsFormat::Rg8Snorm
+            );
+        let is_hdr = !self.cpu_rgba8_fallback
+            && matches!(
+                metadata.format,
+                DdsFormat::Bc6hUnsignedFloat
+                    | DdsFormat::Bc6hSignedFloat
+                    | DdsFormat::R16Float
+                    | DdsFormat::Rg16Float
+                    | DdsFormat::Rgba16Float
+                    | DdsFormat::R32Float
+                    | DdsFormat::Rg32Float
+                    | DdsFormat::Rgba32Float
+            );
         let data = Uniform {
             viewport: size.map(|v| v as f32),
             image_size: [metadata.width as f32, metadata.height as f32],
@@ -262,12 +286,28 @@ impl TextureViewer {
             zoom,
             mip: state.mip,
             channel: state.channel,
-            signed: u32::from(matches!(
-                metadata.format,
-                DdsFormat::Bc4Snorm | DdsFormat::Bc5Snorm | DdsFormat::Bc6hSignedFloat
-            )),
+            signed: if self.cpu_rgba8_fallback {
+                0
+            } else {
+                u32::from(matches!(
+                    metadata.format,
+                    DdsFormat::Bc4Snorm
+                        | DdsFormat::Bc5Snorm
+                        | DdsFormat::R8Snorm
+                        | DdsFormat::Rg8Snorm
+                        | DdsFormat::Rgba8Snorm
+                ))
+            },
             reconstruct_z: u32::from(state.reconstruct_z && two_channels),
-            single_channel: u32::from(dds_format_is_single_channel(&metadata.format)),
+            single_channel: if self.cpu_rgba8_fallback {
+                0
+            } else {
+                u32::from(dds_format_is_single_channel(&metadata.format))
+            },
+            is_hdr: u32::from(is_hdr),
+            _pad0: 0,
+            _pad1: 0,
+            _pad2: 0,
         };
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&data));

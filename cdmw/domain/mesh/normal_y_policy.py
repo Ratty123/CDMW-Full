@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import re
+
+
+_GREEN_UP_PATH = re.compile(r"(?:^|[_\-\s./\\])(?:green_?up|open_?gl|ogl|gl)(?:$|[_\-\s./\\])")
+_DIRECTX_PATH = re.compile(r"(?:^|[_\-\s./\\])(?:directx|green_?down|dx)(?:$|[_\-\s./\\])")
 
 
 def _source_value(source: object, name: str) -> object:
@@ -26,7 +31,7 @@ def resolve_preview_normal_y_policy(source: object | None) -> str:
         or _source_value(source, "normal_space")
         or ""
     ).strip().casefold()
-    if explicit_space in {"green_up", "ogl"}:
+    if explicit_space in {"green_up", "ogl", "opengl"}:
         return "invert_green_for_directx"
     if explicit_space in {"directx", "green_down", "dx"}:
         return "preserve"
@@ -46,9 +51,9 @@ def resolve_preview_normal_y_policy(source: object | None) -> str:
             or _source_value(item, "source_texture_path")
             or ""
         ).strip().casefold()
-        if normal_space in {"green_up", "ogl"} or confidence == "gltf" or "green_up" in path:
+        if normal_space in {"green_up", "ogl", "opengl"} or confidence == "gltf" or _GREEN_UP_PATH.search(path):
             return "invert_green_for_directx"
-        if normal_space in {"directx", "green_down", "dx"} or "directx" in path or "_dx." in path:
+        if normal_space in {"directx", "green_down", "dx"} or _DIRECTX_PATH.search(path):
             return "preserve"
     return "preserve"
 

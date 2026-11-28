@@ -202,3 +202,31 @@ def test_patch_health_rebases_a_ship_mod_and_keeps_clone_keys(tmp_path, game):
     (step,) = plan.steps
     assert not step.can_apply and "Set the game folder" in step.reasons[0]
     assert fingerprint(folder) == before
+
+
+def test_ship_recipe_build_sets_requires_dlc_on_manifest_modinfo_and_operations(tmp_path, game):
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+
+    folder, project = _new(tmp_path)
+    recipe = ShipRecipe(
+        overrides=(ShipPartEdit(item_key=fx.SAIL, prices=(PriceEdit(1, 777),)),),
+        clones=(ShipPartClone(donor=fx.CANNON, names={"eng": "Project Gun"}, clone_id="pgun",
+                              edit=ShipPartEdit(shops=("Store_Del_Shipitem_01",))),),
+    )
+    project, _ = svc.add_document_component(folder, project, "ship_recipe", "Project Ships", _doc(recipe))
+    plan = build.plan_build(folder, project, _context(game))
+    assert not plan.blocked, plan.problems()
+    built = build.execute_build(plan, parent=tmp_path / "mods")
+    manifest = json.loads((built.folder / "manifest.json").read_text(encoding="utf-8"))
+    modinfo = json.loads((built.folder / "modinfo.json").read_text(encoding="utf-8"))
+    ops = json.loads((built.folder / OPERATIONS_FILE).read_text(encoding="utf-8"))
+    assert manifest["requires_dlc"] is True
+    assert modinfo["requires_dlc"] is True
+    assert ops["modinfo"]["requires_dlc"] is True
+
+    # ArchiveGameReader also resolves dlc/*/meta/0.pathc on disk before archive entries.
+    dlc_pathc = tmp_path / "disk_game" / "dlc" / "dlc_01" / "meta" / "0.pathc"
+    dlc_pathc.parent.mkdir(parents=True)
+    dlc_pathc.write_bytes(b"DLC-PATHC")
+    reader = build.ArchiveGameReader(tmp_path / "disk_game")
+    assert reader("dlc/dlc_01/meta/0.pathc") == b"DLC-PATHC"

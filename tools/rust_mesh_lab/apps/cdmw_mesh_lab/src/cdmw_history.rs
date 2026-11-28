@@ -134,7 +134,12 @@ impl LabApplication {
         if usize::try_from(cursor).map_or(true, |cursor| cursor > entries.len()) {
             return;
         }
-        for key in ["undo_count", "redo_count", "history_cursor", "history_entries"] {
+        for key in [
+            "undo_count",
+            "redo_count",
+            "history_cursor",
+            "history_entries",
+        ] {
             self.cdmw_state[key] = fields[key].clone();
         }
     }

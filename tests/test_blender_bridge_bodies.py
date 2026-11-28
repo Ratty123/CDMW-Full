@@ -461,3 +461,29 @@ def test_catalog_resolves_local_pac_paa_and_cdmw_files(tmp_path):
     assert pulled_paa["kind"] == "pulled_animation"
     doc, _ = glb_verify.parse_glb(Path(pulled_paa["glb_path"]).read_bytes())
     assert doc.get("animations")
+
+
+def test_catalog_prefers_modelproperty_pac_xml_over_sibling(tmp_path, monkeypatch):
+    from cdmw.modding import pac_xml_profiles
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    bodies, index = _archive(tmp_path)
+    pac_path = "character/model/1_pc/1_phm/armor/cd_phm_knight_chest.pac"
+    prop_xml = "character/modelproperty/1_pc/1_phm/armor/cd_phm_knight_chest.pac_xml"
+    sib_xml = "character/model/1_pc/1_phm/armor/cd_phm_knight_chest.pac_xml"
+    index.files[prop_xml] = b"<ModelProperty source='modelproperty'/>"
+    index.by_path[prop_xml] = [SimpleNamespace(path=prop_xml)]
+    index.files[sib_xml] = b"<ModelProperty source='sibling'/>"
+    index.by_path[sib_xml] = [SimpleNamespace(path=sib_xml)]
+
+    seen = []
+    monkeypatch.setattr(pac_xml_profiles, "parse_pac_xml_profile", lambda data, *_: seen.append(str(data)) or SimpleNamespace(wrappers=()))
+    catalog = ArchiveMeshCatalog(bodies)
+    mesh = SimpleNamespace(submeshes=[])
+    catalog._attach_pac_xml_textures(SimpleNamespace(path=pac_path), mesh, index, tmp_path / "tex")
+    assert seen == ["<ModelProperty source='modelproperty'/>"]
+
+    del index.files[prop_xml]
+    del index.by_path[prop_xml]
+    catalog._attach_pac_xml_textures(SimpleNamespace(path=pac_path), mesh, index, tmp_path / "tex")
+    assert seen == ["<ModelProperty source='modelproperty'/>", "<ModelProperty source='sibling'/>"]
