@@ -68,10 +68,6 @@ class ArchiveWorkspaceLayoutMixin:
         from cdmw.ui.archive_browser.speed_tuning_actions import install_speed_tuning_command
 
         install_speed_tuning_command(self)
-        # Ship Parts (experimental), in Create New Item.
-        from cdmw.ui.archive_browser.ship_parts_actions import install_ship_parts_command
-
-        install_ship_parts_command(self)
 
 
 __all__ = ["ArchiveWorkspaceLayoutMixin"]

@@ -43,19 +43,6 @@ CREATE_NEW_ITEM_SECTION = {
     <p>The middle of the dialog shows the result. <b>Front view</b> draws the chosen frame to scale with your picture on its canvas, as soft as the texture the build writes. <b>3D view</b> shows the frame's own mesh from the game with your picture on its canvas, in Create New Item's 3D preview; drag to turn it and scroll to zoom. Neither is the game itself. <b>Build log</b>, beside the status line, shows what the last build wrote.</p>
     <p><b>Build mod</b> writes a DMM mod folder. Each painting gets its own item, gimmick and housing object with new keys and joins the paintings' housing group. The frame's mesh is shared and the picture becomes a texture of its own, so no painting of the game is replaced. To add more paintings later, build them into the same folder; the paintings already in it are kept. A folder holding another mod is refused.</p>
     <p>A new painting keeps the price and knowledge entry of a game painting with the same frame, and is added to no shop or item group. Custom paintings have not been tested in the game: whether they appear in the housing menu, and how a player obtains one, are not established.</p>
-    <h4>Ship parts</h4>
-    <p>The DLC's ship parts (sails, figureheads, stern decorations and cannons) keep their models behind their gimmicks, not in their prefab list, so the item steps refuse a ship template instead of making a copy without a model. Choose <b>Ship Parts (Experimental)</b> at the top of Create New Item (or <b>New ship part...</b> beside Find) to open the unified Ship Parts workspace with two modes:</p>
-    <ul>
-      <li><b>Edit Existing Ship Parts (Override)</b>: edit the DLC's 102 ship parts in place (stats, prices, material textures and colours, meshes, hulls, or ship shops), keep unsaved overrides in a draft, and click <b>Export DMM Mod...</b> or <b>Add to Active Project (.cdmwproj)</b>. <b>Open Ship Mod...</b> continues a mod CDMW wrote, and <b>Clone as New Ship Part...</b> switches straight to cloning the selected part.</li>
-      <li><b>Clone as New Ship Part</b>: copy a part with its whole gimmick family under new item and gimmick keys into a new DMM mod folder.</li>
-    </ul>
-    <ol>
-      <li>Choose the part by slot and hull. The 3D view shows it assembled from its prefabs; when a child prefab cannot be read it shows the part's root alone and says why.</li>
-      <li>Change its stats and prices, edit material textures and colours for every variant or one, replace a mesh, or open a mesh in the Mesh Editor, where 3D PBR Paint and Edit in Blender are.</li>
-      <li>On Hulls &amp; shops, choose the ship shops that sell it. The Experimental cross-hull unlock adds other hulls by copying the docking layout of a shipped part that fits them; with no such part it is refused.</li>
-      <li>Export or build a DMM mod folder. A ship part is never written as a .cdmw item package.</li>
-    </ol>
-    <p>A sail's cloth and collision belong to its shipped vertex layout, so a replacement sail must keep the same vertices. Ship-part mods need the DLC and DMM 5.2.2 or newer, and they are untested in game: mounting, scale on other hulls, sail cloth and the new gimmicks. The Conflict Inspector offers to merge two ship-part mods' recipes, and Patch Health rebuilds a ship-part mod after a game update. AI apps can read the parts, dry-run a recipe and queue edits through the experimental ship tools.</p>
     <h4>Identity</h4>
     <p>Use the player-facing name and description for what the player sees. Automatic technical identifiers avoid known collisions; Manual is an advanced choice. Changing the mod folder name changes package metadata, not the item's identity. Updating an existing independent package must preserve its selected package identity explicitly.</p>
     <h4>Continue a package</h4>

@@ -1,4 +1,4 @@
-"""Create New Item's typed tools, including templates, New painting and New ship part.
+"""Create New Item's typed tools, including templates and New painting.
 
 Create New Item's page is drawn by a helper from Qt controls that are never
 shown themselves; a click in the page runs the control's handler. The tools
@@ -21,7 +21,6 @@ from cdmw.mcp.tools import ON_CALL, ON_UI, Tool, object_schema
 
 NOT_OPEN = "Create New Item is not open yet: app_open_tool new_item_studio shows it; ask again when it is built."
 NO_PAINTING = "New painting is not open: new_item_painting_open opens it."
-NO_SHIP_PART = "New ship part is not open: new_item_ship_part_open opens it."
 
 
 def _workflow(context):
@@ -243,122 +242,6 @@ def _painting_close(call) -> dict[str, object]:
     return _act(call, lambda: {"closed": bool(painting_close(getattr(context, "window", None), {}))})
 
 
-# ----- New ship part ----------------------------------------------------------------------
-def _ship_dialog(window):
-    from cdmw.automation.authoring_commands import _new_item_workflow
-
-    workflow = _new_item_workflow(window) if window is not None else None
-    panel = getattr(workflow, "template_panel", None)
-    return workflow, panel, getattr(panel, "_ship_part_dialog", None) or getattr(workflow, "ship_part_workspace", None)
-
-
-def _ship_state_of(dialog) -> dict[str, object]:
-    if dialog is None or dialog.isHidden():
-        return {"open": False, "message": NO_SHIP_PART}
-    part = dialog.current_part()
-    lines = dialog.log.toPlainText().splitlines()
-    return {"open": True, "listed": dialog.parts.count(), "current": part.item_key if part is not None else None,
-            "slot": part.slot if part is not None else "", "hulls": list(part.hulls) if part is not None else [],
-            "notes": dialog.notes.text(), "name": dialog.name.text(), "mod_name": dialog.mod_title.text(),
-            "cross_hull": dialog.editor.cross_hull.isChecked(),
-            "subparts": [dialog.subparts.item(i).text() for i in range(dialog.subparts.count())],
-            "status": dialog.status.text(), "can_build": dialog.build_button.isEnabled(), "log": lines[-40:]}
-
-
-def _ship_part_state(call) -> dict[str, object]:
-    return _ship_state_of(_ship_dialog(getattr(call.context, "window", None))[2])
-
-
-def _ship_part_open(call) -> dict[str, object]:
-    context = call.context
-    key = call.arguments.get("item_key")
-
-    def open_dialog() -> dict[str, object]:
-        window = getattr(context, "window", None)
-        if window is None:
-            raise ToolError(UNAVAILABLE, NOT_OPEN)
-        window.shell._activate_tool_key("new_item_studio")
-        workflow, panel, _dialog = _ship_dialog(window)
-        if workflow is None:
-            return {"open": False, "waiting": "Create New Item is being built."}
-        if panel is None or not getattr(workflow, "_panels_built", False):
-            return {"open": False, "waiting": "The Template page is being built."}
-        controller = workflow.controller
-        if controller.snapshot is None:
-            if not controller.busy:
-                workflow.start_snapshot()
-            return {"open": False, "waiting": "Create New Item is reading the archives."}
-        panel.open_ship_part_for(int(key) if key else controller.ship_template_key())
-        return _ship_state_of(panel._ship_part_dialog)
-
-    return _act(call, open_dialog)
-
-
-def _ship_part_set(call) -> dict[str, object]:
-    from cdmw.domain.ship_parts.catalog import hull
-    from cdmw.ui.new_item.ship_part_dialog import KEY_ROLE
-
-    context = call.context
-    a = call.arguments
-
-    def fill() -> dict[str, object]:
-        dialog = _ship_dialog(getattr(context, "window", None))[2]
-        if dialog is None or dialog.isHidden():
-            raise ToolError(UNAVAILABLE, NO_SHIP_PART)
-        if a.get("item_key") is not None:
-            for row in range(dialog.parts.count()):
-                if int(dialog.parts.item(row).data(KEY_ROLE)) == int(a["item_key"]):
-                    dialog.parts.setCurrentRow(row)
-                    break
-            else:
-                raise ToolError(INVALID_ARGUMENTS, f"New ship part lists no part {a['item_key']}.")
-        for field, widget in (("name", dialog.name), ("description", dialog.description),
-                              ("mod_name", dialog.mod_title)):
-            if a.get(field) is not None:
-                widget.setText(str(a[field]))
-        if a.get("cross_hull") is not None:
-            dialog.editor.cross_hull.setChecked(bool(a["cross_hull"]))
-        for name in a.get("hulls") or ():
-            found = hull(name)
-            if found is None:
-                raise ToolError(INVALID_ARGUMENTS, f"Unknown hull {name}.")
-            dialog.editor.hull_boxes[found.key].setChecked(True)
-        for name in a.get("shops") or ():
-            box = dialog.editor.shop_boxes.get(str(name))
-            if box is None:
-                raise ToolError(INVALID_ARGUMENTS, f"No ship shop {name}.")
-            box.setChecked(True)
-        return _ship_state_of(dialog)
-
-    return _act(call, fill)
-
-
-def _ship_part_build(call) -> dict[str, object]:
-    from cdmw.domain.output_paths import OutputPathRefused, check_output_path
-    from cdmw.mcp.errors import REFUSED
-
-    context = call.context
-
-    def build() -> dict[str, object]:
-        dialog = _ship_dialog(getattr(context, "window", None))[2]
-        if dialog is None or dialog.isHidden():
-            raise ToolError(UNAVAILABLE, NO_SHIP_PART)
-        folder = str(Path(str(call.arguments["folder"])))
-        try:
-            check_output_path(folder, game_folder=context.game_folder(), allow_existing=True)
-        except OutputPathRefused as refused:
-            raise ToolError(REFUSED, str(refused)) from None
-        previous = dialog._choose_folder
-        dialog._choose_folder = lambda: folder
-        try:
-            dialog.build_button.click()
-        finally:
-            dialog._choose_folder = previous
-        return _ship_state_of(dialog)
-
-    return _act(call, build)
-
-
 def new_item_tools() -> list[Tool]:
     from cdmw.mcp.new_item_advanced import advanced_tool, export_rig_tool
     from cdmw.mcp.new_item_draft import draft_tools
@@ -434,36 +317,6 @@ def new_item_tools() -> list[Tool]:
              input_schema=object_schema({"folder": {"type": "string", "minLength": 3, "maxLength": 1024}},
                                         ["folder"]),
              effect=OUTPUT, route="ui:PaintingDialog.build_button", handler=_painting_build, runs_on=ON_CALL,
-             output_folders=("folder",)),
-        Tool(name="new_item.ship_part_state", family="new_item", title="New ship part state",
-             description="Experimental: the New ship part dialog as shown: the DLC ship parts listed, the chosen "
-                         "template with its slot, hulls and notes, the name, mod name, cross-hull unlock, the "
-                         "assembled part's sub-parts, the status line and log, and whether Build can be pressed.",
-             input_schema=object_schema(), effect=READ, route="ui:ShipPartDialog", handler=_ship_part_state,
-             runs_on=ON_UI),
-        Tool(name="new_item.ship_part_open", family="new_item", title="Open New ship part",
-             description="Experimental: shows Create New Item and opens New ship part..., on 'item_key' (a DLC ship "
-                         "part) or on the picked template. A ship template is copied with its whole gimmick family "
-                         "here, never through the item steps. Until the page and archives are ready it says what "
-                         "it waits for: ask again.",
-             input_schema=object_schema({"item_key": {"type": "integer", "minimum": 1}}), effect=EDIT,
-             route="ui:TemplatePanel.ship_part_button", handler=_ship_part_open, runs_on=ON_CALL),
-        Tool(name="new_item.ship_part_set", family="new_item", title="Fill New ship part",
-             description="Experimental: fills New ship part as the user would: 'item_key' (the template), 'name', "
-                         "'description', 'mod_name', 'cross_hull' (the experimental unlock), 'hulls' to add and "
-                         "'shops' to sell it at. Stats, materials and meshes are set with app_ui on its controls.",
-             input_schema=object_schema({"item_key": {"type": "integer", "minimum": 1}, "name": text,
-                                         "description": text, "mod_name": text, "cross_hull": {"type": "boolean"},
-                                         "hulls": {"type": "array", "maxItems": 7, "items": text},
-                                         "shops": {"type": "array", "maxItems": 16, "items": text}}),
-             effect=EDIT, route="ui:ShipPartDialog", handler=_ship_part_set, runs_on=ON_CALL),
-        Tool(name="new_item.ship_part_build", family="new_item", title="Build the ship part mod",
-             description="Experimental: presses Build DMM mod... in New ship part; the mod is written as a new "
-                         "folder inside 'folder' (an existing folder outside the game). Never a .cdmw package. "
-                         "new_item_ship_part_state shows the status and log.",
-             input_schema=object_schema({"folder": {"type": "string", "minLength": 3, "maxLength": 1024}},
-                                        ["folder"]),
-             effect=OUTPUT, route="ui:ShipPartDialog.build_button", handler=_ship_part_build, runs_on=ON_CALL,
              output_folders=("folder",)),
         Tool(name="new_item.painting_close", family="new_item", title="Close New painting",
              description="Presses Close in New painting (it cancels a build that is still running, as the "

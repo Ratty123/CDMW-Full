@@ -90,14 +90,6 @@ class TemplatePanel(QGroupBox):
         self.painting_button.clicked.connect(self._open_painting_dialog)
         self._painting_dialog = None
         row.addWidget(self.painting_button)
-        # DLC ship parts carry their model behind gimmicks, so they have a template of their own too.
-        self.ship_part_button = QPushButton("New ship part...")
-        self.ship_part_button.setObjectName("new_item_new_ship_part")
-        self.ship_part_button.setToolTip("Copy a DLC ship part (sail, figurehead, stern, cannon) as a new part with "
-                                         "its whole gimmick family, in a DMM mod. Experimental.")
-        self.ship_part_button.clicked.connect(self._open_ship_part_dialog)
-        self._ship_part_dialog = None
-        row.addWidget(self.ship_part_button)
         selection_layout.addLayout(row)
         self.compatibility = QLabel()
         self.compatibility.setWordWrap(True)
@@ -179,64 +171,15 @@ class TemplatePanel(QGroupBox):
             self._painting_dialog.reload_frames()
         self._painting_dialog.open()
 
-    def _open_ship_part_dialog(self) -> None:
-        self.open_ship_part_for(self._controller.ship_template_key())
-
-    def _owning_tab(self):
-        current = self.parent()
-        while current is not None:
-            if hasattr(current, "open_new_ship_part") and hasattr(current, "_ensure_ship_part_workspace"):
-                return current
-            current = current.parent()
-        return None
-
-    def open_ship_part_for(self, item_key) -> None:
-        """Open embedded Ship Parts workspace (or standalone ShipPartDialog when unhosted)."""
-        owner = self._owning_tab()
-        if owner is not None:
-            owner.open_new_ship_part(item_key)
-            self._ship_part_dialog = getattr(owner, "ship_part_workspace", None)
-            return
-        from cdmw.ui.new_item.ship_part_dialog import ShipPartDialog
-
-        if self._ship_part_dialog is None:
-            self._ship_part_dialog = ShipPartDialog(self._controller, self, open_mesh_file=self._open_in_mesh_editor)
-        self._ship_part_dialog.open_for(item_key)
-
-    def _open_in_mesh_editor(self, path) -> bool:
-        """Open a mesh file in the Mesh Editor (where 3D PBR Paint and Edit in Blender are)."""
-        owner = self._owning_tab()
-        host_window = getattr(owner, "_window", None) or self.window()
-        shell = getattr(host_window, "shell", None) or getattr(self.window(), "shell", None)
-        container = getattr(shell, "mesh_editor_tab", None)
-        activate = getattr(shell, "_activate_tool_key", None)
-        ensure = getattr(container, "ensure_widget", None)
-        if not callable(activate) or not callable(ensure):
-            return False
-        activate("mesh_editor")
-        widget = ensure()
-        opener = getattr(widget, "open_mesh_file_session_async", None)
-        if not callable(opener):
-            return False
-        opener(path)
-        return True
-
     def iter_shutdown_workers(self):
-        """New painting's and New ship part's 3D view builds, for CDMW's exit."""
-        found = []
-        owner = self._owning_tab()
-        shared_ws = getattr(owner, "ship_part_workspace", None) if owner is not None else None
-        for dialog in (self._painting_dialog, self._ship_part_dialog):
-            if dialog is not None and dialog is not shared_ws:
-                found.extend(dialog.iter_shutdown_workers())
-        return tuple(found)
+        """New painting's 3D view builds, for CDMW's exit."""
+        if self._painting_dialog is not None:
+            return tuple(self._painting_dialog.iter_shutdown_workers())
+        return ()
 
     def request_shutdown(self) -> None:
-        owner = self._owning_tab()
-        shared_ws = getattr(owner, "ship_part_workspace", None) if owner is not None else None
-        for dialog in (self._painting_dialog, self._ship_part_dialog):
-            if dialog is not None and dialog is not shared_ws:
-                dialog.request_shutdown()
+        if self._painting_dialog is not None:
+            self._painting_dialog.request_shutdown()
 
     def _refresh_categories(self):
         snapshot = self._controller.snapshot

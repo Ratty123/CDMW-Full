@@ -153,16 +153,6 @@ class RustNewItemStudioTab(QWidget):
         self._state_fingerprint = b""
         self._publish_state()
 
-    def open_ship_parts(self, item_key=None, *, mode="override"):
-        self.workflow.open_ship_parts(item_key, mode=mode)
-        self._state_fingerprint = b""
-        self._publish_state()
-
-    def open_new_ship_part(self, item_key=None):
-        self.workflow.open_new_ship_part(item_key)
-        self._state_fingerprint = b""
-        self._publish_state()
-
     def open_model_source(self, path):
         self.workflow.open_model_source(path)
         self._state_fingerprint = b""

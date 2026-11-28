@@ -59,7 +59,7 @@ class ShipTemplateError(ValueError):
 
 SHIP_ROUTE_REFUSAL = (
     "This template is a DLC ship part. Its model is behind its gimmicks, not its prefab list, so the item "
-    "steps would make a copy without a model. Use New ship part... to copy it with its whole gimmick family.")
+    "steps would make a copy without a model. Ship part authoring is not included in this build.")
 
 
 def refuse_equipment_route(snapshot, item_key) -> None:

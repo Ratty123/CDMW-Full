@@ -693,9 +693,6 @@ def _start_new_item_import(page, path) -> str:
 
     if getattr(page.controller, "busy", False):
         return "Create New Item is busy; send the model again when it finishes."
-    switch_mode = getattr(page, "_switch_studio_mode", None)
-    if callable(switch_mode):
-        switch_mode("equipment")
     panel = page.model_panel
     index = panel.import_skin_policy.findData("preserve")
     if index >= 0:

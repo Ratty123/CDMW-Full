@@ -245,7 +245,7 @@ class NewItemTaskControllerMixin:
             return False
         if self.ship_template_key() is not None:
             # The item steps would copy a DLC ship part without its model (it is behind its
-            # gimmicks); New ship part... copies it. Packages made earlier keep their own route.
+            # gimmicks); packages made earlier keep their own route.
             from cdmw.services.new_item_ship_parts import SHIP_ROUTE_REFUSAL
 
             self.plan_failed.emit(SHIP_ROUTE_REFUSAL, ())

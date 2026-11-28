@@ -48,7 +48,6 @@ from cdmw.ui.new_item.controller_preview_mixin import NewItemPreviewControllerMi
 from cdmw.ui.new_item.controller_task_mixin import NewItemTaskControllerMixin
 from cdmw.ui.new_item.controller_variant_mixin import NewItemVariantControllerMixin
 from cdmw.ui.new_item.controller_continue_mixin import NewItemContinueControllerMixin
-from cdmw.ui.new_item.controller_ship_mixin import NewItemShipControllerMixin
 from cdmw.ui.new_item.effect_workspace_controller import NewItemEffectWorkspaceControllerMixin
 from cdmw.ui.new_item.state import NewItemDraft, StatGrid, glow_choice, spec_from_draft, stat_grid_for, status_label, with_template
 from cdmw.workers.effect_catalogue_worker import EffectCatalogueIndexLane
@@ -60,7 +59,6 @@ from cdmw.workers.new_item_workers import export_task, plan_task, snapshot_task
 from cdmw.workers.utility_workers import UtilityWorker
 
 class NewItemStudioController(
-    NewItemShipControllerMixin,
     NewItemContinueControllerMixin,
     NewItemVariantControllerMixin,
     NewItemPreviewControllerMixin,
@@ -646,3 +644,23 @@ class NewItemStudioController(
                 issues += (ValidationIssue(code="variant_placement_not_applied",field="model",
                     message=f"Apply the imported placement for {state.appearance.model_path} in step 3."),)
         return issues
+
+    def ship_template_key(self) -> Optional[int]:
+        """The current template's key when it is a DLC ship part, else None."""
+
+        from cdmw.services.new_item_ship_parts import is_ship_template
+
+        key = getattr(getattr(self, "draft", None), "template_key", None)
+        if self.snapshot is None or key is None:
+            return None
+        return int(key) if is_ship_template(self.snapshot, int(key)) else None
+
+    def refuse_ship_package(self) -> bool:
+        """True (and says why) when the current template is a ship part, which never becomes a `.cdmw`."""
+
+        if self.ship_template_key() is None:
+            return False
+        from cdmw.domain.ship_parts.delivery import CDMW_PACKAGE_REFUSAL
+
+        self.status_message.emit(CDMW_PACKAGE_REFUSAL, True)
+        return True

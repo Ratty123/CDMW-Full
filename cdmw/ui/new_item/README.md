@@ -2712,19 +2712,19 @@ report, and successful loading hides the panel.
 Unspecified text falls back to English using the existing derived keys. Arabic is an
 item-text option, not an additional workbench UI language.
 
-### Ship part templates (New ship part...)
+### Ship part templates (archived for Alpha.8)
 
 DLC ship parts name only the dummy prefab `cd_t9999_empty`; their models are behind their
-GimmickInfo rows. The controller refuses to plan a ship template on the item steps
-(`start_plan`; packages made earlier keep their install and rebuild route), the template
-summary says why, and the controller refuses a `.cdmw` package for one. **New ship part...** (`ship_part_dialog.py`,
-edits in `ship_part_editor.py`, lanes in `controller_ship_mixin.py`) builds a
-`ShipCloneRequest` into a `ship_recipe` clone and writes a DMM mod through
-`ship_parts_service.export_ship_mod` on the `ship_parts` lane. The 3D view is
-`new_item_ship_parts.ship_preview_source`: the root and child meshes merged at their prefab
-transforms on the viewport's worker, root alone when a child cannot be read. Prefabs &
-World > Ship Parts opens it through `NewItemStudioTab.open_new_ship_part`. Tests:
-`tests/test_new_item_ship_parts.py`, `tests/test_new_item_ship_part_dialog.py`.
+GimmickInfo rows. The controller continues to refuse planning a ship template on the item
+steps (`start_plan`; packages made earlier keep their install and rebuild route), the
+template summary says why, and the controller refuses a `.cdmw` package for one. The
+**Ship Parts** mode and **New ship part...** dialog (`ship_part_dialog.py`,
+`ship_part_editor.py`, `ship_parts_page.py`, `controller_ship_mixin.py`) and their MCP
+tools (`ship_tools.py`, `new_item.ship_part_*`) are archived locally under
+`.work/archive/2026-11-28-ship-parts/` and omitted from Alpha.8, while `new_item_ship_parts.py`
+and `ship_parts_service.py` remain active for template refusal guards, `.cdmwproj`
+`ship_recipe` builds, Conflict Inspector merges, and Patch Health. Tests:
+`tests/test_new_item_ship_parts.py`.
 
 ### Template search categories
 
