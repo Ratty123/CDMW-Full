@@ -54,6 +54,7 @@ mod package_capture;
 mod preview_core_material;
 mod preview_effect_lightning;
 mod preview_effect_mesh;
+mod preview_effect_ribbon;
 mod preview_effect_spawn;
 mod preview_effects;
 mod preview_geometry;

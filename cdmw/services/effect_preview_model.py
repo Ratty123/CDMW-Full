@@ -153,6 +153,20 @@ class EmitterPreview:
     #: The material's secondary layer as the preview approximates it (see
     #: `cdmw.services.effect_secondary_layer`); empty draws the sprite alone.
     secondary: dict = field(default_factory=dict)
+    geometry_type: int = 0
+    blend_mode: int = 0
+    mask_texture: str = ""
+    companion_texture: str = ""
+    companion_mode: int = 0
+    lit_smoke: bool = False
+    sequence_play_speed: float = 0.0
+    gpu_rendering_flags: int = 0
+    segment_count: int = 1
+    particle_average_distance: Vec3 = (0.0, 0.0, 0.0)
+    use_local_space: bool = True
+    uv_tiling_offset: Tuple[float, float, float, float] = (1.0, 1.0, 0.0, 0.0)
+    vector_field: dict = field(default_factory=dict)
+    spline_track: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +179,10 @@ class EffectPreview:
     notes: Tuple[str, ...] = ()
     active_layer: int = 0
     editor_emitters: Tuple[dict, ...] = ()
+    carriers: Tuple[EmitterPreview, ...] = ()
+    sub_emitter_links: Tuple[dict, ...] = ()
+    vector_fields: dict = field(default_factory=dict)
+    spline_tracks: dict = field(default_factory=dict)
 
     @property
     def textures(self) -> Tuple[str, ...]:
@@ -176,16 +194,19 @@ class EffectPreview:
 
     @property
     def secondary_textures(self) -> Tuple[str, ...]:
-        """Noise/dissolve textures the secondary layers name, beyond the sprites.
-
-        Optional: without one the preview draws a procedural field instead."""
+        """Noise/dissolve, mask, and companion textures beyond the primary sprites."""
 
         primary = set(self.textures)
         seen: List[str] = []
-        for emitter in self.emitters:
-            path = emitter.secondary.get("texture") if isinstance(emitter.secondary, dict) else None
-            if path and path not in primary and path not in seen:
-                seen.append(str(path))
+        for emitter in (*self.emitters, *self.carriers):
+            candidates = (
+                emitter.secondary.get("texture") if isinstance(emitter.secondary, dict) else None,
+                emitter.mask_texture,
+                emitter.companion_texture,
+            )
+            for path in candidates:
+                if path and path not in primary and path not in seen:
+                    seen.append(str(path))
         return tuple(seen)
 
 
@@ -262,10 +283,15 @@ class _Material:
 
     texture: str = ""
     blend: str = ""
+    blend_mode: Optional[int] = None
     #: the temperature ramp: R, G, B, intensity splines as sorted (x, y) points, x in 0..1
     ramp: Ramp = ()
     temperature_brightness: Optional[float] = None
     mask: str = ""
+    emissive_texture: str = ""
+    base_texture: str = ""
+    normal_texture: str = ""
+    uv_tiling_offset: Optional[Tuple[float, float, float, float]] = None
     packed_channels: Optional[bool] = None
     texture_is_emissive: Optional[bool] = None
 
@@ -306,17 +332,28 @@ def _read_material(material: Optional[ReflectNode], layout: EmitterLayout) -> _M
     if material is None:
         return out
     for label, parameter in _named_parameters(material, layout):
-        if label in ("_textureEmissive", "_textureBase") and not out.texture:
+        if label in ("_textureEmissive", "_textureBase", "_textureMask", "_textureNormal"):
             child = _first_child(parameter, "_value")
             path = child.value("_path") if child is not None else None
-            if path is not None and str(path.value) and "nonetexture" not in str(path.value).lower():
-                out.texture = str(path.value)
-                out.texture_is_emissive = label == "_textureEmissive"
-        elif label == "_textureMask":
-            child = _first_child(parameter, "_value")
-            path = child.value("_path") if child is not None else None
-            if path is not None and str(path.value) and "nonetexture" not in str(path.value).lower():
-                out.mask = str(path.value)
+            path_text = str(path.value) if path is not None and str(path.value or "") and "nonetexture" not in str(path.value).lower() else ""
+            if path_text:
+                if label == "_textureEmissive" and not out.emissive_texture:
+                    out.emissive_texture = path_text
+                elif label == "_textureBase" and not out.base_texture:
+                    out.base_texture = path_text
+                elif label == "_textureMask" and not out.mask:
+                    out.mask = path_text
+                elif label == "_textureNormal" and not out.normal_texture:
+                    out.normal_texture = path_text
+                if label in ("_textureEmissive", "_textureBase") and not out.texture:
+                    out.texture = path_text
+                    out.texture_is_emissive = label == "_textureEmissive"
+        elif label == "_uvTilingAndOffset" and out.uv_tiling_offset is None:
+            raw_uv = parameter.value("_value")
+            if raw_uv is not None and isinstance(raw_uv.value, tuple) and len(raw_uv.value) == 4:
+                vals = tuple(float(v) for v in raw_uv.value)
+                if all(math.isfinite(v) for v in vals):
+                    out.uv_tiling_offset = vals  # type: ignore[assignment]
         elif label == TEMPERATURE_RAMP and not out.ramp:
             ramp = _spline_points(parameter)
             if len(ramp) >= 3 and any(len(component) > 0 for component in ramp[:3]):
@@ -325,11 +362,15 @@ def _read_material(material: Optional[ReflectNode], layout: EmitterLayout) -> _M
             value = parameter.value("_value")
             if value is not None and isinstance(value.value, (int, float)):
                 out.temperature_brightness = float(value.value)
+    if out.emissive_texture:
+        out.texture = out.emissive_texture
+        out.texture_is_emissive = True
     permutations = material.child("_permutations")
     for permutation in permutations if isinstance(permutations, tuple) else ():
         name = permutation.value("_name")
         value = permutation.value("_value")
         if name is not None and name.value == "BLEND_MODE" and value is not None and isinstance(value.value, int):
+            out.blend_mode = int(value.value)
             out.blend = "alpha" if int(value.value) not in (0, 1) else "additive"
         if name is not None and name.value == "USE_4CHANNEL":
             out.packed_channels = bool(value.value) if value is not None else False
@@ -548,22 +589,44 @@ def _string_from(sources: Sequence[_Source], name: str) -> str:
 
 def _emitter_texture_parameters(sources, sequence):
     texture, mask, blend, ramp, temperature_brightness = "", "", "", (), None
+    emissive_tex, base_tex, normal_tex = "", "", ""
+    uv_tiling_offset = None
+    blend_mode = None
     packed_channels = None
     texture_is_emissive = None
     for source in sources:
         material = _read_material(_first_child(source.node, "_effectMaterialData2"), source.layout)
+        if not emissive_tex and material.emissive_texture:
+            emissive_tex = material.emissive_texture
+        if not base_tex and material.base_texture:
+            base_tex = material.base_texture
+        if not normal_tex and material.normal_texture:
+            normal_tex = material.normal_texture
         if not texture and material.texture:
             texture = material.texture
             texture_is_emissive = material.texture_is_emissive
         mask = mask or material.mask
+        if uv_tiling_offset is None and material.uv_tiling_offset is not None:
+            uv_tiling_offset = material.uv_tiling_offset
+        if blend_mode is None and material.blend_mode is not None:
+            blend_mode = material.blend_mode
         if packed_channels is None:
             packed_channels = material.packed_channels
         blend = blend or material.blend
         ramp = ramp or material.ramp
         if temperature_brightness is None:
             temperature_brightness = material.temperature_brightness
+    if emissive_tex:
+        texture = emissive_tex
+        texture_is_emissive = True
     texture_is_mask = not texture and bool(mask)
     texture = texture or mask
+    dedicated_mask = mask if (mask and mask != texture) else ""
+    companion_texture, companion_mode = "", 0
+    if base_tex and base_tex != texture:
+        companion_texture, companion_mode = base_tex, 1
+    elif normal_tex and normal_tex != texture:
+        companion_texture, companion_mode = normal_tex, 2
     if "4pack" in texture.lower():
         # These atlases pack four masks into each RGBA texel; the authored
         # logical grid counts the four channels as a 2x2 subdivision.
@@ -573,7 +636,22 @@ def _emitter_texture_parameters(sources, sequence):
     blend = blend or ("alpha" if uses_base_colour else "additive")
     if temperature_brightness is None:
         temperature_brightness = 1.0
-    return texture, blend, ramp, temperature_brightness, packed_channels, texture_is_mask, uses_base_colour, sequence
+    return (
+        texture,
+        blend,
+        ramp,
+        temperature_brightness,
+        packed_channels,
+        texture_is_mask,
+        uses_base_colour,
+        sequence,
+        dedicated_mask,
+        companion_texture,
+        companion_mode,
+        uv_tiling_offset or (1.0, 1.0, 0.0, 0.0),
+        blend_mode if blend_mode is not None else (3 if blend == "alpha" else 0),
+        bool(normal_tex),
+    )
 
 
 def _emitter_preview(
@@ -647,20 +725,73 @@ def _emitter_preview(
 
     (
         texture, blend, ramp, temperature_brightness, packed_channels, texture_is_mask, uses_base_colour,
-        sequence,
+        sequence, mask_texture, companion_texture, companion_mode, uv_tiling_offset, material_blend_mode,
+        has_normal_map,
     ) = _emitter_texture_parameters(
         sources, sequence,
     )
+
+    geometry_type = int(_read(sources, "_renderData", "_geometryType", 0, _number))
+    blend_mode_override = _read(sources, "_renderData", "_blendMode", material_blend_mode, _number)
+    blend_mode_int = int(blend_mode_override) if math.isfinite(float(blend_mode_override)) else material_blend_mode
+    sequence_play_speed = float(_read(sources, "_renderData", "_sequencePlaySpeed", 0.0, _number))
+    gpu_flags = int(_read(sources, "_renderData", "_gpuParticleRenderingFlags", 0, _number)) | int(
+        _read(sources, "_renderData", "_particleRenderingFlags", 0, _number)
+    )
+    segment_count = max(1, int(_read(sources, "_renderData", "_particleSegmentCount", 1, _number)))
+    particle_average_distance = _read(sources, "_renderData", "_particleAverageDistance", (0.0, 0.0, 0.0), _vec3)
+    use_local_space = bool(_read(sources, "_simulationData", "_useLocalSpace", True, _optional_flag))
+    if not _read(sources, "", "_useLocalSpace", True, _optional_flag):
+        use_local_space = False
+
+    vf_path = ""
+    for vf_key in ("_vectorFieldTextureName", "_vectorFieldTexture"):
+        for src in sources:
+            val = src.node.value(vf_key) or (src.node.child("_simulationData").value(vf_key) if src.node.child("_simulationData") else None)
+            if val is not None and str(val.value or "").strip():
+                vf_path = str(val.value).strip()
+                break
+        if vf_path:
+            break
+    vector_field_desc: dict = {}
+    if vf_path and "nonetexture" not in vf_path.lower():
+        vector_field_desc = {
+            "path": vf_path.lstrip("/"),
+            "strength": float(_read(sources, "_simulationData", "_vectorFieldStrength", 0.0, _number))
+            or float(_read(sources, "", "_vectorFieldStrength", 0.0, _number)),
+            "strength_max": float(_read(sources, "_simulationData", "_vectorFieldStrengthMax", 0.0, _number))
+            or float(_read(sources, "", "_vectorFieldStrengthMax", 0.0, _number)),
+            "scale": list(_read(sources, "_simulationData", "_vectorFieldScale", _read(sources, "", "_vectorFieldScale", (1.0, 1.0, 1.0), _vec3), _vec3)),
+            "position": list(_read(sources, "_simulationData", "_vectorFieldPosition", _read(sources, "", "_vectorFieldPosition", (0.0, 0.0, 0.0), _vec3), _vec3)),
+            "rotation_speed": list(_read(sources, "_simulationData", "_vectorFieldRotationSpeed", _read(sources, "", "_vectorFieldRotationSpeed", (0.0, 0.0, 0.0), _vec3), _vec3)),
+            "tightness": float(_read(sources, "_simulationData", "_vectorFieldTightness", _read(sources, "", "_vectorFieldTightness", 0.5, _number), _number)),
+            "vortex": float(_read(sources, "_simulationData", "_vectorFieldVortex", _read(sources, "", "_vectorFieldVortex", 0.0, _number), _number)),
+            "flags": int(_read(sources, "_simulationData", "_vectorFieldFlags", _read(sources, "", "_vectorFieldFlags", 0, _number), _number)),
+        }
+
+    spline_path = ""
+    for sp_key in ("_splineDataPath", "_splineFileName", "_splineObjectName", "_splinePath"):
+        candidate = _string_from(sources, sp_key)
+        if candidate and "none" not in candidate.lower():
+            spline_path = candidate.strip()
+            break
+    spline_move_type = int(_read(sources, "_simulationData", "_splineMoveType", _read(sources, "", "_splineMoveType", 0, _number), _number))
+    spline_speed = float(_read(sources, "_simulationData", "_splineSpeed", _read(sources, "", "_splineSpeed", 1.0, _number), _number))
+    spline_track_desc: dict = {}
+    if spline_path or spline_move_type > 0:
+        spline_track_desc = {
+            "path": spline_path.lstrip("/"),
+            "move_type": spline_move_type,
+            "speed": spline_speed,
+        }
 
     mesh_name = _string_from(sources, "_spawnMeshSurfaceFileName")
     points = _sample_surface(mesh_name, meshes, SURFACE_POINTS) if mesh_name else ()
     if mesh_name and not points:
         notes.append(f"{name}: spawn mesh {mesh_name.rsplit('/', 1)[-1]} was not read; choose an item or character surface for the preview")
     particle_mesh = _string_from(sources, "_meshObjectFileName")
-    # Sprite geometry (the omitted/default enum value 0) can retain an unused
-    # mesh filename. Reading that as a mesh hides sprites when the file is absent
-    # or substitutes unrelated triangles when it exists. Keep other modes intact.
-    if int(_read(sources, "_renderData", "_geometryType", 0, _number)) == 0:
+    # Only mesh-capable geometry types (2 = mesh, 5 = decal mesh) consume `_meshObjectFileName`.
+    if geometry_type not in (2, 5):
         particle_mesh = ""
     # EmitterSpawnData's native constructor initializes this enum to 2.
     spawn_volume = int(_read(sources, "_spawnData", "_spawnVolumeType", 2, _number))
@@ -720,7 +851,9 @@ def _emitter_preview(
     # A textured lightning or spark sprite already contains its authored shape.
     # The line fallback is only for an untextured beam whose geometry is unavailable.
     lowered = name.lower()
-    if not texture and not particle_mesh and ("beam" in lowered or "lightning" in lowered):
+    if geometry_type == 4:
+        kind = "ribbon"
+    elif geometry_type == 6 or (not texture and not particle_mesh and ("beam" in lowered or "lightning" in lowered)):
         kind = "beam"
         # a reading: a bolt as wide as a quarter of the particle scale, as long as the
         # emitter's own box (what the game reserves for it), jittered a sixth of that
@@ -734,8 +867,17 @@ def _emitter_preview(
         axis = max(range(3), key=lambda i: extents[i]) if max(extents) > 1e-6 else 1
         sign = -1.0 if abs(box_low[axis]) > abs(box_high[axis]) else 1.0
         beam_axis = tuple(sign if i == axis else 0.0 for i in range(3))
+    elif geometry_type in (3, 5):
+        kind = "decal"
     elif particle_mesh:
         kind = "mesh"
+
+    lit_smoke = blend == "alpha" and (
+        has_normal_map
+        or companion_mode == 2
+        or any(token in lowered for token in ("smoke", "dust", "splash", "water", "mist", "fog"))
+        or (uses_base_colour and brightness <= 1.2)
+    )
 
     return EmitterPreview(
         name=name, kind=kind, texture=texture, blend=blend,
@@ -756,6 +898,20 @@ def _emitter_preview(
         use_uniform_scale_random=_read(sources, "_simulationData", "_useUniformScaleRandom", True, _optional_flag),
         material=shader_material,
         secondary=secondary,
+        geometry_type=geometry_type,
+        blend_mode=blend_mode_int,
+        mask_texture=mask_texture,
+        companion_texture=companion_texture,
+        companion_mode=companion_mode,
+        lit_smoke=lit_smoke,
+        sequence_play_speed=sequence_play_speed,
+        gpu_rendering_flags=gpu_flags,
+        segment_count=segment_count,
+        particle_average_distance=particle_average_distance,
+        use_local_space=use_local_space,
+        uv_tiling_offset=uv_tiling_offset,
+        vector_field=vector_field_desc,
+        spline_track=spline_track_desc,
         loop_count=loop_count,
         burst_min=max(0, int(_read(sources, '_spawnData', '_spawnCountMin', burst, _number))),
         start_delay=(float(_read(sources, '_spawnData', '_spawnDelayMin', 0.0, _number)), float(_read(sources, '_spawnData', '_spawnDelayMax', 0.0, _number))),
@@ -827,6 +983,50 @@ def _nonspawning_subemitters(
     return suppressed
 
 
+def _sub_emitter_links(
+    variations: Sequence[ReflectNode],
+    sources: Mapping[int, Sequence[_Source]],
+    suppressed: set[int],
+) -> Tuple[Tuple[int, ...], Tuple[dict, ...]]:
+    """Collect active parent-child sub-emitter carrier indices and trigger links."""
+
+    indices: dict[int, List[int]] = {}
+    for index, variation in enumerate(variations):
+        identity = _variation_id(variation, "_emitterVariationID")
+        if identity is not None:
+            indices.setdefault(identity, []).append(index)
+    unique = {identity: matches[0] for identity, matches in indices.items() if len(matches) == 1}
+    carrier_indices: List[int] = []
+    links_out: List[dict] = []
+    for identity, parent in unique.items():
+        if parent in suppressed:
+            continue
+        links = variations[parent].child("_subEmitterDataList")
+        for link in links if isinstance(links, tuple) else ():
+            child = unique.get(_variation_id(link, "_subEmitterVariationID"))
+            if (
+                child is None
+                or child in suppressed
+                or child not in sources
+                or _variation_id(variations[child], "_superEmitterVariationID") != identity
+                or _read(sources[child], "_spawnData", "_emitterSpawnType", None, _number) != 1
+            ):
+                continue
+            if parent not in carrier_indices:
+                carrier_indices.append(parent)
+            trigger = int(_number(link, "_subEmitterType", 0))
+            inherit_vel = float(_number(link, "_inheritParentVelocityRate", 0.0))
+            interval = float(_number(link, "_subSpawnInterval", 0.0))
+            links_out.append({
+                "parent_source_index": parent,
+                "child_source_index": child,
+                "trigger": trigger,
+                "inherit_velocity": inherit_vel,
+                "spawn_interval": interval,
+            })
+    return tuple(carrier_indices), tuple(links_out)
+
+
 #: The colour curve's fourth channel is a temperature and the ramp is written over a
 #: normalised one, but nothing in the binaries says what the temperature's units are, and
 #: the corpus does not agree with itself: across forty shipped effects the channel tops out
@@ -885,6 +1085,8 @@ def build_effect_preview(
     paths = emitter_paths_of(document)
     variations = document.root.child("_emitterVariationDataArray")
     variations = variations if isinstance(variations, tuple) else ()
+    emitters_by_index: dict[int, EmitterPreview] = {}
+    from dataclasses import replace
     for index, variation in enumerate(variations):
         name_value = variation.value("_emitterDataName")
         name = str(name_value.value) if name_value is not None else f"emitter {index}"
@@ -930,20 +1132,37 @@ def build_effect_preview(
                     field_values[value.name] = decoded if isinstance(decoded, tuple) else (decoded,)
         field_values['_alignMode'] = (_alignment_mode(sources),)
         editor_emitters.append({"index": index, "name": name, "enabled": enabled, "fields": sorted(field_names), "values": field_values, "resolved": document.walk_complete and (bool(base_doc and base_doc.walk_complete) or embedded.type_name == "EmitterData")})
+        built = replace(
+            _emitter_preview(name, sources, meshes, notes if enabled else [], emitter_file_read=base_doc is not None or embedded.type_name == "EmitterData"),
+            source_index=index,
+            tracking_position_speed=_number(variation, "_trackingPositionSpeed", 0.0),
+        )
+        emitters_by_index[index] = built
         if enabled:
-            from dataclasses import replace
-            emitters.append(replace(
-                _emitter_preview(name, sources, meshes, notes, emitter_file_read=base_doc is not None or embedded.type_name == "EmitterData"),
-                source_index=index,
-                tracking_position_speed=_number(variation, "_trackingPositionSpeed", 0.0),
-            ))
+            emitters.append(built)
     suppressed = _nonspawning_subemitters(variations, sources_by_index)
     emitters = [emitter for emitter in emitters if emitter.source_index not in suppressed]
+    carrier_indices, sub_links = _sub_emitter_links(variations, sources_by_index, suppressed)
+    drawn_indices = {emitter.source_index for emitter in emitters}
+    carriers = tuple(
+        emitters_by_index[idx]
+        for idx in carrier_indices
+        if idx in emitters_by_index and idx not in drawn_indices
+    )
     box_min = _vec3(document.root, "_boundingBoxMin", (-0.5, -0.5, -0.5))
     box_max = _vec3(document.root, "_boundingBoxMax", (0.5, 0.5, 0.5))
     if not emitters and not paths:
         notes.append("the effect names no emitters")
-    return EffectPreview(stem=stem, emitters=tuple(emitters), box_min=box_min, box_max=box_max, notes=tuple(dict.fromkeys(notes)), editor_emitters=tuple(editor_emitters))
+    return EffectPreview(
+        stem=stem,
+        emitters=tuple(emitters),
+        box_min=box_min,
+        box_max=box_max,
+        notes=tuple(dict.fromkeys(notes)),
+        editor_emitters=tuple(editor_emitters),
+        carriers=carriers,
+        sub_emitter_links=sub_links,
+    )
 
 
 class _SnapshotLike(Protocol):
@@ -1062,8 +1281,47 @@ def preview_effect_from_snapshot(
     check_cancelled()
     preview = build_effect_preview(stem, document, emitter_documents=emitter_documents, layouts=layouts, preset_documents=preset_documents, meshes=meshes)
     from dataclasses import replace
-    preview = replace(preview, emitters=tuple(replace(emitter, spawn_surface=surfaces.get(
-        emitter.spawn_mesh, {})) for emitter in preview.emitters))
+    from cdmw.services.effect_spline_track import bake_spline_xml
+    from cdmw.services.effect_vector_field import VectorFieldDecodeError, decode_vector_field_dds
+
+    vector_fields: dict = {}
+    spline_tracks: dict = {}
+    for emitter in (*preview.emitters, *preview.carriers):
+        vf_path = str(emitter.vector_field.get("path") or "").strip() if isinstance(emitter.vector_field, dict) else ""
+        if vf_path and vf_path not in vector_fields:
+            for candidate in (vf_path, vf_path.lower()):
+                if snapshot.has_entry(candidate):
+                    try:
+                        decoded = decode_vector_field_dds(snapshot.payload(candidate), path=vf_path)
+                        vector_fields[vf_path] = decoded.to_dict()
+                    except VectorFieldDecodeError:
+                        pass
+                    break
+        sp_path = str(emitter.spline_track.get("path") or "").strip() if isinstance(emitter.spline_track, dict) else ""
+        if sp_path and sp_path not in spline_tracks:
+            candidates = (
+                sp_path,
+                f"miscellaneous/{sp_path}",
+                f"{sp_path}.spline",
+                f"miscellaneous/{sp_path}.spline",
+                f"miscellaneous/{sp_path}.xml",
+                f"{sp_path}.spline2d",
+                f"miscellaneous/{sp_path}.spline2d",
+            )
+            for candidate in candidates:
+                if snapshot.has_entry(candidate):
+                    baked = bake_spline_xml(snapshot.payload(candidate), path=sp_path, target_name=sp_path)
+                    if baked is not None:
+                        spline_tracks[sp_path] = baked.to_dict()
+                    break
+
+    preview = replace(
+        preview,
+        emitters=tuple(replace(emitter, spawn_surface=surfaces.get(emitter.spawn_mesh, {})) for emitter in preview.emitters),
+        carriers=tuple(replace(carrier, spawn_surface=surfaces.get(carrier.spawn_mesh, {})) for carrier in preview.carriers),
+        vector_fields=vector_fields,
+        spline_tracks=spline_tracks,
+    )
     from cdmw.services.effect_preview_geometry import load_particle_geometry
 
     return load_particle_geometry(preview, snapshot, parser, check_cancelled)
@@ -1091,23 +1349,43 @@ def replay_seconds(preview: Optional[EffectPreview]) -> float:
     return min(3600.0, longest + REPLAY_PAUSE_SECONDS) if longest > 0 else 0.0
 
 
+def _emitter_payload(emitter: EmitterPreview) -> dict:
+    item = asdict(emitter)
+    item["life"] = list(emitter.life)
+    item["spread"] = list(emitter.spread)
+    item["points"] = [list(p) for p in emitter.points]
+    item["force"] = [list(emitter.force[0]), list(emitter.force[1])]
+    item["scale"] = [list(emitter.scale[0]), list(emitter.scale[1])]
+    item["rotation"] = list(emitter.rotation)
+    item["scale_over_life"] = list(emitter.scale_over_life)
+    item["alpha_over_life"] = list(emitter.alpha_over_life)
+    item["color_over_life"] = [list(c) for c in emitter.color_over_life]
+    item["emissive_color"] = list(emitter.emissive_color)
+    item["sequence"] = list(emitter.sequence)
+    item["beam_axis"] = list(emitter.beam_axis)
+    item["particle_average_distance"] = list(emitter.particle_average_distance)
+    item["uv_tiling_offset"] = list(emitter.uv_tiling_offset)
+    return item
+
+
 def effect_preview_json(preview: EffectPreview) -> str:
     """The preview as the viewer reads it: `effect_preview.json`, schema 1."""
 
-    payload = {"schema": 1, "stem": preview.stem, "box_min": list(preview.box_min), "box_max": list(preview.box_max), "notes": list(preview.notes), "emitters": [], "active_layer": preview.active_layer}
-    for emitter in preview.emitters:
-        item = asdict(emitter)
-        item["life"] = list(emitter.life)
-        item["spread"] = list(emitter.spread)
-        item["points"] = [list(p) for p in emitter.points]
-        item["force"] = [list(emitter.force[0]), list(emitter.force[1])]
-        item["scale"] = [list(emitter.scale[0]), list(emitter.scale[1])]
-        item["rotation"] = list(emitter.rotation)
-        item["scale_over_life"] = list(emitter.scale_over_life)
-        item["alpha_over_life"] = list(emitter.alpha_over_life)
-        item["color_over_life"] = [list(c) for c in emitter.color_over_life]
-        item["emissive_color"] = list(emitter.emissive_color)
-        item["sequence"] = list(emitter.sequence)
-        item["beam_axis"] = list(emitter.beam_axis)
-        payload["emitters"].append(item)
+    payload = {
+        "schema": 1,
+        "stem": preview.stem,
+        "box_min": list(preview.box_min),
+        "box_max": list(preview.box_max),
+        "notes": list(preview.notes),
+        "emitters": [_emitter_payload(emitter) for emitter in preview.emitters],
+        "active_layer": preview.active_layer,
+    }
+    if preview.carriers:
+        payload["carriers"] = [_emitter_payload(carrier) for carrier in preview.carriers]
+    if preview.sub_emitter_links:
+        payload["sub_emitter_links"] = [dict(link) for link in preview.sub_emitter_links]
+    if preview.vector_fields:
+        payload["vector_fields"] = dict(preview.vector_fields)
+    if preview.spline_tracks:
+        payload["spline_tracks"] = dict(preview.spline_tracks)
     return json.dumps(payload, indent=1)

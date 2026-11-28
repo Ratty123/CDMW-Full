@@ -101,9 +101,11 @@ SHIPPED_NAMES = frozenset({
     "_alphaTest", "_alphaTestSpline", "_fresnelAlpha", "_fresnelAlphaSpline",
     "_selfDistortionIntensity", "_selfDistortionIntensitySpline", "_sceneDistortionIntensity",
     "_sceneDistortionIntensitySpline", "_textureDissolveMaskScale", "_temperatureColorSpline",
-    "_textureMaskOffset", "_textureMaskOffsetSpline", "_dissolveAmount", "_dissolveAmountSpline",
+    "_textureMaskOffset", "_textureMaskOffsetSpline", "_textureMaskScale",
+    "_dissolveAmount", "_dissolveAmountSpline",
     "_noisePanning_x", "_noisePanning_y", "_noisePanning_xSpline", "_noisePanning_ySpline",
     "_useFresnelEmissive", "_fresnelEmissiveIntensity", "_fresnelEmissiveRate",
+    "_emissiveIntensityExponent", "_depthBiasAlpha",
 })
 
 
@@ -143,21 +145,24 @@ def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textur
             out["dissolve"] = dissolve
             out["dissolve_source"] = "alpha_test"
             out["dissolve_edge"] = ALPHA_TEST_EDGE
+    dissolve_amt = _finite(values.get("_dissolveAmount"))
+    if "dissolve" not in out and dissolve_amt is not None and (dissolve_amt > 0.0 or "_dissolveAmountSpline" in splines):
+        dissolve = _over_life(max(0.0, dissolve_amt), splines.get("_dissolveAmountSpline"), 0.0, 1.0)
+        peak = max(dissolve) if isinstance(dissolve, list) else dissolve
+        if peak > 0.0 and ("_textureDissolve" in textures or "_textureDissolveMask" in textures or "_textureNoise" in textures):
+            out["dissolve"] = dissolve
+            out["dissolve_source"] = "dissolve_amount"
+            out["dissolve_edge"] = 0.05
     fresnel = _finite(values.get("_fresnelAlpha"))
-    if fresnel is not None and fresnel > 0.0:
-        out["fresnel_power"] = _over_life(fresnel, splines.get("_fresnelAlphaSpline"), 0.0, 16.0)
-    elif fresnel is not None and fresnel < 0.0:
-        # Sphere and shockwave emitters ship -5, -1.2 and -1; what the sign selects is
-        # not established, so neither direction is drawn.
-        unmodelled.append("_fresnelAlpha")
+    if fresnel is not None and abs(fresnel) > 0.0:
+        out["fresnel_power"] = _over_life(fresnel, splines.get("_fresnelAlphaSpline"), -16.0, 16.0)
     distortion = _finite(values.get("_selfDistortionIntensity"))
-    if distortion is not None and distortion != 0.0 and "_textureDistortion" in textures:
+    if distortion is not None and (distortion != 0.0 or "_selfDistortionIntensitySpline" in splines) and "_textureDistortion" in textures:
         # Without its texture the warp has no source; procedural noise would invent one.
-        out["distortion"] = distortion
+        out["distortion"] = _over_life(distortion, splines.get("_selfDistortionIntensitySpline"), -1.0, 1.0)
     scene = _finite(values.get("_sceneDistortionIntensity"))
-    if scene and "_textureDistortion" in textures:
-        # Refraction of the scene behind the particle; the preview has no scene copy.
-        unmodelled.append("_sceneDistortionIntensity")
+    if scene is not None and (abs(scene) > 1e-4 or "_sceneDistortionIntensitySpline" in splines):
+        out["scene_distortion"] = _over_life(scene, splines.get("_sceneDistortionIntensitySpline"), 0.0, 4.0)
     if "_textureDissolveMask" in textures:
         scale = _pair(values.get("_textureDissolveMaskScale"))
         if scale is not None:
@@ -167,17 +172,25 @@ def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textur
     if any(samples or ()):
         out["ramp"] = "_temperatureColorSpline"
     offset = _pair(values.get("_textureMaskOffset"))
-    if offset is not None and offset != (0.0, 0.0):
-        # An offset of the mask over life, not a speed of the secondary layer.
-        unmodelled.append("_textureMaskOffset")
+    mask_scale = _pair(values.get("_textureMaskScale"))
+    if offset is not None or "_textureMaskOffsetSpline" in splines:
+        ox, oy = offset or (0.0, 0.0)
+        if ox != 0.0 or oy != 0.0 or "_textureMaskOffsetSpline" in splines:
+            out["mask_offset"] = [ox, oy]
+    if mask_scale is not None:
+        out["mask_scale"] = [mask_scale[0], mask_scale[1]]
     pan = (_finite(values.get("_noisePanning_x")), _finite(values.get("_noisePanning_y")))
     if None not in pan and pan != (0.0, 0.0):
         out["scroll"] = [pan[0], pan[1]]
-    if "_dissolveAmount" in values:
-        # Two footprint emitters ship 1.0 with an empty spline: polarity unproven.
-        unmodelled.append("_dissolveAmount")
     if values.get("_useFresnelEmissive"):
-        unmodelled.append("_useFresnelEmissive")
+        fresnel_emissive = _finite(values.get("_fresnelEmissiveIntensity"))
+        out["fresnel_emissive"] = max(0.0, fresnel_emissive if fresnel_emissive is not None else 1.0)
+    emissive_exp = _finite(values.get("_emissiveIntensityExponent"))
+    if emissive_exp is not None and emissive_exp > 0.0 and abs(emissive_exp - 1.0) > 1e-4:
+        out["emissive_exponent"] = emissive_exp
+    depth_bias = _finite(values.get("_depthBiasAlpha"))
+    if depth_bias is not None and depth_bias > 0.0:
+        out["depth_bias_alpha"] = depth_bias
 
 
 def _texture_role(label: str) -> bool:
@@ -237,7 +250,7 @@ def secondary_layer(material: Mapping[str, Any]) -> Tuple[Dict[str, Any], Tuple[
     if "dissolve" in out and not isinstance(out["dissolve"], list):
         out["dissolve"] = min(1.0, max(0.0, float(out["dissolve"])))
     if "fresnel_power" in out and not isinstance(out["fresnel_power"], list):
-        out["fresnel_power"] = min(16.0, max(0.0, float(out["fresnel_power"])))
+        out["fresnel_power"] = min(16.0, max(-16.0, float(out["fresnel_power"])))
     if "distortion" in out:
         out["distortion"] = min(1.0, max(-1.0, float(out["distortion"])))
     return out, tuple(dict.fromkeys(unmodelled))

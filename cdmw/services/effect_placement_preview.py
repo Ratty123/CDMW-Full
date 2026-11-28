@@ -727,7 +727,11 @@ def build_effect_placement_package(
     missing: Tuple[str, ...] = ()
     if effect_preview is not None:
         effect_payload = json.loads(effect_preview_json(effect_preview))
-        if any(emitter.spawn_volume_type in (5, 6) for emitter in effect_preview.emitters):
+        has_surface_spawn = any(
+            emitter.spawn_volume_type in (5, 6)
+            for emitter in (*effect_preview.emitters, *getattr(effect_preview, "carriers", ()))
+        )
+        if has_surface_spawn:
             from cdmw.services.effect_spawn_surface import spawn_surface_geometry
             from cdmw.domain.cancellation import RunCancelled
 

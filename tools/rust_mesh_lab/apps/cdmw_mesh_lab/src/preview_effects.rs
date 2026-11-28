@@ -1,13 +1,18 @@
 //! Deterministic, bounded simulation of decoded preview effects.
 use crate::preview_effect_lightning::{LightningMaterial, LightningParticle, LightningView};
+use crate::preview_effect_ribbon::{
+    RibbonGeometryParams, RibbonNode, append_continuous_beam, append_ribbons,
+};
 use crate::preview_effect_spawn::{
     BirthSamples, Surface, half_precision, mesh_birth_rotation, preview_random_seed,
 };
 use cdmw_render_wgpu::{
-    EffectBillboardInstance, EffectBlendMode, EffectLineVertex, EffectParticleMaterial,
+    EffectBillboardInstance, EffectBlendMode, EffectLineVertex, EffectMeshInstance,
+    EffectParticleMaterial,
 };
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use serde_json::Value;
+use std::collections::HashMap;
 
 fn vec3_value(value: Option<&Value>, fallback: Vec3) -> Vec3 {
     let Some(values) = value.and_then(Value::as_array) else {
@@ -102,8 +107,56 @@ pub(crate) fn effect_backdrop_colour(name: &str) -> Option<&'static str> {
     match name.trim().to_ascii_lowercase().as_str() {
         "dark_arena" | "dark arena" | "arena" => Some("#0B0B10"),
         "dusk" => Some("#2B2233"),
+        "night_torch" | "night torch" => Some("#07080D"),
         // Studio keeps the viewport's own colour.
         _ => None,
+    }
+}
+
+/// Environment lighting multiplier for the chosen stage backdrop.
+pub(crate) fn stage_env_scale(display: Option<&Value>) -> f32 {
+    let name = display
+        .and_then(|v| v.get("effect_backdrop"))
+        .and_then(Value::as_str)
+        .unwrap_or("studio");
+    match name.trim().to_ascii_lowercase().as_str() {
+        "dusk" => 0.45,
+        "dark_arena" | "dark arena" | "arena" => 0.18,
+        "night_torch" | "night torch" => 0.08,
+        _ => 1.0,
+    }
+}
+
+/// Transform delta applied by Stage Motion at `time` seconds (`static`, `idle_sway`, `weapon_swing`, `orbit_path`).
+pub(crate) fn stage_motion_matrix(motion: &str, time: f32, extent: f32) -> Mat4 {
+    let t = if time.is_finite() { time } else { 0.0 };
+    let r = extent.abs().clamp(0.25, 4.0);
+    match motion.trim().to_ascii_lowercase().as_str() {
+        "idle_sway" => {
+            let yaw = (t * 1.4).sin() * 0.08;
+            let pitch = (t * 2.1).cos() * 0.05;
+            let lift = (t * 2.8).sin() * 0.025 * r;
+            Mat4::from_translation(Vec3::Y * lift)
+                * Mat4::from_euler(EulerRot::YXZ, yaw, pitch, 0.0)
+        }
+        "weapon_swing" => {
+            let yaw = (t * 2.2).sin() * 0.85;
+            let pitch = (t * 4.4).cos() * 0.35;
+            let roll = (t * 2.2).cos() * 0.30;
+            let shift = Vec3::new((t * 2.2).sin() * 0.18 * r, (t * 4.4).sin() * 0.08 * r, 0.0);
+            Mat4::from_translation(shift) * Mat4::from_euler(EulerRot::YXZ, yaw, pitch, roll)
+        }
+        "orbit_path" => {
+            let angle = t * 1.8;
+            let orbit_r = (r * 0.45).max(0.35);
+            let pos = Vec3::new(
+                angle.cos() * orbit_r,
+                (t * 2.4).sin() * 0.10 * r,
+                angle.sin() * orbit_r,
+            );
+            Mat4::from_translation(pos) * Mat4::from_rotation_y(-angle)
+        }
+        _ => Mat4::IDENTITY,
     }
 }
 
@@ -124,21 +177,23 @@ pub(crate) fn muted_emitters(display: Option<&Value>, active_layer: i64) -> Vec<
         .collect()
 }
 
-/// One approximate point light standing in for the visible additive light:
-/// placed at the luminance-weighted centre of those particles, coloured by
-/// their mean hue. `None` when the stage light is off or nothing glows.
-pub(crate) fn emitter_point_light(
+/// Cluster glowing billboard and GPU mesh particles into up to `max_lights` point lights.
+pub(crate) fn emitter_point_lights(
     display: Option<&Value>,
     particles: &[EffectBillboardInstance],
+    mesh_particles: &[EffectMeshInstance],
     framing_extent: f32,
-) -> Option<cdmw_render_wgpu::EffectPointLight> {
-    let settings = display.and_then(|value| value.get("effect_emitter_light"))?;
+    max_lights: usize,
+) -> Vec<cdmw_render_wgpu::EffectPointLight> {
+    let Some(settings) = display.and_then(|value| value.get("effect_emitter_light")) else {
+        return Vec::new();
+    };
     if !settings
         .get("enabled")
         .and_then(Value::as_bool)
         .unwrap_or(false)
     {
-        return None;
+        return Vec::new();
     }
     let number = |key: &str, fallback: f32| {
         settings
@@ -148,52 +203,146 @@ pub(crate) fn emitter_point_light(
             .filter(|value| value.is_finite())
             .unwrap_or(fallback)
     };
-    let mut weight_sum = 0.0f32;
-    let mut position = Vec3::ZERO;
-    let mut colour = Vec3::ZERO;
+    let extent = framing_extent.abs().max(0.01);
+    let radius = number("radius", extent * 1.5).clamp(extent * 0.05, extent * 20.0);
+    let intensity = number("intensity", 1.5).clamp(0.0, 16.0);
+    let limit = max_lights.clamp(1, 4);
+    let cluster_radius = (extent * 0.45).max(0.25);
+    let cluster_r2 = cluster_radius * cluster_radius;
+
+    #[derive(Default)]
+    struct Cluster {
+        weight: f32,
+        pos_sum: Vec3,
+        col_sum: Vec3,
+    }
+    let mut clusters: Vec<Cluster> = Vec::new();
+    let mut push_sample = |pos: Vec3, rgb_in: [f32; 4]| {
+        if !pos.is_finite() {
+            return;
+        }
+        let rgb = Vec3::new(rgb_in[0], rgb_in[1], rgb_in[2]).max(Vec3::ZERO);
+        let weight =
+            (rgb.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * rgb_in[3].max(0.0)).min(64.0);
+        if !weight.is_finite() || weight <= 0.0 {
+            return;
+        }
+        if limit == 1 {
+            if clusters.is_empty() {
+                clusters.push(Cluster::default());
+            }
+            let c = &mut clusters[0];
+            c.weight += weight;
+            c.pos_sum += pos * weight;
+            c.col_sum += rgb * weight;
+            return;
+        }
+        let mut best_idx = None;
+        let mut best_d2 = cluster_r2;
+        for (idx, c) in clusters.iter().enumerate() {
+            let center = c.pos_sum / c.weight.max(1.0e-6);
+            let d2 = center.distance_squared(pos);
+            if d2 <= best_d2 {
+                best_d2 = d2;
+                best_idx = Some(idx);
+            }
+        }
+        if let Some(idx) = best_idx {
+            let c = &mut clusters[idx];
+            c.weight += weight;
+            c.pos_sum += pos * weight;
+            c.col_sum += rgb * weight;
+        } else if clusters.len() < limit {
+            clusters.push(Cluster {
+                weight,
+                pos_sum: pos * weight,
+                col_sum: rgb * weight,
+            });
+        } else if let Some((min_idx, min_c)) = clusters
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1.weight.total_cmp(&b.1.weight))
+            && weight > min_c.weight
+        {
+            clusters[min_idx] = Cluster {
+                weight,
+                pos_sum: pos * weight,
+                col_sum: rgb * weight,
+            };
+        }
+    };
+
     for particle in particles
         .iter()
         .filter(|particle| particle.blend == EffectBlendMode::Additive)
     {
-        let rgb =
-            Vec3::new(particle.colour[0], particle.colour[1], particle.colour[2]).max(Vec3::ZERO);
-        let weight =
-            (rgb.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * particle.colour[3].max(0.0)).min(64.0);
-        if weight.is_nan() || weight <= 0.0 || !Vec3::from_array(particle.center).is_finite() {
-            continue;
-        }
-        weight_sum += weight;
-        position += Vec3::from_array(particle.center) * weight;
-        colour += rgb * weight;
+        push_sample(Vec3::from_array(particle.center), particle.colour);
     }
-    if weight_sum <= 1.0e-6 {
-        return None;
+    for mesh in mesh_particles
+        .iter()
+        .filter(|m| m.blend == EffectBlendMode::Additive)
+    {
+        let pos = Vec3::new(
+            mesh.particle.transform[3][0],
+            mesh.particle.transform[3][1],
+            mesh.particle.transform[3][2],
+        );
+        push_sample(pos, mesh.particle.colour);
     }
-    let mean = colour / weight_sum;
-    let peak = mean.max_element().max(1.0e-6);
-    let extent = framing_extent.abs().max(0.01);
-    Some(cdmw_render_wgpu::EffectPointLight {
-        position: (position / weight_sum).to_array(),
-        radius: number("radius", extent * 1.5).clamp(extent * 0.05, extent * 20.0),
-        colour: (mean / peak).to_array(),
-        intensity: number("intensity", 1.5).clamp(0.0, 16.0),
-    })
+    clusters.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+    clusters
+        .into_iter()
+        .filter(|c| c.weight > 1.0e-6)
+        .take(limit)
+        .map(|c| {
+            let mean = c.col_sum / c.weight;
+            let peak = mean.max_element().max(1.0e-6);
+            cdmw_render_wgpu::EffectPointLight {
+                position: (c.pos_sum / c.weight).to_array(),
+                radius,
+                colour: (mean / peak).to_array(),
+                intensity,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+pub(crate) fn emitter_point_light(
+    display: Option<&Value>,
+    particles: &[EffectBillboardInstance],
+    framing_extent: f32,
+) -> Option<cdmw_render_wgpu::EffectPointLight> {
+    emitter_point_lights(display, particles, &[], framing_extent, 1)
+        .into_iter()
+        .next()
 }
 
 /// The emitter's secondary `.paem` layer at one particle's age.
-///
-/// `emitter["secondary"]` is written by the Python effect model from material
-/// parameters whose names identify a noise, distortion, dissolve or Fresnel
-/// input. Everything here is an approximation of the game's material graph:
-/// scroll is linear in age, dissolve follows its sampled curve over life, and
-/// a missing block draws the sprite alone.
 pub(crate) fn particle_material(
     emitter: &Value,
     age: f32,
     progress: f32,
 ) -> EffectParticleMaterial {
+    let mut mat = EffectParticleMaterial::default();
+    if let Some(uv) = emitter.get("uv_tiling_offset").and_then(Value::as_array)
+        && uv.len() == 4
+    {
+        let parsed = [
+            uv[0].as_f64().unwrap_or(1.0) as f32,
+            uv[1].as_f64().unwrap_or(1.0) as f32,
+            uv[2].as_f64().unwrap_or(0.0) as f32,
+            uv[3].as_f64().unwrap_or(0.0) as f32,
+        ];
+        if parsed.iter().all(|v| v.is_finite()) {
+            mat.uv_tiling_offset = parsed;
+        }
+    }
+    if emitter.get("lit_smoke").and_then(Value::as_bool) == Some(true) {
+        mat.lit_strength = 0.85;
+    }
     let Some(secondary) = emitter.get("secondary").filter(|value| value.is_object()) else {
-        return EffectParticleMaterial::default();
+        return mat;
     };
     let number = |key: &str| {
         secondary
@@ -226,24 +375,78 @@ pub(crate) fn particle_material(
     };
     let dissolve = over_life("dissolve");
     let fresnel = over_life("fresnel_power");
-    EffectParticleMaterial {
-        secondary_offset: [wrap(scroll_u * age), wrap(scroll_v * age)],
-        secondary_scale: number("scale").clamp(0.0, 64.0),
-        distortion: number("distortion").clamp(-1.0, 1.0),
-        dissolve: if dissolve.is_finite() {
-            dissolve.clamp(0.0, 1.0)
-        } else {
-            0.0
-        },
-        dissolve_edge: number("dissolve_edge").clamp(0.0, 1.0),
-        fresnel_power: if fresnel.is_finite() {
-            fresnel.clamp(0.0, 16.0)
-        } else {
-            0.0
-        },
-        // The shipped alpha test cuts the sprite's own coverage, not a noise field.
-        dissolve_by_coverage: secondary.get("dissolve_source").and_then(Value::as_str)
-            == Some("alpha_test"),
+    let distortion = over_life("distortion");
+    mat.secondary_offset = [wrap(scroll_u * age), wrap(scroll_v * age)];
+    mat.secondary_scale = number("scale").clamp(0.0, 64.0);
+    mat.distortion = if distortion.is_finite() {
+        distortion.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    mat.dissolve = if dissolve.is_finite() {
+        dissolve.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    mat.dissolve_edge = number("dissolve_edge").clamp(0.0, 1.0);
+    mat.fresnel_power = if fresnel.is_finite() {
+        fresnel.clamp(-16.0, 16.0)
+    } else {
+        0.0
+    };
+    // The shipped alpha test cuts the sprite's own coverage, not a noise field.
+    mat.dissolve_by_coverage =
+        secondary.get("dissolve_source").and_then(Value::as_str) == Some("alpha_test");
+    if let Some(offset) = secondary.get("mask_offset").and_then(Value::as_array)
+        && offset.len() >= 2
+    {
+        mat.mask_offset = [
+            offset[0].as_f64().unwrap_or(0.0) as f32,
+            offset[1].as_f64().unwrap_or(0.0) as f32,
+        ];
+    }
+    if let Some(scale) = secondary.get("mask_scale").and_then(Value::as_array)
+        && scale.len() >= 2
+    {
+        mat.mask_scale = [
+            scale[0].as_f64().unwrap_or(1.0) as f32,
+            scale[1].as_f64().unwrap_or(1.0) as f32,
+        ];
+    }
+    if let Some(exp_v) = secondary.get("emissive_exponent").and_then(Value::as_f64) {
+        let e = exp_v as f32;
+        if e.is_finite() && e > 0.0 {
+            mat.emissive_exponent = e.clamp(0.05, 16.0);
+        }
+    }
+    if let Some(fe) = secondary.get("fresnel_emissive").and_then(Value::as_f64) {
+        let f = fe as f32;
+        if f.is_finite() && f >= 0.0 {
+            mat.fresnel_emissive = f.clamp(0.0, 16.0);
+        }
+    }
+    if let Some(bias) = secondary.get("depth_bias_alpha").and_then(Value::as_f64) {
+        let b = bias as f32;
+        if b.is_finite() && b > 0.0 {
+            mat.soft_depth_bias = b.clamp(0.001, 20.0);
+        }
+    }
+    mat
+}
+
+fn scene_distortion_at(emitter: &Value, progress: f32) -> f32 {
+    let Some(secondary) = emitter.get("secondary").filter(|v| v.is_object()) else {
+        return 0.0;
+    };
+    let val = match secondary.get("scene_distortion") {
+        Some(Value::Array(_)) => curve_sample(secondary.get("scene_distortion"), progress, 0.0),
+        Some(v) => v.as_f64().map_or(0.0, |x| x as f32),
+        None => 0.0,
+    };
+    if val.is_finite() && val > 1.0e-4 {
+        val.clamp(0.0, 4.0)
+    } else {
+        0.0
     }
 }
 
@@ -531,12 +734,261 @@ pub(crate) fn effect_emitter_billboards_with_limit(
     .billboards
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CarrierAnchor {
+    pub position: Vec3,
+    pub velocity: Vec3,
+    _age: f32,
+}
+
+pub(crate) struct EffectSimContext<'a> {
+    pub overlay: Option<&'a Value>,
+    pub carriers: &'a HashMap<i64, Vec<CarrierAnchor>>,
+    pub motion_transform_at: &'a dyn Fn(f32) -> Mat4,
+    pub world_time: f32,
+}
+
+fn identity_motion(_time: f32) -> Mat4 {
+    Mat4::IDENTITY
+}
+
+impl<'a> Default for EffectSimContext<'a> {
+    fn default() -> Self {
+        Self {
+            overlay: None,
+            carriers: empty_carriers(),
+            motion_transform_at: &identity_motion,
+            world_time: 0.0,
+        }
+    }
+}
+
+fn empty_carriers() -> &'static HashMap<i64, Vec<CarrierAnchor>> {
+    static EMPTY: std::sync::OnceLock<HashMap<i64, Vec<CarrierAnchor>>> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(HashMap::new)
+}
+
+fn sample_vector_field(field: &Value, local_pos: Vec3, scale: Vec3) -> Option<Vec3> {
+    let dims = field.get("dimensions")?.as_array()?;
+    if dims.len() < 3 {
+        return None;
+    }
+    let nx = usize::try_from(dims[0].as_u64()?).ok()?.max(1);
+    let ny = usize::try_from(dims[1].as_u64()?).ok()?.max(1);
+    let nz = usize::try_from(dims[2].as_u64()?).ok()?.max(1);
+    let vectors = field.get("vectors")?.as_array()?;
+    if vectors.len() < nx * ny * nz * 3 {
+        return None;
+    }
+    let safe_scale = Vec3::new(
+        if scale.x.abs() > 1e-4 { scale.x } else { 1.0 },
+        if scale.y.abs() > 1e-4 { scale.y } else { 1.0 },
+        if scale.z.abs() > 1e-4 { scale.z } else { 1.0 },
+    );
+    let uvw = (local_pos / safe_scale + Vec3::splat(0.5)).clamp(Vec3::ZERO, Vec3::ONE);
+    let gx = uvw.x * (nx - 1) as f32;
+    let gy = uvw.y * (ny - 1) as f32;
+    let gz = uvw.z * (nz - 1) as f32;
+    let x0 = (gx.floor() as usize).min(nx - 1);
+    let y0 = (gy.floor() as usize).min(ny - 1);
+    let z0 = (gz.floor() as usize).min(nz - 1);
+    let x1 = (x0 + 1).min(nx - 1);
+    let y1 = (y0 + 1).min(ny - 1);
+    let z1 = (z0 + 1).min(nz - 1);
+    let fx = gx - x0 as f32;
+    let fy = gy - y0 as f32;
+    let fz = gz - z0 as f32;
+    let at = |x: usize, y: usize, z: usize| -> Vec3 {
+        let base = ((z * ny + y) * nx + x) * 3;
+        Vec3::new(
+            vectors[base].as_f64().unwrap_or(0.0) as f32,
+            vectors[base + 1].as_f64().unwrap_or(0.0) as f32,
+            vectors[base + 2].as_f64().unwrap_or(0.0) as f32,
+        )
+    };
+    let c00 = at(x0, y0, z0).lerp(at(x1, y0, z0), fx);
+    let c10 = at(x0, y1, z0).lerp(at(x1, y1, z0), fx);
+    let c01 = at(x0, y0, z1).lerp(at(x1, y0, z1), fx);
+    let c11 = at(x0, y1, z1).lerp(at(x1, y1, z1), fx);
+    let c0 = c00.lerp(c10, fy);
+    let c1 = c01.lerp(c11, fy);
+    Some(c0.lerp(c1, fz))
+}
+
+fn integrate_vector_field(
+    emitter: &Value,
+    overlay: Option<&Value>,
+    pos: Vec3,
+    vel: Vec3,
+    age: f32,
+) -> (Vec3, Vec3) {
+    let Some(vf_desc) = emitter.get("vector_field").filter(|v| v.is_object()) else {
+        return (pos, vel);
+    };
+    let Some(path) = vf_desc.get("path").and_then(Value::as_str) else {
+        return (pos, vel);
+    };
+    let Some(field) = overlay
+        .and_then(|o| o.get("vector_fields"))
+        .and_then(|map| map.get(path))
+    else {
+        return (pos, vel);
+    };
+    let strength = vf_desc
+        .get("strength")
+        .and_then(Value::as_f64)
+        .or_else(|| vf_desc.get("strength_max").and_then(Value::as_f64))
+        .unwrap_or(0.0) as f32;
+    if !strength.is_finite() || strength.abs() <= 1.0e-5 || age <= 0.0 {
+        return (pos, vel);
+    }
+    let scale = vec3_value(vf_desc.get("scale"), Vec3::ONE);
+    let center = vec3_value(vf_desc.get("position"), Vec3::ZERO);
+    let tightness = vf_desc
+        .get("tightness")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.5) as f32;
+    let steps = 4usize;
+    let dt = age / steps as f32;
+    let mut p = pos;
+    let mut v = vel;
+    for _ in 0..steps {
+        if let Some(dir) = sample_vector_field(field, p - center, scale) {
+            let target_v = dir * strength;
+            v = v.lerp(target_v, (tightness.clamp(0.0, 1.0) * dt * 4.0).clamp(0.0, 1.0))
+                + dir * (strength * dt * 0.5);
+            p += v * dt;
+        }
+    }
+    (p, v)
+}
+
+fn sample_spline_track(
+    emitter: &Value,
+    overlay: Option<&Value>,
+    progress: f32,
+    age: f32,
+    slot: u32,
+) -> Option<(Vec3, Vec3)> {
+    let sp = emitter.get("spline_track").filter(|v| v.is_object())?;
+    let path = sp.get("path").and_then(Value::as_str)?;
+    let samples = overlay
+        .and_then(|o| o.get("spline_tracks"))
+        .and_then(|m| m.get(path))
+        .and_then(|t| t.get("samples"))
+        .and_then(Value::as_array)?;
+    if samples.is_empty() {
+        return None;
+    }
+    let move_type = sp.get("move_type").and_then(Value::as_u64).unwrap_or(0);
+    let speed = sp.get("speed").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let u = match move_type {
+        2 => (age * speed.max(0.05)).fract(),
+        3 => ((slot as f32 * 0.137).fract() + age * speed * 0.25).fract(),
+        _ => progress.clamp(0.0, 1.0),
+    };
+    let max_idx = samples.len() - 1;
+    let scaled = u * max_idx as f32;
+    let i0 = (scaled.floor() as usize).min(max_idx);
+    let i1 = (i0 + 1).min(max_idx);
+    let frac = scaled - i0 as f32;
+    let p0 = vec3_value(samples.get(i0), Vec3::ZERO);
+    let p1 = vec3_value(samples.get(i1), p0);
+    let pos = p0.lerp(p1, frac);
+    let tangent = if i1 > i0 {
+        (p1 - p0).normalize_or(Vec3::Y)
+    } else if i0 > 0 {
+        (p0 - vec3_value(samples.get(i0 - 1), p0)).normalize_or(Vec3::Y)
+    } else {
+        Vec3::Y
+    };
+    Some((pos, tangent))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn collect_carrier_anchors(
+    overlay: Option<&Value>,
+    time: f32,
+    effect_matrix: Mat4,
+    camera_right: Vec3,
+    camera_up: Vec3,
+    camera_forward: Vec3,
+    lightning_view: LightningView,
+    motion_transform_at: &dyn Fn(f32) -> Mat4,
+) -> HashMap<i64, Vec<CarrierAnchor>> {
+    let mut map: HashMap<i64, Vec<CarrierAnchor>> = HashMap::new();
+    let Some(overlay_val) = overlay else {
+        return map;
+    };
+    let Some(links) = overlay_val
+        .get("sub_emitter_links")
+        .and_then(Value::as_array)
+    else {
+        return map;
+    };
+    if links.is_empty() {
+        return map;
+    }
+    let ctx = EffectSimContext {
+        overlay: Some(overlay_val),
+        carriers: empty_carriers(),
+        motion_transform_at,
+        world_time: time,
+    };
+    let mut run_carrier = |source_idx: i64, emitter: &Value| {
+        if map.contains_key(&source_idx) {
+            return;
+        }
+        let emission = effect_emitter_particles_with_context(
+            emitter,
+            source_idx.max(0) as usize,
+            time,
+            0.005,
+            0,
+            effect_matrix,
+            camera_right,
+            camera_up,
+            camera_forward,
+            64,
+            lightning_view,
+            None,
+            None,
+            &ctx,
+        );
+        if !emission.carrier_anchors.is_empty() {
+            map.insert(source_idx, emission.carrier_anchors);
+        }
+    };
+    if let Some(carriers) = overlay_val.get("carriers").and_then(Value::as_array) {
+        for c in carriers {
+            if let Some(idx) = c.get("source_index").and_then(Value::as_i64) {
+                run_carrier(idx, c);
+            }
+        }
+    }
+    if let Some(emitters) = overlay_val.get("emitters").and_then(Value::as_array) {
+        for e in emitters {
+            if let Some(idx) = e.get("source_index").and_then(Value::as_i64)
+                && links
+                    .iter()
+                    .any(|l| l.get("parent_source_index").and_then(Value::as_i64) == Some(idx))
+            {
+                run_carrier(idx, e);
+            }
+        }
+    }
+    map
+}
+
 #[derive(Default)]
 pub(crate) struct EffectEmission {
     pub billboards: Vec<EffectBillboardInstance>,
     pub meshes: Vec<cdmw_render_wgpu::EffectMeshInstance>,
+    pub carrier_anchors: Vec<CarrierAnchor>,
 }
 
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn effect_emitter_particles(
     emitter: &Value,
     emitter_index: usize,
@@ -551,6 +1003,45 @@ pub(crate) fn effect_emitter_particles(
     lightning_view: LightningView,
     spawn_surface: Option<(&Surface, bool)>,
     mesh_index: Option<usize>,
+) -> EffectEmission {
+    let ctx = EffectSimContext {
+        world_time: time,
+        ..EffectSimContext::default()
+    };
+    effect_emitter_particles_with_context(
+        emitter,
+        emitter_index,
+        time,
+        minimum_radius,
+        texture_index,
+        model_matrix,
+        camera_right,
+        camera_up,
+        camera_forward,
+        particle_limit,
+        lightning_view,
+        spawn_surface,
+        mesh_index,
+        &ctx,
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub(crate) fn effect_emitter_particles_with_context(
+    emitter: &Value,
+    emitter_index: usize,
+    time: f32,
+    minimum_radius: f32,
+    texture_index: usize,
+    model_matrix: Mat4,
+    camera_right: Vec3,
+    camera_up: Vec3,
+    camera_forward: Vec3,
+    particle_limit: usize,
+    lightning_view: LightningView,
+    spawn_surface: Option<(&Surface, bool)>,
+    mesh_index: Option<usize>,
+    ctx: &EffectSimContext<'_>,
 ) -> EffectEmission {
     let max_particles_per_emitter = particle_limit.clamp(64, 2048);
     let surface_spawn = matches!(emitter["spawn_volume_type"].as_u64(), Some(5 | 6));
@@ -666,11 +1157,6 @@ pub(crate) fn effect_emitter_particles(
     };
     let mut newest_burst = (last_birth / interval).floor() as i64;
     let burst_history = if infinite_life {
-        // Infinite particles retain their original births and random seeds;
-        // they do not continuously respawn when their curve period expires.
-        // Rejected native surface births retain their slots when life is
-        // infinite (GPUParticleUpdateCS %25411..25446). Draw quality must not
-        // shrink that reservation or change which births were attempted.
         let capacity = if native_surface_birth {
             authored_maximum
         } else {
@@ -698,8 +1184,57 @@ pub(crate) fn effect_emitter_particles(
         .unwrap_or(0.0)
         .max(0.0);
     let (rotation_low, rotation_high) = value_pair(emitter.get("rotation"), (0.0, 0.0));
-    // Older preview descriptors omit this field and retain camera-facing sprites.
-    let follows_placement = emitter.get("alignment_mode").and_then(Value::as_u64) == Some(0);
+    let alignment_mode = emitter
+        .get("alignment_mode")
+        .and_then(Value::as_u64)
+        .unwrap_or(1);
+    let use_local_space = emitter
+        .get("use_local_space")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let spawn_normal_alignment = emitter
+        .get("spawn_normal_alignment")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let sequence_play_speed = emitter
+        .get("sequence_play_speed")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite() && *v > 1.0e-4);
+    let gpu_rendering_flags = emitter
+        .get("gpu_rendering_flags")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let segment_count = emitter
+        .get("segment_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(1)
+        .clamp(1, 16) as usize;
+    let average_distance = vec3_value(emitter.get("particle_average_distance"), Vec3::ZERO);
+    let source_index = emitter.get("source_index").and_then(Value::as_i64);
+    let carrier_link = source_index.and_then(|cid| {
+        ctx.overlay
+            .and_then(|o| o.get("sub_emitter_links"))
+            .and_then(Value::as_array)
+            .and_then(|links| {
+                links.iter().find_map(|link| {
+                    if link.get("child_source_index").and_then(Value::as_i64) == Some(cid) {
+                        let parent_idx = link.get("parent_source_index").and_then(Value::as_i64)?;
+                        let anchors = ctx.carriers.get(&parent_idx)?;
+                        if anchors.is_empty() {
+                            return None;
+                        }
+                        let inherit_vel = link
+                            .get("inherit_velocity")
+                            .and_then(Value::as_f64)
+                            .unwrap_or(0.0) as f32;
+                        Some((anchors, inherit_vel))
+                    } else {
+                        None
+                    }
+                })
+            })
+    });
     let velocity_stretch = emitter
         .get("velocity_stretch")
         .and_then(Value::as_f64)
@@ -723,14 +1258,18 @@ pub(crate) fn effect_emitter_particles(
     } else {
         EffectBlendMode::Alpha
     };
-    let scene_scale = (model_matrix.transform_vector3(Vec3::X).length()
-        + model_matrix.transform_vector3(Vec3::Y).length()
-        + model_matrix.transform_vector3(Vec3::Z).length())
+    let current_motion = (ctx.motion_transform_at)(ctx.world_time);
+    let local_model = current_motion * model_matrix;
+    let scene_scale = (local_model.transform_vector3(Vec3::X).length()
+        + local_model.transform_vector3(Vec3::Y).length()
+        + local_model.transform_vector3(Vec3::Z).length())
         / 3.0;
     let scene_scale = scene_scale.max(1.0e-6);
     let lightning = LightningMaterial::read(emitter);
     let mut instances = Vec::new();
     let mut mesh_instances = Vec::new();
+    let mut ribbon_nodes = Vec::new();
+    let mut carrier_anchors = Vec::new();
     let mut emitted = 0usize;
     let live_burst = |history: usize| -> Option<(i64, f32)> {
         let burst_index = newest_burst - history as i64;
@@ -747,8 +1286,6 @@ pub(crate) fn effect_emitter_particles(
         (age >= 0.0 && (infinite_life || age <= longest_life + particle_delay_span))
             .then_some((burst_index, age))
     };
-    // Thin over the bursts still alive. Counting expired ones too halved a
-    // one-particle pool (1.5 s life every 1.6 s) and blinked it off for seconds.
     let candidates = burst
         .saturating_mul(
             (0..burst_history)
@@ -787,9 +1324,6 @@ pub(crate) fn effect_emitter_particles(
             }
             let birth_samples =
                 native_surface_birth.then(|| BirthSamples::new(emitter, slot, native_seed));
-            // Every 1/keep_fraction-th spawn, not a random subset: kept ages stay evenly
-            // spread, and a pool smaller than its live spawns shows exactly its size
-            // (alternate bursts for a 10 s life every 5 s) instead of sometimes none.
             let order = burst_index as f64 * burst as f64 + particle as f64;
             if !surface_spawn
                 && ((order + 1.0) * keep_fraction).floor() <= (order * keep_fraction).floor()
@@ -820,11 +1354,18 @@ pub(crate) fn effect_emitter_particles(
                 (age / life).clamp(0.0, 1.0)
             };
             let material = particle_material(emitter, age, progress);
-            let (origin, surface_scale) = if surface_spawn {
+            let birth_world_time =
+                (ctx.world_time - age / simulation_speed.max(0.01)).max(0.0);
+            let particle_model = if use_local_space {
+                local_model
+            } else {
+                (ctx.motion_transform_at)(birth_world_time) * model_matrix
+            };
+            let (origin, surface_scale, spawn_normal) = if surface_spawn {
                 let (surface, world_space) = spawn_surface.expect("surface admitted above");
                 let Some(sample) = surface.sample(
                     emitter,
-                    model_matrix,
+                    particle_model,
                     world_space,
                     slot,
                     native_seed,
@@ -832,26 +1373,33 @@ pub(crate) fn effect_emitter_particles(
                 ) else {
                     continue;
                 };
-                (sample.position, sample.scale)
+                (
+                    sample.position,
+                    sample.scale,
+                    Some(
+                        particle_model
+                            .transform_vector3(sample.normal)
+                            .normalize_or(Vec3::Y),
+                    ),
+                )
             } else {
-                (effect_spawn_position(emitter, seed), 1.)
+                (effect_spawn_position(emitter, seed), 1., None)
             };
             let acceleration = effect_force(emitter, seed);
             let initial_velocity = effect_range(emitter.get("velocity"), seed + 11.1, Vec3::ZERO);
-            // Without curve repeat an infinite particle's curves stop at the end of
-            // its authored life. Its motion is held there too: nothing decoded
-            // continues the drift, and continuing it carried shipped torch flames
-            // (16 sprites, 0.32 s life, 2.5 m/s^2 lift) out of frame within a second.
             let held = infinite_life && !repeat_curves && age > life;
-            let (local_center, velocity) = limited_particle_kinematics(
+            let sim_age = if held { life } else { age };
+            let (local_center, mut velocity) = limited_particle_kinematics(
                 origin,
                 initial_velocity,
                 acceleration,
                 damping,
-                if held { life } else { age },
+                sim_age,
                 speed_limit,
             );
-            let velocity = if held { Vec3::ZERO } else { velocity };
+            let (local_center, next_vel) =
+                integrate_vector_field(emitter, ctx.overlay, local_center, velocity, sim_age);
+            velocity = if held { Vec3::ZERO } else { next_vel };
             let turbulence = emitter
                 .get("turbulence")
                 .or_else(|| emitter.get("curl_strength"))
@@ -860,18 +1408,46 @@ pub(crate) fn effect_emitter_particles(
                 .filter(|v| v.is_finite())
                 .unwrap_or(0.0)
                 .max(0.0);
-            let local_center = if !held && !surface_spawn && turbulence > 1.0e-5 && age > 0.0 {
-                let amp = turbulence * (age / life.max(0.05)).clamp(0.0, 1.5);
-                local_center
-                    + Vec3::new(
-                        (age * 5.1 + seed * 1.7).sin(),
-                        (age * 4.3 + seed * 2.9).cos() * 0.65,
-                        (age * 5.7 + seed * 3.3).cos(),
-                    ) * amp
+            let mut local_center =
+                if !held && !surface_spawn && turbulence > 1.0e-5 && age > 0.0 {
+                    let amp = turbulence * (age / life.max(0.05)).clamp(0.0, 1.5);
+                    local_center
+                        + Vec3::new(
+                            (age * 5.1 + seed * 1.7).sin(),
+                            (age * 4.3 + seed * 2.9).cos() * 0.65,
+                            (age * 5.7 + seed * 3.3).cos(),
+                        ) * amp
+                } else {
+                    local_center
+                };
+            let mut spline_tangent = None;
+            if let Some((sp_offset, sp_tan)) =
+                sample_spline_track(emitter, ctx.overlay, progress, sim_age, slot)
+            {
+                local_center += sp_offset;
+                spline_tangent = Some(particle_model.transform_vector3(sp_tan).normalize_or(Vec3::Y));
+            }
+            let (mut center, world_velocity) = if let Some((anchors, inherit_vel)) = carrier_link {
+                let anchor = anchors[slot as usize % anchors.len()];
+                let world_off = particle_model.transform_vector3(local_center);
+                let base_vel = particle_model.transform_vector3(velocity);
+                (
+                    anchor.position + world_off + anchor.velocity * (sim_age * inherit_vel),
+                    base_vel + anchor.velocity * inherit_vel,
+                )
             } else {
-                local_center
+                (
+                    particle_model.transform_point3(local_center),
+                    particle_model.transform_vector3(velocity),
+                )
             };
-            let center = model_matrix.transform_point3(local_center);
+            if carrier_anchors.len() < 64 {
+                carrier_anchors.push(CarrierAnchor {
+                    position: center,
+                    velocity: world_velocity,
+                    _age: age,
+                });
+            }
             let alpha = curve_sample(emitter.get("alpha_over_life"), progress, 1.0).clamp(0.0, 1.0);
             if alpha <= 0.001 {
                 continue;
@@ -905,10 +1481,13 @@ pub(crate) fn effect_emitter_particles(
             }
             let radius = size.max_element();
             let colour = effect_billboard_colour(emitter, progress, alpha, brightness);
-            // A held particle keeps playing its flipbook once per authored life. Its
-            // frame rule is not decoded; shipped looping sequences such as the torch
-            // flame have no fade-out cell, so a frozen last frame read as a still image.
-            let sequence_progress = if held { (age / life).fract() } else { progress };
+            let sequence_progress = if let Some(speed) = sequence_play_speed {
+                (age * speed).fract()
+            } else if held {
+                (age / life).fract()
+            } else {
+                progress
+            };
             let uv_rect = effect_sequence_uv(emitter, sequence_progress);
             let cells = (uv_rect[2] * uv_rect[3]).recip();
             let frame_blend = (sequence_progress.clamp(0.0, 0.999_999) * cells).fract();
@@ -923,7 +1502,7 @@ pub(crate) fn effect_emitter_particles(
                         .and_then(Value::as_str)
                         .is_none_or(str::is_empty)
                 {
-                    -2 // An untextured mesh is opaque white, not a soft sprite.
+                    -2
                 } else {
                     -1
                 };
@@ -947,32 +1526,55 @@ pub(crate) fn effect_emitter_particles(
                     effect_range(emitter.get("rotation_3d"), seed + 23.3, Vec3::ZERO)
                         * (std::f32::consts::PI / 180.0)
                 };
-                let rotation = if native_surface_birth {
+                let base_rot = if native_surface_birth {
                     mesh_birth_rotation(angles)
                 } else {
                     Quat::from_euler(EulerRot::XYZ, angles.x, angles.y, angles.z)
                 };
-                let transform = model_matrix
+                let align_quat = if spawn_normal_alignment
+                    && let Some(n) = spawn_normal
+                {
+                    let local_n = particle_model.inverse().transform_vector3(n).normalize_or(Vec3::Y);
+                    Quat::from_rotation_arc(Vec3::Y, local_n)
+                } else if let Some(tan) = spline_tangent {
+                    let local_t = particle_model
+                        .inverse()
+                        .transform_vector3(tan)
+                        .normalize_or(Vec3::Y);
+                    Quat::from_rotation_arc(Vec3::Y, local_t)
+                } else {
+                    Quat::IDENTITY
+                };
+                let rotation = align_quat * base_rot;
+                let transform = particle_model
                     * Mat4::from_scale_rotation_translation(size, rotation, local_center)
                     * Mat4::from_translation(vec3_value(emitter.get("pivot_offset"), Vec3::ZERO));
                 if let Some(mesh_index) = mesh_index {
+                    let mat_pair = material.gpu_with_flags(false, false, 0);
+                    let mat_ext = material.gpu_extended();
                     mesh_instances.push(cdmw_render_wgpu::EffectMeshInstance {
                         mesh_index,
+                        texture_index,
+                        blend,
                         depth: (center - lightning_view.eye).dot(camera_forward),
                         particle: cdmw_render_wgpu::EffectMeshParticle {
                             transform: transform.to_cols_array_2d(),
                             colour,
                             scale_age: [size.x, size.y, size.z, progress],
-                            // The native VS reads _particleID at byte 108,
-                            // not the birth generator's evolving random state.
                             seed: [slot, 0, 0, 0],
                             parent_scale: [
-                                model_matrix.x_axis.length(),
-                                model_matrix.y_axis.length(),
-                                model_matrix.z_axis.length(),
+                                particle_model.x_axis.length(),
+                                particle_model.y_axis.length(),
+                                particle_model.z_axis.length(),
                                 0.,
                             ],
-                            parent_origin: model_matrix.w_axis.to_array(),
+                            parent_origin: particle_model.w_axis.to_array(),
+                            material: mat_pair.0,
+                            material_extra: mat_pair.1,
+                            material_mask: mat_ext.0,
+                            material_shading: mat_ext.1,
+                            material_uv: mat_ext.2,
+                            sprite_options: [texture_channel as f32, frame_blend, 1.0, 1.0],
                         },
                     });
                 } else {
@@ -993,7 +1595,7 @@ pub(crate) fn effect_emitter_particles(
                                     age: progress,
                                     seed: slot,
                                     scale: size,
-                                    parent: model_matrix,
+                                    parent: particle_model,
                                     transform,
                                     view: lightning_view,
                                 },
@@ -1001,6 +1603,15 @@ pub(crate) fn effect_emitter_particles(
                         }),
                     );
                 }
+            } else if kind == "ribbon" {
+                ribbon_nodes.push(RibbonNode {
+                    position: center,
+                    radius: (size.x.max(size.y) * scene_scale).max(minimum_radius),
+                    colour,
+                    spawn_group: burst_index.max(0) as u32,
+                    age,
+                    material,
+                });
             } else if kind == "beam" {
                 let local_axis =
                     vec3_value(emitter.get("beam_axis"), Vec3::Y).normalize_or(Vec3::Y);
@@ -1027,109 +1638,118 @@ pub(crate) fn effect_emitter_particles(
                     .filter(|value| value.is_finite())
                     .unwrap_or(0.0)
                     .abs();
-                let beam_delta = model_matrix.transform_vector3(local_axis * length);
-                let world_length = beam_delta.length().max(radius * scene_scale * 2.0);
-                let side = beam_delta
-                    .normalize_or(Vec3::Y)
-                    .cross(camera_forward)
-                    .normalize_or(camera_right);
-                let segments = 12usize;
-                let mut previous = center;
-                for segment in 1..=segments {
-                    if instances.len() >= max_instances_per_emitter {
-                        break;
-                    }
-                    let fraction = segment as f32 / segments as f32;
-                    let mid_fraction = (segment as f32 - 0.5) / segments as f32;
-                    let current = center
-                        + beam_delta * fraction
-                        + side
-                            * seed_signed(seed + segment as f32 * 5.19)
-                            * world_length
-                            * jitter
-                            * (std::f32::consts::PI * fraction).sin();
-                    let segment_axis = current - previous;
-                    let taper = 0.25
-                        + 0.90
-                            * (std::f32::consts::PI * mid_fraction)
-                                .sin()
-                                .max(0.0)
-                                .powf(0.5);
-                    let ribbon_up = camera_forward.cross(segment_axis).normalize_or(camera_up)
-                        * (width * taper)
-                        * scene_scale;
-                    let uv_u0 = uv_rect[0] + uv_rect[2] * (segment - 1) as f32 / segments as f32;
-                    let uv_du = uv_rect[2] / segments as f32;
-                    instances.push(EffectBillboardInstance {
-                        center: ((previous + current) * 0.5).to_array(),
-                        axis_right: (segment_axis * 0.5).to_array(),
-                        axis_up: ribbon_up.to_array(),
-                        colour,
-                        uv_rect: [uv_u0, uv_rect[1], uv_du, uv_rect[3]],
-                        texture_channel,
-                        frame_blend: 0.0,
-                        triangle_uvs: None,
-                        texture_index,
-                        blend,
-                        depth: 0.0,
+                let beam_delta = particle_model.transform_vector3(local_axis * length);
+                let params = RibbonGeometryParams {
+                    texture_index,
+                    texture_channel,
+                    blend,
+                    uv_rect,
+                    frame_blend,
+                    gpu_rendering_flags,
+                    segment_count,
+                    average_distance,
+                    camera_forward,
+                    camera_right,
+                    camera_up,
+                    model_matrix: particle_model,
+                    max_instances: max_instances_per_emitter,
+                };
+                append_continuous_beam(
+                    &mut instances,
+                    center,
+                    beam_delta,
+                    width * scene_scale,
+                    jitter,
+                    seed,
+                    colour,
+                    material,
+                    params,
+                );
+                if blend == EffectBlendMode::Additive
+                    && instances.len() < max_instances_per_emitter
+                {
+                    let hot_colour = [
+                        (colour[0] * 1.65).min(64.0),
+                        (colour[1] * 1.65).min(64.0),
+                        (colour[2] * 1.65).min(64.0),
+                        colour[3],
+                    ];
+                    append_continuous_beam(
+                        &mut instances,
+                        center,
+                        beam_delta,
+                        width * 0.42 * scene_scale,
+                        jitter,
+                        seed,
+                        hot_colour,
                         material,
-                    });
-                    if blend == EffectBlendMode::Additive
-                        && instances.len() < max_instances_per_emitter
-                    {
-                        let hot_colour = [
-                            (colour[0] * 1.65).min(64.0),
-                            (colour[1] * 1.65).min(64.0),
-                            (colour[2] * 1.65).min(64.0),
-                            colour[3],
-                        ];
-                        instances.push(EffectBillboardInstance {
-                            center: ((previous + current) * 0.5).to_array(),
-                            axis_right: (segment_axis * 0.5).to_array(),
-                            axis_up: (ribbon_up * 0.42).to_array(),
-                            colour: hot_colour,
-                            uv_rect: [uv_u0, uv_rect[1], uv_du, uv_rect[3]],
-                            texture_channel,
-                            frame_blend: 0.0,
-                            triangle_uvs: None,
-                            texture_index,
-                            blend,
-                            depth: 0.0,
-                            material,
-                        });
-                    }
-                    previous = current;
+                        params,
+                    );
                 }
             } else {
                 let angle = (rotation_low
                     + (rotation_high - rotation_low) * seed_unit(seed + 23.3))
                 .to_radians();
-                let (mut right_axis, mut up_axis) = if follows_placement {
-                    // Native ParticleAlignMode 0 keeps the particle basis; mode 1
-                    // removes the emitter basis to face the view. Keep placement
-                    // and authored XYZ rotation together, including scale once.
+                let is_decal = kind == "decal";
+                let (mut right_axis, mut up_axis) = if is_decal {
+                    let n = spawn_normal.unwrap_or(Vec3::Y);
+                    center += n * 0.004;
+                    let ref_dir = if n.y.abs() < 0.9 { Vec3::Y } else { Vec3::Z };
+                    let r = n.cross(ref_dir).normalize_or(Vec3::X) * scene_scale;
+                    let u = r.cross(n).normalize_or(Vec3::Z) * scene_scale;
+                    (
+                        r * angle.cos() + u * angle.sin(),
+                        -r * angle.sin() + u * angle.cos(),
+                    )
+                } else if alignment_mode == 0 || alignment_mode == 4 {
                     let angles = effect_range(
                         emitter.get("rotation_3d"),
                         seed + 23.3,
                         Vec3::new(0.0, 0.0, angle.to_degrees()),
                     ) * (std::f32::consts::PI / 180.0);
                     let rotation = Quat::from_euler(EulerRot::XYZ, angles.x, angles.y, angles.z);
+                    let r = particle_model.transform_vector3(rotation * Vec3::X);
+                    let u = particle_model.transform_vector3(rotation * Vec3::Y);
+                    if spawn_normal_alignment
+                        && let Some(n) = spawn_normal
+                    {
+                        let q = Quat::from_rotation_arc(
+                            u.cross(r).normalize_or(Vec3::Z),
+                            n,
+                        );
+                        (q * r, q * u)
+                    } else {
+                        (r, u)
+                    }
+                } else if alignment_mode == 5 {
+                    let u = Vec3::Y * scene_scale;
+                    let r = camera_forward
+                        .cross(Vec3::Y)
+                        .normalize_or(camera_right)
+                        * scene_scale;
+                    (r, u)
+                } else if alignment_mode == 6 {
                     (
-                        model_matrix.transform_vector3(rotation * Vec3::X),
-                        model_matrix.transform_vector3(rotation * Vec3::Y),
+                        particle_model.transform_vector3(Vec3::X),
+                        particle_model.transform_vector3(Vec3::Z),
                     )
+                } else if alignment_mode == 7 {
+                    let dir = spline_tangent
+                        .or(spawn_normal)
+                        .unwrap_or_else(|| world_velocity.normalize_or(Vec3::Y));
+                    let u = dir.normalize_or(Vec3::Y) * scene_scale;
+                    let r = dir.cross(camera_forward).normalize_or(camera_right) * scene_scale;
+                    (r, u)
                 } else {
                     (
                         (camera_right * angle.cos() + camera_up * angle.sin()) * scene_scale,
                         (-camera_right * angle.sin() + camera_up * angle.cos()) * scene_scale,
                     )
                 };
-                let world_velocity = model_matrix.transform_vector3(velocity);
                 let projected_velocity =
                     world_velocity - camera_forward * world_velocity.dot(camera_forward);
                 let stretch = 1.0 + projected_velocity.length() * velocity_stretch;
-                if !follows_placement
-                    && velocity_stretch > 0.0
+                if (alignment_mode == 3 || (alignment_mode == 1 && velocity_stretch > 0.0))
                     && projected_velocity.length_squared() > 1.0e-8
                 {
                     let up_direction = projected_velocity.normalize();
@@ -1139,12 +1759,12 @@ pub(crate) fn effect_emitter_particles(
                         * scene_scale;
                     up_axis = up_direction * scene_scale;
                 }
+                let final_right = (right_axis * size.x * 0.5).to_array();
+                let final_up = (up_axis * size.y * stretch.clamp(1.0, 20.0) * 0.5).to_array();
                 instances.push(EffectBillboardInstance {
                     center: center.to_array(),
-                    // Authored particle scale is the full quad size. The draw
-                    // shader expands these axes with corners at -1 and +1.
-                    axis_right: (right_axis * size.x * 0.5).to_array(),
-                    axis_up: (up_axis * size.y * stretch.clamp(1.0, 20.0) * 0.5).to_array(),
+                    axis_right: final_right,
+                    axis_up: final_up,
                     colour,
                     uv_rect,
                     texture_channel,
@@ -1155,13 +1775,56 @@ pub(crate) fn effect_emitter_particles(
                     depth: 0.0,
                     material,
                 });
+                let scene_dist = scene_distortion_at(emitter, progress);
+                if scene_dist > 1.0e-4 && instances.len() < max_instances_per_emitter {
+                    let mut dist_mat = material;
+                    dist_mat.distortion = scene_dist;
+                    instances.push(EffectBillboardInstance {
+                        center: center.to_array(),
+                        axis_right: final_right,
+                        axis_up: final_up,
+                        colour: [1.0, 1.0, 1.0, alpha],
+                        uv_rect,
+                        texture_channel,
+                        frame_blend,
+                        triangle_uvs: None,
+                        texture_index,
+                        blend: EffectBlendMode::Distortion,
+                        depth: 0.0,
+                        material: dist_mat,
+                    });
+                }
             }
             emitted += 1;
         }
     }
+    if kind == "ribbon" && !ribbon_nodes.is_empty() {
+        let params = RibbonGeometryParams {
+            texture_index,
+            texture_channel: if emitter.get("texture_is_mask").and_then(Value::as_bool) == Some(true)
+            {
+                0
+            } else {
+                -1
+            },
+            blend,
+            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            frame_blend: 0.0,
+            gpu_rendering_flags,
+            segment_count,
+            average_distance,
+            camera_forward,
+            camera_right,
+            camera_up,
+            model_matrix: local_model,
+            max_instances: max_instances_per_emitter,
+        };
+        append_ribbons(&mut instances, &ribbon_nodes, params);
+    }
     EffectEmission {
         billboards: instances,
         meshes: mesh_instances,
+        carrier_anchors,
     }
 }
 
@@ -1792,16 +2455,162 @@ mod tests {
         beam["beam_width"] = json!(0.08);
         beam["beam_length"] = json!(1.2);
         let ribbon = draw(&beam, 0.5);
-        assert_eq!(ribbon.len(), 24);
-        let tip_up = Vec3::from_array(ribbon[0].axis_up).length();
-        let mid_up = Vec3::from_array(ribbon[10].axis_up).length();
-        assert!(
-            mid_up > tip_up,
-            "tapered beam should be wider at mid-span ({mid_up} vs {tip_up})"
+        // 2 crossed cards * 6 segments * 2 triangles * 2 (outer + hot additive core) = 48 triangles.
+        assert_eq!(ribbon.len(), 48);
+        assert!(ribbon.iter().any(|tri| tri.colour[0] > ribbon[0].colour[0]));
+        assert!(ribbon.iter().any(|tri| tri.triangle_uvs.is_some()));
+    }
+
+    #[test]
+    fn stage_backdrops_env_scale_and_motion_trails_behave_as_expected() {
+        assert_eq!(effect_backdrop_colour("night_torch"), Some("#07080D"));
+        assert!((stage_env_scale(Some(&json!({"effect_backdrop": "night_torch"}))) - 0.08).abs() < 1e-5);
+        assert!((stage_env_scale(Some(&json!({"effect_backdrop": "dusk"}))) - 0.45).abs() < 1e-5);
+        let m0 = stage_motion_matrix("orbit_path", 0.0, 1.0);
+        let m1 = stage_motion_matrix("orbit_path", 1.0, 1.0);
+        assert!(m0.w_axis.truncate().distance(m1.w_axis.truncate()) > 0.3);
+
+        let mut world_trail = emitter();
+        world_trail["loop"] = json!(true);
+        world_trail["max_particles"] = json!(8);
+        world_trail["bursts_per_second"] = json!(2.0);
+        world_trail["use_local_space"] = json!(false);
+        let motion_fn = |t: f32| Mat4::from_translation(Vec3::new(t * 2.0, 0.0, 0.0));
+        let ctx = EffectSimContext {
+            overlay: None,
+            carriers: empty_carriers(),
+            motion_transform_at: &motion_fn,
+            world_time: 1.0,
+        };
+        let emitted = effect_emitter_particles_with_context(
+            &world_trail,
+            0,
+            1.0,
+            0.01,
+            0,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            64,
+            LightningView {
+                eye: Vec3::Z * 5.0,
+                vertical_fov: 0.8,
+                height: 480.0,
+            },
+            None,
+            None,
+            &ctx,
         );
-        assert!(
-            ribbon[1].colour[0] > ribbon[0].colour[0],
-            "hot core should glow brighter than outer ribbon"
+        // Bursts born at t=0, 0.5, 1.0 lie spread along world X rather than stacked on the moving origin!
+        assert!(emitted.billboards.len() >= 2);
+        let min_x = emitted.billboards.iter().map(|p| p.center[0]).fold(f32::INFINITY, f32::min);
+        let max_x = emitted.billboards.iter().map(|p| p.center[0]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(max_x - min_x > 0.8, "world-space particles must keep birth transforms: {min_x}..{max_x}");
+    }
+
+    #[test]
+    fn multi_light_clustering_vector_fields_splines_carriers_and_distortion_work() {
+        let p_left = EffectBillboardInstance {
+            center: [-3.0, 0.0, 0.0],
+            axis_right: [0.1, 0.0, 0.0],
+            axis_up: [0.0, 0.1, 0.0],
+            colour: [1.0, 0.2, 0.1, 1.0],
+            uv_rect: [0.0, 0.0, 1.0, 1.0],
+            texture_channel: -1,
+            frame_blend: 0.0,
+            triangle_uvs: None,
+            texture_index: 0,
+            blend: EffectBlendMode::Additive,
+            depth: 0.0,
+            material: EffectParticleMaterial::default(),
+        };
+        let mut p_right = p_left;
+        p_right.center = [3.0, 0.0, 0.0];
+        p_right.colour = [0.1, 0.4, 1.0, 1.0];
+        let display = json!({"effect_emitter_light": {"enabled": true, "intensity": 2.0}});
+        let lights = emitter_point_lights(Some(&display), &[p_left, p_right], &[], 1.0, 4);
+        assert_eq!(lights.len(), 2);
+
+        // Vector field + Spline track + Carrier spawning + Scene refraction + _alignMode 6 decal/ground.
+        let overlay = json!({
+            "vector_fields": {
+                "effect/vectorfield/test.dds": {
+                    "dimensions": [2, 2, 2],
+                    "vectors": [1.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 0.0, 0.0,
+                                1.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 0.0, 0.0]
+                }
+            },
+            "spline_tracks": {
+                "splinedata/test": {
+                    "samples": [[0.0, 0.0, 0.0], [0.0, 4.0, 0.0]]
+                }
+            },
+            "carriers": [{
+                "source_index": 0,
+                "burst": 1, "bursts_per_second": 0.0, "loop": false, "life": [2.0, 2.0],
+                "alpha_over_life": [1.0], "scale": [[0.1,0.1,0.1],[0.1,0.1,0.1]],
+                "color_over_life": [[1.0,1.0,1.0]], "emissive_color": [1.0,1.0,1.0],
+                "velocity": [[0.0, 3.0, 0.0], [0.0, 3.0, 0.0]]
+            }],
+            "sub_emitter_links": [{
+                "parent_source_index": 0,
+                "child_source_index": 1,
+                "trigger": 0,
+                "inherit_velocity": 0.5
+            }]
+        });
+        let view = LightningView {
+            eye: Vec3::Z * 5.0,
+            vertical_fov: 0.8,
+            height: 480.0,
+        };
+        let motion_fn = |_: f32| Mat4::IDENTITY;
+        let anchors = collect_carrier_anchors(
+            Some(&overlay),
+            1.0,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            view,
+            &motion_fn,
         );
+        assert_eq!(anchors.get(&0).map(Vec::len), Some(1));
+        let mut child = emitter();
+        child["source_index"] = json!(1);
+        child["vector_field"] = json!({"path": "effect/vectorfield/test.dds", "strength": 2.0, "scale": [2.0, 2.0, 2.0], "tightness": 1.0});
+        child["spline_track"] = json!({"path": "splinedata/test", "move_type": 1, "speed": 1.0});
+        child["alignment_mode"] = json!(6);
+        child["sequence"] = json!([2, 2]);
+        child["sequence_play_speed"] = json!(2.0);
+        child["secondary"] = json!({"scene_distortion": 0.5});
+        let ctx = EffectSimContext {
+            overlay: Some(&overlay),
+            carriers: &anchors,
+            motion_transform_at: &motion_fn,
+            world_time: 1.0,
+        };
+        let result = effect_emitter_particles_with_context(
+            &child,
+            1,
+            1.0,
+            0.01,
+            0,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            64,
+            view,
+            None,
+            None,
+            &ctx,
+        );
+        // 1 colour particle + 1 Distortion particle emitted together!
+        assert_eq!(result.billboards.len(), 2);
+        assert!(result.billboards.iter().any(|b| b.blend == EffectBlendMode::Distortion));
+        assert!(result.billboards[0].center[1] > 4.0, "carrier (y=3) + spline (y=2) must combine");
+        assert!(result.billboards[0].center[0] > 0.2, "vector field +X must push particle right");
     }
 }

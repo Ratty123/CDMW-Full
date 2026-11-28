@@ -3,7 +3,7 @@ use crate::preview_effect_lightning::LightningView;
 
 #[cfg(test)]
 use crate::preview_effects::{effect_emitter_billboards, particle_kinematics};
-use crate::preview_effects::{effect_emitter_particles, push_effect_line};
+use crate::preview_effects::push_effect_line;
 
 use crate::camera::{OrbitCamera, StandardView};
 use crate::cdmw_material_preview_factors;
@@ -2079,18 +2079,25 @@ impl PreviewApplication {
         self.icon_capture = icon_capture;
         let ground = !icon_capture
             && display
-                .get("ground_visible")
+                .get("effect_ground_visible")
                 .and_then(Value::as_bool)
-                .unwrap_or(true);
+                .unwrap_or_else(|| {
+                    display
+                        .get("ground_visible")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true)
+                });
         let ground_grid = display
             .get("ground_grid_visible")
             .and_then(Value::as_bool)
             .unwrap_or(true);
+        let stage_env = crate::preview_effects::stage_env_scale(Some(display));
         if let Some(renderer) = &mut self.renderer {
             if let Some(background) = background {
                 renderer.set_clear_colour(background);
             }
             renderer.set_ground(ground, ground_grid);
+            renderer.set_stage_env_scale(stage_env);
             // Black is CDMW's unset wire colour. On the dark background of the
             // wire and diagnostic modes (now offered here too, P4 V3) it would not
             // show, so those modes use the editor's own light wire.
@@ -2524,6 +2531,29 @@ impl PreviewApplication {
         let mut effect_particles = Vec::new();
         let mut effect_mesh_particles = Vec::new();
         let mut effect_mesh_triangles = 0usize;
+        let framing_extent = self
+            .state
+            .scene
+            .get("framing")
+            .and_then(|value| value.get("extent"))
+            .and_then(Value::as_f64)
+            .map(|value| value as f32)
+            .filter(|value| value.is_finite())
+            .unwrap_or(1.0)
+            .abs()
+            .max(0.01);
+        let motion_mode = display
+            .get("effect_motion")
+            .and_then(Value::as_str)
+            .unwrap_or("static");
+        let motion_now =
+            crate::preview_effects::stage_motion_matrix(motion_mode, time, framing_extent);
+        if self.snapshot_scene_roles.is_some()
+            && self.state.scene.get("effects_overlay").is_some()
+            && let Some(renderer) = &mut self.renderer
+        {
+            let _ = renderer.set_scene_transform(motion_now * editable_matrix);
+        }
         if display
             .get("effect_particles_visible")
             .and_then(Value::as_bool)
@@ -2536,17 +2566,6 @@ impl PreviewApplication {
                 .and_then(Value::as_array)
         {
             const MAX_EFFECT_LINE_VERTICES: usize = 65_536;
-            let framing_extent = self
-                .state
-                .scene
-                .get("framing")
-                .and_then(|value| value.get("extent"))
-                .and_then(Value::as_f64)
-                .map(|value| value as f32)
-                .filter(|value| value.is_finite())
-                .unwrap_or(1.0)
-                .abs()
-                .max(0.01);
             let minimum_radius = (framing_extent * 0.006).max(0.003);
             let overlay = self.state.scene.get("effects_overlay");
             let display = self.state.presentation.get("display");
@@ -2565,6 +2584,28 @@ impl PreviewApplication {
             );
             let base_matrix = matrix_from_protocol(overlay.and_then(|v| v.get("base_transform")));
             let muted = crate::preview_effects::muted_emitters(display, active_layer);
+            let motion_at =
+                |t: f32| crate::preview_effects::stage_motion_matrix(motion_mode, t, framing_extent);
+            let carrier_anchors = crate::preview_effects::collect_carrier_anchors(
+                overlay,
+                time,
+                editable_matrix * base_matrix,
+                self.camera.right(),
+                self.camera.up(),
+                self.camera.forward(),
+                LightningView {
+                    eye: self.camera.eye(),
+                    vertical_fov: self.camera.vertical_field_of_view(),
+                    height: self.viewport_rect().height(),
+                },
+                &motion_at,
+            );
+            let sim_ctx = crate::preview_effects::EffectSimContext {
+                overlay,
+                carriers: &carrier_anchors,
+                motion_transform_at: &motion_at,
+                world_time: time,
+            };
             for (emitter_index, emitter) in emitters.iter().take(2048).enumerate() {
                 let layer_index = emitter
                     .get("layer_index")
@@ -2607,33 +2648,54 @@ impl PreviewApplication {
                 {
                     continue; // Unavailable geometry has no faithful particle representation.
                 } else {
-                    let texture_index = emitter
+                    let sprite_idx = emitter
                         .get("texture")
                         .and_then(Value::as_str)
                         .and_then(|path| self.effect_texture_indices.get(path))
                         .copied()
                         .unwrap_or(0);
-                    // A decoded secondary layer (noise/dissolve texture) binds
-                    // beside the sprite; otherwise the shader's procedural field.
-                    let texture_index = match emitter
+                    let secondary_idx = emitter
                         .get("secondary")
                         .and_then(|value| value.get("texture"))
                         .and_then(Value::as_str)
                         .and_then(|path| self.effect_texture_indices.get(path))
-                        .copied()
+                        .copied();
+                    let mask_idx = emitter
+                        .get("mask_texture")
+                        .and_then(Value::as_str)
+                        .and_then(|path| self.effect_texture_indices.get(path))
+                        .copied();
+                    let companion_idx = emitter
+                        .get("companion_texture")
+                        .and_then(Value::as_str)
+                        .and_then(|path| self.effect_texture_indices.get(path))
+                        .copied();
+                    let companion_mode = emitter
+                        .get("companion_mode")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as u32;
+                    let texture_index = if secondary_idx.is_some()
+                        || mask_idx.is_some()
+                        || (companion_idx.is_some() && companion_mode > 0)
                     {
-                        Some(secondary) => self
-                            .renderer
+                        self.renderer
                             .as_mut()
                             .and_then(|renderer| {
                                 renderer
-                                    .add_effect_texture_pair(texture_index, secondary)
+                                    .add_effect_texture_set(
+                                        sprite_idx,
+                                        secondary_idx,
+                                        mask_idx,
+                                        companion_idx,
+                                        companion_mode,
+                                    )
                                     .ok()
                             })
-                            .unwrap_or(texture_index),
-                        None => texture_index,
+                            .unwrap_or(sprite_idx)
+                    } else {
+                        sprite_idx
                     };
-                    let emission = effect_emitter_particles(
+                    let emission = crate::preview_effects::effect_emitter_particles_with_context(
                         emitter,
                         seeded_index,
                         time,
@@ -2658,6 +2720,7 @@ impl PreviewApplication {
                             .get(emitter_index)
                             .copied()
                             .flatten(),
+                        &sim_ctx,
                     );
                     let faces_per_particle = if kind == "mesh" {
                         emitter
@@ -2708,9 +2771,10 @@ impl PreviewApplication {
             ],
             fov_padding: [self.camera.vertical_field_of_view(), 0., 0., 0.],
         };
-        let emitter_light = crate::preview_effects::emitter_point_light(
+        let emitter_lights = crate::preview_effects::emitter_point_lights(
             self.state.presentation.get("display"),
             &effect_particles,
+            &effect_mesh_particles,
             self.state
                 .scene
                 .get("framing")
@@ -2718,11 +2782,12 @@ impl PreviewApplication {
                 .and_then(Value::as_f64)
                 .map(|value| value as f32)
                 .unwrap_or(1.0),
+            4,
         );
         let (dye_highlight, dye_swatches) =
             crate::preview_effects::dye_display(self.state.presentation.get("display"));
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_effect_point_light(emitter_light);
+            renderer.set_effect_point_lights(&emitter_lights);
             renderer.set_dye_mask_highlight(dye_highlight);
             renderer.set_dye_test_swatches(dye_swatches);
             let _ = renderer.set_skeleton_lines(&skeleton_lines);

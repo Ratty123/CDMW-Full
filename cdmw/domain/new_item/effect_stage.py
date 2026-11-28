@@ -16,8 +16,16 @@ BACKDROPS: Tuple[Tuple[str, str], ...] = (
     ("studio", "Studio"),
     ("dark_arena", "Dark Arena"),
     ("dusk", "Dusk"),
+    ("night_torch", "Night Torch"),
 )
 BACKDROP_IDS = frozenset(identifier for identifier, _label in BACKDROPS)
+MOTIONS: Tuple[Tuple[str, str], ...] = (
+    ("static", "Static"),
+    ("idle_sway", "Idle sway"),
+    ("weapon_swing", "Weapon swing"),
+    ("orbit_path", "Orbit path"),
+)
+MOTION_IDS = frozenset(identifier for identifier, _label in MOTIONS)
 #: Emitter indices the stage can address (the helper's Solo control has the same bound).
 MAX_EMITTER_INDEX = 127
 MAX_LAYER_INDEX = 15
@@ -34,11 +42,18 @@ class EffectStage:
     light_intensity: float = 1.5
     muted: Tuple[Tuple[int, int], ...] = field(default_factory=tuple)
     bloom_strength: float = 0.75
+    motion: str = "static"
+    ground: Optional[bool] = None
 
 
 def normalize_backdrop(value: object) -> str:
     text = str(value or "").strip().casefold().replace(" ", "_").replace("-", "_")
     return text if text in BACKDROP_IDS else "studio"
+
+
+def normalize_motion(value: object) -> str:
+    text = str(value or "").strip().casefold().replace(" ", "_").replace("-", "_")
+    return text if text in MOTION_IDS else "static"
 
 
 def normalize_muted(pairs: Iterable[object]) -> Tuple[Tuple[int, int], ...]:
@@ -68,7 +83,7 @@ def stage_display_patch(stage: EffectStage) -> dict:
         raise ValueError("Bloom glow strength must be a finite number.")
     low, high = LIGHT_INTENSITY_RANGE
     b_low, b_high = BLOOM_STRENGTH_RANGE
-    return {
+    patch = {
         "effect_backdrop": normalize_backdrop(stage.backdrop),
         "effect_emitter_light": {
             "enabled": bool(stage.emitter_light),
@@ -76,7 +91,11 @@ def stage_display_patch(stage: EffectStage) -> dict:
         },
         "effect_muted_emitters": [list(pair) for pair in normalize_muted(stage.muted)],
         "effect_bloom_strength": min(b_high, max(b_low, bloom)),
+        "effect_motion": normalize_motion(stage.motion),
     }
+    if stage.ground is not None:
+        patch["effect_ground_visible"] = bool(stage.ground)
+    return patch
 
 
 def toggle_muted(stage: EffectStage, layer: int, emitter: int, muted: bool) -> EffectStage:
@@ -89,6 +108,8 @@ def toggle_muted(stage: EffectStage, layer: int, emitter: int, muted: bool) -> E
         stage.light_intensity,
         normalize_muted(pairs),
         stage.bloom_strength,
+        normalize_motion(stage.motion),
+        stage.ground,
     )
 
 
@@ -98,6 +119,8 @@ def stage_notice(stage: EffectStage, *, approximated: int = 0) -> str:
     parts = ["Stage settings are viewport-only and never exported"]
     if stage.emitter_light:
         parts.append("the emitter light is an approximate point light")
+    if normalize_motion(stage.motion) != "static":
+        parts.append("Stage motion drives world-space trail tests in the viewport only")
     if stage.muted:
         parts.append(f"{len(stage.muted)} emitter(s) hidden in the preview only")
     if approximated:
@@ -120,8 +143,10 @@ __all__ = [
     "BACKDROPS",
     "BLOOM_STRENGTH_RANGE",
     "EffectStage",
+    "MOTIONS",
     "live_edit_layer_args",
     "normalize_backdrop",
+    "normalize_motion",
     "normalize_muted",
     "stage_display_patch",
     "stage_notice",

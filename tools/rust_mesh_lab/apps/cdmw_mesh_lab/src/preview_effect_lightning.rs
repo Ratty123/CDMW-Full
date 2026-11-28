@@ -791,6 +791,12 @@ mod tests {
                     0.,
                 ],
                 parent_origin: parent.w_axis.to_array(),
+                material: [0.0; 4],
+                material_extra: [0.0; 4],
+                material_mask: [0.0, 0.0, 1.0, 1.0],
+                material_shading: [1.0, 0.0, 0.0, 0.0],
+                material_uv: [1.0, 1.0, 0.0, 0.0],
+                sprite_options: [-2.0, 0.0, 1.0, 1.0],
             })
             .collect::<Vec<_>>();
         let asset = EffectMeshAsset {

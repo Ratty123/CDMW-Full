@@ -86,7 +86,7 @@ can be writable without a semantic validator for its contents.
 | Animation | PAA tracks, supported clocks, bind-relative motion and lossless encoding are implemented. Action charts read to the last byte, with typed combat fields, structural edits and a decoded branch graph checked offline on the shipped charts. | What combat values and branch conditions mean, arbitrary timing profiles and game acceptance of edited clips and charts remain incomplete. |
 | Prefabs | Reflection metadata and a supported structural heap grammar enable safe reference and placement edits. Render/simulation presets, UI animation states, save presets and convex collision geometry walk completely with the effect grammar. | Ambiguous or incomplete walks restrict editing; the effect-grammar formats other than presets have no writer. |
 | Game data | Known table directories, typed item, string, shop, group, recipe and reward subsets for new-item composition, and a closed serializer-derived schema that decodes 140 of 142 table families. | 13 rows behind virtualized readers and one 10-row table stay undecoded; field units and gameplay effects are unverified. |
-| Effects | PAE/PAEM reflection, keyed inheritance and constrained authoring are implemented; selected particle shader behaviour is reproduced, and the preview draws the shipped dissolve, Fresnel and ramp inputs approximately (10.4). | Exact runtime target binding, animated surfaces, scene refraction and complete game appearance remain open. |
+| Effects | PAE/PAEM reflection, keyed inheritance and constrained authoring are implemented; DXIL-aligned Fresnel, distortion, HDR additive/alpha composite, scene refraction, B-spline ribbons, GPU mesh particles, 3D DDS vector fields, baked spline tracks, sub-emitter links and multi-light smoke scattering are reproduced offscreen (10.4). | Exact runtime target binding, animated character surfaces, per-material uber-shader permutations beyond `c424fdfd_ps`/`a9338bec_ps`, and complete game appearance comparison remain open. |
 | Packages | Independent packages retain identities, owned resources, explicit requirements and recoverable lifecycle changes. | Typed adapters cover selected domains, not every mod category. |
 | Virtual loading | A guarded launch route has narrow recorded game evidence; native registration has also been investigated. | General redirection, additive native registration and save compatibility cannot be inferred from those results. |
 | Live preview | A local file mailbox with Crimson Live Edit carries ten preview operations, a heartbeat and handoffs; the studios can send an edit to the running game and apply Live Edit's live edits as drafts. A shared verdict-case file pins both readers' behaviour. | No game observation is recorded; how any preview looks in game, and Live Edit's EyeCover, Cutout, Texture cutout and Ghost modes, are unverified. |
@@ -3391,61 +3391,55 @@ Sources: [particle model and source inputs][effect-preview],
 [effect services][services-notes], [production Rust sources][rust-runtime],
 [effect binary tests][effect-tests].
 
-### 10.4 HDR preview pass and the shipped secondary layer
+### 10.4 HDR preview pass, DXIL material semantics and particle simulation
 
-Reviewed 2026-11-25. This records what the preview now draws from the shipped `.paem`
-materials and where the evidence stops. The renderer is a source-built approximation of
-the game's material graph; no row below is an in-game observation.
+Reviewed 2026-11-28. This records what the preview draws from the shipped `.paem`
+materials, DXIL pixel-shader analysis, and simulation inputs, and where the evidence
+stops. The renderer and solver approximate the game's effect pipeline; no row below is
+a live in-game comparison.
 
-*Preview pass (implemented, offscreen-tested).* Effect particles and lightning meshes
-accumulate premultiplied linear light in one shared `Rgba16Float` pass that reuses the
-scene depth read-only and matches its MSAA count. One composite applies ACES after
-blending, so overlapping additive cores keep their energy instead of clipping per
-particle, and translucent fragments are stored as the light whose tone map equals the
-plain result, so alpha 0.5 is not brightened afterwards. A multi-mip bloom (half-resolution
-prefilter, five levels) adds a halo where effect light exceeds 1, and an approximate
-coloured emitter point light is an additive depth-tested pass over opaque surfaces. These
-are viewport choices; the Visual Effects **Stage** tab (backdrop, emitter light, per-emitter
-mute and solo) never writes into an effect, draft or export. Whether the game tone maps,
-blooms or lights the same way is not established here.
+*Preview passes and DXIL-aligned material behaviour (implemented, offscreen-tested).*
+Effect particles, GPU mesh particles, B-spline ribbons and lightning meshes accumulate
+premultiplied linear light in a shared `Rgba16Float` HDR pass that reuses scene depth
+read-only at matching MSAA (`1x`/`4x`), composites with ACES after blending, and emits a
+5-mip bloom halo. Additive particles keep full unclamped HDR energy (`EFFECT_HDR_ADDITIVE`),
+and lit alpha smoke approximates spherical + normal-mapped scattering against up to 4
+clustered emitter point lights. A separate screen-space distortion pass draws
+`fs_effect_distortion` into `Rgba16Float` displacement targets using soft sprite masking
+and resolves multi-pass scene refraction over the resolved opaque scene copy when
+`_sceneDistortionIntensity` > 0.
 
-*Parameter names (asset inspection and inference).* A read-only survey of all 560 shipped
-`.paem` emitters on 2026-11-25 found the names the uber materials use, read from the
-stored values. Their meanings are inferred from the names and value ranges, not from
-shader analysis of these parameters.
+DXIL inspection (`c424fdfd_ps` / `a9338bec_ps`) plus asset inspection across the 560
+shipped `.paem` emitters resolved key secondary-layer contracts:
 
-| Parameter | Reading used by the preview | Emitters |
+| Parameter / Resource | Reading used by the preview | Notes / Scope |
 | --- | --- | --- |
-| `_alphaTest` x `_alphaTestSpline` | Coverage dissolve over life: the product is taken before clamping to 0..1 (splines reach 4.9) and erodes the sprite's own coverage, not a noise field. A constant value of 0.02 or less (shipped 0.001 to 0.004) is a plain cutout. | 88 |
-| `_fresnelAlpha` x `_fresnelAlphaSpline` | Fresnel fade over life on mesh triangles only, clamped to 0..16; camera-facing quads are never masked. | 27 |
-| `_selfDistortionIntensity` | Warps the sprite through `_textureDistortion`; drawn only when that texture is named. | 190 |
-| `_temperatureColorSpline` | The colour ramp already drawn as colour over life. | 152 |
+| `_fresnelAlpha` x `_fresnelAlphaSpline` | Signed Fresnel `[-16, 16]` on mesh and ribbon/mesh shading: positive fades grazing edges `(ndotv^p)`, negative fades facing centres `(1 - ndotv)^|p|`. | DXIL-aligned; camera-facing billboard quads stay unmasked unless mesh/Fresnel-flagged. |
+| `_selfDistortionIntensity` / `_sceneDistortionIntensity` | Signed 2D RG flow `(d.rg * 2 - 254/255) * d.a * intensity * spline`; self-warps UV or distorts resolved scene copy via `RefractionTargets`. | DXIL `254/255` bias and alpha weighting verified offscreen; multi-layer distortion resolves cleanly. |
+| `_textureBase` + `_textureMask` + `_textureNormal` + `_textureDistortion` | Coexisting `@group(1)` bindings (`base`, `mask`, `normal`, `companion` + repeat sampler) with `_uvTilingAndOffset` (`fract`) and `min(r, a)` mask selection. | Allows base flipbook/noise, normal-mapped lighting and mask/distortion simultaneously. |
+| `_useFresnelEmissive`, `_emissiveIntensityExponent`, `_depthBiasAlpha`, `_dissolveAmount` | Fresnel-weighted emissive boost, nonlinear emissive exponent `pow(e, exp)`, smooth camera-depth fade, and combined dissolve erosion. | Offscreen shader proofs pass; remaining exotic material flags (`_dissolveAmount` edge cases) stay bounded. |
+| GPU geometry, paths & simulation | Instanced GPU mesh particles (`_geometryType == 2`), cubic B-spline ribbons (`_geometryType == 3` with `0x80` spawn-group splits and crossed beams), DX10/legacy 3D DDS vector fields, baked 128-sample `SplineObject3D`/`.pas`/`.spline2d` tracks, carrier/sub-emitter anchors (`_subEmitterList`, `_inheritVelocityRate`), alignment modes (`0,1,3..7`, `_particleLookAtSpawnNormal`, ground decals), and animated Stage Motion trails (`!use_local_space`). | Checked via unit tests, Rust `preview_effect` + offscreen HDR/D3D12 proofs, and a read-only corpus test over all 560 shipped `.paem` files. |
 
-Not established and left unmodelled, so the preview reports "not modelled": a negative
-`_fresnelAlpha` (sphere and shockwave emitters ship -5, -1.2 and -1, and what the sign
-selects is unknown), `_dissolveAmount` (two footprint emitters ship 1.0 with an empty
-spline, so polarity is unproven), a nonzero `_textureMaskOffset` (an offset of the mask
-over life, not a scroll speed), `_useFresnelEmissive`, and `_sceneDistortionIntensity`,
-which is refraction of the scene behind the particle; the preview has no scene copy, so
-it is reported and never mistaken for self distortion. Distortion without a named
-`_textureDistortion` is not drawn.
+These viewport lighting/backdrop/motion settings in the Visual Effects **Stage** tab
+(`Night Torch` backdrop, `Motion` clip, `Show stage floor`, emitter lights, mute/solo)
+never write into an effect, draft or export.
 
-*Evidence kept apart.* Three shipped `.paem` fixtures (a water splash, a sword blood
-ribbon and an arrow trail) and two fire fixtures are decoded as the preview reads them;
-an opt-in `real_game` test repeats the count over the installed game and fails if a patch
-renames these parameters. The Rust offscreen proof renders the single tone map,
-occlusion, unclamped energy, overlap, bloom against dim light, dissolve, scroll, secondary
-texture, Fresnel, alpha 0.5 parity and the alpha-test cut at 1x and 4x MSAA. These are
-source, fixture and offscreen-GPU evidence. The pinned helper that Python and packaged
-runs launch is rebuilt only by the `-NativeHelpersOnly` provenance build, which was
-deferred, so a Python or packaged run does not yet show this pass.
+*Evidence kept apart.* Shader math reflects DXIL analysis of `c424fdfd_ps` and
+`a9338bec_ps`; multi-pass HDR, refraction, bloom, Fresnel signs, 2D RG distortion, GPU
+mesh particles, ribbons, vector fields, splines, sub-emitters and Stage Motion are backed
+by Rust unit tests, D3D12 offscreen GPU proofs (`1x` and `4x` MSAA) and read-only corpus
+checks against the installed game's 560 `.paem` files. Live in-game visual parity remains
+unverified.
 
-**Unresolved:** the engine's actual tone mapping, bloom and lighting of effects; the
-meaning of the signs and unmodelled parameters above; scene refraction; and in-game
-comparison of any dissolve, Fresnel or ramp.
+**Unresolved:** per-permutation uber-shader differences outside `c424fdfd_ps`/
+`a9338bec_ps`, animated skinned character stream-out spawn surfaces, exact runtime
+lighting/tone-map match with every game zone, and live in-game comparison.
 
 Sources: [effect secondary layer](../cdmw/services/effect_secondary_layer.py),
+[vector fields](../cdmw/services/effect_vector_field.py),
+[spline tracks](../cdmw/services/effect_spline_track.py),
 [HDR pass](../tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/effect_hdr.rs),
+[particle shader](../tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/effect_particle_shader.rs),
 [studio corpus test](../tests/test_new_item_studio_corpus.py),
 [New Item workflow][new-item].
 
@@ -4974,7 +4968,7 @@ This is a research register, not a promised delivery schedule.
 | Can skeletons be restructured? | Exact PAB layout and writer for all 269 files; appended child bones keep every existing index and hash | Game acceptance of an appended bone, a PAC weighted to it in game, and the engine meaning of the secondary parent and core-bone flag |
 | Do generated hair and new cloth/collider profiles behave correctly in game? | Experimental authoring and bounded preview | Exact exported equipment, activation, movement/collision and reload comparisons |
 | What is the remaining EyeCover overlap mechanism? | Inspected scene-buffer composition and overlap-related user observation | Active-frame resource/permutation capture and a verified fix or bounded workaround |
-| Can effect previews reproduce runtime surfaces and final appearance? | Keyed reflection, selected lightning kernels and static-surface spawning; an approximate HDR preview that reads the shipped dissolve, Fresnel, self-distortion and ramp names from a 560-emitter survey (10.4) | Animated stream-out surfaces, actual seed/birth state, shader variants and attachment/lifetime evidence; the sign of a negative `_fresnelAlpha`, the polarity of `_dissolveAmount`, the meaning of `_textureMaskOffset`, scene refraction, and any in-game comparison of the preview's tone mapping, bloom and lighting |
+| Can effect previews reproduce runtime surfaces and final appearance? | Keyed reflection, selected lightning kernels, static-surface spawning, DXIL-aligned HDR/refraction/Fresnel/distortion/smoke passes, B-spline ribbons, GPU mesh particles, 3D DDS vector fields, baked spline tracks, sub-emitters and multi-light clustering across the 560-emitter corpus (10.4) | Animated character stream-out surfaces, exact seed/birth parity, remaining uber-shader permutations beyond `c424fdfd_ps`/`a9338bec_ps`, attachment lifetimes and live in-game visual comparison |
 | Can full action charts, scenes and projectile tables be authored? | Charts read to the last byte from the loader's own member order, with constrained string and timing writes; clip retargets, speed windows and socket-event `begin` edits work in game; typed combat payload fields and array values edit in place, frame events and windows can be inserted, duplicated and deleted, and the branch graph (ownership, record kinds, windows, targets by hash) is decoded, all checked on the 558 shipped charts offline; scenes and projectile tables have metadata/references and selected consumer leads | Node and frame-event payload semantics (what typed values do, the opaque Projectile +296 and SoundEvent +228 slots, slot-addressed socket events), the meaning of branch condition values and of the skipped record kinds, branch insert, delete and duplicate (targets and sets resolve by hash among the charts loaded together, and 4,609 targets lie outside every root's include closure), and source-faithful writers for scenes and projectile tables |
 | Do combat event, window, structural, branch-value and blend-space edits change a move in game as the offline checks predict? | Codecs, byte round trips on the 558 charts and 1,699 of 1,705 blend spaces, the branch graph, and headless interface checks in Motion & Combat; nothing beyond speed windows, the speed rate, clip retargets and socket-event `begin` has been played | A controlled in-game run per edit kind (a retimed attack window, a duplicated and a deleted event, a defence window, an edited blend value) on a chart the loadout really uses; the Player_PHW-as-Damiane mapping checked against a character table row |
 | Can items be registered additively through a native API? | Rejected ordinary static-info shortcut and identified owners | Independent definition sets, real lookup/auxiliary registration, lifecycle and persistence |

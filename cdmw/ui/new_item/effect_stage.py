@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.new_item.effect_stage import (
     BACKDROPS,
+    MOTIONS,
     EffectStage,
     stage_notice,
     toggle_muted,
@@ -92,6 +93,19 @@ class EffectStageControls(QWidget):
         self.bloom_strength.setToolTip("Adjust soft-knee HDR bloom glow in the preview (0.00 to 2.00). Viewport only.")
         self.bloom_strength.valueChanged.connect(lambda value: self._replace(bloom_strength=float(value)))
         form.addRow("Bloom glow:", self.bloom_strength)
+        self.motion = QComboBox()
+        self.motion.setObjectName("effect_stage_motion")
+        for identifier, label in MOTIONS:
+            self.motion.addItem(label, identifier)
+        self.motion.setToolTip("Moves or swings the stage object in the viewport to inspect world-space trails. Viewport only.")
+        self.motion.currentIndexChanged.connect(self._motion_changed)
+        form.addRow("Motion:", self.motion)
+        self.show_ground = QCheckBox("Show stage floor")
+        self.show_ground.setObjectName("effect_stage_ground")
+        self.show_ground.setChecked(True)
+        self.show_ground.setToolTip("Show the lit studio floor beneath the stage to judge caster light and silhouettes. Viewport only.")
+        self.show_ground.toggled.connect(self._ground_changed)
+        form.addRow("", self.show_ground)
         layout.addLayout(form)
         layout.addWidget(QLabel("Emitters (untick to mute in the preview):"))
         self.emitters = QListWidget()
@@ -171,7 +185,8 @@ class EffectStageControls(QWidget):
     def _replace(self, **changes) -> None:
         values = dict(backdrop=self._stage.backdrop, emitter_light=self._stage.emitter_light,
                       light_intensity=self._stage.light_intensity, muted=self._stage.muted,
-                      bloom_strength=self._stage.bloom_strength)
+                      bloom_strength=self._stage.bloom_strength, motion=self._stage.motion,
+                      ground=self._stage.ground)
         values.update(changes)
         self._stage = EffectStage(**values)
         self._publish()
@@ -183,6 +198,12 @@ class EffectStageControls(QWidget):
 
     def _backdrop_changed(self, _index: int) -> None:
         self._replace(backdrop=str(self.backdrop.currentData() or "studio"))
+
+    def _motion_changed(self, _index: int) -> None:
+        self._replace(motion=str(self.motion.currentData() or "static"))
+
+    def _ground_changed(self, checked: bool) -> None:
+        self._replace(ground=bool(checked))
 
     def _light_changed(self, *_args) -> None:
         self.light_intensity.setEnabled(self.emitter_light.isChecked())

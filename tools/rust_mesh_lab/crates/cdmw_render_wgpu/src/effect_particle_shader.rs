@@ -4,7 +4,7 @@ pub(super) const SHADER: &str = r#"struct CameraUniform {
     view_mode: u32,
     output_is_srgb: u32,
     lighting_preset: u32,
-    _padding_2: u32,
+    material_time: f32,
     wire_colour: vec4<f32>,
     point_colour: vec4<f32>,
     view_direction: vec4<f32>,
@@ -12,15 +12,25 @@ pub(super) const SHADER: &str = r#"struct CameraUniform {
     camera_up: vec4<f32>,
     scene_model: mat4x4<f32>,
     scene_normal: mat4x4<f32>,
+    preview_light: vec4<f32>,
+    preview_settings: vec4<f32>,
+    effect_light_position: vec4<f32>,
+    effect_light_colour: vec4<f32>,
+    dye_test: array<vec4<f32>, 3>,
+    effect_extra_lights_position: array<vec4<f32>, 3>,
+    effect_extra_lights_colour: array<vec4<f32>, 3>,
+    stage_lighting: vec4<f32>,
 };
 
 
 @group(0) @binding(0) var<uniform> camera: CameraUniform;
 @group(1) @binding(0) var effect_sprite: texture_2d<f32>;
 @group(1) @binding(1) var effect_sampler: sampler;
-// Secondary .paem texture (noise, distortion or dissolve mask). Bindings without
-// a decoded companion repeat the sprite and select the procedural field instead.
+// Secondary .paem texture (noise, distortion or dissolve mask).
 @group(1) @binding(2) var effect_secondary: texture_2d<f32>;
+@group(1) @binding(3) var effect_mask: texture_2d<f32>;
+@group(1) @binding(4) var effect_companion: texture_2d<f32>;
+@group(1) @binding(5) var effect_repeat_sampler: sampler;
 struct EffectDepth {
     inverse_view_projection: mat4x4<f32>,
     viewport: vec4<f32>,
@@ -65,6 +75,9 @@ fn present_srgb(display_rgb: vec3<f32>, alpha: f32) -> vec4<f32> {
 // Replaced with `true` for the shared Rgba16Float VFX pass: fragments then write
 // premultiplied linear light and the composite applies ACES once, after blending.
 const EFFECT_HDR_OUTPUT: bool = false;
+// Replaced with `true` for additive HDR pipelines so soft-edged sprites retain
+// full unclamped energy before blending instead of being crushed by aces_inverse.
+const EFFECT_HDR_ADDITIVE: bool = false;
 
 fn aces_tone_map(value: f32) -> f32 {
     let x = max(value, 0.0);
@@ -72,8 +85,8 @@ fn aces_tone_map(value: f32) -> f32 {
 }
 
 // The input that `aces_tone_map` maps to `value` (the positive root of its rational
-// fit). The HDR pass stores a translucent fragment as the light whose tone map is the
-// LDR result, so alpha 0.5 is not brightened by the concave curve after blending.
+// fit). The HDR alpha pass stores a translucent fragment as the light whose tone map
+// is the LDR result, so alpha 0.5 is not brightened by the concave curve after blending.
 fn aces_inverse(value: f32) -> f32 {
     let y = clamp(value, 0.0, 0.999);
     let a = 2.51 - 2.43 * y;
@@ -89,15 +102,23 @@ struct EffectParticleOut {
     @location(3) @interpolate(flat) sprite_options: vec3<f32>,
     @location(4) world: vec3<f32>,
     @location(5) @interpolate(flat) soft_range: f32,
-    // x,y: secondary UV offset (scroll x age), z: dissolve threshold, w: Fresnel power.
+    // x,y: secondary UV offset (scroll x age), z: dissolve threshold, w: signed Fresnel power.
     @location(6) @interpolate(flat) material: vec4<f32>,
     // x: distortion strength, y: dissolve edge width (negative: erode the sprite's own
     // coverage, the shipped alpha test, instead of the secondary value), z: secondary
-    // scale, w: 1 when a decoded secondary texture is bound, 0 for the procedural field.
+    // scale, w: packed flags (bit0: secondary tex, bit1: mask tex, bit2..3: companion mode).
     @location(7) @interpolate(flat) material_extra: vec4<f32>,
     // Triangle facing for Fresnel: |dot(normal, view)| for mesh triangles, -1 for
     // camera-facing quads, which have no surface normal and are never masked.
     @location(8) facing: f32,
+    // x,y: mask UV offset, z,w: mask UV scale.
+    @location(9) @interpolate(flat) material_mask: vec4<f32>,
+    // x: emissive exponent, y: fresnel emissive, z: soft depth bias, w: lit smoke strength.
+    @location(10) @interpolate(flat) material_shading: vec4<f32>,
+    // xy: primary UV tiling, zw: primary UV offset.
+    @location(11) @interpolate(flat) material_uv: vec4<f32>,
+    // World-space normal for lit particles/meshes when facing >= 0.
+    @location(12) world_normal: vec3<f32>,
 };
 
 @vertex
@@ -113,6 +134,9 @@ fn vs_effect_particle(
     @location(8) third_uv: vec2<f32>,
     @location(9) material: vec4<f32>,
     @location(10) material_extra: vec4<f32>,
+    @location(11) material_mask: vec4<f32>,
+    @location(12) material_shading: vec4<f32>,
+    @location(13) material_uv: vec4<f32>,
 ) -> EffectParticleOut {
     var out: EffectParticleOut;
     var world = center + axis_right * corner.x + axis_up * corner.y;
@@ -132,15 +156,22 @@ fn vs_effect_particle(
         out.sprite_options.y = 0.0;
     }
     out.world = world;
-    out.soft_range = max(min(length(axis_right), length(axis_up)) * 0.25, 0.0001);
+    let default_soft = max(min(length(axis_right), length(axis_up)) * 0.25, 0.0001);
+    out.soft_range = select(default_soft, max(material_shading.z, 0.0001), material_shading.z > 0.0);
     out.material = material;
     out.material_extra = material_extra;
+    out.material_mask = material_mask;
+    out.material_shading = material_shading;
+    out.material_uv = material_uv;
     out.facing = -1.0;
+    out.world_normal = -normalize(camera.view_direction.xyz);
     if sprite_options.z > 0.5 {
         let face = cross(axis_right, axis_up);
         let face_length = length(face);
         if face_length > 1e-12 {
-            out.facing = abs(dot(face / face_length, normalize(camera.view_direction.xyz)));
+            let n = face / face_length;
+            out.world_normal = n;
+            out.facing = abs(dot(n, normalize(camera.view_direction.xyz)));
         }
     }
     return out;
@@ -163,40 +194,127 @@ fn effect_value_noise(uv: vec2<f32>) -> f32 {
     return mix(mix(a, b, smooth_blend.x), mix(c, d, smooth_blend.x), smooth_blend.y);
 }
 
-fn effect_secondary_value(uv: vec2<f32>, material: vec4<f32>, extra: vec4<f32>) -> f32 {
+fn effect_secondary_sample(uv: vec2<f32>, material: vec4<f32>, extra: vec4<f32>) -> vec4<f32> {
+    let flags = u32(round(max(extra.w, 0.0)));
     let scale = select(4.0, extra.z, extra.z > 0.0);
     let secondary_uv = uv * scale + material.xy;
-    if extra.w > 0.5 {
-        let wrapped = fract(secondary_uv);
-        return textureSampleLevel(effect_secondary, effect_sampler, wrapped, 0.0).r;
+    if (flags & 1u) != 0u {
+        return textureSampleLevel(effect_secondary, effect_repeat_sampler, secondary_uv, 0.0);
     }
-    return effect_value_noise(secondary_uv);
+    let v = effect_value_noise(secondary_uv);
+    return vec4<f32>(v, v, v, 1.0);
+}
+
+fn emitter_light_contribution(world_pos: vec3<f32>, normal: vec3<f32>, pos_rad: vec4<f32>, col_int: vec4<f32>) -> vec3<f32> {
+    if col_int.w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let to_light = pos_rad.xyz - world_pos;
+    let dist = length(to_light);
+    let radius = max(pos_rad.w, 0.0001);
+    let falloff = clamp(1.0 - dist / radius, 0.0, 1.0);
+    if falloff <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let ndotl = max(dot(normal, to_light / max(dist, 0.0001)), 0.0);
+    // Wrap + forward scattering for volumetric smoke/dust plus directional normal term.
+    let scatter = mix(0.35, 1.0, ndotl);
+    return col_int.rgb * col_int.w * scatter * falloff * falloff;
+}
+
+fn shade_lit_smoke(rgb: vec3<f32>, world_pos: vec3<f32>, uv: vec2<f32>, base_normal: vec3<f32>, facing: f32, companion_mode: u32, lit_strength: f32) -> vec3<f32> {
+    if lit_strength <= 0.0 {
+        return rgb;
+    }
+    var n = base_normal;
+    if companion_mode == 2u {
+        let nmap = textureSampleLevel(effect_companion, effect_sampler, uv, 0.0).xyz * 2.0 - vec3<f32>(1.0);
+        let right = camera.camera_right.xyz;
+        let up = camera.camera_up.xyz;
+        let fwd = -camera.view_direction.xyz;
+        n = normalize(right * nmap.x + up * nmap.y + fwd * max(nmap.z, 0.1));
+    } else if facing < 0.0 {
+        // Soft spherical normal across the billboard quad for billowy smoke shading.
+        let p = uv * 2.0 - vec2<f32>(1.0);
+        let z = sqrt(max(0.08, 1.0 - min(dot(p, p), 0.92)));
+        n = normalize(camera.camera_right.xyz * p.x - camera.camera_up.xyz * p.y - camera.view_direction.xyz * z);
+    }
+    let env_scale = clamp(camera.stage_lighting.x, 0.08, 1.5);
+    let key_dir = normalize(vec3<f32>(0.45, 0.80, 0.35));
+    let hemi = mix(0.38, 1.0, clamp(dot(n, key_dir) * 0.5 + 0.5, 0.0, 1.0)) * env_scale;
+    var scatter = vec3<f32>(hemi);
+    scatter += emitter_light_contribution(world_pos, n, camera.effect_light_position, camera.effect_light_colour);
+    scatter += emitter_light_contribution(world_pos, n, camera.effect_extra_lights_position[0], camera.effect_extra_lights_colour[0]);
+    scatter += emitter_light_contribution(world_pos, n, camera.effect_extra_lights_position[1], camera.effect_extra_lights_colour[1]);
+    scatter += emitter_light_contribution(world_pos, n, camera.effect_extra_lights_position[2], camera.effect_extra_lights_colour[2]);
+    let lit = rgb * max(scatter, vec3<f32>(0.22 * env_scale));
+    return mix(rgb, lit, clamp(lit_strength, 0.0, 1.0));
+}
+
+fn scene_depth_fade(input: EffectParticleOut, sample_index: u32) -> f32 {
+    let pixel = vec2<i32>(input.position.xy);
+    let scene_depth = textureLoad(effect_scene_depth, pixel, 0);
+    if scene_depth >= 0.999999 {
+        return 1.0;
+    }
+    let uv = (input.position.xy - effect_depth.viewport.xy) / effect_depth.viewport.zw;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let scene = effect_depth.inverse_view_projection * vec4<f32>(ndc, scene_depth, 1.0);
+    let distance = length(scene.xyz / scene.w - input.world);
+    return smoothstep(0.0, input.soft_range, distance);
 }
 
 fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f32> {
-    let uses_secondary = input.material_extra.x != 0.0 || input.material.z > 0.0;
-    var noise = 0.5;
+    let flags = u32(round(max(input.material_extra.w, 0.0)));
+    let has_secondary = (flags & 1u) != 0u;
+    let has_mask = (flags & 2u) != 0u;
+    let companion_mode = (flags >> 2u) & 3u;
+    let uses_secondary = input.material_extra.x != 0.0 || input.material.z > 0.0 || has_secondary;
+    var secondary_texel = vec4<f32>(0.5, 0.5, 0.5, 1.0);
     if uses_secondary {
-        noise = effect_secondary_value(input.uv, input.material, input.material_extra);
+        secondary_texel = effect_secondary_sample(input.uv, input.material, input.material_extra);
     }
-    var distorted = input;
-    distorted.uv = input.uv + vec2<f32>(noise - 0.5) * input.material_extra.x;
-    let cell = distorted.uv_rect.zw;
+    let noise = secondary_texel.r;
+    var distorted_uv = input.uv;
+    if input.material_extra.x != 0.0 {
+        if has_secondary {
+            // DXIL RenderGPUParticles_PS (c424fdfd_ps L1997-2007): 2D RG warp scaled by distortion alpha.
+            let warp = (secondary_texel.rg * 2.0 - vec2<f32>(254.0 / 255.0)) * secondary_texel.a * input.material_extra.x;
+            distorted_uv = input.uv - warp;
+        } else {
+            distorted_uv = input.uv + vec2<f32>(noise - 0.5) * input.material_extra.x;
+        }
+    }
+    // Apply primary UV tiling and offset only when non-identity so untiled sprites keep crisp clamped edges.
+    let raw_uv = distorted_uv * input.material_uv.xy + input.material_uv.zw;
+    let is_tiled = abs(input.material_uv.x - 1.0) > 1e-4
+        || abs(input.material_uv.y - 1.0) > 1e-4
+        || abs(input.material_uv.z) > 1e-4
+        || abs(input.material_uv.w) > 1e-4;
+    let tiled_uv = select(clamp(raw_uv, vec2<f32>(0.0), vec2<f32>(1.0)), fract(raw_uv), is_tiled);
+    let cell = input.uv_rect.zw;
     let origin = input.uv_rect.xy;
     // Stay inside a flipbook cell: filtering must not pull in adjacent frames.
     let inset = min(0.5 / vec2<f32>(textureDimensions(effect_sprite)), cell * 0.49);
-    let local_uv = clamp(distorted.uv * cell, inset, cell - inset);
+    let local_uv = clamp(tiled_uv * cell, inset, cell - inset);
     let columns = max(1.0, round(1.0 / cell.x));
     let rows = max(1.0, round(1.0 / cell.y));
     let frame = round(origin.y / cell.y) * columns + round(origin.x / cell.x);
     let next_frame = min(frame + 1.0, columns * rows - 1.0);
     let next_origin = vec2<f32>(next_frame % columns, floor(next_frame / columns)) * cell;
-    var sprite = mix(textureSample(effect_sprite, effect_sampler, origin + local_uv),
-        textureSample(effect_sprite, effect_sampler, next_origin + local_uv), input.sprite_options.y);
+    var sprite = mix(textureSampleLevel(effect_sprite, effect_sampler, origin + local_uv, 0.0),
+        textureSampleLevel(effect_sprite, effect_sampler, next_origin + local_uv, 0.0), input.sprite_options.y);
     if input.sprite_options.x < -1.5 {
         // Mesh-only materials have no sprite coverage. Sampling the procedural
         // fallback at their UVs used to erase otherwise valid lightning triangles.
         sprite = vec4<f32>(1.0);
+    } else if input.material_shading.x > 0.0 && abs(input.material_shading.x - 1.0) > 1e-4 {
+        // DXIL _emissiveIntensityExponent applies power to sampled texture channels.
+        let exp_val = input.material_shading.x;
+        sprite = vec4<f32>(
+            pow(clamp(sprite.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(exp_val)),
+            pow(clamp(sprite.a, 0.0, 1.0), exp_val),
+        );
     }
     if input.sprite_options.x >= 0.0 {
         // Only colour views applied an sRGB conversion. Scalar BC4/R8 masks
@@ -207,7 +325,22 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
         }
         sprite = vec4<f32>(1.0, 1.0, 1.0, masks[u32(input.sprite_options.x)]);
     }
-    var rgb = max(sprite.rgb * input.colour.rgb, vec3<f32>(0.0));
+    if has_mask {
+        let mask_uv = distorted_uv * input.material_mask.zw + input.material_mask.xy;
+        let mask_sample = textureSampleLevel(effect_mask, effect_repeat_sampler, mask_uv, 0.0);
+        sprite.a *= min(mask_sample.r, mask_sample.a);
+    }
+    var base_rgb = vec3<f32>(0.0);
+    if companion_mode == 1u {
+        // Coexisting _textureBase behind _textureEmissive (fire+smoke / dual-layer).
+        let base_sample = textureSampleLevel(effect_companion, effect_sampler, origin + local_uv, 0.0);
+        base_rgb = base_sample.rgb;
+        sprite.a = max(sprite.a, base_sample.a);
+    }
+    var rgb = max(base_rgb + sprite.rgb * input.colour.rgb, vec3<f32>(0.0));
+    if input.material_shading.w > 0.0 && !EFFECT_HDR_ADDITIVE {
+        rgb = shade_lit_smoke(rgb, input.world, distorted_uv, input.world_normal, input.facing, companion_mode, input.material_shading.w);
+    }
     // Alpha erosion: texels whose secondary value is below the threshold vanish;
     // the band just above it keeps an emissive edge of the particle colour. The
     // shipped alpha test (negative edge) erodes the sprite's own coverage, hard.
@@ -223,38 +356,80 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
             rgb = rgb * (1.0 + edge * 2.0 * dissolve);
         }
     }
-    // Mesh triangles fade toward the camera-facing centre; quads (facing -1) keep 1.
+    // DXIL RenderGPUParticles_PS (c424fdfd_ps L3218-3231):
+    //   _fresnelAlpha > 0 -> pow(|N.V|,  power)  (fade grazing edges)
+    //   _fresnelAlpha < 0 -> pow(1 - |N.V|, |power|) (glowing rim / hollow shockwave)
+    // Camera-facing quads (facing < 0) have no surface normal and stay unmasked.
     var fresnel = 1.0;
-    if input.material.w > 0.0 && input.facing >= 0.0 {
-        fresnel = pow(clamp(1.0 - input.facing, 0.0, 1.0), input.material.w);
+    if abs(input.material.w) > 0.0 && input.facing >= 0.0 {
+        let base_term = select(
+            clamp(input.facing, 0.0, 1.0),
+            clamp(1.0 - input.facing, 0.0, 1.0),
+            input.material.w < 0.0,
+        );
+        fresnel = pow(max(base_term, 1.0e-5), abs(input.material.w));
     }
-    let mapped = vec3<f32>(aces_tone_map(rgb.r), aces_tone_map(rgb.g), aces_tone_map(rgb.b));
-    let pixel = vec2<i32>(input.position.xy);
-    let scene_depth = textureLoad(effect_scene_depth, pixel, 0);
-    let uv = (input.position.xy - effect_depth.viewport.xy) / effect_depth.viewport.zw;
-    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let scene = effect_depth.inverse_view_projection * vec4<f32>(ndc, scene_depth, 1.0);
-    let distance = length(scene.xyz / scene.w - input.world);
-    let fade = select(smoothstep(0.0, input.soft_range, distance), 1.0, scene_depth >= 0.999999);
+    if input.material_shading.y > 0.0 && input.facing >= 0.0 {
+        let rim = pow(clamp(1.0 - input.facing, 0.0, 1.0), 2.0);
+        rgb = rgb * (1.0 + rim * input.material_shading.y);
+    }
+    let fade = scene_depth_fade(input, sample_index);
     let coverage = clamp(sprite.a * input.colour.a * fade * dissolve * fresnel, 0.0, 1.0);
     if EFFECT_HDR_OUTPUT {
-        // Linear, unclamped and premultiplied: overlapping additive cores keep
-        // their energy until the composite's single tone map. A translucent
-        // fragment is stored as the light whose tone map equals the LDR result
-        // (tonemap(rgb) * coverage); premultiplying first and tone mapping later
-        // brightened alpha 0.5 by the curve's shoulder. Near-opaque fragments
-        // blend back to their raw HDR energy, so hot cores still bloom.
+        if EFFECT_HDR_ADDITIVE {
+            // Additive light preserves full unclamped linear energy even when
+            // coverage < 0.95 (soft radial sprites, Fresnel rims, depth fades).
+            return vec4<f32>(rgb * coverage, coverage);
+        }
+        // Translucent alpha fragments store the light whose tone map equals
+        // tonemap(rgb) * coverage, preserving LDR alpha-0.5 parity while allowing
+        // near-opaque hot cores to retain raw HDR bloom energy.
+        let mapped = vec3<f32>(aces_tone_map(rgb.r), aces_tone_map(rgb.g), aces_tone_map(rgb.b));
         let lone = vec3<f32>(aces_inverse(mapped.r * coverage), aces_inverse(mapped.g * coverage),
             aces_inverse(mapped.b * coverage));
         let light = mix(lone, rgb * coverage, smoothstep(0.95, 1.0, coverage));
         return vec4<f32>(light, coverage);
     }
+    let mapped = vec3<f32>(aces_tone_map(rgb.r), aces_tone_map(rgb.g), aces_tone_map(rgb.b));
     return present(mapped, coverage);
 }
 
 @fragment
 fn fs_effect_particle(input: EffectParticleOut, @builtin(sample_index) sample_index: u32) -> @location(0) vec4<f32> {
     return shade_effect_particle(input, sample_index);
+}
+
+// Screen-space scene refraction offset writer (`Rgba16Float` additive buffer).
+@fragment
+fn fs_effect_distortion(input: EffectParticleOut, @builtin(sample_index) sample_index: u32) -> @location(0) vec4<f32> {
+    let flags = u32(round(max(input.material_extra.w, 0.0)));
+    let has_secondary = (flags & 1u) != 0u;
+    let d = effect_secondary_sample(input.uv, input.material, input.material_extra);
+    let fade = scene_depth_fade(input, sample_index);
+    var sprite_alpha = 1.0;
+    if input.sprite_options.x >= -1.5 {
+        let raw_uv = input.uv * input.material_uv.xy + input.material_uv.zw;
+        let clamped_uv = clamp(raw_uv, vec2<f32>(0.0), vec2<f32>(1.0));
+        let cell = input.uv_rect.zw;
+        let origin = input.uv_rect.xy;
+        let inset = min(0.5 / vec2<f32>(textureDimensions(effect_sprite)), cell * 0.49);
+        let local_uv = clamp(clamped_uv * cell, inset, cell - inset);
+        let s = textureSampleLevel(effect_sprite, effect_sampler, origin + local_uv, 0.0);
+        if input.sprite_options.x >= 0.0 {
+            var masks = s;
+            if input.sprite_options.z < 0.5 {
+                masks = vec4<f32>(linear_to_srgb(s.rgb), s.a);
+            }
+            sprite_alpha = masks[u32(input.sprite_options.x)];
+        } else {
+            sprite_alpha = s.a;
+        }
+    } else {
+        sprite_alpha = smoothstep(1.0, 0.25, length(input.uv * 2.0 - vec2<f32>(1.0)));
+    }
+    let mask_alpha = input.colour.a * fade * sprite_alpha * select(1.0, d.a, has_secondary);
+    let offset = (d.rg * 2.0 - vec2<f32>(254.0 / 255.0)) * input.material_extra.x * mask_alpha;
+    return vec4<f32>(offset, 0.0, mask_alpha);
 }
 
 "#;

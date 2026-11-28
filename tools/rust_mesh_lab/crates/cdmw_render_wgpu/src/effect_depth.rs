@@ -21,7 +21,7 @@ impl EffectDepthCache {
         }
     }
 
-    fn resolve_binding<'a>(
+    pub(super) fn resolve_binding<'a>(
         &'a self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -160,6 +160,30 @@ pub(super) fn render(
         [x, y, w, h],
     );
     let (colour, resolve) = multisample.map_or((view, None), |target| (&target.view, Some(view)));
+    if renderer.has_effect_refraction() {
+        renderer.effect_hdr.resolve_refraction(
+            &renderer.device,
+            encoder,
+            colour,
+            resolve,
+            &depth.view,
+            [width, height],
+            [x, y, w, h],
+            |pass| {
+                draw_effect_particles(
+                    pass,
+                    &renderer.effect_quad,
+                    &renderer.effect_batches,
+                    &renderer.effect_textures,
+                    &renderer.camera_bind_group,
+                    &binding,
+                    &renderer.effect_particle_distortion_pipeline,
+                    &renderer.effect_particle_distortion_pipeline,
+                    true,
+                );
+            },
+        );
+    }
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("CDMW soft particles"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {

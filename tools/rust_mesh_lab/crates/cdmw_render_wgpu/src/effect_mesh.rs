@@ -1,5 +1,6 @@
-//! Indexed, GPU-deformed lightning meshes. Geometry and curves are uploaded once;
-//! a frame contains one small record per particle, never one record per triangle.
+//! Indexed, GPU-deformed lightning and general instanced mesh particles.
+//! Geometry and curves are uploaded once; a frame contains one record per
+//! particle, never one record per triangle.
 use super::*;
 
 pub const MAX_EFFECT_MESH_TRIANGLES: usize = 4_194_304;
@@ -28,6 +29,8 @@ impl EffectMeshVertex {
 }
 
 /// Deformation, visibility and emissive parameters with 128-sample curves.
+/// `parameters[10][2] > 0.5` selects standard instanced mesh shading instead
+/// of lightning deformation.
 /// This is an internal renderer ABI, not a saved project or package schema.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -45,11 +48,19 @@ pub struct EffectMeshParticle {
     pub seed: [u32; 4],
     pub parent_scale: [f32; 4],
     pub parent_origin: [f32; 4],
+    pub material: [f32; 4],
+    pub material_extra: [f32; 4],
+    pub material_mask: [f32; 4],
+    pub material_shading: [f32; 4],
+    pub material_uv: [f32; 4],
+    pub sprite_options: [f32; 4],
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct EffectMeshInstance {
     pub mesh_index: usize,
+    pub texture_index: usize,
+    pub blend: EffectBlendMode,
     pub particle: EffectMeshParticle,
     pub depth: f32,
 }
@@ -80,7 +91,7 @@ struct Mesh {
 pub(super) struct Resources {
     meshes: Vec<Mesh>,
     particles: Option<(wgpu::Buffer, usize)>,
-    order: Vec<(usize, f32)>,
+    order: Vec<(usize, usize, EffectBlendMode, f32)>,
 }
 
 pub(super) struct MeshParticles {
@@ -88,8 +99,10 @@ pub(super) struct MeshParticles {
     layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
     pipeline: wgpu::RenderPipeline,
+    alpha_pipeline: wgpu::RenderPipeline,
     /// The same mesh shader writing premultiplied light into the HDR VFX pass.
     hdr_pipeline: wgpu::RenderPipeline,
+    hdr_alpha_pipeline: wgpu::RenderPipeline,
 }
 
 impl MeshParticles {
@@ -105,11 +118,7 @@ impl MeshParticles {
             label: Some("lightning mesh data"),
             entries: &[0, 1, 2].map(|binding| wgpu::BindGroupLayoutEntry {
                 binding,
-                visibility: if binding == 0 {
-                    wgpu::ShaderStages::VERTEX_FRAGMENT
-                } else {
-                    wgpu::ShaderStages::VERTEX
-                },
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: if binding == 2 {
                         wgpu::BufferBindingType::Uniform
@@ -133,19 +142,19 @@ impl MeshParticles {
             bind_group_layouts: &[Some(camera), Some(texture), Some(depth), Some(&layout)],
             immediate_size: 0,
         });
-        let build = |hdr: bool| {
+        let build = |hdr: bool, additive: bool| {
             let source = format!(
                 "{}\n{}",
-                super::effect_particle_shader_source(samples, hdr),
+                super::effect_particle_shader_source(samples, hdr, additive),
                 super::effect_mesh_shader::SHADER
             );
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("decoded lightning mesh shader"),
+                label: Some("decoded effect mesh shader"),
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             });
             let blend = if hdr {
-                super::effect_hdr::particle_blend(true)
-            } else {
+                super::effect_hdr::particle_blend(additive)
+            } else if additive {
                 wgpu::BlendState {
                     color: wgpu::BlendComponent {
                         src_factor: wgpu::BlendFactor::SrcAlpha,
@@ -158,9 +167,11 @@ impl MeshParticles {
                         operation: wgpu::BlendOperation::Add,
                     },
                 }
+            } else {
+                wgpu::BlendState::ALPHA_BLENDING
             };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("indexed lightning particles"),
+                label: Some("indexed effect mesh particles"),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
@@ -205,8 +216,10 @@ impl MeshParticles {
             resources: Resources::default(),
             layout,
             view,
-            pipeline: build(false),
-            hdr_pipeline: build(true),
+            pipeline: build(false, true),
+            alpha_pipeline: build(false, false),
+            hdr_pipeline: build(true, true),
+            hdr_alpha_pipeline: build(true, false),
         }
     }
 
@@ -225,7 +238,17 @@ impl MeshParticles {
         texture: &'a wgpu::BindGroup,
         depth: &'a wgpu::BindGroup,
     ) {
-        self.draw_with(pass, mesh_index, first, end, camera, texture, depth, false);
+        self.draw_with(
+            pass,
+            mesh_index,
+            EffectBlendMode::Additive,
+            first,
+            end,
+            camera,
+            texture,
+            depth,
+            false,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -233,6 +256,7 @@ impl MeshParticles {
         &'a self,
         pass: &mut wgpu::RenderPass<'p>,
         mesh_index: usize,
+        blend: EffectBlendMode,
         first: u32,
         end: u32,
         camera: &'a wgpu::BindGroup,
@@ -241,10 +265,11 @@ impl MeshParticles {
         hdr: bool,
     ) {
         let mesh = &self.resources.meshes[mesh_index];
-        pass.set_pipeline(if hdr {
-            &self.hdr_pipeline
-        } else {
-            &self.pipeline
+        pass.set_pipeline(match (blend, hdr) {
+            (EffectBlendMode::Alpha, false) => &self.alpha_pipeline,
+            (EffectBlendMode::Alpha, true) => &self.hdr_alpha_pipeline,
+            (_, false) => &self.pipeline,
+            (_, true) => &self.hdr_pipeline,
         });
         pass.set_bind_group(0, camera, &[]);
         pass.set_bind_group(1, texture, &[]);
@@ -261,7 +286,7 @@ impl MeshParticles {
         asset: &EffectMeshAsset,
     ) -> Result<usize, RenderError> {
         if asset.vertices.is_empty()
-            || asset.vertices.len() > 8192
+            || asset.vertices.len() > 16384
             || asset.indices.is_empty()
             || asset.indices.len() > 8192 * 3
             || !asset.indices.len().is_multiple_of(3)
@@ -336,6 +361,7 @@ impl MeshParticles {
         queue: &wgpu::Queue,
         instances: &[EffectMeshInstance],
         view: EffectMeshView,
+        texture_count: usize,
     ) -> Result<(), RenderError> {
         if instances.len() > MAX_PARTICLES {
             return Err(RenderError::ResourceLimit);
@@ -355,6 +381,9 @@ impl MeshParticles {
             let Some(mesh) = self.resources.meshes.get(instance.mesh_index) else {
                 return Err(RenderError::InvalidOverlay("unknown lightning mesh".into()));
             };
+            if instance.texture_index >= texture_count {
+                return Err(RenderError::InvalidOverlay("unknown effect mesh texture".into()));
+            }
             triangles += mesh.index_count as usize / 3;
             let p = &instance.particle;
             if !instance.depth.is_finite()
@@ -365,6 +394,12 @@ impl MeshParticles {
                     .chain(p.scale_age.iter())
                     .chain(p.parent_scale.iter())
                     .chain(p.parent_origin.iter())
+                    .chain(p.material.iter())
+                    .chain(p.material_extra.iter())
+                    .chain(p.material_mask.iter())
+                    .chain(p.material_shading.iter())
+                    .chain(p.material_uv.iter())
+                    .chain(p.sprite_options.iter())
                     .any(|v| !v.is_finite())
                 || p.scale_age[..3].iter().any(|v| *v <= 0.)
             {
@@ -398,9 +433,6 @@ impl MeshParticles {
                 }),
                 capacity,
             ));
-            for mesh in &mut self.resources.meshes {
-                mesh.binding = None;
-            }
         }
         let buffer = &self
             .resources
@@ -433,7 +465,10 @@ impl MeshParticles {
         let gpu = ordered.iter().map(|v| v.particle).collect::<Vec<_>>();
         queue.write_buffer(buffer, 0, bytemuck::cast_slice(&gpu));
         queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
-        self.resources.order = ordered.iter().map(|v| (v.mesh_index, v.depth)).collect();
+        self.resources.order = ordered
+            .iter()
+            .map(|v| (v.mesh_index, v.texture_index, v.blend, v.depth))
+            .collect();
         Ok(())
     }
 }
@@ -449,7 +484,7 @@ pub(super) fn draw_combined<'a, 'p>(
     #[derive(Clone, Copy, PartialEq)]
     enum Kind {
         Sprite(usize),
-        Mesh(usize),
+        Mesh(usize, usize, EffectBlendMode),
     }
     let mut sprite_batch = 0usize;
     let mut sprite_at = 0usize;
@@ -462,6 +497,9 @@ pub(super) fn draw_combined<'a, 'p>(
         match kind {
             Kind::Sprite(i) => {
                 let batch = &renderer.effect_batches[i];
+                if batch.blend == EffectBlendMode::Distortion {
+                    return;
+                }
                 pass.set_pipeline(match (batch.blend, hdr) {
                     (EffectBlendMode::Alpha, false) => &renderer.effect_particle_alpha_pipeline,
                     (EffectBlendMode::Additive, false) => {
@@ -471,6 +509,7 @@ pub(super) fn draw_combined<'a, 'p>(
                     (EffectBlendMode::Additive, true) => {
                         &renderer.effect_particle_hdr_additive_pipeline
                     }
+                    (EffectBlendMode::Distortion, _) => unreachable!(),
                 });
                 pass.set_bind_group(
                     1,
@@ -481,14 +520,22 @@ pub(super) fn draw_combined<'a, 'p>(
                 pass.set_vertex_buffer(1, batch.instances.slice(..));
                 pass.draw(0..6, first..end);
             }
-            Kind::Mesh(i) => {
+            Kind::Mesh(mesh_idx, tex_idx, blend) => {
+                if blend == EffectBlendMode::Distortion {
+                    return;
+                }
+                let tex = renderer
+                    .effect_textures
+                    .get(tex_idx)
+                    .unwrap_or(&renderer.effect_textures[0]);
                 meshes.draw_with(
                     pass,
-                    i,
+                    mesh_idx,
+                    blend,
                     first,
                     end,
                     &renderer.camera_bind_group,
-                    &renderer.effect_textures[0].bind_group,
+                    &tex.bind_group,
                     depth,
                     hdr,
                 );
@@ -498,7 +545,7 @@ pub(super) fn draw_combined<'a, 'p>(
     loop {
         let sprite = renderer.effect_batches.get(sprite_batch);
         let mesh = meshes.resources.order.get(mesh_at);
-        let take_sprite = sprite.is_some_and(|s| mesh.is_none_or(|m| s.depths[sprite_at] >= m.1));
+        let take_sprite = sprite.is_some_and(|s| mesh.is_none_or(|m| s.depths[sprite_at] >= m.3));
         let (kind, at) = if take_sprite {
             let s = sprite.expect("available sprite");
             let result = (
@@ -511,8 +558,8 @@ pub(super) fn draw_combined<'a, 'p>(
                 sprite_at = 0;
             }
             result
-        } else if let Some(&(index, _)) = mesh {
-            let result = (Kind::Mesh(index), mesh_at as u32);
+        } else if let Some(&(mesh_idx, tex_idx, blend, _)) = mesh {
+            let result = (Kind::Mesh(mesh_idx, tex_idx, blend), mesh_at as u32);
             mesh_at += 1;
             result
         } else {

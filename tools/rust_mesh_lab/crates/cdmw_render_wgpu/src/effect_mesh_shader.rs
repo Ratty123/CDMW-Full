@@ -11,6 +11,12 @@ struct MeshParticle {
     seed: vec4<u32>,
     parent_scale: vec4<f32>,
     parent_origin: vec4<f32>,
+    material: vec4<f32>,
+    material_extra: vec4<f32>,
+    material_mask: vec4<f32>,
+    material_shading: vec4<f32>,
+    material_uv: vec4<f32>,
+    sprite_options: vec4<f32>,
 };
 struct LightningView {
     eye_height: vec4<f32>,
@@ -191,6 +197,8 @@ struct LightningOut {
     @location(2) world: vec3<f32>,
     @location(3) @interpolate(flat) soft_range: f32,
     @location(4) control_pulse: vec3<f32>,
+    @location(5) world_normal: vec3<f32>,
+    @location(6) @interpolate(flat) instance_index: u32,
 };
 
 @vertex
@@ -198,19 +206,48 @@ fn vs_effect_mesh(@location(0) position: vec3<f32>, @location(1) normal: vec3<f3
     @location(2) uv: vec2<f32>, @location(3) controls: vec4<f32>,
     @builtin(instance_index) instance: u32) -> LightningOut {
     let particle = mesh_particles[instance];
-    let local = lightning_deform(position,normal,uv,controls.xyz,particle);
+    let is_standard = lightning.parameters[10].z > 0.5;
+    let local = select(lightning_deform(position,normal,uv,controls.xyz,particle), position, is_standard);
     let world = (particle.transform * vec4<f32>(local,1.0)).xyz;
     var out: LightningOut;
     out.position = camera.view_projection * vec4<f32>(world,1.0);
-    out.world = world; out.uv = uv; out.colour = particle.colour;
-    out.soft_range = max(min(particle.scale_age.x,particle.scale_age.y) * 0.25,0.0001);
+    out.world = world; out.uv = uv;
+    // Standard meshes with authored vertex colour modulate tint; lightning keeps particle colour.
+    out.colour = select(particle.colour, particle.colour * vec4<f32>(controls.rgb, 1.0), is_standard);
+    let default_soft = max(min(particle.scale_age.x,particle.scale_age.y) * 0.25,0.0001);
+    out.soft_range = select(default_soft, max(particle.material_shading.z, 0.0001), is_standard && particle.material_shading.z > 0.0);
     out.control_pulse = vec3<f32>(quantizeToF16(controls.x), quantizeToF16(controls.z),
-        lightning_visibility(uv, particle.scale_age.w));
+        select(lightning_visibility(uv, particle.scale_age.w), 1.0, is_standard));
+    let world_n = lightning_normalize((particle.transform * vec4<f32>(normal, 0.0)).xyz);
+    out.world_normal = world_n;
+    out.instance_index = instance;
     return out;
 }
 
 @fragment
 fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32) -> @location(0) vec4<f32> {
+    let is_standard = lightning.parameters[10].z > 0.5;
+    if is_standard {
+        let p = mesh_particles[input.instance_index];
+        var particle_input: EffectParticleOut;
+        particle_input.position = input.position;
+        particle_input.uv = input.uv;
+        particle_input.colour = input.colour;
+        particle_input.world = input.world;
+        particle_input.soft_range = input.soft_range;
+        particle_input.uv_rect = vec4<f32>(0.0, 0.0, 1.0, 1.0);
+        particle_input.sprite_options = p.sprite_options.xyw;
+        particle_input.material = p.material;
+        particle_input.material_extra = p.material_extra;
+        particle_input.material_mask = p.material_mask;
+        particle_input.material_shading = p.material_shading;
+        particle_input.material_uv = p.material_uv;
+        let view_dir = lightning_normalize(lightning_view.eye_height.xyz - input.world);
+        let wn = lightning_normalize(input.world_normal);
+        particle_input.world_normal = wn;
+        particle_input.facing = select(-1.0, abs(dot(wn, view_dir)), dot(wn, wn) > 0.5);
+        return shade_effect_particle(particle_input, sample_index);
+    }
     var colour = input.colour;
     if lightning.parameters[10].y > 0.5 {
         let emissive = lightning.parameters[8];
@@ -236,6 +273,10 @@ fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32)
     particle_input.sprite_options = vec3<f32>(-2.0,0.0,1.0);
     // Lightning carries its own emissive controls; it has no secondary layer.
     particle_input.material = vec4<f32>(0.0); particle_input.material_extra = vec4<f32>(0.0);
+    particle_input.material_mask = vec4<f32>(0.0, 0.0, 1.0, 1.0);
+    particle_input.material_shading = vec4<f32>(1.0, 0.0, 0.0, 0.0);
+    particle_input.material_uv = vec4<f32>(1.0, 1.0, 0.0, 0.0);
+    particle_input.world_normal = input.world_normal;
     particle_input.facing = -1.0;
     return shade_effect_particle(particle_input, sample_index);
 }

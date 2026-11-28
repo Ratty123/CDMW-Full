@@ -29,6 +29,21 @@ fn ground_line(distance: f32, pixel: f32) -> f32 {
     return 1.0 - clamp(abs(distance) / max(pixel, 0.000001) - 0.5, 0.0, 1.0);
 }
 
+fn ground_emitter_light(world_pos: vec3<f32>, pos_rad: vec4<f32>, col_int: vec4<f32>) -> vec3<f32> {
+    if col_int.w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let to_light = pos_rad.xyz - world_pos;
+    let dist = length(to_light);
+    let radius = max(pos_rad.w, 0.0001);
+    let falloff = clamp(1.0 - dist / radius, 0.0, 1.0);
+    if falloff <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let ndotl = max(to_light.y / max(dist, 0.0001), 0.0);
+    return col_int.rgb * col_int.w * ndotl * falloff * falloff;
+}
+
 @fragment
 fn fs_ground(input: GroundOut) -> @location(0) vec4<f32> {
     var colour = vec3<f32>(0.29, 0.31, 0.36);
@@ -46,13 +61,21 @@ fn fs_ground(input: GroundOut) -> @location(0) vec4<f32> {
         colour = mix(colour, vec3<f32>(0.62, 0.20, 0.17), x_axis * 0.85);
         colour = mix(colour, vec3<f32>(0.18, 0.34, 0.62), z_axis * 0.85);
     }
-    colour *= mix(0.55, 1.0, shadow_visibility(input.world, vec3<f32>(0.0, 1.0, 0.0)));
+    let stage_env = clamp(camera.stage_lighting.x, 0.06, 1.0);
+    colour *= mix(0.55, 1.0, shadow_visibility(input.world, vec3<f32>(0.0, 1.0, 0.0))) * stage_env;
+    var linear_floor = srgb_to_linear(colour);
+    var effect_glow = vec3<f32>(0.0);
+    effect_glow += ground_emitter_light(input.world, camera.effect_light_position, camera.effect_light_colour);
+    effect_glow += ground_emitter_light(input.world, camera.effect_extra_lights_position[0], camera.effect_extra_lights_colour[0]);
+    effect_glow += ground_emitter_light(input.world, camera.effect_extra_lights_position[1], camera.effect_extra_lights_colour[1]);
+    effect_glow += ground_emitter_light(input.world, camera.effect_extra_lights_position[2], camera.effect_extra_lights_colour[2]);
+    linear_floor += srgb_to_linear(vec3<f32>(0.24, 0.26, 0.30)) * effect_glow;
     if input.params.y > 0.5 {
         // Diagnostic views show raw linear values, so the floor darkens with
         // the background as it does in CDMW Next.
-        return present_srgb(srgb_to_linear(colour), 1.0);
+        return present(linear_floor * 0.35, 1.0);
     }
-    return present_srgb(colour, 1.0);
+    return present(linear_floor, 1.0);
 }
 "#;
 

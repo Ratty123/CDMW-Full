@@ -398,6 +398,55 @@ pub(super) fn verify(
             "Effect emitter light mismatch: {lit:?}"
         )));
     }
+    // Multi-emitter light: slot 0 red + slot 1 blue together add blue alongside red.
+    *camera = saved_camera;
+    camera.scene_model = Mat4::IDENTITY.to_cols_array_2d();
+    (camera.effect_light_position, camera.effect_light_colour) =
+        EffectPointLight::uniform(Some(EffectPointLight {
+            position: [0.0, 0.0, 0.0],
+            radius: 4.0,
+            colour: [1.0, 0.0, 0.0],
+            intensity: 3.0,
+        }));
+    (
+        camera.effect_extra_lights_position[0],
+        camera.effect_extra_lights_colour[0],
+    ) = EffectPointLight::uniform(Some(EffectPointLight {
+        position: [0.0, 0.0, 0.0],
+        radius: 4.0,
+        colour: [0.0, 0.0, 1.0],
+        intensity: 3.0,
+    }));
+    let (multi_buf, mw, mh) = render_headless_readback_at(
+        device,
+        queue,
+        format,
+        &mesh,
+        default_binding,
+        &card,
+        camera_binding,
+        pipelines,
+        camera,
+        camera_buffer,
+        ViewMode::TexturedSolid,
+        64,
+        64,
+        Mat4::IDENTITY,
+        None,
+        false,
+        None,
+    );
+    let multi_px = read_headless_pixels(device, &multi_buf, mw, mh)?;
+    let mc = ((mh / 2 * mw + mw / 2) * 4) as usize;
+    if multi_px[mc + 2] <= lit["off"][2].saturating_add(15)
+        || multi_px[mc] <= lit["off"][0].saturating_add(15)
+    {
+        return Err(RenderError::Device(format!(
+            "Multi-emitter light mismatch: {:?} vs off {:?}",
+            &multi_px[mc..mc + 4],
+            lit["off"]
+        )));
+    }
     *camera = saved_camera;
     queue.write_buffer(camera_buffer, 0, bytemuck::bytes_of(camera));
     eprintln!(

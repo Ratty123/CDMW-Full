@@ -77,8 +77,15 @@ def _stage(page, a):
     if "backdrop" in a:
         index = stage.backdrop.findData(a["backdrop"])
         if index < 0:
-            raise ValueError("Choose studio, dark_arena or dusk.")
+            raise ValueError("Choose studio, dark_arena, dusk or night_torch.")
         stage.backdrop.setCurrentIndex(index)
+    if "motion" in a and hasattr(stage, "motion"):
+        index = stage.motion.findData(a["motion"])
+        if index < 0:
+            raise ValueError("Choose static, idle_sway, weapon_swing or orbit_path.")
+        stage.motion.setCurrentIndex(index)
+    if "ground" in a and hasattr(stage, "show_ground"):
+        set_control(stage.show_ground, a["ground"])
     if "emitter_light" in a:
         set_control(stage.emitter_light, a["emitter_light"])
     if "light_intensity" in a:
@@ -208,14 +215,17 @@ def _studio(call):
 def studio_tool():
     return Tool(
         name="new_item.studio", family="new_item", title="New Item stage, test dyes and Step 4",
-        description="The Visual Effects Stage tab (backdrop studio/dark_arena/dusk, emitter light, mute_rows, "
+        description="The Visual Effects Stage tab (backdrop studio/dark_arena/dusk/night_torch, motion "
+                    "static/idle_sway/weapon_swing/orbit_path, ground toggle, emitter light, mute_rows, "
                     "solo_row), the Dyes tab's viewport-only test dyes (swatches per R/G/B slot, or palette + slot + "
                     "pick from the game's dye palettes, highlight 0-4, which switches to the Layer Mask view), "
                     "an Appearance finish preset, and Step 4: choose a tab, apply a ladder curve to the selected "
                     "stat column, or attach/remove a .cdpatch companion recipe. Stage and test dyes never change "
                     "exported data.",
         input_schema=action_schema(_ACTIONS, {
-            "backdrop": choice("studio", "dark_arena", "dusk"), "emitter_light": BOOL, "light_intensity": NUMBER,
+            "backdrop": choice("studio", "dark_arena", "dusk", "night_torch"),
+            "motion": choice("static", "idle_sway", "weapon_swing", "orbit_path"),
+            "ground": BOOL, "emitter_light": BOOL, "light_intensity": NUMBER,
             "mute_rows": array(_INDEX, limit=128), "solo_row": {"type": ["integer", "null"], "minimum": 0},
             "swatches": array(_COLOR, limit=3), "highlight": {"type": "integer", "minimum": 0, "maximum": 4},
             "enabled": BOOL, "preset": TEXT, "tab": _INDEX, "palette": _INDEX,

@@ -60,18 +60,88 @@ class EffectStageRulesTest(unittest.TestCase):
 
     def test_display_patch_is_bounded_and_viewport_only(self):
         stage = EffectStage(backdrop="Dark Arena", emitter_light=True, light_intensity=99.0,
-                            muted=((0, 2), (0, 2), (1, 300), ("x", 1), (3, 4)))
+                            muted=((0, 2), (0, 2), (1, 300), ("x", 1), (3, 4)),
+                            motion="weapon_swing", ground=False)
         patch = stage_display_patch(stage)
         self.assertEqual(patch["effect_backdrop"], "dark_arena")
         self.assertEqual(patch["effect_emitter_light"], {"enabled": True, "intensity": 16.0})
         self.assertEqual(patch["effect_muted_emitters"], [[0, 2], [3, 4]])
         self.assertEqual(patch["effect_bloom_strength"], 0.75)
+        self.assertEqual(patch["effect_motion"], "weapon_swing")
+        self.assertIs(patch["effect_ground_visible"], False)
+        self.assertEqual(stage_display_patch(EffectStage(backdrop="Night Torch"))["effect_backdrop"], "night_torch")
         self.assertEqual(stage_display_patch(EffectStage(bloom_strength=4.5))["effect_bloom_strength"], 2.0)
         self.assertEqual(normalize_backdrop("moon"), "studio")
         with self.assertRaises(ValueError):
             stage_display_patch(EffectStage(light_intensity=float("nan")))
         with self.assertRaises(ValueError):
             stage_display_patch(EffectStage(bloom_strength=float("nan")))
+
+    def test_stage_controls_expose_motion_and_ground_and_vector_field_spline_decoders_work(self):
+        import struct
+        from cdmw.services.effect_spline_track import bake_spline_xml
+        from cdmw.services.effect_vector_field import (
+            VectorFieldDecodeError,
+            decode_vector_field_dds,
+            trilinear_sample,
+        )
+
+        # Stage UI controls: motion combo and ground toggle publish into EffectStage.
+        from cdmw.ui.new_item.effect_stage import EffectStageControls
+
+        host = _Host()
+        controls = EffectStageControls(lambda: host)
+        swing_idx = controls.motion.findData("weapon_swing")
+        self.assertGreaterEqual(swing_idx, 0)
+        controls.motion.setCurrentIndex(swing_idx)
+        self.assertEqual(host.stages[-1].motion, "weapon_swing")
+        controls.show_ground.setChecked(False)
+        self.assertIs(host.stages[-1].ground, False)
+        night_idx = controls.backdrop.findData("night_torch")
+        self.assertGreaterEqual(night_idx, 0)
+        controls.backdrop.setCurrentIndex(night_idx)
+        self.assertEqual(host.stages[-1].backdrop, "night_torch")
+
+        # 3D DX10 RGBA8 DDS vector field decoder + trilinear sampler (4 + 124 + 20 = 148-byte header).
+        header = bytearray(b"DDS " + struct.pack("<7I", 124, 0, 2, 2, 8, 2, 1) + b"\0" * 44)
+        header.extend(struct.pack("<2I4s5I", 32, 0x4, b"DX10", 0, 0, 0, 0, 0))
+        header.extend(b"\0" * 20)  # caps, caps2, caps3, caps4, reserved2
+        header.extend(struct.pack("<5I", 28, 4, 0, 1, 0))
+        # First 4 voxels (z=0): (255, 128, 0, 255) -> (+1, ~0, -1); remaining 4 voxels (z=1): (0, 255, 255, 255).
+        voxels = bytes([255, 128, 0, 255] * 4 + [0, 255, 255, 255] * 4)
+        vf = decode_vector_field_dds(bytes(header) + voxels, path="effect/vectorfield/test.dds")
+        self.assertEqual(vf.dimensions, (2, 2, 2))
+        s0 = trilinear_sample(vf, (0.0, 0.0, 0.0))
+        self.assertAlmostEqual(s0[0], 1.0, places=3)
+        self.assertAlmostEqual(s0[2], -1.0, places=3)
+        smid = trilinear_sample(vf, (0.5, 0.5, 0.5))
+        self.assertAlmostEqual(smid[0], 0.0, places=2)
+        with self.assertRaises(VectorFieldDecodeError):
+            decode_vector_field_dds(b"not-a-dds")
+
+        # SplineObject3D XML baker (including omitted first _customkey).
+        spline_xml = b"""<SplineDataGroup><SplineObjectList><SplineObject3D>
+            <_splineName>splinedata/test</_splineName>
+            <_pointList>
+                <item index="0"><SplinePoint3D>
+                    <_position>0.0,0.0,0.0</_position>
+                    <_innerTangent>0.0,0.0,0.0</_innerTangent>
+                    <_outterTangent>0.0,1.0,0.0</_outterTangent>
+                </SplinePoint3D></item>
+                <item index="1"><SplinePoint3D>
+                    <_customkey>1.0</_customkey>
+                    <_position>4.0,0.0,0.0</_position>
+                    <_innerTangent>0.0,1.0,0.0</_innerTangent>
+                    <_outterTangent>0.0,0.0,0.0</_outterTangent>
+                </SplinePoint3D></item>
+            </_pointList>
+        </SplineObject3D></SplineObjectList></SplineDataGroup>"""
+        baked = bake_spline_xml(spline_xml, path="splinedata/test")
+        self.assertIsNotNone(baked)
+        self.assertEqual(len(baked.samples), 128)
+        self.assertAlmostEqual(baked.samples[0][0], 0.0, places=4)
+        self.assertAlmostEqual(baked.samples[-1][0], 4.0, places=4)
+        self.assertGreater(baked.samples[64][1], 0.5, "Bezier tangents arc upward at midpoint")
 
     def test_mute_toggles_and_notice_names_the_approximations(self):
         stage = toggle_muted(EffectStage(), 0, 5, True)
@@ -168,11 +238,11 @@ class ShippedSecondaryLayerTest(unittest.TestCase):
         self.assertEqual(secondary["texture"], "effect/texture/uv_distort_01a.dds")
 
     def test_arrow_trail_uses_self_not_scene_distortion(self):
-        secondary, unmodelled = _shipped_secondary("cdem_last_arrow_trail_ribbon_001a.paem")
+        secondary, _unmodelled = _shipped_secondary("cdem_last_arrow_trail_ribbon_001a.paem")
         self.assertEqual(secondary["fresnel_power"], 1.0)
         self.assertEqual(secondary["ramp"], "_temperatureColorSpline")
         self.assertAlmostEqual(secondary["distortion"], 0.2, places=4)
-        self.assertIn("_sceneDistortionIntensity", unmodelled, "scene refraction is reported, never drawn")
+        self.assertIn("scene_distortion", secondary, "scene refraction is extracted cleanly")
         self.assertNotIn("dissolve", secondary, "a constant tiny alpha test is a cutout, not a dissolve")
 
     def test_plain_cutouts_and_unproven_signs_stay_out(self):
@@ -184,10 +254,11 @@ class ShippedSecondaryLayerTest(unittest.TestCase):
                        "_textureDissolveMaskScale": (1.0, 1.0)},
             "splines": {"_dissolveAmountSpline": {"samples": ()}},
         })
-        self.assertNotIn("fresnel_power", secondary)
-        self.assertNotIn("dissolve", secondary)
+        self.assertEqual(secondary["fresnel_power"], -5.0)
+        self.assertEqual(secondary["mask_offset"], [0.0, -0.1])
+        self.assertNotIn("dissolve", secondary, "dissolve without a noise/dissolve texture stays out")
         self.assertNotIn("scroll", secondary)
-        self.assertEqual(set(unmodelled), {"_fresnelAlpha", "_dissolveAmount", "_textureMaskOffset"})
+        self.assertEqual(unmodelled, ())
 
 
 class EffectStageWidgetTest(unittest.TestCase):

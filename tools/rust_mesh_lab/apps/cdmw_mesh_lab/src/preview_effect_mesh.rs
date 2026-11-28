@@ -1,6 +1,7 @@
 //! Prepare immutable particle geometry alongside the cancellable scene load.
 use crate::preview_effect_lightning::LightningMaterial;
-use cdmw_render_wgpu::{EffectMeshAsset, EffectMeshVertex};
+use cdmw_render_wgpu::{EffectLightningMaterial, EffectMeshAsset, EffectMeshVertex};
+use glam::Vec3;
 use serde_json::Value;
 
 #[derive(Debug, Default)]
@@ -36,21 +37,45 @@ fn vector<const N: usize>(value: &Value) -> Option<[f32; N]> {
     Some(result)
 }
 
+fn compute_smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
+    let mut accum = vec![Vec3::ZERO; positions.len()];
+    for tri in indices.chunks_exact(3) {
+        let a = Vec3::from_array(positions[tri[0] as usize]);
+        let b = Vec3::from_array(positions[tri[1] as usize]);
+        let c = Vec3::from_array(positions[tri[2] as usize]);
+        let cross = (b - a).cross(c - a);
+        for &idx in tri {
+            accum[idx as usize] += cross;
+        }
+    }
+    accum
+        .into_iter()
+        .map(|n| n.normalize_or(Vec3::Y).to_array())
+        .collect()
+}
+
 fn read_asset(e: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<EffectMeshAsset>, String> {
-    // This GPU shader owns the decoded, untextured additive lightning variant.
-    // Other materials continue through their existing draw path.
-    if e["kind"] != "mesh"
-        || e["blend"] != "additive"
-        || e["texture"].as_str().is_some_and(|v| !v.is_empty())
-    {
+    if e["kind"] != "mesh" {
         return Ok(None);
     }
-    let Some(material) = LightningMaterial::read(e) else {
-        return Ok(None);
+    let is_lightning = e["blend"] == "additive"
+        && e["texture"].as_str().is_none_or(str::is_empty)
+        && LightningMaterial::read(e).is_some();
+    let lightning_mat = if is_lightning {
+        LightningMaterial::read(e)
+            .expect("lightning material checked above")
+            .gpu()
+    } else {
+        let mut standard = EffectLightningMaterial {
+            parameters: [[0.0; 4]; 11],
+            curves: [[0.0; 128]; 13],
+        };
+        standard.parameters[10][2] = 1.0;
+        standard
     };
-    let Some(positions) = e["particle_vertices"]
+    let Some(positions_json) = e["particle_vertices"]
         .as_array()
-        .filter(|v| !v.is_empty() && v.len() <= 8192)
+        .filter(|v| !v.is_empty() && v.len() <= 16384)
     else {
         return Ok(None);
     };
@@ -60,25 +85,15 @@ fn read_asset(e: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<EffectMe
     else {
         return Ok(None);
     };
-    let mut vertices = Vec::with_capacity(positions.len());
-    for (i, position) in positions.iter().enumerate() {
+    let mut positions = Vec::with_capacity(positions_json.len());
+    for (i, pos_val) in positions_json.iter().enumerate() {
         if i % 256 == 0 && cancelled() {
             return Err("Preview load cancelled".into());
         }
-        let (Some(position), Some(normal), Some(uv), Some(controls)) = (
-            vector(position),
-            vector(&e["particle_normals"][i]),
-            vector(&e["particle_uvs"][i]),
-            vector::<3>(&e["particle_colors"][i]),
-        ) else {
+        let Some(pos) = vector::<3>(pos_val) else {
             return Ok(None);
         };
-        vertices.push(EffectMeshVertex {
-            position,
-            normal,
-            uv,
-            controls: [controls[0], controls[1], controls[2], 1.],
-        });
+        positions.push(pos);
     }
     let mut indices = Vec::with_capacity(faces.len() * 3);
     for (i, face) in faces.iter().enumerate() {
@@ -89,16 +104,49 @@ fn read_asset(e: &Value, cancelled: &dyn Fn() -> bool) -> Result<Option<EffectMe
             return Ok(None);
         };
         for index in face {
-            let Some(index) = index.as_u64().filter(|i| *i < vertices.len() as u64) else {
+            let Some(index) = index.as_u64().filter(|idx| *idx < positions.len() as u64) else {
                 return Ok(None);
             };
             indices.push(index as u32);
         }
     }
+    let fallback_normals = if !is_lightning {
+        Some(compute_smooth_normals(&positions, &indices))
+    } else {
+        None
+    };
+    let mut vertices = Vec::with_capacity(positions.len());
+    for (i, position) in positions.into_iter().enumerate() {
+        let normal = match vector::<3>(&e["particle_normals"][i]) {
+            Some(n) if is_lightning || Vec3::from_array(n).length_squared() > 1.0e-6 => n,
+            _ => {
+                if is_lightning {
+                    return Ok(None);
+                }
+                fallback_normals.as_ref().unwrap()[i]
+            }
+        };
+        let uv = match vector::<2>(&e["particle_uvs"][i]) {
+            Some(uv) => uv,
+            None if is_lightning => return Ok(None),
+            None => [0.0, 0.0],
+        };
+        let controls = match vector::<3>(&e["particle_colors"][i]) {
+            Some(c) => [c[0], c[1], c[2], 1.0],
+            None if is_lightning => return Ok(None),
+            None => [1.0, 1.0, 1.0, 1.0],
+        };
+        vertices.push(EffectMeshVertex {
+            position,
+            normal,
+            uv,
+            controls,
+        });
+    }
     Ok(Some(EffectMeshAsset {
         vertices,
         indices,
-        lightning: material.gpu(),
+        lightning: lightning_mat,
     }))
 }
 
@@ -119,11 +167,23 @@ mod tests {
         let asset = read_asset(&e, &|| false).unwrap().unwrap();
         assert_eq!(asset.indices, [0, 1, 2]);
         assert_eq!(asset.vertices.len(), 3);
+        assert_eq!(asset.lightning.parameters[10][2], 0.0);
         assert!(read_asset(&e, &|| true).is_err());
         e["particle_faces"] = json!([[0, 1, 3]]);
         assert!(read_asset(&e, &|| false).unwrap().is_none());
+        // Textured / alpha general mesh enters the standard instanced GPU mesh path cleanly.
         e["particle_faces"] = json!([[0, 1, 2]]);
-        e["texture"] = json!("textured-lightning.dds");
-        assert!(read_asset(&e, &|| false).unwrap().is_none());
+        e["texture"] = json!("textured-mesh.dds");
+        e["blend"] = json!("alpha");
+        let standard = read_asset(&e, &|| false).unwrap().unwrap();
+        assert_eq!(standard.lightning.parameters[10][2], 1.0);
+        // Even without authored normals/colors, smooth normals and white tint are synthesized.
+        let bare = json!({"kind":"mesh", "blend":"alpha", "texture":"mesh.dds",
+            "particle_vertices":[[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]],
+            "particle_faces":[[0,1,2]]});
+        let bare_asset = read_asset(&bare, &|| false).unwrap().unwrap();
+        assert_eq!(bare_asset.lightning.parameters[10][2], 1.0);
+        assert_eq!(bare_asset.vertices[0].controls, [1.0, 1.0, 1.0, 1.0]);
+        assert!((bare_asset.vertices[0].normal[2] - 1.0).abs() < 1e-4);
     }
 }

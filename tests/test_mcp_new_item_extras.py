@@ -256,6 +256,10 @@ def test_stage_test_dyes_finish_and_step4_through_the_studio_tool(page, tmp_path
     assert stage["effect_emitter_light"] == {"enabled": True, "intensity": 3.0}
     assert stage["effect_muted_emitters"] == [[0, 1]] and stage["solo"]
     assert studio(action="stage", solo_row=None)["stage"]["solo"] is False
+    moved = studio(action="stage", backdrop="night_torch", motion="weapon_swing", ground=False)["stage"]
+    assert moved["effect_backdrop"] == "night_torch"
+    assert moved["effect_motion"] == "weapon_swing"
+    assert moved["effect_ground_visible"] is False
     assert client.call("new_item.studio", action="stage", mute_rows=[7])["error"]["code"] == "unavailable"
 
     dyes = studio(action="dye_test", enabled=True, swatches=["#ff0000", None, "#0000ff"], highlight=1)["dye_test"]

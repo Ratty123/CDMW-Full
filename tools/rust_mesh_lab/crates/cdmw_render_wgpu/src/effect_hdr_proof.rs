@@ -149,19 +149,45 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         usage: wgpu::BufferUsages::VERTEX,
     });
     let sampler = create_effect_sampler(device);
+    let repeat_sampler = create_effect_repeat_sampler(device);
     let upload = |value: u8| -> Result<(Arc<wgpu::Texture>, wgpu::TextureFormat), RenderError> {
         let mut dds = cdmw_texture::synthetic::rgba8_checker_dds();
         dds[148..164].fill(value);
         let uploaded = upload_dds_texture(device, queue, &dds, TextureRole::BaseColor)?;
         Ok((uploaded.texture, uploaded.view_format))
     };
+    let upload_quadrants =
+        |tl: [u8; 4], tr: [u8; 4], bl: [u8; 4], br: [u8; 4]| -> Result<(Arc<wgpu::Texture>, wgpu::TextureFormat), RenderError> {
+            let mut dds = cdmw_texture::synthetic::rgba8_checker_dds();
+            dds[148..152].copy_from_slice(&tl);
+            dds[152..156].copy_from_slice(&tr);
+            dds[156..160].copy_from_slice(&bl);
+            dds[160..164].copy_from_slice(&br);
+            let uploaded = upload_dds_texture(device, queue, &dds, TextureRole::BaseColor)?;
+            Ok((uploaded.texture, uploaded.view_format))
+        };
     let (white, white_format) = upload(255)?;
     let (black, black_format) = upload(0)?;
+    // RG = (0, 127) -> warp.x < 0 (pulls sample from left), full alpha = 255.
+    let (rg_warp, rg_format) = upload_quadrants(
+        [0, 127, 0, 255],
+        [0, 127, 0, 255],
+        [0, 127, 0, 255],
+        [0, 127, 0, 255],
+    )?;
+    // Left half red, right half blue in R8G8B8A8 byte order.
+    let (split_rb, split_format) = upload_quadrants(
+        [255, 0, 0, 255],
+        [0, 0, 255, 255],
+        [255, 0, 0, 255],
+        [0, 0, 255, 255],
+    )?;
     let textures = [
         effect_texture_binding(
             device,
             &effect_layout,
             &sampler,
+            &repeat_sampler,
             Arc::clone(&white),
             white_format,
             "white".to_owned(),
@@ -171,6 +197,7 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             device,
             &effect_layout,
             &sampler,
+            &repeat_sampler,
             Arc::clone(&white),
             white_format,
             "white+black".to_owned(),
@@ -181,10 +208,36 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             device,
             &effect_layout,
             &sampler,
+            &repeat_sampler,
             Arc::clone(&white),
             white_format,
             "white+white".to_owned(),
             Some((Arc::clone(&white), white_format)),
+        ),
+        // Split left-red / right-blue sprite with 2D RG warp secondary layer.
+        effect_texture_pair_binding(
+            device,
+            &effect_layout,
+            &sampler,
+            &repeat_sampler,
+            Arc::clone(&split_rb),
+            split_format,
+            "split+rg".to_owned(),
+            Some((Arc::clone(&rg_warp), rg_format)),
+        ),
+        // White sprite gated by an all-black _textureMask (binding 3).
+        effect_texture_set_binding(
+            device,
+            &effect_layout,
+            &sampler,
+            &repeat_sampler,
+            Arc::clone(&white),
+            white_format,
+            "white+black_mask".to_owned(),
+            None,
+            Some((Arc::clone(&black), black_format)),
+            None,
+            0,
         ),
     ];
     let srgb_flag = if textures[0].srgb { 0.0 } else { 1.0 };
@@ -198,6 +251,9 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         third_uv: [0.; 2],
         material: [0.; 4],
         material_extra: [0.; 4],
+        material_mask: [0., 0., 1., 1.],
+        material_shading: [1., 0., 0., 0.],
+        material_uv: [1., 1., 0., 0.],
     };
     let plane_depth = |z: f32| {
         let clip =
@@ -288,6 +344,7 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
                     &depth_binding,
                     &alpha_pipeline,
                     &additive_pipeline,
+                    false,
                 );
             },
         );
@@ -498,8 +555,10 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         zero_layer == 0 && one_layer + full / 50 >= full,
         format!("secondary texture was not sampled: zero={zero_layer} one={one_layer} full={full}"),
     )?;
-    // 9. Fresnel: a mesh triangle facing the camera vanishes with the mask on.
-    let triangle = GpuEffectBillboardInstance {
+    // 9. Signed Fresnel (DXIL RenderGPUParticles_PS):
+    //    positive `_fresnelAlpha` (`+2.0`) keeps camera-facing geometry and fades oblique triangles;
+    //    negative `_fresnelAlpha` (`-2.0`) hides camera-facing geometry (`1 - |N.V| ≈ 0`) and keeps rims.
+    let facing_triangle = GpuEffectBillboardInstance {
         center: [-0.5, -0.5, 0.],
         axis_right: [1., 0., 0.],
         axis_up: [0., 1., 0.],
@@ -509,12 +568,45 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         third_uv: [0., 1.],
         ..base
     };
-    let facing = render(&[(&[triangle], alpha, 0)], black, 1.)?.covered();
-    let masked = render(
+    // Nearly edge-on triangle (|N.V| ≈ 0.05) covering center pixels.
+    let oblique_triangle = GpuEffectBillboardInstance {
+        center: [-0.5, -0.5, 0.2],
+        axis_right: [1., 0., 0.],
+        axis_up: [0., 0.05, -0.998],
+        ..facing_triangle
+    };
+    let facing = render(&[(&[facing_triangle], alpha, 0)], black, 1.)?.covered();
+    let kept_positive = render(
         &[(
             &[GpuEffectBillboardInstance {
                 material: [0., 0., 0., 2.],
-                ..triangle
+                ..facing_triangle
+            }],
+            alpha,
+            0,
+        )],
+        black,
+        1.,
+    )?
+    .covered();
+    let masked_negative = render(
+        &[(
+            &[GpuEffectBillboardInstance {
+                material: [0., 0., 0., -2.],
+                ..facing_triangle
+            }],
+            alpha,
+            0,
+        )],
+        black,
+        1.,
+    )?
+    .covered();
+    let rim_negative = render(
+        &[(
+            &[GpuEffectBillboardInstance {
+                material: [0., 0., 0., -2.],
+                ..oblique_triangle
             }],
             alpha,
             0,
@@ -524,41 +616,56 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
     )?
     .covered();
     require(
-        facing > 100 && masked == 0,
-        format!("Fresnel mask mismatch: facing={facing} masked={masked}"),
+        facing > 100 && kept_positive == facing && masked_negative == 0 && rim_negative > 0,
+        format!(
+            "Signed Fresnel mismatch: facing={facing} pos={kept_positive} neg_facing={masked_negative} neg_rim={rim_negative}"
+        ),
     )?;
-    // 10. Half transparency matches the LDR path: tonemap(rgb) * alpha over the
-    //     scene, not tonemap(rgb * alpha), which the concave curve brightened.
+    // 10. Alpha 0.5 matches the LDR path (tonemap(rgb) * alpha), while Additive
+    //     at alpha < 0.95 preserves raw HDR energy > BLOOM_THRESHOLD without aces_inverse clipping.
     let mut parity = Vec::new();
     for (level, blend, background) in [
         (0.8_f32, alpha, black),
         (3.0, alpha, black),
         (3.0, alpha, grey),
-        (0.8, additive, black),
-        (3.0, additive, black),
     ] {
         let half = GpuEffectBillboardInstance {
             colour: [level, level, level, 0.5],
             ..base
         };
         let frame = render(&[(&[half], blend, 0)], background, 1.)?;
-        let scene = if matches!(blend, EffectBlendMode::Alpha) {
-            background[0] as f32 * 0.5
-        } else {
-            background[0] as f32
-        };
+        let scene = background[0] as f32 * 0.5;
         let expected = (linear_to_srgb(aces(level) * 0.5 + scene) * 255.0).round() as i32;
         let got = i32::from(frame.center()[0]);
         parity.push(got);
         require(
             (got - expected).abs() <= 3,
             format!(
-                "alpha 0.5 particle of {level} ({blend:?}) was {got}, the LDR path draws {expected}"
+                "alpha 0.5 particle of {level} ({blend:?}) was {got}, expected {expected}"
             ),
         )?;
     }
-    // 11. The shipped alpha test erodes the sprite's own coverage (no noise holes),
-    //     and Fresnel never hides a camera-facing quad.
+    let add_half_hot = render(
+        &[(
+            &[GpuEffectBillboardInstance {
+                colour: [3.0, 3.0, 3.0, 0.5],
+                ..small([3.0, 3.0, 3.0, 0.5])
+            }],
+            additive,
+            0,
+        )],
+        black,
+        1.,
+    )?;
+    require(
+        add_half_hot.hdr_center()[0] >= 1.45 && add_half_hot.at(SIZE / 2 + 9, SIZE / 2)[0] > 0,
+        format!(
+            "additive alpha=0.5 HDR energy was clipped: hdr={:?} halo={:?}",
+            add_half_hot.hdr_center(),
+            add_half_hot.at(SIZE / 2 + 9, SIZE / 2)
+        ),
+    )?;
+    // 11. The shipped alpha test erodes the sprite's own coverage (no noise holes).
     let test_alpha = |threshold: f32, coverage_mode: bool| {
         let edge = if coverage_mode { -0.02 } else { 0.02 };
         render(
@@ -583,8 +690,443 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         kept + full / 50 >= full && cut == 0,
         format!("alpha test did not erode coverage: kept={kept} cut={cut} full={full}"),
     )?;
+    // 12. 2D RG distortion shifts UV horizontally across the split red/blue sprite.
+    let unwarped = render(
+        &[(
+            &[GpuEffectBillboardInstance {
+                colour: [1., 1., 1., 1.],
+                axis_right: [0.8, 0., 0.],
+                axis_up: [0., 0.8, 0.],
+                material_extra: [0., 0., 1., 1.],
+                ..base
+            }],
+            alpha,
+            3,
+        )],
+        black,
+        1.,
+    )?;
+    let warped = render(
+        &[(
+            &[GpuEffectBillboardInstance {
+                colour: [1., 1., 1., 1.],
+                axis_right: [0.8, 0., 0.],
+                axis_up: [0., 0.8, 0.],
+                material_extra: [0.4, 0., 1., 1.],
+                ..base
+            }],
+            alpha,
+            3,
+        )],
+        black,
+        1.,
+    )?;
+    // At x = SIZE/2 - 2 (left of center, mostly red): negative r warp shifts UVs right into blue.
+    let uw_sample = unwarped.at(SIZE / 2 - 2, SIZE / 2);
+    let w_sample = warped.at(SIZE / 2 - 2, SIZE / 2);
+    require(
+        uw_sample[0] > 100 && w_sample[2] > 100 && w_sample[0] < 50,
+        format!("2D RG distortion did not shift split sprite: unwarped={uw_sample:?} warped={w_sample:?}"),
+    )?;
+    // 13. Dedicated `_textureMask` gates coverage independently of secondary dissolve.
+    let masked_out = render(
+        &[(
+            &[GpuEffectBillboardInstance {
+                colour: [1., 1., 1., 1.],
+                material_extra: [0., 0., 1., 2.],
+                ..base
+            }],
+            alpha,
+            4,
+        )],
+        black,
+        1.,
+    )?
+    .covered();
+    require(
+        masked_out == 0,
+        format!("dedicated _textureMask did not gate sprite: covered={masked_out}"),
+    )?;
+    // 14. Screen-space scene refraction (`prepare_refraction_scene` + `resolve_refraction`)
+    //     warps an already-rendered opaque backdrop through a Distortion batch.
+    {
+        let ldr_bg_pipeline = create_effect_particle_pipeline(
+            device,
+            format,
+            &camera_layout,
+            &effect_layout,
+            &depth_layout,
+            samples,
+            wgpu::BlendState::ALPHA_BLENDING,
+            "refract proof bg",
+        );
+        let distortion_pipeline = create_effect_particle_distortion_pipeline(
+            device,
+            &camera_layout,
+            &effect_layout,
+            &depth_layout,
+            samples,
+        );
+        let bg_instance = GpuEffectBillboardInstance {
+            colour: [1., 1., 1., 1.],
+            axis_right: [1., 0., 0.],
+            axis_up: [0., 1., 0.],
+            sprite_options: [-1., 0., 0., srgb_flag],
+            ..base
+        };
+        let dist_instance = GpuEffectBillboardInstance {
+            axis_right: [0.8, 0., 0.],
+            axis_up: [0., 0.8, 0.],
+            colour: [1., 1., 1., 1.],
+            sprite_options: [-2., 0., 0., srgb_flag],
+            material_extra: [3.5, 0., 1., 1.],
+            ..base
+        };
+        let bg_buf = Arc::new(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("refract bg inst"),
+            contents: bytemuck::bytes_of(&bg_instance),
+            usage: wgpu::BufferUsages::VERTEX,
+        }));
+        let dist_buf = Arc::new(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("refract dist inst"),
+            contents: bytemuck::bytes_of(&dist_instance),
+            usage: wgpu::BufferUsages::VERTEX,
+        }));
+        let bg_batch = [GpuEffectBatch {
+            depths: vec![0.],
+            texture_index: 3,
+            blend: EffectBlendMode::Alpha,
+            instances: bg_buf,
+            first_instance: 0,
+            instance_count: 1,
+        }];
+        let dist_batch = [GpuEffectBatch {
+            depths: vec![0.],
+            texture_index: 3,
+            blend: EffectBlendMode::Distortion,
+            instances: dist_buf,
+            first_instance: 0,
+            instance_count: 1,
+        }];
+        let target = create_headless_color_target(device, format, SIZE, SIZE);
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth = create_depth_target_with_sample_count(device, SIZE, SIZE, samples);
+        let multisample = create_multisample_target(device, format, SIZE, SIZE, samples);
+        let depth_binding = effect_depth::binding(
+            device,
+            &depth_layout,
+            &depth.view,
+            &camera,
+            [0., 0., SIZE as f32, SIZE as f32],
+        );
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("refract readback"),
+            size: u64::from(padded_headless_bytes_per_row(SIZE) * SIZE),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        hdr.prepare_refraction_scene(device, [SIZE, SIZE], |scene_view, scene_ms| {
+            let colour = scene_ms.unwrap_or(scene_view);
+            let resolve = scene_ms.map(|_| scene_view);
+            {
+                let clear_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("refract clear"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: colour,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                        depth_slice: None,
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &depth.view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                drop(clear_pass);
+            }
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("refract backdrop"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: colour,
+                    resolve_target: resolve,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth.view,
+                    depth_ops: None,
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            draw_effect_particles(
+                &mut pass,
+                &quad_buffer,
+                &bg_batch,
+                &textures,
+                &camera_binding,
+                &depth_binding,
+                &ldr_bg_pipeline,
+                &ldr_bg_pipeline,
+                false,
+            );
+        });
+        let (colour, resolve) = multisample
+            .as_ref()
+            .map_or((&view, None), |ms| (&ms.view, Some(&view)));
+        hdr.resolve_refraction(
+            device,
+            &mut encoder,
+            colour,
+            resolve,
+            &depth.view,
+            [SIZE, SIZE],
+            [0., 0., SIZE as f32, SIZE as f32],
+            |pass| {
+                draw_effect_particles(
+                    pass,
+                    &quad_buffer,
+                    &dist_batch,
+                    &textures,
+                    &camera_binding,
+                    &depth_binding,
+                    &distortion_pipeline,
+                    &distortion_pipeline,
+                    true,
+                );
+            },
+        );
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &target,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_headless_bytes_per_row(SIZE)),
+                    rows_per_image: Some(SIZE),
+                },
+            },
+            wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        let refracted = read_headless_pixels(device, &readback, SIZE, SIZE)?;
+        let right_of_center = ((SIZE / 2 * SIZE + SIZE / 2 + 2) * 4) as usize;
+        let sample_rgb = [
+            refracted[right_of_center + 2],
+            refracted[right_of_center + 1],
+            refracted[right_of_center],
+        ];
+        // Unrefracted x = SIZE/2 + 2 (u = 0.539) is mostly blue; negative d.rg warp shifts u <= 0.26 into red.
+        require(
+            sample_rgb[0] > 200 && sample_rgb[2] < 90,
+            format!("screen refraction did not shift backdrop sample: got {sample_rgb:?}"),
+        )?;
+    }
+    // 15. Standard GPU-instanced mesh particle (parameters[10][2] = 1.0) renders textured.
+    {
+        let mut meshes = effect_mesh::MeshParticles::new(
+            device,
+            format,
+            &camera_layout,
+            &effect_layout,
+            &depth_layout,
+            samples,
+        );
+        let mut lightning = EffectLightningMaterial {
+            parameters: [[0.0; 4]; 11],
+            curves: [[0.0; 128]; 13],
+        };
+        lightning.parameters[10][2] = 1.0;
+        let asset = EffectMeshAsset {
+            vertices: vec![
+                EffectMeshVertex {
+                    position: [-0.5, -0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [0.0, 1.0],
+                    controls: [1.0, 1.0, 1.0, 1.0],
+                },
+                EffectMeshVertex {
+                    position: [0.5, -0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [1.0, 1.0],
+                    controls: [1.0, 1.0, 1.0, 1.0],
+                },
+                EffectMeshVertex {
+                    position: [0.0, 0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [0.5, 0.0],
+                    controls: [1.0, 1.0, 1.0, 1.0],
+                },
+            ],
+            indices: vec![0, 1, 2],
+            lightning,
+        };
+        meshes.add(device, &asset)?;
+        meshes.set(
+            device,
+            queue,
+            &[EffectMeshInstance {
+                mesh_index: 0,
+                texture_index: 0,
+                blend: EffectBlendMode::Alpha,
+                depth: 0.0,
+                particle: EffectMeshParticle {
+                    transform: Mat4::IDENTITY.to_cols_array_2d(),
+                    colour: [0.0, 1.0, 0.0, 1.0],
+                    scale_age: [1.0, 1.0, 1.0, 0.5],
+                    seed: [1, 0, 0, 0],
+                    parent_scale: [1.0; 4],
+                    parent_origin: [0.0; 4],
+                    material: [0.0; 4],
+                    material_extra: [0.0; 4],
+                    material_mask: [0.0, 0.0, 1.0, 1.0],
+                    material_shading: [1.0, 0.0, 0.0, 0.0],
+                    material_uv: [1.0, 1.0, 0.0, 0.0],
+                    sprite_options: [-1.0, 0.0, 0.0, srgb_flag],
+                },
+            }],
+            EffectMeshView {
+                eye_height: [0.0, 0.0, 2.0, SIZE as f32],
+                fov_padding: [0.5, 0.0, 0.0, 0.0],
+            },
+            textures.len(),
+        )?;
+        let target = create_headless_color_target(device, format, SIZE, SIZE);
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth = create_depth_target_with_sample_count(device, SIZE, SIZE, samples);
+        let multisample = create_multisample_target(device, format, SIZE, SIZE, samples);
+        let depth_binding = effect_depth::binding(
+            device,
+            &depth_layout,
+            &depth.view,
+            &camera,
+            [0., 0., SIZE as f32, SIZE as f32],
+        );
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("standard mesh readback"),
+            size: u64::from(padded_headless_bytes_per_row(SIZE) * SIZE),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let colour = multisample.as_ref().map_or(&view, |m| &m.view);
+            let resolve = multisample.as_ref().map(|_| &view);
+            {
+                let clear_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("standard mesh clear"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: colour,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                        depth_slice: None,
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &depth.view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                drop(clear_pass);
+            }
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("standard mesh draw"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: colour,
+                    resolve_target: resolve,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth.view,
+                    depth_ops: None,
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_viewport(0., 0., SIZE as f32, SIZE as f32, 0., 1.);
+            meshes.draw_with(
+                &mut pass,
+                0,
+                EffectBlendMode::Alpha,
+                0,
+                1,
+                &camera_binding,
+                &textures[0].bind_group,
+                &depth_binding,
+                false,
+            );
+        }
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &target,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_headless_bytes_per_row(SIZE)),
+                    rows_per_image: Some(SIZE),
+                },
+            },
+            wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        let mesh_px = read_headless_pixels(device, &readback, SIZE, SIZE)?;
+        let c = ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
+        require(
+            mesh_px[c + 1] > 180 && mesh_px[c + 2] < 10,
+            format!("standard GPU instanced mesh failed to render green: {:?}", &mesh_px[c..c + 3]),
+        )?;
+    }
     Ok(format!(
-        "{samples}x: tone-mapped red {:?}, HDR core {:.2}, overlap {:?}/{:?}, bloom {halo_bright:?}, dissolve {half_count}/{full}, scroll moved {moved}, Fresnel {facing}->{masked}, alpha 0.5 {parity:?}, alpha test {kept}/{cut}",
+        "{samples}x: tone-mapped red {:?}, HDR core {:.2}, overlap {:?}/{:?}, bloom {halo_bright:?}, dissolve {half_count}/{full}, scroll moved {moved}, Fresnel {facing}->{masked_negative}/{rim_negative}, alpha 0.5 {parity:?}, alpha test {kept}/{cut}, 2D warp {w_sample:?}",
         red.center(),
         energy.hdr_center()[0],
         one.center(),
@@ -625,12 +1167,13 @@ mod tests {
             distortion: 0.1,
             dissolve: 0.4,
             dissolve_edge: 0.05,
-            fresnel_power: 2.0,
+            fresnel_power: -2.5,
             dissolve_by_coverage: false,
+            ..EffectParticleMaterial::default()
         };
         assert_eq!(
-            material.gpu(true),
-            ([0.25, -0.5, 0.4, 2.0], [0.1, 0.05, 3.0, 1.0])
+            material.gpu_with_flags(true, true, 1),
+            ([0.25, -0.5, 0.4, -2.5], [0.1, 0.05, 3.0, 7.0])
         );
         let clamped = EffectParticleMaterial {
             dissolve: 4.0,
@@ -639,12 +1182,31 @@ mod tests {
         };
         assert_eq!(clamped.gpu(false).0[2..], [1.0, 16.0]);
         assert_eq!(clamped.gpu(false).1[3], 0.0);
+        let clamped_neg = EffectParticleMaterial {
+            fresnel_power: -99.0,
+            ..material
+        };
+        assert_eq!(clamped_neg.gpu(false).0[3], -16.0);
         let alpha_test = EffectParticleMaterial {
             dissolve_by_coverage: true,
             dissolve_edge: 0.0,
             ..material
         };
         assert_eq!(alpha_test.gpu(false).1[1], -0.001);
+        let ext = EffectParticleMaterial {
+            mask_offset: [0.1, 0.2],
+            mask_scale: [2.0, 3.0],
+            emissive_exponent: 2.2,
+            fresnel_emissive: 1.5,
+            soft_depth_bias: 0.35,
+            lit_strength: 0.8,
+            uv_tiling_offset: [2.0, 2.0, 0.5, 0.25],
+            ..material
+        }
+        .gpu_extended();
+        assert_eq!(ext.0, [0.1, 0.2, 2.0, 3.0]);
+        assert_eq!(ext.1, [2.2, 1.5, 0.35, 0.8]);
+        assert_eq!(ext.2, [2.0, 2.0, 0.5, 0.25]);
         assert!(
             !EffectParticleMaterial {
                 dissolve: f32::NAN,

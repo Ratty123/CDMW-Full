@@ -676,5 +676,41 @@
     "symbol": "_cache_name",
     "source": "{value_0}.wav",
     "reason": "Cache file name, not displayed."
+  },
+  {
+    "path": "cdmw/services/effect_preview_model.py",
+    "symbol": "payload",
+    "source": "miscellaneous/{value_0}",
+    "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/effect_preview_model.py",
+    "symbol": "payload",
+    "source": "miscellaneous/{value_0}.spline",
+    "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/effect_preview_model.py",
+    "symbol": "payload",
+    "source": "miscellaneous/{value_0}.spline2d",
+    "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/effect_preview_model.py",
+    "symbol": "payload",
+    "source": "miscellaneous/{value_0}.xml",
+    "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/effect_preview_model.py",
+    "symbol": "payload",
+    "source": "{value_0}.spline",
+    "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/effect_preview_model.py",
+    "symbol": "payload",
+    "source": "{value_0}.spline2d",
+    "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
   }
 ]

@@ -207,6 +207,7 @@ fn density_bias(position: Vec3, density: Vec3, random: Vec3) -> Vec3 {
 
 pub(crate) struct SurfaceSample {
     pub position: Vec3,
+    pub normal: Vec3,
     pub scale: f32,
 }
 
@@ -388,7 +389,11 @@ impl Surface {
         } else {
             1.
         };
-        Some(SurfaceSample { position, scale })
+        Some(SurfaceSample {
+            position,
+            normal: normal.normalize_or(Vec3::Y),
+            scale,
+        })
     }
 }
 

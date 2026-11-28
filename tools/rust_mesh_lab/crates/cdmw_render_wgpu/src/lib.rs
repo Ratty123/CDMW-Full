@@ -93,6 +93,11 @@ struct CameraUniform {
     effect_light_colour: vec4<f32>,
     // Viewport-only test dye per mask channel R/G/B: sRGB colour, w = 1 when on.
     dye_test: array<vec4<f32>, 3>,
+    // Up to 3 additional clustered emitter point lights (slots 1..3).
+    effect_extra_lights_position: array<vec4<f32>, 3>,
+    effect_extra_lights_colour: array<vec4<f32>, 3>,
+    // x: Stage environment scale (1.0 default, <1.0 in Dark Arena/Dusk/Night).
+    stage_lighting: vec4<f32>,
 };
 
 struct VertexOut {
@@ -1747,8 +1752,10 @@ fn shade_surface_ex(
             * pow(1.0 - ndotv, 2.0)
             * category_feedback,
         is_glass);
-    // Keep enough fill to read the base texture under glow in the dark preview.
-    let light_scale = select(1.0, 0.15, camera.lighting_preset == 2u);
+    // Keep enough fill to read the base texture under glow in the dark preview,
+    // and apply Stage atmosphere dimming (Studio 1.0, Dusk 0.45, Dark Arena 0.18, Night 0.08).
+    let stage_env = select(clamp(camera.stage_lighting.x, 0.02, 2.0), 1.0, camera.stage_lighting.x <= 0.0);
+    let light_scale = select(1.0, 0.15, camera.lighting_preset == 2u) * stage_env;
     let showcase_warmth = select(vec3<f32>(1.0), vec3<f32>(1.08, 0.99, 0.90), showcase);
     let exposure = select(select(0.90, 1.0, showcase), 1.06, game_outdoor);
     if eye_cover {
@@ -1828,22 +1835,69 @@ fn fs_emission(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @
     return vec4<f32>(emission.rgb * coverage, emission.a);
 }
 
-// Additive light from an effect emitter onto the finished surface. Viewport only:
-// a radius-bounded quadratic falloff, Lambert on the base colour.
+// Additive light from up to four clustered effect emitters onto the finished
+// surface (diffuse Lambert + roughness-gated Blinn-Phong glint). Viewport only.
+fn single_effect_light(
+    world_pos: vec3<f32>,
+    normal: vec3<f32>,
+    view_dir: vec3<f32>,
+    albedo: vec3<f32>,
+    roughness: f32,
+    metallic: f32,
+    pos_rad: vec4<f32>,
+    col_int: vec4<f32>,
+) -> vec3<f32> {
+    if col_int.w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let to_light = pos_rad.xyz - world_pos;
+    let distance = length(to_light);
+    let radius = max(pos_rad.w, 0.0001);
+    let falloff = clamp(1.0 - distance / radius, 0.0, 1.0);
+    if falloff <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let l = to_light / max(distance, 0.00001);
+    let ndotl = max(dot(normal, l), 0.0);
+    let half_vec = safe_normalize(l + view_dir, view_dir);
+    let spec_pow = mix(96.0, 8.0, clamp(roughness, 0.05, 1.0));
+    let spec_term = pow(max(dot(normal, half_vec), 0.0), spec_pow) * (0.15 + 0.55 * (1.0 - roughness));
+    let f0 = mix(vec3<f32>(0.04), albedo, clamp(metallic, 0.0, 1.0));
+    let diffuse = albedo * (1.0 - clamp(metallic, 0.0, 1.0) * 0.7) * ndotl;
+    return (diffuse + f0 * spec_term * ndotl) * col_int.rgb * col_int.w * falloff * falloff;
+}
+
 @fragment
 fn fs_effect_light(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
-    let light = camera.effect_light_colour;
-    if light.w <= 0.0 { discard; }
-    let to_light = camera.effect_light_position.xyz - input.world_position;
-    let distance = length(to_light);
-    let radius = max(camera.effect_light_position.w, 0.0001);
-    let falloff = clamp(1.0 - distance / radius, 0.0, 1.0);
-    if falloff <= 0.0 { discard; }
+    let any_active = camera.effect_light_colour.w
+        + camera.effect_extra_lights_colour[0].w
+        + camera.effect_extra_lights_colour[1].w
+        + camera.effect_extra_lights_colour[2].w;
+    if any_active <= 0.0 { discard; }
     var normal = normalize(input.normal);
     if !front_facing { normal = -normal; }
-    let ndotl = max(dot(normal, to_light / max(distance, 0.00001)), 0.0);
+    let view_dir = safe_normalize(-camera.view_direction.xyz, vec3<f32>(0.0, 0.0, 1.0));
     let albedo = textureSampleBias(base_texture, material_sampler, input.uv, MATERIAL_MIP_LOD_BIAS).rgb;
-    return present(albedo * light.rgb * light.w * ndotl * falloff * falloff, 0.0);
+    var roughness = material.surface_factors.x;
+    var metallic = material.surface_factors.y;
+    if (material.flags & MATERIAL_SURFACE) != 0u {
+        let surf = textureSampleBias(material_texture, material_sampler, input.uv, MATERIAL_MIP_LOD_BIAS);
+        roughness = surf.g;
+        metallic = surf.b;
+    }
+    var sum = single_effect_light(
+        input.world_position, normal, view_dir, albedo, roughness, metallic,
+        camera.effect_light_position, camera.effect_light_colour);
+    sum += single_effect_light(
+        input.world_position, normal, view_dir, albedo, roughness, metallic,
+        camera.effect_extra_lights_position[0], camera.effect_extra_lights_colour[0]);
+    sum += single_effect_light(
+        input.world_position, normal, view_dir, albedo, roughness, metallic,
+        camera.effect_extra_lights_position[1], camera.effect_extra_lights_colour[1]);
+    sum += single_effect_light(
+        input.world_position, normal, view_dir, albedo, roughness, metallic,
+        camera.effect_extra_lights_position[2], camera.effect_extra_lights_colour[2]);
+    return present(sum, 0.0);
 }
 
 @fragment
@@ -2054,6 +2108,11 @@ struct CameraUniform {
     effect_light_colour: [f32; 4],
     /// Test dye swatches per mask channel (sRGB, w = enabled). Viewport only.
     dye_test: [[f32; 4]; 3],
+    /// Additional clustered emitter point lights (slots 1..3).
+    effect_extra_lights_position: [[f32; 4]; 3],
+    effect_extra_lights_colour: [[f32; 4]; 3],
+    /// x: Stage environment light scale (1.0 default), yzw reserved.
+    stage_lighting: [f32; 4],
 }
 
 #[repr(C)]
@@ -2127,6 +2186,9 @@ impl CameraUniform {
             effect_light_position: [0.0, 0.0, 0.0, 1.0],
             effect_light_colour: [0.0; 4],
             dye_test: [[0.0; 4]; 3],
+            effect_extra_lights_position: [[0.0, 0.0, 0.0, 1.0]; 3],
+            effect_extra_lights_colour: [[0.0; 4]; 3],
+            stage_lighting: [1.0, 0.0, 0.0, 0.0],
         }
     }
 }
@@ -2201,6 +2263,7 @@ pub struct EffectLineVertex {
 pub enum EffectBlendMode {
     Additive,
     Alpha,
+    Distortion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2226,12 +2289,7 @@ pub struct EffectBillboardInstance {
 }
 
 /// Per-particle secondary layer, already evaluated at the particle's age.
-///
-/// The secondary value comes from a decoded companion texture when the batch's
-/// texture binding has one (see `add_effect_texture_pair`) and otherwise from a
-/// tiling procedural value-noise field. Both approximate the game's material
-/// graph; neither is a decoded shader.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EffectParticleMaterial {
     /// Secondary UV offset: the authored scroll speed times the particle age.
     pub secondary_offset: [f32; 2],
@@ -2243,38 +2301,92 @@ pub struct EffectParticleMaterial {
     pub dissolve: f32,
     /// Width of the dissolve band that keeps an emissive edge.
     pub dissolve_edge: f32,
-    /// Fresnel exponent for mesh triangles; 0 disables the grazing-angle mask.
-    /// Camera-facing quads have no surface normal and are never masked.
+    /// Signed Fresnel exponent for mesh triangles: positive fades grazing
+    /// edges (`pow(|N.V|, p)`), negative brightens grazing rims (`pow(1-|N.V|, |p|)`).
     pub fresnel_power: f32,
     /// Erode the sprite's own coverage instead of the secondary value: the shipped
     /// `_alphaTest` threshold. A hard cut with no emissive edge.
     pub dissolve_by_coverage: bool,
+    /// Mask UV offset (xy).
+    pub mask_offset: [f32; 2],
+    /// Mask UV scale (xy).
+    pub mask_scale: [f32; 2],
+    /// Primary sprite UV tiling (xy) and offset (zw).
+    pub uv_tiling_offset: [f32; 4],
+    /// Power applied to sampled emissive channels (`_emissiveIntensityExponent`).
+    pub emissive_exponent: f32,
+    /// Fresnel emissive rim multiplier (`_useFresnelEmissive`).
+    pub fresnel_emissive: f32,
+    /// Soft-particle depth fade distance (`_depthBiasAlpha`); <= 0 uses automatic.
+    pub soft_depth_bias: f32,
+    /// Lit smoke / splash shading strength (0 unlit, 1 full hemisphere + emitter scatter).
+    pub lit_strength: f32,
+}
+
+impl Default for EffectParticleMaterial {
+    fn default() -> Self {
+        Self {
+            secondary_offset: [0.0, 0.0],
+            secondary_scale: 0.0,
+            distortion: 0.0,
+            dissolve: 0.0,
+            dissolve_edge: 0.0,
+            fresnel_power: 0.0,
+            dissolve_by_coverage: false,
+            mask_offset: [0.0, 0.0],
+            mask_scale: [1.0, 1.0],
+            uv_tiling_offset: [1.0, 1.0, 0.0, 0.0],
+            emissive_exponent: 1.0,
+            fresnel_emissive: 0.0,
+            soft_depth_bias: 0.0,
+            lit_strength: 0.0,
+        }
+    }
 }
 
 impl EffectParticleMaterial {
-    fn is_finite(&self) -> bool {
+    pub fn is_finite(&self) -> bool {
         self.secondary_offset
             .iter()
+            .chain(self.mask_offset.iter())
+            .chain(self.mask_scale.iter())
+            .chain(self.uv_tiling_offset.iter())
             .chain([
                 &self.secondary_scale,
                 &self.distortion,
                 &self.dissolve,
                 &self.dissolve_edge,
                 &self.fresnel_power,
+                &self.emissive_exponent,
+                &self.fresnel_emissive,
+                &self.soft_depth_bias,
+                &self.lit_strength,
             ])
             .all(|value| value.is_finite())
     }
 
-    fn gpu(&self, has_secondary_texture: bool) -> ([f32; 4], [f32; 4]) {
+    pub fn gpu(&self, has_secondary_texture: bool) -> ([f32; 4], [f32; 4]) {
+        self.gpu_with_flags(has_secondary_texture, false, 0)
+    }
+
+    pub fn gpu_with_flags(
+        &self,
+        has_secondary_texture: bool,
+        has_mask_texture: bool,
+        companion_mode: u32,
+    ) -> ([f32; 4], [f32; 4]) {
+        let flags = u32::from(has_secondary_texture)
+            | (u32::from(has_mask_texture) << 1)
+            | ((companion_mode & 3) << 2);
         (
             [
                 self.secondary_offset[0],
                 self.secondary_offset[1],
                 self.dissolve.clamp(0.0, 1.0),
-                self.fresnel_power.clamp(0.0, 16.0),
+                self.fresnel_power.clamp(-16.0, 16.0),
             ],
             [
-                self.distortion.clamp(-1.0, 1.0),
+                self.distortion.clamp(-4.0, 4.0),
                 // The shader reads a negative width as "erode coverage".
                 if self.dissolve_by_coverage {
                     -self.dissolve_edge.clamp(0.001, 1.0)
@@ -2282,7 +2394,30 @@ impl EffectParticleMaterial {
                     self.dissolve_edge.clamp(0.0, 1.0)
                 },
                 self.secondary_scale.clamp(0.0, 64.0),
-                if has_secondary_texture { 1.0 } else { 0.0 },
+                flags as f32,
+            ],
+        )
+    }
+
+    pub fn gpu_extended(&self) -> ([f32; 4], [f32; 4], [f32; 4]) {
+        (
+            [
+                self.mask_offset[0],
+                self.mask_offset[1],
+                self.mask_scale[0].clamp(0.01, 64.0),
+                self.mask_scale[1].clamp(0.01, 64.0),
+            ],
+            [
+                self.emissive_exponent.clamp(0.05, 32.0),
+                self.fresnel_emissive.clamp(0.0, 16.0),
+                self.soft_depth_bias.clamp(0.0, 16.0),
+                self.lit_strength.clamp(0.0, 1.0),
+            ],
+            [
+                self.uv_tiling_offset[0],
+                self.uv_tiling_offset[1],
+                self.uv_tiling_offset[2],
+                self.uv_tiling_offset[3],
             ],
         )
     }
@@ -2357,10 +2492,13 @@ struct GpuEffectBillboardInstance {
     third_uv: [f32; 2],
     material: [f32; 4],
     material_extra: [f32; 4],
+    material_mask: [f32; 4],
+    material_shading: [f32; 4],
+    material_uv: [f32; 4],
 }
 
 impl GpuEffectBillboardInstance {
-    const ATTRIBUTES: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
+    const ATTRIBUTES: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
         2 => Float32x3,
         3 => Float32x3,
         4 => Float32x3,
@@ -2369,7 +2507,10 @@ impl GpuEffectBillboardInstance {
         7 => Float32x4,
         8 => Float32x2,
         9 => Float32x4,
-        10 => Float32x4
+        10 => Float32x4,
+        11 => Float32x4,
+        12 => Float32x4,
+        13 => Float32x4
     ];
 
     fn layout() -> wgpu::VertexBufferLayout<'static> {
@@ -2685,6 +2826,11 @@ struct GpuEffectTexture {
     view_format: wgpu::TextureFormat,
     /// A decoded secondary layer (noise, distortion or dissolve mask).
     secondary: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    /// Dedicated `_textureMask` companion.
+    mask: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    /// Dedicated `_textureBase` (mode 1) or `_textureNormal` (mode 2) companion.
+    _companion: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    companion_mode: u32,
     bind_group: wgpu::BindGroup,
 }
 
@@ -3683,6 +3829,7 @@ pub struct WindowRenderer {
     effect_particle_additive_pipeline: wgpu::RenderPipeline,
     effect_particle_hdr_alpha_pipeline: wgpu::RenderPipeline,
     effect_particle_hdr_additive_pipeline: wgpu::RenderPipeline,
+    effect_particle_distortion_pipeline: wgpu::RenderPipeline,
     /// Shared Rgba16Float VFX pass; false keeps the legacy per-particle path.
     effect_hdr_enabled: bool,
     effect_hdr: effect_hdr::EffectHdr,
@@ -3691,6 +3838,7 @@ pub struct WindowRenderer {
     effect_depth_layout: wgpu::BindGroupLayout,
     effect_depth_cache: effect_depth::EffectDepthCache,
     effect_sampler: wgpu::Sampler,
+    effect_repeat_sampler: wgpu::Sampler,
     effect_textures: Vec<GpuEffectTexture>,
     effect_batches: Vec<GpuEffectBatch>,
     effect_mesh: effect_mesh::MeshParticles,
@@ -4246,11 +4394,13 @@ impl WindowRenderer {
             pipelines_from_shared(&device, &queue, format, sample_count, &shared_surface);
         let effect_texture_bind_group_layout = create_effect_texture_bind_group_layout(&device);
         let effect_sampler = create_effect_sampler(&device);
+        let effect_repeat_sampler = create_effect_repeat_sampler(&device);
         let effect_textures = vec![create_procedural_effect_texture(
             &device,
             &queue,
             &effect_texture_bind_group_layout,
             &effect_sampler,
+            &effect_repeat_sampler,
         )];
         let effect_depth_layout = effect_depth::layout(&device, sample_count);
         let effect_depth_cache = effect_depth::EffectDepthCache::new(&device);
@@ -4277,6 +4427,13 @@ impl WindowRenderer {
             &effect_depth_layout,
             sample_count,
             true,
+        );
+        let effect_particle_distortion_pipeline = create_effect_particle_distortion_pipeline(
+            &device,
+            &camera_bind_group_layout,
+            &effect_texture_bind_group_layout,
+            &effect_depth_layout,
+            sample_count,
         );
         let effect_hdr = effect_hdr::EffectHdr::new(&device, format, sample_count);
         let effect_particle_alpha_pipeline = create_effect_particle_pipeline(
@@ -4413,6 +4570,7 @@ impl WindowRenderer {
             effect_particle_additive_pipeline,
             effect_particle_hdr_alpha_pipeline,
             effect_particle_hdr_additive_pipeline,
+            effect_particle_distortion_pipeline,
             effect_hdr_enabled: true,
             effect_hdr,
             effect_quad,
@@ -4420,6 +4578,7 @@ impl WindowRenderer {
             effect_depth_layout,
             effect_depth_cache,
             effect_sampler,
+            effect_repeat_sampler,
             effect_textures,
             effect_batches: Vec::new(),
             effect_mesh,
@@ -4952,8 +5111,23 @@ impl WindowRenderer {
         instances: &[EffectMeshInstance],
         view: EffectMeshView,
     ) -> Result<(), RenderError> {
+        let texture_count = self.effect_textures.len();
+        let patched: Vec<EffectMeshInstance> = instances
+            .iter()
+            .map(|inst| {
+                let mut copy = *inst;
+                if let Some(tex) = self.effect_textures.get(copy.texture_index) {
+                    let flags = u32::from(tex.secondary.is_some())
+                        | (u32::from(tex.mask.is_some()) << 1)
+                        | ((tex.companion_mode & 3) << 2);
+                    copy.particle.material_extra[3] = flags as f32;
+                    copy.particle.sprite_options[3] = if tex.srgb { 0.0 } else { 1.0 };
+                }
+                copy
+            })
+            .collect();
         self.effect_mesh
-            .set(&self.device, &self.queue, instances, view)
+            .set(&self.device, &self.queue, &patched, view, texture_count)
     }
 
     /// Upload one validated package DDS. Identical bytes share the same GPU
@@ -4989,6 +5163,7 @@ impl WindowRenderer {
             &self.device,
             &self.effect_texture_bind_group_layout,
             &self.effect_sampler,
+            &self.effect_repeat_sampler,
             uploaded.texture,
             uploaded.view_format,
             uploaded.source_sha256,
@@ -4998,22 +5173,53 @@ impl WindowRenderer {
     }
 
     /// Bind a decoded secondary texture (noise, distortion or dissolve mask)
-    /// beside an uploaded sprite. Returns the texture index to give particles;
-    /// the pair is cached so repeated calls reuse one binding.
+    /// beside an uploaded sprite.
     pub fn add_effect_texture_pair(
         &mut self,
         sprite_index: usize,
         secondary_index: usize,
     ) -> Result<usize, RenderError> {
-        let (Some(sprite), Some(secondary)) = (
-            self.effect_textures.get(sprite_index),
-            self.effect_textures.get(secondary_index),
-        ) else {
-            return Err(RenderError::InvalidOverlay(
-                "effect texture pair names an unavailable texture".to_owned(),
-            ));
+        self.add_effect_texture_set(sprite_index, Some(secondary_index), None, None, 0)
+    }
+
+    /// Bind optional secondary, `_textureMask`, and `_textureBase`/`_textureNormal`
+    /// companion textures beside an uploaded sprite. Cached by full identity.
+    pub fn add_effect_texture_set(
+        &mut self,
+        sprite_index: usize,
+        secondary_index: Option<usize>,
+        mask_index: Option<usize>,
+        companion_index: Option<usize>,
+        companion_mode: u32,
+    ) -> Result<usize, RenderError> {
+        let sprite = self.effect_textures.get(sprite_index).ok_or_else(|| {
+            RenderError::InvalidOverlay("effect texture set names an unavailable sprite".to_owned())
+        })?;
+        let resolve = |slot: Option<usize>| -> Result<Option<(Arc<wgpu::Texture>, wgpu::TextureFormat, String)>, RenderError> {
+            match slot {
+                Some(idx) => {
+                    let t = self.effect_textures.get(idx).ok_or_else(|| {
+                        RenderError::InvalidOverlay("effect texture set names an unavailable companion".to_owned())
+                    })?;
+                    Ok(Some((Arc::clone(&t._texture), t.view_format, t.source_sha256.clone())))
+                }
+                None => Ok(None),
+            }
         };
-        let identity = format!("{}+{}", sprite.source_sha256, secondary.source_sha256);
+        let sec = resolve(secondary_index)?;
+        let msk = resolve(mask_index)?;
+        let cmp = resolve(companion_index)?;
+        if sec.is_none() && msk.is_none() && cmp.is_none() {
+            return Ok(sprite_index);
+        }
+        let identity = format!(
+            "{}+{}+{}+{}+{}",
+            sprite.source_sha256,
+            sec.as_ref().map_or("-", |v| v.2.as_str()),
+            msk.as_ref().map_or("-", |v| v.2.as_str()),
+            cmp.as_ref().map_or("-", |v| v.2.as_str()),
+            companion_mode,
+        );
         if let Some(index) = self
             .effect_textures
             .iter()
@@ -5021,14 +5227,18 @@ impl WindowRenderer {
         {
             return Ok(index);
         }
-        let texture = effect_texture_pair_binding(
+        let texture = effect_texture_set_binding(
             &self.device,
             &self.effect_texture_bind_group_layout,
             &self.effect_sampler,
+            &self.effect_repeat_sampler,
             Arc::clone(&sprite._texture),
             sprite.view_format,
             identity,
-            Some((Arc::clone(&secondary._texture), secondary.view_format)),
+            sec.map(|(t, f, _)| (t, f)),
+            msk.map(|(t, f, _)| (t, f)),
+            cmp.map(|(t, f, _)| (t, f)),
+            companion_mode,
         );
         self.effect_textures.push(texture);
         Ok(self.effect_textures.len() - 1)
@@ -5067,19 +5277,63 @@ impl WindowRenderer {
     /// Light the preview mesh from an effect emitter, or turn the light off.
     /// Viewport-only; the light is never written into exported data.
     pub fn set_effect_point_light(&mut self, light: Option<EffectPointLight>) {
-        let (position, colour) = EffectPointLight::uniform(light);
-        if self.camera_uniform.effect_light_position == position
-            && self.camera_uniform.effect_light_colour == colour
+        match light {
+            Some(l) => self.set_effect_point_lights(&[l]),
+            None => self.set_effect_point_lights(&[]),
+        }
+    }
+
+    /// Light the preview mesh from up to 4 clustered effect emitters.
+    /// Viewport-only; never exported.
+    pub fn set_effect_point_lights(&mut self, lights: &[EffectPointLight]) {
+        let (p0, c0) = EffectPointLight::uniform(lights.first().copied());
+        let mut extra_pos = [[0.0, 0.0, 0.0, 1.0]; 3];
+        let mut extra_col = [[0.0; 4]; 3];
+        for (slot, light) in lights.iter().skip(1).take(3).enumerate() {
+            let (p, c) = EffectPointLight::uniform(Some(*light));
+            extra_pos[slot] = p;
+            extra_col[slot] = c;
+        }
+        if self.camera_uniform.effect_light_position == p0
+            && self.camera_uniform.effect_light_colour == c0
+            && self.camera_uniform.effect_extra_lights_position == extra_pos
+            && self.camera_uniform.effect_extra_lights_colour == extra_col
         {
             return;
         }
-        self.camera_uniform.effect_light_position = position;
-        self.camera_uniform.effect_light_colour = colour;
+        self.camera_uniform.effect_light_position = p0;
+        self.camera_uniform.effect_light_colour = c0;
+        self.camera_uniform.effect_extra_lights_position = extra_pos;
+        self.camera_uniform.effect_extra_lights_colour = extra_col;
         self.queue.write_buffer(
             &self.camera_buffer,
             0,
             bytemuck::bytes_of(&self.camera_uniform),
         );
+    }
+
+    /// Set Stage atmosphere environment scale (1.0 default, <1.0 in Dark Arena/Dusk/Night).
+    pub fn set_stage_env_scale(&mut self, scale: f32) {
+        let clamped = if scale.is_finite() {
+            scale.clamp(0.02, 2.0)
+        } else {
+            1.0
+        };
+        if (self.camera_uniform.stage_lighting[0] - clamped).abs() <= 1.0e-4 {
+            return;
+        }
+        self.camera_uniform.stage_lighting[0] = clamped;
+        self.queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&self.camera_uniform),
+        );
+    }
+
+    pub(crate) fn has_effect_refraction(&self) -> bool {
+        self.effect_batches
+            .iter()
+            .any(|batch| batch.blend == EffectBlendMode::Distortion)
     }
 
     /// Publish bounded billboard/ribbon instances. Alpha particles retain a
@@ -5148,7 +5402,13 @@ impl WindowRenderer {
             .iter()
             .map(|instance| {
                 let texture = &self.effect_textures[instance.texture_index];
-                let (material, material_extra) = instance.material.gpu(texture.secondary.is_some());
+                let (material, material_extra) = instance.material.gpu_with_flags(
+                    texture.secondary.is_some(),
+                    texture.mask.is_some(),
+                    texture.companion_mode,
+                );
+                let (material_mask, material_shading, material_uv) =
+                    instance.material.gpu_extended();
                 GpuEffectBillboardInstance {
                     center: instance.center,
                     axis_right: instance.axis_right,
@@ -5175,6 +5435,9 @@ impl WindowRenderer {
                     third_uv: instance.triangle_uvs.map(|uv| uv[2]).unwrap_or([0.0; 2]),
                     material,
                     material_extra,
+                    material_mask,
+                    material_shading,
+                    material_uv,
                 }
             })
             .collect::<Vec<_>>();
@@ -5733,210 +5996,226 @@ impl WindowRenderer {
                 self.material_revision,
             )
         });
-        {
-            let (mesh_color_view, resolve_target, store) = if let Some(target) = multisample {
-                (&target.view, Some(view), wgpu::StoreOp::Store)
-            } else {
-                (view, None, wgpu::StoreOp::Store)
-            };
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("CDMW Rust Mesh Lab viewport"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mesh_color_view,
-                    resolve_target,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(view_mode_background(
-                            self.view_mode,
-                            if self.camera_uniform.lighting_preset == 2 {
-                                clear_colour_for_target(
-                                    [0.006, 0.008, 0.012, self.clear_colour.a as f32],
-                                    self.config.format.is_srgb(),
-                                )
-                            } else {
-                                self.clear_colour
-                            },
-                        )),
-                        store,
-                    },
-                    depth_slice: None,
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth.view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
+        let mut record_opaque_and_ao = |target_view: &wgpu::TextureView,
+                                        target_ms: Option<&wgpu::TextureView>| {
+            {
+                let (mesh_color_view, resolve_target, store) = if let Some(ms_view) = target_ms {
+                    (ms_view, Some(target_view), wgpu::StoreOp::Store)
+                } else {
+                    (target_view, None, wgpu::StoreOp::Store)
+                };
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("CDMW Rust Mesh Lab viewport"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: mesh_color_view,
+                        resolve_target,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(view_mode_background(
+                                self.view_mode,
+                                if self.camera_uniform.lighting_preset == 2 {
+                                    clear_colour_for_target(
+                                        [0.006, 0.008, 0.012, self.clear_colour.a as f32],
+                                        self.config.format.is_srgb(),
+                                    )
+                                } else {
+                                    self.clear_colour
+                                },
+                            )),
+                            store,
+                        },
+                        depth_slice: None,
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &depth.view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
                     }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            if let Some(mesh) = &self.mesh {
-                if let Some([x, y, width, height]) = viewport {
-                    let maximum_x = output_width.saturating_sub(1) as f32;
-                    let maximum_y = output_height.saturating_sub(1) as f32;
-                    let x = x.clamp(0.0, maximum_x);
-                    let y = y.clamp(0.0, maximum_y);
-                    let width = width.max(1.0).min(output_width as f32 - x);
-                    let height = height.max(1.0).min(output_height as f32 - y);
-                    pass.set_viewport(x, y, width, height, 0.0, 1.0);
-                    let scissor_x = x.floor() as u32;
-                    let scissor_y = y.floor() as u32;
-                    let scissor_right = (x + width).ceil().min(output_width as f32) as u32;
-                    let scissor_bottom = (y + height).ceil().min(output_height as f32) as u32;
-                    pass.set_scissor_rect(
-                        scissor_x,
-                        scissor_y,
-                        scissor_right.saturating_sub(scissor_x).max(1),
-                        scissor_bottom.saturating_sub(scissor_y).max(1),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                if let Some(mesh) = &self.mesh {
+                    if let Some([x, y, width, height]) = viewport {
+                        let maximum_x = output_width.saturating_sub(1) as f32;
+                        let maximum_y = output_height.saturating_sub(1) as f32;
+                        let x = x.clamp(0.0, maximum_x);
+                        let y = y.clamp(0.0, maximum_y);
+                        let width = width.max(1.0).min(output_width as f32 - x);
+                        let height = height.max(1.0).min(output_height as f32 - y);
+                        pass.set_viewport(x, y, width, height, 0.0, 1.0);
+                        let scissor_x = x.floor() as u32;
+                        let scissor_y = y.floor() as u32;
+                        let scissor_right = (x + width).ceil().min(output_width as f32) as u32;
+                        let scissor_bottom = (y + height).ceil().min(output_height as f32) as u32;
+                        pass.set_scissor_rect(
+                            scissor_x,
+                            scissor_y,
+                            scissor_right.saturating_sub(scissor_x).max(1),
+                            scissor_bottom.saturating_sub(scissor_y).max(1),
+                        );
+                    }
+                    self.face_selection.prepare_depth(
+                        &mut pass,
+                        mesh,
+                        &self.default_material_binding,
+                        &self.camera_bind_group,
+                        self.view_mode,
+                        self.face_selection_xray,
                     );
-                }
-                self.face_selection.prepare_depth(
-                    &mut pass,
-                    mesh,
-                    &self.default_material_binding,
-                    &self.camera_bind_group,
-                    self.view_mode,
-                    self.face_selection_xray,
-                );
-                self.rig_weights.prepare_depth(
-                    &mut pass,
-                    mesh,
-                    &self.default_material_binding,
-                    &self.camera_bind_group,
-                    self.view_mode,
-                    self.view_mode == ViewMode::XRay,
-                );
-                if let Some(shadow) = &shadow {
-                    pass.set_bind_group(3, shadow.binding, &[]);
-                    if self.ground_visible {
-                        let (low, high) = mesh
-                            .lighting_bounds
-                            .world_bounds(&self.camera_uniform, &mesh.material_ranges);
-                        if high.cmpgt(low).any() {
-                            material_layers::bind(&mut pass, &self.default_material_binding);
-                            pass.set_bind_group(1, &self.camera_bind_group, &[]);
-                            self.ground.draw(
-                                &self.queue,
-                                &mut pass,
-                                ground::quad(
-                                    low,
-                                    high,
-                                    self.ground_grid,
-                                    view_mode_darkens_background(self.view_mode),
-                                ),
-                            );
+                    self.rig_weights.prepare_depth(
+                        &mut pass,
+                        mesh,
+                        &self.default_material_binding,
+                        &self.camera_bind_group,
+                        self.view_mode,
+                        self.view_mode == ViewMode::XRay,
+                    );
+                    if let Some(shadow) = &shadow {
+                        pass.set_bind_group(3, shadow.binding, &[]);
+                        if self.ground_visible {
+                            let (low, high) = mesh
+                                .lighting_bounds
+                                .world_bounds(&self.camera_uniform, &mesh.material_ranges);
+                            if high.cmpgt(low).any() {
+                                material_layers::bind(&mut pass, &self.default_material_binding);
+                                pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                                self.ground.draw(
+                                    &self.queue,
+                                    &mut pass,
+                                    ground::quad(
+                                        low,
+                                        high,
+                                        self.ground_grid,
+                                        view_mode_darkens_background(self.view_mode),
+                                    ),
+                                );
+                            }
                         }
                     }
-                }
-                draw_mesh(
-                    &mut pass,
-                    mesh,
-                    &self.default_material_binding,
-                    &self.active_material_bindings,
-                    &self.camera_bind_group,
-                    &self.solid_pipeline,
-                    self.cutout_pipeline.as_ref(),
-                    &self.blended_pipeline,
-                    Some(&self.glass_pipelines),
-                    transparency.as_ref(),
-                    &self.wire_pipeline,
-                    &self.xray_wire_pipeline,
-                    &self.point_pipeline,
-                    &self.xray_pipeline,
-                    &self.normal_pipeline,
-                    &self.bounds_pipeline,
-                    &self.bone_pipeline,
-                    if self.preview_lines_xray {
-                        &self.effect_pipeline
-                    } else {
-                        &self.guide_pipeline
-                    },
-                    &self.effect_pipeline,
-                    self.skeleton_lines.as_ref(),
-                    self.preview_lines.as_ref(),
-                    self.effect_lines.as_ref(),
-                    self.view_mode,
-                    self.show_normals,
-                    self.show_bounds,
-                    false, // Skeleton context is drawn above weight and selection colours below.
-                );
-                if self.camera_uniform.effect_light_colour[3] > 0.0
-                    && effect_light_lit_mode(self.view_mode)
-                {
-                    pass.set_vertex_buffer(0, mesh.vertex.slice(..));
-                    pass.set_bind_group(1, &self.camera_bind_group, &[]);
-                    draw_textured_solid(
+                    draw_mesh(
                         &mut pass,
                         mesh,
                         &self.default_material_binding,
                         &self.active_material_bindings,
-                        &self.effect_light,
-                        None,
-                        &self.effect_light,
-                        None,
-                        None,
-                    );
-                }
-                if self.effect_batches.is_empty() && self.effect_mesh.is_empty() {
-                    self.rig_weights.draw(
-                        &mut pass,
-                        &self.default_material_binding,
                         &self.camera_bind_group,
-                        self.view_mode == ViewMode::XRay,
-                    );
-                    self.face_selection.draw(
-                        &mut pass,
-                        &self.default_material_binding,
-                        &self.camera_bind_group,
-                        self.face_selection_xray,
-                    );
-                    self.refit_warning.draw(
-                        &mut pass,
-                        &self.default_material_binding,
-                        &self.camera_bind_group,
-                        true,
-                    );
-                    self.part_hover.draw(
-                        &mut pass,
-                        &self.default_material_binding,
-                        &self.camera_bind_group,
-                        true,
-                    );
-                }
-                if self.show_bones
-                    && let Some(lines) = &self.skeleton_lines
-                {
-                    material_layers::bind(&mut pass, &self.default_material_binding);
-                    pass.set_bind_group(1, &self.camera_bind_group, &[]);
-                    draw_overlay_lines(
-                        &mut pass,
-                        &lines.vertices,
-                        lines.vertex_count,
+                        &self.solid_pipeline,
+                        self.cutout_pipeline.as_ref(),
+                        &self.blended_pipeline,
+                        Some(&self.glass_pipelines),
+                        transparency.as_ref(),
+                        &self.wire_pipeline,
+                        &self.xray_wire_pipeline,
+                        &self.point_pipeline,
+                        &self.xray_pipeline,
+                        &self.normal_pipeline,
+                        &self.bounds_pipeline,
                         &self.bone_pipeline,
+                        if self.preview_lines_xray {
+                            &self.effect_pipeline
+                        } else {
+                            &self.guide_pipeline
+                        },
+                        &self.effect_pipeline,
+                        self.skeleton_lines.as_ref(),
+                        self.preview_lines.as_ref(),
+                        self.effect_lines.as_ref(),
+                        self.view_mode,
+                        self.show_normals,
+                        self.show_bounds,
+                        false, // Skeleton context is drawn above weight and selection colours below.
                     );
+                    let has_effect_light = self.camera_uniform.effect_light_colour[3] > 0.0
+                        || self
+                            .camera_uniform
+                            .effect_extra_lights_colour
+                            .iter()
+                            .any(|c| c[3] > 0.0);
+                    if has_effect_light && effect_light_lit_mode(self.view_mode) {
+                        pass.set_vertex_buffer(0, mesh.vertex.slice(..));
+                        pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                        draw_textured_solid(
+                            &mut pass,
+                            mesh,
+                            &self.default_material_binding,
+                            &self.active_material_bindings,
+                            &self.effect_light,
+                            None,
+                            &self.effect_light,
+                            None,
+                            None,
+                        );
+                    }
+                    if self.effect_batches.is_empty() && self.effect_mesh.is_empty() {
+                        self.rig_weights.draw(
+                            &mut pass,
+                            &self.default_material_binding,
+                            &self.camera_bind_group,
+                            self.view_mode == ViewMode::XRay,
+                        );
+                        self.face_selection.draw(
+                            &mut pass,
+                            &self.default_material_binding,
+                            &self.camera_bind_group,
+                            self.face_selection_xray,
+                        );
+                        self.refit_warning.draw(
+                            &mut pass,
+                            &self.default_material_binding,
+                            &self.camera_bind_group,
+                            true,
+                        );
+                        self.part_hover.draw(
+                            &mut pass,
+                            &self.default_material_binding,
+                            &self.camera_bind_group,
+                            true,
+                        );
+                    }
+                    if self.show_bones
+                        && let Some(lines) = &self.skeleton_lines
+                    {
+                        material_layers::bind(&mut pass, &self.default_material_binding);
+                        pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                        draw_overlay_lines(
+                            &mut pass,
+                            &lines.vertices,
+                            lines.vertex_count,
+                            &self.bone_pipeline,
+                        );
+                    }
                 }
             }
-        }
-        if let Some(shadow) = &shadow {
-            let (color, resolve) =
-                multisample.map_or((view, None), |target| (&target.view, Some(view)));
-            self.ambient_occlusion.record(
+            if let Some(shadow) = &shadow {
+                let (color, resolve) =
+                    target_ms.map_or((target_view, None), |ms_view| (ms_view, Some(target_view)));
+                self.ambient_occlusion.record(
+                    &self.device,
+                    &self.queue,
+                    encoder,
+                    color,
+                    resolve,
+                    &depth.view,
+                    depth.id,
+                    &self.camera_uniform,
+                    shadow.radius,
+                    [output_width, output_height],
+                    viewport,
+                    self.view_mode,
+                    self.lighting_depth_settings,
+                );
+            }
+        };
+        if self.mesh.is_some() && self.has_effect_refraction() {
+            self.effect_hdr.prepare_refraction_scene(
                 &self.device,
-                &self.queue,
-                encoder,
-                color,
-                resolve,
-                &depth.view,
-                depth.id,
-                &self.camera_uniform,
-                shadow.radius,
                 [output_width, output_height],
-                viewport,
-                self.view_mode,
-                self.lighting_depth_settings,
+                |scene_view, scene_ms| record_opaque_and_ao(scene_view, scene_ms),
             );
+        } else {
+            record_opaque_and_ao(view, multisample.map(|t| &t.view));
         }
         effect_depth::render(
             self,
@@ -9803,7 +10082,12 @@ fn record_headless_pass(
         show_overlays,
         show_bones,
     );
-    if camera_uniform.effect_light_colour[3] > 0.0 && effect_light_lit_mode(mode) {
+    let has_effect_light = camera_uniform.effect_light_colour[3] > 0.0
+        || camera_uniform
+            .effect_extra_lights_colour
+            .iter()
+            .any(|c| c[3] > 0.0);
+    if has_effect_light && effect_light_lit_mode(mode) {
         pass.set_vertex_buffer(0, mesh.vertex.slice(..));
         pass.set_bind_group(1, camera_bind_group, &[]);
         draw_textured_solid(
@@ -10316,33 +10600,33 @@ struct Pipelines {
 }
 
 fn create_effect_texture_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("CDMW Rust Preview effect sprite layout"),
         entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
+            tex_entry(0),
             wgpu::BindGroupLayoutEntry {
                 binding: 1,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
+            tex_entry(2),
+            tex_entry(3),
+            tex_entry(4),
             wgpu::BindGroupLayoutEntry {
-                binding: 2,
+                binding: 5,
                 visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
         ],
@@ -10387,10 +10671,24 @@ fn create_effect_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     })
 }
 
+fn create_effect_repeat_sampler(device: &wgpu::Device) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("CDMW Rust Preview effect repeat sampler"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        address_mode_w: wgpu::AddressMode::Repeat,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        ..wgpu::SamplerDescriptor::default()
+    })
+}
+
 fn effect_texture_binding(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
+    repeat_sampler: &wgpu::Sampler,
     texture: Arc<wgpu::Texture>,
     view_format: wgpu::TextureFormat,
     source_sha256: String,
@@ -10399,6 +10697,7 @@ fn effect_texture_binding(
         device,
         layout,
         sampler,
+        repeat_sampler,
         texture,
         view_format,
         source_sha256,
@@ -10406,30 +10705,66 @@ fn effect_texture_binding(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn effect_texture_pair_binding(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
+    repeat_sampler: &wgpu::Sampler,
     texture: Arc<wgpu::Texture>,
     view_format: wgpu::TextureFormat,
     source_sha256: String,
     secondary: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+) -> GpuEffectTexture {
+    effect_texture_set_binding(
+        device,
+        layout,
+        sampler,
+        repeat_sampler,
+        texture,
+        view_format,
+        source_sha256,
+        secondary,
+        None,
+        None,
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn effect_texture_set_binding(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    repeat_sampler: &wgpu::Sampler,
+    texture: Arc<wgpu::Texture>,
+    view_format: wgpu::TextureFormat,
+    source_sha256: String,
+    secondary: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    mask: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    companion: Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>,
+    companion_mode: u32,
 ) -> GpuEffectTexture {
     let view = texture.create_view(&wgpu::TextureViewDescriptor {
         label: Some("CDMW Rust Preview effect sprite view"),
         format: Some(view_format),
         ..wgpu::TextureViewDescriptor::default()
     });
-    let secondary_view = secondary.as_ref().map_or_else(
-        || view.clone(),
-        |(texture, format)| {
-            texture.create_view(&wgpu::TextureViewDescriptor {
-                label: Some("CDMW Rust Preview effect secondary view"),
-                format: Some(*format),
-                ..wgpu::TextureViewDescriptor::default()
-            })
-        },
-    );
+    let opt_view = |slot: &Option<(Arc<wgpu::Texture>, wgpu::TextureFormat)>, label| {
+        slot.as_ref().map_or_else(
+            || view.clone(),
+            |(tex, fmt)| {
+                tex.create_view(&wgpu::TextureViewDescriptor {
+                    label: Some(label),
+                    format: Some(*fmt),
+                    ..wgpu::TextureViewDescriptor::default()
+                })
+            },
+        )
+    };
+    let secondary_view = opt_view(&secondary, "CDMW Rust Preview effect secondary view");
+    let mask_view = opt_view(&mask, "CDMW Rust Preview effect mask view");
+    let companion_view = opt_view(&companion, "CDMW Rust Preview effect companion view");
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("CDMW Rust Preview effect sprite binding"),
         layout,
@@ -10446,6 +10781,18 @@ fn effect_texture_pair_binding(
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(&secondary_view),
             },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(&mask_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&companion_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(repeat_sampler),
+            },
         ],
     });
     GpuEffectTexture {
@@ -10454,6 +10801,9 @@ fn effect_texture_pair_binding(
         _texture: texture,
         view_format,
         secondary,
+        mask,
+        _companion: companion,
+        companion_mode,
         bind_group,
     }
 }
@@ -10463,6 +10813,7 @@ fn create_procedural_effect_texture(
     queue: &wgpu::Queue,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
+    repeat_sampler: &wgpu::Sampler,
 ) -> GpuEffectTexture {
     const SIZE: u32 = 64;
     let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
@@ -10515,6 +10866,7 @@ fn create_procedural_effect_texture(
         device,
         layout,
         sampler,
+        repeat_sampler,
         texture,
         wgpu::TextureFormat::Rgba8UnormSrgb,
         "procedural-soft-sprite-v1".to_owned(),
@@ -10576,7 +10928,7 @@ fn create_effect_light_pipeline(
 
 /// The particle shader source for a sample count, optionally writing linear
 /// premultiplied HDR light instead of tone-mapped display colour.
-fn effect_particle_shader_source(sample_count: u32, hdr: bool) -> String {
+fn effect_particle_shader_source(sample_count: u32, hdr: bool, additive: bool) -> String {
     let mut source = effect_particle_shader::SHADER.to_owned();
     if sample_count > 1 {
         source = source
@@ -10591,6 +10943,12 @@ fn effect_particle_shader_source(sample_count: u32, hdr: bool) -> String {
             "const EFFECT_HDR_OUTPUT: bool = false;",
             "const EFFECT_HDR_OUTPUT: bool = true;",
         );
+        if additive {
+            source = source.replace(
+                "const EFFECT_HDR_ADDITIVE: bool = false;",
+                "const EFFECT_HDR_ADDITIVE: bool = true;",
+            );
+        }
     }
     source
 }
@@ -10617,6 +10975,42 @@ fn create_effect_particle_pipeline_hdr(
             "CDMW HDR alpha effect particles"
         },
         true,
+        additive,
+        "fs_effect_particle",
+    )
+}
+
+fn create_effect_particle_distortion_pipeline(
+    device: &wgpu::Device,
+    camera_layout: &wgpu::BindGroupLayout,
+    effect_layout: &wgpu::BindGroupLayout,
+    depth_layout: &wgpu::BindGroupLayout,
+    sample_count: u32,
+) -> wgpu::RenderPipeline {
+    let additive_offset = wgpu::BlendState {
+        color: wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        },
+        alpha: wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        },
+    };
+    create_effect_particle_pipeline_with(
+        device,
+        effect_hdr::DISTORTION_FORMAT,
+        camera_layout,
+        effect_layout,
+        depth_layout,
+        sample_count,
+        additive_offset,
+        "CDMW screen distortion effect particles",
+        false,
+        false,
+        "fs_effect_distortion",
     )
 }
 
@@ -10641,6 +11035,8 @@ fn create_effect_particle_pipeline(
         blend,
         label,
         false,
+        false,
+        "fs_effect_particle",
     )
 }
 
@@ -10655,10 +11051,14 @@ fn create_effect_particle_pipeline_with(
     blend: wgpu::BlendState,
     label: &str,
     hdr: bool,
+    additive: bool,
+    fragment_entry: &str,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("CDMW Rust Preview effect particle shader"),
-        source: wgpu::ShaderSource::Wgsl(effect_particle_shader_source(sample_count, hdr).into()),
+        source: wgpu::ShaderSource::Wgsl(
+            effect_particle_shader_source(sample_count, hdr, additive).into(),
+        ),
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("CDMW Rust Preview effect particle pipeline layout"),
@@ -10681,7 +11081,7 @@ fn create_effect_particle_pipeline_with(
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,
-            entry_point: Some("fs_effect_particle"),
+            entry_point: Some(fragment_entry),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
@@ -11839,6 +12239,7 @@ fn draw_mesh<'a>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_effect_particles<'a, 'p>(
     pass: &mut wgpu::RenderPass<'p>,
     quad: &'a wgpu::Buffer,
@@ -11848,17 +12249,22 @@ fn draw_effect_particles<'a, 'p>(
     depth_bind_group: &'a wgpu::BindGroup,
     alpha_pipeline: &'a wgpu::RenderPipeline,
     additive_pipeline: &'a wgpu::RenderPipeline,
+    distortion_only: bool,
 ) {
     if batches.is_empty() {
         return;
     }
     pass.set_vertex_buffer(0, quad.slice(..));
     for batch in batches {
+        let is_distortion = batch.blend == EffectBlendMode::Distortion;
+        if is_distortion != distortion_only {
+            continue;
+        }
         let Some(texture) = textures.get(batch.texture_index) else {
             continue;
         };
         pass.set_pipeline(match batch.blend {
-            EffectBlendMode::Additive => additive_pipeline,
+            EffectBlendMode::Additive | EffectBlendMode::Distortion => additive_pipeline,
             EffectBlendMode::Alpha => alpha_pipeline,
         });
         pass.set_bind_group(0, camera_bind_group, &[]);
@@ -14931,8 +15337,47 @@ mod tests {
     }
 
     #[test]
+    fn effect_particle_and_mesh_shaders_parse_and_validate() {
+        for (samples, hdr, additive) in [
+            (1, false, false),
+            (1, true, false),
+            (1, true, true),
+            (4, true, false),
+            (4, true, true),
+        ] {
+            let particle_source = effect_particle_shader_source(samples, hdr, additive);
+            let module =
+                wgpu::naga::front::wgsl::parse_str(&particle_source).expect("particle WGSL parses");
+            wgpu::naga::valid::Validator::new(
+                wgpu::naga::valid::ValidationFlags::all(),
+                wgpu::naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .expect("particle WGSL validates");
+
+            let mesh_source = format!("{particle_source}\n{}", effect_mesh_shader::SHADER);
+            let mesh_module =
+                wgpu::naga::front::wgsl::parse_str(&mesh_source).expect("mesh particle WGSL parses");
+            wgpu::naga::valid::Validator::new(
+                wgpu::naga::valid::ValidationFlags::all(),
+                wgpu::naga::valid::Capabilities::all(),
+            )
+            .validate(&mesh_module)
+            .expect("mesh particle WGSL validates");
+        }
+        let refract_mod =
+            wgpu::naga::front::wgsl::parse_str(effect_hdr::REFRACT_SHADER).expect("refract WGSL parses");
+        wgpu::naga::valid::Validator::new(
+            wgpu::naga::valid::ValidationFlags::all(),
+            wgpu::naga::valid::Capabilities::all(),
+        )
+        .validate(&refract_mod)
+        .expect("refract WGSL validates");
+    }
+
+    #[test]
     fn camera_uniform_matches_the_wgsl_scalar_padding_contract() {
-        assert_eq!(std::mem::size_of::<CameraUniform>(), 400);
+        assert_eq!(std::mem::size_of::<CameraUniform>(), 512);
         let uniform = CameraUniform::new(true);
         // The default leaves the camera-following light and the 1440p veil spacing.
         assert_eq!(uniform.preview_light, [0.0; 4]);

@@ -1776,48 +1776,51 @@ to the Rust preview as presentation display keys through the host's `set_effect_
 `set_effect_preview_controls`, and are never written into the staged effect, the draft, an
 exported `.pae`/`.paem` or a `.cdmw` package.
 
-- **Backdrop** chooses **Studio** (the viewport's own colour), **Dark Arena** or **Dusk**.
-  Additive fire reads best against a dark room.
-- **Light the item from the effect** turns on an approximate coloured point light at the
-  glowing particles, with an intensity from 0 to 16. The mesh lab places it at the
-  luminance-weighted centre of the additive particles. The game's own lighting of the
-  item can differ.
-- The emitter list of the active layer mutes an emitter when you untick it, in the
-  preview only. **Solo selected** draws only the selected emitter and **Show all** clears
-  every mute. Layer solo and these controls never reach the export.
-- **Preview in Live Edit** (hidden unless Live Link is connected) sends the staged effect
-  to the running game through the `effect_apply` operation, with **Clear Live Preview**
-  beside it.
-- A notice line states that the stage is viewport-only, names the approximate emitter
-  light, counts hidden emitters and counts emitters whose secondary layer is approximated,
-  and ends with "Verify the effect in game."
+- **Backdrop** chooses **Studio**, **Dark Arena**, **Dusk** or **Night Torch**,
+  coupling background colour to `stage_env_scale` (`1.0`, `0.18`, `0.45`, `0.08`).
+- **Light the item from the effect** enables up to four spatially clustered point
+  lights (`set_effect_point_lights`) derived from additive sprites and GPU mesh/lightning
+  emitters, shading surfaces, lit smoke and the floor.
+- **Motion** (`Static`, `Idle sway`, `Weapon swing`, `Orbit path`) animates the stage
+  transform so world-space (`!use_local_space`) emitters and ribbons trail cleanly behind.
+- **Show stage floor** (`effect_ground_visible`) toggles the ground plane independently.
+- The emitter list mutes an emitter when unticked in the preview only; **Solo selected**
+  and **Show all** isolate or restore layers without changing exported data.
+- **Preview in Live Edit** sends the staged effect through `effect_apply`, with
+  **Clear Live Preview** beside it.
+- A one-line notice states that stage controls are viewport-only, summarizes active
+  approximations, and prompts in-game verification.
 
 The `new_item.studio` AI tool (wire name `new_item_studio`) drives these same controls;
 see [AI connection tool](#ai-connection-tool).
 
 ### HDR effect pass and secondary layer
 
-This section describes the Rust preview (`cdmw_render_wgpu`, `cdmw_mesh_lab`) and
-`services/effect_secondary_layer.py`. Evidence level: source and offscreen GPU tests
-(below); the game's material graph is approximated, not decoded, and nothing here is an
-in-game observation.
+This section describes the Rust preview (`cdmw_render_wgpu`, `cdmw_mesh_lab`) and Python
+decoders (`effect_secondary_layer.py`, `effect_vector_field.py`, `effect_spline_track.py`,
+`effect_preview_model.py`). Evidence level: source, DXC DXIL disassembly (`c424fdfd_ps` /
+`a9338bec_ps`), read-only shipped `.paem`/`.dds`/`.spline` assets, and offscreen D3D12
+pixel proofs; nothing here is a live in-game observation.
 
-*HDR accumulation and composite.* Effect particles and lightning meshes accumulate
-premultiplied linear light in one shared `Rgba16Float` pass. It reuses the scene depth
-read-only and matches its MSAA count, so occlusion still works; alpha particles
-accumulate coverage in alpha and additive batches leave alpha untouched. One composite
-applies ACES after all effects have blended, as `scene * (1 - coverage) +
-tonemap(light)`, so overlapping additive cores no longer clip per particle. Translucent
-fragments are stored as the light whose tone map equals the plain low-range result, so
-alpha 0.5 is not brightened by ACES after blending. Selection overlays stay on the
-display target.
+*HDR accumulation, composite, bloom & refraction.* Effect particles, B-spline ribbons,
+crossed beams, and GPU-instanced meshes accumulate premultiplied linear light in one
+shared `Rgba16Float` pass matching scene MSAA. Additive HDR pipelines bypass
+`aces_inverse` so soft-edged sprites retain full bloom energy. Multi-mip bloom adds the
+soft-knee halo. When `_sceneDistortionIntensity` is active, `prepare_refraction_scene`
+captures the opaque scene + AO and `resolve_refraction` samples warped coordinates via
+the `Rgba16Float` screen distortion pass.
 
-*Bloom.* A multi-mip chain (half-resolution prefilter, five levels, tent upsample) reads
-the accumulation and screen-blends a halo where effect light exceeds a luminance of 1.
-Opaque mesh emission keeps its own quarter-resolution bloom described under
-[Animated glow](#animated-glow); the two are separate passes.
+*DXIL-verified particle materials, GPU meshes, ribbons & paths.* `@group(1)` binds
+sprite, secondary, mask, coexisting base/normal companion, and repeat sampler; shaders
+evaluate signed `_fresnelAlpha`, 2D RG distortion, `_emissiveIntensityExponent`,
+`_uvTilingAndOffset`, `_useFresnelEmissive`, `_depthBiasAlpha`, `_dissolveAmount`, and
+lit smoke in-scattering. `MeshParticles` accelerates all `_geometryType == 2` meshes,
+`preview_effect_ribbon.rs` tessellates `_geometryType == 4` B-spline ribbons and
+`_geometryType == 6` beams, and `preview_effects.rs` runs 3D RGBA8 DDS vector fields,
+128-sample `SplineObject3D` tracks, carrier sub-emitter anchors, `_alignMode` `0/1/3/4/5/6/7`,
+ground/surface decals (`_geometryType == 3/5`), and `_sequencePlaySpeed`.
 
-*Emitter point light.* `set_effect_point_light` adds an approximate coloured light as an
+*Emitter point light.* `set_effect_point_lights` accepts up to 4 clustered lights as an
 additive, depth-tested pass over opaque surfaces, in the resident and headless renderers.
 
 *Secondary layer.* Each particle instance carries a UV offset and scale, a distortion
@@ -3247,7 +3250,8 @@ studio-evolution surfaces through their own controls, as a click or edit would. 
 `action` is one of `state`, `stage`, `dye_test`, `finish`, `step4_tab`, `ladder_curve` or
 `companion`:
 
-- `stage`: `backdrop` (`studio`, `dark_arena`, `dusk`), `emitter_light`,
+- `stage`: `backdrop` (`studio`, `dark_arena`, `dusk`, `night_torch`), `motion`
+  (`static`, `idle_sway`, `weapon_swing`, `orbit_path`), `ground`, `emitter_light`,
   `light_intensity`, `mute_rows` and `solo_row` on the Visual Effects Stage tab.
 - `dye_test`: `swatches` per R/G/B slot, or `palette`, `slot` and `pick` from the shown
   palette, `highlight` 0 to 4 and `enabled`. The highlight switches the viewport to the

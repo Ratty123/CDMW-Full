@@ -59,6 +59,7 @@ fn verify_samples(
         usage: wgpu::BufferUsages::VERTEX,
     });
     let sampler = create_effect_sampler(device);
+    let repeat_sampler = create_effect_repeat_sampler(device);
     let render_depth = |instance: GpuEffectBillboardInstance,
                         dds: &[u8],
                         opaque_depth: f32,
@@ -69,6 +70,7 @@ fn verify_samples(
             device,
             &effect_layout,
             &sampler,
+            &repeat_sampler,
             uploaded.texture,
             uploaded.view_format,
             uploaded.source_sha256,
@@ -114,6 +116,8 @@ fn verify_samples(
                 queue,
                 &[EffectMeshInstance {
                     mesh_index: 0,
+                    texture_index: 0,
+                    blend: EffectBlendMode::Additive,
                     depth: 0.,
                     particle: EffectMeshParticle {
                         transform: transform.to_cols_array_2d(),
@@ -122,12 +126,19 @@ fn verify_samples(
                         seed: [17, 0, 0, 0],
                         parent_scale: [1.; 4],
                         parent_origin: [0.; 4],
+                        material: [0.; 4],
+                        material_extra: [0.; 4],
+                        material_mask: [0., 0., 1., 1.],
+                        material_shading: [1., 0., 0., 0.],
+                        material_uv: [1., 1., 0., 0.],
+                        sprite_options: [-2., 0., 1., 1.],
                     },
                 }],
                 EffectMeshView {
                     eye_height: [0., 0., 2., SIZE as f32],
                     fov_padding: [0.5, 0., 0., 0.],
                 },
+                textures.len(),
             )?;
         }
         let target = create_headless_color_target(device, format, SIZE, SIZE);
@@ -214,6 +225,7 @@ fn verify_samples(
                     &depth_binding,
                     &pipeline,
                     &pipeline,
+                    false,
                 );
             }
         }
@@ -257,6 +269,9 @@ fn verify_samples(
         third_uv: [0.; 2],
         material: [0.; 4],
         material_extra: [0.; 4],
+        material_mask: [0., 0., 1., 1.],
+        material_shading: [1., 0., 0., 0.],
+        material_uv: [1., 1., 0., 0.],
     };
     let white = [255; 16];
     let center = |pixels: &[u8]| -> [u8; 3] {
@@ -556,6 +571,11 @@ mod tests {
             std::mem::offset_of!(GpuEffectBillboardInstance, uv_rect),
             std::mem::offset_of!(GpuEffectBillboardInstance, sprite_options),
             std::mem::offset_of!(GpuEffectBillboardInstance, third_uv),
+            std::mem::offset_of!(GpuEffectBillboardInstance, material),
+            std::mem::offset_of!(GpuEffectBillboardInstance, material_extra),
+            std::mem::offset_of!(GpuEffectBillboardInstance, material_mask),
+            std::mem::offset_of!(GpuEffectBillboardInstance, material_shading),
+            std::mem::offset_of!(GpuEffectBillboardInstance, material_uv),
         ];
         for (attribute, offset) in GpuEffectBillboardInstance::ATTRIBUTES.iter().zip(offsets) {
             assert_eq!(attribute.offset, offset as u64);

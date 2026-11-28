@@ -2025,7 +2025,10 @@ def build_manifest() -> dict[str, object]:
     from cdmw.domain.new_item import stat_curves as new_item_stat_curves
 
     for path, texts in (
-        ("cdmw/domain/new_item/effect_stage.py", (label for _id, label in new_item_effect_stage.BACKDROPS)),
+        ("cdmw/domain/new_item/effect_stage.py", (
+            *(label for _id, label in new_item_effect_stage.BACKDROPS),
+            *(label for _id, label in new_item_effect_stage.MOTIONS),
+        )),
         ("cdmw/domain/new_item/stat_curves.py", (label for _id, label in new_item_stat_curves.CURVE_MODES)),
         ("cdmw/domain/new_item/appearance.py", (
             *(preset[0] for preset in new_item_appearance.FINISH_PRESETS.values()),
