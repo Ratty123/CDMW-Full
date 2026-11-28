@@ -43,8 +43,8 @@ class MovesBrowserMixin:
         page = QWidget()
         page.setObjectName("movesBrowserPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(6)
+        layout.setContentsMargins(6, 4, 6, 4)
+        layout.setSpacing(4)
 
         has_archives = callable(getattr(self._services(), "chart_catalog", None))
         default_source = "playable" if has_archives else "clips"
@@ -54,7 +54,7 @@ class MovesBrowserMixin:
             ("clips", "Raw .paa clips", "Search and play any .paa motion clip directly."),
         ), value=default_source)
         self._moves_source_switch.changed.connect(self._on_moves_source_changed)
-        layout.addWidget(kit.row(self._moves_source_switch, stretch=False))
+        layout.addWidget(kit.row(self._moves_source_switch, stretch=True))
 
         self._moves_source_stack = QStackedWidget()
         self._moves_source_stack.addWidget(self._build_playable_moves_page())
@@ -72,8 +72,8 @@ class MovesBrowserMixin:
         page = QWidget()
         page.setObjectName("playableMovesPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(6)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(4)
 
         self._playable_chart_box = QComboBox()
         self._playable_chart_box.setToolTip(

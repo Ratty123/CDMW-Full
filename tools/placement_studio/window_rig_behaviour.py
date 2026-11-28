@@ -83,10 +83,12 @@ class RigBehaviourMixin:
         self._behaviour_updating = False
 
     def _build_rig_behaviour_tab(self) -> QWidget:
+        from . import ui_kit as kit
+
         panel = QWidget()
         outer = QVBoxLayout(panel)
-        outer.setContentsMargins(8, 8, 8, 8)
-        outer.setSpacing(6)
+        outer.setContentsMargins(4, 4, 4, 4)
+        outer.setSpacing(4)
 
         # The counterpart to Driven bones' strip, and deliberately the other badge:
         # this file the engine demonstrably reads.
@@ -98,10 +100,10 @@ class RigBehaviourMixin:
 
         self._behaviour_header = QLabel(_NOT_LOADED)
         self._behaviour_header.setWordWrap(True)
+        self._behaviour_header.setToolTip(
+            "Stored rig settings · IK, physics and pose modifiers are not simulated in this preview"
+        )
         outer.addWidget(self._behaviour_header)
-        simulation = QLabel("Stored rig settings · IK, physics and pose modifiers are not simulated in this preview")
-        simulation.setWordWrap(True)
-        outer.addWidget(simulation)
 
         self._behaviour_disabled = QLabel("")
         self._behaviour_disabled.setObjectName("WarningBadge")
@@ -152,8 +154,7 @@ class RigBehaviourMixin:
         self._behaviour_table.itemSelectionChanged.connect(self._on_behaviour_selected)
         outer.addWidget(self._behaviour_table, 1)
 
-        self._behaviour_what = QLabel("")
-        self._behaviour_what.setWordWrap(True)
+        self._behaviour_what = kit.AutoHideHint("")
         outer.addWidget(self._behaviour_what)
 
         edit = QHBoxLayout()
@@ -200,18 +201,13 @@ class RigBehaviourMixin:
     def _build_behaviour_export(self) -> QWidget:
         """What is pending, and where it goes; saved from Your mod like everything else."""
 
-        box = QGroupBox("Your changes here")
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(4)
         self._behaviour_pending = QLabel("No changes.")
+        self._behaviour_pending.setObjectName("HintLabel")
         self._behaviour_pending.setWordWrap(True)
-        layout.addWidget(self._behaviour_pending)
-        note = QLabel("Saved together with your other changes: open Your mod and choose Save as mod.")
-        note.setObjectName("HintLabel")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        return box
+        self._behaviour_pending.setToolTip(
+            "Saved together with your other changes: open Your mod and choose Save as mod."
+        )
+        return self._behaviour_pending
 
     # ------------------------------------------------------------------ loading
 

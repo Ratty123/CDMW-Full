@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -58,8 +59,8 @@ class LiveMocapMixin:
         panel = QWidget()
         self._live_mocap_panel = panel
         outer = QVBoxLayout(panel)
-        outer.setContentsMargins(0, 0, 0, 6)
-        outer.setSpacing(6)
+        outer.setContentsMargins(0, 0, 0, 2)
+        outer.setSpacing(3)
 
         form = kit.Form()
 
@@ -68,7 +69,7 @@ class LiveMocapMixin:
             "Starting live webcam monitor…"
         ))
         self._live_mocap_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._live_mocap_preview.setFixedHeight(155)
+        self._live_mocap_preview.setFixedHeight(115)
         self._live_mocap_preview.setStyleSheet(
             "background-color: #111317; color: #c8d0dc; padding: 6px; border: 1px solid #2b303a; border-radius: 6px;"
         )
@@ -103,7 +104,7 @@ class LiveMocapMixin:
         self._live_mocap_progress.setRange(0, 100)
         self._live_mocap_progress.setVisible(False)
         mb_lay.addWidget(self._live_mocap_model_status)
-        mb_lay.addWidget(self._live_mocap_download_button)
+        mb_lay.addWidget(kit.row(self._live_mocap_download_button))
         mb_lay.addWidget(self._live_mocap_progress)
         self._live_mocap_model_bar.setVisible(False)
         form.add_wide(self._live_mocap_model_bar)
@@ -111,6 +112,7 @@ class LiveMocapMixin:
         # Primary live controls row.
         self._live_mocap_record_button = QPushButton(translate_active_ui_text("Record"))
         self._live_mocap_record_button.setObjectName("EditorPrimaryButton")
+        self._live_mocap_record_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self._live_mocap_record_button.clicked.connect(self._toggle_live_mocap_recording)
         self._live_mocap_calibrate_button = QPushButton(translate_active_ui_text("Calibrate neutral"))
         self._live_mocap_calibrate_button.setToolTip(translate_active_ui_text(
@@ -132,10 +134,8 @@ class LiveMocapMixin:
         self._live_mocap_weapon_combo.addItem(translate_active_ui_text("in hand (held)"), "held")
         self._live_mocap_weapon_combo.addItem(translate_active_ui_text("put away (stowed)"), "stowed")
         self._live_mocap_weapon_combo.currentIndexChanged.connect(self._on_live_mocap_weapon_changed)
-        self._live_mocap_socket_hint = QLabel("")
-        self._live_mocap_socket_hint.setObjectName("HintLabel")
-        self._live_mocap_socket_hint.setWordWrap(True)
-        form.add("Weapon", self._live_mocap_weapon_combo)
+        self._live_mocap_socket_hint = kit.AutoHideHint("")
+        form.add("Weapon", kit.row(self._live_mocap_weapon_combo))
         form.add_wide(self._live_mocap_socket_hint)
 
         # Live tuning controls.
@@ -215,6 +215,7 @@ class LiveMocapMixin:
 
         self._live_mocap_apply_button = QPushButton(translate_active_ui_text("Apply to Timeline"))
         self._live_mocap_apply_button.setObjectName("EditorPrimaryButton")
+        self._live_mocap_apply_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self._live_mocap_apply_button.clicked.connect(self._apply_live_mocap_to_timeline)
         self._live_mocap_retake_button = QPushButton(translate_active_ui_text("Retake"))
         self._live_mocap_retake_button.clicked.connect(self._retake_live_mocap)
@@ -223,9 +224,7 @@ class LiveMocapMixin:
         self._live_mocap_trim_widget.setVisible(False)
         form.add_wide(self._live_mocap_trim_widget)
 
-        self._live_mocap_status = QLabel("")
-        self._live_mocap_status.setObjectName("HintLabel")
-        self._live_mocap_status.setWordWrap(True)
+        self._live_mocap_status = kit.AutoHideHint("")
         form.add_wide(self._live_mocap_status)
 
         outer.addWidget(kit.Section(translate_active_ui_text("Live Webcam Puppet"), form, expanded=True))

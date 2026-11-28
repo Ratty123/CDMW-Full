@@ -13,6 +13,7 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -67,17 +68,28 @@ class ArmourPickerMixin:
 
     def _build_armour_tab(self) -> QWidget:
         from . import ui_kit as kit
+        from .layout_util import let_header_shrink
 
         page = kit.InspectorPage()
-        form = kit.Form()
-        for slot, label in SLOTS:
+        grid_holder = QWidget()
+        grid = QGridLayout(grid_holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        for index, (slot, label) in enumerate(SLOTS):
             box = QComboBox()
             box.addItem(NONE_LABEL, "")
             box.setEnabled(False)
             box.currentIndexChanged.connect(self._on_armour_changed)
-            form.add(label, box)
+            row = index // 2
+            col = (index % 2) * 2
+            grid.addWidget(kit.caption(label), row, col)
+            grid.addWidget(box, row, col + 1)
             self._armour_boxes[slot] = box
-        page.add(kit.Section("Worn", form))
+        let_header_shrink(combos=tuple(self._armour_boxes.values()))
+        page.add(kit.Section("Worn", grid_holder))
         self._fill_armour_boxes()
         clear = QPushButton("Undress")
         clear.setToolTip("Clear every slot back to the bare body")
@@ -155,6 +167,8 @@ class ArmourPickerMixin:
     def _fill_armour_boxes(self) -> None:
         """List each slot's pieces; nothing to do while the tab is not built."""
 
+        from .layout_util import fit_popup
+
         model = self._session.model if self._session is not None else ""
         for slot, box in self._armour_boxes.items():
             pieces = self._armour_index.pieces(model, slot)
@@ -163,6 +177,7 @@ class ArmourPickerMixin:
             box.addItem(NONE_LABEL, "")
             for piece in pieces:
                 box.addItem(piece.name, piece.path)
+            fit_popup(box)
             box.setEnabled(bool(pieces))
             box.blockSignals(False)
 

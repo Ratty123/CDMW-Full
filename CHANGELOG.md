@@ -39,6 +39,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Changed
 
+- **Motion & Combat layout**: moved the right-hand inspector (**Carry & Fit**, **Moves & Animation**, **Your mod**, **Rig & Charts**) to span the full height of the window beside the 3D viewport and **Sequencer** dock, added a **Hide / Show** collapse toggle to the timeline toolbar, and compacted oversized buttons, segmented bars, Armour slots (2-column grid), and panel padding across all tabs.
 - **Edit Game Table Values** (Browse Archives) offers more values to change: item durability and maximum stack, sharpness, shop sell shares and restock limits, buff levels and stat changes, skill levels, mercenary slot expansions, royal supply quantities, status switches, vehicle speeds and the house placement limit. Create New Item still offers only the tables it offered before.
 - Mesh Editor's **Keep layers underneath** (experimental) in **Build Mod** now offers **Nude**, so a trimmed or revealing garment can stop cutting the skin it now leaves bare. Only the garment's own cut changes: whole-part hide rules, from this or other equipment, can still hide skin. Test in game. For Morph & Refit outfits it cannot be combined with **Body hiding**, which changes the same shrink tags.
 - After CDMW closes unexpectedly, the offer to recover your work now also covers `.cdmwproj` projects and the UI & HUD Studio and Atmosphere & Weather drafts saved in that session, not only Mesh Editor drafts. Nothing is changed or deleted until you choose.

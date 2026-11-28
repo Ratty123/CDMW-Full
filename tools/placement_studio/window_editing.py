@@ -116,7 +116,7 @@ class EditPanelMixin:
                     "Move one step. The directions follow the bone this point is attached to, "
                     "not the screen, so watch the view to see which way it goes."
                 )
-                button.setFixedWidth(38)
+                button.setFixedWidth(32)
                 button.clicked.connect(
                     lambda _checked=False, i=index, s=sign: self._nudge_axis(i, s)
                 )
@@ -179,7 +179,7 @@ class EditPanelMixin:
             button = QPushButton(glyph)
             button.setAccessibleName(spoken)
             button.setToolTip(hint)
-            button.setFixedWidth(34)
+            button.setFixedWidth(28)
             button.clicked.connect(
                 lambda _checked=False, a=axis, s=sign: self._turn_in_view(a, s))
             self._turn_buttons.append(button)

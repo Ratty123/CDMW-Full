@@ -77,8 +77,8 @@ class ClipBrowserMixin:
     def _build_clip_browser(self) -> QWidget:
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(6)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
 
         self._clip_rig_box = QComboBox()
         self._clip_rig_box.setMinimumWidth(110)

@@ -42,7 +42,7 @@ covers what the combat work (2026-11) added and where everything is owned.
 
 ## Tabs
 
-The tab bar on the right of the 3D view holds **4 top-level tabs** above the resizable full-width **Sequencer** dock (`_sequencer_dock`, shown while **Moves & Animation** is open):
+The tab bar on the right spans the **full height** of the window and holds **4 top-level tabs**, while the resizable **Sequencer** dock (`_sequencer_dock`, shown while **Moves & Animation** is open, with a **Hide / Show** collapse toggle) sits beneath the 3D view:
 
 - **Carry & Fit**: **Carry** (weapon/sheath slot move, left-hand mirror, fine-tune, fit check), **Armour** (dress gear), **Replace draws** (draw-clip swap), and **Timing** (`GapPlot` under the 3D view).
 - **Moves & Animation** opens with an always-visible **Now editing** bar and four sub-tabs:

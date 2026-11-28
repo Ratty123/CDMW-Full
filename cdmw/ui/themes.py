@@ -1387,6 +1387,69 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
     """
 
 
+def _motion_combat_inspector_stylesheet(theme: Dict[str, str], _metrics: Dict[str, int]) -> str:
+    return f"""
+    QFrame#PlacementHeaderBar QPushButton,
+    QFrame#PlacementHeaderBar QComboBox {{
+        padding: 2px 8px;
+        min-height: 18px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs > QTabBar::tab {{
+        padding: 3px 10px;
+        min-height: 20px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QPushButton {{
+        padding: 2px 8px;
+        min-height: 18px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QPushButton#EditorPrimaryButton {{
+        padding: 2px 10px;
+        min-height: 19px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QToolButton#SectionToggle {{
+        background: {theme["surface_alt"]};
+        color: {theme["text_strong"]};
+        border: none;
+        border-bottom: 1px solid {theme["border"]};
+        border-radius: 3px;
+        padding: 2px 6px;
+        min-height: 20px;
+        text-align: left;
+        font-weight: 600;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QToolButton#SectionToggle:hover {{
+        background: {theme["button_hover"]};
+    }}
+    QTabWidget#MotionCombatInspectorTabs QToolButton#SectionToggle:checked {{
+        background: {theme["surface_alt"]};
+    }}
+    QTabWidget#MotionCombatInspectorTabs QToolButton#EditorToolButton {{
+        padding: 2px 8px;
+        min-height: 18px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QComboBox,
+    QTabWidget#MotionCombatInspectorTabs QLineEdit,
+    QTabWidget#MotionCombatInspectorTabs QSpinBox,
+    QTabWidget#MotionCombatInspectorTabs QDoubleSpinBox {{
+        padding: 2px 6px;
+        min-height: 18px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QCheckBox,
+    QTabWidget#MotionCombatInspectorTabs QRadioButton {{
+        spacing: 5px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QCheckBox::indicator,
+    QTabWidget#MotionCombatInspectorTabs QRadioButton::indicator {{
+        width: 14px;
+        height: 14px;
+    }}
+    QTabWidget#MotionCombatInspectorTabs QGroupBox {{
+        margin-top: 12px;
+        padding-top: 6px;
+    }}
+    """
+
+
 def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FONT_SIZE,
     data_font_size: int = DEFAULT_UI_DATA_FONT_SIZE,
     density_key: str = DEFAULT_UI_DENSITY,
@@ -1416,4 +1479,5 @@ def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FON
         _problem_report_stylesheet(theme),
         _error_report_stylesheet(theme),
         native_tool_stylesheet(theme),
+        _motion_combat_inspector_stylesheet(theme, metrics),
     ))

@@ -25,16 +25,21 @@ _COLUMNS = ("Owner", "#", "Value name", "Element", "Value")
 
 class BlendSpaceMixin:
     def _build_blend_page(self) -> QWidget:
+        from . import ui_kit as kit
+
         page = QWidget()
         page.setObjectName("blendSpacePage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
         intro = QLabel("Blend spaces mix several clips by a parameter (speed, direction). Only values the file "
                        "stores can change here; whether the game honours an edited value is not proven.")
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)
         layout.addWidget(intro)
         row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
         self._blend_box = QComboBox()
         self._blend_box.setToolTip("The blend spaces the chart in the combat timeline names.")
         self._blend_read_button = QPushButton("Read")
@@ -45,16 +50,17 @@ class BlendSpaceMixin:
         self._blend_table = QTableWidget(0, len(_COLUMNS))
         self._blend_table.setHorizontalHeaderLabels(list(_COLUMNS))
         layout.addWidget(self._blend_table, 1)
-        buttons = QHBoxLayout()
-        self._blend_add_button = QPushButton("Add to Your mod")
-        self._blend_add_button.clicked.connect(self._queue_blend_edits)
-        buttons.addStretch(1)
-        buttons.addWidget(self._blend_add_button)
-        layout.addLayout(buttons)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(6)
         self._blend_status = QLabel("Open a set or a chart in Moves & Animation first.")
         self._blend_status.setObjectName("HintLabel")
         self._blend_status.setWordWrap(True)
-        layout.addWidget(self._blend_status)
+        self._blend_add_button = kit.primary("Add to Your mod")
+        self._blend_add_button.clicked.connect(self._queue_blend_edits)
+        footer.addWidget(self._blend_status, 1)
+        footer.addWidget(self._blend_add_button)
+        layout.addLayout(footer)
         self._blend_rows: tuple = ()
         self._blend_path = ""
         self._blend_data = None

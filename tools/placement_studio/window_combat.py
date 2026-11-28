@@ -77,6 +77,7 @@ class MotionCombatMixin:
         self._undo_context_stack: list[str] = []
         self._combat_redo: dict[str, list[dict]] = {}
         self._duration_sync_dismissed: Optional[tuple] = None
+        self._timeline_collapsed = False
 
     # ── construction (called from Moves & Animation builder) ────────
 
@@ -141,10 +142,13 @@ class MotionCombatMixin:
         self._timeline_zoom_reset.setText("Fit")
         self._timeline_zoom_reset.setToolTip("Reset timeline zoom to full clip.")
         self._timeline_zoom_reset.clicked.connect(lambda: self._combat_timeline.set_zoom(1.0))
+        self._timeline_collapse_button = kit.tool("Hide", "Hide")
+        self._timeline_collapse_button.clicked.connect(self._toggle_timeline_collapse)
         toolbar.addWidget(self._timeline_zoom_out)
         toolbar.addWidget(self._timeline_zoom_label)
         toolbar.addWidget(self._timeline_zoom_in)
         toolbar.addWidget(self._timeline_zoom_reset)
+        toolbar.addWidget(self._timeline_collapse_button)
         col.addLayout(toolbar)
 
         self._duration_sync_bar = QFrame()
@@ -201,13 +205,45 @@ class MotionCombatMixin:
         self._combat_footer = footer
         return footer
 
+    def _toggle_timeline_collapse(self) -> None:
+        from cdmw.services.active_ui_translation import translate_active_ui_text
+
+        collapsed = not bool(getattr(self, "_timeline_collapsed", False))
+        self._timeline_collapsed = collapsed
+        scroll = self.__dict__.get("_combat_timeline_scroll")
+        if scroll is not None:
+            scroll.setVisible(not collapsed)
+        hscroll = self.__dict__.get("_timeline_hscroll")
+        if hscroll is not None:
+            hscroll.setVisible(not collapsed and hscroll.maximum() > 0)
+        dock = getattr(self, "_sequencer_dock", None)
+        if dock is not None:
+            if collapsed:
+                dock.setMinimumHeight(28)
+                dock.setMaximumHeight(28)
+            else:
+                dock.setMinimumHeight(110)
+                dock.setMaximumHeight(16777215)
+        btn = self.__dict__.get("_timeline_collapse_button")
+        if btn is not None:
+            label = translate_active_ui_text("Show" if collapsed else "Hide")
+            btn.setText(label)
+            btn.setToolTip(label)
+        sync_footer = getattr(self, "_sync_view_footer", None)
+        if callable(sync_footer):
+            sync_footer()
+
     def _build_charts_page(self) -> QWidget:
         """Moves & Speed > All charts: every action chart, bosses and NPCs included."""
+
+        from . import ui_kit as kit
+        from .layout_util import let_header_shrink
 
         page = QWidget()
         page.setObjectName("allChartsPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
         intro = QLabel("Every action chart in the game, with the skeleton its moves play on. Kliff and Damiane "
                        "keep Carry & Fit; other rigs play skeleton-only.")
         intro.setObjectName("HintLabel")
@@ -222,20 +258,20 @@ class MotionCombatMixin:
         layout.addWidget(self._charts_list, 1)
         self._charts_animation_box = QComboBox()
         self._charts_animation_box.currentIndexChanged.connect(self._on_chart_animation_chosen)
-        layout.addWidget(self._charts_animation_box)
-        row = QHBoxLayout()
+        let_header_shrink(combos=(self._charts_animation_box,))
         self._charts_play_button = QPushButton("Play in 3D")
         self._charts_play_button.clicked.connect(self._play_chart_animation)
         self._charts_back_button = QPushButton("Back to the character")
         self._charts_back_button.clicked.connect(self._leave_foreign_rig)
         self._charts_back_button.setVisible(False)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        row.addWidget(self._charts_animation_box, 1)
         row.addWidget(self._charts_play_button)
         row.addWidget(self._charts_back_button)
-        row.addStretch(1)
         layout.addLayout(row)
-        self._charts_status = QLabel("")
-        self._charts_status.setObjectName("HintLabel")
-        self._charts_status.setWordWrap(True)
+        self._charts_status = kit.AutoHideHint("")
         layout.addWidget(self._charts_status)
         return page
 

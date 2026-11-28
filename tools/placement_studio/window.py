@@ -168,7 +168,7 @@ _LAZY_TAB_NAMES = {
         "_duration_sync_bar _duration_sync_dismiss_button _duration_sync_end_button "
         "_duration_sync_label _duration_sync_scale_button "
         "_timeline_hscroll _timeline_show_empty_box _timeline_unit_switch _timeline_zoom_in "
-        "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out"
+        "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out _timeline_collapse_button"
     ),
     "edit": (
         "_advanced_edit_layers _advanced_edit_section _animation_editor_page _bridge_apply_blender_button _bridge_blender_status "
@@ -434,16 +434,17 @@ class PlacementStudioWindow(
         self._view_footer = QVBoxLayout()
         self._view_footer.setContentsMargins(8, 4, 8, 0)
 
-        # Full-window-width bottom Sequencer Dock for Moves & Animation (CombatTimeline + KeyTimeline).
+        # Full-left-pane bottom Sequencer Dock for Moves & Animation (CombatTimeline + KeyTimeline).
         self._sequencer_dock = QWidget()
         self._sequencer_dock.setObjectName("sequencerDock")
         self._sequencer_layout = QVBoxLayout(self._sequencer_dock)
         self._sequencer_layout.setContentsMargins(6, 2, 6, 2)
         self._sequencer_layout.setSpacing(2)
-        self._sequencer_dock.setMinimumHeight(130)
+        self._sequencer_dock.setMinimumHeight(110)
         self._sequencer_dock.setVisible(False)
 
         self._lower = QTabWidget()
+        self._lower.setObjectName("MotionCombatInspectorTabs")
         self._lower.setDocumentMode(True)
         # First, so every later listener on a tab change finds the page it is about built.
         self._lower.currentChanged.connect(self._realise_current_tab)
@@ -511,35 +512,37 @@ class PlacementStudioWindow(
         # Minimum widths, not just initial sizes: without them the panes collapsed into
         # unreadable slivers whenever the window was resized.
         centre.setMinimumWidth(400)
-        self._lower.setMinimumWidth(520)
-
-        body = QSplitter(Qt.Horizontal)
-        body.addWidget(centre)
-        body.addWidget(self._lower)
-        body.setChildrenCollapsible(False)
-        body.setSizes([660, 540])
-        body.setStretchFactor(0, 1)
-        body.setStretchFactor(1, 0)
+        self._lower.setMinimumWidth(430)
 
         self._main_splitter = QSplitter(Qt.Vertical)
         self._main_splitter.setObjectName("motionCombatMainSplitter")
-        self._main_splitter.addWidget(body)
+        self._main_splitter.addWidget(centre)
         self._main_splitter.addWidget(self._sequencer_dock)
         self._main_splitter.setChildrenCollapsible(False)
-        self._main_splitter.setSizes([520, 280])
+        self._main_splitter.setSizes([520, 220])
         self._main_splitter.setStretchFactor(0, 3)
         self._main_splitter.setStretchFactor(1, 1)
 
+        self._body_splitter = QSplitter(Qt.Horizontal)
+        self._body_splitter.setObjectName("motionCombatBodySplitter")
+        self._body_splitter.addWidget(self._main_splitter)
+        self._body_splitter.addWidget(self._lower)
+        self._body_splitter.setChildrenCollapsible(False)
+        self._body_splitter.setSizes([820, 500])
+        self._body_splitter.setStretchFactor(0, 3)
+        self._body_splitter.setStretchFactor(1, 2)
+
         central = QWidget()
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(10, 10, 10, 6)
-        layout.setSpacing(6)
+        layout.setContentsMargins(4, 4, 4, 2)
+        layout.setSpacing(3)
         layout.addWidget(header)
         self._workflow_guide = QLabel("")
         self._workflow_guide.setObjectName("HintLabel")
         self._workflow_guide.setWordWrap(True)
+        self._workflow_guide.setVisible(False)
         layout.addWidget(self._workflow_guide)
-        layout.addWidget(self._main_splitter, 1)
+        layout.addWidget(self._body_splitter, 1)
         self.setCentralWidget(central)
         self._lower.currentChanged.connect(lambda _index: self._update_workflow_guide())
         self._update_workflow_guide()
@@ -622,8 +625,8 @@ class PlacementStudioWindow(
             ("timing", "Timing",
              "When each draw and put-away swaps the weapon between the body and the hand."),
         ))
-        switch_row = kit.row(self._carry_fit_switch, stretch=False)
-        switch_row.layout().setContentsMargins(8, 8, 8, 2)
+        switch_row = kit.row(self._carry_fit_switch, stretch=True)
+        switch_row.layout().setContentsMargins(6, 4, 6, 2)
         layout.addWidget(switch_row)
         self._carry_fit_stack = QStackedWidget()
         self._carry_fit_stack.addWidget(self._build_position_tab())
@@ -684,6 +687,13 @@ class PlacementStudioWindow(
         else:
             guide.setText(
                 "Rig & Charts — Advanced inspection and tools: attach points, driven bones, rig scaling, raw action charts, and blend spaces."
+            )
+        help_button = self.__dict__.get("_help_button")
+        if help_button is not None:
+            tip_text = guide.text().strip()
+            help_button.setToolTip(
+                f"{tip_text}\n\nOpen the manual at Motion & Combat." if tip_text
+                else "Open the manual at Motion & Combat."
             )
 
     def _on_carry_fit_page(self, value: str) -> None:

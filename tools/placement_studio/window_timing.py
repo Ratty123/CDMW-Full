@@ -168,8 +168,8 @@ class TimingPanelMixin:
 
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(6)
+        layout.setContentsMargins(6, 4, 6, 4)
+        layout.setSpacing(4)
         self._timing_measure = QPushButton(translate_active_ui_text("Measure"))
         self._timing_measure.setToolTip(translate_active_ui_text(
             "When a weapon is drawn or put away, the game swaps it between the body and the "
@@ -181,10 +181,6 @@ class TimingPanelMixin:
             "Measure to see when each draw and put-away swaps the weapon."))
         self._timing_status.setObjectName("HintLabel")
         self._timing_status.setWordWrap(True)
-        top = QHBoxLayout()
-        top.addWidget(self._timing_status, 1)
-        top.addWidget(self._timing_measure)
-        layout.addLayout(top)
 
         headings = _columns()
         self._timing_table = QTableWidget(0, len(headings))
@@ -205,7 +201,14 @@ class TimingPanelMixin:
         ))
         self._timing_filter.changed.connect(lambda _value: self._show_timing_rows(
             getattr(self, "_timing_all_rows", [])))
-        layout.insertWidget(1, kit.row(self._timing_filter))
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(6)
+        top.addWidget(self._timing_filter)
+        top.addStretch(1)
+        top.addWidget(self._timing_measure)
+        layout.addLayout(top)
+        layout.addWidget(self._timing_status)
         layout.addWidget(self._timing_table, 1)
 
         shared = translate_active_ui_text(

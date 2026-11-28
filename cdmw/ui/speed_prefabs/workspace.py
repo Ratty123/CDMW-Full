@@ -590,16 +590,16 @@ class SpeedPrefabsWorkspace(QWidget):
         page = QWidget()
         page.setObjectName("speedAnimationPage")
         outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 8, 0, 0)
-        outer.setSpacing(8)
+        outer.setContentsMargins(2, 4, 2, 2)
+        outer.setSpacing(4)
 
         # Top command bar: Presets, Scope, Action Chart Editor, Reset
         cmd_bar = QFrame()
         cmd_bar.setObjectName("speedCommandBar")
         cmd_bar.setProperty("commandBar", True)
         cmd_layout = WrappingLayout(cmd_bar)
-        cmd_layout.setSpacing(6)
-        cmd_layout.setContentsMargins(10, 6, 10, 6)
+        cmd_layout.setSpacing(4)
+        cmd_layout.setContentsMargins(6, 3, 6, 3)
         self.start_combo = QComboBox()
         self.start_combo.setObjectName("speedStartCombo")
         self.start_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -712,8 +712,8 @@ class SpeedPrefabsWorkspace(QWidget):
         factors.setToolTip("A kind's factor applies to every move of that kind; a move's own factor wins over it.")
         self._factors_card = factors
         factors_layout = QVBoxLayout(factors)
-        factors_layout.setContentsMargins(8, 8, 8, 8)
-        factors_layout.setSpacing(8)
+        factors_layout.setContentsMargins(6, 4, 6, 4)
+        factors_layout.setSpacing(4)
 
         # Highlighted Whole set multiplier row
         whole_row_frame = QFrame()
@@ -721,8 +721,8 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_row_frame.setProperty("highlightRow", True)
         whole_row_frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         whole_col = QVBoxLayout(whole_row_frame)
-        whole_col.setContentsMargins(8, 6, 8, 6)
-        whole_col.setSpacing(4)
+        whole_col.setContentsMargins(6, 4, 6, 4)
+        whole_col.setSpacing(2)
         whole_row = QHBoxLayout()
         whole_row.setContentsMargins(0, 0, 0, 0)
         whole_row.setSpacing(8)

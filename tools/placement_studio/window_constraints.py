@@ -127,8 +127,8 @@ class SecondaryMotionMixin:
     def _build_secondary_motion_tab(self) -> QWidget:
         panel = QWidget()
         outer = QVBoxLayout(panel)
-        outer.setContentsMargins(8, 8, 8, 8)
-        outer.setSpacing(6)
+        outer.setContentsMargins(4, 4, 4, 4)
+        outer.setSpacing(4)
 
         # One line instead of four paragraphs. The badge carries the single fact that
         # matters -- this format may never reach the game -- and the button carries the
@@ -196,7 +196,7 @@ class SecondaryMotionMixin:
         box = QWidget()
         detail = QVBoxLayout(box)
         detail.setContentsMargins(0, 0, 0, 0)
-        detail.setSpacing(6)
+        detail.setSpacing(4)
 
         # Formula is the point of this table now that `papr_block` decodes the expression
         # payload: "follows Bip01 L Calf" is a fact, "at 5.5x its Z rotation, clamped at 8"
@@ -262,18 +262,13 @@ class SecondaryMotionMixin:
         still wrote a CDMW-unsupported CDUMM copy. Everything is saved from Your mod now.
         """
 
-        box = QGroupBox("Your changes here")
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(4)
         self._constraint_pending = QLabel("No changes.")
+        self._constraint_pending.setObjectName("HintLabel")
         self._constraint_pending.setWordWrap(True)
-        layout.addWidget(self._constraint_pending)
-        note = QLabel("Saved together with your other changes: open Your mod and choose Save as mod.")
-        note.setObjectName("HintLabel")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        return box
+        self._constraint_pending.setToolTip(
+            "Saved together with your other changes: open Your mod and choose Save as mod."
+        )
+        return self._constraint_pending
 
     def _set_controls_enabled(self, enabled: bool) -> None:
         for widget in (

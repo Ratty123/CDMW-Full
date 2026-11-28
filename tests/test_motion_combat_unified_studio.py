@@ -239,3 +239,36 @@ def test_duration_mismatch_banner_and_contextual_undo_redo(unified_studio):
     # Dismiss hides banner for this mismatch key
     window._duration_sync_dismiss_button.click()
     assert window._duration_sync_bar.isHidden()
+
+
+def test_full_height_inspector_compact_buttons_and_collapsible_timeline(unified_studio, qt_app):
+    window, _draft, _path, _boss = unified_studio
+    window.resize(1360, 860)
+    window.show()
+    qt_app.processEvents()
+
+    window.show_animate_page()
+    qt_app.processEvents()
+
+    # Right inspector spans full height beside viewport + sequencer dock.
+    assert window._body_splitter.widget(0) is window._main_splitter
+    assert window._body_splitter.widget(1) is window._lower
+    assert window._lower.height() > window._main_splitter.widget(0).height()
+
+    # Primary buttons stay compact rather than stretching across the full inspector width.
+    assert window._live_mocap_toggle_button.width() < window._lower.width() * 0.7
+    assert window._clip_edit_add_button.width() < window._lower.width() * 0.7
+
+    # Timeline collapse button folds/unfolds the timeline while keeping the dock bar visible.
+    assert window._timeline_collapse_button.text() == "Hide"
+    assert not window._combat_timeline_scroll.isHidden()
+    window._timeline_collapse_button.click()
+    assert window._timeline_collapse_button.text() == "Show"
+    assert window._combat_timeline_scroll.isHidden()
+    assert window._key_timeline.isHidden()
+    assert window._sequencer_dock.isVisibleTo(window)
+
+    window._timeline_collapse_button.click()
+    assert window._timeline_collapse_button.text() == "Hide"
+    assert not window._combat_timeline_scroll.isHidden()
+    assert window._key_timeline.isVisibleTo(window)

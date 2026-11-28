@@ -72,6 +72,7 @@ class AnimationTabMixin:
         self._moves_foreign_back_button.setVisible(bool(getattr(self, "_foreign_rig", "")))
         active_row.addWidget(self._moves_foreign_back_button)
         self._moves_active_bar = active_bar
+        active_bar.setVisible(False)
         layout.addWidget(active_bar)
 
         self._animation_switch = kit.Segmented((
@@ -83,8 +84,8 @@ class AnimationTabMixin:
             ("speed", "Set Speed",
              "Scale playback speed across a whole moveset, per move kind, or in batch."),
         ))
-        switch_row = kit.row(self._animation_switch, stretch=False)
-        switch_row.layout().setContentsMargins(8, 2, 8, 2)
+        switch_row = kit.row(self._animation_switch, stretch=True)
+        switch_row.layout().setContentsMargins(6, 4, 6, 2)
         layout.addWidget(switch_row)
         self._animation_stack = QStackedWidget()
         self._animation_stack.addWidget(self._build_moves_browser_page())
@@ -217,7 +218,8 @@ class AnimationTabMixin:
         if timeline is not None:
             on_animate = stack is not None and stack.currentIndex() == 2
             editing_clip = getattr(self, "_clip_edit", None) is not None
-            timeline.setVisible(bool(on_moves_anim and (on_animate or editing_clip)))
+            collapsed = bool(getattr(self, "_timeline_collapsed", False))
+            timeline.setVisible(bool(on_moves_anim and (on_animate or editing_clip) and not collapsed))
 
         plot = self._built_attr("_timing_plot")
         if plot is not None:
@@ -234,9 +236,12 @@ class AnimationTabMixin:
     def _build_chart_tab(self, mono: QFont) -> QWidget:
         """Advanced: which charts drive an attach point, and pointing them at another one."""
 
+        from . import ui_kit as kit
+
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
 
         intro = QLabel(
             "Action charts decide which animation plays when, and which attach point it "
@@ -247,22 +252,22 @@ class AnimationTabMixin:
         layout.addWidget(intro)
 
         # The retarget controls are a separate job from reading a chart, and unlabelled they
-        # read as more settings. Boxing them says which question each row answers.
-        retarget_box = QGroupBox("Point an animation at a different attach point")
+        # read as more settings. A slim row keeps the full vertical height for the lists below.
+        retarget_box = QWidget()
         retarget_box.setToolTip(
             "Rewrites which socket an action chart drives — only possible between names of "
             "the same length, because the file stores them with their length."
         )
         row = QHBoxLayout(retarget_box)
-        row.setSpacing(8)
-        row.addWidget(QLabel("Attach point the charts use:"))
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        row.addWidget(kit.caption("Attach point"))
         self._chart_socket_box = QComboBox()
         self._chart_socket_box.currentIndexChanged.connect(self._refresh_retarget_targets)
         self._chart_socket_box.currentIndexChanged.connect(self._refresh_socket_clips)
         row.addWidget(self._chart_socket_box, 1)
 
-        row.addSpacing(12)
-        row.addWidget(QLabel("Use instead:"))
+        row.addWidget(kit.caption("Use instead"))
         self._retarget_box = QComboBox()
         row.addWidget(self._retarget_box, 1)
 

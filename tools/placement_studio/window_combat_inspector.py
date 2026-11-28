@@ -49,18 +49,21 @@ class CombatInspectorMixin:
         panel = QWidget()
         panel.setObjectName("combatInspector")
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
 
+        header_box = QWidget()
+        header_layout = QVBoxLayout(header_box)
+        header_layout.setContentsMargins(8, 4, 8, 2)
+        header_layout.setSpacing(2)
         self._combat_title = QLabel("Select a bar on the timeline below to inspect or edit it.")
         self._combat_title.setObjectName("SectionTitle")
         self._combat_title.setWordWrap(True)
-        layout.addWidget(self._combat_title)
+        header_layout.addWidget(self._combat_title)
 
-        self._combat_shared = QLabel("")
-        self._combat_shared.setObjectName("HintLabel")
-        self._combat_shared.setWordWrap(True)
-        layout.addWidget(self._combat_shared)
+        self._combat_shared = kit.AutoHideHint("")
+        header_layout.addWidget(self._combat_shared)
+        layout.addWidget(header_box)
 
         # ── Timing (Start / End) ────────────────────────────────────
         timing_form = kit.Form()
@@ -82,13 +85,15 @@ class CombatInspectorMixin:
         self._combat_apply_timing_button.clicked.connect(self._apply_combat_timing)
         timing_form.add("Start / End", kit.row(self._combat_start_spin, self._combat_end_spin,
                                                self._combat_apply_timing_button))
-        layout.addWidget(kit.Section("Timing", timing_form))
+        timing_section = kit.Section("Timing", timing_form)
+        timing_section.header.setToolTip(_NO_MIRROR + " Speed and timeline changes preview live in playback above.")
+        layout.addWidget(timing_section)
 
         # ── Friendly contextual fields ──────────────────────────────
         friendly_widget = QWidget()
         self._combat_friendly_layout = QVBoxLayout(friendly_widget)
         self._combat_friendly_layout.setContentsMargins(0, 0, 0, 0)
-        self._combat_friendly_layout.setSpacing(6)
+        self._combat_friendly_layout.setSpacing(4)
         self._combat_friendly_widgets: list[QWidget] = []
         self._combat_friendly_apply_fn = None
 
@@ -119,13 +124,16 @@ class CombatInspectorMixin:
         self._combat_friendly_apply_button = QPushButton("Apply settings to Your mod")
         self._combat_friendly_apply_button.clicked.connect(self._apply_friendly_controls)
         self._combat_friendly_apply_button.setVisible(False)
-        self._combat_friendly_layout.addWidget(self._combat_friendly_apply_button)
+        self._combat_friendly_layout.addWidget(kit.row(self._combat_friendly_apply_button, stretch=True))
 
         self._combat_friendly_box = kit.Section("Properties", friendly_widget)
         layout.addWidget(self._combat_friendly_box)
 
         # ── Scope & Structural / Audition Actions ───────────────────
-        scope = QHBoxLayout()
+        actions_box = QWidget()
+        actions_col = QVBoxLayout(actions_box)
+        actions_col.setContentsMargins(8, 2, 8, 2)
+        actions_col.setSpacing(3)
         self._combat_only_this = QRadioButton("Only this move")
         self._combat_only_this.setChecked(True)
         self._combat_only_this.setToolTip("Creates an independent copy of this event for this move only.")
@@ -134,11 +142,8 @@ class CombatInspectorMixin:
         group = QButtonGroup(panel)
         group.addButton(self._combat_only_this)
         group.addButton(self._combat_apply_all)
-        scope.addWidget(self._combat_only_this)
-        scope.addWidget(self._combat_apply_all)
-        layout.addLayout(scope)
+        actions_col.addWidget(kit.row(self._combat_only_this, self._combat_apply_all, stretch=True))
 
-        actions = QHBoxLayout()
         self._combat_play_button = QPushButton("Play")
         self._combat_play_button.setToolTip("Play the sound this event starts (or chosen above).")
         self._combat_play_button.clicked.connect(self._play_inspector_sound)
@@ -148,10 +153,10 @@ class CombatInspectorMixin:
         self._combat_delete_button = QPushButton("Delete")
         self._combat_delete_button.setToolTip("Remove this event or window from the current move.")
         self._combat_delete_button.clicked.connect(lambda: self._structure_selected("delete"))
-        actions.addWidget(self._combat_play_button)
-        actions.addWidget(self._combat_duplicate_button)
-        actions.addWidget(self._combat_delete_button)
-        layout.addLayout(actions)
+        actions_col.addWidget(kit.row(
+            self._combat_play_button, self._combat_duplicate_button, self._combat_delete_button, stretch=True
+        ))
+        layout.addWidget(actions_box)
 
         # ── Advanced / Raw fields (collapsed by default) ────────────
         raw_widget = QWidget()
@@ -172,7 +177,7 @@ class CombatInspectorMixin:
         raw_layout.addWidget(self._combat_field_hint)
         self._combat_apply_button = QPushButton("Add to Your mod")
         self._combat_apply_button.clicked.connect(self._apply_combat_field)
-        raw_layout.addWidget(self._combat_apply_button)
+        raw_layout.addWidget(kit.row(self._combat_apply_button, stretch=True))
         self._combat_field_box.currentIndexChanged.connect(self._on_combat_field_chosen)
         self._combat_raw_section = kit.Section("Advanced / Raw fields", raw_widget, expanded=False)
         layout.addWidget(self._combat_raw_section)
@@ -180,11 +185,15 @@ class CombatInspectorMixin:
         self._combat_mirror = QLabel(_NO_MIRROR + " Speed and timeline changes preview live in playback above.")
         self._combat_mirror.setObjectName("HintLabel")
         self._combat_mirror.setWordWrap(True)
+        self._combat_mirror.setVisible(False)
         layout.addWidget(self._combat_mirror)
-        self._combat_status = QLabel("")
-        self._combat_status.setObjectName("HintLabel")
-        self._combat_status.setWordWrap(True)
-        layout.addWidget(self._combat_status)
+        self._combat_status = kit.AutoHideHint("")
+        status_holder = QWidget()
+        status_layout = QVBoxLayout(status_holder)
+        status_layout.setContentsMargins(8, 0, 8, 2)
+        status_layout.setSpacing(0)
+        status_layout.addWidget(self._combat_status)
+        layout.addWidget(status_holder)
         self._audition_panel = None
         layout.addStretch(1)
         self._show_combat_bar(None)

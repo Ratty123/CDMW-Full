@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -237,6 +238,7 @@ class AnimationEditorMixin:
 
         self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Live Webcam Puppet"))
         self._live_mocap_toggle_button.setObjectName("EditorPrimaryButton")
+        self._live_mocap_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self._live_mocap_toggle_button.setToolTip(translate_active_ui_text(
             "Attach your webcam live to this 3D character so it copies your moves in real time."
         ))
@@ -274,8 +276,10 @@ class AnimationEditorMixin:
         self._new_anim_menu.addAction("Apply from Blender", self._apply_clip_from_blender)
         self._new_anim_menu.addAction("Export Blender .glb…", self._export_for_blender)
 
-        create_form.add("Live", self._live_mocap_toggle_button)
-        create_form.add("Capture", kit.row(self._mocap_capture_button, self._mocap_import_button))
+        create_form.add(
+            "Capture",
+            kit.row(self._live_mocap_toggle_button, self._mocap_capture_button, self._mocap_import_button),
+        )
         create_form.add(
             "Blender",
             kit.row(self._bridge_edit_blender_button, self._bridge_apply_blender_button, self._new_anim_button),
@@ -398,14 +402,15 @@ class AnimationEditorMixin:
         page.add(self._advanced_edit_section)
         self._refresh_clip_edit_picker()
 
-        self._clip_edit_target_label = QLabel("")
-        self._clip_edit_target_label.setWordWrap(True)
+        from .layout_util import fit_popup
+
+        self._clip_edit_target_label = kit.AutoHideHint("")
         self._clip_edit_target_button = QPushButton("Use the selected animation")
         self._clip_edit_target_button.setToolTip(
             "Replace the animation selected in Moves > Raw .paa clips instead. The game keeps "
             "asking for that file and gets this motion.")
         self._clip_edit_target_button.clicked.connect(self._choose_clip_edit_target)
-        self._clip_edit_add_button = QPushButton("Add to Your mod")
+        self._clip_edit_add_button = kit.primary("Add to Your mod")
         self._clip_edit_add_button.setDefault(True)
         self._clip_edit_add_button.clicked.connect(self._add_clip_edit_to_mod)
         self._clip_edit_export_button = QPushButton("Export .paa…")
@@ -417,27 +422,33 @@ class AnimationEditorMixin:
         self._clip_edit_reset_button.setToolTip("Back to the animation you started from.")
         self._clip_edit_reset_button.clicked.connect(self._reset_clip_edit)
         self._clip_edit_scope_combo = QComboBox()
-        self._clip_edit_scope_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
-        self._clip_edit_scope_combo.setMinimumContentsLength(26)
+        self._clip_edit_scope_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self._clip_edit_scope_combo.setMinimumContentsLength(18)
         self._clip_edit_scope_combo.addItem("Replace original .paa everywhere", "replace")
         self._clip_edit_scope_combo.addItem("This move only (custom .paa — experimental)", "move_only")
+        fit_popup(self._clip_edit_scope_combo)
         self._clip_edit_scope_combo.setToolTip(
             "Either overwrite the vanilla .paa path everywhere, or write a new custom .paa and "
             "repoint just the open chart move to it.")
-        self._clip_edit_status = _hint("")
+        self._clip_edit_status = kit.AutoHideHint("")
         footer = QWidget()
         footer_layout = QVBoxLayout(footer)
         footer_layout.setContentsMargins(0, 0, 0, 0)
-        footer_layout.setSpacing(4)
-        footer_layout.addWidget(kit.row(kit.caption("Scope"), self._clip_edit_scope_combo))
-        footer_layout.addWidget(kit.row(kit.caption("Replaces"), self._clip_edit_target_label,
-                                        self._clip_edit_target_button))
-        footer_layout.addWidget(kit.row(self._clip_edit_undo_button, self._clip_edit_reset_button,
-                                        self._clip_edit_export_button))
-        footer_layout.addWidget(self._clip_edit_add_button)
+        footer_layout.setSpacing(3)
+        scope_row = QHBoxLayout()
+        scope_row.setContentsMargins(0, 0, 0, 0)
+        scope_row.setSpacing(6)
+        scope_row.addWidget(kit.caption("Scope"))
+        scope_row.addWidget(self._clip_edit_scope_combo, 1)
+        scope_row.addWidget(self._clip_edit_target_button)
+        footer_layout.addLayout(scope_row)
+        footer_layout.addWidget(self._clip_edit_target_label)
+        footer_layout.addWidget(kit.row(
+            self._clip_edit_undo_button, self._clip_edit_reset_button,
+            self._clip_edit_export_button, None, self._clip_edit_add_button,
+            stretch=False,
+        ))
         footer_layout.addWidget(self._clip_edit_status)
-        self._clip_edit_target_label.setWordWrap(True)
-        self._clip_edit_add_button.setObjectName("EditorPrimaryButton")
         page.set_footer(footer)
         self._animation_editor_page = page
         self._refresh_clip_edit_controls()
@@ -681,46 +692,44 @@ class AnimationEditorMixin:
         return box
 
     def _build_timing_box(self) -> QGroupBox:
+        from . import ui_kit as kit
+
         box = QGroupBox("4. Clip Trim, Stretch & Transform")
-        form = QFormLayout(box)
-        form.addRow(_hint(
+        box.setToolTip(
             "Edits the .paa clip file itself. To change a move's speed inside an action chart "
             "without editing .paa, use Set Speed."
-        ))
+        )
+        outer = QVBoxLayout(box)
+        form = kit.Form()
         self._edit_speed = _spin(0.1, 5.0, 0.05, 2, "×")
         self._edit_speed.setValue(1.0)
         self._edit_speed.setToolTip("Above 1 plays faster, below 1 slower.")
-        form.addRow("Speed:", self._edit_speed)
-        trim = QHBoxLayout()
-        self._edit_trim_start = _spin(0.0, 600.0, 0.05, 3, " s")
-        self._edit_trim_end = _spin(0.0, 600.0, 0.05, 3, " s")
-        trim.addWidget(QLabel("from"))
-        trim.addWidget(self._edit_trim_start)
-        trim.addWidget(QLabel("to"))
-        trim.addWidget(self._edit_trim_end)
-        trim.addStretch(1)
-        form.addRow("Use the part:", trim)
-        self._edit_reverse = QCheckBox("Play it backwards")
-        form.addRow("", self._edit_reverse)
         self._edit_hold = _spin(0.0, 60.0, 0.1, 2, " s")
         self._edit_hold.setToolTip("Keep the last pose this long before the animation ends.")
-        form.addRow("Hold the end:", self._edit_hold)
+        form.add("Speed:", kit.row(self._edit_speed, kit.caption("Hold the end:"), self._edit_hold))
+
+        self._edit_trim_start = _spin(0.0, 600.0, 0.05, 3, " s")
+        self._edit_trim_end = _spin(0.0, 600.0, 0.05, 3, " s")
+        form.add("Use the part:", kit.row(QLabel("from"), self._edit_trim_start, QLabel("to"), self._edit_trim_end))
+
         self._edit_distance = _spin(0.0, 300.0, 5.0, 0, " %")
         self._edit_distance.setValue(100.0)
         self._edit_distance.setToolTip(
             "How far the character travels while it plays. 0 % keeps it in place; height, such "
             "as the bob of a run, is kept.")
-        form.addRow("Distance travelled:", self._edit_distance)
         self._edit_yaw = _spin(-180.0, 180.0, 5.0, 1, "°")
         self._edit_yaw.setValue(0.0)
         self._edit_yaw.setToolTip(
             "Turn the root travel and facing direction around vertical Y. Dragging the Root path "
             "handle in the 3D viewport updates this live.")
-        form.addRow("Direction (yaw):", self._edit_yaw)
+        form.add("Distance travelled:", kit.row(self._edit_distance, kit.caption("Direction (yaw):"), self._edit_yaw))
+
+        self._edit_reverse = QCheckBox("Play it backwards")
         self._edit_mirror = QCheckBox("Mirror left and right")
         self._edit_mirror.setToolTip(
             "Swap the two sides: a right-handed draw becomes a left-handed one.")
-        form.addRow("", self._edit_mirror)
+        form.add("", kit.row(self._edit_reverse, self._edit_mirror))
+        outer.addWidget(form)
         for spin in (self._edit_speed, self._edit_trim_start, self._edit_trim_end,
                      self._edit_hold, self._edit_distance, self._edit_yaw):
             spin.setMaximumWidth(spin.fontMetrics().horizontalAdvance("000.00 s") + 40)

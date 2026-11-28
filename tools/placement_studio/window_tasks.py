@@ -98,8 +98,8 @@ class TaskPanelMixin:
         header.setObjectName("PlacementHeaderBar")
         header.setProperty("commandBar", True)
         row = QHBoxLayout(header)
-        row.setContentsMargins(10, 6, 10, 6)
-        row.setSpacing(8)
+        row.setContentsMargins(6, 3, 6, 3)
+        row.setSpacing(6)
         row.addWidget(kit.caption("Character"))
         self._model_box.setMinimumWidth(140)
         self._model_box.setMaximumWidth(210)
@@ -189,7 +189,7 @@ class TaskPanelMixin:
 
         bar = QWidget()
         row = QHBoxLayout(bar)
-        row.setContentsMargins(8, 6, 8, 4)
+        row.setContentsMargins(6, 3, 6, 2)
         row.setSpacing(4)
         self._carry_view_tools = QWidget()
         carry_layout = QHBoxLayout(self._carry_view_tools)
@@ -267,9 +267,14 @@ class TaskPanelMixin:
         page = kit.InspectorPage()
         page.add(self._build_carry_where_section())
         page.add(self._build_fine_tune_section())
+        fit_widget = QWidget()
+        fit_row = QHBoxLayout(fit_widget)
+        fit_row.setContentsMargins(0, 0, 0, 0)
+        fit_row.setSpacing(8)
+        fit_row.addWidget(self._measure_clipping_button)
+        fit_row.addWidget(self._clipping_label, 1)
         fit = kit.Form()
-        fit.add_wide(kit.row(self._measure_clipping_button))
-        fit.add_wide(self._clipping_label)
+        fit.add_wide(fit_widget)
         page.add(kit.Section("Check the fit", fit, expanded=False))
         page.set_footer(self._build_carry_footer())
         self._carry_page = page
@@ -299,8 +304,7 @@ class TaskPanelMixin:
                                   stretch=False))
         form.add("Turn", kit.row(*self._turn_buttons, None, kit.caption("By"), self._angle_box,
                                  stretch=False))
-        form.add("", kit.row(self._turn_over_button, self._revert_button))
-        form.add("", kit.row(*self._build_carry_point_actions()))
+        form.add("", kit.row(self._turn_over_button, self._revert_button, *self._build_carry_point_actions()))
         self._back_move_row = kit.row(*self._build_back_move_controls())
         self._back_move_caption = form.add("On the back", self._back_move_row)
         form.add_wide(self._back_move_note)
@@ -591,8 +595,8 @@ class TaskPanelMixin:
     def _build_advanced_tab(self, mono) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 8, 8, 4)
-        layout.setSpacing(6)
+        layout.setContentsMargins(6, 4, 6, 2)
+        layout.setSpacing(4)
         self._advanced_tabs = QTabWidget()
         self._advanced_tabs.addTab(self._build_attach_points_page(), "Attach points")
         self._advanced_tabs.setTabToolTip(
@@ -642,8 +646,8 @@ class TaskPanelMixin:
     def _build_attach_points_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 6, 0, 0)
-        layout.setSpacing(6)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setSpacing(4)
         self._advanced_mode_buttons = {}
         modes = []
         for value, label, tip_text in _ADVANCED_MODES:
@@ -652,8 +656,7 @@ class TaskPanelMixin:
                 lambda checked=False, v=value: self._set_mode(v if checked else "off"))
             self._advanced_mode_buttons[value] = button
             modes.append(button)
-        layout.addWidget(kit.row(self._new_socket_button, self._use_orientation_button))
-        layout.addWidget(kit.row(*modes))
+        layout.addWidget(kit.row(self._new_socket_button, self._use_orientation_button, *modes))
         split = QSplitter(Qt.Vertical)
         split.addWidget(self._tree)
         split.addWidget(self._inspector)

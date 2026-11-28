@@ -270,12 +270,13 @@ class PlacementStudioTab(QWidget):
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
         # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
         from cdmw.ui.live_link.pick_button import PickFromGameButton
 
         self.live_link_pick_button = PickFromGameButton("placement", shell=window)
         live_link_row = QHBoxLayout()
-        live_link_row.setContentsMargins(8, 4, 8, 0)
+        live_link_row.setContentsMargins(6, 0, 6, 0)
         live_link_row.addStretch(1)
         live_link_row.addWidget(self.live_link_pick_button)
         from cdmw.ui.live_link.preview import PreviewInLiveEditButton
@@ -543,6 +544,13 @@ class PlacementStudioTab(QWidget):
         if callable(getattr(self._studio, "is_loading", None)):
             self._studio_loading = bool(self._studio.is_loading())
         self._studio.setWindowFlags(Qt.Widget)
+        if self._window is not None:
+            studio_status = self._studio.statusBar()
+            if studio_status is not None:
+                studio_status.setVisible(False)
+                host_status_fn = getattr(self._window, "statusBar", None)
+                if callable(host_status_fn):
+                    studio_status.messageChanged.connect(self._forward_status_message)
         self._layout.addWidget(self._studio, 1)
         self._studio.show()
         if self._speed_requested:
@@ -555,6 +563,14 @@ class PlacementStudioTab(QWidget):
             payload, self._blender_anim_requested = self._blender_anim_requested, None
             self._studio.apply_blender_hub_animation(**payload)
         self._sync_loading_state()
+
+    def _forward_status_message(self, message: str) -> None:
+        if not message or self._window is None:
+            return
+        host_status_fn = getattr(self._window, "statusBar", None)
+        host_status = host_status_fn() if callable(host_status_fn) else None
+        if host_status is not None:
+            host_status.showMessage(message, 5000)
 
     def show_all_charts(self, path: str = "") -> None:
         """Open Moves & Speed > All charts (on ``path``), now or once the studio is ready."""
