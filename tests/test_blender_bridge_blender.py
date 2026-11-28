@@ -325,13 +325,15 @@ def test_real_blender_stick_rig_display_and_geometry_only_preserves_cloth_and_pr
     rebuilt = _rebuild(tmp_path / "rebuild_geo", raw, staged)
     _assert_cloth_intact(raw, rebuilt, offsets)
 
-    # 3. previews.on_preview_ready loads a real PNG into bpy.utils.previews in headless Blender.
+    # 3. previews.on_preview_ready loads real PNGs (including 512x512 full-res) into bpy.utils.previews in headless Blender.
     preview_png = tmp_path / "thumb.png"
     Image.new("RGBA", (32, 32), (80, 160, 220, 255)).save(preview_png, format="PNG")
+    preview_512 = tmp_path / "thumb512.png"
+    Image.new("RGBA", (512, 512), (110, 114, 122, 255)).save(preview_512, format="PNG")
     facts_prev = run_driver(
         tmp_path / "blender_prev",
         blender,
-        [{"do": "preview_test", "png": str(preview_png)}],
+        [{"do": "preview_test", "png": str(preview_png), "png_512": str(preview_512)}],
         link_root=link_stick.root,
         link_id=link_stick.link_id,
     )
@@ -339,6 +341,8 @@ def test_real_blender_stick_rig_display_and_geometry_only_preserves_cloth_and_pr
     assert ps["stale"] is False and ps["changed"] is True
     assert ps["loaded"]["status"] == "ready"
     assert ps["collection_len"] == 1 and ps["image_size"] == [32, 32]
+    assert ps["hi_res_size"] == [512, 512]
+    assert ps["images_left"] == 0
     if not ps["background"]:
         assert ps["loaded"]["icon_id"] > 0
     assert ps["after_clear"]["icon_id"] == 0 and ps["after_clear"]["status"] == "idle"

@@ -290,3 +290,24 @@ fn item_set_piece_checkboxes_filter_or_disable_edit_in_blender() -> TestResult {
     assert!(!has_host_command(&actions, "blender_bridge_edit"));
     Ok(())
 }
+
+#[test]
+fn item_set_piece_checkboxes_use_and_disambiguate_display_names() -> TestResult {
+    let mut ui = bridge_ui(connected())?;
+    ui.application.cdmw_state["replacement"] = json!({"item_set": true, "available": false});
+    ui.application.cdmw_state["archive_refit_assets"] = json!([
+        {"path": "character/model/ub_32013.pac", "display_name": "Amanas Chain Mail (+2)", "role": "primary", "part_indices": [0]},
+        {"path": "character/model/lb_32013.pac", "display_name": "Amanas Chain Mail (+2)", "role": "piece", "part_indices": [1]},
+        {"path": "character/model/cloak_0001.pac", "display_name": "Crimson Cloak", "role": "piece", "part_indices": [2]},
+    ]);
+    ui.settle_layout();
+    ui.reveal("Amanas Chain Mail (+2) (ub_32013)")?;
+    ui.reveal("Amanas Chain Mail (+2) (lb_32013)")?;
+    ui.reveal("Crimson Cloak")?;
+    ui.actions_from_click("Crimson Cloak")?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    let args = command_arguments(&actions, "blender_bridge_edit").expect("edit args");
+    assert_eq!(args["pieces"], json!(["piece0", "piece1"]));
+    Ok(())
+}

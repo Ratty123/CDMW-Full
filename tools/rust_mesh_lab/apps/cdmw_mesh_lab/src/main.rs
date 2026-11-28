@@ -214,6 +214,7 @@ fn main() -> Result<()> {
                 options
                     .capture_lighting_preset
                     .unwrap_or(cdmw_render_wgpu::LightingPreset::NeutralStudio),
+                options.capture_background,
             )?;
         }
         return Ok(());
@@ -284,6 +285,7 @@ struct StartupOptions {
     capture_pitch_degrees: Option<f32>,
     capture_material_index: Option<u32>,
     capture_lighting_preset: Option<cdmw_render_wgpu::LightingPreset>,
+    capture_background: Option<[f32; 4]>,
     control_contract_json: Option<PathBuf>,
     embedded_parent_hwnd: Option<u64>,
 }
@@ -358,6 +360,19 @@ fn parse_startup_options_from(
                     cdmw_render_wgpu::LightingPreset::from_id(&id)
                         .with_context(|| format!("unknown lighting preset {id}"))?,
                 );
+            }
+            "--capture-background" => {
+                let raw = arguments
+                    .next()
+                    .context("--capture-background requires a #RRGGBB hex colour")?;
+                let [r, g, b] = view_modes::parse_hex_colour(&raw)
+                    .with_context(|| format!("invalid --capture-background colour '{raw}'"))?;
+                options.capture_background = Some([
+                    f32::from(r) / 255.0,
+                    f32::from(g) / 255.0,
+                    f32::from(b) / 255.0,
+                    1.0,
+                ]);
             }
             "--capture-material-index" => {
                 options.capture_material_index =
@@ -438,10 +453,11 @@ fn parse_startup_options_from(
     }
     if (options.capture_yaw_degrees.is_some()
         || options.capture_material_index.is_some()
-        || options.capture_lighting_preset.is_some())
+        || options.capture_lighting_preset.is_some()
+        || options.capture_background.is_some())
         && options.capture_output.is_none()
     {
-        bail!("capture camera and material options require --capture-output");
+        bail!("capture camera, material, and background options require --capture-output");
     }
     if options
         .capture_pitch_degrees
@@ -821,6 +837,7 @@ fn frame_stats_json(stats: &HeadlessFrameStats) -> Value {
 
 /// `gpu` is a renderer's device in this process (P4 V5's package captures);
 /// without it the capture creates a device of its own, as a capture process does.
+#[cfg_attr(not(test), allow(dead_code))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn capture_cdmw_session(
     manifest_path: &Path,
@@ -842,10 +859,12 @@ pub(crate) fn capture_cdmw_session(
         size,
         gpu,
         cdmw_render_wgpu::LightingPreset::NeutralStudio,
+        None,
     )
 }
 
-/// `capture_cdmw_session` under a chosen lighting preset (`--capture-lighting-preset`).
+/// `capture_cdmw_session` under a chosen lighting preset (`--capture-lighting-preset`)
+/// and optional background colour (`--capture-background`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn capture_cdmw_session_lit(
     manifest_path: &Path,
@@ -857,6 +876,7 @@ pub(crate) fn capture_cdmw_session_lit(
     size: u32,
     gpu: Option<&cdmw_render_wgpu::SharedGpu>,
     lighting_preset: cdmw_render_wgpu::LightingPreset,
+    background_colour: Option<[f32; 4]>,
 ) -> Result<()> {
     let requested_paths = cdmw_capture_paths(output_path, report_path)?;
     let loaded = if preview_package {
@@ -955,7 +975,7 @@ pub(crate) fn capture_cdmw_session_lit(
         .map(|texture| texture.metadata.source_sha256.as_str())
         .collect::<Vec<_>>();
     let report = pollster::block_on(
-        cdmw_render_wgpu::run_headless_verified_layered_material_capture_batch_lit(
+        cdmw_render_wgpu::run_headless_verified_layered_material_capture_batch_lit_with_background(
             gpu,
             &snapshot,
             &texture_uploads,
@@ -980,6 +1000,7 @@ pub(crate) fn capture_cdmw_session_lit(
             }],
             &verified_hashes,
             lighting_preset,
+            background_colour,
         ),
     )
     .context("CDMW material capture failed")?
@@ -10364,6 +10385,58 @@ mod tests {
             .map(str::to_owned),
         );
         assert!(conflicting_outputs.is_err());
+
+        let with_background = parse_startup_options_from(
+            [
+                "--capture-cdmw-preview-session",
+                "manifest.json",
+                "--capture-output",
+                "preview.bmp",
+                "--capture-background",
+                "#6E727A",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        )
+        .unwrap_or_else(|error| panic!("capture background options failed: {error}"));
+        let bg = with_background
+            .capture_background
+            .expect("capture_background should be parsed");
+        assert!((bg[0] - 110.0 / 255.0).abs() < 1e-6);
+        assert!((bg[1] - 114.0 / 255.0).abs() < 1e-6);
+        assert!((bg[2] - 122.0 / 255.0).abs() < 1e-6);
+        assert!((bg[3] - 1.0).abs() < 1e-6);
+
+        assert!(
+            parse_startup_options_from(
+                [
+                    "--capture-cdmw-preview-session",
+                    "manifest.json",
+                    "--capture-output",
+                    "preview.bmp",
+                    "--capture-background",
+                    "not-a-hex",
+                ]
+                .into_iter()
+                .map(str::to_owned),
+            )
+            .is_err()
+        );
+        assert!(
+            parse_startup_options_from(
+                [
+                    "--capture-cdmw-preview-session",
+                    "manifest.json",
+                    "--capture-audit-output",
+                    "audit-evidence",
+                    "--capture-background",
+                    "#6E727A",
+                ]
+                .into_iter()
+                .map(str::to_owned),
+            )
+            .is_err()
+        );
     }
 
     #[test]

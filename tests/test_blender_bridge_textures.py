@@ -241,3 +241,177 @@ def test_blender_texture_sync_round_trips_both_ways(tmp_path):
     with Image.open(roles["normal"]) as image:
         # Blender's OpenGL bake reached CDMW as DirectX: green flipped once.
         assert image.getpixel((0, 0)) == (128, 55, 255, 255)
+
+
+def test_preview_core_dds_and_material_layers_embed_into_editable_glb_and_preserve_live_overrides(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from cdmw.modding.mesh_interchange_materials import interchange_material
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.blender_bridge.package import normal_space_for_submesh
+    from cdmw.services.mesh_interchange_export import _strip_submesh_textures
+
+    pkg_dir = tmp_path / "pc_pkg"
+    pkg_dir.mkdir()
+    base0 = tmp_path / "base0.png"
+    norm0 = tmp_path / "norm0.png"
+    mask0 = tmp_path / "char_ma.png"
+    layer1 = tmp_path / "layer1.png"
+    Image.new("RGBA", (4, 4), (200, 50, 40, 255)).save(base0)
+    Image.new("RGBA", (4, 4), (128, 128, 255, 255)).save(norm0)
+    Image.new("RGBA", (4, 4), (10, 20, 30, 255)).save(mask0)
+    Image.new("RGBA", (4, 4), (220, 220, 220, 255)).save(layer1)
+
+    sub0 = SubMesh(
+        name="armor_part",
+        material="CD_Metal_01",
+        texture="CD_Metal_01",
+        vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+        normals=[(0.0, 0.0, 1.0)] * 3,
+        uvs=[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+        faces=[(0, 1, 2)],
+    )
+    shared_overrides0 = {
+        "preview_core_material_source": {
+            "package": str(pkg_dir),
+            "batch": {
+                "dds_textures": {
+                    "base": {"source_path": str(base0), "archive_path": "character/texture/cd_metal_01.dds"},
+                    "normal": {"source_path": str(norm0), "archive_path": "character/texture/cd_metal_01_n.dds"},
+                    "material": {
+                        "source_path": str(mask0),
+                        "archive_path": "character/texture/cd_metal_01_ma.dds",
+                        "packed_channels": "",
+                    },
+                },
+                "material_layers": [],
+            },
+        }
+    }
+    sub0.preview_native_material_overrides = shared_overrides0
+
+    sub1 = SubMesh(
+        name="belt_part",
+        material="CD_PHM_00_Belt",
+        texture="CD_PHM_00_Belt",
+        vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+        normals=[(0.0, 0.0, 1.0)] * 3,
+        uvs=[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+        faces=[(0, 1, 2)],
+    )
+    sub1.preview_native_material_overrides = {
+        "preview_core_material_source": {
+            "package": str(pkg_dir),
+            "batch": {
+                "dds_textures": {
+                    "normal": {"source_path": str(norm0), "archive_path": "character/texture/cd_belt_n.dds"},
+                },
+                "material_layers": [
+                    {"layer_role": "base", "diffuse_source": ""},
+                    {
+                        "layer_role": "grime",
+                        "diffuse_source": str(layer1),
+                        "tint": [0.5, 0.25, 0.125, 1.0],
+                    },
+                ],
+            },
+        }
+    }
+
+    mat0 = interchange_material(sub0)
+    assert Path(mat0["textures"]["baseColorTexture"]["path"]) == base0
+    assert Path(mat0["textures"]["normalTexture"]["path"]) == norm0
+    assert "metallicRoughnessTexture" not in mat0["textures"]
+    assert normal_space_for_submesh(sub0) == "opengl"
+
+    mat1 = interchange_material(sub1)
+    assert Path(mat1["textures"]["baseColorTexture"]["path"]) == layer1
+    assert mat1["pbrMetallicRoughness"]["baseColorFactor"][:3] == [0.5, 0.25, 0.125]
+
+    mesh = ParsedMesh(path="armor.pac", format="pac", submeshes=[sub0, sub1], has_uvs=True)
+    exported = export_glb(mesh, tmp_path / "out", "armor")
+    glb_path = exported[0]
+    doc, _bin = glb_verify.parse_glb(Path(glb_path).read_bytes())
+    assert len(doc.get("images", ())) >= 3
+    assert len(doc.get("textures", ())) >= 3
+
+    _strip_submesh_textures(sub0)
+    assert "preview_core_material_source" in shared_overrides0
+    assert "preview_core_material_source" not in sub0.preview_native_material_overrides
+
+
+def test_edit_in_blender_falls_back_to_archive_pac_xml_textures_when_preview_paths_blank(tmp_path):
+    import io
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
+    from cdmw.services.mesh_interchange_export import _strip_submesh_textures
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    _source, service, session = _open_exact_session(tmp_path / "session")
+    try:
+        shadow_sess = session.shadow_service._session(session.shadow_session_id)
+        for sub in shadow_sess.working_mesh.submeshes:
+            _strip_submesh_textures(sub)
+
+        # Build a valid 2x2 RGBA DDS in memory using Pillow or raw uncompressed DDS header.
+        png_buf = io.BytesIO()
+        Image.new("RGBA", (2, 2), (180, 40, 20, 255)).save(png_buf, format="PNG")
+        dds_bytes = png_buf.getvalue()
+
+        mesh_path = str(shadow_sess.working_mesh.path).replace("\\", "/").strip("/")
+        xml_path = str(Path(mesh_path).with_suffix(".pac_xml")).replace("\\", "/")
+        mat_name = str(shadow_sess.working_mesh.submeshes[0].material or shadow_sess.working_mesh.submeshes[0].name or "mat0")
+        xml_text = (
+            f'<ModelProperty><Material name="{mat_name}">'
+            f'<Texture name="_baseColorTexture" path="character/texture/{mat_name}.dds"/>'
+            f"</Material></ModelProperty>"
+        ).encode("utf-8")
+        tex_path = f"character/texture/{mat_name}.dds".lower()
+
+        entries = {
+            xml_path.lower(): SimpleNamespace(path=xml_path, extension=".pac_xml", size=len(xml_text)),
+            tex_path: SimpleNamespace(path=tex_path, extension=".dds", size=len(dds_bytes)),
+        }
+        payloads = {xml_path.lower(): xml_text, tex_path: dds_bytes}
+
+        class FakeIndex:
+            by_path = {k: [v] for k, v in entries.items()}
+
+            def active_entry(self, p):
+                return entries.get(str(p or "").replace("\\", "/").strip("/").lower())
+
+        class FakeArchiveSource:
+            def open(self):
+                return FakeIndex()
+
+            def read_entry(self, entry):
+                return payloads[str(entry.path).replace("\\", "/").strip("/").lower()], {}
+
+        # Wire ArchiveBodies.read to work with FakeArchiveSource via read_archive_entry_data or direct index
+        from cdmw.services.blender_bridge import controller as ctrl_mod
+
+        orig_bodies = ctrl_mod.BlenderBridgeController._archive_texture_fallback_resolver
+        controller = BlenderBridgeController(tmp_path / "ws", launch=lambda command: 4242, alive=lambda pid: True)
+        session.blender_bridge = controller
+        try:
+            import cdmw.services.archive_read_service as ars
+            orig_read = ars.read_archive_entry_data
+            ars.read_archive_entry_data = lambda entry, **_kw: (payloads[str(entry.path).replace("\\", "/").strip("/").lower()], {})
+            try:
+                res = run(session, "blender_bridge_edit", {
+                    "_blender": fake_blender_exe(tmp_path),
+                    "_archive_source": FakeArchiveSource(),
+                })
+            finally:
+                ars.read_archive_entry_data = orig_read
+            assert res["result"]["blender_bridge"]["link"] in {"waiting_hello", "launching", "connected"}
+            glb_path = controller.link.root / "packages" / "0001" / "asset.glb"
+            doc, _bin = glb_verify.parse_glb(glb_path.read_bytes())
+            assert len(doc.get("images", ())) >= 1
+            assert len(doc.get("textures", ())) >= 1
+            assert not getattr(shadow_sess.working_mesh.submeshes[0], "texture_slots", ())
+        finally:
+            controller.close()
+    finally:
+        if not session.closed:
+            session.cancel()
+        service.close_edit_session(session.authoritative_session_id, force_without_saving=True)

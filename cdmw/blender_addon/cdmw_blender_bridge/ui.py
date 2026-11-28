@@ -21,6 +21,7 @@ from .i18n import tr
 
 _workspace: Path | None = None
 _last_checks: dict[str, dict] = {}
+_import_popup_width: int = 0
 _SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str]] = [
     ("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")
 ]
@@ -693,12 +694,65 @@ def _draw_preview_box(layout, state, *, icon_scale: float = 8.0) -> None:
         box.label(text=summary, icon="INFO")
 
 
+def _ui_scale(context) -> float:
+    prefs = getattr(context, "preferences", None)
+    sys_scale = float(getattr(getattr(prefs, "system", None), "ui_scale", 0.0) or 0.0)
+    if sys_scale > 0.0:
+        return sys_scale
+    view_scale = float(getattr(getattr(prefs, "view", None), "ui_scale", 0.0) or 0.0)
+    return view_scale if view_scale > 0.0 else 1.0
+
+
+def _import_popup_metrics(
+    context,
+    *,
+    show_preview: bool,
+    dialog_width: int = 0,
+) -> tuple[int, float, int, float]:
+    """Return `(dialog_width, split_factor, list_rows, icon_scale)` sized to the Blender window."""
+
+    scale = _ui_scale(context)
+    win = getattr(context, "window", None)
+    raw_w = int(getattr(win, "width", 0) or 0)
+    raw_h = int(getattr(win, "height", 0) or 0)
+    logical_w = (raw_w / scale) if raw_w > 0 else 1920.0
+    logical_h = (raw_h / scale) if raw_h > 0 else 1000.0
+
+    if show_preview:
+        max_fit_w = max(720, int(logical_w - 80))
+        computed_w = min(1320, max(960, int(logical_w * 0.78)))
+        width = int(dialog_width) if dialog_width > 0 else min(computed_w, max_fit_w)
+        split_factor = 0.45
+        right_col_w = width * (1.0 - split_factor)
+        preview_px = min(520.0, max(200.0, right_col_w - 56.0), max(200.0, logical_h - 360.0))
+        icon_scale = round(max(10.0, preview_px / 20.0), 1)
+        list_rows = max(12, min(28, int((preview_px + 66.0) / 21.0)))
+        return width, split_factor, list_rows, icon_scale
+
+    max_fit_w = max(640, int(logical_w - 80))
+    computed_w = min(960, max(760, int(logical_w * 0.55)))
+    width = int(dialog_width) if dialog_width > 0 else min(computed_w, max_fit_w)
+    list_rows = max(14, min(28, int((logical_h - 320.0) / 22.0)))
+    return width, 1.0, list_rows, 12.0
+
+
+def _sidebar_preview_scale(context) -> float:
+    scale = _ui_scale(context)
+    region = getattr(context, "region", None)
+    raw_w = int(getattr(region, "width", 0) or 0)
+    if raw_w <= 0:
+        return 9.0
+    region_logical_w = raw_w / scale
+    return round(max(7.5, min(16.0, (region_logical_w - 48.0) / 20.0)), 1)
+
+
 class CDMW_OT_import_popup(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_popup"
     bl_label = "Crimson Desert Game Archives..."
     bl_description = "Browse and import Crimson Desert outfits, weapons, characters, and animations"
 
     def invoke(self, context, event):
+        global _import_popup_width
         hub = _hub()
         state = getattr(context.scene, "cdmw_bridge", None)
         if hub is not None and hub.state == "connected" and hub.archives_loaded and state is not None:
@@ -714,7 +768,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
                 _populate_list_from_bookmarks(state, state.browse_source)
             else:
                 _request_selected_preview(state)
-        width = 780 if (state is not None and getattr(state, "show_preview", True)) else 640
+        show_preview = bool(getattr(state, "show_preview", True)) if state is not None else True
+        width, _split_factor, _list_rows, _icon_scale = _import_popup_metrics(context, show_preview=show_preview)
+        _import_popup_width = width
         return context.window_manager.invoke_props_dialog(self, width=width)
 
     def draw(self, context):
@@ -752,18 +808,27 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             if hub.search_error:
                 layout.label(text=hub.search_error, icon="ERROR")
 
-        if getattr(state, "show_preview", True):
-            split = layout.split(factor=0.60)
+        show_preview = bool(getattr(state, "show_preview", True))
+        _width, split_factor, list_rows, icon_scale = _import_popup_metrics(
+            context,
+            show_preview=show_preview,
+            dialog_width=_import_popup_width,
+        )
+        if show_preview:
+            split = layout.split(factor=split_factor)
             left = split.column(align=True)
             right = split.column(align=True)
-            left.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=11)
-            _draw_preview_box(right, state, icon_scale=8.5)
+            left.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=list_rows)
+            _draw_preview_box(right, state, icon_scale=icon_scale)
         else:
             list_row = layout.row()
-            list_row.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=10)
+            list_row.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=list_rows)
 
         if 0 <= state.search_index < len(state.search_results):
             item = state.search_results[state.search_index]
+            if item.display_name and item.display_name != item.name:
+                title_row = layout.row(align=True)
+                title_row.label(text=item.display_name, icon="MESH_DATA")
             info_row = layout.row(align=True)
             info_row.label(text=item.path, icon="FILE")
             info_row.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
@@ -1297,7 +1362,7 @@ class CDMW_PT_import(bpy.types.Panel):
             arow.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
             arow.prop(state, "show_preview", text="", icon="SHADING_RENDERED", toggle=True)
             if getattr(state, "show_preview", True):
-                _draw_preview_box(layout, state, icon_scale=6.0)
+                _draw_preview_box(layout, state, icon_scale=_sidebar_preview_scale(context))
             orow = layout.row(align=True)
             orow.prop(state, "load_textures")
             orow.prop(state, "load_skeleton")

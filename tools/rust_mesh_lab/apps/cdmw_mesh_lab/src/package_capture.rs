@@ -31,6 +31,7 @@ pub(crate) struct PackageCaptureJob {
     pub(crate) size: u32,
     pub(crate) yaw_degrees: Option<f32>,
     pub(crate) pitch_degrees: Option<f32>,
+    pub(crate) background_color: Option<[f32; 4]>,
 }
 
 /// Read a `package_capture_request`; the paths are checked again by the capture.
@@ -64,6 +65,22 @@ pub(crate) fn parse_package_capture(value: &Value) -> Result<PackageCaptureJob, 
     };
     let yaw_degrees = finite_angle("yaw_degrees")?.map(|yaw| yaw.rem_euclid(360.0));
     let pitch_degrees = finite_angle("pitch_degrees")?.map(|pitch| pitch.clamp(-85.0, 85.0));
+    let background_color = match value.get("background_color").filter(|entry| !entry.is_null()) {
+        None => None,
+        Some(raw) => {
+            let text = raw
+                .as_str()
+                .ok_or_else(|| "package_capture_request background_color must be #RRGGBB".to_owned())?;
+            let [r, g, b] = crate::view_modes::parse_hex_colour(text)
+                .ok_or_else(|| "package_capture_request background_color must be #RRGGBB".to_owned())?;
+            Some([
+                f32::from(r) / 255.0,
+                f32::from(g) / 255.0,
+                f32::from(b) / 255.0,
+                1.0,
+            ])
+        }
+    };
     Ok(PackageCaptureJob {
         request_id: value.get("request_id").cloned().unwrap_or(Value::Null),
         manifest,
@@ -72,6 +89,7 @@ pub(crate) fn parse_package_capture(value: &Value) -> Result<PackageCaptureJob, 
         size: u32::try_from(size).unwrap_or(256),
         yaw_degrees,
         pitch_degrees,
+        background_color,
     })
 }
 
@@ -103,7 +121,7 @@ impl PackageCaptures {
                     } else {
                         None
                     };
-                    let result = crate::capture_cdmw_session(
+                    let result = crate::capture_cdmw_session_lit(
                         &job.manifest,
                         &job.output,
                         job.report.as_deref(),
@@ -112,6 +130,8 @@ impl PackageCaptures {
                         None,
                         job.size,
                         Some(&gpu),
+                        cdmw_render_wgpu::LightingPreset::NeutralStudio,
+                        job.background_color,
                     );
                     send(match result {
                         Ok(()) => json!({
@@ -250,11 +270,71 @@ mod tests {
         .unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(job.yaw_degrees, Some(270.0));
         assert_eq!(job.pitch_degrees, Some(85.0));
+        assert_eq!(job.background_color, None);
         assert!(parse_package_capture(&json!({
             "manifest": "m.json",
             "output": "a.bmp",
             "yaw_degrees": "bad",
         }))
         .is_err());
+    }
+
+    #[test]
+    fn a_capture_request_parses_optional_background_color_and_rejects_invalid() {
+        let job = parse_package_capture(&json!({
+            "manifest": "m.json",
+            "output": "a.bmp",
+            "background_color": "#6E727A",
+        }))
+        .unwrap_or_else(|error| panic!("{error}"));
+        let bg = job.background_color.expect("background_color should parse");
+        assert!((bg[0] - 110.0 / 255.0).abs() < 1e-6);
+        assert!((bg[1] - 114.0 / 255.0).abs() < 1e-6);
+        assert!((bg[2] - 122.0 / 255.0).abs() < 1e-6);
+        assert!((bg[3] - 1.0).abs() < 1e-6);
+
+        for invalid in [json!("bad"), json!("#12345"), json!(123)] {
+            assert!(
+                parse_package_capture(&json!({
+                    "manifest": "m.json",
+                    "output": "a.bmp",
+                    "background_color": invalid,
+                }))
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn a_capture_with_custom_background_color_renders_grey_corners() {
+        let root = tempfile::tempdir().unwrap_or_else(|error| panic!("tempdir: {error}"));
+        let manifest = crate::cdmw_session::tests::write_preview_core_package_fixture(root.path());
+        let out = tempfile::tempdir().unwrap_or_else(|error| panic!("tempdir: {error}"));
+        let bmp = out.path().join("grey.bmp");
+        let bg = [110.0_f32 / 255.0, 114.0 / 255.0, 122.0 / 255.0, 1.0];
+        if let Err(error) = crate::capture_cdmw_session_lit(
+            &manifest,
+            &bmp,
+            None,
+            true,
+            None,
+            None,
+            64,
+            None,
+            cdmw_render_wgpu::LightingPreset::NeutralStudio,
+            Some(bg),
+        ) {
+            eprintln!("skipped: {error:#}");
+            return;
+        }
+        let bytes = std::fs::read(&bmp).unwrap_or_else(|error| panic!("read bmp: {error}"));
+        let pixel_offset = u32::from_le_bytes([bytes[10], bytes[11], bytes[12], bytes[13]]) as usize;
+        // 64x64 BGRA BMP; bottom-left corner (pixel 0) is background.
+        let b = bytes[pixel_offset];
+        let g = bytes[pixel_offset + 1];
+        let r = bytes[pixel_offset + 2];
+        assert!(r.abs_diff(110) <= 2, "expected R~110, got {r}");
+        assert!(g.abs_diff(114) <= 2, "expected G~114, got {g}");
+        assert!(b.abs_diff(122) <= 2, "expected B~122, got {b}");
     }
 }

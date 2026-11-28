@@ -1,0 +1,579 @@
+"""Focused tests for CDMW item display names, Blender Outliner/shading/status fixes, and staged add-on reload."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import sys
+import types
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+def _write_item_catalog(workspace: Path, payload: dict, *, gen_id: str = "gen1") -> Path:
+    gen_dir = workspace / "cache" / "index" / "c2" / "root1" / "g" / gen_id
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    catalog_path = gen_dir / "item-catalog-v9-ABC.json"
+    catalog_path.write_text(json.dumps(payload), encoding="utf-8")
+    current_json = workspace / "cache" / "index" / "c2" / "root1" / "current.json"
+    current_json.write_text(json.dumps({"generation_id": gen_id}), encoding="utf-8")
+    return catalog_path
+
+
+def test_format_concise_item_name_and_piece_disambiguation():
+    from cdmw.services.blender_bridge.item_names import (
+        disambiguate_piece_labels,
+        format_concise_item_name,
+        piece_slot_hint,
+    )
+
+    assert format_concise_item_name("") == ""
+    assert format_concise_item_name("Balton Longsword") == "Balton Longsword"
+    assert format_concise_item_name("A / B / A") == "A / B"
+    assert format_concise_item_name("Amanas Chain Mail / Amantia Chain Mail / Antuka Chain Mail") == "Amanas Chain Mail (+2)"
+    long_two = "A Very Long First Sword Name Here / Another Very Long Second Sword Name Here"
+    assert format_concise_item_name(long_two).endswith(" (+1)")
+
+    assert piece_slot_hint("cd_m0001_00_de_phm_ub_32013") == "Upper"
+    assert piece_slot_hint("cd_m0001_00_de_phm_lb_32013") == "Lower"
+    assert piece_slot_hint("cd_m0001_00_de_phm_cloak_32013") == "Cloak"
+
+    labels = disambiguate_piece_labels(
+        ["cd_m0001_00_de_phm_ub_32013", "cd_m0001_00_de_phm_lb_32013", "cd_cloak_0001"],
+        ["Amanas Chain Mail (+2)", "Amanas Chain Mail (+2)", "Crimson Cloak"],
+    )
+    assert labels == [
+        "Amanas Chain Mail (+2) · Upper",
+        "Amanas Chain Mail (+2) · Lower",
+        "Crimson Cloak",
+    ]
+
+
+def test_item_display_name_resolver_reads_catalog_prioritizes_exact_and_merges_live_names(tmp_path):
+    from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
+
+    ws = tmp_path / "ws"
+    _write_item_catalog(
+        ws,
+        {
+            "schema_version": 9,
+            "exact_names": {
+                "cd_m0001_00_de_phm_ub_32013": "Amanas Chain Mail / Amantia Chain Mail / Antuka Chain Mail",
+                "cd_phm_01_sword_0001": "Balton Longsword",
+            },
+            "related_names": {
+                "cd_m0001_00_de_phm_ub_32013": "Should Not Override Exact",
+                "cd_phm_01_axe_0005": "Delonde Axe",
+            },
+            "items": [
+                {
+                    "item_id": 240018,
+                    "display_name": "Balton Longsword",
+                    "localized_names": ["Balton Longsword", "Grande épée de Balton", "발튼 양손검"],
+                    "model_stems": ["cd_phm_01_sword_0001"],
+                    "pac_files": ["cd_phm_01_sword_0001.pac"],
+                },
+                {
+                    "item_id": 999,
+                    "display_name": "Item Only Name",
+                    "localized_names": ["Item Only Name"],
+                    "model_stems": ["cd_item_only_01"],
+                    "pac_files": ["cd_item_only_01.pac"],
+                },
+            ],
+        },
+    )
+
+    live_override: dict[str, str] = {}
+    resolver = ItemDisplayNameResolver(ws, extra_names=lambda: live_override)
+    assert resolver.display_name_for("character/model/cd_m0001_00_de_phm_ub_32013.pac") == "Amanas Chain Mail (+2)"
+    assert resolver.display_name_for("cd_phm_01_sword_0001") == "Balton Longsword"
+    assert resolver.display_name_for("cd_phm_01_axe_0005") == "Delonde Axe"
+    assert resolver.display_name_for("cd_item_only_01.pac") == "Item Only Name"
+
+    aliases = resolver.search_alias_for("cd_phm_01_sword_0001")
+    assert "Grande épée de Balton" in aliases and "발튼 양손검" in aliases
+
+    live_override["cd_phm_01_sword_0001"] = "Custom Live Sword"
+    assert resolver.display_name_for("cd_phm_01_sword_0001") == "Custom Live Sword"
+
+    # Updating current.json to a new generation refreshes cached data automatically.
+    _write_item_catalog(
+        ws,
+        {"exact_names": {"cd_phm_01_axe_0005": "Refreshed Axe"}, "related_names": {}, "items": []},
+        gen_id="gen2",
+    )
+    assert resolver.display_name_for("cd_phm_01_axe_0005") == "Refreshed Axe"
+
+
+def test_catalog_search_and_pull_use_item_names_and_unicode_tokens(tmp_path):
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
+    from tests.test_mesh_interchange_authoring import authored_mesh
+
+    ws = tmp_path / "ws"
+    _write_item_catalog(
+        ws,
+        {
+            "exact_names": {
+                "cd_phm_01_sword_0001": "Balton Longsword",
+                "cd_m0001_00_de_phm_ub_32013": "Amanas Chain Mail / Amantia Chain Mail / Antuka Chain Mail",
+            },
+            "related_names": {},
+            "items": [
+                {
+                    "item_id": 1,
+                    "display_name": "Balton Longsword",
+                    "localized_names": ["Grande épée de Balton", "발튼 양손검"],
+                    "model_stems": ["cd_phm_01_sword_0001"],
+                    "pac_files": ["cd_phm_01_sword_0001.pac"],
+                }
+            ],
+        },
+    )
+    entries = {
+        "character/model/1_pc/1_phm/weapon/cd_phm_01_sword_0001.pac": SimpleNamespace(
+            path="character/model/1_pc/1_phm/weapon/cd_phm_01_sword_0001.pac", size=128
+        ),
+        "character/model/2_mon/armor/cd_m0001_00_de_phm_ub_32013.pac": SimpleNamespace(
+            path="character/model/2_mon/armor/cd_m0001_00_de_phm_ub_32013.pac", size=256
+        ),
+    }
+
+    class FakeIndex:
+        by_path = {k: [v] for k, v in entries.items()}
+
+        def active_entry(self, p):
+            return entries.get(p)
+
+    bodies = ArchiveBodies(index=FakeIndex(), read_entry=lambda _e: b"pac")
+    resolver = ItemDisplayNameResolver(ws)
+    catalog = ArchiveMeshCatalog(bodies, name_resolver=resolver)
+
+    res_en = catalog.search_meshes("Balton Longsword")
+    assert [r["stem"] for r in res_en["results"]] == ["cd_phm_01_sword_0001"]
+    assert res_en["results"][0]["display_name"] == "Balton Longsword"
+
+    res_ko = catalog.search_meshes("발튼")
+    assert [r["stem"] for r in res_ko["results"]] == ["cd_phm_01_sword_0001"]
+
+    res_fr = catalog.search_meshes("épée")
+    assert [r["stem"] for r in res_fr["results"]] == ["cd_phm_01_sword_0001"]
+
+    res_armor = catalog.search_meshes("Antuka")
+    assert [r["stem"] for r in res_armor["results"]] == ["cd_m0001_00_de_phm_ub_32013"]
+    assert res_armor["results"][0]["display_name"] == "Amanas Chain Mail (+2)"
+
+    # Verify _build_mesh_bridge_payload embeds display_name onto PreparedAsset and parts
+    mesh = authored_mesh(tmp_path / "src")
+    from cdmw.services import mesh_service
+
+    orig_load = mesh_service.MeshService.load_mesh_bytes
+    mesh_service.MeshService.load_mesh_bytes = lambda self, _b, _p, **_kw: mesh
+    try:
+        payload = catalog.resolve_mesh_for_bridge(
+            "character/model/1_pc/1_phm/weapon/cd_phm_01_sword_0001.pac",
+            work_dir=tmp_path / "work",
+            options={"load_textures": False, "load_skeleton": False},
+        )
+    finally:
+        mesh_service.MeshService.load_mesh_bytes = orig_load
+
+    assert payload["display_name"] == "Balton Longsword"
+    assert payload["prepared"].display_name == "Balton Longsword"
+    assert payload["prepared"].parts[0]["piece_display_name"] == "Balton Longsword"
+
+
+def test_daemon_wires_item_display_name_resolver(tmp_path, monkeypatch):
+    from cdmw.services.blender_bridge import daemon
+
+    ws = tmp_path / "ws"
+    _write_item_catalog(
+        ws,
+        {"exact_names": {"cd_phm_01_sword_0001": "Balton Longsword"}, "related_names": {}, "items": []},
+    )
+    captured = {}
+    orig_catalog = daemon.ArchiveMeshCatalog
+
+    def capture_catalog(*args, **kwargs):
+        inst = orig_catalog(*args, **kwargs)
+        captured["catalog"] = inst
+        return inst
+
+    monkeypatch.setattr(daemon, "ArchiveMeshCatalog", capture_catalog)
+    monkeypatch.setattr(daemon, "read_saved_paths", lambda: (None, None))
+    rc = daemon.run_bridge_daemon(workspace=ws, max_polls=1, poll_interval=0.0, idle_seconds=0.0)
+    assert rc == 0
+    assert captured["catalog"]._resolve_display_name("character/model/cd_phm_01_sword_0001.pac") == "Balton Longsword"
+
+
+def _make_fake_bpy():
+    collections_list = []
+
+    class FakeCollection:
+        def __init__(self, name: str):
+            self.name = name
+            self.objects = _ObjectLinkList(self)
+            self.children = _CollectionChildren(self)
+            self.hide_select = False
+
+    class _ObjectLinkList(list):
+        def __init__(self, owner):
+            super().__init__()
+            self._owner = owner
+
+        def link(self, obj):
+            if obj not in self:
+                self.append(obj)
+            if self._owner not in obj.users_collection:
+                obj.users_collection.append(self._owner)
+
+        def unlink(self, obj):
+            if obj in self:
+                self.remove(obj)
+            if self._owner in obj.users_collection:
+                obj.users_collection.remove(self._owner)
+
+    class _CollectionChildren(dict):
+        def __init__(self, owner):
+            super().__init__()
+            self._owner = owner
+
+        def link(self, child):
+            self[child.name] = child
+
+    class _CollectionsAPI:
+        def get(self, name):
+            return next((c for c in collections_list if c.name == name), None)
+
+        def new(self, name):
+            col = FakeCollection(name)
+            collections_list.append(col)
+            return col
+
+        def remove(self, col):
+            if col in collections_list:
+                collections_list.remove(col)
+
+        def __iter__(self):
+            return iter(list(collections_list))
+
+    scene_col = FakeCollection("Scene Collection")
+    objects_list = []
+    created_on_import = []
+
+    class _ObjectsAPI:
+        def __iter__(self):
+            return iter(list(objects_list))
+
+        def remove(self, obj, do_unlink=True):
+            if obj in objects_list:
+                objects_list.remove(obj)
+
+    class _Polygons(list):
+        def foreach_set(self, *_a):
+            pass
+
+    class FakeMeshData:
+        def __init__(self, name: str):
+            self.name = name
+            self.polygons = _Polygons()
+            self._attrs = {}
+
+        def update(self):
+            pass
+
+        def keys(self):
+            return self._attrs.keys()
+
+        def get(self, k, d=None):
+            return self._attrs.get(k, d)
+
+        def __getitem__(self, k):
+            return self._attrs[k]
+
+        def __setitem__(self, k, v):
+            self._attrs[k] = v
+
+    class FakeObject:
+        def __init__(self, name: str, obj_type: str = "MESH", mesh_name: str = ""):
+            self.name = name
+            self.type = obj_type
+            self.data = FakeMeshData(mesh_name or name) if obj_type == "MESH" else None
+            self.users_collection = []
+            self.material_slots = []
+            self.matrix_world = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+            self._props = {}
+
+        def keys(self):
+            return self._props.keys()
+
+        def get(self, k, d=None):
+            return self._props.get(k, d)
+
+        def __getitem__(self, k):
+            return self._props[k]
+
+        def __setitem__(self, k, v):
+            self._props[k] = v
+
+    def fake_import_gltf(**_kw):
+        for obj in created_on_import:
+            objects_list.append(obj)
+            scene_col.objects.link(obj)
+        return {"FINISHED"}
+
+    fake_bpy = SimpleNamespace(
+        app=SimpleNamespace(background=False, version=(5, 1, 1), translations=SimpleNamespace()),
+        context=SimpleNamespace(
+            scene=SimpleNamespace(collection=scene_col),
+            window_manager=None,
+        ),
+        data=SimpleNamespace(
+            collections=_CollectionsAPI(),
+            objects=_ObjectsAPI(),
+            screens=[],
+            window_managers=[],
+        ),
+        ops=SimpleNamespace(
+            import_scene=SimpleNamespace(
+                gltf=SimpleNamespace(
+                    __call__=fake_import_gltf,
+                    get_rna_type=lambda: SimpleNamespace(properties=[]),
+                )
+            ),
+            export_scene=SimpleNamespace(
+                gltf=SimpleNamespace(
+                    get_rna_type=lambda: SimpleNamespace(properties=[]),
+                )
+            ),
+            object=SimpleNamespace(mode_set=lambda **_kw: None),
+        ),
+        props=SimpleNamespace(),
+        types=SimpleNamespace(Panel=object, Operator=object, PropertyGroup=object, UIList=object, AddonPreferences=object),
+        utils=SimpleNamespace(),
+    )
+    # Give ops.import_scene.gltf callable behavior via a tiny class
+    class _ImportOp:
+        def __call__(self, **kw):
+            return fake_import_gltf(**kw)
+
+        def get_rna_type(self):
+            return SimpleNamespace(properties=[])
+
+    fake_bpy.ops.import_scene.gltf = _ImportOp()
+    return fake_bpy, FakeObject, created_on_import, collections_list
+
+
+def test_blender_io_set_viewport_shading_updates_all_screens_even_without_context_wm(monkeypatch):
+    fake_bpy, _FakeObject, _created, _cols = _make_fake_bpy()
+    s_layout = SimpleNamespace(type="SOLID")
+    s_modeling = SimpleNamespace(type="SOLID")
+    s_rendered = SimpleNamespace(type="RENDERED")
+    fake_bpy.data.screens = [
+        SimpleNamespace(areas=[SimpleNamespace(type="VIEW_3D", spaces=[SimpleNamespace(type="VIEW_3D", shading=s_layout)])]),
+        SimpleNamespace(areas=[SimpleNamespace(type="VIEW_3D", spaces=[SimpleNamespace(type="VIEW_3D", shading=s_modeling)])]),
+        SimpleNamespace(areas=[SimpleNamespace(type="VIEW_3D", spaces=[SimpleNamespace(type="VIEW_3D", shading=s_rendered)])]),
+    ]
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    sys.modules.pop("cdmw.blender_addon.cdmw_blender_bridge.blender_io", None)
+    blender_io = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.blender_io")
+
+    assert blender_io.set_viewport_shading("MATERIAL") is True
+    assert s_layout.type == "MATERIAL"
+    assert s_modeling.type == "MATERIAL"
+    assert s_rendered.type == "RENDERED"
+
+
+def test_blender_io_load_asset_uses_display_names_disambiguates_pieces_and_removes_empty_parent(monkeypatch):
+    fake_bpy, FakeObject, created_on_import, collections_list = _make_fake_bpy()
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    sys.modules.pop("cdmw.blender_addon.cdmw_blender_bridge.blender_io", None)
+    blender_io = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.blender_io")
+    monkeypatch.setattr(blender_io, "require_features", lambda: None)
+
+    obj0 = FakeObject("Part0")
+    obj0["cdmw_asset_id"] = "asset"
+    obj0["cdmw_part_index"] = 0
+    obj1 = FakeObject("Part1")
+    obj1["cdmw_asset_id"] = "asset"
+    obj1["cdmw_part_index"] = 1
+    created_on_import.extend([obj0, obj1])
+
+    package = {
+        "parts": [
+            {
+                "asset_id": "asset",
+                "part_index": 0,
+                "piece": "piece0",
+                "piece_stem": "cd_m0001_00_de_phm_ub_32013",
+                "piece_display_name": "Amanas Chain Mail (+2)",
+                "node": "Part0",
+                "mesh": "Part0",
+                "normal_space": "opengl",
+            },
+            {
+                "asset_id": "asset",
+                "part_index": 1,
+                "piece": "piece1",
+                "piece_stem": "cd_m0001_00_de_phm_lb_32013",
+                "piece_display_name": "Amanas Chain Mail (+2)",
+                "node": "Part1",
+                "mesh": "Part1",
+                "normal_space": "opengl",
+            },
+        ]
+    }
+    asset = {"asset_id": "asset", "stem": "cd_m0001_00_de_phm_ub_32013.pac", "display_name": "Amanas Chain Mail (+2)"}
+    loaded = blender_io.load_asset("dummy.glb", package, asset, link_id="link1", generation=1)
+    assert len(loaded) == 2
+
+    col_names = [c.name for c in collections_list]
+    assert "CDMW/Amanas Chain Mail (+2)" not in col_names  # empty parent removed
+    assert "CDMW/Amanas Chain Mail (+2) · Upper" in col_names
+    assert "CDMW/Amanas Chain Mail (+2) · Lower" in col_names
+    assert obj0["cdmw_piece"] == "piece0"
+    assert obj1["cdmw_piece"] == "piece1"
+    assert obj0["cdmw_display_name"] == "Amanas Chain Mail (+2)"
+
+
+def test_session_report_status_ignores_spurious_depsgraph_noise_and_prefers_display_name(monkeypatch):
+    fake_bpy, _FakeObject, _created, _cols = _make_fake_bpy()
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    sys.modules.pop("cdmw.blender_addon.cdmw_blender_bridge.session", None)
+    addon_session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+
+    sent = []
+    sess = object.__new__(addon_session.BridgeSession)
+    sess.state = "connected"
+    sess.sync = "in_sync"
+    sess.link_id = "l1"
+    sess.link_kind = "hub"
+    sess.package = {}
+    sess.active_animation = None
+    sess.pulled_assets = {
+        "a1": {"asset_id": "a1", "stem": "cd_phm_01_sword_0001", "display_name": "Balton Longsword", "source_path": "p"}
+    }
+    sess._last_status = 0.0
+    sess._last_dirty = False
+    sess.touched = {"piece0"}
+    sess.mailbox = SimpleNamespace(send=lambda kind, body: sent.append((kind, body)))
+
+    # 1. Spurious depsgraph touch with identical fingerprints stays in_sync and sends nothing.
+    sess.dirty_assets = lambda: []
+    sess._report_status()
+    assert sess.touched == set()
+    assert sess.sync == "in_sync"
+    assert sent == []
+
+    # 2. Real edit transitions to edited_in_blender and sends verified dirty_assets.
+    sess._last_status = 0.0
+    sess.touched = {"piece0"}
+    sess.dirty_assets = lambda: ["piece0"]
+    sess._report_status()
+    assert sess.sync == "edited_in_blender"
+    assert sent == [("status", {"dirty": True, "sync": "edited_in_blender", "dirty_assets": ["piece0"]})]
+
+    # 3. Display names preferred in send_target_choices and detect_export_context.
+    choices = sess.send_target_choices()
+    assert choices[1][1] == "Balton Longsword"
+    monkeypatch.setattr(
+        addon_session.blender_io,
+        "tagged_parts",
+        lambda _lid: [SimpleNamespace(name="Part0", get=lambda k, d="": {"cdmw_asset_id": "a1"}.get(k, d))],
+    )
+    ctx = sess.detect_export_context("a1", inspect_mesh=False)
+    assert ctx["label"] == "Balton Longsword"
+
+
+def test_launch_reloads_staged_addon_when_py_digest_differs(tmp_path, monkeypatch):
+    from cdmw.services.blender_bridge import launcher
+
+    staged_parent = tmp_path / "staged"
+    staged_addon = launcher.stage_addon(staged_parent)
+
+    stale_dir = tmp_path / "stale" / "cdmw_blender_bridge"
+    stale_dir.mkdir(parents=True)
+    (stale_dir / "__init__.py").write_text("ADDON_VERSION = '3.0.0'\n", encoding="utf-8")
+
+    unregistered = []
+    stale_mod = types.ModuleType("bl_ext.user_default.cdmw_blender_bridge")
+    stale_mod.__file__ = str(stale_dir / "__init__.py")
+    stale_mod.ADDON_VERSION = launcher.addon_version()
+    stale_mod.unregister = lambda: unregistered.append(True)
+
+    fake_bpy, *_ = _make_fake_bpy()
+    for name in ("CDMW_PT_bridge", "CDMW_PT_import", "CDMW_PT_rig", "CDMW_PT_export", "CDMW_OT_import_popup"):
+        setattr(fake_bpy.types, name, object)
+    for mod_name in list(sys.modules):
+        if (
+            mod_name == "cdmw_blender_bridge"
+            or mod_name.startswith("cdmw_blender_bridge.")
+            or mod_name.endswith(".cdmw_blender_bridge")
+            or ".cdmw_blender_bridge." in mod_name
+        ):
+            monkeypatch.delitem(sys.modules, mod_name, raising=False)
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    monkeypatch.setitem(sys.modules, "bl_ext.user_default.cdmw_blender_bridge", stale_mod)
+
+    launch_spec = importlib.util.spec_from_file_location("test_staged_launch", str(staged_addon / "launch.py"))
+    launch_mod = importlib.util.module_from_spec(launch_spec)
+    assert launch_spec and launch_spec.loader
+    launch_spec.loader.exec_module(launch_mod)
+
+    # Verify _addon_py_digest differs and _bridge_module unregisters the stale copy and loads the staged one.
+    assert launch_mod._addon_py_digest(stale_dir) != launch_mod._addon_py_digest(staged_addon)
+    res = launch_mod._bridge_module()
+    assert Path(res.__file__).resolve() == (staged_addon / "__init__.py").resolve()
+    assert unregistered == [True]
+
+
+def test_remote_finder_warmup_records_item_display_names_for_flow(tmp_path):
+    from cdmw.domain.archives.item_catalogue import ItemCatalogRow, ItemCatalogSearchResult
+    from cdmw.ui.archive_browser.remote_finder_warmup import RemoteItemFinderWarmupController
+    from cdmw.ui.mesh_editor.blender_bridge_flow import _display_names_from_window
+
+    fake_service = SimpleNamespace(
+        result_ready=SimpleNamespace(connect=lambda *_a: None),
+        request_failed=SimpleNamespace(connect=lambda *_a: None),
+        request_cancelled=SimpleNamespace(connect=lambda *_a: None),
+    )
+    ctrl = RemoteItemFinderWarmupController(fake_service, None)
+    row = ItemCatalogRow(
+        item_id=10,
+        internal_name="Balton_Sword",
+        display_name="Balton Longsword",
+        category="Weapon",
+        group="Sword",
+        category_evidence="table",
+        pac_files=("cd_phm_01_sword_0001.pac",),
+        model_stems=("cd_phm_01_sword_0001",),
+        icon_paths=(),
+        localized_names=(),
+        variant_count=1,
+        evidence="exact",
+    )
+    ctrl._publish_initial_search(
+        ItemCatalogSearchResult(
+            session_id="s1",
+            total_matches=1,
+            page_start=0,
+            page_size=72,
+            items=(row,),
+            categories=(),
+        )
+    )
+    win = SimpleNamespace(
+        archive=SimpleNamespace(
+            archive_item_display_names={},
+            archive_item_finder_warmup_controller=ctrl,
+        )
+    )
+    names = _display_names_from_window(win)
+    assert names["cd_phm_01_sword_0001"] == "Balton Longsword"
+    assert names["cd_phm_01_sword_0001.pac"] == "Balton Longsword"
+    ctrl.invalidate()
+    assert ctrl.item_display_names_snapshot() == {}

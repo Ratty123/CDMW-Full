@@ -12,12 +12,13 @@ import threading
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Mapping
 
-from .package import pac_part_facts, prepare_asset_glb
+from .item_names import ItemDisplayNameResolver, format_concise_item_name
+from .package import normal_space_for_submesh, pac_part_facts, prepare_asset_glb
 
 MESH_EXTENSIONS = (".pac", ".pam", ".pamlod")
 CHARACTER_EXTENSIONS = (".app_xml",)
 ANIMATION_EXTENSIONS = (".paa",)
-_TOKEN_SPLIT = re.compile(r"[^a-z0-9]+")
+_TOKEN_SPLIT = re.compile(r"[\W_]+")
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _RIG_SEGMENT_RE = re.compile(r"/(\d+_p[a-z0-9_]+)/")
 
@@ -74,9 +75,13 @@ class ArchiveMeshCatalog:
         bodies,
         *,
         display_names: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
+        search_aliases: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
+        name_resolver: ItemDisplayNameResolver | None = None,
     ) -> None:
         self.bodies = bodies
         self._display_names = display_names
+        self._search_aliases = search_aliases
+        self._name_resolver = name_resolver
         self._lock = threading.Lock()
         self._cached_index_id: int | None = None
         self._cached_rows: tuple[tuple[str, str, str, str, str, tuple[str, ...], int], ...] = ()
@@ -86,9 +91,16 @@ class ArchiveMeshCatalog:
     def set_display_names(
         self,
         display_names: Mapping[str, str] | Callable[[], Mapping[str, str]] | None,
+        *,
+        search_aliases: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
+        name_resolver: ItemDisplayNameResolver | None = None,
     ) -> None:
         with self._lock:
             self._display_names = display_names
+            if search_aliases is not None:
+                self._search_aliases = search_aliases
+            if name_resolver is not None:
+                self._name_resolver = name_resolver
 
     def _display_name_map(self) -> Mapping[str, str]:
         source = self._display_names
@@ -99,6 +111,30 @@ class ArchiveMeshCatalog:
             except Exception:  # noqa: BLE001 - display names are optional enrichment
                 return {}
         return source if isinstance(source, Mapping) else {}
+
+    def _search_alias_map(self) -> Mapping[str, str]:
+        source = self._search_aliases
+        if callable(source):
+            try:
+                value = source()
+                return value if isinstance(value, Mapping) else {}
+            except Exception:  # noqa: BLE001 - aliases are optional enrichment
+                return {}
+        return source if isinstance(source, Mapping) else {}
+
+    def _resolve_display_name(self, source_path: str, stem: str = "") -> str:
+        norm = str(source_path or "").replace("\\", "/").strip("/").lower()
+        stem_low = (stem or PurePosixPath(norm).stem).strip().lower()
+        display_map = self._display_name_map()
+        if display_map:
+            raw = str(display_map.get(norm) or (stem_low and display_map.get(stem_low)) or "").strip()
+            if raw:
+                return format_concise_item_name(raw)
+        if self._name_resolver is not None:
+            resolved = self._name_resolver.display_name_for(norm or stem_low)
+            if resolved:
+                return resolved
+        return ""
 
     def status(self) -> dict[str, Any]:
         summary = getattr(self.bodies, "status_summary", None)
@@ -223,12 +259,27 @@ class ArchiveMeshCatalog:
         skip_lods = bool(hide_lods) and wanted_ext != ".pamlod"
         tokens = tokenize(query)
         display_map = self._display_name_map()
+        alias_map = self._search_alias_map()
+        resolver = self._name_resolver
+        if resolver is not None and not display_map:
+            display_map = resolver.display_name_map()
+        if resolver is not None and not alias_map:
+            alias_map = resolver.search_alias_map()
         cap = max(1, min(int(limit or 80), 200))
 
         def display_for(norm_path: str, stem: str) -> str:
-            if not display_map:
-                return ""
-            return str(display_map.get(norm_path) or display_map.get(stem) or "").strip()
+            if display_map:
+                raw = str(display_map.get(norm_path) or display_map.get(stem) or "").strip()
+                if raw:
+                    return format_concise_item_name(raw)
+            return resolver.display_name_for(norm_path or stem) if resolver is not None else ""
+
+        def alias_for(norm_path: str, stem: str) -> str:
+            if alias_map:
+                raw = str(alias_map.get(norm_path) or alias_map.get(stem) or "").strip()
+                if raw:
+                    return raw
+            return resolver.search_alias_for(norm_path or stem) if resolver is not None else ""
 
         def row_matches_filters(norm: str, stem: str, row_ext: str, row_cat: str) -> bool:
             if wanted_ext not in {"", "all", "*"} and row_ext != wanted_ext:
@@ -273,16 +324,26 @@ class ArchiveMeshCatalog:
             if not row_matches_filters(norm, stem, row_ext, row_cat):
                 continue
             disp = display_for(norm, stem)
+            alias = alias_for(norm, stem)
             disp_tokens = tokenize(disp) if disp else ()
-            hay_tokens = row_tokens + disp_tokens
+            alias_tokens = tokenize(alias) if alias else ()
+            hay_tokens = row_tokens + disp_tokens + alias_tokens
             if not all(
                 any(ht.startswith(qt) or qt in ht for ht in hay_tokens)
                 or qt in norm
                 or (disp and qt in disp.casefold())
+                or (alias and qt in alias.casefold())
                 for qt in tokens
             ):
                 continue
-            exact_disp = 0 if (disp and all(any(dt.startswith(qt) for dt in disp_tokens) for qt in tokens)) else 1
+            exact_disp = (
+                0
+                if (
+                    (disp and all(any(dt.startswith(qt) for dt in disp_tokens) for qt in tokens))
+                    or (alias and all(any(at.startswith(qt) for at in alias_tokens) for qt in tokens))
+                )
+                else 1
+            )
             exact_stem = 0 if all(qt in stem for qt in tokens) else 1
             non_lod = 0 if "_lod" not in stem and row_ext != ".pamlod" else 1
             scored.append((
@@ -403,15 +464,45 @@ class ArchiveMeshCatalog:
             if xml_entry is None:
                 xml_path = str(PurePosixPath(norm).with_suffix(".pac_xml"))
                 xml_entry = self.bodies.entry(xml_path)
-        if xml_entry is None:
-            return
-        try:
-            xml_text = self.bodies.read(xml_entry).decode("utf-8", errors="replace")
-            report = parse_pac_xml_profile(xml_text, xml_path)
-        except Exception:  # noqa: BLE001 - textures are optional on pull
-            return
+        report = None
+        if xml_entry is not None:
+            try:
+                xml_text = self.bodies.read(xml_entry).decode("utf-8", errors="replace")
+                report = parse_pac_xml_profile(xml_text, xml_path)
+            except Exception:  # noqa: BLE001 - textures are optional on pull
+                report = None
         tex_dir.mkdir(parents=True, exist_ok=True)
         extracted: dict[str, Path] = {}
+
+        def _find_archive_texture_entry(tex_ref: str):
+            tex_entry = self.bodies.entry(tex_ref)
+            if tex_entry is None and tex_ref.startswith("texture/"):
+                tex_entry = self.bodies.entry(tex_ref[len("texture/"):])
+            if tex_entry is None:
+                basename = PurePosixPath(tex_ref).name
+                if basename:
+                    for folder in ("character/texture/", "object/texture/"):
+                        tex_entry = self.bodies.entry(f"{folder}{basename}")
+                        if tex_entry is not None:
+                            break
+            return tex_entry
+
+        def _extract_texture_ref(tex_ref: str) -> Path | None:
+            if tex_ref in extracted:
+                return extracted[tex_ref]
+            tex_entry = _find_archive_texture_entry(tex_ref)
+            if tex_entry is None:
+                return None
+            try:
+                data = self.bodies.read(tex_entry)
+            except Exception:  # noqa: BLE001
+                return None
+            digest = hashlib.sha256(tex_ref.encode("utf-8")).hexdigest()[:12]
+            local = tex_dir / f"{digest}_{PurePosixPath(tex_ref).name or 'tex.dds'}"
+            atomic_write_bytes(local, data)
+            extracted[tex_ref] = local
+            return local
+
         role_map = {
             "base": "base",
             "base_color": "base",
@@ -444,23 +535,9 @@ class ArchiveMeshCatalog:
                     if stem.endswith(("_ma", "_mg", "_mask")) or "_mask" in stem:
                         # Layer/blend masks are not PBR metallic-roughness maps.
                         continue
-                if tex_ref not in extracted:
-                    tex_entry = self.bodies.entry(tex_ref)
-                    if tex_entry is None and tex_ref.startswith("texture/"):
-                        tex_entry = self.bodies.entry(tex_ref[len("texture/"):])
-                    if tex_entry is None:
-                        continue
-                    try:
-                        data = self.bodies.read(tex_entry)
-                    except Exception:  # noqa: BLE001
-                        continue
-                    import hashlib
-
-                    digest = hashlib.sha256(tex_ref.encode("utf-8")).hexdigest()[:12]
-                    local = tex_dir / f"{digest}_{PurePosixPath(tex_ref).name or 'tex.dds'}"
-                    atomic_write_bytes(local, data)
-                    extracted[tex_ref] = local
-                by_submesh.setdefault(sub_key, []).append((kind, str(extracted[tex_ref])))
+                local = _extract_texture_ref(tex_ref)
+                if local is not None:
+                    by_submesh.setdefault(sub_key, []).append((kind, str(local)))
         for submesh in getattr(mesh, "submeshes", ()) or ():
             slots = None
             for candidate_key in (
@@ -468,11 +545,46 @@ class ArchiveMeshCatalog:
                 str(getattr(submesh, "material", "") or "").strip().casefold(),
             ):
                 if candidate_key and candidate_key in by_submesh:
-                    slots = by_submesh[candidate_key]
+                    slots = list(by_submesh[candidate_key])
                     break
-            if slots:
-                existing = list(getattr(submesh, "texture_slots", ()) or ())
-                submesh.texture_slots = [*existing, *slots]
+            existing = list(getattr(submesh, "texture_slots", ()) or ())
+            combined = [*existing, *(slots or ())]
+            present_kinds = {str(k or "").strip().lower() for k, _p in combined}
+            if "base" not in present_kinds:
+                stem_candidates: list[str] = []
+                for raw_name in (
+                    getattr(submesh, "texture", ""),
+                    getattr(submesh, "material", ""),
+                    getattr(submesh, "name", ""),
+                ):
+                    text = str(raw_name or "").strip()
+                    if not text or "/" in text or "\\" in text:
+                        continue
+                    stem_low = PurePosixPath(text).stem.lower()
+                    if stem_low and stem_low not in stem_candidates:
+                        stem_candidates.append(stem_low)
+                for stem_low in stem_candidates:
+                    for folder in ("character/texture/", "object/texture/"):
+                        base_local = _extract_texture_ref(f"{folder}{stem_low}.dds")
+                        if base_local is None:
+                            continue
+                        combined.append(("base", str(base_local)))
+                        present_kinds.add("base")
+                        if "normal" not in present_kinds:
+                            norm_local = _extract_texture_ref(f"{folder}{stem_low}_n.dds")
+                            if norm_local is not None:
+                                combined.append(("normal", str(norm_local)))
+                                present_kinds.add("normal")
+                        if "material" not in present_kinds:
+                            mat_local = _extract_texture_ref(f"{folder}{stem_low}_sp.dds")
+                            if mat_local is not None:
+                                combined.append(("material", str(mat_local)))
+                                present_kinds.add("material")
+                        break
+                    if "base" in present_kinds:
+                        break
+            if combined != existing:
+                submesh.texture_slots = combined
 
     def resolve_mesh_for_bridge(
         self,
@@ -486,7 +598,6 @@ class ArchiveMeshCatalog:
         opts = dict(options or {})
         load_textures = bool(opts.get("load_textures", True))
         load_skeleton = bool(opts.get("load_skeleton", True))
-        load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         index = self.bodies.index()
         if index is None:
@@ -577,6 +688,7 @@ class ArchiveMeshCatalog:
 
         asset_id = make_asset_id(source_path)
         stem = PurePosixPath(norm).stem or "mesh"
+        display_name = self._resolve_display_name(source_path, stem)
         export_dir = Path(work_dir) / "pulled" / asset_id
         exported = export_glb(
             mesh,
@@ -587,10 +699,16 @@ class ArchiveMeshCatalog:
         )
         glb_path = Path(exported[0])
         sidecar_path = Path(exported[1])
-        part_facts = pac_part_facts(mesh, raw_bytes) if norm.endswith(".pac") else [{} for _ in mesh.submeshes]
+        part_facts = (
+            pac_part_facts(mesh, raw_bytes)
+            if norm.endswith(".pac")
+            else [{"normal_space": normal_space_for_submesh(part)} for part in mesh.submeshes]
+        )
         for fact in part_facts:
             fact["piece"] = asset_id
             fact["piece_stem"] = stem
+            if display_name:
+                fact["piece_display_name"] = display_name
             if not load_skeleton and norm.endswith(".pac"):
                 fact["weights_omitted"] = True
                 fact["skinned"] = False
@@ -600,10 +718,12 @@ class ArchiveMeshCatalog:
             asset_id=asset_id,
             stem=stem,
             part_facts=part_facts,
+            display_name=display_name,
         )
         return {
             "asset_id": asset_id,
             "stem": stem,
+            "display_name": display_name,
             "source_path": source_path,
             "prepared": prepared,
             "sidecar": sidecar_path,
@@ -900,6 +1020,7 @@ class ArchiveMeshCatalog:
             comp_path = str(comp_entry.path)
             asset_id = make_asset_id(comp_path)
             comp_stem = PurePosixPath(comp_path.replace("\\", "/")).stem or "piece"
+            comp_display_name = self._resolve_display_name(comp_path, comp_stem)
             palette: tuple[int, ...] = ()
             if load_skeleton and shared_skeleton is not None:
                 mesh.interchange_skeleton = shared_skeleton
@@ -937,6 +1058,8 @@ class ArchiveMeshCatalog:
                 fact["piece"] = asset_id
                 fact["piece_stem"] = comp_stem
                 fact["character_stem"] = char_stem
+                if comp_display_name:
+                    fact["piece_display_name"] = comp_display_name
                 if not load_skeleton:
                     fact["weights_omitted"] = True
                     fact["skinned"] = False
@@ -946,6 +1069,7 @@ class ArchiveMeshCatalog:
                 asset_id=asset_id,
                 stem=comp_stem,
                 part_facts=facts,
+                display_name=comp_display_name,
             )
             prepared_list.append(prepared)
             sidecars[asset_id] = sidecar_path
@@ -959,8 +1083,10 @@ class ArchiveMeshCatalog:
             except Exception:  # noqa: BLE001 - poses are preview-only
                 poses = None
 
+        char_display_name = self._resolve_display_name(str(entry.path), char_stem)
         return {
             "character_stem": char_stem,
+            "display_name": char_display_name,
             "source_path": str(entry.path),
             "prepared": prepared_list,
             "sidecars": sidecars,

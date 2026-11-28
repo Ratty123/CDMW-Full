@@ -25,9 +25,61 @@ from cdmw.models import RunCancelled
 
 MAX_CACHE_FILES = 256
 MAX_CACHE_BYTES = 64 * 1024 * 1024
-DEFAULT_PREVIEW_SIZE = 256
+DEFAULT_PREVIEW_SIZE = 512
+DEFAULT_PREVIEW_BACKGROUND = "#6E727A"
 CAPTURE_TIMEOUT_SECONDS = 30.0
 _KEY_CLEAN = re.compile(r"[^0-9a-f]")
+_HEX_COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
+
+
+def _normalize_hex_color(value: object) -> str:
+    match = _HEX_COLOR_RE.match(str(value or "").strip())
+    return f"#{match.group(1).upper()}" if match else ""
+
+
+def _parse_hex_rgb(value: str) -> tuple[int, int, int] | None:
+    norm = _normalize_hex_color(value)
+    if not norm:
+        return None
+    return (int(norm[1:3], 16), int(norm[3:5], 16), int(norm[5:7], 16))
+
+
+def _composite_fallback_background(image: Any, bmp_path: Path, target_hex: str) -> Any:
+    """Replace an older renderer's near-black backdrop using the sibling part-id matte."""
+
+    from collections import Counter
+    from PIL import Image, ImageChops
+
+    target_rgb = _parse_hex_rgb(target_hex)
+    if target_rgb is None:
+        return image
+    rgba = image.convert("RGBA")
+    w, h = rgba.size
+    if w <= 0 or h <= 0:
+        return rgba
+    corners = [rgba.getpixel(pt)[:3] for pt in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
+    if all(
+        abs(c[0] - target_rgb[0]) <= 4 and abs(c[1] - target_rgb[1]) <= 4 and abs(c[2] - target_rgb[2]) <= 4
+        for c in corners
+    ):
+        return rgba
+    if not all(c[0] <= 16 and c[1] <= 18 and c[2] <= 22 for c in corners):
+        return rgba
+    part_id_path = bmp_path.with_name(f"{bmp_path.stem}-part-id.bmp")
+    if not part_id_path.is_file():
+        return rgba
+    with Image.open(part_id_path) as pid_raw:
+        pid_rgb = pid_raw.convert("RGB")
+        if pid_rgb.size != rgba.size:
+            return rgba
+        pid_corners = [
+            pid_rgb.getpixel(pt) for pt in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))
+        ]
+        pid_bg = Counter(pid_corners).most_common(1)[0][0]
+        diff = ImageChops.difference(pid_rgb, Image.new("RGB", pid_rgb.size, pid_bg)).convert("L")
+        mask = diff.point(lambda p: 255 if p == 0 else 0)
+        bg_layer = Image.new("RGBA", rgba.size, (*target_rgb, 255))
+        return Image.composite(bg_layer, rgba, mask)
 
 
 def _norm_path(path: object) -> str:
@@ -61,6 +113,7 @@ class BlenderBridgePreviewRenderer:
         cache_root: Path | str,
         *,
         game_root: str = "",
+        background_color: str = DEFAULT_PREVIEW_BACKGROUND,
         capture_fn: Callable[..., None] | None = None,
         package_builder: Callable[..., Any] | None = None,
     ) -> None:
@@ -68,6 +121,7 @@ class BlenderBridgePreviewRenderer:
         self.catalog = catalog
         self.cache_root = Path(cache_root)
         self.game_root = str(game_root or "")
+        self.background_color = _normalize_hex_color(background_color)
         self._capture_fn = capture_fn
         self._package_builder = package_builder
         self._cache_lock = threading.Lock()
@@ -84,13 +138,14 @@ class BlenderBridgePreviewRenderer:
         pitch_degrees: float | None = None,
     ) -> str:
         payload = {
-            "v": 1,
+            "v": 2,
             "kind": str(kind or "mesh"),
             "path": _norm_path(path),
             "fp": _entry_fingerprint(entry),
             "size": int(size),
             "yaw": None if yaw_degrees is None else round(float(yaw_degrees), 2),
             "pitch": None if pitch_degrees is None else round(float(pitch_degrees), 2),
+            "bg": self.background_color,
         }
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()[:24]
@@ -422,6 +477,7 @@ class BlenderBridgePreviewRenderer:
                 size=size,
                 yaw_degrees=yaw_degrees,
                 pitch_degrees=pitch_degrees,
+                background_color=self.background_color,
                 stop=stop_event,
             )
             return "custom"
@@ -438,6 +494,7 @@ class BlenderBridgePreviewRenderer:
                 size=int(size),
                 yaw_degrees=yaw_degrees,
                 pitch_degrees=pitch_degrees,
+                background_color=self.background_color or None,
                 stop=(stop_event.is_set if stop_event is not None else None),
                 timeout=CAPTURE_TIMEOUT_SECONDS,
             )
@@ -465,6 +522,8 @@ class BlenderBridgePreviewRenderer:
             args.extend(["--capture-yaw-degrees", f"{float(yaw_degrees):.2f}"])
         if pitch_degrees is not None:
             args.extend(["--capture-pitch-degrees", f"{float(pitch_degrees):.2f}"])
+        if self.background_color:
+            args.extend(["--capture-background", self.background_color])
         returncode, stdout, stderr = run_process_with_cancellation(
             args,
             timeout_seconds=CAPTURE_TIMEOUT_SECONDS,
@@ -609,7 +668,8 @@ class BlenderBridgePreviewRenderer:
                 summary = f"{len(entries)} part(s)"
             png_tmp = tmp / "preview.png"
             with Image.open(bmp_path) as image:
-                image.convert("RGBA").save(png_tmp, format="PNG")
+                composited = _composite_fallback_background(image, bmp_path, self.background_color)
+                composited.convert("RGBA").save(png_tmp, format="PNG")
             png_bytes = png_tmp.read_bytes()
 
         cached_png = self._store_cache(
@@ -627,4 +687,4 @@ class BlenderBridgePreviewRenderer:
         }
 
 
-__all__ = ["BlenderBridgePreviewRenderer", "DEFAULT_PREVIEW_SIZE"]
+__all__ = ["BlenderBridgePreviewRenderer", "DEFAULT_PREVIEW_BACKGROUND", "DEFAULT_PREVIEW_SIZE"]

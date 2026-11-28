@@ -303,6 +303,8 @@ class BlenderBridgeHub:
                 "material_preview": bool(opts.get("material_preview", load_textures)) and load_textures,
             },
         }
+        if resolved.get("display_name"):
+            extras["display_name"] = str(resolved["display_name"])
         if resolved.get("poses") is not None:
             extras["test_poses"] = resolved["poses"]
         reply = write_package(
@@ -318,6 +320,7 @@ class BlenderBridgeHub:
         self.pulled_assets[prepared.asset_id] = {
             "asset_id": prepared.asset_id,
             "stem": resolved["stem"],
+            "display_name": str(resolved.get("display_name") or ""),
             "source_path": resolved["source_path"],
             "sidecar": str(packaged_sidecar if packaged_sidecar.is_file() else resolved["sidecar"]),
             "local_file": bool(local_file),
@@ -379,6 +382,8 @@ class BlenderBridgeHub:
                 "material_preview": bool(opts.get("material_preview", load_textures)) and load_textures,
             },
         }
+        if resolved.get("display_name"):
+            extras["display_name"] = str(resolved["display_name"])
         if resolved.get("poses") is not None:
             extras["test_poses"] = resolved["poses"]
         reply = write_package(
@@ -399,6 +404,7 @@ class BlenderBridgeHub:
             self.pulled_assets[aid] = {
                 "asset_id": aid,
                 "stem": asset_stems.get(aid, prep.stem),
+                "display_name": str(getattr(prep, "display_name", "") or ""),
                 "character_stem": resolved["character_stem"],
                 "source_path": asset_sources.get(aid, resolved["source_path"]),
                 "sidecar": str(packaged_sidecar if packaged_sidecar.is_file() else (sidecars.get(aid) or "")),
@@ -610,7 +616,7 @@ class BlenderBridgeHub:
         request_id = int(body.get("request_id", int(seq)) or int(seq))
         kind = str(body.get("kind", "mesh") or "mesh")
         path = str(body.get("path", "") or "").strip()
-        size = int(body.get("size", 256) or 256)
+        size = int(body.get("size", 512) or 512)
         yaw = body.get("yaw_degrees")
         pitch = body.get("pitch_degrees")
         if self.preview_renderer is None:

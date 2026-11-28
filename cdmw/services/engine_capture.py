@@ -36,6 +36,7 @@ class _Job:
     size: int
     yaw_degrees: float | None = None
     pitch_degrees: float | None = None
+    background_color: str | None = None
     done: threading.Event = field(default_factory=threading.Event)
     status: str = ""
     message: str = ""
@@ -107,6 +108,7 @@ class EngineCaptureRouter(QObject):
 
     def capture(self, manifest: Path | str, output: Path | str, report: Path | str = "", *,
                 size: int = 256, yaw_degrees: float | None = None, pitch_degrees: float | None = None,
+                background_color: str | None = None,
                 stop=None, timeout: float = CAPTURE_TIMEOUT_SECONDS) -> None:
         """Render ``manifest`` into ``output`` in a preview process (any thread).
 
@@ -115,6 +117,7 @@ class EngineCaptureRouter(QObject):
         ``stop()`` returning true abandons the wait; the result is then dropped.
         """
 
+        bg = str(background_color).strip() if background_color else None
         job = _Job(
             str(manifest),
             str(output),
@@ -122,6 +125,7 @@ class EngineCaptureRouter(QObject):
             int(size),
             yaw_degrees=float(yaw_degrees) if yaw_degrees is not None else None,
             pitch_degrees=float(pitch_degrees) if pitch_degrees is not None else None,
+            background_color=bg or None,
         )
         self._submit.emit(job)
         deadline = time.monotonic() + float(timeout)
@@ -148,6 +152,8 @@ class EngineCaptureRouter(QObject):
                 payload["yaw_degrees"] = job.yaw_degrees
             if job.pitch_degrees is not None:
                 payload["pitch_degrees"] = job.pitch_degrees
+            if job.background_color:
+                payload["background_color"] = job.background_color
             request_id = int(controller.send_correlated("package_capture_request", payload) or 0)
             if request_id > 0:
                 self._pending[(id(controller), request_id)] = (weakref.ref(controller), job)
@@ -215,7 +221,7 @@ def engine_capture_router() -> EngineCaptureRouter:
 
 
 def capture_in_engine(manifest, output, report="", *, size=256, yaw_degrees=None, pitch_degrees=None,
-                      stop=None, timeout=CAPTURE_TIMEOUT_SECONDS) -> None:
+                      background_color=None, stop=None, timeout=CAPTURE_TIMEOUT_SECONDS) -> None:
     """``EngineCaptureRouter.capture`` on the router, if any host made one."""
 
     if _router is None:
@@ -227,6 +233,7 @@ def capture_in_engine(manifest, output, report="", *, size=256, yaw_degrees=None
         size=size,
         yaw_degrees=yaw_degrees,
         pitch_degrees=pitch_degrees,
+        background_color=background_color,
         stop=stop,
         timeout=timeout,
     )

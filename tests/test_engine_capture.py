@@ -77,6 +77,19 @@ def test_a_capture_from_a_worker_thread_is_rendered_by_the_capable_process(app, 
                        "output": str(tmp_path / "out.bmp"), "report": str(tmp_path / "report.json"), "size": 256}
     assert router.pending_count() == 0
 
+    capable.sent.clear()
+    assert _capture_on_a_worker(app, router, tmp_path, size=512, background_color="#6E727A") == "captured"
+    (event2, payload2), = capable.sent
+    assert event2 == "package_capture_request"
+    assert payload2 == {
+        "manifest": str(tmp_path / "package" / "manifest.json"),
+        "output": str(tmp_path / "out.bmp"),
+        "report": str(tmp_path / "report.json"),
+        "size": 512,
+        "background_color": "#6E727A",
+    }
+    assert router.pending_count() == 0
+
 
 def test_without_a_capable_process_the_capture_is_unavailable_at_once(app, tmp_path):
     router = EngineCaptureRouter()

@@ -16,6 +16,8 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 | Hand a return to Import Replacement or Create New Item | `handoff.py` |
 | Launch Blender detached; stage, build, validate and install the extension | `launcher.py` |
 | Blender-first hub (Pull Rig/Body, search, local import, direct export, Send to Create New Item) | `hub.py` |
+| Archive mesh/character/animation search & GLB preparation | `catalog.py` |
+| Item display-name & localized search-alias resolution from CDMW's item catalogue | `item_names.py` |
 | Headless background engine (`cdmw --bridge-daemon`) when CDMW GUI is closed | `daemon.py` |
 | Direct safe `.pac`/`.pam`/`.pamlod`/`.paa` & DMM overlay/loose mod writer | `exporter.py` |
 | Live offscreen preview rendering & disk LRU cache (`preview_request`) | `preview.py` |
@@ -53,9 +55,9 @@ lock in the controller serializes both. Nothing here runs link I/O on the UI thr
   `cdmw_changed`, `link_closing`. Routes: `auto`, `edit`, `replacement`,
   `new_item`, `animation`. Export modes: `game_file`, `dmm_mod`, `live_preview`.
   Outcomes: `applied`, `refused`, `discarded`, `superseded`.
-- Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). Omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
-- Hub services: `catalog.py` (`ArchiveMeshCatalog`) provides read-only archive search
-  (category chips + `hide_lods`) and local file loading (`.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw`)
+- Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). Preview Core material sources (`dds_textures` / `material_layers`) and archive `.pac_xml`/stem DDS textures are embedded into the exported GLB when `include_textures` is enabled, while omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
+- Hub services: `catalog.py` (`ArchiveMeshCatalog`) and `item_names.py` (`ItemDisplayNameResolver`) provide read-only archive search
+  (category chips, `hide_lods`, and CDMW item display names / localized search aliases) and local file loading (`.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw`)
   for meshes, characters, and animations; `daemon.py` runs the headless read-only Hub via
   `cdmw --bridge-daemon` and exits if a GUI Hub is active; `exporter.py` writes
   single game files and DMM mod folders without touching `.paz`/`.pamt` archives;

@@ -293,6 +293,11 @@ def _strip_submesh_textures(submesh: object) -> None:
     ):
         if hasattr(submesh, attr):
             setattr(submesh, attr, empty)
+    overrides = getattr(submesh, "preview_native_material_overrides", None)
+    if isinstance(overrides, dict) and "preview_core_material_source" in overrides:
+        copied = dict(overrides)
+        copied.pop("preview_core_material_source", None)
+        setattr(submesh, "preview_native_material_overrides", copied)
 
 
 def _filter_export_snapshot(
@@ -364,6 +369,7 @@ def export_editable_mesh(
     include_textures: bool = True,
     include_rig: bool = True,
     submesh_indices: Sequence[int] | None = None,
+    texture_fallback_resolver: Callable[[object], None] | None = None,
 ) -> dict[str, object]:
     """Export one coherent session snapshot, publishing only complete files.
 
@@ -386,6 +392,8 @@ def export_editable_mesh(
         include_rig=bool(include_rig),
         submesh_indices=submesh_indices,
     )
+    if include_textures and texture_fallback_resolver is not None:
+        texture_fallback_resolver(snapshot.mesh)
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{output_dir.name}.export-", dir=output_dir.parent) as temporary:
         staging_dir = Path(temporary)

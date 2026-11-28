@@ -1146,7 +1146,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5801,
+          "line": 5822,
           "sink": "rust-presentation"
         }
       ]
@@ -1166,7 +1166,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5373,
+          "line": 5394,
           "sink": "rust-presentation"
         }
       ]
@@ -1781,7 +1781,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5476,
+          "line": 5497,
           "sink": "rust-presentation"
         }
       ]
@@ -1811,7 +1811,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5799,
+          "line": 5820,
           "sink": "rust-presentation"
         }
       ]
@@ -1841,7 +1841,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2541,
+          "line": 2562,
           "sink": "rust-presentation"
         }
       ]
@@ -1871,7 +1871,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7286,
+          "line": 7307,
           "sink": "rust-presentation"
         }
       ]
@@ -1881,7 +1881,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9267,
+          "line": 9288,
           "sink": "rust-presentation"
         }
       ]
@@ -1891,12 +1891,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3758,
+          "line": 3779,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9884,
+          "line": 9905,
           "sink": "rust-presentation"
         }
       ]
@@ -1906,7 +1906,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5793,
+          "line": 5814,
           "sink": "rust-presentation"
         }
       ]
@@ -1916,7 +1916,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5788,
+          "line": 5809,
           "sink": "rust-presentation"
         }
       ]
@@ -1926,7 +1926,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7280,
+          "line": 7301,
           "sink": "rust-presentation"
         }
       ]
@@ -1936,7 +1936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5783,
+          "line": 5804,
           "sink": "rust-presentation"
         }
       ]
@@ -1946,7 +1946,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8251,
+          "line": 8272,
           "sink": "rust-presentation"
         }
       ]
@@ -1986,7 +1986,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5499,
+          "line": 5520,
           "sink": "rust-presentation"
         }
       ]
@@ -2216,7 +2216,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5582,
+          "line": 5603,
           "sink": "rust-presentation"
         }
       ]
@@ -4626,7 +4626,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6095,
+          "line": 6116,
           "sink": "rust-presentation"
         }
       ]
@@ -7816,7 +7816,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1708,
+          "line": 1729,
           "sink": "rust-presentation"
         }
       ]
@@ -8386,7 +8386,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4811,
+          "line": 4832,
           "sink": "rust-presentation"
         }
       ]
@@ -8776,7 +8776,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5985,
+          "line": 6006,
           "sink": "rust-presentation"
         }
       ]
@@ -8871,7 +8871,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6323,
+          "line": 6344,
           "sink": "rust-presentation"
         }
       ]
@@ -8881,7 +8881,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5984,
+          "line": 6005,
           "sink": "rust-presentation"
         }
       ]
@@ -11976,7 +11976,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 333,
+          "line": 361,
           "sink": "rust-presentation"
         },
         {
@@ -12016,7 +12016,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6259,
+          "line": 6280,
           "sink": "rust-presentation"
         }
       ]
@@ -12026,7 +12026,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6266,
+          "line": 6287,
           "sink": "rust-presentation"
         }
       ]
@@ -12096,7 +12096,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6252,
+          "line": 6273,
           "sink": "rust-presentation"
         }
       ]
@@ -13281,7 +13281,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6138,
+          "line": 6159,
           "sink": "rust-presentation"
         }
       ]
@@ -13911,7 +13911,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4801,
+          "line": 4822,
           "sink": "rust-presentation"
         }
       ]
@@ -15546,7 +15546,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 460,
+          "line": 491,
           "sink": "rust-presentation"
         },
         {
@@ -15576,7 +15576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 478,
+          "line": 509,
           "sink": "rust-presentation"
         }
       ]
@@ -15596,17 +15596,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 442,
+          "line": 473,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 466,
+          "line": 497,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 486,
+          "line": 517,
           "sink": "rust-presentation"
         }
       ]
@@ -15616,7 +15616,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 435,
+          "line": 466,
           "sink": "rust-presentation"
         }
       ]
@@ -15946,7 +15946,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4776,
+          "line": 4797,
           "sink": "rust-presentation"
         }
       ]
@@ -16811,7 +16811,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5866,
+          "line": 5887,
           "sink": "rust-presentation"
         }
       ]
@@ -17496,7 +17496,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7695,
+          "line": 7716,
           "sink": "rust-presentation"
         }
       ]
@@ -18176,7 +18176,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5538,
+          "line": 5559,
           "sink": "rust-presentation"
         }
       ]
@@ -18196,7 +18196,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6074,
+          "line": 6095,
           "sink": "rust-presentation"
         }
       ]
@@ -18571,7 +18571,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5358,
+          "line": 5379,
           "sink": "rust-presentation"
         }
       ]
@@ -19316,7 +19316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5321,
+          "line": 5342,
           "sink": "rust-presentation"
         }
       ]
@@ -22016,12 +22016,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6936,
+          "line": 6957,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6953,
+          "line": 6974,
           "sink": "rust-presentation"
         }
       ]
@@ -22031,7 +22031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6956,
+          "line": 6977,
           "sink": "rust-presentation"
         }
       ]
@@ -22041,12 +22041,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6970,
+          "line": 6991,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6993,
+          "line": 7014,
           "sink": "rust-presentation"
         }
       ]
@@ -22056,7 +22056,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6996,
+          "line": 7017,
           "sink": "rust-presentation"
         }
       ]
@@ -22066,12 +22066,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7011,
+          "line": 7032,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7028,
+          "line": 7049,
           "sink": "rust-presentation"
         }
       ]
@@ -22081,7 +22081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7031,
+          "line": 7052,
           "sink": "rust-presentation"
         }
       ]
@@ -22176,7 +22176,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6164,
+          "line": 6185,
           "sink": "rust-presentation"
         }
       ]
@@ -23796,7 +23796,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1707,
+          "line": 1728,
           "sink": "rust-presentation"
         }
       ]
@@ -23846,7 +23846,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8652,
+          "line": 8673,
           "sink": "rust-presentation"
         }
       ]
@@ -24431,7 +24431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 343,
+          "line": 345,
           "sink": "emit"
         }
       ]
@@ -24461,7 +24461,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 178,
+          "line": 233,
           "sink": "RunCancelled"
         }
       ]
@@ -24491,17 +24491,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1016,
+          "line": 1075,
           "sink": "_emit_hub_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1034,
+          "line": 1093,
           "sink": "_emit_hub_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1051,
+          "line": 1110,
           "sink": "_emit_hub_status"
         }
       ]
@@ -24526,22 +24526,22 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 336,
+          "line": 338,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 930,
+          "line": 989,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1010,
+          "line": 1069,
           "sink": "_emit_hub_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1032,
+          "line": 1091,
           "sink": "_emit_hub_status"
         }
       ]
@@ -24631,7 +24631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 938,
+          "line": 997,
           "sink": "emit"
         }
       ]
@@ -25591,7 +25591,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6009,
+          "line": 6030,
           "sink": "rust-presentation"
         }
       ]
@@ -25706,7 +25706,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6145,
+          "line": 6166,
           "sink": "rust-presentation"
         }
       ]
@@ -25756,7 +25756,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6150,
+          "line": 6171,
           "sink": "rust-presentation"
         }
       ]
@@ -25956,7 +25956,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6168,
+          "line": 6189,
           "sink": "rust-presentation"
         }
       ]
@@ -26006,7 +26006,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6136,
+          "line": 6157,
           "sink": "rust-presentation"
         }
       ]
@@ -26741,7 +26741,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3489,
+          "line": 3510,
           "sink": "rust-presentation"
         }
       ]
@@ -27136,7 +27136,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6318,
+          "line": 6339,
           "sink": "rust-presentation"
         }
       ]
@@ -29406,7 +29406,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2595,
+          "line": 2616,
           "sink": "rust-presentation"
         }
       ]
@@ -29426,17 +29426,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5399,
+          "line": 5420,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5851,
+          "line": 5872,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9819,
+          "line": 9840,
           "sink": "rust-presentation"
         }
       ]
@@ -29446,7 +29446,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7505,
+          "line": 7526,
           "sink": "rust-presentation"
         }
       ]
@@ -29481,7 +29481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1142,
+          "line": 1163,
           "sink": "rust-presentation"
         }
       ]
@@ -29491,7 +29491,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3776,
+          "line": 3797,
           "sink": "rust-presentation"
         }
       ]
@@ -29601,7 +29601,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4428,
+          "line": 4449,
           "sink": "rust-presentation"
         }
       ]
@@ -29736,7 +29736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7540,
+          "line": 7561,
           "sink": "rust-presentation"
         }
       ]
@@ -29746,22 +29746,22 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3738,
+          "line": 3759,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3754,
+          "line": 3775,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9848,
+          "line": 9869,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9881,
+          "line": 9902,
           "sink": "rust-presentation"
         }
       ]
@@ -29791,7 +29791,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2522,
+          "line": 2543,
           "sink": "rust-presentation"
         }
       ]
@@ -29811,7 +29811,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1265,
+          "line": 1286,
           "sink": "rust-presentation"
         }
       ]
@@ -29821,7 +29821,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1316,
+          "line": 1337,
           "sink": "rust-presentation"
         }
       ]
@@ -29831,7 +29831,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1384,
+          "line": 1405,
           "sink": "rust-presentation"
         }
       ]
@@ -29851,7 +29851,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 985,
+          "line": 1006,
           "sink": "rust-presentation"
         }
       ]
@@ -29861,7 +29861,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 987,
+          "line": 1008,
           "sink": "rust-presentation"
         }
       ]
@@ -29871,7 +29871,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1062,
+          "line": 1083,
           "sink": "rust-presentation"
         }
       ]
@@ -29881,7 +29881,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9251,
+          "line": 9272,
           "sink": "rust-presentation"
         }
       ]
@@ -29996,12 +29996,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4663,
+          "line": 4684,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4666,
+          "line": 4687,
           "sink": "rust-presentation"
         }
       ]
@@ -30031,7 +30031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3844,
+          "line": 3865,
           "sink": "rust-presentation"
         }
       ]
@@ -30116,7 +30116,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2535,
+          "line": 2556,
           "sink": "rust-presentation"
         }
       ]
@@ -30126,12 +30126,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3757,
+          "line": 3778,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9817,
+          "line": 9838,
           "sink": "rust-presentation"
         }
       ]
@@ -30141,12 +30141,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 776,
+          "line": 835,
           "sink": "_emit_hub_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 853,
+          "line": 912,
           "sink": "_emit_hub_status"
         }
       ]
@@ -30226,7 +30226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6481,
+          "line": 6502,
           "sink": "rust-presentation"
         }
       ]
@@ -30946,7 +30946,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6662,
+          "line": 6683,
           "sink": "rust-presentation"
         }
       ]
@@ -30956,7 +30956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6676,
+          "line": 6697,
           "sink": "rust-presentation"
         }
       ]
@@ -30996,7 +30996,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8015,
+          "line": 8036,
           "sink": "rust-presentation"
         }
       ]
@@ -31006,7 +31006,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8018,
+          "line": 8039,
           "sink": "rust-presentation"
         }
       ]
@@ -31016,7 +31016,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8021,
+          "line": 8042,
           "sink": "rust-presentation"
         }
       ]
@@ -31026,7 +31026,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8024,
+          "line": 8045,
           "sink": "rust-presentation"
         }
       ]
@@ -31036,7 +31036,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6732,
+          "line": 6753,
           "sink": "rust-presentation"
         }
       ]
@@ -31046,7 +31046,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6925,
+          "line": 6946,
           "sink": "rust-presentation"
         }
       ]
@@ -31056,7 +31056,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8069,
+          "line": 8090,
           "sink": "rust-presentation"
         }
       ]
@@ -31066,7 +31066,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8063,
+          "line": 8084,
           "sink": "rust-presentation"
         }
       ]
@@ -36976,7 +36976,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8106,
+          "line": 8127,
           "sink": "rust-presentation"
         }
       ]
@@ -37466,7 +37466,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7489,
+          "line": 7510,
           "sink": "rust-presentation"
         }
       ]
@@ -37571,7 +37571,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7454,
+          "line": 7475,
           "sink": "rust-presentation"
         }
       ]
@@ -37991,7 +37991,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7608,
+          "line": 7629,
           "sink": "rust-presentation"
         }
       ]
@@ -38231,7 +38231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 703,
+          "line": 762,
           "sink": "python-return:_start_new_item_import"
         },
         {
@@ -38486,7 +38486,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2953,
+          "line": 2974,
           "sink": "rust-presentation"
         }
       ]
@@ -38506,7 +38506,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7426,
+          "line": 7447,
           "sink": "rust-presentation"
         }
       ]
@@ -39911,7 +39911,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7702,
+          "line": 7723,
           "sink": "rust-presentation"
         }
       ]
@@ -40911,7 +40911,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6273,
+          "line": 6294,
           "sink": "rust-presentation"
         }
       ]
@@ -41551,12 +41551,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6648,
+          "line": 6669,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6652,
+          "line": 6673,
           "sink": "rust-presentation"
         }
       ]
@@ -42116,7 +42116,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6188,
+          "line": 6209,
           "sink": "rust-presentation"
         }
       ]
@@ -45466,7 +45466,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6078,
+          "line": 6099,
           "sink": "rust-presentation"
         }
       ]
@@ -45631,7 +45631,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7709,
+          "line": 7730,
           "sink": "rust-presentation"
         }
       ]
@@ -46566,7 +46566,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 492,
+          "line": 523,
           "sink": "rust-presentation"
         }
       ]
@@ -48226,7 +48226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8645,
+          "line": 8666,
           "sink": "rust-presentation"
         }
       ]
@@ -48321,7 +48321,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 361,
+          "line": 416,
           "sink": "ValueError"
         }
       ]
@@ -48611,7 +48611,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4267,
+          "line": 4288,
           "sink": "rust-presentation"
         }
       ]
@@ -48621,7 +48621,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4044,
+          "line": 4065,
           "sink": "rust-presentation"
         }
       ]
@@ -48631,7 +48631,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4247,
+          "line": 4268,
           "sink": "rust-presentation"
         }
       ]
@@ -48791,7 +48791,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4079,
+          "line": 4100,
           "sink": "rust-presentation"
         }
       ]
@@ -48801,12 +48801,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4177,
+          "line": 4198,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4194,
+          "line": 4215,
           "sink": "rust-presentation"
         }
       ]
@@ -49076,7 +49076,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4406,
+          "line": 4427,
           "sink": "rust-presentation"
         }
       ]
@@ -49266,7 +49266,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8264,
+          "line": 8285,
           "sink": "rust-presentation"
         }
       ]
@@ -49651,7 +49651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 696,
+          "line": 755,
           "sink": "python-return:_start_new_item_import"
         }
       ]
@@ -50476,7 +50476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7142,
+          "line": 7163,
           "sink": "rust-presentation"
         }
       ]
@@ -52021,7 +52021,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9104,
+          "line": 9125,
           "sink": "rust-presentation"
         }
       ]
@@ -52031,7 +52031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9259,
+          "line": 9280,
           "sink": "rust-presentation"
         }
       ]
@@ -53676,7 +53676,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7150,
+          "line": 7171,
           "sink": "rust-presentation"
         }
       ]
@@ -54001,7 +54001,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6433,
+          "line": 6454,
           "sink": "rust-presentation"
         }
       ]
@@ -54256,7 +54256,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4788,
+          "line": 4809,
           "sink": "rust-presentation"
         }
       ]
@@ -54316,7 +54316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6738,
+          "line": 6759,
           "sink": "rust-presentation"
         }
       ]
@@ -54371,7 +54371,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4812,
+          "line": 4833,
           "sink": "rust-presentation"
         }
       ]
@@ -54386,7 +54386,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4810,
+          "line": 4831,
           "sink": "rust-presentation"
         }
       ]
@@ -54431,7 +54431,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4788,
+          "line": 4809,
           "sink": "rust-presentation"
         }
       ]
@@ -54476,12 +54476,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4788,
+          "line": 4809,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6736,
+          "line": 6757,
           "sink": "rust-presentation"
         }
       ]
@@ -54831,7 +54831,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6220,
+          "line": 6241,
           "sink": "rust-presentation"
         }
       ]
@@ -55736,7 +55736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6724,
+          "line": 6745,
           "sink": "rust-presentation"
         }
       ]
@@ -56531,7 +56531,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 503,
+          "line": 534,
           "sink": "rust-presentation"
         },
         {
@@ -56546,7 +56546,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 509,
+          "line": 540,
           "sink": "rust-presentation"
         }
       ]
@@ -56691,12 +56691,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2959,
+          "line": 2980,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7132,
+          "line": 7153,
           "sink": "rust-presentation"
         }
       ]
@@ -58036,7 +58036,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8193,
+          "line": 8214,
           "sink": "rust-presentation"
         }
       ]
@@ -58206,7 +58206,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6401,
+          "line": 6422,
           "sink": "rust-presentation"
         }
       ]
@@ -58946,7 +58946,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6435,
+          "line": 6456,
           "sink": "rust-presentation"
         }
       ]
@@ -59006,7 +59006,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6437,
+          "line": 6458,
           "sink": "rust-presentation"
         }
       ]
@@ -59016,12 +59016,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6764,
+          "line": 6785,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6766,
+          "line": 6787,
           "sink": "rust-presentation"
         }
       ]
@@ -59031,12 +59031,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6776,
+          "line": 6797,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6780,
+          "line": 6801,
           "sink": "rust-presentation"
         }
       ]
@@ -59926,7 +59926,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6185,
+          "line": 6206,
           "sink": "rust-presentation"
         }
       ]
@@ -60301,7 +60301,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_authoring.py",
-          "line": 11614,
+          "line": 11640,
           "sink": "RuntimeError"
         }
       ]
@@ -60651,7 +60651,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4763,
+          "line": 4784,
           "sink": "rust-presentation"
         }
       ]
@@ -61081,7 +61081,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4751,
+          "line": 4772,
           "sink": "rust-presentation"
         }
       ]
@@ -61346,7 +61346,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5948,
+          "line": 5969,
           "sink": "rust-presentation"
         }
       ]
@@ -62751,7 +62751,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5563,
+          "line": 5584,
           "sink": "rust-presentation"
         }
       ]
@@ -63376,7 +63376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6079,
+          "line": 6100,
           "sink": "rust-presentation"
         }
       ]
@@ -66976,7 +66976,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7516,
+          "line": 7537,
           "sink": "rust-presentation"
         }
       ]
@@ -66986,7 +66986,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6494,
+          "line": 6515,
           "sink": "rust-presentation"
         }
       ]
@@ -67911,12 +67911,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7437,
+          "line": 7458,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7447,
+          "line": 7468,
           "sink": "rust-presentation"
         }
       ]
@@ -67936,7 +67936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7532,
+          "line": 7553,
           "sink": "rust-presentation"
         }
       ]
@@ -68021,7 +68021,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7462,
+          "line": 7483,
           "sink": "rust-presentation"
         }
       ]
@@ -69966,7 +69966,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6440,
+          "line": 6461,
           "sink": "rust-presentation"
         }
       ]
@@ -70011,7 +70011,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6403,
+          "line": 6424,
           "sink": "rust-presentation"
         }
       ]
@@ -70036,12 +70036,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6798,
+          "line": 6819,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6802,
+          "line": 6823,
           "sink": "rust-presentation"
         }
       ]
@@ -70316,7 +70316,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6186,
+          "line": 6207,
           "sink": "rust-presentation"
         }
       ]
@@ -70651,7 +70651,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6372,
+          "line": 6393,
           "sink": "rust-presentation"
         }
       ]
@@ -72501,7 +72501,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7165,
+          "line": 7186,
           "sink": "rust-presentation"
         }
       ]
@@ -73366,7 +73366,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4401,
+          "line": 4422,
           "sink": "rust-presentation"
         }
       ]
@@ -73376,7 +73376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4820,
+          "line": 4841,
           "sink": "rust-presentation"
         }
       ]
@@ -73386,7 +73386,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4368,
+          "line": 4389,
           "sink": "rust-presentation"
         }
       ]
@@ -73396,7 +73396,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4382,
+          "line": 4403,
           "sink": "rust-presentation"
         }
       ]
@@ -73431,7 +73431,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4385,
+          "line": 4406,
           "sink": "rust-presentation"
         }
       ]
@@ -73741,7 +73741,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4052,
+          "line": 4073,
           "sink": "rust-presentation"
         }
       ]
@@ -73751,7 +73751,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4156,
+          "line": 4177,
           "sink": "rust-presentation"
         }
       ]
@@ -73911,7 +73911,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 337,
+          "line": 365,
           "sink": "rust-presentation"
         }
       ]
@@ -74281,7 +74281,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4776,
+          "line": 4797,
           "sink": "rust-presentation"
         }
       ]
@@ -74981,7 +74981,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9964,
+          "line": 9985,
           "sink": "rust-presentation"
         }
       ]
@@ -75396,7 +75396,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1704,
+          "line": 1725,
           "sink": "rust-presentation"
         }
       ]
@@ -76471,7 +76471,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5941,
+          "line": 5962,
           "sink": "rust-presentation"
         }
       ]
@@ -76571,7 +76571,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6421,
+          "line": 6442,
           "sink": "rust-presentation"
         }
       ]
@@ -76596,7 +76596,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6154,
+          "line": 6175,
           "sink": "rust-presentation"
         }
       ]
@@ -76616,7 +76616,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6157,
+          "line": 6178,
           "sink": "rust-presentation"
         }
       ]
@@ -77141,12 +77141,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1705,
+          "line": 1726,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6163,
+          "line": 6184,
           "sink": "rust-presentation"
         }
       ]
@@ -77196,7 +77196,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 251,
+          "line": 279,
           "sink": "rust-presentation"
         }
       ]
@@ -77596,7 +77596,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9278,
+          "line": 9299,
           "sink": "rust-presentation"
         }
       ]
@@ -77776,7 +77776,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7469,
+          "line": 7490,
           "sink": "rust-presentation"
         }
       ]
@@ -78036,7 +78036,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7487,
+          "line": 7508,
           "sink": "rust-presentation"
         }
       ]
@@ -78821,7 +78821,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 263,
+          "line": 291,
           "sink": "rust-presentation"
         }
       ]
@@ -78831,7 +78831,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 275,
+          "line": 303,
           "sink": "rust-presentation"
         }
       ]
@@ -78926,7 +78926,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7963,
+          "line": 7984,
           "sink": "rust-presentation"
         }
       ]
@@ -78936,7 +78936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8722,
+          "line": 8743,
           "sink": "rust-presentation"
         }
       ]
@@ -80261,7 +80261,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6289,
+          "line": 6310,
           "sink": "rust-presentation"
         }
       ]
@@ -80291,12 +80291,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6616,
+          "line": 6637,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6621,
+          "line": 6642,
           "sink": "rust-presentation"
         }
       ]
@@ -83441,7 +83441,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 316,
+          "line": 344,
           "sink": "rust-presentation"
         }
       ]
@@ -87091,7 +87091,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1950,
+          "line": 1971,
           "sink": "rust-presentation"
         }
       ]
@@ -87276,7 +87276,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 499,
+          "line": 530,
           "sink": "rust-presentation"
         }
       ]
@@ -89221,7 +89221,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 294,
+          "line": 322,
           "sink": "rust-presentation"
         }
       ]
@@ -89241,7 +89241,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 300,
+          "line": 328,
           "sink": "rust-presentation"
         }
       ]
@@ -89251,7 +89251,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 290,
+          "line": 318,
           "sink": "rust-presentation"
         }
       ]
@@ -90251,7 +90251,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6700,
+          "line": 6721,
           "sink": "rust-presentation"
         }
       ]
@@ -90681,7 +90681,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6441,
+          "line": 6462,
           "sink": "rust-presentation"
         }
       ]
@@ -90696,7 +90696,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6413,
+          "line": 6434,
           "sink": "rust-presentation"
         }
       ]
@@ -90716,12 +90716,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6813,
+          "line": 6834,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6817,
+          "line": 6838,
           "sink": "rust-presentation"
         }
       ]
@@ -91056,7 +91056,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5934,
+          "line": 5955,
           "sink": "rust-presentation"
         }
       ]
@@ -91386,7 +91386,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6322,
+          "line": 6343,
           "sink": "rust-presentation"
         }
       ]
@@ -92786,7 +92786,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6303,
+          "line": 6324,
           "sink": "rust-presentation"
         }
       ]
@@ -92966,12 +92966,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6638,
+          "line": 6659,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6643,
+          "line": 6664,
           "sink": "rust-presentation"
         }
       ]
@@ -94681,7 +94681,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_warmup.py",
-          "line": 523,
+          "line": 529,
           "sink": "ArchiveBackendError"
         }
       ]
@@ -94691,7 +94691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_warmup.py",
-          "line": 727,
+          "line": 760,
           "sink": "emit"
         }
       ]
@@ -96711,12 +96711,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7223,
+          "line": 7244,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7334,
+          "line": 7355,
           "sink": "rust-presentation"
         }
       ]
@@ -96726,7 +96726,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7228,
+          "line": 7249,
           "sink": "rust-presentation"
         }
       ]
@@ -96736,7 +96736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5951,
+          "line": 5972,
           "sink": "rust-presentation"
         }
       ]
@@ -96746,7 +96746,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7266,
+          "line": 7287,
           "sink": "rust-presentation"
         }
       ]
@@ -96756,7 +96756,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7200,
+          "line": 7221,
           "sink": "rust-presentation"
         }
       ]
@@ -96766,7 +96766,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5975,
+          "line": 5996,
           "sink": "rust-presentation"
         }
       ]
@@ -96786,7 +96786,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5943,
+          "line": 5964,
           "sink": "rust-presentation"
         }
       ]
@@ -96796,7 +96796,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2237,
+          "line": 2258,
           "sink": "rust-presentation"
         }
       ]
@@ -96806,7 +96806,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5536,
+          "line": 5557,
           "sink": "rust-presentation"
         }
       ]
@@ -97361,7 +97361,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3133,
+          "line": 3154,
           "sink": "rust-presentation"
         }
       ]
@@ -97796,7 +97796,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6165,
+          "line": 6186,
           "sink": "rust-presentation"
         }
       ]
@@ -99036,7 +99036,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6282,
+          "line": 6303,
           "sink": "rust-presentation"
         }
       ]
@@ -99956,7 +99956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7525,
+          "line": 7546,
           "sink": "rust-presentation"
         }
       ]
@@ -100036,7 +100036,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7471,
+          "line": 7492,
           "sink": "rust-presentation"
         }
       ]
@@ -100136,37 +100136,37 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6253,
-          "sink": "rust-presentation"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6260,
-          "sink": "rust-presentation"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6267,
-          "sink": "rust-presentation"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
           "line": 6274,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6304,
+          "line": 6281,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6355,
+          "line": 6288,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6495,
+          "line": 6295,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
+          "line": 6325,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
+          "line": 6376,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
+          "line": 6516,
           "sink": "rust-presentation"
         }
       ]
@@ -100351,7 +100351,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7480,
+          "line": 7501,
           "sink": "rust-presentation"
         }
       ]
@@ -100436,7 +100436,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7567,
+          "line": 7588,
           "sink": "rust-presentation"
         }
       ]
@@ -100446,7 +100446,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7559,
+          "line": 7580,
           "sink": "rust-presentation"
         }
       ]
@@ -100476,7 +100476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6085,
+          "line": 6106,
           "sink": "rust-presentation"
         }
       ]
@@ -100516,7 +100516,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7532,
+          "line": 7553,
           "sink": "rust-presentation"
         }
       ]
@@ -100576,7 +100576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7600,
+          "line": 7621,
           "sink": "rust-presentation"
         }
       ]
@@ -100586,7 +100586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7598,
+          "line": 7619,
           "sink": "rust-presentation"
         }
       ]
@@ -100831,12 +100831,12 @@
         },
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 522,
+          "line": 581,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 432,
+          "line": 472,
           "sink": "python-return:resolve"
         }
       ]
@@ -101116,7 +101116,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5450,
+          "line": 5471,
           "sink": "rust-presentation"
         }
       ]
@@ -101736,7 +101736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 2967,
+          "line": 2988,
           "sink": "rust-presentation"
         }
       ]
@@ -105241,17 +105241,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6036,
+          "line": 6057,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6045,
+          "line": 6066,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6060,
+          "line": 6081,
           "sink": "rust-presentation"
         }
       ]
@@ -105446,7 +105446,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5183,
+          "line": 5204,
           "sink": "rust-presentation"
         }
       ]
@@ -105481,7 +105481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5556,
+          "line": 5577,
           "sink": "rust-presentation"
         }
       ]
@@ -107491,7 +107491,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 264,
+          "line": 265,
           "sink": "rust-presentation"
         }
       ]
@@ -108431,7 +108431,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9946,
+          "line": 9967,
           "sink": "rust-presentation"
         }
       ]
@@ -108756,7 +108756,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_interchange_export.py",
-          "line": 376,
+          "line": 382,
           "sink": "ValueError"
         }
       ]
@@ -108766,7 +108766,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_interchange_export.py",
-          "line": 374,
+          "line": 380,
           "sink": "ValueError"
         }
       ]
@@ -109116,7 +109116,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5332,
+          "line": 5353,
           "sink": "rust-presentation"
         }
       ]
@@ -110766,7 +110766,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 516,
+          "line": 575,
           "sink": "ValueError"
         }
       ]
@@ -113196,7 +113196,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3138,
+          "line": 3159,
           "sink": "rust-presentation"
         }
       ]
@@ -113431,7 +113431,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3137,
+          "line": 3158,
           "sink": "rust-presentation"
         }
       ]
@@ -113531,7 +113531,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_authoring.py",
-          "line": 10730,
+          "line": 10756,
           "sink": "RuntimeError"
         }
       ]
@@ -113541,7 +113541,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_authoring.py",
-          "line": 10726,
+          "line": 10752,
           "sink": "RuntimeError"
         }
       ]
@@ -113551,7 +113551,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_authoring.py",
-          "line": 10701,
+          "line": 10727,
           "sink": "RuntimeError"
         }
       ]
@@ -113726,7 +113726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 811,
+          "line": 870,
           "sink": "python-return:send_to_clip_editor"
         }
       ]
@@ -117071,7 +117071,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5385,
+          "line": 5406,
           "sink": "rust-presentation"
         }
       ]
@@ -117081,7 +117081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5388,
+          "line": 5409,
           "sink": "rust-presentation"
         }
       ]
@@ -117091,7 +117091,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7409,
+          "line": 7430,
           "sink": "rust-presentation"
         }
       ]
@@ -118271,7 +118271,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5950,
+          "line": 5971,
           "sink": "rust-presentation"
         }
       ]
@@ -118541,7 +118541,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7232,
+          "line": 7253,
           "sink": "rust-presentation"
         }
       ]
@@ -118601,7 +118601,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 919,
+          "line": 925,
           "sink": "python-return:_take_return"
         }
       ]
@@ -118751,7 +118751,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5926,
+          "line": 5947,
           "sink": "rust-presentation"
         }
       ]
@@ -118831,7 +118831,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3044,
+          "line": 3065,
           "sink": "rust-presentation"
         }
       ]
@@ -119066,7 +119066,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 545,
+          "line": 604,
           "sink": "ValueError"
         }
       ]
@@ -119236,7 +119236,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9532,
+          "line": 9553,
           "sink": "rust-presentation"
         }
       ]
@@ -119246,7 +119246,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3036,
+          "line": 3057,
           "sink": "rust-presentation"
         }
       ]
@@ -120846,7 +120846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 435,
+          "line": 475,
           "sink": "python-return:resolve"
         }
       ]
@@ -121731,7 +121731,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 872,
+          "line": 878,
           "sink": "python-return:_take_return"
         }
       ]
@@ -122221,7 +122221,7 @@
       "origins": [
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 155,
+          "line": 161,
           "sink": "_finish"
         }
       ]
@@ -122436,7 +122436,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9508,
+          "line": 9529,
           "sink": "rust-presentation"
         }
       ]
@@ -122586,7 +122586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7209,
+          "line": 7230,
           "sink": "rust-presentation"
         }
       ]
@@ -123246,7 +123246,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6708,
+          "line": 6729,
           "sink": "rust-presentation"
         }
       ]
@@ -123976,7 +123976,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6135,
+          "line": 6156,
           "sink": "rust-presentation"
         }
       ]
@@ -125681,7 +125681,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 317,
+          "line": 345,
           "sink": "rust-presentation"
         }
       ]
@@ -125916,7 +125916,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 475,
+          "line": 534,
           "sink": "RuntimeError"
         }
       ]
@@ -126381,7 +126381,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6087,
+          "line": 6108,
           "sink": "rust-presentation"
         }
       ]
@@ -126941,7 +126941,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5869,
+          "line": 5890,
           "sink": "rust-presentation"
         }
       ]
@@ -127051,12 +127051,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 726,
+          "line": 785,
           "sink": "python-return:send_to_create_new_item"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 763,
+          "line": 822,
           "sink": "python-return:send_to_create_new_item"
         }
       ]
@@ -127476,7 +127476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5874,
+          "line": 5895,
           "sink": "rust-presentation"
         }
       ]
@@ -127561,7 +127561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 842,
+          "line": 901,
           "sink": "python-return:send_to_clip_editor"
         }
       ]
@@ -130006,7 +130006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 863,
+          "line": 922,
           "sink": "_emit_hub_status"
         }
       ]
@@ -130016,7 +130016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 788,
+          "line": 847,
           "sink": "_emit_hub_status"
         }
       ]
@@ -130226,7 +130226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5342,
+          "line": 5363,
           "sink": "rust-presentation"
         }
       ]
@@ -131186,7 +131186,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6919,
+          "line": 6940,
           "sink": "rust-presentation"
         }
       ]
@@ -131796,7 +131796,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6077,
+          "line": 6098,
           "sink": "rust-presentation"
         }
       ]
@@ -133381,7 +133381,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7578,
+          "line": 7599,
           "sink": "rust-presentation"
         }
       ]
@@ -135136,7 +135136,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5525,
+          "line": 5546,
           "sink": "rust-presentation"
         }
       ]
@@ -135291,7 +135291,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6003,
+          "line": 6024,
           "sink": "rust-presentation"
         }
       ]
@@ -135301,7 +135301,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5986,
+          "line": 6007,
           "sink": "rust-presentation"
         }
       ]
@@ -135566,7 +135566,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7107,
+          "line": 7128,
           "sink": "rust-presentation"
         }
       ]
@@ -135766,7 +135766,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5534,
+          "line": 5555,
           "sink": "rust-presentation"
         }
       ]
@@ -135786,7 +135786,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5533,
+          "line": 5554,
           "sink": "rust-presentation"
         }
       ]
@@ -138266,7 +138266,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 332,
+          "line": 360,
           "sink": "rust-presentation"
         }
       ]
@@ -138516,7 +138516,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4760,
+          "line": 4781,
           "sink": "rust-presentation"
         }
       ]
@@ -140331,7 +140331,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6900,
+          "line": 6921,
           "sink": "rust-presentation"
         }
       ]
@@ -140461,7 +140461,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6410,
+          "line": 6431,
           "sink": "rust-presentation"
         }
       ]
@@ -141336,7 +141336,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6041,
+          "line": 6062,
           "sink": "rust-presentation"
         }
       ]
@@ -141581,7 +141581,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7221,
+          "line": 7242,
           "sink": "rust-presentation"
         }
       ]
@@ -142936,7 +142936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6051,
+          "line": 6072,
           "sink": "rust-presentation"
         }
       ]
@@ -142946,7 +142946,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5561,
+          "line": 5582,
           "sink": "rust-presentation"
         }
       ]
@@ -142991,7 +142991,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3147,
+          "line": 3168,
           "sink": "rust-presentation"
         }
       ]
@@ -144446,7 +144446,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 237,
+          "line": 238,
           "sink": "rust-presentation"
         }
       ]
@@ -145136,7 +145136,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6102,
+          "line": 6123,
           "sink": "rust-presentation"
         }
       ]
@@ -145846,7 +145846,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 586,
+          "line": 592,
           "sink": "RuntimeError"
         }
       ]
@@ -145911,7 +145911,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7588,
+          "line": 7609,
           "sink": "rust-presentation"
         }
       ]
@@ -149031,7 +149031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6175,
+          "line": 6196,
           "sink": "rust-presentation"
         }
       ]
@@ -149876,7 +149876,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6007,
+          "line": 6028,
           "sink": "rust-presentation"
         }
       ]
@@ -150176,7 +150176,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7177,
+          "line": 7198,
           "sink": "rust-presentation"
         }
       ]
@@ -153141,7 +153141,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4077,
+          "line": 4098,
           "sink": "rust-presentation"
         }
       ]
@@ -153701,12 +153701,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6460,
+          "line": 6481,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6875,
+          "line": 6896,
           "sink": "rust-presentation"
         }
       ]
@@ -153736,7 +153736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6880,
+          "line": 6901,
           "sink": "rust-presentation"
         }
       ]
@@ -153986,7 +153986,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9212,
+          "line": 9233,
           "sink": "rust-presentation"
         }
       ]
@@ -154146,7 +154146,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5521,
+          "line": 5542,
           "sink": "rust-presentation"
         }
       ]
@@ -156861,7 +156861,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5987,
+          "line": 6008,
           "sink": "rust-presentation"
         }
       ]
@@ -157601,7 +157601,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1942,
+          "line": 1963,
           "sink": "rust-presentation"
         }
       ]
@@ -159891,7 +159891,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8092,
+          "line": 8113,
           "sink": "rust-presentation"
         }
       ]
@@ -161056,7 +161056,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9951,
+          "line": 9972,
           "sink": "rust-presentation"
         }
       ]
@@ -161256,7 +161256,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6021,
+          "line": 6042,
           "sink": "rust-presentation"
         }
       ]
@@ -161286,7 +161286,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5993,
+          "line": 6014,
           "sink": "rust-presentation"
         }
       ]
@@ -161296,12 +161296,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5474,
+          "line": 5495,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5522,
+          "line": 5543,
           "sink": "rust-presentation"
         }
       ]
@@ -161936,7 +161936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7576,
+          "line": 7597,
           "sink": "rust-presentation"
         }
       ]
@@ -162356,7 +162356,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4751,
+          "line": 4772,
           "sink": "rust-presentation"
         }
       ]
@@ -163806,7 +163806,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 386,
+          "line": 417,
           "sink": "rust-presentation"
         }
       ]
@@ -164381,7 +164381,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 313,
+          "line": 341,
           "sink": "rust-presentation"
         }
       ]
@@ -164491,7 +164491,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6166,
+          "line": 6187,
           "sink": "rust-presentation"
         }
       ]
@@ -164886,7 +164886,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5520,
+          "line": 5541,
           "sink": "rust-presentation"
         }
       ]
@@ -166151,7 +166151,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 452,
+          "line": 509,
           "sink": "RuntimeError"
         }
       ]
@@ -167036,12 +167036,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7550,
+          "line": 7571,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7567,
+          "line": 7588,
           "sink": "rust-presentation"
         }
       ]
@@ -169716,7 +169716,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5884,
+          "line": 5905,
           "sink": "rust-presentation"
         }
       ]
@@ -170391,7 +170391,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5881,
+          "line": 5902,
           "sink": "rust-presentation"
         }
       ]
@@ -173146,12 +173146,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6585,
+          "line": 6606,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6590,
+          "line": 6611,
           "sink": "rust-presentation"
         }
       ]
@@ -173161,12 +173161,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6595,
+          "line": 6616,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6600,
+          "line": 6621,
           "sink": "rust-presentation"
         }
       ]
@@ -173236,12 +173236,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6575,
+          "line": 6596,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6580,
+          "line": 6601,
           "sink": "rust-presentation"
         }
       ]
@@ -173551,17 +173551,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6283,
+          "line": 6304,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6290,
+          "line": 6311,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6297,
+          "line": 6318,
           "sink": "rust-presentation"
         }
       ]
@@ -173966,7 +173966,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_interchange_export.py",
-          "line": 314,
+          "line": 319,
           "sink": "ValueError"
         }
       ]
@@ -174351,7 +174351,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6696,
+          "line": 6717,
           "sink": "rust-presentation"
         }
       ]
@@ -174371,7 +174371,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6610,
+          "line": 6631,
           "sink": "rust-presentation"
         }
       ]
@@ -174381,7 +174381,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6605,
+          "line": 6626,
           "sink": "rust-presentation"
         }
       ]
@@ -174586,7 +174586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6427,
+          "line": 6448,
           "sink": "rust-presentation"
         }
       ]
@@ -174596,7 +174596,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6445,
+          "line": 6466,
           "sink": "rust-presentation"
         }
       ]
@@ -174781,7 +174781,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7104,
+          "line": 7125,
           "sink": "rust-presentation"
         }
       ]
@@ -175166,7 +175166,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8188,
+          "line": 8209,
           "sink": "rust-presentation"
         }
       ]
@@ -175196,7 +175196,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6333,
+          "line": 6354,
           "sink": "rust-presentation"
         }
       ]
@@ -175226,7 +175226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6720,
+          "line": 6741,
           "sink": "rust-presentation"
         }
       ]
@@ -176321,7 +176321,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6311,
+          "line": 6332,
           "sink": "rust-presentation"
         }
       ]
@@ -176421,7 +176421,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6177,
+          "line": 6198,
           "sink": "rust-presentation"
         }
       ]
@@ -176451,7 +176451,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8329,
+          "line": 8350,
           "sink": "rust-presentation"
         }
       ]
@@ -176486,7 +176486,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8631,
+          "line": 8652,
           "sink": "rust-presentation"
         }
       ]
@@ -176516,7 +176516,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8163,
+          "line": 8184,
           "sink": "rust-presentation"
         }
       ]
@@ -176536,7 +176536,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8629,
+          "line": 8650,
           "sink": "rust-presentation"
         }
       ]
@@ -176546,7 +176546,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8774,
+          "line": 8795,
           "sink": "rust-presentation"
         }
       ]
@@ -177061,7 +177061,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 277,
+          "line": 305,
           "sink": "rust-presentation"
         }
       ]
@@ -177071,7 +177071,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 265,
+          "line": 293,
           "sink": "rust-presentation"
         }
       ]
@@ -177081,7 +177081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 253,
+          "line": 281,
           "sink": "rust-presentation"
         }
       ]
@@ -178896,12 +178896,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4147,
+          "line": 4168,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4150,
+          "line": 4171,
           "sink": "rust-presentation"
         }
       ]
@@ -179026,7 +179026,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6137,
+          "line": 6158,
           "sink": "rust-presentation"
         }
       ]
@@ -181106,7 +181106,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 307,
+          "line": 335,
           "sink": "rust-presentation"
         }
       ]
@@ -181546,12 +181546,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6552,
+          "line": 6573,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8099,
+          "line": 8120,
           "sink": "rust-presentation"
         }
       ]
@@ -181941,7 +181941,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6296,
+          "line": 6317,
           "sink": "rust-presentation"
         }
       ]
@@ -182001,12 +182001,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6627,
+          "line": 6648,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6632,
+          "line": 6653,
           "sink": "rust-presentation"
         }
       ]
@@ -182051,7 +182051,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1706,
+          "line": 1727,
           "sink": "rust-presentation"
         }
       ]
@@ -182356,7 +182356,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5637,
+          "line": 5658,
           "sink": "rust-presentation"
         }
       ]
@@ -182376,7 +182376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5528,
+          "line": 5549,
           "sink": "rust-presentation"
         }
       ]
@@ -183061,12 +183061,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4012,
+          "line": 4033,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9256,
+          "line": 9277,
           "sink": "rust-presentation"
         }
       ]
@@ -183936,7 +183936,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6388,
+          "line": 6409,
           "sink": "rust-presentation"
         }
       ]
@@ -184816,7 +184816,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3897,
+          "line": 3918,
           "sink": "rust-presentation"
         }
       ]
@@ -184826,7 +184826,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3902,
+          "line": 3923,
           "sink": "rust-presentation"
         }
       ]
@@ -184836,7 +184836,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3031,
+          "line": 3052,
           "sink": "rust-presentation"
         }
       ]
@@ -184846,7 +184846,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3886,
+          "line": 3907,
           "sink": "rust-presentation"
         }
       ]
@@ -184856,7 +184856,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3914,
+          "line": 3935,
           "sink": "rust-presentation"
         }
       ]
@@ -184866,7 +184866,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3909,
+          "line": 3930,
           "sink": "rust-presentation"
         }
       ]
@@ -184876,7 +184876,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3890,
+          "line": 3911,
           "sink": "rust-presentation"
         }
       ]
@@ -186281,7 +186281,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5535,
+          "line": 5556,
           "sink": "rust-presentation"
         }
       ]
@@ -187151,7 +187151,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7417,
+          "line": 7438,
           "sink": "rust-presentation"
         }
       ]
@@ -188701,7 +188701,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5858,
+          "line": 5879,
           "sink": "rust-presentation"
         }
       ]
@@ -188901,7 +188901,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 315,
+          "line": 343,
           "sink": "rust-presentation"
         }
       ]
@@ -189326,7 +189326,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5532,
+          "line": 5553,
           "sink": "rust-presentation"
         }
       ]
@@ -189376,7 +189376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6076,
+          "line": 6097,
           "sink": "rust-presentation"
         }
       ]
@@ -189586,7 +189586,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6369,
+          "line": 6390,
           "sink": "rust-presentation"
         }
       ]
@@ -189946,7 +189946,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6434,
+          "line": 6455,
           "sink": "rust-presentation"
         }
       ]
@@ -189956,7 +189956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6426,
+          "line": 6447,
           "sink": "rust-presentation"
         }
       ]
@@ -189966,12 +189966,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6744,
+          "line": 6765,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6746,
+          "line": 6767,
           "sink": "rust-presentation"
         }
       ]
@@ -189981,12 +189981,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6754,
+          "line": 6775,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6756,
+          "line": 6777,
           "sink": "rust-presentation"
         }
       ]
@@ -190041,7 +190041,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5554,
+          "line": 5575,
           "sink": "rust-presentation"
         }
       ]
@@ -193001,7 +193001,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7610,
+          "line": 7631,
           "sink": "rust-presentation"
         }
       ]
@@ -197321,7 +197321,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8104,
+          "line": 8125,
           "sink": "rust-presentation"
         }
       ]
@@ -197371,7 +197371,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6148,
+          "line": 6169,
           "sink": "rust-presentation"
         }
       ]
@@ -197641,7 +197641,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3264,
+          "line": 3285,
           "sink": "rust-presentation"
         }
       ]
@@ -198686,7 +198686,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9510,
+          "line": 9531,
           "sink": "rust-presentation"
         }
       ]
@@ -200051,7 +200051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 440,
+          "line": 480,
           "sink": "python-return:resolve"
         }
       ]
@@ -200541,7 +200541,7 @@
       "origins": [
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 137,
+          "line": 141,
           "sink": "RuntimeError"
         }
       ]
@@ -200551,12 +200551,12 @@
       "origins": [
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 185,
+          "line": 191,
           "sink": "_finish"
         },
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 199,
+          "line": 205,
           "sink": "_finish"
         }
       ]
@@ -201476,7 +201476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8235,
+          "line": 8256,
           "sink": "rust-presentation"
         }
       ]
@@ -202186,7 +202186,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9538,
+          "line": 9559,
           "sink": "rust-presentation"
         }
       ]
@@ -202196,7 +202196,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9551,
+          "line": 9572,
           "sink": "rust-presentation"
         }
       ]
@@ -202206,7 +202206,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9566,
+          "line": 9587,
           "sink": "rust-presentation"
         }
       ]
@@ -202216,7 +202216,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9600,
+          "line": 9621,
           "sink": "rust-presentation"
         }
       ]
@@ -202226,7 +202226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9558,
+          "line": 9579,
           "sink": "rust-presentation"
         }
       ]
@@ -202236,7 +202236,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9549,
+          "line": 9570,
           "sink": "rust-presentation"
         }
       ]
@@ -202246,7 +202246,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9586,
+          "line": 9607,
           "sink": "rust-presentation"
         }
       ]
@@ -202256,7 +202256,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9570,
+          "line": 9591,
           "sink": "rust-presentation"
         }
       ]
@@ -202266,7 +202266,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9527,
+          "line": 9548,
           "sink": "rust-presentation"
         }
       ]
@@ -202276,7 +202276,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9617,
+          "line": 9638,
           "sink": "rust-presentation"
         }
       ]
@@ -202286,7 +202286,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9593,
+          "line": 9614,
           "sink": "rust-presentation"
         }
       ]
@@ -202296,7 +202296,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9513,
+          "line": 9534,
           "sink": "rust-presentation"
         }
       ]
@@ -202306,7 +202306,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9608,
+          "line": 9629,
           "sink": "rust-presentation"
         }
       ]
@@ -202316,7 +202316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9578,
+          "line": 9599,
           "sink": "rust-presentation"
         }
       ]
@@ -202326,7 +202326,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9536,
+          "line": 9557,
           "sink": "rust-presentation"
         }
       ]
@@ -202336,7 +202336,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9520,
+          "line": 9541,
           "sink": "rust-presentation"
         }
       ]
@@ -202956,7 +202956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4437,
+          "line": 4458,
           "sink": "rust-presentation"
         }
       ]
@@ -207806,7 +207806,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8676,
+          "line": 8697,
           "sink": "rust-presentation"
         }
       ]
@@ -207816,7 +207816,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8597,
+          "line": 8618,
           "sink": "rust-presentation"
         }
       ]
@@ -207956,7 +207956,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6167,
+          "line": 6188,
           "sink": "rust-presentation"
         }
       ]
@@ -208536,7 +208536,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7498,
+          "line": 7519,
           "sink": "rust-presentation"
         }
       ]
@@ -211081,12 +211081,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6454,
+          "line": 6475,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6844,
+          "line": 6865,
           "sink": "rust-presentation"
         }
       ]
@@ -211211,7 +211211,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6849,
+          "line": 6870,
           "sink": "rust-presentation"
         }
       ]
@@ -211896,7 +211896,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5558,
+          "line": 5579,
           "sink": "rust-presentation"
         }
       ]
@@ -211916,7 +211916,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5853,
+          "line": 5874,
           "sink": "rust-presentation"
         }
       ]
@@ -212081,12 +212081,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/catalog.py",
-          "line": 651,
+          "line": 771,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/catalog.py",
-          "line": 658,
+          "line": 778,
           "sink": "ValueError"
         }
       ]
@@ -212441,7 +212441,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 949,
+          "line": 955,
           "sink": "python-return:_take_return"
         }
       ]
@@ -212996,7 +212996,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 455,
+          "line": 486,
           "sink": "rust-presentation"
         }
       ]
@@ -213006,7 +213006,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 448,
+          "line": 479,
           "sink": "rust-presentation"
         }
       ]
@@ -213061,7 +213061,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4809,
+          "line": 4830,
           "sink": "rust-presentation"
         }
       ]
@@ -214286,7 +214286,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 352,
+          "line": 449,
           "sink": "python-return:_handle_export_request_locked"
         }
       ]
@@ -216421,7 +216421,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4404,
+          "line": 4425,
           "sink": "rust-presentation"
         }
       ]
@@ -216836,7 +216836,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6058,
+          "line": 6079,
           "sink": "rust-presentation"
         }
       ]
@@ -217201,7 +217201,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6183,
+          "line": 6204,
           "sink": "rust-presentation"
         }
       ]
@@ -217316,7 +217316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4765,
+          "line": 4786,
           "sink": "rust-presentation"
         }
       ]
@@ -217766,7 +217766,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6101,
+          "line": 6122,
           "sink": "rust-presentation"
         }
       ]
@@ -217811,7 +217811,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7798,
+          "line": 7819,
           "sink": "rust-presentation"
         }
       ]
@@ -217936,7 +217936,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6221,
+          "line": 6242,
           "sink": "rust-presentation"
         }
       ]
@@ -218011,7 +218011,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6225,
+          "line": 6246,
           "sink": "rust-presentation"
         }
       ]
@@ -218416,7 +218416,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6560,
+          "line": 6581,
           "sink": "rust-presentation"
         }
       ]
@@ -218576,7 +218576,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4168,
+          "line": 4189,
           "sink": "rust-presentation"
         }
       ]
@@ -218886,7 +218886,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3217,
+          "line": 3238,
           "sink": "rust-presentation"
         }
       ]
@@ -220856,7 +220856,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 245,
+          "line": 273,
           "sink": "rust-presentation"
         }
       ]
@@ -224846,7 +224846,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6222,
+          "line": 6243,
           "sink": "rust-presentation"
         }
       ]
@@ -224856,7 +224856,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6227,
+          "line": 6248,
           "sink": "rust-presentation"
         }
       ]
@@ -225521,7 +225521,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/catalog.py",
-          "line": 663,
+          "line": 783,
           "sink": "ValueError"
         }
       ]
@@ -225531,12 +225531,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/catalog.py",
-          "line": 660,
+          "line": 780,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/catalog.py",
-          "line": 674,
+          "line": 794,
           "sink": "ValueError"
         }
       ]
@@ -226281,7 +226281,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 411,
+          "line": 426,
           "sink": "rust-presentation"
         }
       ]
@@ -226771,7 +226771,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5619,
+          "line": 5640,
           "sink": "rust-presentation"
         }
       ]
@@ -227796,7 +227796,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1121,
+          "line": 1142,
           "sink": "rust-presentation"
         }
       ]
@@ -228049,6 +228049,11 @@
     {
       "key": "base",
       "origins": [
+        {
+          "path": "cdmw/services/blender_bridge/catalog.py",
+          "line": 572,
+          "sink": "add"
+        },
         {
           "path": "cdmw/ui/archive_browser/static_replacement_dialog_material_authority_callbacks.py",
           "line": 258,
@@ -229037,11 +229042,11 @@
       ]
     },
     {
-      "key": "capture camera and material options require --capture-output",
+      "key": "capture camera, material, and background options require --capture-output",
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 444,
+          "line": 460,
           "sink": "rust-presentation"
         }
       ]
@@ -229051,7 +229056,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 879,
+          "line": 899,
           "sink": "rust-presentation"
         }
       ]
@@ -229061,7 +229066,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 763,
+          "line": 779,
           "sink": "rust-presentation"
         }
       ]
@@ -229071,7 +229076,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 779,
+          "line": 795,
           "sink": "rust-presentation"
         }
       ]
@@ -229081,12 +229086,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 716,
+          "line": 732,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 720,
+          "line": 736,
           "sink": "rust-presentation"
         }
       ]
@@ -229096,12 +229101,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 710,
+          "line": 726,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 775,
+          "line": 791,
           "sink": "rust-presentation"
         }
       ]
@@ -229111,7 +229116,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 706,
+          "line": 722,
           "sink": "rust-presentation"
         }
       ]
@@ -229121,7 +229126,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 699,
+          "line": 715,
           "sink": "rust-presentation"
         }
       ]
@@ -229131,12 +229136,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 733,
+          "line": 749,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 751,
+          "line": 767,
           "sink": "rust-presentation"
         }
       ]
@@ -229146,7 +229151,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 674,
+          "line": 690,
           "sink": "rust-presentation"
         }
       ]
@@ -230491,7 +230496,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4226,
+          "line": 4247,
           "sink": "rust-presentation"
         }
       ]
@@ -231121,7 +231126,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4222,
+          "line": 4243,
           "sink": "rust-presentation"
         }
       ]
@@ -232596,7 +232601,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9829,
+          "line": 9850,
           "sink": "rust-presentation"
         }
       ]
@@ -232641,7 +232646,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5598,
+          "line": 5619,
           "sink": "rust-presentation"
         }
       ]
@@ -232651,7 +232656,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5603,
+          "line": 5624,
           "sink": "rust-presentation"
         }
       ]
@@ -233591,7 +233596,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 589,
+          "line": 605,
           "sink": "rust-presentation"
         }
       ]
@@ -233601,7 +233606,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 664,
+          "line": 680,
           "sink": "rust-presentation"
         }
       ]
@@ -233611,12 +233616,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 724,
+          "line": 740,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 745,
+          "line": 761,
           "sink": "rust-presentation"
         }
       ]
@@ -233626,7 +233631,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 739,
+          "line": 755,
           "sink": "rust-presentation"
         }
       ]
@@ -233636,12 +233641,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 225,
+          "line": 226,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 240,
+          "line": 241,
           "sink": "rust-presentation"
         }
       ]
@@ -233651,7 +233656,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1298,
+          "line": 1319,
           "sink": "rust-presentation"
         }
       ]
@@ -233661,7 +233666,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 768,
+          "line": 784,
           "sink": "rust-presentation"
         }
       ]
@@ -233671,7 +233676,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1112,
+          "line": 1133,
           "sink": "rust-presentation"
         }
       ]
@@ -233681,7 +233686,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 869,
+          "line": 889,
           "sink": "rust-presentation"
         }
       ]
@@ -233691,7 +233696,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 257,
+          "line": 258,
           "sink": "rust-presentation"
         }
       ]
@@ -233701,7 +233706,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3709,
+          "line": 3730,
           "sink": "rust-presentation"
         }
       ]
@@ -233711,7 +233716,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1677,
+          "line": 1698,
           "sink": "rust-presentation"
         }
       ]
@@ -233721,7 +233726,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 804,
+          "line": 820,
           "sink": "rust-presentation"
         }
       ]
@@ -233731,7 +233736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 796,
+          "line": 812,
           "sink": "rust-presentation"
         }
       ]
@@ -233741,7 +233746,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1529,
+          "line": 1550,
           "sink": "rust-presentation"
         }
       ]
@@ -233751,7 +233756,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 691,
+          "line": 707,
           "sink": "rust-presentation"
         }
       ]
@@ -233761,7 +233766,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1056,
+          "line": 1077,
           "sink": "rust-presentation"
         }
       ]
@@ -233771,7 +233776,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1379,
+          "line": 1400,
           "sink": "rust-presentation"
         }
       ]
@@ -234701,7 +234706,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9417,
+          "line": 9438,
           "sink": "rust-presentation"
         }
       ]
@@ -235321,7 +235326,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5622,
+          "line": 5643,
           "sink": "rust-presentation"
         }
       ]
@@ -235626,7 +235631,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5615,
+          "line": 5636,
           "sink": "rust-presentation"
         }
       ]
@@ -235881,7 +235886,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4708,
+          "line": 4729,
           "sink": "rust-presentation"
         }
       ]
@@ -235891,7 +235896,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4877,
+          "line": 4898,
           "sink": "rust-presentation"
         }
       ]
@@ -235901,7 +235906,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4478,
+          "line": 4499,
           "sink": "rust-presentation"
         }
       ]
@@ -235911,7 +235916,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4884,
+          "line": 4905,
           "sink": "rust-presentation"
         }
       ]
@@ -236497,11 +236502,21 @@
       ]
     },
     {
+      "key": "invalid --capture-background colour '{value_0}'",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
+          "line": 369,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "invalid --embedded-parent-hwnd value '{value_0}'",
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 376,
+          "line": 391,
           "sink": "rust-presentation"
         }
       ]
@@ -236511,7 +236526,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5105,
+          "line": 5126,
           "sink": "rust-presentation"
         }
       ]
@@ -236521,12 +236536,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 503,
+          "line": 519,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 516,
+          "line": 532,
           "sink": "rust-presentation"
         }
       ]
@@ -237066,7 +237081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5632,
+          "line": 5653,
           "sink": "rust-presentation"
         }
       ]
@@ -237870,6 +237885,11 @@
       "key": "material",
       "origins": [
         {
+          "path": "cdmw/services/blender_bridge/catalog.py",
+          "line": 582,
+          "sink": "add"
+        },
+        {
           "path": "cdmw/services/mesh_rust_authoring.py",
           "line": 3675,
           "sink": "python-return:_material_input_texture_role"
@@ -237911,7 +237931,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1680,
+          "line": 1701,
           "sink": "rust-presentation"
         }
       ]
@@ -237921,7 +237941,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1223,
+          "line": 1244,
           "sink": "rust-presentation"
         }
       ]
@@ -237931,7 +237951,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1549,
+          "line": 1570,
           "sink": "rust-presentation"
         }
       ]
@@ -237941,7 +237961,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1534,
+          "line": 1555,
           "sink": "rust-presentation"
         }
       ]
@@ -237951,7 +237971,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1521,
+          "line": 1542,
           "sink": "rust-presentation"
         }
       ]
@@ -237961,7 +237981,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1545,
+          "line": 1566,
           "sink": "rust-presentation"
         }
       ]
@@ -237971,7 +237991,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1540,
+          "line": 1561,
           "sink": "rust-presentation"
         }
       ]
@@ -237981,7 +238001,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1291,
+          "line": 1312,
           "sink": "rust-presentation"
         }
       ]
@@ -238886,7 +238906,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5758,
+          "line": 5779,
           "sink": "rust-presentation"
         }
       ]
@@ -240996,7 +241016,7 @@
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 651,
+          "line": 748,
           "sink": "python-return:state"
         },
         {
@@ -241154,6 +241174,11 @@
     {
       "key": "normal",
       "origins": [
+        {
+          "path": "cdmw/services/blender_bridge/catalog.py",
+          "line": 577,
+          "sink": "add"
+        },
         {
           "path": "cdmw/services/mesh_rust_authoring.py",
           "line": 3662,
@@ -241846,7 +241871,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 397,
+          "line": 412,
           "sink": "rust-presentation"
         }
       ]
@@ -242526,7 +242551,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5492,
+          "line": 5513,
           "sink": "rust-presentation"
         }
       ]
@@ -242536,7 +242561,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5493,
+          "line": 5514,
           "sink": "rust-presentation"
         }
       ]
@@ -242781,7 +242806,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9892,
+          "line": 9913,
           "sink": "rust-presentation"
         }
       ]
@@ -242791,7 +242816,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3687,
+          "line": 3708,
           "sink": "rust-presentation"
         }
       ]
@@ -245076,32 +245101,32 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 859,
+          "line": 865,
           "sink": "python-return:_take_return"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 872,
+          "line": 878,
           "sink": "python-return:_take_return"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 900,
+          "line": 906,
           "sink": "python-return:_take_return"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 919,
+          "line": 925,
           "sink": "python-return:_take_return"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 924,
+          "line": 930,
           "sink": "python-return:_take_return"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 949,
+          "line": 955,
           "sink": "python-return:_take_return"
         }
       ]
@@ -245511,7 +245536,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5102,
+          "line": 5123,
           "sink": "rust-presentation"
         }
       ]
@@ -246396,7 +246421,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1460,
+          "line": 1481,
           "sink": "rust-presentation"
         }
       ]
@@ -246406,7 +246431,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1151,
+          "line": 1172,
           "sink": "rust-presentation"
         }
       ]
@@ -246416,7 +246441,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1454,
+          "line": 1475,
           "sink": "rust-presentation"
         }
       ]
@@ -246426,7 +246451,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1494,
+          "line": 1515,
           "sink": "rust-presentation"
         }
       ]
@@ -247981,7 +248006,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5761,
+          "line": 5782,
           "sink": "rust-presentation"
         }
       ]
@@ -250856,17 +250881,17 @@
       "origins": [
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 155,
+          "line": 161,
           "sink": "_finish"
         },
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 185,
+          "line": 191,
           "sink": "_finish"
         },
         {
           "path": "cdmw/services/engine_capture.py",
-          "line": 199,
+          "line": 205,
           "sink": "_finish"
         },
         {
@@ -250996,7 +251021,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4686,
+          "line": 4707,
           "sink": "rust-presentation"
         }
       ]
@@ -251036,7 +251061,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 1486,
+          "line": 1507,
           "sink": "rust-presentation"
         }
       ]
@@ -251111,7 +251136,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 359,
+          "line": 361,
           "sink": "rust-presentation"
         }
       ]
@@ -252306,7 +252331,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6513,
+          "line": 6534,
           "sink": "rust-presentation"
         }
       ]
@@ -252416,7 +252441,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 9838,
+          "line": 9859,
           "sink": "rust-presentation"
         }
       ]
@@ -255381,7 +255406,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5370,
+          "line": 5391,
           "sink": "rust-presentation"
         }
       ]
@@ -255456,7 +255481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5996,
+          "line": 6017,
           "sink": "rust-presentation"
         }
       ]
@@ -255526,7 +255551,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5569,
+          "line": 5590,
           "sink": "rust-presentation"
         }
       ]
@@ -255536,7 +255561,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5565,
+          "line": 5586,
           "sink": "rust-presentation"
         }
       ]
@@ -255886,22 +255911,22 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7370,
+          "line": 7391,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7728,
+          "line": 7749,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7747,
+          "line": 7768,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8674,
+          "line": 8695,
           "sink": "rust-presentation"
         }
       ]
@@ -255931,7 +255956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 3997,
+          "line": 4018,
           "sink": "rust-presentation"
         }
       ]
@@ -255941,7 +255966,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4831,
+          "line": 4852,
           "sink": "rust-presentation"
         }
       ]
@@ -255951,7 +255976,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4834,
+          "line": 4855,
           "sink": "rust-presentation"
         }
       ]
@@ -257111,12 +257136,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 486,
+          "line": 545,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 541,
+          "line": 600,
           "sink": "ValueError"
         }
       ]
@@ -257736,12 +257761,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4826,
+          "line": 4847,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 7371,
+          "line": 7392,
           "sink": "rust-presentation"
         }
       ]
@@ -257751,7 +257776,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 4828,
+          "line": 4849,
           "sink": "rust-presentation"
         }
       ]
@@ -257836,7 +257861,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5891,
+          "line": 5912,
           "sink": "rust-presentation"
         }
       ]
@@ -258011,7 +258036,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 505,
+          "line": 521,
           "sink": "rust-presentation"
         }
       ]
@@ -258611,7 +258636,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8291,
+          "line": 8312,
           "sink": "rust-presentation"
         }
       ]
@@ -258761,7 +258786,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 513,
+          "line": 529,
           "sink": "rust-presentation"
         }
       ]
@@ -258781,7 +258806,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 500,
+          "line": 516,
           "sink": "rust-presentation"
         }
       ]
@@ -258791,7 +258816,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 494,
+          "line": 510,
           "sink": "rust-presentation"
         }
       ]
@@ -259101,7 +259126,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8618,
+          "line": 8639,
           "sink": "rust-presentation"
         }
       ]
@@ -259111,7 +259136,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8158,
+          "line": 8179,
           "sink": "rust-presentation"
         }
       ]
@@ -259121,7 +259146,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8153,
+          "line": 8174,
           "sink": "rust-presentation"
         }
       ]
@@ -259281,7 +259306,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 8238,
+          "line": 8259,
           "sink": "rust-presentation"
         }
       ]
@@ -259691,12 +259716,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 483,
+          "line": 542,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 525,
+          "line": 584,
           "sink": "ValueError"
         }
       ]
@@ -260336,7 +260361,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5584,
+          "line": 5605,
           "sink": "rust-presentation"
         }
       ]
@@ -260371,7 +260396,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 5486,
+          "line": 5507,
           "sink": "rust-presentation"
         }
       ]
@@ -260641,7 +260666,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6028,
+          "line": 6049,
           "sink": "rust-presentation"
         }
       ]
@@ -261351,7 +261376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
-          "line": 6473,
+          "line": 6494,
           "sink": "rust-presentation"
         }
       ]
@@ -262931,7 +262956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 397,
+          "line": 428,
           "sink": "rust-presentation"
         }
       ]
@@ -263011,7 +263036,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 404,
+          "line": 435,
           "sink": "rust-presentation"
         }
       ]

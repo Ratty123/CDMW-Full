@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import OrderedDict, deque
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -100,6 +102,8 @@ class RemoteItemFinderWarmupController(QObject):
         self._startup_icon_cache: OrderedDict[int, tuple[str, QImage]] = OrderedDict()
         self._icon_cache: OrderedDict[int, tuple[str, QImage]] = OrderedDict()
         self._search_cache: OrderedDict[ItemCatalogSearchRequest, ItemCatalogSearchResult] = OrderedDict()
+        self._item_names_lock = threading.Lock()
+        self._item_display_names: dict[str, str] = {}
         self._initial_request: ItemCatalogSearchRequest | None = None
         self._continue_timer = QTimer(self)
         self._continue_timer.setSingleShot(True)
@@ -189,6 +193,8 @@ class RemoteItemFinderWarmupController(QObject):
         self._startup_icon_cache.clear()
         self._icon_cache.clear()
         self._search_cache.clear()
+        with self._item_names_lock:
+            self._item_display_names.clear()
         self._initial_request = None
 
     def request_shutdown(self) -> None:
@@ -542,7 +548,33 @@ class RemoteItemFinderWarmupController(QObject):
             return
         self._handle_tracked_failure(tracked)
 
+    def _record_item_display_names(self, items: Sequence[object]) -> None:
+        updates: dict[str, str] = {}
+        for row in items or ():
+            disp = str(getattr(row, "display_name", "") or "").strip()
+            if not disp:
+                continue
+            for stem in getattr(row, "model_stems", ()) or ():
+                key = str(stem or "").replace("\\", "/").strip("/").lower()
+                if key:
+                    updates[key] = disp
+            for pac in getattr(row, "pac_files", ()) or ():
+                raw = str(pac or "").replace("\\", "/").strip("/").lower()
+                if raw:
+                    updates[raw] = disp
+                    stem_key = PurePosixPath(raw).stem
+                    if stem_key:
+                        updates[stem_key] = disp
+        if updates:
+            with self._item_names_lock:
+                self._item_display_names.update(updates)
+
+    def item_display_names_snapshot(self) -> dict[str, str]:
+        with self._item_names_lock:
+            return dict(self._item_display_names)
+
     def _publish_initial_search(self, result: ItemCatalogSearchResult) -> None:
+        self._record_item_display_names(result.items)
         request = self._initial_request
         if request is not None:
             self._remember_search(request, result)
@@ -554,6 +586,7 @@ class RemoteItemFinderWarmupController(QObject):
         self._schedule_continue(0)
 
     def _publish_catalogue_page(self, result: ItemCatalogSearchResult, page_start: int) -> None:
+        self._record_item_display_names(result.items)
         if page_start == 0:
             self._remember_search(
                 ItemCatalogSearchRequest(

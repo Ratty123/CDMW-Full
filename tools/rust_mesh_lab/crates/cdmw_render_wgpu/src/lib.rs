@@ -7450,6 +7450,7 @@ pub async fn run_headless_layered_material_capture_with_lighting(
         &[],
         settings,
         preset,
+        None,
     )
     .await?
     .pop()
@@ -7473,6 +7474,7 @@ pub async fn run_headless_material_capture_batch(
         &[],
         LightingDepthSettings::default(),
         LightingPreset::NeutralStudio,
+        None,
     )
     .await
 }
@@ -7495,6 +7497,7 @@ pub async fn run_headless_layered_material_capture_batch(
         &[],
         LightingDepthSettings::default(),
         LightingPreset::NeutralStudio,
+        None,
     )
     .await
 }
@@ -7557,6 +7560,34 @@ pub async fn run_headless_verified_layered_material_capture_batch_lit(
     verified_sha256: &[&str],
     lighting_preset: LightingPreset,
 ) -> Result<Vec<HeadlessMaterialCaptureReport>, RenderError> {
+    run_headless_verified_layered_material_capture_batch_lit_with_background(
+        gpu,
+        snapshot,
+        textures,
+        factors,
+        layers,
+        requests,
+        verified_sha256,
+        lighting_preset,
+        None,
+    )
+    .await
+}
+
+/// As `run_headless_verified_layered_material_capture_batch_lit`, with an optional
+/// custom sRGB clear colour for shaded view modes.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_headless_verified_layered_material_capture_batch_lit_with_background(
+    gpu: Option<&SharedGpu>,
+    snapshot: &DrawSnapshot,
+    textures: &[HeadlessMaterialTexture<'_>],
+    factors: &[HeadlessMaterialFactors<'_>],
+    layers: &[MaterialLayerSet],
+    requests: &[HeadlessMaterialCaptureRequest<'_>],
+    verified_sha256: &[&str],
+    lighting_preset: LightingPreset,
+    background_colour: Option<[f32; 4]>,
+) -> Result<Vec<HeadlessMaterialCaptureReport>, RenderError> {
     if verified_sha256.len() != textures.len() {
         return Err(RenderError::ResourceLimit);
     }
@@ -7571,6 +7602,7 @@ pub async fn run_headless_verified_layered_material_capture_batch_lit(
         verified_sha256,
         LightingDepthSettings::default(),
         lighting_preset,
+        background_colour,
     )
     .await
 }
@@ -7604,6 +7636,7 @@ pub async fn run_headless_motion_capture(
         &[],
         LightingDepthSettings::default(),
         LightingPreset::NeutralStudio,
+        None,
     )
     .await?;
     Ok((reports.remove(0), run.timings))
@@ -7689,6 +7722,7 @@ async fn material_capture_device() -> Result<SharedGpu, RenderError> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn material_capture_batch(
     gpu: Option<&SharedGpu>,
     snapshot: &DrawSnapshot,
@@ -7700,6 +7734,7 @@ async fn material_capture_batch(
     verified_sha256: &[&str],
     depth_settings: LightingDepthSettings,
     lighting_preset: LightingPreset,
+    background_colour: Option<[f32; 4]>,
 ) -> Result<Vec<HeadlessMaterialCaptureReport>, RenderError> {
     let batch_started = std::time::Instant::now();
     let Some(first_request) = requests.first() else {
@@ -7950,7 +7985,7 @@ async fn material_capture_batch(
                     0,
                     GeometryUpdateMode::Interactive,
                 )?;
-                let readback = render_headless_readback_at(
+                let readback = render_headless_readback_at_with_background(
                     &device,
                     &queue,
                     format,
@@ -7968,6 +8003,7 @@ async fn material_capture_batch(
                     None,
                     false,
                     None,
+                    background_colour,
                 );
                 let pixels = read_headless_pixels(&device, &readback.0, readback.1, readback.2)?;
                 if index == run.frame_count + 9
@@ -7984,7 +8020,7 @@ async fn material_capture_batch(
             }
         }
         let mut render = |view_mode| {
-            render_headless_readback_at(
+            render_headless_readback_at_with_background(
                 &device,
                 &queue,
                 format,
@@ -8002,6 +8038,7 @@ async fn material_capture_batch(
                 None,
                 false,
                 None,
+                background_colour,
             )
         };
         let textured_readback = render(ViewMode::TexturedSolid);
@@ -8972,6 +9009,7 @@ async fn run_headless_render_smoke_internal(
                 false,
                 None,
                 [width, height],
+                None,
             );
             queue.submit([encoder.finish()]);
             frames_rendered = frames_rendered.saturating_add(1);
@@ -10254,6 +10292,7 @@ fn record_headless_pass(
     show_bones: bool,
     effect_lines: Option<&GpuOverlayLines>,
     size: [u32; 2],
+    background_colour: Option<[f32; 4]>,
 ) {
     let shadow = pipelines.shadow_resources.frame(
         device,
@@ -10276,6 +10315,15 @@ fn record_headless_pass(
         camera_uniform,
         mode,
     );
+    let clear_srgb = if let Some(bg) = background_colour
+        && !view_mode_darkens_background(mode)
+    {
+        bg
+    } else if camera_uniform.lighting_preset == 2 {
+        [0.006, 0.008, 0.012, 1.0]
+    } else {
+        [0.025, 0.03, 0.04, 1.0]
+    };
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("CDMW Rust Mesh Lab headless viewport"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -10284,14 +10332,7 @@ fn record_headless_pass(
             ops: wgpu::Operations {
                 load: wgpu::LoadOp::Clear(view_mode_background(
                     mode,
-                    clear_colour_for_target(
-                        if camera_uniform.lighting_preset == 2 {
-                            [0.006, 0.008, 0.012, 1.0]
-                        } else {
-                            [0.025, 0.03, 0.04, 1.0]
-                        },
-                        camera_uniform.output_is_srgb != 0,
-                    ),
+                    clear_colour_for_target(clear_srgb, camera_uniform.output_is_srgb != 0),
                 )),
                 store: wgpu::StoreOp::Store,
             },
@@ -10524,6 +10565,49 @@ fn render_headless_readback_at(
     show_bones: bool,
     effect_lines: Option<&GpuOverlayLines>,
 ) -> (wgpu::Buffer, u32, u32) {
+    render_headless_readback_at_with_background(
+        device,
+        queue,
+        format,
+        mesh,
+        default_material_bind_group,
+        active_material_bindings,
+        camera_bind_group,
+        pipelines,
+        camera_uniform,
+        camera_buffer,
+        view_mode,
+        width,
+        height,
+        view_projection,
+        skeleton_lines,
+        show_bones,
+        effect_lines,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_headless_readback_at_with_background(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    format: wgpu::TextureFormat,
+    mesh: &GpuMeshBuffers,
+    default_material_bind_group: &GpuMaterialBinding,
+    active_material_bindings: &BTreeMap<u32, GpuMaterialBinding>,
+    camera_bind_group: &wgpu::BindGroup,
+    pipelines: &Pipelines,
+    camera_uniform: &mut CameraUniform,
+    camera_buffer: &wgpu::Buffer,
+    view_mode: ViewMode,
+    width: u32,
+    height: u32,
+    view_projection: Mat4,
+    skeleton_lines: Option<&GpuOverlayLines>,
+    show_bones: bool,
+    effect_lines: Option<&GpuOverlayLines>,
+    background_colour: Option<[f32; 4]>,
+) -> (wgpu::Buffer, u32, u32) {
     let color = create_headless_color_target(device, format, width, height);
     let view = color.create_view(&wgpu::TextureViewDescriptor::default());
     let multisample =
@@ -10565,6 +10649,7 @@ fn render_headless_readback_at(
         show_bones,
         effect_lines,
         [width, height],
+        background_colour,
     );
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {

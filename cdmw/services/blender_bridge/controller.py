@@ -7,6 +7,7 @@ tab's poll worker calls `poll()`. A lock serializes both.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -21,6 +22,7 @@ from cdmw.domain.mesh.blender_bridge import (
 )
 
 from . import launcher
+from .item_names import resolver_for_workspace
 from .link import CdmwLink, LinkStatus, pid_alive
 from .package import pac_part_facts, prepare_asset_glb, write_package
 from .returns import ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return
@@ -208,6 +210,11 @@ class BlenderBridgeController:
                     fact["skinned"] = False
                     fact["palette"] = []
                     fact["weights_omitted"] = True
+            fallback_resolver = (
+                self._archive_texture_fallback_resolver(args.get("_archive_source"), session, working, export_dir)
+                if send_opts["include_textures"] and args.get("_archive_source") is not None
+                else None
+            )
             result = export_editable_mesh(
                 service,
                 session_id,
@@ -218,11 +225,31 @@ class BlenderBridgeController:
                 include_textures=send_opts["include_textures"],
                 include_rig=send_opts["include_rig"],
                 submesh_indices=selected_indices,
+                texture_fallback_resolver=fallback_resolver,
             )
             authoring._raise_if_cancelled(stop_event)
+            self._sync_normal_space_from_sidecar(Path(result["metadata_path"]), part_facts)
+            resolver = resolver_for_workspace(self.workspace)
+            for fact in part_facts:
+                if not fact.get("piece_display_name"):
+                    piece_key = str(fact.get("piece_stem") or stem)
+                    resolved_name = resolver.display_name_for(piece_key)
+                    if resolved_name:
+                        fact["piece_display_name"] = resolved_name
+            asset_display_name = resolver.display_name_for(str(getattr(working, "path", "") or stem))
+            if not asset_display_name:
+                asset_display_name = next(
+                    (str(f["piece_display_name"]) for f in part_facts if f.get("piece_display_name")),
+                    "",
+                )
             glb = Path(result["mesh_path"])
-            prepared = prepare_asset_glb(glb.read_bytes(), asset_id=self.asset_id, stem=stem,
-                                         part_facts=part_facts)
+            prepared = prepare_asset_glb(
+                glb.read_bytes(),
+                asset_id=self.asset_id,
+                stem=stem,
+                part_facts=part_facts,
+                display_name=asset_display_name,
+            )
             revision = int(service.session_view(session_id).revision)
             partial_pieces = selected_indices is not None and len(selected_indices) < len(all_facts)
             extras: dict[str, Any] = {
@@ -238,6 +265,8 @@ class BlenderBridgeController:
                     "partial_pieces": partial_pieces,
                 },
             }
+            if asset_display_name:
+                extras["display_name"] = asset_display_name
             poses = self._poses(working, session) if send_opts["include_poses"] else None
             if poses is not None:
                 extras["test_poses"] = poses
@@ -290,6 +319,8 @@ class BlenderBridgeController:
         rows: dict[str, dict[str, Any]] = {}
         for part in parts:
             row = rows.setdefault(part["piece"], {"piece": part["piece"], "stem": part["piece_stem"], "parts": []})
+            if part.get("piece_display_name") and "display_name" not in row:
+                row["display_name"] = str(part["piece_display_name"])
             row["parts"].append(int(part["part_index"]))
         return list(rows.values())
 
@@ -335,6 +366,72 @@ class BlenderBridgeController:
         except Exception:  # noqa: BLE001 - jiggle badges are informational
             pass
         return facts
+
+    @staticmethod
+    def _archive_texture_fallback_resolver(archive_source, session, working, export_dir: Path):
+        """Extract .pac_xml/.pami/stem DDS textures for any exported submesh still lacking disk maps."""
+        from types import SimpleNamespace
+        from cdmw.modding.mesh_interchange_materials import interchange_material
+        from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, is_item_set
+
+        asset_entries: dict[str, Any] = {}
+        context = getattr(session, "archive_refit_context", None)
+        if is_item_set(context):
+            for asset in getattr(context, "assets", ()) or ():
+                if getattr(asset, "entry", None) is not None:
+                    asset_entries[str(getattr(asset, "asset_id", ""))] = asset.entry
+        fallback_path = str(
+            getattr(getattr(context, "selected_entry", None), "path", "") or getattr(working, "path", "") or ""
+        ).replace("\\", "/").strip("/")
+
+        def _has_existing_texture(submesh) -> bool:
+            textures = interchange_material(submesh).get("textures", {})
+            for info in textures.values():
+                raw = str((info or {}).get("path", "") or "").strip()
+                if raw and Path(raw).is_file():
+                    return True
+            return False
+
+        def resolve(snapshot_mesh) -> None:
+            from cdmw.services.blender_bridge.bodies import ArchiveBodies
+            from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+            missing = [sub for sub in getattr(snapshot_mesh, "submeshes", ()) or () if not _has_existing_texture(sub)]
+            if not missing:
+                return
+            bodies = ArchiveBodies(archive_source)
+            index = bodies.index()
+            if index is None:
+                return
+            catalog = ArchiveMeshCatalog(bodies)
+            grouped: dict[str, tuple[Any, list[Any]]] = {}
+            for sub in missing:
+                owner = str(getattr(sub, ASSET_ATTRIBUTE, "") or "")
+                entry = asset_entries.get(owner)
+                if entry is None and fallback_path:
+                    entry = bodies.entry(fallback_path.lower()) or SimpleNamespace(path=fallback_path)
+                if entry is None:
+                    continue
+                key = str(getattr(entry, "path", "") or "").replace("\\", "/").lower()
+                grouped.setdefault(key, (entry, []))[1].append(sub)
+            tex_dir = export_dir / "_archive_textures"
+            for entry, group_submeshes in grouped.values():
+                catalog._attach_pac_xml_textures(entry, SimpleNamespace(submeshes=group_submeshes), index, tex_dir)
+
+        return resolve
+
+    @staticmethod
+    def _sync_normal_space_from_sidecar(metadata_path: Path, part_facts: list[dict[str, Any]]) -> None:
+        try:
+            payload = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        for idx, entry in enumerate(payload.get("submeshes") or ()):
+            if idx >= len(part_facts) or not isinstance(entry, Mapping):
+                break
+            norm_info = ((entry.get("interchange_material") or {}).get("textures") or {}).get("normalTexture") or {}
+            if str(norm_info.get("normal_space", "") or "").strip().lower() == "opengl":
+                part_facts[idx]["normal_space"] = "opengl"
 
     # -- polling ------------------------------------------------------------------------
     def _handle_export_request_locked(self, link, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:

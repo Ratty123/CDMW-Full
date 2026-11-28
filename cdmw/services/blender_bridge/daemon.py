@@ -19,6 +19,7 @@ from .bodies import ArchiveBodies
 from .catalog import ArchiveMeshCatalog
 from .exporter import BlenderDirectExporter
 from .hub import BlenderBridgeHub
+from .item_names import ItemDisplayNameResolver
 from .link import bridge_roots, default_workspace, pid_alive, prune_stale_bridge_links
 from .preview import BlenderBridgePreviewRenderer
 
@@ -170,7 +171,8 @@ def run_bridge_daemon(
     loader = archive_loader or _default_archive_loader
 
     bodies = ArchiveBodies()
-    catalog = ArchiveMeshCatalog(bodies)
+    name_resolver = ItemDisplayNameResolver(ws, game_root=str(active_game) if active_game is not None else "")
+    catalog = ArchiveMeshCatalog(bodies, name_resolver=name_resolver)
     exporter = BlenderDirectExporter()
     preview_renderer = BlenderBridgePreviewRenderer(
         bodies,
@@ -217,6 +219,8 @@ def run_bridge_daemon(
             state["game_root"] = Path(new_game)
             hub.game_root = new_game
             preview_renderer.game_root = new_game
+            name_resolver.game_root = new_game
+            name_resolver.invalidate()
             _begin_load(Path(new_game), hub)
             changed = True
         if changed:

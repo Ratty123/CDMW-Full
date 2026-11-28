@@ -270,12 +270,14 @@ class _Hub:
     def __init__(self) -> None:
         self.bodies = None
         self.catalog = None
+        self.name_resolver = None
         self.hub = None
         self.worker = None
         self.thread = None
         self.receiver = None
         self.window = None
         self.tab = None
+        self.connected_warmup_ids: set[int] = set()
         self.pending_mesh_handoff: dict[str, dict[str, Any]] = {}
         self.about_to_quit_connected = False
         self.shutting_down = False
@@ -381,8 +383,46 @@ def _archive_source_from_window(window):
 def _display_names_from_window(window) -> Mapping[str, str]:
     main = _unwrap_main_window(window)
     archive = getattr(main, "archive", None)
+    merged: dict[str, str] = {}
+    warmup = getattr(archive, "archive_item_finder_warmup_controller", None)
+    snapshot = getattr(warmup, "item_display_names_snapshot", None)
+    if callable(snapshot):
+        try:
+            snap = snapshot()
+            if isinstance(snap, Mapping):
+                merged.update({str(k): str(v) for k, v in snap.items() if v})
+        except Exception:  # noqa: BLE001
+            pass
     names = getattr(archive, "archive_item_display_names", None)
-    return dict(names) if isinstance(names, Mapping) else {}
+    if isinstance(names, Mapping):
+        merged.update({str(k): str(v) for k, v in names.items() if v})
+    return merged
+
+
+def refresh_hub_item_names() -> None:
+    if _HUB.name_resolver is not None:
+        _HUB.name_resolver.invalidate()
+    from cdmw.services.blender_bridge.item_names import invalidate_workspace_resolvers
+
+    invalidate_workspace_resolvers()
+    if _HUB.hub is not None:
+        if _HUB.thread is not None and _HUB.thread.isRunning() and callable(getattr(_HUB.hub, "mark_archives_changed", None)):
+            _HUB.hub.mark_archives_changed()
+        else:
+            _HUB.hub.notify_archives_changed()
+
+
+def _connect_window_item_names_signal(window) -> None:
+    main = _unwrap_main_window(window)
+    archive = getattr(main, "archive", None)
+    warmup = getattr(archive, "archive_item_finder_warmup_controller", None)
+    signal = getattr(warmup, "itemNamesReady", None)
+    if signal is not None and id(warmup) not in _HUB.connected_warmup_ids:
+        try:
+            signal.connect(lambda _sid="": refresh_hub_item_names())
+            _HUB.connected_warmup_ids.add(id(warmup))
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _present_window(window) -> None:
@@ -504,6 +544,7 @@ def ensure_hub_for_window(window, *, workspace=None):
     from cdmw.services.blender_bridge.daemon import read_saved_paths
     from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
     from cdmw.services.blender_bridge.link import bridge_roots, default_workspace
     from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
     from cdmw.ui.shell.close_controller import register_transient_worker_controller
@@ -514,10 +555,16 @@ def ensure_hub_for_window(window, *, workspace=None):
     _HUB.shutting_down = False
     _HUB.window = main
     _HUB.bodies = ArchiveBodies(_archive_source_from_window(main), dmm_library=_dmm_library)
-    _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, display_names=lambda: _display_names_from_window(_HUB.window))
     cfg_game, cfg_dmm = read_saved_paths()
     src_root = str(getattr(_HUB.bodies.source, "package_root", "") or "")
     resolved_game = src_root or (str(cfg_game) if cfg_game else "")
+    _HUB.name_resolver = ItemDisplayNameResolver(
+        ws,
+        extra_names=lambda: _display_names_from_window(_HUB.window),
+        game_root=resolved_game,
+    )
+    _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, name_resolver=_HUB.name_resolver)
+    _connect_window_item_names_signal(main)
     _bridge_pub, bridge_priv = bridge_roots(ws)
     preview_renderer = BlenderBridgePreviewRenderer(
         _HUB.bodies,
@@ -575,11 +622,15 @@ def refresh_hub_archive_source(window=None) -> None:
     if main is None:
         return
     _HUB.window = main
+    _connect_window_item_names_signal(main)
     source = _archive_source_from_window(main)
     if _HUB.bodies.source != source:
         _HUB.bodies.set_source(source)
         resolved_game = str(getattr(source, "package_root", "") or _HUB.hub.game_root or "")
         _HUB.hub.game_root = resolved_game
+        if _HUB.name_resolver is not None:
+            _HUB.name_resolver.game_root = resolved_game
+            _HUB.name_resolver.invalidate()
         if getattr(_HUB.hub, "preview_renderer", None) is not None:
             _HUB.hub.preview_renderer.game_root = resolved_game
         if _HUB.thread is not None and _HUB.thread.isRunning() and callable(getattr(_HUB.hub, "mark_archives_changed", None)):
@@ -606,6 +657,7 @@ def ensure_hub(tab):
     from cdmw.services.blender_bridge.daemon import read_saved_paths
     from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
     from cdmw.services.blender_bridge.link import bridge_roots
     from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
     from cdmw.ui.shell.close_controller import register_transient_worker_controller
@@ -617,11 +669,17 @@ def ensure_hub(tab):
     if hasattr(tab, "window"):
         _HUB.window = _unwrap_main_window(tab.window())
     _HUB.bodies = ArchiveBodies(archive_source_for(tab), dmm_library=_dmm_library)
-    _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, display_names=lambda: _display_names_from_window(_HUB.window))
     cfg_game, cfg_dmm = read_saved_paths()
     src_root = str(getattr(_HUB.bodies.source, "package_root", "") or "")
     ws = workspace_for(tab)
     resolved_game = src_root or (str(cfg_game) if cfg_game else "")
+    _HUB.name_resolver = ItemDisplayNameResolver(
+        ws,
+        extra_names=lambda: _display_names_from_window(_HUB.window),
+        game_root=resolved_game,
+    )
+    _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, name_resolver=_HUB.name_resolver)
+    _connect_window_item_names_signal(_HUB.window)
     _bridge_pub, bridge_priv = bridge_roots(ws)
     preview_renderer = BlenderBridgePreviewRenderer(
         _HUB.bodies,
@@ -665,8 +723,9 @@ def ensure_hub(tab):
 def stop_hub() -> None:
     _HUB.shutting_down = True
     worker, thread, hub, receiver = _HUB.worker, _HUB.thread, _HUB.hub, _HUB.receiver
-    _HUB.worker = _HUB.thread = _HUB.hub = _HUB.catalog = _HUB.bodies = _HUB.receiver = None
+    _HUB.worker = _HUB.thread = _HUB.hub = _HUB.catalog = _HUB.name_resolver = _HUB.bodies = _HUB.receiver = None
     _HUB.tab = None
+    _HUB.connected_warmup_ids.clear()
     _HUB.pending_mesh_handoff.clear()
     if worker is not None:
         worker.stop()

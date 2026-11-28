@@ -9641,6 +9641,35 @@ class RustMeshAuthoringSession:
         return {"undo_count": view.undo_count, "redo_count": view.redo_count,
                 "history_cursor": view.history_cursor, "history_entries": _json_safe(view.history_entries)}
 
+    def _archive_refit_assets_state(self, shadow_session) -> list[dict[str, object]]:
+        assets = getattr(shadow_session.archive_refit_context, "assets", ())
+        if not assets:
+            return []
+        resolver = None
+        try:
+            from cdmw.services.blender_bridge.item_names import resolver_for_workspace
+
+            ws = getattr(self.blender_bridge, "workspace", None) if self.blender_bridge is not None else None
+            resolver = resolver_for_workspace(ws)
+        except Exception:  # noqa: BLE001 - display names are optional UI enrichment
+            resolver = None
+        rows: list[dict[str, object]] = []
+        for asset in assets:
+            row: dict[str, object] = {
+                "path": asset.entry.path,
+                "role": asset.role,
+                "part_indices": list(asset.part_indices),
+            }
+            if resolver is not None:
+                try:
+                    disp = resolver.display_name_for(str(asset.entry.path or ""))
+                    if disp:
+                        row["display_name"] = disp
+                except Exception:  # noqa: BLE001
+                    pass
+            rows.append(row)
+        return rows
+
     def state_payload(self, *, include_document: bool = True) -> dict[str, object]:
         self._require_open()
         view = self.shadow_service.session_view(self.shadow_session_id)
@@ -9715,10 +9744,7 @@ class RustMeshAuthoringSession:
             "morph_refit": morph_payload,
             "refit_reference_reason": shadow_session.refit_reference_reason,
             "loaded_mesh": Path(str(self.shadow_service._session(self.shadow_session_id).working_mesh.path)).name,
-            "archive_refit_assets": [
-                {"path": asset.entry.path, "role": asset.role, "part_indices": list(asset.part_indices)}
-                for asset in getattr(self.shadow_service._session(self.shadow_session_id).archive_refit_context, "assets", ())
-            ],
+            "archive_refit_assets": self._archive_refit_assets_state(shadow_session),
             "renderer": RUST_MESH_RENDERER,
             "edit_backend": RUST_MESH_EDIT_BACKEND,
             # The editor seeds its Parts list View ticks from this when it opens.

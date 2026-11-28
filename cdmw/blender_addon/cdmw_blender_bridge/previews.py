@@ -16,6 +16,7 @@ import bpy
 from .core import protocol
 
 MAX_BLENDER_PREVIEWS = 64
+DEFAULT_PREVIEW_SIZE = 512
 
 ANGLE_PRESETS: dict[str, tuple[float | None, float | None]] = {
     "front": (None, None),
@@ -83,6 +84,51 @@ def state() -> dict[str, Any]:
     return dict(_state)
 
 
+def _load_full_res_preview(col, cache_key: str, png_path: Path) -> int:
+    images_api = getattr(getattr(bpy, "data", None), "images", None)
+    if images_api is None or not hasattr(images_api, "load") or not hasattr(col, "new"):
+        return 0
+    img = None
+    try:
+        img = images_api.load(str(png_path), check_existing=False)
+        w, h = int(img.size[0]), int(img.size[1])
+        if w <= 0 or h <= 0:
+            return 0
+        try:
+            import numpy as np
+
+            buf = np.empty(w * h * 4, dtype=np.float32)
+            img.pixels.foreach_get(buf)
+        except Exception:  # noqa: BLE001
+            buf = list(img.pixels)
+        item = col.new(cache_key)
+        item.image_size = (w, h)
+        if hasattr(item.image_pixels_float, "foreach_set"):
+            item.image_pixels_float.foreach_set(buf)
+        else:
+            item.image_pixels_float[:] = buf
+        icon_id = int(getattr(item, "icon_id", 0) or 0)
+        is_bg = bool(getattr(getattr(bpy, "app", None), "background", False))
+        if not is_bg and icon_id <= 0:
+            if cache_key in col:
+                del col[cache_key]
+            return 0
+        return icon_id
+    except Exception:  # noqa: BLE001
+        if cache_key in col:
+            try:
+                del col[cache_key]
+            except Exception:  # noqa: BLE001
+                pass
+        return 0
+    finally:
+        if img is not None and hasattr(images_api, "remove"):
+            try:
+                images_api.remove(img)
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def _load_icon(cache_key: str, png_path: Path) -> int:
     col = _ensure_collection()
     if cache_key in col:
@@ -95,6 +141,10 @@ def _load_icon(cache_key: str, png_path: Path) -> int:
                 del col[oldest]
             except Exception:  # noqa: BLE001
                 pass
+    icon_id = _load_full_res_preview(col, cache_key, png_path)
+    if cache_key in col:
+        _key_order.append(cache_key)
+        return icon_id
     item = col.load(cache_key, str(png_path), "IMAGE")
     _key_order.append(cache_key)
     return int(item.icon_id)
@@ -127,7 +177,15 @@ def request_for(hub_session: Any, kind: str, path: str, *, angle: str = "front",
         return int(_state["request_id"])
 
     yaw, pitch = ANGLE_PRESETS[norm_angle]
-    req_id = int(hub_session.request_preview(norm_kind, norm_path, size=256, yaw_degrees=yaw, pitch_degrees=pitch))
+    req_id = int(
+        hub_session.request_preview(
+            norm_kind,
+            norm_path,
+            size=DEFAULT_PREVIEW_SIZE,
+            yaw_degrees=yaw,
+            pitch_degrees=pitch,
+        )
+    )
     _state.update({
         "path": norm_path,
         "kind": norm_kind,
@@ -182,4 +240,4 @@ def on_preview_ready(session_obj: Any, body: Mapping[str, Any]) -> bool:
     return True
 
 
-__all__ = ["ANGLE_PRESETS", "clear", "on_preview_ready", "request_for", "state"]
+__all__ = ["ANGLE_PRESETS", "DEFAULT_PREVIEW_SIZE", "clear", "on_preview_ready", "request_for", "state"]

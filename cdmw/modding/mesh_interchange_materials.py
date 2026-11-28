@@ -7,6 +7,7 @@ import hashlib
 import io
 import math
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 from cdmw.core.atomic_file import atomic_write_bytes
@@ -115,6 +116,153 @@ _ALPHA_MODE_MAP = {
 }
 
 
+_PREVIEW_CORE_SLOT_KEYS = {
+    "base": "baseColorTexture",
+    "albedo": "baseColorTexture",
+    "diffuse": "baseColorTexture",
+    "basecolor": "baseColorTexture",
+    "base_color": "baseColorTexture",
+    "normal": "normalTexture",
+    "material": "metallicRoughnessTexture",
+    "roughness_metallic": "metallicRoughnessTexture",
+    "metallicroughness": "metallicRoughnessTexture",
+    "metallic_roughness": "metallicRoughnessTexture",
+    "emissive": "emissiveTexture",
+    "emission": "emissiveTexture",
+    "opacity": "opacityTexture",
+    "alpha": "opacityTexture",
+    "ao": "occlusionTexture",
+    "occlusion": "occlusionTexture",
+}
+
+
+def _existing_preview_core_path(raw: object, package_dir: Path | None) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    try:
+        candidate = Path(text)
+        if candidate.is_absolute():
+            return str(candidate) if candidate.is_file() else ""
+        if package_dir is not None:
+            resolved = package_dir / candidate
+            return str(resolved) if resolved.is_file() else ""
+    except OSError:
+        return ""
+    return ""
+
+
+def _is_mask_material_ref(path_hint: object, packed_channels: object = "") -> bool:
+    if str(packed_channels or "").strip():
+        return False
+    hint = str(path_hint or "").replace("\\", "/").strip()
+    if not hint:
+        return False
+    stem = Path(hint).stem.casefold()
+    if stem.endswith(("_ma", "_mg", "_mask")):
+        return True
+    return "_mask" in stem and "roughness" not in stem and "metal" not in stem
+
+
+def _valid_nonwhite_rgb(values: object) -> tuple[float, float, float] | None:
+    if not isinstance(values, (list, tuple)) or len(values) < 3:
+        return None
+    rgb = (_number(values[0], 1.0), _number(values[1], 1.0), _number(values[2], 1.0))
+    if all(0.0 <= c <= 1.0 for c in rgb) and any(c > 0.0 for c in rgb) and any(abs(c - 1.0) > 1e-4 for c in rgb):
+        return rgb
+    return None
+
+
+def preview_core_material_texture_slots(
+    submesh,
+) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None]:
+    """Resolve existing texture file slots from a bound Preview Core material source."""
+
+    overrides = getattr(submesh, "preview_native_material_overrides", None)
+    if not isinstance(overrides, Mapping):
+        return {}, None
+    source = overrides.get("preview_core_material_source")
+    if not isinstance(source, Mapping):
+        return {}, None
+    batch = source.get("batch")
+    if not isinstance(batch, Mapping):
+        return {}, None
+    pkg_text = str(source.get("package") or "").strip()
+    package_dir: Path | None = None
+    if pkg_text:
+        pkg_path = Path(pkg_text)
+        package_dir = pkg_path.parent if pkg_path.is_file() else pkg_path
+
+    slots: dict[str, dict[str, object]] = {}
+
+    raw_textures = batch.get("textures")
+    if isinstance(raw_textures, Mapping):
+        for raw_slot, raw_ref in raw_textures.items():
+            key = _PREVIEW_CORE_SLOT_KEYS.get(str(raw_slot or "").strip().casefold())
+            if not key or key in slots:
+                continue
+            ref_path = raw_ref.get("path") if isinstance(raw_ref, Mapping) else raw_ref
+            resolved = _existing_preview_core_path(ref_path, package_dir)
+            if not resolved:
+                continue
+            if key == "metallicRoughnessTexture" and _is_mask_material_ref(resolved):
+                continue
+            slots[key] = {"path": resolved, "texCoord": 0}
+
+    dds_textures = batch.get("dds_textures")
+    if isinstance(dds_textures, Mapping):
+        for raw_slot, descriptor in dds_textures.items():
+            key = _PREVIEW_CORE_SLOT_KEYS.get(str(raw_slot or "").strip().casefold())
+            if not key or key in slots:
+                continue
+            if isinstance(descriptor, Mapping):
+                ref_path = descriptor.get("source_path") or descriptor.get("path")
+                hint = descriptor.get("archive_path") or descriptor.get("declared_texture_path") or ref_path
+                packed = descriptor.get("packed_channels", "")
+            else:
+                ref_path = descriptor
+                hint = descriptor
+                packed = ""
+            resolved = _existing_preview_core_path(ref_path, package_dir)
+            if not resolved:
+                continue
+            if key == "metallicRoughnessTexture" and _is_mask_material_ref(hint or resolved, packed):
+                continue
+            slots[key] = {"path": resolved, "texCoord": 0}
+
+    fallback_tint: tuple[float, float, float] | None = None
+    layers = batch.get("material_layers")
+    if isinstance(layers, (list, tuple)) and layers:
+        role_rank = {"base": 0, "color_seed": 1, "detail": 2, "grime": 3}
+        ordered_layers = sorted(
+            (layer for layer in layers if isinstance(layer, Mapping)),
+            key=lambda layer: role_rank.get(str(layer.get("layer_role") or "").strip().casefold(), 4),
+        )
+        for layer in ordered_layers:
+            role = str(layer.get("layer_role") or "").strip().casefold()
+            if "baseColorTexture" not in slots:
+                diff = _existing_preview_core_path(layer.get("diffuse_source"), package_dir)
+                if diff:
+                    slots["baseColorTexture"] = {"path": diff, "texCoord": 0}
+                    if role != "base":
+                        fallback_tint = _valid_nonwhite_rgb(layer.get("tint")) or _valid_nonwhite_rgb(
+                            batch.get("visible_layer_tint_color")
+                        )
+            if "normalTexture" not in slots:
+                norm = _existing_preview_core_path(layer.get("normal_source"), package_dir)
+                if norm:
+                    slots["normalTexture"] = {"path": norm, "texCoord": 0}
+            if "metallicRoughnessTexture" not in slots:
+                mat_hint = layer.get("material_archive_path") or layer.get("material_source")
+                mat = _existing_preview_core_path(layer.get("material_source"), package_dir)
+                if mat and not _is_mask_material_ref(mat_hint):
+                    slots["metallicRoughnessTexture"] = {"path": mat, "texCoord": 0}
+            if {"baseColorTexture", "normalTexture", "metallicRoughnessTexture"} <= slots.keys():
+                break
+
+    return slots, fallback_tint
+
+
 def interchange_material(submesh) -> dict:
     """Use the authored source definition when present, otherwise resolved inputs."""
     source = getattr(submesh, "interchange_material", None)
@@ -217,6 +365,13 @@ def interchange_material(submesh) -> dict:
     emission_path = str(getattr(submesh, "preview_emissive_texture_path", "") or "")
     if emission_path and "emissiveTexture" not in slots:
         slots["emissiveTexture"] = {"path": emission_path, "texCoord": 0}
+    had_base_before_pc = "baseColorTexture" in slots
+    pc_slots, fallback_tint = preview_core_material_texture_slots(submesh)
+    for key, info in pc_slots.items():
+        if key == "metallicRoughnessTexture" and {"roughnessTexture", "metallicTexture"} & slots.keys():
+            continue
+        slots.setdefault(key, dict(info))
+    base_from_fallback_layer = (not had_base_before_pc) and ("baseColorTexture" in slots) and (fallback_tint is not None)
     if "baseColorTexture" not in slots and getattr(submesh, "texture", ""):
         slots["baseColorTexture"] = {"path": str(submesh.texture), "texCoord": 0}
     if "normalTexture" in slots and "scale" not in slots["normalTexture"]:
@@ -241,7 +396,8 @@ def interchange_material(submesh) -> dict:
     if "baseColorTexture" in slots and len(source_color) < 3 and not any(
         name.casefold() in parameters for name in ("baseColorFactor", "diffuseFactor")
     ):
-        pbr["baseColorFactor"] = [1.0, 1.0, 1.0, pbr["baseColorFactor"][3]]
+        base_rgb = list(fallback_tint) if base_from_fallback_layer and fallback_tint is not None else [1.0, 1.0, 1.0]
+        pbr["baseColorFactor"] = [*base_rgb, pbr["baseColorFactor"][3]]
     if "emissiveTexture" in slots and not any(
         name.casefold() in parameters for name in ("emissiveColor", "emissionColor", "emissiveFactor")
     ):

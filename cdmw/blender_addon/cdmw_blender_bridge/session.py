@@ -431,6 +431,7 @@ class BridgeSession:
                 self.pulled_assets[aid] = {
                     "asset_id": aid,
                     "stem": str(asset.get("stem") or aid),
+                    "display_name": str(asset.get("display_name") or package.get("display_name") or ""),
                     "character_stem": char_stem,
                     "source_path": piece_source_path,
                     "generation": generation,
@@ -444,7 +445,8 @@ class BridgeSession:
             blender_io.set_viewport_shading("MATERIAL")
         from . import ui as _ui
 
-        record_recent(_ui.bridge_root(), source_path, str(package.get("source") or ""), str(package.get("kind") or "mesh"))
+        recent_label = str(package.get("display_name") or package.get("source") or "")
+        record_recent(_ui.bridge_root(), source_path, recent_label, str(package.get("kind") or "mesh"))
         if "reference" in refs and not any(o.get("cdmw_reference") for o in bpy.data.objects):
             blender_io.load_reference(protocol.resolve_payload(self.root, refs["reference"]))
         if (package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append")) and self.package:
@@ -532,15 +534,24 @@ class BridgeSession:
             return
         self._last_status = now
         # The depsgraph handler marks touched pieces; no per-vertex walk runs on Blender's main
-        # thread each second. Send and Check compare exact fingerprints.
+        # thread each second. Before reporting a clean-to-dirty transition, verify fingerprints
+        # so spurious post-import depsgraph notifications do not mark an unedited mesh as edited.
         dirty = bool(self.touched)
+        dirty_assets: list[str] = []
+        if dirty and not self._last_dirty:
+            dirty_assets = self.dirty_assets()
+            if not dirty_assets:
+                self.touched.clear()
+                dirty = False
+        elif dirty:
+            dirty_assets = sorted(self.touched)
         if dirty != self._last_dirty:
             self._last_dirty = dirty
             if dirty and self.sync == "in_sync":
                 self.sync = "edited_in_blender"
             elif dirty and self.sync == "cdmw_changed":
                 self.sync = "both_changed"
-            self.mailbox.send("status", {"dirty": dirty, "sync": self.sync, "dirty_assets": sorted(self.touched)})
+            self.mailbox.send("status", {"dirty": dirty, "sync": self.sync, "dirty_assets": dirty_assets})
 
     # -- hub search, local import & direct export -------------------------------
     def request_search(
@@ -642,7 +653,13 @@ class BridgeSession:
             parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
         if parts:
             info = self.pulled_assets.get(target_id or "", {})
-            label = str(info.get("stem") or parts[0].get("cdmw_node_name") or parts[0].name)
+            label = str(
+                info.get("display_name")
+                or parts[0].get("cdmw_display_name")
+                or info.get("stem")
+                or parts[0].get("cdmw_node_name")
+                or parts[0].name
+            )
             asset_id = str(target_id or (parts[0].get("cdmw_asset_id") or ""))
             source_path = str(info.get("source_path") or parts[0].get("cdmw_source_path") or "")
             if not inspect_mesh:
@@ -848,7 +865,7 @@ class BridgeSession:
         choices = [("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")]
         for aid, info in self.pulled_assets.items():
             char_prefix = f"{info['character_stem']}: " if info.get("character_stem") else ""
-            label = f"{char_prefix}{info.get('stem') or aid}"
+            label = f"{char_prefix}{info.get('display_name') or info.get('stem') or aid}"
             choices.append((aid, label, str(info.get("source_path") or "")))
         return choices
 

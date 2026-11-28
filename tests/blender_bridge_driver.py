@@ -265,6 +265,18 @@ def act(action):
         col = previews._collection
         col_len = len(col) if col is not None else 0
         img_size = list(next(iter(col.values())).image_size) if col_len else []
+        hi_res_size = []
+        if action.get("png_512"):
+            staged_512 = sess.root / "previews" / "thumb512.png"
+            shutil.copy2(action["png_512"], staged_512)
+            ref512 = core_protocol.file_ref(sess.root, staged_512, role="preview", asset_id="preview512")
+            previews._state["request_id"] = 42
+            previews.on_preview_ready(
+                sess,
+                {"request_id": 42, "ok": True, "kind": "mesh", "path": "x512.pac", "summary": "1 part(s)", "files": [ref512]},
+            )
+            hi_res_size = list(col[next(reversed(col))].image_size)
+        images_left = len(bpy.data.images)
         previews.clear()
         cleared = previews.state()
         report["preview_state"] = {
@@ -273,6 +285,8 @@ def act(action):
             "loaded": loaded,
             "collection_len": col_len,
             "image_size": img_size,
+            "hi_res_size": hi_res_size,
+            "images_left": images_left,
             "background": bool(bpy.app.background),
             "after_clear": cleared,
         }

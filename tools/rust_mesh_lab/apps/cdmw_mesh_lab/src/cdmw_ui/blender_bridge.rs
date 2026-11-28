@@ -211,8 +211,9 @@ impl LabApplication {
     }
 
     fn draw_cdmw_blender_send_options(&mut self, ui: &mut egui::Ui) -> (Option<Vec<String>>, bool) {
-        let piece_rows: Vec<(String, String)> = if self.cdmw_has_item_set() {
-            self.cdmw_state
+        let piece_rows: Vec<(String, String, String)> = if self.cdmw_has_item_set() {
+            let raw_rows: Vec<(String, String, String, String)> = self
+                .cdmw_state
                 .get("archive_refit_assets")
                 .and_then(Value::as_array)
                 .map(|rows| {
@@ -223,18 +224,45 @@ impl LabApplication {
                             let raw_path = row
                                 .get("path")
                                 .and_then(Value::as_str)
-                                .unwrap_or(piece_id.as_str());
-                            let label = Path::new(raw_path)
+                                .unwrap_or(piece_id.as_str())
+                                .to_owned();
+                            let stem = Path::new(&raw_path)
                                 .file_stem()
                                 .and_then(|stem| stem.to_str())
                                 .filter(|stem| !stem.is_empty())
                                 .unwrap_or(piece_id.as_str())
                                 .to_owned();
-                            (piece_id, label)
+                            let display_name = row
+                                .get("display_name")
+                                .and_then(Value::as_str)
+                                .map(str::trim)
+                                .filter(|text| !text.is_empty())
+                                .unwrap_or("")
+                                .to_owned();
+                            (piece_id, stem, display_name, raw_path)
                         })
                         .collect()
                 })
-                .unwrap_or_default()
+                .unwrap_or_default();
+            let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+            for (_id, _stem, display_name, _raw_path) in &raw_rows {
+                if !display_name.is_empty() {
+                    *counts.entry(display_name.to_lowercase()).or_insert(0) += 1;
+                }
+            }
+            raw_rows
+                .into_iter()
+                .map(|(piece_id, stem, display_name, raw_path)| {
+                    let label = if display_name.is_empty() {
+                        stem
+                    } else if counts.get(&display_name.to_lowercase()).copied().unwrap_or(0) > 1 {
+                        format!("{display_name} ({stem})")
+                    } else {
+                        display_name
+                    };
+                    (piece_id, label, raw_path)
+                })
+                .collect()
         } else {
             Vec::new()
         };
@@ -338,14 +366,17 @@ impl LabApplication {
                             .clicked()
                         {
                             self.cdmw_blender_excluded_pieces.clear();
-                            for (piece_id, _label) in piece_rows.iter().skip(1) {
+                            for (piece_id, _label, _hover_path) in piece_rows.iter().skip(1) {
                                 self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
                             }
                         }
                     });
-                    for (piece_id, label) in &piece_rows {
+                    for (piece_id, label, hover_path) in &piece_rows {
                         let mut included = !self.cdmw_blender_excluded_pieces.contains(piece_id);
-                        if ui.checkbox(&mut included, label.as_str()).changed() {
+                        let resp = ui
+                            .checkbox(&mut included, label.as_str())
+                            .on_hover_text(hover_path.as_str());
+                        if resp.changed() {
                             if included {
                                 self.cdmw_blender_excluded_pieces.remove(piece_id);
                             } else {
@@ -359,7 +390,7 @@ impl LabApplication {
         if piece_rows.len() > 1 {
             let kept: Vec<String> = piece_rows
                 .iter()
-                .filter_map(|(piece_id, _label)| {
+                .filter_map(|(piece_id, _label, _hover_path)| {
                     (!self.cdmw_blender_excluded_pieces.contains(piece_id)).then(|| piece_id.clone())
                 })
                 .collect();

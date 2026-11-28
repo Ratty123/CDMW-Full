@@ -519,7 +519,14 @@ def test_preview_renderer_cache_fallback_and_hub_preview_queue(tmp_path, monkeyp
     from cdmw.models import RunCancelled
     from cdmw.services import engine_capture
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
-    from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
+    from cdmw.services.blender_bridge.preview import (
+        BlenderBridgePreviewRenderer,
+        DEFAULT_PREVIEW_BACKGROUND,
+        DEFAULT_PREVIEW_SIZE,
+    )
+
+    assert DEFAULT_PREVIEW_SIZE == 512
+    assert DEFAULT_PREVIEW_BACKGROUND == "#6E727A"
 
     entry = SimpleNamespace(path="character/outfit.pac", size=128, data_offset=16, prepared_sha256="abc", pamt_path="")
     bodies = SimpleNamespace(
@@ -529,9 +536,9 @@ def test_preview_renderer_cache_fallback_and_hub_preview_queue(tmp_path, monkeyp
     )
     capture_calls = []
 
-    def fake_capture(manifest_path, bmp_path, report_path, **_kw):
-        capture_calls.append(Path(manifest_path).name)
-        Image.new("RGBA", (32, 32), (200, 120, 40, 255)).save(bmp_path, format="BMP")
+    def fake_capture(manifest_path, bmp_path, report_path, **kw):
+        capture_calls.append((Path(manifest_path).name, kw.get("background_color"), kw.get("size")))
+        Image.new("RGBA", (32, 32), (110, 114, 122, 255)).save(bmp_path, format="BMP")
         report_path.write_text(
             '{"material_ranges_rendered": 2, "texture_bound_materials": 1, "drawn_triangles": 400}',
             encoding="utf-8",
@@ -552,9 +559,63 @@ def test_preview_renderer_cache_fallback_and_hub_preview_queue(tmp_path, monkeyp
     first = renderer.render_preview("mesh", "character/outfit.pac", size=128, yaw_degrees=90.0, pitch_degrees=10.0)
     assert first["ok"] is True and first["cached"] is False
     assert first["png_path"].is_file()
+    assert capture_calls[0][1] == "#6E727A"
     assert "2 part(s)" in first["summary"] and "400 tris" in first["summary"] and "textured" in first["summary"]
     second = renderer.render_preview("mesh", "character/outfit.pac", size=128, yaw_degrees=90.0, pitch_degrees=10.0)
     assert second["cached"] is True and len(capture_calls) == 1
+
+    # Cache key isolates background colours; fallback compositing replaces legacy (6, 8, 10)
+    # background using sibling part-id BMP, while preserving natively grey renders untouched.
+    custom_bg = BlenderBridgePreviewRenderer(
+        bodies,
+        catalog=None,
+        cache_root=tmp_path / "cache",
+        background_color="#808080",
+        capture_fn=fake_capture,
+        package_builder=fake_pkg_builder,
+    )
+    assert custom_bg.cache_key("mesh", "character/outfit.pac") != renderer.cache_key("mesh", "character/outfit.pac")
+
+    def legacy_dark_capture(_manifest_path, bmp_path, report_path, **_kw):
+        img = Image.new("RGBA", (8, 8), (6, 8, 10, 255))
+        img.putpixel((4, 4), (200, 120, 40, 255))
+        img.save(bmp_path, format="BMP")
+        pid = Image.new("RGB", (8, 8), (10, 10, 10))
+        pid.putpixel((4, 4), (42, 180, 90))
+        pid.save(bmp_path.with_name(f"{bmp_path.stem}-part-id.bmp"), format="BMP")
+        report_path.write_text('{"material_ranges_rendered": 1, "drawn_triangles": 10}', encoding="utf-8")
+
+    fallback_renderer = BlenderBridgePreviewRenderer(
+        bodies,
+        catalog=None,
+        cache_root=tmp_path / "fallback_cache",
+        capture_fn=legacy_dark_capture,
+        package_builder=fake_pkg_builder,
+    )
+    fb = fallback_renderer.render_preview("mesh", "character/outfit.pac", size=128)
+    with Image.open(fb["png_path"]) as out_img:
+        assert out_img.getpixel((0, 0))[:3] == (110, 114, 122)
+        assert out_img.getpixel((4, 4))[:3] == (200, 120, 40)
+
+    def native_grey_capture(_manifest_path, bmp_path, report_path, **_kw):
+        img = Image.new("RGBA", (8, 8), (110, 114, 122, 255))
+        img.putpixel((4, 4), (200, 120, 40, 255))
+        img.save(bmp_path, format="BMP")
+        pid = Image.new("RGB", (8, 8), (10, 10, 10))
+        pid.save(bmp_path.with_name(f"{bmp_path.stem}-part-id.bmp"), format="BMP")
+        report_path.write_text('{"material_ranges_rendered": 1, "drawn_triangles": 10}', encoding="utf-8")
+
+    native_renderer = BlenderBridgePreviewRenderer(
+        bodies,
+        catalog=None,
+        cache_root=tmp_path / "native_cache",
+        capture_fn=native_grey_capture,
+        package_builder=fake_pkg_builder,
+    )
+    nat = native_renderer.render_preview("mesh", "character/outfit.pac", size=128)
+    with Image.open(nat["png_path"]) as nat_img:
+        assert nat_img.getpixel((0, 0))[:3] == (110, 114, 122)
+        assert nat_img.getpixel((4, 4))[:3] == (200, 120, 40)
 
     cancelled = threading.Event()
     cancelled.set()

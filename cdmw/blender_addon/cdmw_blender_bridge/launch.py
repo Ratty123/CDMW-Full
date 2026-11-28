@@ -30,11 +30,31 @@ def _staged_version(here: Path) -> str:
     return match.group(1) if match else ""
 
 
+def _addon_py_digest(folder: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    if not folder.is_dir():
+        return ""
+    for path in sorted(folder.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            rel = path.relative_to(folder).as_posix()
+            digest.update(rel.encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(path.read_bytes())
+        except OSError:
+            continue
+    return digest.hexdigest()
+
+
 def _bridge_module():
     import bpy
 
     here = Path(__file__).resolve().parent
     expected_version = _staged_version(here)
+    expected_digest = _addon_py_digest(here)
     has_v3 = (
         hasattr(bpy.types, "CDMW_PT_bridge")
         and hasattr(bpy.types, "CDMW_PT_import")
@@ -46,7 +66,7 @@ def _bridge_module():
         for name, module in list(sys.modules.items()):
             if (name == "cdmw_blender_bridge" or name.endswith(".cdmw_blender_bridge")) and getattr(module, "ADDON_VERSION", "") == expected_version:
                 mod_file = getattr(module, "__file__", "") or ""
-                if mod_file:
+                if mod_file and _addon_py_digest(Path(mod_file).resolve().parent) == expected_digest:
                     return module
     if hasattr(bpy.types, "CDMW_PT_bridge"):
         # Replace an older or stale installed extension copy for this session so staged UI is active.
@@ -80,14 +100,18 @@ def _reveal_sidebar() -> float | None:
     import bpy
 
     try:
-        wm = getattr(bpy.context, "window_manager", None)
-        for window in getattr(wm, "windows", ()) or ():
-            screen = getattr(window, "screen", None)
-            for area in getattr(screen, "areas", ()) or ():
-                if getattr(area, "type", "") == "VIEW_3D":
-                    for space in getattr(area, "spaces", ()) or ():
-                        if getattr(space, "type", "") == "VIEW_3D" and hasattr(space, "show_region_ui"):
-                            space.show_region_ui = True
+        wms = list(getattr(bpy.data, "window_managers", ()) or ())
+        ctx_wm = getattr(bpy.context, "window_manager", None)
+        if ctx_wm is not None and ctx_wm not in wms:
+            wms.append(ctx_wm)
+        for wm in wms:
+            for window in getattr(wm, "windows", ()) or ():
+                screen = getattr(window, "screen", None)
+                for area in getattr(screen, "areas", ()) or ():
+                    if getattr(area, "type", "") == "VIEW_3D":
+                        for space in getattr(area, "spaces", ()) or ():
+                            if getattr(space, "type", "") == "VIEW_3D" and hasattr(space, "show_region_ui"):
+                                space.show_region_ui = True
     except Exception:  # noqa: BLE001
         pass
     return None

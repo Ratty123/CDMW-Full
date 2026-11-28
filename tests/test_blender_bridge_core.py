@@ -703,7 +703,11 @@ def test_rig_tools_pair_bone_boundaries_and_session_no_draw_mode_switch(monkeypa
         utils=SimpleNamespace(),
         app=SimpleNamespace(translations=SimpleNamespace()),
     )
-    fake_mathutils = SimpleNamespace(Vector=lambda v: v, kdtree=SimpleNamespace(KDTree=object))
+    fake_mathutils = SimpleNamespace(
+        Matrix=lambda *a: a,
+        Vector=lambda v: v,
+        kdtree=SimpleNamespace(KDTree=object),
+    )
     monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
     monkeypatch.setitem(sys.modules, "mathutils", fake_mathutils)
 
@@ -781,3 +785,91 @@ def test_preview_protocol_validation_and_weights_omitted_check(tmp_path) -> None
     unskinned_snap = _quad_snapshot(weights=[[] for _ in range(4)])
     omitted_expected = _quad_expected(weights_omitted=True, skinned=True)
     assert checks.check_part(unskinned_snap, omitted_expected) == []
+
+
+def test_addon_import_popup_metrics_and_preview_size(monkeypatch) -> None:
+    import importlib
+    import sys
+    from types import SimpleNamespace
+
+    class _Operator:
+        pass
+
+    class _ExportHelper:
+        pass
+
+    class _ImportHelper:
+        pass
+
+    fake_bpy = SimpleNamespace(
+        context=SimpleNamespace(),
+        data=SimpleNamespace(objects=[]),
+        ops=SimpleNamespace(object=SimpleNamespace(mode_set=lambda **_kw: None)),
+        props=SimpleNamespace(
+            BoolProperty=lambda **_kw: None,
+            CollectionProperty=lambda **_kw: None,
+            EnumProperty=lambda **_kw: None,
+            IntProperty=lambda **_kw: None,
+            PointerProperty=lambda **_kw: None,
+            StringProperty=lambda **_kw: None,
+        ),
+        types=SimpleNamespace(Panel=_Operator, Operator=_Operator, PropertyGroup=_Operator, UIList=_Operator, AddonPreferences=_Operator),
+        utils=SimpleNamespace(),
+        app=SimpleNamespace(translations=SimpleNamespace()),
+    )
+
+    fake_bpy_extras = SimpleNamespace(io_utils=SimpleNamespace(ExportHelper=_ExportHelper, ImportHelper=_ImportHelper))
+    fake_mathutils = SimpleNamespace(
+        Matrix=lambda *a: a,
+        Vector=lambda v: v,
+        kdtree=SimpleNamespace(KDTree=object),
+    )
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    monkeypatch.setitem(sys.modules, "bpy.props", fake_bpy.props)
+    monkeypatch.setitem(sys.modules, "bmesh", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "bpy_extras", fake_bpy_extras)
+    monkeypatch.setitem(sys.modules, "bpy_extras.io_utils", fake_bpy_extras.io_utils)
+    monkeypatch.setitem(sys.modules, "mathutils", fake_mathutils)
+
+    previews_mod = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.previews")
+    ui_mod = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.ui")
+    assert previews_mod.DEFAULT_PREVIEW_SIZE == 512
+
+    def ctx(w: int, h: int, *, sys_scale: float = 1.0, view_scale: float = 1.0, region_w: int = 360):
+        return SimpleNamespace(
+            window=SimpleNamespace(width=w, height=h),
+            region=SimpleNamespace(width=region_w),
+            preferences=SimpleNamespace(
+                system=SimpleNamespace(ui_scale=sys_scale),
+                view=SimpleNamespace(ui_scale=view_scale),
+            ),
+        )
+
+    w1080, split1080, rows1080, icon1080 = ui_mod._import_popup_metrics(ctx(1920, 1080), show_preview=True)
+    assert w1080 == 1320 and split1080 == 0.45 and rows1080 >= 20 and icon1080 == 26.0
+
+    w125, split125, rows125, icon125 = ui_mod._import_popup_metrics(
+        ctx(1920, 1080, sys_scale=1.25), show_preview=True
+    )
+    assert 1000 <= w125 <= 1320 and split125 == 0.45 and rows125 >= 18 and 20.0 <= icon125 <= 26.0
+
+    w720, split720, rows720, icon720 = ui_mod._import_popup_metrics(ctx(1280, 720), show_preview=True)
+    assert 960 <= w720 <= 1200 and split720 == 0.45 and rows720 >= 12 and 15.0 <= icon720 <= 20.0
+
+    # Background mode: system.ui_scale == 0.0 must fall back cleanly instead of dividing by zero.
+    w_bg, _s_bg, _r_bg, icon_bg = ui_mod._import_popup_metrics(
+        ctx(1920, 1080, sys_scale=0.0, view_scale=1.0), show_preview=True
+    )
+    assert w_bg == 1320 and icon_bg == 26.0
+
+    w_noprev, split_noprev, rows_noprev, _icon_noprev = ui_mod._import_popup_metrics(
+        ctx(1920, 1080), show_preview=False
+    )
+    assert w_noprev == 960 and split_noprev == 1.0 and rows_noprev >= 18
+
+    # Toggling preview off/on mid-dialog respects existing dialog_width.
+    w_mid, split_mid, _r_mid, _i_mid = ui_mod._import_popup_metrics(
+        ctx(1920, 1080), show_preview=False, dialog_width=1320
+    )
+    assert w_mid == 1320 and split_mid == 1.0
+    assert ui_mod._sidebar_preview_scale(ctx(1920, 1080, region_w=360)) >= 9.0

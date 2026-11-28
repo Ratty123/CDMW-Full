@@ -70,9 +70,17 @@ class PreparedAsset:
     parts: list[dict[str, Any]]
     #: unique bridge node name -> original submesh name
     renamed: dict[str, str] = field(default_factory=dict)
+    display_name: str = ""
 
 
-def prepare_asset_glb(data: bytes, *, asset_id: str, stem: str, part_facts: Sequence[Mapping[str, Any]] = ()) -> PreparedAsset:
+def prepare_asset_glb(
+    data: bytes,
+    *,
+    asset_id: str,
+    stem: str,
+    part_facts: Sequence[Mapping[str, Any]] = (),
+    display_name: str = "",
+) -> PreparedAsset:
     """Tag a CDMW editable GLB for the bridge and describe each Part for `package.json`.
 
     `part_facts[i]` may carry `has_cloth_binding`, `has_jiggle`,
@@ -136,9 +144,44 @@ def prepare_asset_glb(data: bytes, *, asset_id: str, stem: str, part_facts: Sequ
             "piece": str(facts.get("piece") or asset_id),
             "piece_stem": str(facts.get("piece_stem") or stem),
         }
+        if facts.get("piece_display_name"):
+            row["piece_display_name"] = str(facts["piece_display_name"])
         row["max_influences"] = int(facts.get("max_influences") or checks.max_influences_for(row))
         parts.append(row)
-    return PreparedAsset(asset_id=asset_id, stem=stem, glb_bytes=tagged, parts=parts, renamed=renamed)
+    return PreparedAsset(
+        asset_id=asset_id,
+        stem=stem,
+        glb_bytes=tagged,
+        parts=parts,
+        renamed=renamed,
+        display_name=str(display_name or "").strip(),
+    )
+
+
+def normal_space_for_submesh(part: object) -> str:
+    """Return 'opengl' when the exported glTF normal map will be OpenGL +Y, else 'directx'."""
+
+    normal_path = str(getattr(part, "preview_normal_texture_path", "") or "").strip()
+    if not normal_path:
+        for slot_kind, slot_val in tuple(getattr(part, "texture_slots", ()) or ()):
+            if str(slot_kind or "").strip().lower() == "normal" and slot_val:
+                normal_path = str(slot_val).strip()
+                break
+    if not normal_path:
+        from cdmw.modding.mesh_interchange_materials import preview_core_material_texture_slots
+
+        pc_slots, _tint = preview_core_material_texture_slots(part)
+        normal_path = str(pc_slots.get("normalTexture", {}).get("path", "") or "").strip()
+    norm_space_attr = str(getattr(part, "preview_normal_texture_space", "") or "").strip().lower()
+    norm_policy = str(getattr(part, "preview_normal_y_policy", "") or "").strip().lower()
+    # prepare_interchange_material decodes .dds normals to OpenGL +Y PNGs, and
+    # glTF/preview PNGs are already OpenGL +Y unless explicitly tagged DirectX.
+    is_opengl_normal = bool(normal_path) and (
+        norm_space_attr in {"green_up", "opengl", "ogl"}
+        or norm_policy == "invert_green_for_directx"
+        or normal_path.lower().endswith((".dds", ".png"))
+    )
+    return "opengl" if is_opengl_normal else "directx"
 
 
 def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, Any]]:
@@ -176,25 +219,10 @@ def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, 
                     cloth = True
             if capacities:
                 limit = min(capacities)
-        normal_path = str(getattr(part, "preview_normal_texture_path", "") or "").strip()
-        if not normal_path:
-            for slot_kind, slot_val in tuple(getattr(part, "texture_slots", ()) or ()):
-                if str(slot_kind or "").strip().lower() == "normal" and slot_val:
-                    normal_path = str(slot_val).strip()
-                    break
-        norm_space_attr = str(getattr(part, "preview_normal_texture_space", "") or "").strip().lower()
-        norm_policy = str(getattr(part, "preview_normal_y_policy", "") or "").strip().lower()
-        # prepare_interchange_material decodes .dds normals to OpenGL +Y PNGs, and
-        # glTF/preview PNGs are already OpenGL +Y unless explicitly tagged DirectX.
-        is_opengl_normal = bool(normal_path) and (
-            norm_space_attr in {"green_up", "opengl", "ogl"}
-            or norm_policy == "invert_green_for_directx"
-            or normal_path.lower().endswith((".dds", ".png"))
-        )
         part_row: dict[str, Any] = {
             "has_cloth_binding": cloth,
             "max_influences": checks.CLOTH_RETAINED_MAX_INFLUENCES if cloth else limit,
-            "normal_space": "opengl" if is_opengl_normal else "directx",
+            "normal_space": normal_space_for_submesh(part),
         }
         part_bones = tuple(getattr(part, "bone_indices", ()) or ())
         if resolved_palette and (part_bones or bool(getattr(part, "skin_weights", None))):
@@ -250,8 +278,15 @@ def write_package(link_root: Path, private_root: Path, generation: int, assets: 
         shutil.copyfile(sidecars[asset.asset_id], companion)
         rename_private_sidecar(companion, asset.renamed)
         (private / f"{asset.asset_id}.glb").write_bytes(asset.glb_bytes)
-        package["assets"].append({"asset_id": asset.asset_id, "stem": asset.stem, "glb": glb_name,
-                                  "renamed": dict(asset.renamed)})
+        asset_entry: dict[str, Any] = {
+            "asset_id": asset.asset_id,
+            "stem": asset.stem,
+            "glb": glb_name,
+            "renamed": dict(asset.renamed),
+        }
+        if asset.display_name:
+            asset_entry["display_name"] = asset.display_name
+        package["assets"].append(asset_entry)
         package["parts"].extend(asset.parts)
     if reference_glb is not None:
         shutil.copyfile(reference_glb, staging / "reference.glb")
@@ -269,5 +304,5 @@ def write_package(link_root: Path, private_root: Path, generation: int, assets: 
             "parts": len(package["parts"])}
 
 
-__all__ = ["PACKAGE_SCHEMA", "PreparedAsset", "pac_part_facts", "prepare_asset_glb", "rename_private_sidecar",
-           "rewrite_glb_json", "unique_part_names", "write_package"]
+__all__ = ["PACKAGE_SCHEMA", "PreparedAsset", "normal_space_for_submesh", "pac_part_facts", "prepare_asset_glb",
+           "rename_private_sidecar", "rewrite_glb_json", "unique_part_names", "write_package"]

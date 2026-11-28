@@ -153,15 +153,30 @@ def configure_imported_armatures(objects: Iterable, rig_display: str = "stick") 
 
 
 def set_viewport_shading(mode: str = "MATERIAL") -> bool:
-    """Switch Solid 3D viewports to `mode` (e.g. `MATERIAL`) so textures appear right away."""
+    """Switch Solid 3D viewports across all screens to `mode` (e.g. `MATERIAL`)."""
 
     if getattr(bpy.app, "background", False):
         return False
     changed = False
     try:
-        wm = getattr(bpy.context, "window_manager", None)
-        for window in getattr(wm, "windows", ()) or ():
-            screen = getattr(window, "screen", None)
+        screens = []
+        seen_screens: set[int] = set()
+
+        def _add_screen(screen) -> None:
+            if screen is not None and id(screen) not in seen_screens:
+                seen_screens.add(id(screen))
+                screens.append(screen)
+
+        for screen in getattr(bpy.data, "screens", ()) or ():
+            _add_screen(screen)
+        for wm in getattr(bpy.data, "window_managers", ()) or ():
+            for window in getattr(wm, "windows", ()) or ():
+                _add_screen(getattr(window, "screen", None))
+        ctx_wm = getattr(bpy.context, "window_manager", None)
+        for window in getattr(ctx_wm, "windows", ()) or ():
+            _add_screen(getattr(window, "screen", None))
+
+        for screen in screens:
             for area in getattr(screen, "areas", ()) or ():
                 if getattr(area, "type", "") != "VIEW_3D":
                     continue
@@ -202,26 +217,111 @@ def set_rig_display_type(armature, display_type: str) -> str:
     return value
 
 
+_PIECE_SLOT_HINTS = (
+    (("_ub_acc_", "_ubacc_"), "Upper Acc"),
+    (("_ub_",), "Upper"),
+    (("_lb_",), "Lower"),
+    (("_cloak_",), "Cloak"),
+    (("_hel_", "_helmet_", "_head_"), "Head"),
+    (("_hand_", "_gloves_", "_glove_"), "Hands"),
+    (("_shoes_", "_boots_", "_boot_", "_foot_"), "Feet"),
+    (("_sho_", "_shoulder_"), "Shoulders"),
+    (("_hair_",), "Hair"),
+    (("_shield_",), "Shield"),
+    (("_l_",), "L"),
+    (("_r_",), "R"),
+)
+
+
+def _piece_slot_hint(stem: str) -> str:
+    clean = str(stem or "").strip()
+    if not clean:
+        return ""
+    padded = f"_{clean.casefold()}_"
+    for tokens, label in _PIECE_SLOT_HINTS:
+        if any(tok in padded for tok in tokens):
+            return label
+    return clean
+
+
+def _collection_name(prefix: str, label: str, fallback: str) -> str:
+    clean = str(label or fallback or "mesh").strip() or "mesh"
+    return _truncate_id_name(f"{prefix}/{clean}")
+
+
+def _piece_collection_labels(rows: Iterable[Mapping[str, Any]], fallback_asset_id: str) -> dict[str, str]:
+    by_piece: dict[str, tuple[str, str]] = {}
+    for row in rows:
+        piece_key = str(row.get("piece") or fallback_asset_id)
+        if piece_key in by_piece:
+            continue
+        stem = str(row.get("piece_stem") or piece_key)
+        disp = str(row.get("piece_display_name") or "").strip()
+        by_piece[piece_key] = (stem, disp)
+
+    counts: dict[str, int] = {}
+    for _stem, disp in by_piece.values():
+        if disp:
+            k = disp.casefold()
+            counts[k] = counts.get(k, 0) + 1
+
+    prelim: dict[str, str] = {}
+    for piece_key, (stem, disp) in by_piece.items():
+        if not disp:
+            prelim[piece_key] = stem
+        elif counts.get(disp.casefold(), 0) <= 1:
+            prelim[piece_key] = disp
+        else:
+            hint = _piece_slot_hint(stem)
+            prelim[piece_key] = f"{disp} · {hint}" if hint else f"{disp} · {stem}"
+
+    prelim_counts: dict[str, int] = {}
+    for label in prelim.values():
+        k = label.casefold()
+        prelim_counts[k] = prelim_counts.get(k, 0) + 1
+
+    resolved: dict[str, str] = {}
+    for piece_key, label in prelim.items():
+        stem, disp = by_piece[piece_key]
+        if disp and prelim_counts.get(label.casefold(), 0) > 1 and stem and stem not in label:
+            resolved[piece_key] = f"{disp} · {stem}"
+        else:
+            resolved[piece_key] = label
+    return resolved
+
+
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
                generation: int, root_subcollection: str = "", rig_display: str = "stick") -> list:
     """Import one package GLB; each piece gets its own collection under `CDMW/`."""
 
     created = import_glb(glb_path)
     root = _collection(ROOT_COLLECTION)
-    parent_col = _collection(f"{ROOT_COLLECTION}/{root_subcollection}", root) if root_subcollection else root
+    parent_col = _collection(_collection_name(ROOT_COLLECTION, root_subcollection, "Character"), root) if root_subcollection else root
     col_prefix = f"{ROOT_COLLECTION}/{root_subcollection}" if root_subcollection else ROOT_COLLECTION
-    target = _collection(f"{col_prefix}/{asset.get('stem') or asset['asset_id']}", parent_col)
+    asset_label = str(asset.get("display_name") or asset.get("stem") or asset["asset_id"])
+    target = _collection(_collection_name(col_prefix, asset_label, str(asset["asset_id"])), parent_col)
     _move_to(created, target)
     configure_imported_armatures(created, rig_display=rig_display)
     tagged = tag_objects(created, package, asset, link_id=link_id, generation=generation)
     rows = {int(r["part_index"]): r for r in _part_rows(package, str(asset["asset_id"]))}
     pieces = {str(r.get("piece_stem") or "") for r in rows.values()}
+    piece_labels = _piece_collection_labels(rows.values(), str(asset["asset_id"]))
     for obj in tagged:
         row = rows.get(int(obj["cdmw_part_index"]), {})
-        obj["cdmw_piece"] = str(row.get("piece") or asset["asset_id"])
+        piece_key = str(row.get("piece") or asset["asset_id"])
+        obj["cdmw_piece"] = piece_key
+        piece_disp = str(row.get("piece_display_name") or asset.get("display_name") or "").strip()
+        if piece_disp:
+            obj["cdmw_display_name"] = piece_disp
         if len(pieces) > 1:
-            _move_to([obj], _collection(f"{col_prefix}/{row.get('piece_stem') or obj['cdmw_piece']}", parent_col))
+            piece_label = piece_labels.get(piece_key) or str(row.get("piece_stem") or piece_key)
+            _move_to([obj], _collection(_collection_name(col_prefix, piece_label, piece_key), parent_col))
         wire_pbr_material(obj, rows.values())
+    if len(pieces) > 1 and not target.objects and not target.children:
+        try:
+            bpy.data.collections.remove(target)
+        except Exception:  # noqa: BLE001
+            pass
     from . import textures
 
     textures.mark_sources(tagged)
