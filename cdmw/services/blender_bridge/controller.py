@@ -205,6 +205,15 @@ class BlenderBridgeController:
                 if not selected_indices:
                     raise BlenderBridgeError("Select at least one piece to send to Blender.")
             part_facts = [dict(all_facts[i]) for i in selected_indices] if selected_indices is not None else [dict(f) for f in all_facts]
+            piece_sources = [str(f.get("piece_source_path") or "").strip() for f in part_facts if f.get("piece_source_path")]
+            distinct_piece_sources = list(dict.fromkeys(piece_sources))
+            effective_source_path = (
+                distinct_piece_sources[0]
+                if len(distinct_piece_sources) == 1
+                else str(getattr(working, "path", "") or "").strip()
+            )
+            if effective_source_path:
+                stem = Path(effective_source_path).name or stem
             if not send_opts["include_rig"]:
                 for fact in part_facts:
                     fact["skinned"] = False
@@ -237,7 +246,7 @@ class BlenderBridgeController:
                     resolved_name = resolver.display_name_for(piece_key)
                     if resolved_name:
                         fact["piece_display_name"] = resolved_name
-            asset_display_name = resolver.display_name_for(str(getattr(working, "path", "") or stem))
+            asset_display_name = resolver.display_name_for(effective_source_path or stem)
             if not asset_display_name:
                 asset_display_name = next(
                     (str(f["piece_display_name"]) for f in part_facts if f.get("piece_display_name")),
@@ -253,7 +262,7 @@ class BlenderBridgeController:
             )
             revision = int(service.session_view(session_id).revision)
             partial_pieces = selected_indices is not None and len(selected_indices) < len(all_facts)
-            source_path = str(getattr(working, "path", "") or "").strip()
+            source_path = effective_source_path
             extras: dict[str, Any] = {
                 "mesh_revision": revision,
                 "source": stem,
@@ -358,7 +367,10 @@ class BlenderBridgeController:
                 if 0 <= source_index < len(piece_facts):
                     facts[index].update(piece_facts[source_index])
                 facts[index]["piece"] = f"piece{order[owner]}"
-                facts[index]["piece_stem"] = Path(str(getattr(asset.entry, "path", "") or f"piece{order[owner]}")).stem
+                piece_path = str(getattr(asset.entry, "path", "") or "").strip()
+                if piece_path:
+                    facts[index]["piece_source_path"] = piece_path
+                facts[index]["piece_stem"] = Path(piece_path or f"piece{order[owner]}").stem
         try:
             from cdmw.services.mesh_rust_jiggle import jiggle_ui_state
 
@@ -534,6 +546,23 @@ class BlenderBridgeController:
         service = authoring.shadow_service
         session = service._session(authoring.shadow_session_id)
         original = service.working_mesh(authoring.shadow_session_id, clone=True)
+        pkg_source_raw = str(package.get("source_path") or "").strip()
+        orig_source_raw = str(getattr(original, "path", "") or "").strip()
+        pkg_source = pkg_source_raw.replace("\\", "/").strip("/").casefold()
+        orig_source = orig_source_raw.replace("\\", "/").strip("/").casefold()
+        if pkg_source and orig_source:
+            pkg_is_local = ":" in pkg_source or pkg_source_raw.startswith(("/", "\\")) or Path(pkg_source_raw).is_file()
+            orig_is_local = ":" in orig_source or orig_source_raw.startswith(("/", "\\")) or Path(orig_source_raw).is_file()
+            if not pkg_is_local and not orig_is_local:
+                same_target = (
+                    pkg_source == orig_source
+                    or (("/" not in pkg_source or "/" not in orig_source)
+                        and pkg_source.rsplit("/", 1)[-1] == orig_source.rsplit("/", 1)[-1])
+                )
+                if not same_target:
+                    raise BlenderBridgeError(
+                        f"Blender's return is for {pkg_source}, not the open Mesh Editor target ({orig_source})."
+                    )
         edited = import_staged_edit(staged.assets[0]) if staged.route == "edit" else None
         from cdmw.services.mesh_asset_context import is_item_set
 

@@ -278,23 +278,36 @@ def _strip_archive_model_variant_suffix(stem: str) -> str:
     normalized = str(stem or "").strip().lower()
     if not normalized:
         return ""
-    while True:
-        before = normalized
-        for suffix in sorted(_MODEL_HASH_SUFFIXES[1:], key=len, reverse=True):
-            if normalized.endswith(suffix) and len(normalized) > len(suffix):
-                normalized = normalized[: -len(suffix)]
-                break
-        if normalized != before:
-            continue
-        stripped = _MODEL_NUMBERED_FAMILY_VARIANT_RE.sub("", normalized).strip()
-        if stripped and stripped != normalized:
-            normalized = stripped
-            continue
-        stripped = _MODEL_TRAILING_LETTER_VARIANT_RE.sub("", normalized).strip()
-        if stripped and stripped != normalized:
-            normalized = stripped
-            continue
-        return normalized or before
+    non_sheath_suffixes = tuple(
+        sorted((s for s in _MODEL_HASH_SUFFIXES[1:] if s != "_in"), key=len, reverse=True)
+    )
+
+    def _strip_non_sheath(value: str) -> str:
+        while True:
+            before = value
+            for suffix in non_sheath_suffixes:
+                if value.endswith(suffix) and len(value) > len(suffix):
+                    value = value[: -len(suffix)]
+                    break
+            if value != before:
+                continue
+            stripped = _MODEL_NUMBERED_FAMILY_VARIANT_RE.sub("", value).strip()
+            if stripped and stripped != value:
+                value = stripped
+                continue
+            return value
+
+    normalized = _strip_non_sheath(normalized)
+    has_sheath = False
+    if normalized.endswith("_in") and len(normalized) > 3:
+        has_sheath = True
+        normalized = _strip_non_sheath(normalized[:-3])
+    stripped = _MODEL_TRAILING_LETTER_VARIANT_RE.sub("", normalized).strip()
+    if stripped:
+        normalized = stripped
+    if has_sheath and normalized:
+        normalized = f"{normalized}_in"
+    return normalized or str(stem or "").strip().lower()
 
 
 def _iter_archive_model_hash_candidate_bases(stem: str) -> Tuple[str, ...]:

@@ -8,6 +8,7 @@ internal static class ItemCatalogIconTests
     public static async Task RunAsync()
     {
         CheckBoundedModelList();
+        await CheckBorrowedSheathPrefabDoesNotLeakOtherSwordAsync().ConfigureAwait(false);
         foreach (var compact in new[] { false, true })
         {
             await using var fixture = await SyntheticArchiveFixture.CreateCurrentItemNamesAsync(compactDlc: compact, explicitIcons: true);
@@ -30,6 +31,23 @@ internal static class ItemCatalogIconTests
             var mesh = session.Index.FindEntriesByPath("object/test_sail_mesh.pac").First();
             Require(string.IsNullOrEmpty(session.ReadEntry(mesh.EntryId).ExactName), "Icon-derived model evidence was promoted to an exact item prefab reference");
         }
+    }
+
+    private static async Task CheckBorrowedSheathPrefabDoesNotLeakOtherSwordAsync()
+    {
+        await using var fixture = await SyntheticArchiveFixture.CreateCurrentItemNamesAsync(borrowedSheath: true).ConfigureAwait(false);
+        var native = new NativeArchiveCore();
+        using var sessions = new ArchiveSessionManager(native, new ArchiveCacheStore(Path.Combine(fixture.Root, "cache")));
+        var handle = await sessions.OpenAsync(new OpenArchiveRequest(fixture.Root), CancellationToken.None).ConfigureAwait(false);
+        var builder = new ArchiveItemCatalogBuildService(sessions, native);
+        var service = new ArchiveItemCatalogService(sessions, builder);
+        var result = await service.SearchAsync(new ItemCatalogSearchRequest(handle.SessionId, "1236"), null, CancellationToken.None).ConfigureAwait(false);
+        var item = result.Items.Single();
+        Require(item.PacFiles.Contains("cd_phm_01_sword_0109.pac"), "Sword item lost its own .pac");
+        Require(item.PacFiles.Contains("cd_phm_01_sword_0168_in.pac"), "Sword item lost its borrowed _in sheath .pac");
+        Require(!item.PacFiles.Contains("cd_phm_01_sword_0168.pac"), "Borrowed _in sheath prefab leaked the other sword's unsheathed .pac");
+        Require(item.IconPaths.Contains("ui/texture/icon/itemicon_prefab_cd_phm_01_sword_0109.dds"), "Sword item lost its own icon");
+        Require(!item.IconPaths.Contains("ui/texture/icon/itemicon_prefab_cd_phm_01_sword_0168.dds"), "Borrowed _in sheath prefab leaked the other sword's icon");
     }
 
     private static void CheckBoundedModelList()

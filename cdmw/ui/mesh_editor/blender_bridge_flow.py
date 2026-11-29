@@ -8,7 +8,7 @@ advertised it. All link I/O runs on the worker or the command worker.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
@@ -275,8 +275,36 @@ class _Hub:
         self.tab = None
         self.connected_warmup_ids: set[int] = set()
         self.pending_mesh_handoff: dict[str, dict[str, Any]] = {}
+        self.handoff_lookup = None
+        self.handoff_dependencies = None
+        self.handoff_request_seq = 0
         self.about_to_quit_connected = False
         self.shutting_down = False
+
+    def cancel_pending_handoff_prep(self) -> None:
+        self.handoff_request_seq += 1
+        lookup, self.handoff_lookup = self.handoff_lookup, None
+        if lookup is not None:
+            cancel_fn = getattr(lookup, "cancel", None)
+            if callable(cancel_fn):
+                try:
+                    cancel_fn()
+                except Exception:  # noqa: BLE001
+                    pass
+        deps, self.handoff_dependencies = self.handoff_dependencies, None
+        if deps is not None:
+            cancel_fn = getattr(deps, "cancel", None)
+            if callable(cancel_fn):
+                try:
+                    cancel_fn(clear_snapshot=True)
+                except Exception:  # noqa: BLE001
+                    pass
+            delete_fn = getattr(deps, "deleteLater", None)
+            if callable(delete_fn):
+                try:
+                    delete_fn()
+                except RuntimeError:
+                    pass
 
     def iter_shutdown_workers(self) -> tuple[tuple[str, QThread | None, object | None], ...]:
         if self.thread is None and self.worker is None:
@@ -287,6 +315,7 @@ class _Hub:
         self.shutting_down = True
         self.tab = None
         self.pending_mesh_handoff.clear()
+        self.cancel_pending_handoff_prep()
         if self.worker is not None:
             self.worker.stop()
         if self.hub is not None:
@@ -734,6 +763,7 @@ def stop_hub() -> None:
     _HUB.tab = None
     _HUB.connected_warmup_ids.clear()
     _HUB.pending_mesh_handoff.clear()
+    _HUB.cancel_pending_handoff_prep()
     if worker is not None:
         worker.stop()
     if receiver is not None:
@@ -1034,6 +1064,7 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
     _present_window(target_window)
 
     # Check all open Mesh Editor tabs for a ready session editing this exact archive or local mesh.
+    from cdmw.services.mesh_asset_context import is_item_set
     from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 
     shell = getattr(target_window, "shell", None) or target_window
@@ -1048,9 +1079,22 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
         cand_norm = str(getattr(cand_entry, "path", "") or "").replace("\\", "/").strip("/").lower()
         cand_local = _tab_local_mesh_path(candidate) if local_norm else ""
         matched_target = (cand_norm == norm) or bool(local_norm and cand_local == local_norm)
+        cand_session = getattr(candidate, "standalone_rust_authoring_session", None)
+        cand_is_item_set = bool(getattr(candidate, "edit_item_set", False))
+        if not cand_is_item_set and cand_session is not None:
+            shadow_service = getattr(cand_session, "shadow_service", None)
+            shadow_id = getattr(cand_session, "shadow_session_id", None)
+            if shadow_service is not None and shadow_id:
+                try:
+                    cand_is_item_set = is_item_set(
+                        getattr(shadow_service._session(shadow_id), "archive_refit_context", None)
+                    )
+                except Exception:  # noqa: BLE001
+                    cand_is_item_set = False
         if (
-            getattr(candidate, "standalone_rust_ready", False)
-            and getattr(candidate, "standalone_rust_authoring_session", None) is not None
+            not cand_is_item_set
+            and getattr(candidate, "standalone_rust_ready", False)
+            and cand_session is not None
             and matched_target
         ):
             if mesh_view is not None and hasattr(mesh_view, "index_of") and hasattr(mesh_view, "set_active"):
@@ -1063,6 +1107,38 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
             _HUB.tab = candidate
             _deliver_hub_return_to_tab(candidate, event)
             return
+
+    def _on_open_fail(pending_key: str, msg: str | None = None) -> None:
+        _HUB.pending_mesh_handoff.pop(pending_key, None)
+        reason = str(msg or "").strip()
+        hub.complete_mesh_return(
+            seq,
+            outcome="refused",
+            reasons=[reason or "Could not open that mesh in Mesh Editor; open it in CDMW first."],
+        )
+        if reason:
+            _emit_hub_status(f"Blender Bridge: {reason}", is_error=True)
+        else:
+            _emit_hub_status("Blender Bridge: could not open that mesh in Mesh Editor.", is_error=True)
+
+    archive = getattr(shell, "archive", None)
+    remote_bridge = getattr(archive, "archive_remote_bridge", None)
+    catalogue_service = getattr(archive, "archive_catalogue_service", None)
+    if (
+        norm
+        and not local_norm
+        and bool(getattr(remote_bridge, "displays_v2", False))
+        and getattr(catalogue_service, "current_session", None) is not None
+    ):
+        _open_archive_entry_for_hub_return(
+            shell,
+            archive,
+            catalogue_service,
+            norm,
+            event,
+            on_fail=lambda msg=None: _on_open_fail(norm, msg),
+        )
+        return
 
     entry = _HUB.bodies.entry(norm) if _HUB.bodies is not None else None
     launcher_fn = getattr(shell, "_launch_archive_mesh_editor_for_entry", None)
@@ -1085,19 +1161,7 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
         from cdmw.ui.mesh_editor.local_mesh_open import open_local_mesh_file
 
         _HUB.pending_mesh_handoff[local_norm] = dict(event)
-
-        def _on_local_fail(msg: str | None = None) -> None:
-            _HUB.pending_mesh_handoff.pop(local_norm, None)
-            reason = str(msg or "").strip()
-            hub.complete_mesh_return(
-                seq,
-                outcome="refused",
-                reasons=[reason or "Could not open that mesh in Mesh Editor; open it in CDMW first."],
-            )
-            if reason:
-                _emit_hub_status(f"Blender Bridge: {reason}", is_error=True)
-            else:
-                _emit_hub_status("Blender Bridge: could not open that mesh in Mesh Editor.", is_error=True)
+        _on_local_fail = lambda msg=None: _on_open_fail(local_norm, msg)  # noqa: E731
 
         try:
             launched_local = open_local_mesh_file(
@@ -1115,6 +1179,146 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
     hub.complete_mesh_return(seq, outcome="refused",
                              reasons=["Could not open that mesh in Mesh Editor; open it in CDMW first."])
     _emit_hub_status("Blender Bridge: could not open that mesh in Mesh Editor.", is_error=True)
+
+
+def _open_archive_entry_for_hub_return(
+    shell,
+    archive,
+    catalogue_service,
+    norm: str,
+    event: Mapping[str, Any],
+    *,
+    on_fail: Callable[[str | None], None],
+) -> None:
+    """Resolve and open a single archive mesh cleanly in v2 Archive Browser without dragging in Item Sets."""
+
+    from cdmw.domain.archives.catalogue import ArchiveLookupKind
+    from cdmw.ui.archive_browser.remote_entry_lookup import lookup_requests, start_live_catalogue_lookup
+    from cdmw.ui.archive_browser.remote_preview_dependencies import ArchiveRemotePreviewDependencyProvider
+    from cdmw.ui.archive_browser.workflow_dependencies import ArchiveWorkflowDependencyContext
+
+    hub = _HUB.hub
+    if hub is None:
+        return
+    seq = int(event["seq"])
+    session = getattr(catalogue_service, "current_session", None)
+    if session is None:
+        on_fail("Load the game archives in CDMW first.")
+        return
+    blocked_fn = getattr(shell, "_mesh_editor_open_blocked", None)
+    if callable(blocked_fn) and blocked_fn():
+        hub.complete_mesh_return(seq, outcome="refused", reasons=["Mesh Editor preflight failed."])
+        return
+
+    _HUB.cancel_pending_handoff_prep()
+    prep_seq = _HUB.handoff_request_seq
+    _HUB.pending_mesh_handoff[norm] = dict(event)
+
+    def _fail(msg: str | None = None) -> None:
+        if prep_seq != _HUB.handoff_request_seq or _HUB.shutting_down:
+            return
+        _HUB.cancel_pending_handoff_prep()
+        on_fail(msg)
+
+    def _on_lookup_done(outcome) -> None:
+        if prep_seq != _HUB.handoff_request_seq or _HUB.shutting_down:
+            return
+        _HUB.handoff_lookup = None
+        matches = [
+            dto for dto in getattr(outcome, "entries", ())
+            if str(getattr(dto, "path", "") or "").replace("\\", "/").strip("/").lower() == norm
+        ]
+        if not matches:
+            _fail()
+            return
+        dto = next((m for m in matches if getattr(m, "is_active_override", False)), matches[0])
+        provider = ArchiveRemotePreviewDependencyProvider(
+            catalogue_service,
+            parent=archive if isinstance(archive, QObject) else None,
+        )
+        _HUB.handoff_dependencies = provider
+
+        def _cleanup_provider() -> None:
+            if _HUB.handoff_dependencies is provider:
+                _HUB.handoff_dependencies = None
+            try:
+                provider.deleteLater()
+            except RuntimeError:
+                pass
+
+        def _on_ready(req_id: int, snapshot) -> None:
+            if int(req_id) != prep_seq or prep_seq != _HUB.handoff_request_seq or _HUB.shutting_down:
+                _cleanup_provider()
+                return
+            _cleanup_provider()
+            if (
+                snapshot is None
+                or getattr(snapshot, "truncated", False)
+                or any(getattr(c, "prepared_path", None) is None for c in getattr(snapshot, "entries", ()))
+            ):
+                _fail()
+                return
+            current_session = getattr(catalogue_service, "current_session", None)
+            same_session = getattr(current_session, "session_id", None) == snapshot.session_id
+            context = ArchiveWorkflowDependencyContext(
+                selected_entry=snapshot.selected_entry,
+                entries=snapshot.entries,
+                entries_by_normalized_path=snapshot.entries_by_normalized_path,
+                entries_by_basename=snapshot.entries_by_basename,
+                remote=True,
+                archive_index_path=str(getattr(current_session, "index_path", "") or "") if same_session else "",
+                archive_package_root=str(getattr(current_session, "package_root", "") or "") if same_session else "",
+            )
+            opener = getattr(shell, "_open_archive_mesh_editor_with_dependencies", None)
+            if not callable(opener):
+                _fail()
+                return
+            mesh_view = getattr(shell, "_mesh_documents", lambda: None)()
+            editor_container = getattr(shell, "mesh_editor_tab", None)
+            active_before = getattr(mesh_view, "active", None) if mesh_view is not None else editor_container
+            req_before = getattr(active_before, "archive_session_load_request_id", None)
+            try:
+                opener(context.selected_entry, context)
+            except Exception as exc:  # noqa: BLE001
+                _fail(str(exc))
+                return
+            active_after = getattr(mesh_view, "active", None) if mesh_view is not None else editor_container
+            if (
+                norm in _HUB.pending_mesh_handoff
+                and active_after is active_before
+                and active_after is not None
+                and hasattr(active_after, "archive_session_load_request_id")
+                and getattr(active_after, "archive_session_load_request_id", None) == req_before
+                and not getattr(active_after, "_queued_archive_session_open", None)
+            ):
+                _fail()
+
+        def _on_failed(req_id: int, message: str) -> None:
+            if int(req_id) != prep_seq:
+                return
+            _cleanup_provider()
+            _fail(str(message or ""))
+
+        provider.ready.connect(_on_ready)
+        provider.failed.connect(_on_failed)
+        if not provider.request(dto, ui_request_id=prep_seq):
+            _cleanup_provider()
+            _fail()
+
+    def _on_lookup_error(message: str) -> None:
+        _HUB.handoff_lookup = None
+        _fail(str(message or ""))
+
+    lookup = start_live_catalogue_lookup(
+        archive,
+        "_hub_mesh_handoff_lookup",
+        lookup_requests(session.session_id, ArchiveLookupKind.EXACT_PATHS, (norm,)),
+        on_done=_on_lookup_done,
+        on_error=_on_lookup_error,
+    )
+    _HUB.handoff_lookup = lookup
+    if lookup is None:
+        _fail()
 
 
 def deliver_pending_hub_return_on_ready(tab) -> bool:

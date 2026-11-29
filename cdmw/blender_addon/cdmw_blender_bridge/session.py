@@ -1082,6 +1082,30 @@ class BridgeSession:
                     "issues": [],
                     "session_kind": self.link_kind,
                 }
+            pkg_parts = [
+                p for p in (self.package.get("parts") or ())
+                if not target_id or str(p.get("asset_id") or "") == target_id
+            ]
+            if self._associated_extras(parts):
+                rep_summary = self.check("replacement", asset_id=target_id)
+                out = {
+                    "kind": "mesh_replacement",
+                    "route": "replacement",
+                    "label": label,
+                    "mode_label": (
+                        "Full Replacement (topology changed)"
+                        if not rep_summary["blocked"]
+                        else "Needs Quick Fix before Export"
+                    ),
+                    "asset_id": asset_id,
+                    "source_path": source_path,
+                    "ready": not rep_summary["blocked"],
+                    "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                    "session_kind": self.link_kind,
+                }
+                if not pkg_parts:
+                    out["missing_package_meta"] = True
+                return out
             edit_summary = self.check("edit", asset_id=target_id)
             if not edit_summary["blocked"]:
                 return {
@@ -1095,10 +1119,6 @@ class BridgeSession:
                     "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
                 }
-            pkg_parts = [
-                p for p in (self.package.get("parts") or ())
-                if not target_id or str(p.get("asset_id") or "") == target_id
-            ]
             if not pkg_parts:
                 rep_summary = self.check("replacement", asset_id=target_id)
                 return {
@@ -1114,16 +1134,20 @@ class BridgeSession:
                     "missing_package_meta": True,
                 }
             rep_summary = self.check("replacement", asset_id=target_id)
-            topo_only = all(
+            has_topo_change = any(
                 c in {"TOPOLOGY_CHANGED", "ID_MISSING", "ID_INVALID", "UV_SEAM_ADDED"}
                 for c in edit_summary.get("blocking_codes", ())
             )
-            if topo_only:
+            if has_topo_change:
                 return {
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": "Full Replacement (topology changed)",
+                    "mode_label": (
+                        "Full Replacement (topology changed)"
+                        if not rep_summary["blocked"]
+                        else "Needs Quick Fix before Export"
+                    ),
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -1256,7 +1280,11 @@ class BridgeSession:
                 raise SendRefused({"blocked": True, "blocking_codes": ["PART_MISSING"], "findings": [], "route": route})
             aid = str(parts[0].get("cdmw_asset_id") or aid)
             glb_out = folder / f"{aid}.glb"
-            blender_io.export_parts(parts, glb_out)
+            extras = self._associated_extras(parts) if route != "edit" else []
+            if extras:
+                blender_io.export_parts(parts, glb_out, extra_objects=extras)
+            else:
+                blender_io.export_parts(parts, glb_out)
 
         self.export_pending = True
         self.last_export_result = {}
@@ -1318,12 +1346,26 @@ class BridgeSession:
             aid = str(active_obj.get("cdmw_asset_id", "") or "")
             if aid and (aid in live_aids or (not live_aids and aid in self.pulled_assets)):
                 return aid
+            if not aid and live_aids:
+                all_parts = blender_io.tagged_parts(self.link_id)
+                for cand_aid in self.pulled_assets if self.pulled_assets else live_aids:
+                    if cand_aid not in live_aids:
+                        continue
+                    cand_parts = [o for o in all_parts if str(o.get("cdmw_asset_id")) == cand_aid]
+                    if active_obj in self._associated_extras(cand_parts):
+                        return cand_aid
         for aid in self.dirty_assets():
             if aid in live_aids or (not live_aids and aid in self.pulled_assets):
                 return aid
         if live_aids:
             return next((aid for aid in self.pulled_assets if aid in live_aids), next(iter(live_aids)))
         return next(iter(self.pulled_assets), None)
+
+    def _associated_extras(self, parts: list) -> list:
+        fn = getattr(blender_io, "associated_extra_objects", None)
+        if not callable(fn) or not parts:
+            return []
+        return list(fn(parts, self.link_id))
 
     @staticmethod
     def _fallback_package_parts(parts: list) -> list[dict[str, Any]]:
@@ -1370,6 +1412,11 @@ class BridgeSession:
         if parts and route != "edit" and not pkg.get("parts"):
             pkg = {**pkg, "parts": self._fallback_package_parts(parts)}
         dirty = (self.dirty_assets() or None) if route == "edit" and self.worn_set() and not target_id else None
+        extras = self._associated_extras(parts) if route != "edit" else []
+        if extras:
+            return blender_io.run_checks(
+                parts, pkg, route, link_id=self.link_id, dirty_assets=dirty, extra_mesh_objects=extras,
+            )
         return blender_io.run_checks(parts, pkg, route, link_id=self.link_id, dirty_assets=dirty)
 
     def pull_rig(self, target: str) -> dict[str, Any]:
@@ -1444,7 +1491,11 @@ class BridgeSession:
             if not mine:
                 continue
             target = folder / f"{aid}.glb"
-            blender_io.export_parts(mine, target)
+            extras = self._associated_extras(mine) if route != "edit" else []
+            if extras:
+                blender_io.export_parts(mine, target, extra_objects=extras)
+            else:
+                blender_io.export_parts(mine, target)
             files.append(protocol.file_ref(self.root, target, role="asset", asset_id=str(aid)))
         if include_textures:
             from . import textures

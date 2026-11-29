@@ -58,7 +58,7 @@ internal static class ArchiveNameIndexBuilder
     [
         "_index01_l", "_index01_r", "_index02_l", "_index02_r", "_index03_l", "_index03_r",
         "_index01", "_index02", "_index03", "_sub01", "_sub02", "_sub03",
-        "_in", "_l", "_r", "_u", "_s", "_t", "_c", "_d",
+        "_l", "_r", "_u", "_s", "_t", "_c", "_d",
     ];
 
     private static readonly (string Internal, string Model)[] CompatibleItemModelTokens =
@@ -1276,28 +1276,39 @@ internal static class ArchiveNameIndexBuilder
 
     private static string StripModelVariantSuffix(string stem)
     {
-        var normalized = stem.Trim().ToLowerInvariant();
-        while (normalized.Length > 0)
+        static string StripNonSheath(string value)
         {
-            var prior = normalized;
-            foreach (var suffix in VariantSuffixes)
+            while (value.Length > 0)
             {
-                if (normalized.Length > suffix.Length && normalized.EndsWith(suffix, StringComparison.Ordinal))
+                var prior = value;
+                foreach (var suffix in VariantSuffixes)
                 {
-                    normalized = normalized[..^suffix.Length];
+                    if (value.Length > suffix.Length && value.EndsWith(suffix, StringComparison.Ordinal))
+                    {
+                        value = value[..^suffix.Length];
+                        break;
+                    }
+                }
+                if (value.Equals(prior, StringComparison.Ordinal))
+                {
                     break;
                 }
             }
-            if (normalized.Equals(prior, StringComparison.Ordinal))
-            {
-                break;
-            }
+            return value;
+        }
+
+        var normalized = StripNonSheath(stem.Trim().ToLowerInvariant());
+        var hasSheath = false;
+        if (normalized.Length > 3 && normalized.EndsWith("_in", StringComparison.Ordinal))
+        {
+            hasSheath = true;
+            normalized = StripNonSheath(normalized[..^3]);
         }
         if (normalized.Length >= 2 && char.IsAsciiDigit(normalized[^2]) && char.IsAsciiLetter(normalized[^1]))
         {
             normalized = normalized[..^1];
         }
-        return normalized;
+        return hasSheath && normalized.Length > 0 ? normalized + "_in" : normalized;
     }
 
     private static bool ItemModelReferenceIsCompatible(string internalName, string displayName, string modelStem)

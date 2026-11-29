@@ -1275,8 +1275,20 @@ class CDMW_OT_autofix(bpy.types.Operator):
         current = _resolve_session(self.link_id)
         if current is None:
             return {"CANCELLED"}
-        result = autofix.run_fixer(self.fixer, blender_io.tagged_parts(current.link_id), current.package, confirmed=True)
-        ctx = current.detect_export_context()
+        state = getattr(getattr(context, "scene", None), "cdmw_bridge", None)
+        selected_target = state.send_target if (state is not None and current.link_kind == "hub") else "__auto__"
+        ctx = current.detect_export_context(selected_target, inspect_mesh=False)
+        parts = blender_io.tagged_parts(current.link_id)
+        aid = str(ctx.get("asset_id") or "")
+        if current.link_kind == "hub" and aid and ctx.get("kind") != "new_item":
+            parts = [o for o in parts if str(o.get("cdmw_asset_id")) == aid]
+        if parts:
+            extras = blender_io.associated_extra_objects(parts, current.link_id)
+            targets = [*parts, *extras]
+        else:
+            targets = blender_io.user_models(current.link_id)
+        result = autofix.run_fixer(self.fixer, targets, current.package, confirmed=True)
+        ctx = current.detect_export_context(selected_target)
         _last_checks[current.link_id] = current.check(ctx["route"], asset_id=ctx.get("asset_id") or None)
         self.report({"INFO"}, tr("Auto-Fix changed {count} items.", count=result["total"]))
         return {"FINISHED"}
@@ -1295,6 +1307,10 @@ class CDMW_OT_select(bpy.types.Operator):
 
         obj = next((o for o in blender_io.tagged_parts() if o.name == self.part or o.get("cdmw_node_name") == self.part),
                    None)
+        if obj is None:
+            cand = bpy.data.objects.get(self.part)
+            if cand is not None and getattr(cand, "type", "") == "MESH":
+                obj = cand
         if obj is None:
             return {"CANCELLED"}
         if context.mode != "OBJECT":

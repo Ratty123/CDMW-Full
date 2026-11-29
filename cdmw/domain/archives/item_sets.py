@@ -14,6 +14,13 @@ MAX_SET_FILES = 33
 #: male), `cd_phw_01_hel_00_0363` (human female), `cd_m0001_00_so_pom_ub_12005`. The
 #: leading p or n (player or NPC build) is not part of the body.
 _BODY_TOKEN = re.compile(r"(?:^|_)[pn]([hgtdo][mw])(?=_|$)")
+_SHEATH_PREFAB_RE = re.compile(r"^(.+?)(?:_[lr])?_in(?:_(?:index|sub)\d{2})?$", re.IGNORECASE)
+
+
+def _sheath_base_stem(stem: str) -> str:
+    clean = str(stem or "").strip().casefold()
+    match = _SHEATH_PREFAB_RE.match(clean)
+    return match.group(1) if match else ""
 
 
 def _path_key(path: str) -> str:
@@ -64,22 +71,42 @@ def worn_set_members(
                  if entry.entry_id in kept_ids or "dropitem" not in entry.path.casefold())
     candidates = worn or (models if len(models) == 1 else ())
 
-    def rank(entry: ArchiveEntryDto) -> tuple[bool, int, str, int]:
+    def rank(entry: ArchiveEntryDto) -> tuple[bool, bool, int, str, int]:
         stem = PurePosixPath(entry.path.replace("\\", "/")).stem.casefold()
         return (not ("_ub_" in stem and "_ub_acc_" not in stem),
+                stem.endswith("_in"),
                 -entry.original_size, entry.path.casefold(), entry.entry_id)
+
+    def without_simultaneous_sheaths(items: tuple[ArchiveEntryDto, ...]) -> tuple[ArchiveEntryDto, ...]:
+        has_drawn = any(
+            not PurePosixPath(_path_key(entry.path)).stem.endswith("_in")
+            for entry in items
+        )
+        if not has_drawn:
+            return items
+        return tuple(
+            entry for entry in items
+            if entry.entry_id in kept_ids
+            or not PurePosixPath(_path_key(entry.path)).stem.endswith("_in")
+        )
 
     ranked = tuple(sorted(candidates, key=rank))
     scoped = {_path_key(entry.path) for entry in ranked}
     listed = [(prefab_group(prefab), {_path_key(path) for path in paths}) for prefab, paths in item_prefabs]
     wearer = next((group for group, paths in listed if paths & scoped), None)
     if wearer is None:
-        return ranked
+        return without_simultaneous_sheaths(ranked)
     own = set().union(*(paths for group, paths in listed if group == wearer))
     others = set().union(*(paths for group, paths in listed if group != wearer))
     # A prefab that does not list the model named like it says that model is not the item's.
     named = {PurePosixPath(_path_key(prefab)).stem for prefab, _paths in item_prefabs
              if prefab_group(prefab) == wearer}
+    # A borrowed sheath prefab (`..._0168_l_in_index01.prefab` -> `..._0168_in.pac`) can drag
+    # the other sword's unsheathed `.pac` into the scope by name; exclude it unless owned.
+    for stem in list(named) + [PurePosixPath(p).stem for p in own if p.endswith("_in.pac")]:
+        base = _sheath_base_stem(stem)
+        if base:
+            named.add(base)
 
     def kept(entry: ArchiveEntryDto) -> bool:
         key = _path_key(entry.path)
@@ -87,7 +114,7 @@ def worn_set_members(
             return True
         return key not in others and PurePosixPath(key).stem not in named
 
-    return tuple(entry for entry in ranked if kept(entry))
+    return without_simultaneous_sheaths(tuple(entry for entry in ranked if kept(entry)))
 
 
 #: The name a scene collected by hand gets when the files had no set name before.

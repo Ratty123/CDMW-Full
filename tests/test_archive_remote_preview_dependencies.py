@@ -309,6 +309,45 @@ def test_a_worn_set_leaves_out_a_model_found_by_name_in_a_slot_its_prefab_fills(
     )) == pack
 
 
+def test_worn_set_keeps_borrowed_sheath_sword_separate_and_strips_sheath_variant_safely() -> None:
+    """Wolf's Fang (`0109.pac`) borrows `0168_in.pac` via `0168_l_in_index01.prefab`.
+    It must never pull Fated Shadow (`0168.pac`) into Wolf's Fang or draw drawn + sheathed together."""
+    from cdmw.core.item_index import _strip_archive_model_variant_suffix
+    from cdmw.domain.archives.item_sets import worn_set_members
+
+    weap = _MODEL + "1_pc/1_phm/weapon/1_onehandsword/"
+    wolfs_fang = _sized(244601, weap + "cd_phm_01_sword_0109.pac", 61657)
+    fated_shadow = _sized(244665, weap + "cd_phm_01_sword_0168.pac", 85626)
+    shared_sheath = _sized(244666, weap + "cd_phm_01_sword_0168_in.pac", 31420)
+    prefab_root = _PREFAB + "1_pc/01_phm/weapon/1_onehandsword/"
+    wolfs_prefabs = (
+        _listing(prefab_root + "cd_phm_01_sword_0109_l.prefab", wolfs_fang),
+        _listing(prefab_root + "cd_phm_01_sword_0168_l_in_index01.prefab", shared_sheath),
+    )
+
+    # Even when a stale/leaked catalogue puts `0168.pac` in Wolf's Fang's scope, only `0109.pac` stays.
+    assert worn_set_members((fated_shadow, wolfs_fang, shared_sheath), wolfs_prefabs) == (wolfs_fang,)
+
+    # Fated Shadow itself still renders its drawn sword without drawing its sheath over it.
+    fated_prefabs = (
+        _listing(prefab_root + "cd_phm_01_sword_0168_l.prefab", fated_shadow),
+        _listing(prefab_root + "cd_phm_01_sword_0168_l_in_index01.prefab", shared_sheath),
+    )
+    assert worn_set_members((fated_shadow, shared_sheath), fated_prefabs) == (fated_shadow,)
+
+    # Explicitly keeping the sheath via Add to scene keeps it alongside the drawn sword, ranked after it.
+    assert worn_set_members(
+        (shared_sheath, wolfs_fang),
+        wolfs_prefabs,
+        kept_entry_ids=(shared_sheath.entry_id,),
+    ) == (wolfs_fang, shared_sheath)
+
+    assert _strip_archive_model_variant_suffix("cd_phm_01_sword_0168_l_in_index01") == "cd_phm_01_sword_0168_in"
+    assert _strip_archive_model_variant_suffix("cd_phm_01_sword_0168_r_in") == "cd_phm_01_sword_0168_in"
+    assert _strip_archive_model_variant_suffix("cd_phm_01_sword_0109_l") == "cd_phm_01_sword_0109"
+    assert _strip_archive_model_variant_suffix("cd_gmk_in_dff_bookcase_02_index01") == "cd_gmk_in_dff_bookcase_02"
+
+
 def test_item_set_scope_reads_the_item_s_prefabs_in_its_own_order() -> None:
     from cdmw.domain.archives.catalogue_operations import PrepareEntriesResult
     from cdmw.domain.archives.item_sets import worn_set_members

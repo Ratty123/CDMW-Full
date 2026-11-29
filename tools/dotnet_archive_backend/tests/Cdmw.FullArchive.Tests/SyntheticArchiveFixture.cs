@@ -390,7 +390,7 @@ internal sealed class SyntheticArchiveFixture : IAsyncDisposable
         return fixture;
     }
 
-    public static async Task<SyntheticArchiveFixture> CreateCurrentItemNamesAsync(byte[]? currentEnglish = null, bool compactDlc = false, bool explicitIcons = false)
+    public static async Task<SyntheticArchiveFixture> CreateCurrentItemNamesAsync(byte[]? currentEnglish = null, bool compactDlc = false, bool explicitIcons = false, bool borrowedSheath = false)
     {
         var fixture = await CreateNameIndexAsync().ConfigureAwait(false);
         const string tableRoot = "gamedata/binarystaticinfo__/bin/";
@@ -417,6 +417,11 @@ internal sealed class SyntheticArchiveFixture : IAsyncDisposable
                 WriteUInt32(output, 0x9703EB02); // ItemIcon_Prefab_gimmick_test_sail
                 WriteUInt32(output, 0xC87F5991); // cd_t9999_empty
             }
+            if (borrowedSheath && id == 1236)
+            {
+                WriteUInt32(output, 0xA302C4A3); // cd_phm_01_sword_0109_l
+                WriteUInt32(output, 0xDB160642); // cd_phm_01_sword_0168_l_in_index01
+            }
             return output.ToArray();
         }
         var rows = new[]
@@ -438,6 +443,7 @@ internal sealed class SyntheticArchiveFixture : IAsyncDisposable
         using var stringHeader = new MemoryStream();
         var stringRows = new List<(uint Key, string Text)> { (prefabHash, "cd_marni_laser_hel_0001") };
         if (explicitIcons) stringRows.AddRange([(0x9703EB02, "ItemIcon_Prefab_gimmick_test_sail"), (0xC87F5991, "cd_t9999_empty")]);
+        if (borrowedSheath) stringRows.AddRange([(0xA302C4A3, "cd_phm_01_sword_0109_l"), (0xDB160642, "cd_phm_01_sword_0168_l_in_index01")]);
         WriteUInt16(stringHeader, (ushort)stringRows.Count);
         foreach (var (key, text) in stringRows)
         {
@@ -467,6 +473,16 @@ internal sealed class SyntheticArchiveFixture : IAsyncDisposable
             ("object/test_sail_lod.pamlod", "PAMLOD owned sail mesh"u8.ToArray()),
             ("object/cd_t9999_empty.prefab", []),
             ("object/test_sail_mesh.pac", "PAC owned sail mesh"u8.ToArray()),
+        }).ToArray();
+        if (borrowedSheath) tables = tables.Concat(new (string Path, byte[] Bytes)[]
+        {
+            ("character/prefab/1_pc/01_phm/weapon/01_onehandweapon/cd_phm_01_sword_0109_l.prefab", "character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0109.pac\0"u8.ToArray()),
+            ("character/prefab/1_pc/01_phm/weapon/01_onehandweapon/cd_phm_01_sword_0168_l_in_index01.prefab", "character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0168_in.pac\0"u8.ToArray()),
+            ("character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0109.pac", "PAC 0109"u8.ToArray()),
+            ("character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0168_in.pac", "PAC 0168 sheath"u8.ToArray()),
+            ("character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0168.pac", "PAC 0168 other sword"u8.ToArray()),
+            ("ui/texture/icon/itemicon_prefab_cd_phm_01_sword_0109.dds", "DDS 0109 icon"u8.ToArray()),
+            ("ui/texture/icon/itemicon_prefab_cd_phm_01_sword_0168.dds", "DDS 0168 icon"u8.ToArray()),
         }).ToArray();
         File.Delete(Path.Combine(fixture.Root, "0008", "0.pamt"));
         File.Delete(Path.Combine(fixture.Root, "0008", "0.paz"));

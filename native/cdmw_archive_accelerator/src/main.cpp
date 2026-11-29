@@ -547,24 +547,36 @@ std::string strip_model_variant_suffix(std::string stem) {
     stem = lower_copy(stem);
     static const std::vector<std::string> suffixes = {
         "_index01_l", "_index01_r", "_index02_l", "_index02_r", "_index03_l", "_index03_r",
-        "_index01", "_index02", "_index03", "_sub01", "_sub02", "_sub03", "_in", "_l", "_r", "_u", "_s", "_t", "_c", "_d"
+        "_index01", "_index02", "_index03", "_sub01", "_sub02", "_sub03", "_l", "_r", "_u", "_s", "_t", "_c", "_d"
     };
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (const std::string& suffix : suffixes) {
-            if (
-                stem.size() > suffix.size()
-                && std::equal(suffix.rbegin(), suffix.rend(), stem.rbegin())
-            ) {
-                stem.resize(stem.size() - suffix.size());
-                changed = true;
-                break;
+    auto strip_non_sheath = [&](std::string& value) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (const std::string& suffix : suffixes) {
+                if (
+                    value.size() > suffix.size()
+                    && std::equal(suffix.rbegin(), suffix.rend(), value.rbegin())
+                ) {
+                    value.resize(value.size() - suffix.size());
+                    changed = true;
+                    break;
+                }
             }
         }
+    };
+    strip_non_sheath(stem);
+    bool has_sheath = false;
+    if (stem.size() > 3 && stem.compare(stem.size() - 3, 3, "_in") == 0) {
+        has_sheath = true;
+        stem.resize(stem.size() - 3);
+        strip_non_sheath(stem);
     }
     if (stem.size() >= 2 && std::isdigit(static_cast<unsigned char>(stem[stem.size() - 2])) && std::isalpha(static_cast<unsigned char>(stem.back()))) {
         stem.pop_back();
+    }
+    if (has_sheath && !stem.empty()) {
+        stem += "_in";
     }
     return stem;
 }

@@ -662,3 +662,47 @@ def test_preview_renderer_cache_fallback_and_hub_preview_queue(tmp_path, monkeyp
     assert not (hub._preview_thread and hub._preview_thread.is_alive())
     # Keep engine_capture symbol exercised cleanly.
     assert hasattr(engine_capture, "CaptureUnavailable")
+
+
+def test_worn_set_single_piece_send_uses_piece_source_path(tmp_path):
+    from cdmw.services.mesh_item_set_editing import compose_item_set
+    from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
+    from tests.test_mesh_pac_topology_serializer import _pac_fixture
+    from tests.test_mesh_rust_authoring import _prepared_dds_entry
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    source, authority, initial = _open_exact_session(tmp_path / "initial")
+    initial.cancel()
+    first = authority.capture_export_snapshot(initial.authoritative_session_id)
+    second_data = _pac_fixture(skinned=True)
+    second_path = "character/model/1_pc/1_phm/armor/10_lowerbody/cd_phm_00_lb_lower.pac"
+    mesh = authority.load_mesh_bytes(second_data, second_path, run_roundtrip=True)
+    second_id = authority.open_edit_session(mesh, mode="edit", load_layer_project=False).session_id
+    second = authority.capture_export_snapshot(second_id)
+    authority.close_edit_session(second_id, force_without_saving=True)
+    entries = [
+        _prepared_dds_entry(tmp_path, name, data)
+        for name, data in ((first.mesh.path, source), (second_path, second_data))
+    ]
+    combined, context = compose_item_set([(entries[0], first, None, None), (entries[1], second, None, None)])
+    key = authority.open_edit_session(combined, mode="edit", load_layer_project=False).session_id
+    authority._session(key).archive_refit_context = context
+    editor = RustMeshAuthoringSession.create(
+        SimpleNamespace(mesh_service=authority, active_session_id=key),
+        tmp_path / "set",
+        process_generation=2,
+    )
+    controller = BlenderBridgeController(tmp_path / "ws", launch=lambda _c: 4242, alive=lambda _p: True)
+    editor.blender_bridge = controller
+    try:
+        run(editor, "blender_bridge_edit", {"_blender": fake_blender_exe(tmp_path), "pieces": ["piece1"]})
+        pkg = controller.link.package
+        assert pkg["source_path"] == second_path
+        assert pkg["source"] == "cd_phm_00_lb_lower.pac"
+    finally:
+        controller.close()
+        if not editor.closed:
+            editor.cancel()
+        authority.close_edit_session(key, force_without_saving=True)
+        authority.close_edit_session(initial.authoritative_session_id, force_without_saving=True)
+

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -169,6 +170,19 @@ def _join_aliases(parts: Sequence[str]) -> str:
     return " ".join(out)
 
 
+_CATALOG_VERSION_RE = re.compile(r"^item-catalog-v(\d+)-", re.IGNORECASE)
+
+
+def _catalog_sort_key(path: Path) -> tuple[int, float, str]:
+    match = _CATALOG_VERSION_RE.match(path.name)
+    version = int(match.group(1)) if match else 0
+    try:
+        mtime = float(path.stat().st_mtime)
+    except OSError:
+        mtime = 0.0
+    return (version, mtime, path.name)
+
+
 def _find_catalog_json(workspace: Path, *, game_root: str = "") -> tuple[Path | None, Path | None]:
     from cdmw.services.cache_layout import runtime_cache_layout
 
@@ -205,7 +219,7 @@ def _find_catalog_json(workspace: Path, *, game_root: str = "") -> tuple[Path | 
             gen_dir = sub / "g" / gen_id
             if not gen_dir.is_dir():
                 continue
-            catalogs = sorted(gen_dir.glob("item-catalog-v*.json"))
+            catalogs = sorted(gen_dir.glob("item-catalog-v*.json"), key=_catalog_sort_key)
             if not catalogs:
                 continue
             catalog_path = catalogs[-1]

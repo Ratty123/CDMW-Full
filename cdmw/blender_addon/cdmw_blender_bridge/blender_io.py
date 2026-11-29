@@ -125,6 +125,9 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
         obj["cdmw_role"] = role
         obj["cdmw_node_name"] = str(row.get("node", row.get("mesh", obj.name)))
         obj["cdmw_mesh_name"] = str(row.get("mesh", obj.data.name))
+        source_path = str(row.get("piece_source_path") or package.get("source_path") or "").strip()
+        if source_path:
+            obj["cdmw_source_path"] = source_path
         obj["cdmw_matrix"] = [v for column in obj.matrix_world for v in column]
         tagged.append(obj)
     return tagged
@@ -290,6 +293,25 @@ def _piece_collection_labels(rows: Iterable[Mapping[str, Any]], fallback_asset_i
     return resolved
 
 
+def _activate_collection(collection) -> None:
+    """Best-effort make `collection` the active layer collection so newly added meshes land inside it."""
+
+    try:
+        root_lc = bpy.context.view_layer.layer_collection
+    except Exception:  # noqa: BLE001
+        return
+    stack = [root_lc]
+    while stack:
+        lc = stack.pop()
+        if getattr(lc, "collection", None) is collection:
+            try:
+                bpy.context.view_layer.active_layer_collection = lc
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        stack.extend(getattr(lc, "children", ()) or ())
+
+
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
                generation: int, root_subcollection: str = "", rig_display: str = "stick",
                image_hashes: dict[int, str] | None = None) -> list:
@@ -307,6 +329,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     rows = {int(r["part_index"]): r for r in _part_rows(package, str(asset["asset_id"]))}
     pieces = {str(r.get("piece_stem") or "") for r in rows.values()}
     piece_labels = _piece_collection_labels(rows.values(), str(asset["asset_id"]))
+    active_col = target
     for obj in tagged:
         row = rows.get(int(obj["cdmw_part_index"]), {})
         piece_key = str(row.get("piece") or asset["asset_id"])
@@ -316,13 +339,15 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
             obj["cdmw_display_name"] = piece_disp
         if len(pieces) > 1:
             piece_label = piece_labels.get(piece_key) or str(row.get("piece_stem") or piece_key)
-            _move_to([obj], _collection(_collection_name(col_prefix, piece_label, piece_key), parent_col))
+            active_col = _collection(_collection_name(col_prefix, piece_label, piece_key), parent_col)
+            _move_to([obj], active_col)
         wire_pbr_material(obj, rows.values())
     if len(pieces) > 1 and not target.objects and not target.children:
         try:
             bpy.data.collections.remove(target)
         except Exception:  # noqa: BLE001
             pass
+    _activate_collection(target if len(pieces) <= 1 else parent_col)
     from . import textures
 
     textures.mark_sources(tagged, hash_cache=image_hashes)
@@ -865,15 +890,22 @@ def _selection(objects: Iterable):
             bpy.ops.object.mode_set(mode=restore)
 
 
-def export_parts(parts: list, path: Path | str) -> dict[str, Any]:
-    """Export tagged Parts (and their armature) at Rest Pose, then verify the GLB (`B6`)."""
+def export_parts(parts: list, path: Path | str, *, extra_objects: Iterable = ()) -> dict[str, Any]:
+    """Export tagged Parts (plus any associated extra meshes and their armature) at Rest Pose (`B6`)."""
 
     require_features()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    armatures = {obj.find_armature() for obj in parts} - {None}
-    selected = [*parts, *armatures]
-    with _rest_pose(parts), _source_names(parts), _selection(selected), _bypass_normal_flip(parts):
+    part_set = set(parts)
+    extras = [obj for obj in extra_objects if obj not in part_set]
+    all_meshes = [*parts, *extras]
+    armatures = {obj.find_armature() for obj in all_meshes if hasattr(obj, "find_armature")} - {None}
+    for obj in all_meshes:
+        parent = getattr(obj, "parent", None)
+        if parent is not None and getattr(parent, "type", "") == "ARMATURE":
+            armatures.add(parent)
+    selected = [*all_meshes, *armatures]
+    with _rest_pose(all_meshes), _source_names(parts), _selection(selected), _bypass_normal_flip(all_meshes):
         result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_EXPORT)
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
@@ -1034,6 +1066,71 @@ def tagged_parts(link_id: str | None = None) -> list:
     return rows
 
 
+def associated_extra_objects(parts: Iterable, link_id: str) -> list:
+    """Untagged visible user meshes that belong with `parts` (same asset collection, parented, rigged, or co-selected)."""
+
+    parts_list = list(parts)
+    if not parts_list:
+        return []
+    live_ids = _active_cdmw_link_ids(link_id)
+    view_layer = getattr(bpy.context, "view_layer", None)
+    vl_objects = getattr(view_layer, "objects", None)
+    scene_col = getattr(getattr(bpy.context, "scene", None), "collection", None)
+    collections_map = getattr(bpy.data, "collections", None)
+    root_col = collections_map.get(ROOT_COLLECTION) if hasattr(collections_map, "get") else None
+    part_set = set(parts_list)
+    armatures = {
+        obj.find_armature() for obj in parts_list if hasattr(obj, "find_armature")
+    } - {None}
+    for obj in parts_list:
+        parent = getattr(obj, "parent", None)
+        if parent is not None and getattr(parent, "type", "") == "ARMATURE":
+            armatures.add(parent)
+    asset_cols = set()
+    for obj in parts_list:
+        for col in getattr(obj, "users_collection", None) or ():
+            if col is not scene_col and col is not root_col:
+                asset_cols.add(col)
+    any_part_selected = any(
+        callable(getattr(obj, "select_get", None)) and obj.select_get()
+        for obj in parts_list
+    )
+
+    associated = []
+    for obj in getattr(bpy.data, "objects", ()) or ():
+        if getattr(obj, "type", "") != "MESH":
+            continue
+        if obj in part_set or _is_active_cdmw_part(obj, live_ids) or obj.get("cdmw_reference"):
+            continue
+        if vl_objects is not None and getattr(obj, "name", "") not in vl_objects:
+            continue
+        is_hidden = (callable(getattr(obj, "hide_get", None)) and obj.hide_get()) or bool(
+            getattr(obj, "hide_viewport", False)
+        )
+        if is_hidden:
+            continue
+        in_col = any(col in asset_cols for col in (getattr(obj, "users_collection", None) or ()))
+        parent_match = False
+        cur = getattr(obj, "parent", None)
+        for _ in range(16):
+            if cur is None:
+                break
+            if cur in part_set or cur in armatures:
+                parent_match = True
+                break
+            cur = getattr(cur, "parent", None)
+        arm_mod_match = any(
+            getattr(mod, "type", "") == "ARMATURE" and getattr(mod, "object", None) in armatures
+            for mod in (getattr(obj, "modifiers", None) or ())
+        )
+        co_selected = bool(
+            any_part_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
+        )
+        if in_col or parent_match or arm_mod_match or co_selected:
+            associated.append(obj)
+    return sorted(associated, key=lambda item: str(getattr(item, "name", "")))
+
+
 def extra_objects(link_id: str) -> list[str]:
     """Untagged meshes inside the link's CDMW collections."""
 
@@ -1049,8 +1146,10 @@ def extra_objects(link_id: str) -> list[str]:
 
 
 def run_checks(parts: list, package: Mapping[str, Any], route: str, *, link_id: str,
-               dirty_assets: Iterable[str] | None = None) -> dict[str, Any]:
+               dirty_assets: Iterable[str] | None = None,
+               extra_mesh_objects: Iterable = ()) -> dict[str, Any]:
     package_parts = list(package.get("parts", ()))
+    extras_list = [obj for obj in extra_mesh_objects if obj not in parts]
     if route != "edit":
         # Identity rules judge only same-topology edits; replacement keeps the weight and modifier rules.
         package_parts = [{**row, "vertex_count": -1, "topology": None, "max_influences":
@@ -1058,11 +1157,27 @@ def run_checks(parts: list, package: Mapping[str, Any], route: str, *, link_id: 
                          for row in package_parts]
     with object_mode():
         snapshots = [snapshot(obj) for obj in parts]
+        extra_snaps = [(obj, snapshot(obj)) for obj in extras_list] if route != "edit" else []
     if route != "edit":
         for snap in snapshots:
             snap["vertex_ids"] = [0.0] * len(snap["positions"]) if snap["vertex_ids"] is None else snap["vertex_ids"]
-    findings = checks.check_scene(snapshots, package_parts, extra_objects=extra_objects(link_id),
+    included_extra_names = {getattr(obj, "name", "") for obj in extras_list} if route != "edit" else set()
+    reported_extras = [name for name in extra_objects(link_id) if name not in included_extra_names]
+    findings = checks.check_scene(snapshots, package_parts, extra_objects=reported_extras,
                                   dirty_only=dirty_assets)
+    if route != "edit" and extra_snaps:
+        asset_skinned = any(bool(row.get("skinned")) and not row.get("weights_omitted") for row in package_parts)
+        asset_palette = sorted({str(b) for row in package_parts for b in (row.get("palette") or ())})
+        for obj, snap in extra_snaps:
+            snap["vertex_ids"] = [0.0] * len(snap["positions"])
+            expected = {
+                "name": getattr(obj, "name", snap.get("object", "Extra")),
+                "vertex_count": -1,
+                "skinned": asset_skinned,
+                "palette": asset_palette,
+                "max_influences": checks.ORDINARY_MAX_INFLUENCES,
+            }
+            findings.extend(checks.check_part(snap, expected))
     if route != "edit":
         findings = [f for f in findings if f.code not in {"ID_MISSING", "ID_INVALID", "TOPOLOGY_CHANGED",
                                                           "UV_SEAM_ADDED", "HARD_EDGE", "LOOSE_VERTICES"}]
@@ -1074,8 +1189,8 @@ def finite(value: float) -> bool:
 
 
 __all__ = [
-    "FLIP_NODE_LABEL", "REFERENCE_COLLECTION", "ROOT_COLLECTION", "TAG_KEYS", "blender_version",
-    "configure_imported_armatures", "export_parts", "extra_objects", "import_glb", "load_asset",
+    "FLIP_NODE_LABEL", "REFERENCE_COLLECTION", "ROOT_COLLECTION", "TAG_KEYS", "associated_extra_objects",
+    "blender_version", "configure_imported_armatures", "export_parts", "extra_objects", "import_glb", "load_asset",
     "load_reference", "option_report", "require_features", "run_checks", "set_rig_display_type",
     "set_viewport_shading", "snapshot", "swap_mesh_data", "tag_objects", "tagged_parts",
     "toggle_rig_visibility", "update_in_place", "wire_pbr_material",

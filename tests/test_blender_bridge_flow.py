@@ -418,3 +418,174 @@ def test_send_to_create_new_item_unwraps_rust_tab_and_defers_live_preview(tmp_pa
         _pump(app, lambda: thread_lifetime._reaper is None or thread_lifetime._reaper.held_count() == 0)
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         app.processEvents()
+
+
+def test_hub_return_in_v2_archive_browser_skips_item_set_tabs_and_opens_standalone(tmp_path, app, monkeypatch):
+    from cdmw.domain.archives.catalogue import (
+        ArchiveAssociationResult,
+        ArchiveDurableIdentity,
+        ArchiveEntryDto,
+        ArchiveEntryRole,
+        ArchiveLookupResult,
+    )
+    from cdmw.domain.archives.catalogue_operations import PrepareEntriesResult, PrepareEntryResult
+    from cdmw.domain.archives.catalogue import ArchiveEntryRef
+    from cdmw.ui.archive_browser import remote_entry_lookup, remote_preview_dependencies
+
+    class _CatalogueService(QObject):
+        batch_ready = Signal(str, str, object)
+        result_ready = Signal(str, str, object)
+        request_failed = Signal(str, object)
+        request_cancelled = Signal(str)
+        progress = Signal(str, object)
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.current_session = SimpleNamespace(
+                session_id="sess-v2",
+                index_path="C:/Game/index.bin",
+                package_root="C:/Game",
+            )
+            self.requests: list[tuple[str, object, int]] = []
+            self.cancelled: list[str] = []
+
+        def find_association_candidates(self, request, *, ui_generation: int) -> str:
+            self.requests.append(("assoc", request, ui_generation))
+            return f"assoc-{len(self.requests)}"
+
+        def prepare_entries(self, request, *, ui_generation: int, dmm_overlay: bool = True) -> str:
+            self.requests.append(("prep", request, ui_generation))
+            return f"prep-{len(self.requests)}"
+
+        def cancel(self, request_id: str) -> bool:
+            self.cancelled.append(request_id)
+            return True
+
+    target_path = "character/model/1_pc/1_phm/weapon/1_onehandsword/cd_phm_01_sword_0109.pac"
+    target_dto = ArchiveEntryDto(
+        "sess-v2",
+        244601,
+        ArchiveDurableIdentity(target_path, "c:/game/0009/0.pamt", 0, 244601),
+        target_path,
+        "C:/Game/0009/0.pamt",
+        "C:/Game/0009/0.paz",
+        0,
+        244601,
+        20,
+        40,
+        0,
+        ".pac",
+        "0009/0.pamt",
+        ArchiveEntryRole.MODEL,
+        "model",
+        True,
+    )
+
+    service = _CatalogueService()
+    archive = QObject()
+    archive.archive_remote_bridge = SimpleNamespace(displays_v2=True)
+    archive.archive_catalogue_service = service
+    archive.archive_index = None
+    archive.archive_reader = None
+    archive.archive_item_display_names = {}
+
+    opened: list[tuple[object, object]] = []
+    # Open multi-file item-set tab carrying the same path MUST be skipped so we don't dump a solo return onto a multi-piece set!
+    item_set_tab = SimpleNamespace(
+        edit_item_set=True,
+        standalone_rust_ready=True,
+        standalone_rust_authoring_session=SimpleNamespace(),
+        current_archive_selection=SimpleNamespace(path=target_path),
+    )
+
+    window = SimpleNamespace(
+        blender_bridge_workspace=tmp_path / "ws_v2",
+        archive=archive,
+        mesh_editor_tab=None,
+        _mesh_documents=lambda: SimpleNamespace(documents=(item_set_tab,)),
+        _launch_archive_mesh_editor_for_entry=lambda *_a: (_ for _ in ()).throw(AssertionError("legacy launcher should not run in v2")),
+        _open_archive_mesh_editor_with_dependencies=lambda entry, ctx: opened.append((entry, ctx)),
+        set_status_message=lambda *a, **kw: None,
+    )
+
+    lookup_callbacks: list[tuple[object, object, object]] = []
+
+    def fake_start_lookup(arch, attr_name, _requests, *, on_done, on_error):
+        handle = SimpleNamespace(cancel=lambda: lookup_callbacks.append(("cancel", attr_name, arch)))
+        lookup_callbacks.append(("start", on_done, on_error))
+        return handle
+
+    monkeypatch.setattr(remote_entry_lookup, "start_live_catalogue_lookup", fake_start_lookup)
+
+    flow.stop_hub()
+    hub = flow.ensure_hub_for_window(window)
+    results = []
+    hub.complete_mesh_return = lambda seq, **kw: results.append((seq, kw))
+    try:
+        staged = SimpleNamespace(seq=17, route="replacement", generation=1, token="tok17", assets=(), textures={})
+        flow._hand_to_mesh_editor({
+            "seq": 17,
+            "route": "replacement",
+            "source_path": target_path,
+            "staged": staged,
+            "package": {"parts": []},
+        })
+        assert target_path in flow._HUB.pending_mesh_handoff
+        assert opened == []
+        _tag, on_done, _on_error = lookup_callbacks[-1]
+        on_done(SimpleNamespace(entries=(target_dto,)))
+
+        # Emit association + prepare completion on the dependency provider
+        service.result_ready.emit(
+            "assoc-1",
+            "find_association_candidates",
+            ArchiveAssociationResult("sess-v2", target_dto.entry_id, (), 0, False),
+        )
+        service.result_ready.emit(
+            "prep-2",
+            "prepare_entry",
+            PrepareEntriesResult(
+                "sess-v2",
+                (
+                    PrepareEntryResult(
+                        ArchiveEntryRef("sess-v2", target_dto.entry_id, target_dto.identity, target_dto.path),
+                        str(tmp_path / "cached_0109.pac"),
+                        target_dto.original_size,
+                        "sha-0109",
+                        "test",
+                    ),
+                ),
+                1,
+                1,
+                target_dto.original_size,
+            ),
+        )
+        assert len(opened) == 1
+        assert opened[0][0].path == target_path
+        assert opened[0][1].remote is True
+        assert [e.path for e in opened[0][1].entries] == [target_path]
+
+        # Lookup failure cleanly clears pending_mesh_handoff and refuses the seq.
+        flow._hand_to_mesh_editor({
+            "seq": 18,
+            "route": "replacement",
+            "source_path": target_path,
+            "staged": SimpleNamespace(seq=18, route="replacement", generation=1, token="tok18", assets=(), textures={}),
+            "package": {"parts": []},
+        })
+        _tag, _on_done, on_error = lookup_callbacks[-1]
+        on_error("archive offline")
+        assert target_path not in flow._HUB.pending_mesh_handoff
+        assert results[-1][0] == 18 and results[-1][1]["outcome"] == "refused"
+    finally:
+        thread = flow._HUB.thread
+        flow.stop_hub()
+        if thread is not None:
+            _pump(app, thread.isFinished)
+        from PySide6.QtCore import QEvent
+        from cdmw.workers import thread_lifetime
+
+        _pump(app, lambda: thread_lifetime._reaper is None or thread_lifetime._reaper.held_count() == 0)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+

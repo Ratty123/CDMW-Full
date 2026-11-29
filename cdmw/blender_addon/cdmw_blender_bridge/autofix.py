@@ -64,12 +64,50 @@ def limit_weights(obj, package) -> int:
     return changed
 
 
-def assign_nearest_weight(obj, package) -> int:
+def _world_co(obj, local_co):
+    vec = Vector(local_co)
+    matrix = getattr(obj, "matrix_world", None)
+    if matrix is not None:
+        try:
+            return Vector(matrix @ vec)
+        except Exception:  # noqa: BLE001
+            pass
+    return vec
+
+
+def assign_nearest_weight(obj, package, *, sibling_objects: Iterable = ()) -> int:
+    siblings = [s for s in sibling_objects if s is not obj]
+    if hasattr(obj, "find_armature") and obj.find_armature() is None and siblings and hasattr(obj, "modifiers"):
+        sibling_arm = next(
+            (s.find_armature() for s in siblings if hasattr(s, "find_armature") and s.find_armature() is not None),
+            None,
+        )
+        if sibling_arm is not None:
+            arm_mod = next((m for m in obj.modifiers if getattr(m, "type", "") == "ARMATURE"), None)
+            if arm_mod is None:
+                arm_mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+            arm_mod.object = sibling_arm
     groups = _deform_groups(obj)
     weighted = {v.index: _vertex_weights(obj, v, groups) for v in obj.data.vertices}
     donors = [i for i, rows in weighted.items() if sum(w for _n, w in rows) > checks.WEIGHT_EPSILON]
+    sibling_donors: list[tuple[Any, list[tuple[str, float]]]] = []
+    if not donors and siblings:
+        for sib in siblings:
+            sib_groups = _deform_groups(sib)
+            for v in sib.data.vertices:
+                sib_rows = _vertex_weights(sib, v, sib_groups)
+                if sum(w for _n, w in sib_rows) > checks.WEIGHT_EPSILON:
+                    sibling_donors.append((_world_co(sib, v.co), sib_rows))
     row = _row(obj, package)
     palette = list(row.get("palette") or [])
+    if not palette:
+        palette = list(
+            dict.fromkeys(
+                str(b)
+                for part_row in package.get("parts", ())
+                for b in (part_row.get("palette") or ())
+            )
+        )
     changed = 0
     for index, rows in weighted.items():
         if sum(w for _n, w in rows) > checks.WEIGHT_EPSILON:
@@ -78,6 +116,9 @@ def assign_nearest_weight(obj, package) -> int:
         if donors:
             nearest = min(donors, key=lambda d: (obj.data.vertices[d].co - co).length_squared)
             new_rows = weighted[nearest]
+        elif sibling_donors:
+            wco = _world_co(obj, co)
+            _donor_co, new_rows = min(sibling_donors, key=lambda item: (item[0] - wco).length_squared)
         elif palette:
             new_rows = [(palette[0], 1.0)]
         else:
@@ -221,8 +262,12 @@ def run_fixer(fixer: str, objects: Iterable, package: Mapping[str, Any], *, conf
         raise PermissionError(f"{fixer} deletes geometry or modifiers; confirm it first.")
     if bpy.context.mode != "OBJECT" and bpy.ops.object.mode_set.poll():
         bpy.ops.object.mode_set(mode="OBJECT")
+    targets = list(objects)
     function = globals()[fixer]
-    changed = {obj.name: function(obj, package) for obj in objects}
+    if fixer == "assign_nearest_weight":
+        changed = {obj.name: function(obj, package, sibling_objects=targets) for obj in targets}
+    else:
+        changed = {obj.name: function(obj, package) for obj in targets}
     return {"fixer": fixer, "changed": changed, "total": sum(changed.values())}
 
 

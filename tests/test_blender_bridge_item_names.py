@@ -1151,3 +1151,404 @@ def test_adopted_asset_without_package_meta_uses_replacement_checks_and_auto_dir
             "cdmw.blender_addon.cdmw_blender_bridge.session",
         ):
             sys.modules.pop(mod, None)
+
+
+def test_find_catalog_json_sorts_version_numerically_past_v9(tmp_path):
+    from cdmw.services.blender_bridge.item_names import _find_catalog_json
+
+    ws = tmp_path / "ws"
+    gen_dir = ws / "cache" / "index" / "c2" / "root1" / "g" / "gen1"
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    v9 = gen_dir / "item-catalog-v9-ABC.json"
+    v10 = gen_dir / "item-catalog-v10-ABC.json"
+    v9.write_text('{"exact_names": {"x": "Old"}}', encoding="utf-8")
+    v10.write_text('{"exact_names": {"x": "New"}}', encoding="utf-8")
+    (ws / "cache" / "index" / "c2" / "root1" / "current.json").write_text(
+        json.dumps({"generation_id": "gen1"}), encoding="utf-8"
+    )
+    assert _find_catalog_json(ws)[0] == v10
+
+
+def test_detect_export_context_routes_edit_mode_topology_and_zero_weight_to_replacement(tmp_path, monkeypatch):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import checks
+
+    fake_bpy, FakeObject, _created, _cols = _make_fake_bpy()
+    fake_bpy.app.version_string = "5.1.1"
+    fake_bpy.context.mode = "OBJECT"
+    fake_bpy.context.view_layer = SimpleNamespace(objects=SimpleNamespace(active=None))
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    for mod in list(sys.modules):
+        if mod == "cdmw.blender_addon.cdmw_blender_bridge" or mod.startswith("cdmw.blender_addon.cdmw_blender_bridge."):
+            if ".core" not in mod:
+                sys.modules.pop(mod, None)
+    session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    try:
+        blade = FakeObject("CD_PHM_01_Blade_0109")
+        blade.select_get = lambda: True
+        blade.hide_get = lambda: False
+        blade.hide_viewport = False
+        blade.find_armature = lambda: None
+        blade.vertex_groups = []
+        blade.modifiers = []
+        blade.data.vertices = []
+        blade.data.polygons = []
+        blade.data.loops = []
+        blade.data.uv_layers = []
+        blade.data.corner_normals = []
+        blade["cdmw_link_id"] = "CDMW-00000010"
+        blade["cdmw_asset_id"] = "sword-0109"
+        blade["cdmw_part_index"] = 0
+        blade["cdmw_source_path"] = "character/model/1_pc/1_phm/weapon/cd_phm_01_sword_0109.pac"
+        blade["cdmw_node_name"] = "CD_PHM_01_Blade_0109"
+        blade["cdmw_mesh_name"] = "CD_PHM_01_Blade_0109"
+
+        monkeypatch.setattr(fake_bpy.data.objects.__class__, "__iter__", lambda _self: iter([blade]))
+
+        link_dir = tmp_path / "CDMW-00000010"
+        sess = session.open_link(link_dir, "CDMW-00000010")
+        sess.state = "connected"
+        sess.package = {
+            "generation": 1,
+            "assets": [{"asset_id": "sword-0109", "stem": "cd_phm_01_sword_0109", "display_name": "Wolf's Fang"}],
+            "parts": [{
+                "asset_id": "sword-0109",
+                "part_index": 0,
+                "name": "CD_PHM_01_Blade_0109",
+                "mesh": "CD_PHM_01_Blade_0109",
+                "skinned": True,
+                "palette": ["Root"],
+            }],
+        }
+        sess.pulled_assets["sword-0109"] = {
+            "asset_id": "sword-0109",
+            "stem": "cd_phm_01_sword_0109",
+            "display_name": "Wolf's Fang",
+            "source_path": "character/model/1_pc/1_phm/weapon/cd_phm_01_sword_0109.pac",
+            "generation": 1,
+        }
+
+        def fake_run_checks(_parts, _pkg, route, **_kw):
+            if route == "edit":
+                return {
+                    "blocked": True,
+                    "blocking_codes": ["TOPOLOGY_CHANGED", "ZERO_WEIGHT"],
+                    "findings": [
+                        {"severity": checks.BLOCK, "code": "TOPOLOGY_CHANGED", "part": "CD_PHM_01_Blade_0109", "message": "Topology changed"},
+                        {"severity": checks.BLOCK, "code": "ZERO_WEIGHT", "part": "CD_PHM_01_Blade_0109", "message": "Unweighted vertices"},
+                    ],
+                    "route": "edit",
+                }
+            return {
+                "blocked": True,
+                "blocking_codes": ["ZERO_WEIGHT"],
+                "findings": [
+                    {"severity": checks.BLOCK, "code": "ZERO_WEIGHT", "part": "CD_PHM_01_Blade_0109", "message": "Unweighted vertices"},
+                ],
+                "route": "replacement",
+            }
+
+        monkeypatch.setattr(session.blender_io, "run_checks", fake_run_checks)
+        ctx = sess.detect_export_context(inspect_mesh=True)
+        assert ctx["kind"] == "mesh_replacement"
+        assert ctx["route"] == "replacement"
+        assert ctx["ready"] is False
+        assert [f["code"] for f in ctx["issues"]] == ["ZERO_WEIGHT"]
+    finally:
+        session._sessions.clear()
+        session._last_hub_state.clear()
+        session._pending_gui_send = None
+        for mod in (
+            "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+            "cdmw.blender_addon.cdmw_blender_bridge.session",
+        ):
+            sys.modules.pop(mod, None)
+
+
+def test_associated_extra_cube_checks_autofix_weights_and_export(tmp_path, monkeypatch):
+    collections_list = []
+
+    class _FakeCol:
+        def __init__(self, name: str):
+            self.name = name
+            self.objects = []
+            self.children = []
+
+        @property
+        def children_recursive(self):
+            out = list(self.children)
+            for c in self.children:
+                out.extend(c.children_recursive)
+            return out
+
+        def link(self, obj):
+            if obj not in self.objects:
+                self.objects.append(obj)
+            if self not in obj.users_collection:
+                obj.users_collection.append(self)
+
+    scene_col = _FakeCol("Scene Collection")
+    root_col = _FakeCol("CDMW")
+    asset_col = _FakeCol("CDMW/Wolf's Fang")
+    collections_list.extend([scene_col, root_col, asset_col])
+
+    class _Vec:
+        def __init__(self, coords):
+            if isinstance(coords, _Vec):
+                self.x, self.y, self.z = coords.x, coords.y, coords.z
+            else:
+                self.x, self.y, self.z = float(coords[0]), float(coords[1]), float(coords[2])
+
+        def __getitem__(self, idx: int):
+            return (self.x, self.y, self.z)[idx]
+
+        def __sub__(self, other):
+            return _Vec((self.x - other.x, self.y - other.y, self.z - other.z))
+
+        @property
+        def length_squared(self):
+            return self.x * self.x + self.y * self.y + self.z * self.z
+
+        def __iter__(self):
+            return iter((self.x, self.y, self.z))
+
+    class _WeightEntry:
+        def __init__(self, group: int, weight: float):
+            self.group = group
+            self.weight = weight
+
+    class _Vertex:
+        def __init__(self, index: int, co, groups=()):
+            self.index = index
+            self.co = _Vec(co)
+            self.groups = list(groups)
+
+    class _VGroup:
+        def __init__(self, index: int, name: str, owner):
+            self.index = index
+            self.name = name
+            self._owner = owner
+
+        def add(self, indices, weight: float, _mode: str):
+            for idx in indices:
+                v = self._owner.data.vertices[idx]
+                v.groups = [g for g in v.groups if g.group != self.index]
+                v.groups.append(_WeightEntry(self.index, float(weight)))
+
+        def remove(self, indices):
+            for idx in indices:
+                v = self._owner.data.vertices[idx]
+                v.groups = [g for g in v.groups if g.group != self.index]
+
+    class _VGroups(list):
+        def __init__(self, owner):
+            super().__init__()
+            self._owner = owner
+
+        def get(self, name: str):
+            return next((g for g in self if g.name == name), None)
+
+        def new(self, *, name: str):
+            g = _VGroup(len(self), name, self._owner)
+            self.append(g)
+            return g
+
+    class _ModList(list):
+        def new(self, *, name: str, type: str):
+            m = SimpleNamespace(name=name, type=type, object=None, show_viewport=True, show_render=True)
+            self.append(m)
+            return m
+
+    class _AttrMap(dict):
+        pass
+
+    class _Obj:
+        def __init__(self, name: str, obj_type: str = "MESH"):
+            self.name = name
+            self.type = obj_type
+            self.users_collection = []
+            self.modifiers = _ModList()
+            self.vertex_groups = _VGroups(self)
+            self.material_slots = []
+            self.matrix_world = [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ]
+            self.parent = None
+            self.hide_viewport = False
+            self._hidden = False
+            self._selected = False
+            self._props = {}
+            self.data = SimpleNamespace(
+                name=name,
+                vertices=[],
+                polygons=[],
+                loops=[],
+                uv_layers=[],
+                corner_normals=[],
+                attributes=_AttrMap(),
+                shape_keys=None,
+                bones=[],
+                pose_position="POSE",
+            )
+
+        def keys(self):
+            return self._props.keys()
+
+        def get(self, k, d=None):
+            return self._props.get(k, d)
+
+        def __getitem__(self, k):
+            return self._props[k]
+
+        def __setitem__(self, k, v):
+            self._props[k] = v
+
+        def hide_get(self):
+            return self._hidden
+
+        def hide_set(self, v: bool):
+            self._hidden = bool(v)
+
+        def select_get(self):
+            return self._selected
+
+        def select_set(self, v: bool):
+            self._selected = bool(v)
+
+        def find_armature(self):
+            for m in self.modifiers:
+                if getattr(m, "type", "") == "ARMATURE" and getattr(m, "object", None) is not None:
+                    return m.object
+            return None
+
+    arm = _Obj("Sword_Armature", "ARMATURE")
+    arm.data.bones = [SimpleNamespace(name="Root", use_deform=True, parent=None)]
+
+    blade = _Obj("CD_PHM_01_Blade_0109")
+    blade["cdmw_link_id"] = "CDMW-00000099"
+    blade["cdmw_asset_id"] = "sword-0109"
+    blade["cdmw_part_index"] = 0
+    blade["cdmw_node_name"] = "CD_PHM_01_Blade_0109"
+    blade["cdmw_mesh_name"] = "CD_PHM_01_Blade_0109"
+    blade.modifiers.append(SimpleNamespace(name="Armature", type="ARMATURE", object=arm, show_viewport=True, show_render=True))
+    g_root = blade.vertex_groups.new(name="Root")
+    blade.data.vertices = [_Vertex(0, (0, 0, 0)), _Vertex(1, (1, 0, 0)), _Vertex(2, (0, 1, 0))]
+    blade.data.polygons = [SimpleNamespace(vertices=[0, 1, 2])]
+    g_root.add([0, 1, 2], 1.0, "REPLACE")
+
+    cube = _Obj("Cube")
+    cube.data.vertices = [_Vertex(0, (0, 0, 0)), _Vertex(1, (1, 0, 0)), _Vertex(2, (0, 1, 0))]
+    cube.data.polygons = [SimpleNamespace(vertices=[0, 1, 2])]
+
+    ref_cube = _Obj("RefScabbard")
+    ref_cube["cdmw_reference"] = True
+    loose_other = _Obj("UnrelatedCameraCube")
+
+    asset_col.link(blade)
+    asset_col.link(arm)
+    asset_col.link(cube)
+    asset_col.link(ref_cube)
+    scene_col.link(loose_other)
+
+    all_objects = [arm, blade, cube, ref_cube, loose_other]
+
+    class _NamedCollection(list):
+        def get(self, name: str):
+            return next((x for x in self if x.name == name), None)
+
+        def __contains__(self, item):
+            if isinstance(item, str):
+                return any(x.name == item for x in self)
+            return super().__contains__(item)
+
+    class _VLObjects(list):
+        def __init__(self, items):
+            super().__init__(items)
+            self.active = blade
+
+        def __contains__(self, item):
+            if isinstance(item, str):
+                return any(o.name == item for o in self)
+            return super().__contains__(item)
+
+    exported_selections = []
+
+    def fake_export_scene(**kw):
+        exported_selections.append([o.name for o in all_objects if o.select_get()])
+        Path(kw["filepath"]).write_bytes(b"glb")
+        return {"FINISHED"}
+
+    fake_bpy = SimpleNamespace(
+        app=SimpleNamespace(background=False, version=(5, 1, 1)),
+        context=SimpleNamespace(
+            mode="OBJECT",
+            scene=SimpleNamespace(collection=scene_col),
+            view_layer=SimpleNamespace(objects=_VLObjects(all_objects)),
+        ),
+        data=SimpleNamespace(
+            collections=_NamedCollection(collections_list),
+            objects=_NamedCollection(all_objects),
+            meshes=_NamedCollection([o.data for o in all_objects if o.type == "MESH"]),
+            screens=[],
+            window_managers=[],
+        ),
+        ops=SimpleNamespace(
+            export_scene=SimpleNamespace(gltf=fake_export_scene),
+            object=SimpleNamespace(mode_set=SimpleNamespace(poll=lambda: True, __call__=lambda **_kw: None)),
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    monkeypatch.setitem(sys.modules, "bmesh", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "mathutils", SimpleNamespace(Matrix=object, Vector=lambda v: _Vec(v)))
+    for mod in list(sys.modules):
+        if mod == "cdmw.blender_addon.cdmw_blender_bridge" or mod.startswith("cdmw.blender_addon.cdmw_blender_bridge."):
+            if ".core" not in mod:
+                sys.modules.pop(mod, None)
+    blender_io = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.blender_io")
+    autofix = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.autofix")
+    try:
+        monkeypatch.setattr(blender_io, "require_features", lambda: None)
+        monkeypatch.setattr(blender_io.glb_verify, "verify_glb_file", lambda _p, **_kw: {"ok": True})
+
+        found = blender_io.associated_extra_objects([blade], "CDMW-00000099")
+        assert found == [cube]
+
+        package = {
+            "parts": [{
+                "asset_id": "sword-0109",
+                "part_index": 0,
+                "name": "CD_PHM_01_Blade_0109",
+                "mesh": "CD_PHM_01_Blade_0109",
+                "skinned": True,
+                "palette": ["Root"],
+            }]
+        }
+        before_fix = blender_io.run_checks(
+            [blade], package, "replacement", link_id="CDMW-00000099", extra_mesh_objects=[cube]
+        )
+        assert "EXTRA_OBJECT" not in before_fix["blocking_codes"]
+        assert "ZERO_WEIGHT" in before_fix["blocking_codes"]
+        assert any(f["code"] == "ZERO_WEIGHT" and f["part"] == "Cube" for f in before_fix["findings"])
+
+        res = autofix.run_fixer("assign_nearest_weight", [blade, cube], package)
+        assert res["total"] == 3
+        assert cube.find_armature() is arm
+
+        after_fix = blender_io.run_checks(
+            [blade], package, "replacement", link_id="CDMW-00000099", extra_mesh_objects=[cube]
+        )
+        assert after_fix["blocked"] is False
+
+        out_glb = tmp_path / "sword_with_cube.glb"
+        blender_io.export_parts([blade], out_glb, extra_objects=[cube])
+        assert out_glb.is_file()
+        assert set(exported_selections[-1]) == {"CD_PHM_01_Blade_0109", "Cube", "Sword_Armature"}
+    finally:
+        for mod in (
+            "cdmw.blender_addon.cdmw_blender_bridge.autofix",
+            "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+        ):
+            sys.modules.pop(mod, None)
+
