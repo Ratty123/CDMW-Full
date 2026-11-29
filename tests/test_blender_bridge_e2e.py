@@ -58,6 +58,7 @@ def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tm
     assert json.loads((installed / "cdmw_home.json").read_text())["bridge_root"] == str(tmp_path / "bridge")
     probe = subprocess.run([blender, "--background", "--python-expr", _PANEL_PROBE],
                            capture_output=True, text=True, timeout=90, env=env)
+    assert probe.returncode == 0, probe.stdout[-2000:] + probe.stderr[-2000:]
     assert "PANEL=True" in probe.stdout, probe.stdout[-2000:] + probe.stderr[-2000:]
     assert _tree_fingerprint(real) == before, "the user's own Blender extensions changed"
 
@@ -152,6 +153,7 @@ def test_the_installed_extension_finds_and_joins_an_open_cdmw_link(tmp_path):
         launcher.install_extension(blender, archive, env=env)
         run = subprocess.run([blender, "--background", "--python-expr", _CONNECT], capture_output=True, text=True,
                              timeout=120, env=env)
+        assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
         assert f"LINKS={hub.link.link_id}" in run.stdout, run.stdout[-2000:] + run.stderr[-2000:]
         assert "STATE=waiting_package" in run.stdout
         events = hub.poll()

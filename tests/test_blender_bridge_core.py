@@ -989,3 +989,64 @@ def test_addon_search_coalescing_stale_drop_preview_cache_and_adaptive_timer(tmp
     finally:
         addon_previews.clear()
         sess.goodbye("test")
+
+
+def test_shutdown_on_exit_sends_goodbye_without_touching_bpy_context(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    from types import SimpleNamespace
+
+    context_accesses: list[str] = []
+
+    class _PoisonContext:
+        def __getattr__(self, name: str):
+            context_accesses.append(name)
+            raise AssertionError(f"bpy.context.{name} must not be accessed during exit")
+
+    fake_bpy = SimpleNamespace(
+        context=_PoisonContext(),
+        data=SimpleNamespace(objects=[]),
+        ops=SimpleNamespace(),
+        types=SimpleNamespace(),
+        utils=SimpleNamespace(),
+        app=SimpleNamespace(background=True),
+    )
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+
+    addon_session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    monkeypatch.setattr(addon_session, "bpy", fake_bpy)
+
+    link_root = tmp_path / "ws" / "CDMW-00000001"
+    link_root.mkdir(parents=True)
+    sess = addon_session.BridgeSession(link_root, "CDMW-00000001")
+    try:
+        addon_session._shutdown_on_exit()
+        assert context_accesses == []
+        assert sess.closed is True
+        assert addon_session.active_sessions() == []
+
+        cdmw_mailbox = mailbox.Mailbox(link_root, "CDMW-00000001", outbox=protocol.TO_BLENDER, inbox=protocol.TO_CDMW)
+        received = cdmw_mailbox.receive()
+        assert [(m["type"], m["body"]) for m in received] == [("goodbye", {"reason": "blender_exit"})]
+
+        # Re-enabling / normal disconnect still runs _tag_redraw() via bpy.context.window_manager.
+        addon_session.register_exit_handler()
+        wm_accesses: list[str] = []
+
+        class _InteractiveContext:
+            @property
+            def window_manager(self):
+                wm_accesses.append("window_manager")
+                return None
+
+        monkeypatch.setattr(fake_bpy, "context", _InteractiveContext())
+        link_root_2 = tmp_path / "ws" / "CDMW-00000002"
+        link_root_2.mkdir(parents=True)
+        sess2 = addon_session.BridgeSession(link_root_2, "CDMW-00000002")
+        sess2.goodbye("user")
+        assert wm_accesses == ["window_manager"]
+        assert sess2.closed is True
+    finally:
+        for leftover in addon_session.active_sessions():
+            leftover.goodbye("cleanup", redraw=False)
+        addon_session.register_exit_handler()
