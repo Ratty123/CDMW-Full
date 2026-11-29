@@ -374,6 +374,62 @@ class EffectPreviewInPackageTests(unittest.TestCase):
             self.assertEqual(missing, ("effect/texture/pafx_fire_003a_kjd.dds",))
             self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["texture_files"], {})
 
+    def test_multi_layer_transforms_match_scene_space_when_item_rotated(self) -> None:
+        from dataclasses import replace
+        from cdmw.domain.new_item.effect_authoring import EffectLayer
+        from cdmw.services.effect_character_reference import rotate_point
+        from cdmw.services.effect_composition import layer_matrix
+        from cdmw.services.effect_placement_rotation import euler_item_to_scene, euler_xyz_matrix
+        from cdmw.services.effect_preview_model import EffectPreview
+        from cdmw.ui.preview.dotnet_host_placement import placement_matrix
+
+        base_preview = _fire_preview()
+        layer0 = EffectLayer("fx_a", scale=0.65, offset=(0.15, -0.42, 0.88), rotation=(25.0, -40.0, 70.0))
+        layer1 = EffectLayer("fx_b", scale=1.4, offset=(-0.3, 0.25, -0.15), rotation=(-15.0, 55.0, 12.0))
+        composed = EffectPreview(
+            "composition",
+            (
+                replace(base_preview.emitters[0], layer_index=0, layer_transform=layer_matrix(layer0)),
+                replace(base_preview.emitters[1], layer_index=1, layer_transform=layer_matrix(layer1)),
+            ),
+            base_preview.box_min,
+            base_preview.box_max,
+            carriers=(replace(base_preview.emitters[0], layer_index=1, layer_transform=layer_matrix(layer1)),),
+        )
+        rot = euler_xyz_matrix((33.0, -57.0, 118.0))
+        with tempfile.TemporaryDirectory() as folder:
+            rotated = build_effect_placement_package(
+                _blade(), (-1.0, -1.0, -1.0), (1.0, 1.0, 1.0),
+                output_root=Path(folder) / "rotated",
+                include_body=False,
+                item_rotation=rot,
+                effect_preview=composed,
+            )
+            _, scene = _rust_package_state(rotated)
+            overlay = scene["effects_overlay"]
+            self.assertIn("base_transform", overlay)
+            for layer, entry in ((layer0, overlay["emitters"][0]), (layer1, overlay["emitters"][1]), (layer1, overlay["carriers"][0])):
+                expected = placement_matrix(
+                    rotate_point(layer.offset, rot),
+                    euler_item_to_scene(layer.rotation, rot),
+                    (layer.scale, layer.scale, layer.scale),
+                )
+                for actual_val, expected_val in zip(entry["layer_transform"], expected):
+                    self.assertAlmostEqual(actual_val, expected_val, places=6)
+
+            unrotated = build_effect_placement_package(
+                _blade(), (-1.0, -1.0, -1.0), (1.0, 1.0, 1.0),
+                output_root=Path(folder) / "unrotated",
+                include_body=False,
+                item_rotation=None,
+                effect_preview=composed,
+            )
+            _, plain_scene = _rust_package_state(unrotated)
+            plain_overlay = plain_scene["effects_overlay"]
+            self.assertNotIn("base_transform", plain_overlay)
+            self.assertEqual(plain_overlay["emitters"][0]["layer_transform"], list(layer_matrix(layer0)))
+            self.assertEqual(plain_overlay["carriers"][0]["layer_transform"], list(layer_matrix(layer1)))
+
     def test_the_dialog_describes_the_emitters(self) -> None:
         from cdmw.ui.new_item.effect_placement_dialog import describe_effect_preview
 

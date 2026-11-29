@@ -402,9 +402,8 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         active_layer = int(self._staged.active_layer)
         self._controller.commit_effect_workspace(self._staged)
         committed = EffectWorkspaceState.from_draft(self._controller.draft)
-        layers = committed.resolved_layers()
-        if layers and 0 <= active_layer < len(layers):
-            committed = replace(committed, active_layer=active_layer)
+        if committed.layers and 0 <= active_layer < len(committed.layers):
+            committed = EffectWorkspaceState.from_layers(committed.layers, active_layer)
         self._committed = committed
         self._staged = self._committed
         self._publish_dirty()

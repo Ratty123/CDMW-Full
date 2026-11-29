@@ -1435,6 +1435,107 @@ class EffectWorkspaceTests(unittest.TestCase):
                 for call in set_thumb.call_args_list:
                     self.assertNotEqual(call.args[0], "fx_fire_hit")
 
+    def test_add_layer_inherits_active_offset_and_apply_preserves_non_zero_active_layer(self) -> None:
+        from dataclasses import replace
+        from cdmw.domain.new_item.effect_authoring import EffectLayer
+
+        workspace, controller, _confirmations = self._workspace(placement_factory=_CapturePlacement)
+        workspace.choose_effect("fx_fire_hit")
+        self._settle(lambda: workspace.placement is not None and workspace._placement_position is not None)
+        workspace._staged = replace(
+            workspace.staged_state,
+            offset=(0.45, -0.25, 0.8),
+            scale=0.6,
+            rotation=(10.0, 20.0, 30.0),
+            intensity=2.5,
+        )
+        workspace._sync_placement_from_state()
+        recipe = workspace.recipe_panel
+        recipe.add_layer()
+        layers = workspace.staged_state.resolved_layers()
+        self.assertEqual(len(layers), 2)
+        self.assertEqual(workspace.staged_state.active_layer, 1)
+        self.assertEqual(layers[1].offset, (0.45, -0.25, 0.8))
+
+        workspace.choose_effect("fx_frost_loop")
+        workspace._staged = replace(
+            workspace.staged_state,
+            offset=(-0.3, 0.7, 0.15),
+            scale=1.5,
+            rotation=(-5.0, 15.0, 25.0),
+            intensity=1.8,
+        )
+        workspace._sync_placement_from_state()
+        self.assertTrue(workspace.apply_staged())
+        self.assertFalse(workspace.has_staged_changes())
+        self.assertEqual(workspace.staged_state.active_layer, 1)
+        committed_layers = workspace.staged_state.resolved_layers()
+        self.assertEqual(committed_layers[0].stem, "fx_fire_hit")
+        self.assertEqual(committed_layers[0].offset, (0.45, -0.25, 0.8))
+        self.assertEqual(committed_layers[0].scale, 0.6)
+        self.assertEqual(committed_layers[1].stem, "fx_frost_loop")
+        self.assertEqual(committed_layers[1].offset, (-0.3, 0.7, 0.15))
+        self.assertEqual(committed_layers[1].scale, 1.5)
+        self.assertEqual(controller.draft.effect_layers, (
+            EffectLayer("fx_fire_hit", scale=0.6, offset=(0.45, -0.25, 0.8), rotation=(10.0, 20.0, 30.0), look=committed_layers[0].look),
+            EffectLayer("fx_frost_loop", scale=1.5, offset=(-0.3, 0.7, 0.15), rotation=(-5.0, 15.0, 25.0), look=committed_layers[1].look),
+        ))
+
+    def test_layer_selection_and_toggle_preserve_items_and_sync_controls_on_presentation(self) -> None:
+        from cdmw.domain.new_item.effect_authoring import EffectLayer
+
+        class _LayerControlHost(_CaptureHost):
+            def __init__(self, parent=None):
+                super().__init__(parent)
+                self.control_calls = []
+
+            def set_effect_preview_controls(self, **controls):
+                self.control_calls.append(dict(controls))
+                return True
+
+        class _LayerControlPlacement(_CapturePlacement):
+            def __init__(self, parent=None, **kwargs):
+                super().__init__(parent, **kwargs)
+                self.host = _LayerControlHost(self)
+
+        workspace, _controller, _confirmations = self._workspace(placement_factory=_LayerControlPlacement)
+        self._settle(lambda: workspace.placement is not None)
+        host = workspace.placement.host
+        layers = (
+            EffectLayer("fx_fire_hit", offset=(1.0, 2.0, 3.0)),
+            EffectLayer("fx_frost_loop", offset=(-1.0, 0.5, 0.0)),
+        )
+        workspace._recipe_changed(EffectWorkspaceState.from_layers(layers, 1))
+        workspace._sync_placement_from_state()
+        recipe = workspace.recipe_panel
+        item0 = recipe.layers.item(0)
+        item1 = recipe.layers.item(1)
+        host.control_calls.clear()
+
+        recipe.layers.setCurrentRow(0)
+        self.assertEqual(workspace.staged_state.active_layer, 0)
+        self.assertEqual(workspace.staged_state.offset, (1.0, 2.0, 3.0))
+        self.assertIs(recipe.layers.item(0), item0)
+        self.assertIs(recipe.layers.item(1), item1)
+        self.assertEqual(host.control_calls, [], "active_layer must wait until replacement preview is presented")
+
+        workspace.placement._package_generation = 2
+        workspace.placement.preview_presented.emit(2)
+        self.assertEqual(host.control_calls[-1]["active_layer"], 0)
+
+        host.control_calls.clear()
+        item1.setCheckState(Qt.CheckState.Unchecked)
+        updated = workspace.staged_state.resolved_layers()
+        self.assertFalse(updated[1].enabled)
+        self.assertEqual(updated[0].offset, (1.0, 2.0, 3.0))
+        self.assertEqual(updated[1].offset, (-1.0, 0.5, 0.0))
+        self.assertIs(recipe.layers.item(0), item0)
+        self.assertIs(recipe.layers.item(1), item1)
+        self.assertEqual(host.control_calls, [])
+
+        workspace.placement._sync_stage_to_host()
+        self.assertEqual(host.control_calls[-1]["active_layer"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

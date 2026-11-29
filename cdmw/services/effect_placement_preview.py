@@ -647,6 +647,38 @@ def _apply_placement_reference_materials(anchor, reference, item_mesh):
         }
 
 
+def _scene_layer_transform(matrix: Sequence[float], rotation: Sequence[float]) -> list[float]:
+    """Convert an item-space 4x4 row-major layer transform to the held character scene frame."""
+    from cdmw.services.effect_character_reference import rotate_point
+
+    m = [float(v) for v in matrix]
+    c = [float(v) for v in rotation]
+    # Conjugating the linear part by C (C^T @ A @ C) and rotating translation (t @ C)
+    # matches PlacementFrame + placement_matrix used for the active layer's editable_matrix.
+    a = (
+        m[0], m[1], m[2],
+        m[4], m[5], m[6],
+        m[8], m[9], m[10],
+    )
+    ct_a = [
+        sum(c[p * 3 + i] * a[p * 3 + k] for p in range(3))
+        for i in range(3)
+        for k in range(3)
+    ]
+    a_scene = [
+        sum(ct_a[i * 3 + k] * c[k * 3 + j] for k in range(3))
+        for i in range(3)
+        for j in range(3)
+    ]
+    tx, ty, tz = rotate_point((m[12], m[13], m[14]), c)
+    return [
+        a_scene[0], a_scene[1], a_scene[2], 0.0,
+        a_scene[3], a_scene[4], a_scene[5], 0.0,
+        a_scene[6], a_scene[7], a_scene[8], 0.0,
+        tx, ty, tz, 1.0,
+    ]
+
+
 def build_effect_placement_package(
     item_mesh: ParsedMesh,
     box_min: Vec3,
@@ -752,6 +784,12 @@ def build_effect_placement_package(
         if rotation is not None:
             r = rotation
             effect_payload["base_transform"] = [r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1]
+            for collection_key in ("emitters", "carriers"):
+                for entry in effect_payload.get(collection_key, ()) or ():
+                    if isinstance(entry, dict):
+                        lt = entry.get("layer_transform")
+                        if isinstance(lt, list) and len(lt) == 16:
+                            entry["layer_transform"] = _scene_layer_transform(lt, r)
         missing_items: list[str] = []
         for path in effect_preview.textures:
             try:

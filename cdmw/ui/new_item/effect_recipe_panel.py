@@ -298,16 +298,30 @@ class EffectRecipePanel(QWidget):
 
     def set_state(self, state):
         self.state = state
+        layers = state.resolved_layers()
         self.syncing = True
-        self.layers.clear()
-        for layer in state.resolved_layers():
-            item = QListWidgetItem(layer.name or effect_display_label(layer.stem))
-            item.setToolTip(layer.stem)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEditable)
-            item.setCheckState(Qt.CheckState.Checked if layer.enabled else Qt.CheckState.Unchecked)
-            self.layers.addItem(item)
-        self.layers.setCurrentRow(state.active_layer)
-        self.syncing = False
+        try:
+            while self.layers.count() > len(layers):
+                self.layers.takeItem(self.layers.count() - 1)
+            for row, layer in enumerate(layers):
+                label = layer.name or effect_display_label(layer.stem)
+                check_state = Qt.CheckState.Checked if layer.enabled else Qt.CheckState.Unchecked
+                item = self.layers.item(row)
+                if item is None:
+                    item = QListWidgetItem(label)
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEditable)
+                    self.layers.addItem(item)
+                elif item.text() != label:
+                    item.setText(label)
+                if item.toolTip() != layer.stem:
+                    item.setToolTip(layer.stem)
+                if item.checkState() != check_state:
+                    item.setCheckState(check_state)
+            target_row = state.active_layer if layers else -1
+            if self.layers.currentRow() != target_row:
+                self.layers.setCurrentRow(target_row)
+        finally:
+            self.syncing = False
         self._refresh_action_states()
 
     def set_preview(self, preview):
@@ -333,13 +347,14 @@ class EffectRecipePanel(QWidget):
     def _select_layer(self, index):
         if not self.syncing and index >= 0:
             self._publish(self.state.resolved_layers(), index)
-            self.preview_controls.emit({'active_layer': index, 'solo_layer': index if self.solo_layer.isChecked() else -1, 'solo_emitter': -1})
 
     def _layer_item_changed(self, item):
         if self.syncing:
             return
         layers = list(self.state.resolved_layers())
         index = self.layers.row(item)
+        if not (0 <= index < len(layers)):
+            return
         previous = layers[index]
         display = previous.name or effect_display_label(previous.stem)
         name = previous.name if item.text() == display else item.text()[:128]
@@ -349,7 +364,8 @@ class EffectRecipePanel(QWidget):
     def add_layer(self):
         layers = self.state.resolved_layers()
         if len(layers) < 16 and self.state.stem:
-            self._publish((*layers, EffectLayer(self.state.stem, kind=layers[self.state.active_layer].kind)), len(layers))
+            active = layers[max(0, min(self.state.active_layer, len(layers) - 1))]
+            self._publish((*layers, EffectLayer(self.state.stem, offset=active.offset, kind=active.kind)), len(layers))
 
     def duplicate_layer(self):
         layers = self.state.resolved_layers()

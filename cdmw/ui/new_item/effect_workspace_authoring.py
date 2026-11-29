@@ -254,7 +254,7 @@ class EffectWorkspaceAuthoringMixin:
         placement._add_inspector_tab(self.stage_controls, "Stage")
         placement.effect_preview_ready.connect(self.stage_controls.set_preview)
         self.stage_controls.solo_changed.connect(self.recipe_panel.set_external_solo)
-        placement._sync_stage_to_host = self.stage_controls.sync_to_host
+        placement._sync_stage_to_host = self._sync_stage_and_layer_controls
         self._syncing_backdrop = False
         backdrop_combo = getattr(placement, "backdrop_choice", None)
         if backdrop_combo is not None:
@@ -280,6 +280,7 @@ class EffectWorkspaceAuthoringMixin:
             backdrop_combo.currentIndexChanged.connect(_guided_backdrop_selected)
             self.stage_controls.stage_changed.connect(_stage_backdrop_sync)
         placement.preview_presented.connect(self._thumbnail_presented)
+        placement.preview_presented.connect(self._sync_presented_effect_controls)
         host = placement.host
         signal = getattr(getattr(host, 'controller', None), 'capture_completed', None)
         if signal is not None:
@@ -306,9 +307,7 @@ class EffectWorkspaceAuthoringMixin:
         if callable(method):
             method(**controls)
 
-    def _sync_authoring(self):
-        if self.recipe_panel is not None:
-            self.recipe_panel.set_state(self._staged)
+    def _effect_layer_controls(self) -> dict:
         controls = {'active_layer': self._staged.active_layer}
         if self.recipe_panel is not None:
             controls['solo_layer'] = self._staged.active_layer if self.recipe_panel.solo_layer.isChecked() else -1
@@ -320,14 +319,28 @@ class EffectWorkspaceAuthoringMixin:
                 controls['solo_emitter'] = int(item.data(EMITTER_INDEX_ROLE)) if item is not None else -1
             else:
                 controls['solo_emitter'] = -1
-        self._send_effect_controls(controls)
+        return controls
+
+    def _sync_presented_effect_controls(self, generation: int) -> None:
+        if self._library_closed or self.placement is None:
+            return
+        if generation == self.placement._package_generation:
+            self._send_effect_controls(self._effect_layer_controls())
+
+    def _sync_stage_and_layer_controls(self) -> None:
+        if getattr(self, 'stage_controls', None) is not None:
+            self.stage_controls.sync_to_host()
+        self._send_effect_controls(self._effect_layer_controls())
+
+    def _sync_authoring(self):
+        if self.recipe_panel is not None:
+            self.recipe_panel.set_state(self._staged)
 
     def _recipe_changed(self, state):
         if self.recipe_panel is not None and (state.stem != self._staged.stem or state.active_layer != self._staged.active_layer or state.emitter_order != self._staged.emitter_order):
             self.recipe_panel.set_preview(None)
         self._staged = state
         self._placement_position = state.offset if state.stem else self._placement_position
-        self._send_effect_controls({'active_layer': state.active_layer})
         self._refresh_library()
         self._sync_placement_from_state()
         self._refresh_compatibility()
