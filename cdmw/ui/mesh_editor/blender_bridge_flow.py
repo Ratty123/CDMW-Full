@@ -132,12 +132,6 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
         problems = apply_textures_to_dock(tab, pending.get("textures") or ())
         for text in problems:
             tab.status_message_requested.emit(f"Blender Bridge: {text}", True)
-        if pending.get("live_edit"):
-            from cdmw.services.blender_bridge.live_link import preview_in_live_edit
-
-            problem = preview_in_live_edit(tab)
-            if problem:
-                tab.status_message_requested.emit(f"Blender Bridge: {problem}", True)
     push_state(tab, controller.state())
     if controller.link is None:
         return
@@ -612,11 +606,7 @@ def ensure_hub_for_window(window, *, workspace=None):
 
 
 def _hub_live_preview() -> str:
-    if _HUB.tab is None:
-        return "Open a mesh in CDMW Mesh Editor first to preview live edits in game."
-    from cdmw.services.blender_bridge.live_link import preview_in_live_edit
-
-    return preview_in_live_edit(_HUB.tab)
+    return "Live Link is deferred to alpha.9."
 
 
 def refresh_hub_archive_source(window=None) -> None:

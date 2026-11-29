@@ -76,10 +76,9 @@ def blender_bridge_tools() -> list[Tool]:
              EDIT, _send("blender_bridge_review")),
         tool("apply", "Apply Blender's edit",
              "Apply the reviewed return as one Mesh Editor Undo step. 'choice' apply_blender is required when "
-             "both sides changed. 'live_edit' also previews it in Live Edit when Live Link is connected.",
-             EDIT, _send("blender_bridge_apply", lambda a: {k: a[k] for k in ("token", "choice", "live_edit") if k in a}),
-             {"token": _TOKEN, "choice": {"type": "string", "enum": ["apply_blender"]},
-              "live_edit": {"type": "boolean"}}, ("token",)),
+             "both sides changed.",
+             EDIT, _send("blender_bridge_apply", lambda a: {k: a[k] for k in ("token", "choice") if k in a}),
+             {"token": _TOKEN, "choice": {"type": "string", "enum": ["apply_blender"]}}, ("token",)),
         tool("discard", "Discard Blender's return",
              "Discard the waiting return; the mesh is unchanged and Blender is told.",
              EDIT, _send("blender_bridge_discard")),

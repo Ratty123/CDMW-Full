@@ -446,54 +446,87 @@ class NewItemModelControllerMixin:
             report(f"Reading {chosen.name}...")
             result = load_model_import_source(chosen, stop_event=stop_event, blender_path=blender, on_log=report)
             try:
-                from cdmw.services.mesh_skinning_preflight import (
-                    attach_pac_import_skin,
-                    has_authored_skin,
-                    prepare_new_item_skin,
-                )
-                pac_mesh, pac_notes = attach_pac_import_skin(
-                    result.scene.mesh,
-                    result.model_path,
-                    import_snapshot,
-                    import_entry.path,
-                    skeleton_edits=skeleton_edits,
-                    allow_unresolved_for_transfer=(skin_policy in {"transfer", "body_transfer"}),
-                    stop_event=stop_event,
-                )
-                if pac_mesh is not result.scene.mesh or pac_notes:
-                    if pac_mesh is not result.scene.mesh:
-                        import copy as _copy
-                        from dataclasses import is_dataclass
-                        result.scene = (
-                            replace(result.scene, mesh=pac_mesh)
-                            if is_dataclass(result.scene)
-                            else _copy.copy(result.scene)
-                        )
-                        if not is_dataclass(result.scene):
-                            setattr(result.scene, "mesh", pac_mesh)
-                        result.raw_import_mesh = pac_mesh
-                        result.preview_mesh = pac_mesh
-                    result.notes += tuple(pac_notes)
-                authored = has_authored_skin(result.scene.mesh)
-                if wearable:
-                    result.skinning_target = import_entry.path
-                if authored:
-                    from cdmw.domain.mesh.skin_policy import SkinningChoice
-                    choices = tuple(SkinningChoice(i, skin_policy) for i, part in enumerate(result.scene.mesh.submeshes)
-                                    if part.interchange_skin or any(part.bone_indices) or any(part.bone_weights))
-                    from cdmw.ui.new_item.model_import import prepare_model_import_mesh_edit
-                    mesh, reports = prepare_new_item_skin(
-                        result.scene.mesh, import_snapshot, import_entry.path, choices=choices, stop_event=stop_event,
-                        **({"palette_extension_bones":tuple(palette_extension_bones)} if palette_extension_bones else {}),
-                        **({"skeleton_edits": skeleton_edits} if skeleton_edits else {}))
-                    result.skeleton_edit = getattr(mesh, "interchange_skeleton_edit", None)
-                    result.scene, result.preview_model, analysis, result.texture_count = prepare_model_import_mesh_edit(
-                        mesh, scene=result.scene, model_path=result.model_path, stop_event=stop_event)
-                    result.preview_mesh = mesh
-                    result.bounds, result.centroid, result.principal_frame = analysis.bounds, analysis.centroid, analysis.principal_frame
-                    result.skinning_reports, result.skinning_target = reports, import_entry.path
-                    result.skinning_choices = choices
-                    result.notes += tuple(item.summary() for item in reports)
+                if import_entry is not None:
+                    from cdmw.services.mesh_skinning_preflight import (
+                        attach_pac_import_skin,
+                        has_authored_skin,
+                        prepare_new_item_skin,
+                    )
+                    attachment_prefab_data = b""
+                    if import_variant is not None and getattr(import_snapshot, "sources", None) is not None:
+                        from cdmw.services.new_item_variants import _has_exact_socket_attachment
+
+                        has_entry = getattr(import_snapshot, "has_entry", None)
+                        if not callable(has_entry) or has_entry(import_variant[0]):
+                            cand_prefab = import_snapshot.payload(import_variant[0])
+                            if cand_prefab and _has_exact_socket_attachment(cand_prefab, import_entry.path):
+                                attachment_prefab_data = cand_prefab
+                    pac_mesh, pac_notes = attach_pac_import_skin(
+                        result.scene.mesh,
+                        result.model_path,
+                        import_snapshot,
+                        import_entry.path,
+                        skeleton_edits=skeleton_edits,
+                        allow_unresolved_for_transfer=(skin_policy in {"transfer", "body_transfer"}),
+                        **({"attachment_prefab_data": attachment_prefab_data} if attachment_prefab_data else {}),
+                        stop_event=stop_event,
+                    )
+                    if pac_mesh is not result.scene.mesh or pac_notes:
+                        if pac_mesh is not result.scene.mesh:
+                            import copy as _copy
+                            from dataclasses import is_dataclass
+                            result.scene = (
+                                replace(result.scene, mesh=pac_mesh)
+                                if is_dataclass(result.scene)
+                                else _copy.copy(result.scene)
+                            )
+                            if not is_dataclass(result.scene):
+                                setattr(result.scene, "mesh", pac_mesh)
+                            result.raw_import_mesh = pac_mesh
+                            result.preview_mesh = pac_mesh
+                        result.notes += tuple(pac_notes)
+                    authored = has_authored_skin(result.scene.mesh)
+                    if wearable:
+                        result.skinning_target = import_entry.path
+                    if authored:
+                        from cdmw.domain.mesh.skin_policy import SkinningChoice
+                        choices = tuple(SkinningChoice(i, skin_policy) for i, part in enumerate(result.scene.mesh.submeshes)
+                                        if part.interchange_skin or any(part.bone_indices) or any(part.bone_weights))
+                        from cdmw.ui.new_item.model_import import prepare_model_import_mesh_edit
+                        mesh, reports = prepare_new_item_skin(
+                            result.scene.mesh, import_snapshot, import_entry.path, choices=choices, stop_event=stop_event,
+                            **({"attachment_prefab_data": attachment_prefab_data} if attachment_prefab_data else {}),
+                            **({"palette_extension_bones":tuple(palette_extension_bones)} if palette_extension_bones else {}),
+                            **({"skeleton_edits": skeleton_edits} if skeleton_edits else {}))
+                        static_cleared_notes = tuple(getattr(mesh, "_cdmw_static_template_skin_cleared_notes", ()) or ())
+                        if static_cleared_notes:
+                            if hasattr(mesh, "_cdmw_static_template_skin_cleared_notes"):
+                                delattr(mesh, "_cdmw_static_template_skin_cleared_notes")
+                            result.scene, result.preview_model, analysis, result.texture_count = prepare_model_import_mesh_edit(
+                                mesh, scene=result.scene, model_path=result.model_path, stop_event=stop_event)
+                            result.raw_import_mesh = mesh
+                            result.preview_mesh = mesh
+                            result.bounds, result.centroid, result.principal_frame = (
+                                analysis.bounds, analysis.centroid, analysis.principal_frame
+                            )
+                            result.skinning_target = ""
+                            result.skinning_reports = ()
+                            result.skinning_choices = ()
+                            result.skeleton_edit = None
+                            result.notes += static_cleared_notes
+                            authored = False
+                        else:
+                            result.skeleton_edit = getattr(mesh, "interchange_skeleton_edit", None)
+                            result.scene, result.preview_model, analysis, result.texture_count = prepare_model_import_mesh_edit(
+                                mesh, scene=result.scene, model_path=result.model_path, stop_event=stop_event)
+                            result.preview_mesh = mesh
+                            result.bounds, result.centroid, result.principal_frame = analysis.bounds, analysis.centroid, analysis.principal_frame
+                            result.skinning_reports, result.skinning_target = reports, import_entry.path
+                            result.skinning_choices = choices
+                            result.notes += tuple(item.summary() for item in reports)
+                else:
+                    from cdmw.services.mesh_skinning_preflight import has_authored_skin
+                    authored = has_authored_skin(result.scene.mesh)
                 raise_if_cancelled(stop_event, "Model import cancelled before template fitting.")
                 template_mesh = None
                 if template_build is not None:

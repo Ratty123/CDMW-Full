@@ -65,7 +65,7 @@ class RustNewItemStudioTab(QWidget):
     _input_received = Signal(object)
 
     def __init__(self, parent=None, *, window=None, service=None, workflow=None,
-                 tool_key="new_item_studio", title="Create New Item", show_live_link=True):
+                 tool_key="new_item_studio", title="Create New Item", show_live_link=False):
         super().__init__(parent)
         self.setObjectName(tool_key)
         self._window = window
@@ -85,8 +85,12 @@ class RustNewItemStudioTab(QWidget):
         self._closed = False
         self._rust_mode = False
         self._process = None
+        self._engine_page_refusals: dict[int, bool] = {}
         from cdmw.ui.preview.engine_viewport import engine_page_factory
-        self._process_factory = engine_page_factory(fallback=lambda owner: QProcess(owner))
+        self._process_factory = engine_page_factory(
+            self._engine_page_refusals,
+            fallback=lambda owner: QProcess(owner),
+        )
         self._prepare_thread = None
         self._prepare_worker = None
         self._launch = None
@@ -97,6 +101,8 @@ class RustNewItemStudioTab(QWidget):
         self._stopping = False
         self._restart_pending = False
         self._device_resets = []
+        self._consecutive_failures = 0
+        self._last_error_incident = None
         self._last_failure = ""
         self._reader = JsonLineReader()
         self._stderr = ""
@@ -112,28 +118,13 @@ class RustNewItemStudioTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        if show_live_link:
-            # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
-            from cdmw.ui.live_link.pick_button import PickFromGameButton
-
-            self.live_link_pick_button = PickFromGameButton("new_item", shell=window)
-            live_link_row = QHBoxLayout()
-            live_link_row.setContentsMargins(8, 4, 8, 0)
-            live_link_row.addStretch(1)
-            live_link_row.addWidget(self.live_link_pick_button)
-            from cdmw.ui.live_link.preview import PreviewInLiveEditButton
-            from cdmw.ui.live_link.studio_previews import new_item_model_spec
-
-            self.live_link_preview_button = PreviewInLiveEditButton(lambda: new_item_model_spec(self), op="import")
-            live_link_row.addWidget(self.live_link_preview_button)
-            layout.addLayout(live_link_row)
-        else:
-            self.live_link_pick_button = None
-            self.live_link_preview_button = None
+        self.live_link_pick_button = None
+        self.live_link_preview_button = None
         self._host = RustMeshEditorHostFrame()
         self._host.setObjectName("NewItemRustHost")
         self._host.show_loading(f"Preparing {title}…")
         self._host.retry_requested.connect(self._retry)
+        self._host.report_error_requested.connect(self._open_error_report)
         self._host.focus_requested.connect(lambda: self._send({"type": "focus"}))
         layout.addWidget(self._host, 1)
         self._portals = PreviewPortals(self._host)
@@ -144,7 +135,9 @@ class RustNewItemStudioTab(QWidget):
         self._timer.timeout.connect(self._publish_state)
         self._startup_deadline = QTimer(self)
         self._startup_deadline.setSingleShot(True)
-        self._startup_deadline.timeout.connect(lambda: self._fail("The Rust interface did not finish starting within 30 seconds."))
+        self._startup_deadline.timeout.connect(
+            lambda: self._fail("The Rust interface did not finish starting within 30 seconds.", hard=False)
+        )
         self._stop_deadline = QTimer(self)
         self._stop_deadline.setSingleShot(True)
         self._stop_deadline.timeout.connect(self._kill_process)
@@ -152,6 +145,10 @@ class RustNewItemStudioTab(QWidget):
         self._resize_sync_timer.setSingleShot(True)
         self._resize_sync_timer.setInterval(250)
         self._resize_sync_timer.timeout.connect(self._sync_after_resize)
+        self._retry_recovery_timer = QTimer(self)
+        self._retry_recovery_timer.setSingleShot(True)
+        self._retry_recovery_timer.setInterval(15000)
+        self._retry_recovery_timer.timeout.connect(self._mark_recovered)
         self._input_received.connect(self._dispatch_input, Qt.QueuedConnection)
 
     def prefill_template(self, key):
@@ -220,6 +217,8 @@ class RustNewItemStudioTab(QWidget):
                     self._state_delivery.start()
                 if self._first_frame_ready and self._sent_generation > self._rendered_generation:
                     self._frame_delivery.start()
+                if self._first_frame_ready and self._consecutive_failures > 0:
+                    self._retry_recovery_timer.start(15000)
                 self._timer.start()
                 self._state_fingerprint = b""
                 self._publish_state()
@@ -232,6 +231,7 @@ class RustNewItemStudioTab(QWidget):
             # and acknowledgement budgets when this workspace is shown again.
             self._startup_deadline.stop()
             self._resize_sync_timer.stop()
+            self._retry_recovery_timer.stop()
             self._frame_delivery.invalidate()
             self._timer.stop()
             self.workflow.hide()
@@ -319,7 +319,7 @@ class RustNewItemStudioTab(QWidget):
     @Slot(str)
     def _prepare_failed(self, message):
         if self._rust_mode and not self._closed and not self._stopping:
-            self._fail(message)
+            self._fail(message, hard=True)
 
     @Slot()
     def _prepare_finished(self):
@@ -346,7 +346,7 @@ class RustNewItemStudioTab(QWidget):
             for message in self._reader.feed(bytes(self._process.readAllStandardOutput())):
                 self._handle_message(message)
         except (PresentationProtocolError, ValueError, TypeError) as error:
-            self._fail(str(error))
+            self._fail(str(error), hard=True)
 
     def _handle_message(self, message):
         if self._bridge is None or message.get("session") != self._bridge.session:
@@ -356,7 +356,7 @@ class RustNewItemStudioTab(QWidget):
             attached, reason = self._host.attach_child_window(message.get("child_hwnd", 0),
                 int(self._process.processId()), message.get("embedded_parent_hwnd", 0), reveal=False)
             if not attached:
-                self._fail(reason)
+                self._fail(reason, hard=True)
                 return
             self._ready = True
             self._host._focus_request_supported = "host_focus_v1" in message.get("capabilities", ())
@@ -394,6 +394,8 @@ class RustNewItemStudioTab(QWidget):
                     self._first_frame_ready = True
                     self._startup_deadline.stop()
                     self._host.show_editor()
+                    if self._consecutive_failures > 0 and self.isVisible():
+                        self._retry_recovery_timer.start(15000)
                 if self.isVisible():
                     self._portals.update(self._bridge.document, message)
         elif kind == "failed":
@@ -403,7 +405,7 @@ class RustNewItemStudioTab(QWidget):
                 self._schedule_device_reset_recovery()
                 self._stop_renderer()
             else:
-                self._fail(reason)
+                self._fail(reason, hard=True)
         elif kind == "app_shortcut":
             # A chord that belongs to CDMW, pressed with focus in this page (P12).
             if message.get("command") == "command_palette":
@@ -441,7 +443,7 @@ class RustNewItemStudioTab(QWidget):
             and self._ready and not self._stopping and self.isVisible()
         )
         if state_stalled or frame_stalled:
-            self._fail("The Rust interface stopped acknowledging updates. Use Retry to reopen the same workspace.")
+            self._fail("The Rust interface stopped acknowledging updates. Use Retry to reopen the same workspace.", hard=False)
             return
         if (not self._ready or self._closed or not self._rust_mode or self._stopping
                 or (not self.isVisible() and not self._prewarming)
@@ -486,7 +488,7 @@ class RustNewItemStudioTab(QWidget):
             if self.isVisible() and self._first_frame_ready and not self._frame_delivery.isValid():
                 self._frame_delivery.start()
         except (PresentationProtocolError, RuntimeError, ValueError) as error:
-            self._fail(f"The Rust interface could not prepare this page: {error}")
+            self._fail(f"The Rust interface could not prepare this page: {error}", hard=True)
 
     def _send(self, message):
         if self._process is None or self._process.state() != QProcess.Running or self._bridge is None:
@@ -499,7 +501,7 @@ class RustNewItemStudioTab(QWidget):
     @Slot(QProcess.ProcessError)
     def _process_error(self, error):
         if error == QProcess.FailedToStart:
-            self._fail(f"The Rust interface could not start: {self._process.errorString()}")
+            self._fail(f"The Rust interface could not start: {self._process.errorString()}", hard=True)
             self._process_finished()
 
     @Slot()
@@ -508,6 +510,7 @@ class RustNewItemStudioTab(QWidget):
         self._startup_deadline.stop()
         self._stop_deadline.stop()
         self._resize_sync_timer.stop()
+        self._retry_recovery_timer.stop()
         self._timer.stop()
         self._ready = False
         self._rendered_generation = 0
@@ -526,9 +529,24 @@ class RustNewItemStudioTab(QWidget):
         if not self._stopping and not self._closed and self._rust_mode:
             if self._recover_from_device_reset(was_page_channel=was_page_channel, exit_code=exit_code):
                 return
+            if was_page_channel:
+                self._engine_page_refusals[id(self)] = True
+            combined = f"{self._stderr}\n{self._last_failure}"
+            has_reset_sign = any(sign in combined for sign in _DEVICE_RESET_SIGNS)
+            hard = not has_reset_sign
+            self._consecutive_failures += 1
+            escalate = bool(hard or self._consecutive_failures >= 2 or len(self._device_resets) >= 3)
             detail = self._stderr.strip()[-2000:] or self._last_failure
             suffix = f"\n{detail}" if detail else ""
-            self._host.show_error("The Rust interface stopped. Use Retry to reopen the same workspace." + suffix)
+            message = "The Rust interface stopped. Use Retry to reopen the same workspace." + suffix
+            self._host.show_error(message)
+            self._host.set_error_actions(can_retry=True, can_report=self._can_open_error_report())
+            self._capture_failure_incident(
+                message,
+                hard=hard,
+                auto_popup=bool(escalate and self.isVisible() and not self._prewarming),
+                was_page_channel=was_page_channel,
+            )
         self._restart_if_idle()
 
     def _can_recover_now(self):
@@ -560,16 +578,88 @@ class RustNewItemStudioTab(QWidget):
             return False
         if not self._can_recover_now():
             return False
+        if was_page_channel and not has_reset_sign:
+            self._engine_page_refusals[id(self)] = True
         now = time.monotonic()
         self._device_resets = [stamp for stamp in self._device_resets if now - stamp < 60] + [now]
         self.status_message_requested.emit("The graphics driver was reset. Reopening the workspace…", False)
         QTimer.singleShot(500, self, self._retry)
         return True
 
-    def _fail(self, message):
+    def _error_report_opener(self):
+        for candidate in (self._window, getattr(self._window, "shell", None), self.window()):
+            if candidate is None or candidate is self:
+                continue
+            opener = getattr(candidate, "show_error_report_dialog", None)
+            if callable(opener):
+                return opener
+        return None
+
+    def _can_open_error_report(self) -> bool:
+        return self._error_report_opener() is not None
+
+    @Slot()
+    def _open_error_report(self):
+        opener = self._error_report_opener()
+        if opener is not None:
+            opener(self._last_error_incident)
+
+    @Slot()
+    def _mark_recovered(self):
+        self._consecutive_failures = 0
+
+    def _note_engine_page_failure(self, process=None):
+        target = process if process is not None else self._process
+        if target is not None and hasattr(target, "refusal"):
+            self._engine_page_refusals[id(self)] = True
+
+    def _capture_failure_incident(self, message: str, *, hard: bool, auto_popup: bool, was_page_channel: bool = False):
+        try:
+            from cdmw.services.error_capture_service import active_error_capture
+
+            mode = "shared_engine" if was_page_channel else "standalone"
+            lines = [
+                f"process_mode={mode}",
+                f"hard={hard}",
+                f"consecutive_failures={self._consecutive_failures}",
+                f"generations=sent:{self._sent_generation}/received:{self._received_generation}/rendered:{self._rendered_generation}",
+                f"first_frame_ready={self._first_frame_ready}",
+            ]
+            stderr_tail = self._stderr.strip()[-2000:]
+            if stderr_tail:
+                lines.append(f"stderr:\n{stderr_tail}")
+            if self._last_failure and self._last_failure != message:
+                lines.append(f"last_failure: {self._last_failure}")
+            incident, _is_new = active_error_capture().capture_error(
+                kind="rust_ui_failure",
+                title=f"{self._title} interface error",
+                message=message,
+                severity="error" if (hard or auto_popup) else "warning",
+                tool_key=self.objectName(),
+                tool_label=self._title,
+                operation="rust_ui",
+                detail="\n".join(lines),
+                auto_popup=auto_popup,
+            )
+            self._last_error_incident = incident
+        except Exception:
+            pass
+
+    def _fail(self, message, *, hard: bool = False):
+        was_page_channel = self._process is not None and hasattr(self._process, "refusal")
+        self._note_engine_page_failure()
         self._last_failure = message
         self._restart_pending = False
+        self._consecutive_failures += 1
+        escalate = bool(hard or self._consecutive_failures >= 2)
         self._host.show_error(message)
+        self._host.set_error_actions(can_retry=True, can_report=self._can_open_error_report())
+        self._capture_failure_incident(
+            message,
+            hard=hard,
+            auto_popup=bool(escalate and self.isVisible() and not self._prewarming),
+            was_page_channel=was_page_channel,
+        )
         if not self._prewarming or self.isVisible():
             self.status_message_requested.emit(message, True)
         self._stop_renderer()
@@ -586,6 +676,7 @@ class RustNewItemStudioTab(QWidget):
         self._timer.stop()
         self._startup_deadline.stop()
         self._resize_sync_timer.stop()
+        self._retry_recovery_timer.stop()
         self._stopping = True
         self._ready = False
         self._rendered_generation = 0
@@ -638,6 +729,7 @@ class RustNewItemStudioTab(QWidget):
             return
         self._closed = True
         self._restart_pending = False
+        self._retry_recovery_timer.stop()
         self._dialogs.close()
         self._portals.restore()
         self._stop_renderer()

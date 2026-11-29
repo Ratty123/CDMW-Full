@@ -245,13 +245,11 @@ class EffectWorkspaceAuthoringMixin:
         self.recipe_panel.changed.connect(self._recipe_changed)
         self.recipe_panel.preview_controls.connect(self._send_effect_controls)
         placement.effect_preview_ready.connect(self.recipe_panel.set_preview)
-        # Step 5's viewport-only stage: backdrop, emitter light, Solo/Mute, Live Edit.
-        from cdmw.ui.live_link.studio_previews import new_item_effect_spec
+        # Step 5's viewport-only stage: backdrop, emitter light, Solo/Mute.
         from cdmw.ui.new_item.effect_stage import EffectStageControls
 
         self.stage_controls = EffectStageControls(
             lambda: getattr(self.placement, 'host', None),
-            live_edit_provider=lambda: new_item_effect_spec(self),
         )
         placement._add_inspector_tab(self.stage_controls, "Stage")
         placement.effect_preview_ready.connect(self.stage_controls.set_preview)

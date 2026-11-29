@@ -89,7 +89,7 @@ class ProjectWorkspacePanel(QFrame):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         header = QHBoxLayout()
-        title = QLabel(self.tr("Project workspace (.cdmwproj)"))
+        title = QLabel(self.tr("Project workspace (.cdmwproj, experimental)"))
         title.setObjectName("SavedWorkProjectWorkspaceTitle")
         header.addWidget(title)
         self.workspace_combo = QComboBox(self)

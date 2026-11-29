@@ -53,7 +53,7 @@ class MocapStudioDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(translate_active_ui_text("Motion Capture Studio"))
+        self.setWindowTitle(translate_active_ui_text("Motion Capture Studio (Experimental)"))
         self.resize(980, 660)
         from cdmw.workers.mocap_worker import MocapWorkerOwner
 

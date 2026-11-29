@@ -62,9 +62,6 @@ class CompactWorkspace(QWidget):
             right,
         )
         right_layout.addWidget(self.status_strip)
-        live_link_chip = getattr(owner, "live_link_chip", None)
-        if isinstance(live_link_chip, QWidget):
-            self.status_strip.add_status_widget(live_link_chip)
         layout.addWidget(right, stretch=1)
 
         self.rail.tool_requested.connect(self._run_tool_command)

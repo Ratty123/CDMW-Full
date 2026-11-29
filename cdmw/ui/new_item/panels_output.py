@@ -210,7 +210,7 @@ class OutputPanel(QGroupBox):
         self.destination_note = QLabel("")
         self.destination_note.setWordWrap(True)
         export.addWidget(self.destination_note)
-        self.loose_files = QCheckBox(self.tr("Export loose files"))
+        self.loose_files = QCheckBox(self.tr("Export loose files (Experimental)"))
         self.loose_files.setToolTip(self.tr(
             "Write files directly to their game-relative folders instead of packing 0036/0.pamt and 0.paz, "
             "so XML material files and DDS textures can be inspected or edited directly. Requires DMM 5 or newer; untested in game."

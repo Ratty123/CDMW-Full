@@ -1052,7 +1052,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         asset_authoring_layout.addWidget(asset_authoring_button_widget)
         self.setup_page_layout.addWidget(asset_authoring_group)
 
-        blender_bridge_group = QGroupBox("Blender & Blender Bridge")
+        blender_bridge_group = QGroupBox("Blender & Blender Bridge (Experimental)")
         blender_bridge_layout = QVBoxLayout(blender_bridge_group)
         blender_bridge_layout.setContentsMargins(12, 14, 12, 12)
         blender_bridge_layout.setSpacing(8)

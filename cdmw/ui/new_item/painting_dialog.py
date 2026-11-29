@@ -182,7 +182,7 @@ class PaintingDialog(QDialog):
     def __init__(self, controller, parent: Optional[QWidget] = None, *,
                  viewport_factory: Optional[Callable[[QWidget], object]] = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("New painting")
+        self.setWindowTitle("New painting (Experimental)")
         #: Makes the 3D view's viewport frame (an ItemPreviewFrame) when the 3D tab is first shown.
         self._viewport_factory = viewport_factory or _default_viewport
         self._viewport = None

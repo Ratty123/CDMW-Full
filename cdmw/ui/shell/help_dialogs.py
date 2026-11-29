@@ -248,7 +248,7 @@ class AboutDialog(QDialog):
             return "Assets & Creation"
         if section_id in {"mesh_editor", "placement_studio", "speed_prefabs",
                           "audio_studio", "morph_refit",
-                          "blender_bridge", "live_link"}:
+                          "blender_bridge"}:
             return "Mesh & Placement"
         if section_id.startswith("workflow_") or section_id in {
             "dds_output",

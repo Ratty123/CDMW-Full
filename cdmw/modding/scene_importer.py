@@ -240,6 +240,7 @@ def import_scene_mesh_with_report(
     stop_event: Optional[threading.Event] = None,
     preserve_authoring: bool = False,
     preserve_skinning: bool = False,
+    attach_roundtrip_sidecar: bool = True,
     blender_path: str = "",
 ) -> SceneImportResult:
     raise_if_cancelled(stop_event, "Scene import cancelled.")
@@ -250,7 +251,9 @@ def import_scene_mesh_with_report(
                                   include_external_audit=include_external_audit,
                                   tolerate_missing_texture_files=tolerate_missing_texture_files,
                                   stop_event=stop_event, preserve_authoring=preserve_authoring,
-                                  preserve_skinning=preserve_skinning, blender_path=blender_path)
+                                  preserve_skinning=preserve_skinning,
+                                  attach_roundtrip_sidecar=attach_roundtrip_sidecar,
+                                  blender_path=blender_path)
     if suffix == ".obj":
         mesh = import_obj(str(source_path))
         raise_if_cancelled(stop_event, "Scene import cancelled.")
@@ -343,11 +346,13 @@ def import_scene_mesh_with_report(
     if suffix in {".gltf", ".glb"}:
         return _import_gltf_result(source_path, preserve_authoring=preserve_authoring,
                                    preserve_skinning=preserve_skinning,
+                                   attach_roundtrip_sidecar=attach_roundtrip_sidecar,
                                    include_external_audit=include_external_audit,
                                    tolerate_missing_texture_files=tolerate_missing_texture_files, stop_event=stop_event)
     if suffix == ".fbx":
         return _import_fbx_result(source_path, blender_path=blender_path, preserve_authoring=preserve_authoring,
                                   preserve_skinning=preserve_skinning,
+                                  attach_roundtrip_sidecar=attach_roundtrip_sidecar,
                                   include_external_audit=include_external_audit, tolerate_missing_texture_files=tolerate_missing_texture_files, stop_event=stop_event)
     if suffix in LOCAL_ARCHIVE_MESH_IMPORT_EXTENSIONS:
         source_data = source_path.read_bytes()
@@ -400,7 +405,7 @@ def import_scene_mesh_with_report(
     raise ValueError(f"Unsupported mesh import format: {source_path.suffix or source_path.name}")
 
 
-def _import_zip_result(source_path, *, selected_member, include_external_audit, tolerate_missing_texture_files, stop_event, preserve_authoring, preserve_skinning, blender_path):
+def _import_zip_result(source_path, *, selected_member, include_external_audit, tolerate_missing_texture_files, stop_event, preserve_authoring, preserve_skinning, attach_roundtrip_sidecar=True, blender_path):
     from cdmw.core.model_catalogue import resolve_importable_model_path, zip_importable_member_refs
 
     members = zip_importable_member_refs(source_path, stop_event=stop_event)
@@ -421,6 +426,7 @@ def _import_zip_result(source_path, *, selected_member, include_external_audit, 
         stop_event=stop_event,
         preserve_authoring=preserve_authoring,
         preserve_skinning=preserve_skinning,
+        attach_roundtrip_sidecar=attach_roundtrip_sidecar,
         blender_path=blender_path,
     )
     member_label = str(selected_member or (members[0] if members else resolved_path.name)).replace("\\", "/")
@@ -430,10 +436,14 @@ def _import_zip_result(source_path, *, selected_member, include_external_audit, 
     return result
 
 
-def _import_gltf_result(source_path, *, preserve_authoring, preserve_skinning, include_external_audit, tolerate_missing_texture_files, stop_event):
+def _import_gltf_result(source_path, *, preserve_authoring, preserve_skinning, attach_roundtrip_sidecar=True, include_external_audit, tolerate_missing_texture_files, stop_event):
     from .mesh_glb_interchange import _load_glb_roundtrip_sidecar
     from .mesh_obj_importer import roundtrip_companion_path
-    sidecar = _load_glb_roundtrip_sidecar(source_path) if roundtrip_companion_path(source_path) is not None else None
+    sidecar = (
+        _load_glb_roundtrip_sidecar(source_path)
+        if attach_roundtrip_sidecar and roundtrip_companion_path(source_path) is not None
+        else None
+    )
     effective_preserve = bool(preserve_authoring or sidecar is not None)
     result = import_gltf(
         source_path,
@@ -474,13 +484,17 @@ def _attach_scene_roundtrip_companion(result, sidecar, source_name):
     result.discovered_texture_files = tuple(_dedupe_paths(paths))
 
 
-def _import_fbx_result(source_path, *, blender_path, preserve_authoring, preserve_skinning=False, include_external_audit, tolerate_missing_texture_files, stop_event):
+def _import_fbx_result(source_path, *, blender_path, preserve_authoring, preserve_skinning=False, attach_roundtrip_sidecar=True, include_external_audit, tolerate_missing_texture_files, stop_event):
     import hashlib
     import tempfile
     from cdmw.services.fbx_blender_conversion import configured_blender, convert_fbx_to_glb, copy_loose_textures
     from .mesh_glb_interchange import _load_glb_roundtrip_sidecar
     from .mesh_obj_importer import roundtrip_companion_path
-    sidecar = _load_glb_roundtrip_sidecar(source_path) if roundtrip_companion_path(source_path) is not None else None
+    sidecar = (
+        _load_glb_roundtrip_sidecar(source_path)
+        if attach_roundtrip_sidecar and roundtrip_companion_path(source_path) is not None
+        else None
+    )
     cache = Path(tempfile.gettempdir()) / "cdmw_fbx_import" / hashlib.sha256(source_path.read_bytes()).hexdigest()
     copy_loose_textures(source_path.parent, cache, stop_event)
     conversion = convert_fbx_to_glb(source_path, blender_path or configured_blender(), output_dir=cache, stop_event=stop_event)

@@ -450,6 +450,13 @@ class DmmMountedModsPage(QWidget):
         top_row.addWidget(self.refresh_button)
         layout.addLayout(top_row)
 
+        self.experimental_label = QLabel(self.tr(
+            "Experimental: reading DMM's mounted files is verified offline with DMM 5 only; test in game."
+        ))
+        self.experimental_label.setObjectName("HintLabel")
+        self.experimental_label.setWordWrap(True)
+        layout.addWidget(self.experimental_label)
+
         self.notice_label = QLabel("")
         self.notice_label.setObjectName("mod_management_dmm_notice")
         self.notice_label.setProperty("managementRole", "notice")

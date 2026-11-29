@@ -821,8 +821,8 @@ def test_ui_active_target_session_prefers_selected_hub_object_over_older_edit(mo
     session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
     ui = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.ui")
     try:
-        edit_sess = SimpleNamespace(link_id="armor-11111111", closed=False)
-        hub_sess = SimpleNamespace(link_id="CDMW-22222222", closed=False, pulled_assets={"sword": {}}, active_animation={})
+        edit_sess = SimpleNamespace(link_id="armor-11111111", closed=False, goodbye=lambda *_a, **_k: None)
+        hub_sess = SimpleNamespace(link_id="CDMW-22222222", closed=False, pulled_assets={"sword": {}}, active_animation={}, goodbye=lambda *_a, **_k: None)
         monkeypatch.setattr(session, "_sessions", {"armor-11111111": edit_sess, "CDMW-22222222": hub_sess})
         monkeypatch.setattr(ui.blender_io, "tagged_parts", lambda lid: [SimpleNamespace()] if lid == "armor-11111111" else [])
         monkeypatch.setattr(ui.blender_io, "user_models", lambda _lid: [])
@@ -840,6 +840,19 @@ def test_ui_active_target_session_prefers_selected_hub_object_over_older_edit(mo
         # No active selection falls back to active edit session
         ctx_none = SimpleNamespace(active_object=None, selected_objects=[])
         assert ui._active_target_session(ctx_none, edit_sess, hub_sess) is edit_sess
+
+        # ui.register() / unregister() manages session.on_load_post on bpy.app.handlers.load_post
+        fake_bpy.app.handlers = SimpleNamespace(depsgraph_update_post=[], load_post=[], persistent=lambda fn: fn)
+        fake_bpy.app.timers = SimpleNamespace(is_registered=lambda _fn: False, register=lambda *_a, **_k: None, unregister=lambda *_a: None)
+        fake_bpy.utils.register_class = lambda _c: None
+        fake_bpy.utils.unregister_class = lambda _c: None
+        fake_bpy.types.Scene = SimpleNamespace()
+        fake_bpy.types.TOPBAR_MT_file_import = SimpleNamespace(append=lambda _f: None, remove=lambda _f: None)
+        fake_bpy.types.TOPBAR_MT_file_export = SimpleNamespace(append=lambda _f: None, remove=lambda _f: None)
+        ui.register()
+        assert session.on_load_post in fake_bpy.app.handlers.load_post
+        ui.unregister()
+        assert session.on_load_post not in fake_bpy.app.handlers.load_post
     finally:
         for mod in (
             "cdmw.blender_addon.cdmw_blender_bridge.autofix",
@@ -849,5 +862,292 @@ def test_ui_active_target_session_prefers_selected_hub_object_over_older_edit(mo
             "cdmw.blender_addon.cdmw_blender_bridge.rig_tools",
             "cdmw.blender_addon.cdmw_blender_bridge.session",
             "cdmw.blender_addon.cdmw_blender_bridge.ui",
+        ):
+            sys.modules.pop(mod, None)
+
+
+def test_on_load_post_and_pump_adopt_orphans_recover_disk_package_and_user_models(tmp_path, monkeypatch):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import mailbox, protocol
+
+    fake_bpy, FakeObject, _created, _cols = _make_fake_bpy()
+    fake_bpy.app.version_string = "5.1.1"
+    fake_bpy.app.handlers = SimpleNamespace(
+        depsgraph_update_post=[],
+        load_post=[],
+        persistent=lambda fn: fn,
+    )
+    fake_bpy.app.timers = SimpleNamespace(is_registered=lambda _fn: True, register=lambda *_a, **_k: None, unregister=lambda *_a: None)
+
+    class _ViewLayerObjs:
+        def __init__(self):
+            self.active = None
+            self.names: set[str] = set()
+
+        def __contains__(self, name):
+            return name in self.names
+
+    view_objs = _ViewLayerObjs()
+    fake_bpy.context.view_layer = SimpleNamespace(objects=view_objs)
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    for mod in list(sys.modules):
+        if mod == "cdmw.blender_addon.cdmw_blender_bridge" or mod.startswith("cdmw.blender_addon.cdmw_blender_bridge."):
+            if ".core" not in mod:
+                sys.modules.pop(mod, None)
+    session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    blender_io = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.blender_io")
+    try:
+        monkeypatch.setattr(session.blender_io, "option_report", lambda: {"missing": []})
+
+        # Prior hub package.json on disk for generation 3
+        old_pkg_dir = tmp_path / "CDMW-00000001" / "packages" / "0003"
+        old_pkg_dir.mkdir(parents=True)
+        (old_pkg_dir / "package.json").write_text(
+            json.dumps({
+                "generation": 3,
+                "assets": [{"asset_id": "sword-123456", "stem": "cd_phm_02_sword_0014", "display_name": "Recovered Sword"}],
+                "parts": [{"asset_id": "sword-123456", "part_index": 0, "name": "Blade", "mesh": "Blade"}],
+            }),
+            encoding="utf-8",
+        )
+
+        # Dead edit link on disk WITH package.json source_path
+        edit_pkg_dir = tmp_path / "armor-dead0001" / "packages" / "0002"
+        edit_pkg_dir.mkdir(parents=True)
+        (edit_pkg_dir / "package.json").write_text(
+            json.dumps({
+                "generation": 2,
+                "source_path": "character/model/cd_phm_02_sword_0014.pac",
+                "assets": [{"asset_id": "asset", "stem": "cd_phm_02_sword_0014"}],
+                "parts": [{"asset_id": "asset", "part_index": 0, "name": "Blade", "mesh": "Blade"}],
+            }),
+            encoding="utf-8",
+        )
+
+        link_dir = tmp_path / "CDMW-00000002"
+        sess = session.open_link(link_dir, "CDMW-00000002")
+        sess.state = "connected"
+        # Populate stale state from an earlier scene (including a deleted asset)
+        sess.pulled_assets["deleted-9999"] = {"asset_id": "deleted-9999", "stem": "gone", "source_path": "gone.pac"}
+        sess.package = {"generation": 9, "assets": [{"asset_id": "deleted-9999"}], "parts": []}
+        sess.baseline = {"deleted-9999": "abc"}
+        sess.touched = {"deleted-9999"}
+
+        reopened_hub_obj = FakeObject("Sword_Blade")
+        reopened_hub_obj.type = "MESH"
+        reopened_hub_obj["cdmw_link_id"] = "CDMW-00000001"
+        reopened_hub_obj["cdmw_asset_id"] = "sword-123456"
+        reopened_hub_obj["cdmw_part_index"] = 0
+        reopened_hub_obj["cdmw_generation"] = 3
+        reopened_hub_obj["cdmw_source_path"] = "character/model/cd_phm_02_sword_0014.pac"
+
+        dead_edit_with_src = FakeObject("Edit_Sword_With_Src")
+        dead_edit_with_src.type = "MESH"
+        dead_edit_with_src["cdmw_link_id"] = "armor-dead0001"
+        dead_edit_with_src["cdmw_asset_id"] = "asset"
+        dead_edit_with_src["cdmw_part_index"] = 0
+        dead_edit_with_src["cdmw_generation"] = 2
+
+        dead_edit_no_src = FakeObject("Legacy_Edit_No_Src")
+        dead_edit_no_src.type = "MESH"
+        dead_edit_no_src["cdmw_link_id"] = "legacy-dead0002"
+        dead_edit_no_src["cdmw_asset_id"] = "asset"
+        dead_edit_no_src["cdmw_part_index"] = 0
+        dead_edit_no_src["cdmw_generation"] = 1
+
+        manual_glb = FakeObject("Manual_GLB_Import")
+        manual_glb.type = "MESH"
+        manual_glb["cdmw_part_index"] = 0
+
+        ref_obj = FakeObject("Ref_Body")
+        ref_obj.type = "MESH"
+        ref_obj["cdmw_reference"] = True
+
+        fake_bpy.data.objects = [reopened_hub_obj, dead_edit_with_src, dead_edit_no_src, manual_glb, ref_obj]
+        for o in fake_bpy.data.objects:
+            o.select_get = lambda: False
+            o.data = SimpleNamespace(
+                name=f"{o.name}_Mesh",
+                vertices=[],
+                polygons=[],
+                loops=[],
+                uv_layers=[],
+                corner_normals=[],
+                materials=[],
+            )
+            o.vertex_groups = []
+            o.modifiers = []
+            o.matrix_world = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+            fake_bpy.context.scene.collection.objects.link(o)
+            view_objs.names.add(o.name)
+
+        # Simulate File > Open while already connected
+        session.on_load_post()
+
+        assert "deleted-9999" not in sess.pulled_assets
+        assert reopened_hub_obj["cdmw_link_id"] == "CDMW-00000002"
+        assert "sword-123456" in sess.pulled_assets
+        assert any(str(p.get("asset_id")) == "sword-123456" for p in sess.package["parts"])
+
+        # Dead edit link with source_path recovered from package.json was adopted and remapped from "asset" -> link id
+        assert dead_edit_with_src["cdmw_link_id"] == "CDMW-00000002"
+        assert dead_edit_with_src["cdmw_asset_id"] == "armor-dead0001"
+        assert dead_edit_with_src["cdmw_source_path"] == "character/model/cd_phm_02_sword_0014.pac"
+        assert any(str(p.get("asset_id")) == "armor-dead0001" for p in sess.package["parts"])
+
+        # Legacy dead edit link without source_path and manual GLB remain unlinked for Create New Item
+        assert dead_edit_no_src["cdmw_link_id"] == "legacy-dead0002"
+        models = blender_io.user_models(sess.link_id)
+        assert dead_edit_no_src in models
+        assert manual_glb in models
+        assert reopened_hub_obj not in models
+        assert dead_edit_with_src not in models
+        assert ref_obj not in models
+
+        # Appended orphan appears later and is adopted on pump()
+        appended = FakeObject("Appended_Shield")
+        appended.type = "MESH"
+        appended.select_get = lambda: False
+        appended.data = SimpleNamespace(
+            name="Appended_Shield_Mesh",
+            vertices=[],
+            polygons=[],
+            loops=[],
+            uv_layers=[],
+            corner_normals=[],
+            materials=[],
+        )
+        appended.vertex_groups = []
+        appended.modifiers = []
+        appended.matrix_world = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+        appended["cdmw_link_id"] = "CDMW-00000003"
+        appended["cdmw_asset_id"] = "shield-654321"
+        appended["cdmw_part_index"] = 0
+        appended["cdmw_source_path"] = "weapon/shield.pac"
+        fake_bpy.data.objects.append(appended)
+        view_objs.names.add(appended.name)
+        sess.pump()
+        assert appended["cdmw_link_id"] == "CDMW-00000002"
+        assert "shield-654321" in sess.pulled_assets
+
+        # Deleted entry in pulled_assets never shadows live tagged objects in active_pulled_asset_id/send_target_choices
+        sess.pulled_assets = {"deleted-gone": {"asset_id": "deleted-gone", "stem": "gone"}, **sess.pulled_assets}
+        chosen_aid = sess.active_pulled_asset_id()
+        assert chosen_aid != "deleted-gone"
+        assert chosen_aid in {"sword-123456", "armor-dead0001", "shield-654321"}
+        choice_ids = [cid for cid, _lbl, _desc in sess.send_target_choices()]
+        assert "deleted-gone" not in choice_ids
+        assert "sword-123456" in choice_ids
+    finally:
+        session._sessions.clear()
+        session._last_hub_state.clear()
+        session._pending_gui_send = None
+        for mod in (
+            "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+            "cdmw.blender_addon.cdmw_blender_bridge.session",
+        ):
+            sys.modules.pop(mod, None)
+
+
+def test_adopted_asset_without_package_meta_uses_replacement_checks_and_auto_direct_export(tmp_path, monkeypatch):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import mailbox, protocol
+
+    fake_bpy, FakeObject, _created, _cols = _make_fake_bpy()
+    fake_bpy.app.version_string = "5.1.1"
+    fake_bpy.context.mode = "OBJECT"
+    fake_bpy.context.view_layer = SimpleNamespace(objects=SimpleNamespace(active=None))
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    for mod in list(sys.modules):
+        if mod == "cdmw.blender_addon.cdmw_blender_bridge" or mod.startswith("cdmw.blender_addon.cdmw_blender_bridge."):
+            if ".core" not in mod:
+                sys.modules.pop(mod, None)
+    session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    try:
+        monkeypatch.setattr(session.blender_io, "option_report", lambda: {"missing": []})
+        monkeypatch.setattr(
+            session.blender_io,
+            "snapshot",
+            lambda obj: {
+                "object": obj.name,
+                "asset_id": str(obj.get("cdmw_asset_id", "")),
+                "part_index": int(obj.get("cdmw_part_index", -1)),
+                "positions": [(0.0, 0.0, 0.0)],
+                "faces": [[0, 0, 0]],
+                "vertex_ids": None,
+                "corner_normals": [(0.0, 1.0, 0.0)],
+                "corner_uvs": [(0.0, 0.0)],
+                "weights": [[]],
+                "modifiers": [],
+                "transform_changed": False,
+                "shape_keys": [],
+                "unreturned": [],
+                "vertex_count": 1,
+            },
+        )
+        monkeypatch.setattr(session.blender_io, "extra_objects", lambda _lid: [])
+        monkeypatch.setattr(
+            session.blender_io,
+            "export_parts",
+            lambda _parts, target: target.parent.mkdir(parents=True, exist_ok=True) or target.write_bytes(b"glb-bytes"),
+        )
+
+        obj = FakeObject("Sword")
+        obj.type = "MESH"
+        obj.select_get = lambda: False
+        obj.data = SimpleNamespace(
+            name="SwordMesh",
+            vertices=[],
+            polygons=[],
+            loops=[],
+            uv_layers=[],
+            corner_normals=[],
+            materials=[],
+        )
+        obj.vertex_groups = []
+        obj.modifiers = []
+        obj.matrix_world = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+        obj.find_armature = lambda: None
+        obj["cdmw_link_id"] = "CDMW-00000001"
+        obj["cdmw_asset_id"] = "sword-orphan"
+        obj["cdmw_part_index"] = 0
+        obj["cdmw_source_path"] = "character/model/cd_phm_02_sword_0014.pac"
+        obj["cdmw_node_name"] = "Sword"
+        obj["cdmw_mesh_name"] = "SwordMesh"
+        fake_bpy.data.objects = [obj]
+
+        link_dir = tmp_path / "CDMW-00000002"
+        mb_to_blender = mailbox.Mailbox(link_dir, "CDMW-00000002", outbox=protocol.TO_BLENDER, inbox=protocol.TO_CDMW)
+        sess = session.open_link(link_dir, "CDMW-00000002")
+        sess.state = "connected"
+        assert sess._adopt_orphaned_hub_assets() is True
+        assert sess.package == {}
+
+        # Real replacement check passes without false PART_DUPLICATED even with empty self.package.
+        rep = sess.check("replacement")
+        assert rep["blocked"] is False
+        assert not any(f["code"] == "PART_DUPLICATED" for f in rep["findings"])
+
+        ctx = sess.detect_export_context(inspect_mesh=True)
+        assert ctx["kind"] == "mesh_replacement"
+        assert ctx["route"] == "replacement"
+        assert ctx["mode_label"] == "Full Replacement (topology changed)"
+        assert ctx["missing_package_meta"] is True
+        assert ctx["ready"] is True
+
+        sess.export_direct("dmm_mod", mod_title="Sword Mod")
+        sess.send_return(ctx["route"])
+        sent = mb_to_blender.receive()
+        exp_req = next(m for m in sent if m["type"] == "export_request")
+        ret_req = next(m for m in sent if m["type"] == "return_ready")
+        assert exp_req["body"]["route"] == "auto"
+        assert exp_req["body"]["source_path"] == "character/model/cd_phm_02_sword_0014.pac"
+        assert ret_req["body"]["route"] == "replacement"
+        assert ret_req["body"]["source_path"] == "character/model/cd_phm_02_sword_0014.pac"
+    finally:
+        session._sessions.clear()
+        session._last_hub_state.clear()
+        session._pending_gui_send = None
+        for mod in (
+            "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+            "cdmw.blender_addon.cdmw_blender_bridge.session",
         ):
             sys.modules.pop(mod, None)

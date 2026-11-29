@@ -31,7 +31,6 @@ from cdmw.models import (
 from cdmw.services.mesh_refit_reference_lookup import _dependencies
 from cdmw.services.mesh_rust_rig_tools import pose_preview_active
 from cdmw.services.mesh_service_state import _MeshEditSession
-from cdmw.ui.live_link.studio_apply import cancel_pending_applies
 from cdmw.ui.mesh_editor.documents import MeshDocumentsView, is_occupied_for_document_reuse
 from cdmw.ui.mesh_editor.live_texture_keeping import LiveTextureKeeper
 from cdmw.ui.mesh_editor.pbr_paint_edit_keeping import PbrPaintEditKeeper
@@ -285,11 +284,6 @@ def test_texture_thumbnail_loader_lru_bounds_and_skips_empty() -> None:
     finally:
         loader.deleteLater()
         app.processEvents()
-
-
-def test_cancel_pending_applies_is_safe_when_empty() -> None:
-    _app()
-    cancel_pending_applies()
 
 
 def test_texture_tools_dock_coerces_qimage_live_rgba(tmp_path: Path) -> None:

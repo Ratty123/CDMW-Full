@@ -57,7 +57,7 @@ class DyeTestStudio(QGroupBox):
     palette_released = Signal()
 
     def __init__(self, host_provider: Callable[[], object], parent: Optional[QWidget] = None) -> None:
-        super().__init__("Test dyes (viewport only)", parent)
+        super().__init__("Test dyes (viewport only, experimental)", parent)
         self.setObjectName("new_item_dye_test_studio")
         self._host_provider = host_provider
         self._state = DyeTestState()
@@ -230,7 +230,7 @@ class AppearanceStudioCard(QGroupBox):
     shown = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__("Material finish and maps", parent)
+        super().__init__("Material finish and maps (Experimental)", parent)
         self.setObjectName("new_item_appearance_studio")
         self.setCheckable(True)
         self.setChecked(True)
@@ -282,12 +282,12 @@ class AppearanceStudioCard(QGroupBox):
         self._rows: list = []
         self._overridden: set = set()
         buttons = QHBoxLayout()
-        self.paint = QPushButton("Paint PBR / Masks in 3D…")
+        self.paint = QPushButton("Paint PBR / Masks in 3D (Experimental)…")
         self.paint.setObjectName("new_item_paint_pbr")
         self.paint.setToolTip(PAINT_PBR_HINT)
         self.paint.clicked.connect(self.paint_requested.emit)
         buttons.addWidget(self.paint)
-        self.blender = QPushButton("Edit in Blender…")
+        self.blender = QPushButton("Edit in Blender (Experimental)…")
         self.blender.setObjectName("new_item_edit_in_blender")
         self.blender.setToolTip(BLENDER_HINT)
         self.blender.clicked.connect(self.blender_requested.emit)

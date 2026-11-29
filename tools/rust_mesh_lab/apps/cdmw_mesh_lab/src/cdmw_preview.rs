@@ -957,7 +957,9 @@ impl PreviewApplication {
         self.geometry = PreviewGeometry::from_mesh(&self.mesh);
         self.scene_revision = self.scene_revision.saturating_add(1);
         self.refresh_visible_snapshot();
-        if let Some(window) = &self.window {
+        if self.visible
+            && let Some(window) = &self.window
+        {
             window.request_redraw();
         }
     }
@@ -983,7 +985,9 @@ impl PreviewApplication {
             tracing::warn!("preview could not show its own mesh again: {error}");
             return;
         }
-        if let Some(window) = &self.window {
+        if self.visible
+            && let Some(window) = &self.window
+        {
             window.request_redraw();
         }
     }
@@ -1259,7 +1263,9 @@ impl PreviewApplication {
             self.reupload_custom_hdri();
             self.apply_presentation(false);
             self.render_failures = 0;
-            if let Some(window) = &self.window {
+            if self.visible
+                && let Some(window) = &self.window
+            {
                 window.request_redraw();
             }
             return;
@@ -1285,7 +1291,9 @@ impl PreviewApplication {
         self.render_failures = 0;
         self.apply_presentation(false);
         self.apply_overlays();
-        if let Some(window) = &self.window {
+        if self.visible
+            && let Some(window) = &self.window
+        {
             window.request_redraw();
         }
     }
@@ -4058,7 +4066,9 @@ impl ApplicationHandler for PreviewApplication {
         }
         let child_hwnd = cdmw_win32_embed::window_hwnd(window.as_ref()).unwrap_or(0);
         self.bridge.announce(child_hwnd, self.parent_hwnd, &adapter);
-        window.request_redraw();
+        if self.visible {
+            window.request_redraw();
+        }
     }
 
     fn window_event(
@@ -4094,7 +4104,11 @@ impl ApplicationHandler for PreviewApplication {
             None
         };
         let egui_consumed = egui_response.as_ref().is_some_and(|res| res.consumed);
-        if egui_response.as_ref().is_some_and(|res| res.repaint) {
+        if preview_egui_event_wants_redraw(
+            self.visible,
+            egui_response.as_ref().is_some_and(|res| res.repaint),
+            &event,
+        ) {
             window.request_redraw();
         }
         let pointer_over_hud = !self.icon_capture
@@ -4111,7 +4125,9 @@ impl ApplicationHandler for PreviewApplication {
             WindowEvent::CloseRequested => self.exit_requested = true,
             WindowEvent::Focused(false) => {
                 self.cancel_gesture();
-                window.request_redraw();
+                if self.visible {
+                    window.request_redraw();
+                }
             }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
@@ -4129,7 +4145,9 @@ impl ApplicationHandler for PreviewApplication {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size);
                 }
-                window.request_redraw();
+                if self.visible {
+                    window.request_redraw();
+                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let current = Vec2::new(position.x as f32, position.y as f32);
@@ -4313,6 +4331,7 @@ impl ApplicationHandler for PreviewApplication {
                 let mut hud_clear = false;
                 let mut hud_view_mode_changed = false;
                 let mut hud_changed = false;
+                let mut egui_repaint_delay = None;
                 let egui_frame = if !self.icon_capture && self.renderer.is_some() {
                     self.ensure_egui_hud(&window);
                     self.sync_egui_theme_and_localization();
@@ -4373,6 +4392,10 @@ impl ApplicationHandler for PreviewApplication {
                             hud_browse = res.browse_custom_hdri;
                             hud_clear = res.clear_custom_hdri;
                         });
+                        egui_repaint_delay = full_output
+                            .viewport_output
+                            .get(&egui::ViewportId::ROOT)
+                            .map(|output| output.repaint_delay);
                         self.pending_egui_textures
                             .append(full_output.textures_delta);
                         state.handle_platform_output_with_event_loop(
@@ -4458,6 +4481,11 @@ impl ApplicationHandler for PreviewApplication {
                     self.next_frame = Some(Instant::now() + Duration::from_millis(16));
                 }
                 if self.render_failures == 0
+                    && let Some(delay) = egui_repaint_delay
+                {
+                    schedule_preview_egui_repaint(&mut self.next_frame, delay, Instant::now());
+                }
+                if self.render_failures == 0
                     && let Err(error) = self.advance_texture_uploads()
                 {
                     self.recover_gpu(error);
@@ -4501,7 +4529,10 @@ impl ApplicationHandler for PreviewApplication {
                 Err(error) => self.renderer_failed(error),
             }
         }
-        if changed && let Some(window) = &self.window {
+        if changed
+            && self.visible
+            && let Some(window) = &self.window
+        {
             window.request_redraw();
         }
         if let Some(deadline) = self.next_frame
@@ -4535,6 +4566,27 @@ impl ApplicationHandler for PreviewApplication {
             event_loop.set_control_flow(ControlFlow::Poll);
             event_loop.exit();
         }
+    }
+}
+
+/// Gate egui event-driven redraws on preview visibility and ignore `RedrawRequested`,
+/// because `egui-winit` returns `repaint = true` for `RedrawRequested` itself.
+fn preview_egui_event_wants_redraw(visible: bool, repaint: bool, event: &WindowEvent) -> bool {
+    visible && crate::egui_event_wants_redraw(repaint, event)
+}
+
+/// Schedule egui's timed or immediate (`Duration::ZERO` paced at 60 Hz) repaint on `next_frame`.
+fn schedule_preview_egui_repaint(next_frame: &mut Option<Instant>, delay: Duration, now: Instant) {
+    let deadline = if delay.is_zero() {
+        now.checked_add(Duration::from_millis(16))
+    } else {
+        crate::egui_repaint_deadline(delay, now)
+    };
+    if let Some(deadline) = deadline {
+        *next_frame = Some(match *next_frame {
+            Some(existing) => existing.min(deadline),
+            None => deadline,
+        });
     }
 }
 
@@ -6056,6 +6108,48 @@ mod view_mode_tests {
             assert_eq!(drawn_view_mode(chosen, true), ViewMode::TexturedSolid);
             assert_eq!(drawn_view_mode(chosen, false), chosen);
         }
+    }
+
+    #[test]
+    fn preview_egui_event_wants_redraw_ignores_redraw_requested_and_hidden_windows() {
+        assert!(!preview_egui_event_wants_redraw(
+            true,
+            true,
+            &WindowEvent::RedrawRequested
+        ));
+        assert!(!preview_egui_event_wants_redraw(
+            false,
+            true,
+            &WindowEvent::Focused(true)
+        ));
+        assert!(preview_egui_event_wants_redraw(
+            true,
+            true,
+            &WindowEvent::Focused(true)
+        ));
+        assert!(!preview_egui_event_wants_redraw(
+            true,
+            false,
+            &WindowEvent::Focused(true)
+        ));
+    }
+
+    #[test]
+    fn schedule_preview_egui_repaint_paces_zero_delay_and_preserves_earlier_deadline() {
+        let now = Instant::now();
+        let mut next_frame = None;
+
+        schedule_preview_egui_repaint(&mut next_frame, Duration::MAX, now);
+        assert_eq!(next_frame, None);
+
+        schedule_preview_egui_repaint(&mut next_frame, Duration::ZERO, now);
+        assert_eq!(next_frame, Some(now + Duration::from_millis(16)));
+
+        schedule_preview_egui_repaint(&mut next_frame, Duration::from_millis(100), now);
+        assert_eq!(next_frame, Some(now + Duration::from_millis(16)));
+
+        schedule_preview_egui_repaint(&mut next_frame, Duration::from_millis(5), now);
+        assert_eq!(next_frame, Some(now + Duration::from_millis(5)));
     }
 
     /// Section 8.9 (C1): after a Finish Browse's view keeps the edit's geometry until

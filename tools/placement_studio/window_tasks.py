@@ -616,7 +616,7 @@ class TaskPanelMixin:
             3, "Which animations use an attach point, and pointing them at another one.")
         self._advanced_tabs.addTab(self._diff_view, "File changes")
         self._advanced_tabs.setTabToolTip(4, "Every change as the exact files and values it writes.")
-        self._advanced_tabs.addTab(self._build_blend_page(), "Blend spaces")
+        self._advanced_tabs.addTab(self._build_blend_page(), "Blend spaces (Experimental)")
         self._advanced_tabs.setTabToolTip(
             5, "The stored values of the blend spaces the chart in the combat timeline names.")
         # A dropdown picks the page: five tab captions do not fit the inspector's width, and

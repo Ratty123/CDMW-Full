@@ -252,6 +252,7 @@ class BlenderBridgeController:
             )
             revision = int(service.session_view(session_id).revision)
             partial_pieces = selected_indices is not None and len(selected_indices) < len(all_facts)
+            source_path = str(getattr(working, "path", "") or "").strip()
             extras: dict[str, Any] = {
                 "mesh_revision": revision,
                 "source": stem,
@@ -265,6 +266,8 @@ class BlenderBridgeController:
                     "partial_pieces": partial_pieces,
                 },
             }
+            if source_path:
+                extras["source_path"] = source_path
             if asset_display_name:
                 extras["display_name"] = asset_display_name
             poses = self._poses(working, session) if send_opts["include_poses"] else None

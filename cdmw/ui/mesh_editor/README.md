@@ -114,7 +114,6 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
   return without Review and opens Review for a conflict, a topology change, an
   active Fit, a heavy cloth move (more than 5 percent of the Part's size), a
   replacement that drops cloth, returned textures or an Archive Refit.
-- **Apply + Also Preview in Live Edit** appears only while Live Link is connected.
 - Rig & Weights' **Paint Weights in Blender...** is the same route with a start hint:
   Blender opens in Weight Paint on the active bone's vertex group. Its package is the
   bind pose, whatever pose the Rig page shows.
@@ -1003,7 +1002,7 @@ The draft's `pbr_paint_edit/` is the `pbr_paint_edit` component: relative POSIX 
 machine-local and regenerable; `_copy_draft` (Duplicate, built-mod freezes) skips it,
 and `portable_component_files` never lists it. The UV G-buffer is rebuilt from the mesh
 at every session start and is not kept. `pbr_paint_edit_hooks` exposes the component
-and the baked Plain PBR texture files by role, for Live Link and the Blender Bridge to
+and the baked Plain PBR texture files by role, for the Blender Bridge to
 attach to; nothing there sends or converts anything.
 
 The AI tools `mesh_pbr_paint_state`, `mesh_pbr_paint_layers` and `mesh_uv_overlap`
@@ -2624,9 +2623,7 @@ only.
 
 The posed positions travel as a display-only `rig-pose.json` in the session folder. The
 working mesh, selection and every edit use the bind pose, and Finish, Export Mesh, Edit /
-Paint Weights in Blender, drafts and Build Mod keep writing the bind pose. Live Link's
-Mesh Editor geometry preview stages the bind pose too: its label reads "(bind pose)" while
-a pose is shown, and **Preview in Live Edit** first switches Pose preview off.
+Paint Weights in Blender, drafts and Build Mod keep writing the bind pose.
 
 #### Paint Weights in Blender, drafts and AI connections
 

@@ -204,54 +204,6 @@ def test_pose_preview_off_also_stops_a_playing_clip(tmp_path: Path) -> None:
         authoritative.close_edit_session("authoritative-rust-exact", force_without_saving=True)
 
 
-class _Signal:
-    def __init__(self) -> None:
-        self.calls = []
-
-    def emit(self, *args) -> None:
-        self.calls.append(args)
-
-
-def _live_link_tab(session, capabilities):
-    sent = []
-    tab = SimpleNamespace(
-        standalone_rust_authoring_session=session, standalone_rust_capabilities=tuple(capabilities),
-        status_message_requested=_Signal(),
-        _current_target_entry=lambda: SimpleNamespace(path="owned-rust-exact.pac"),
-        _rust_host_message=lambda event, request_id, extra: {"event": event, **extra},
-        _send_rust_message=lambda message: sent.append(message) or True)
-    return tab, sent
-
-
-def test_live_link_staging_switches_the_rig_pose_preview_off_through_the_helper(tmp_path: Path, monkeypatch) -> None:
-    from cdmw.services.mesh_rust_contract import RUST_HOST_RIG_TOOLS_CAPABILITY
-    from cdmw.ui.live_link import studio_previews as SP
-
-    _source, authoritative, session = _open_exact_session(tmp_path / "s", resolved_rig=True)
-    try:
-        monkeypatch.setattr(SP, "_focused_fence", lambda: ("0123456789abcdef", ""))
-        tab, sent = _live_link_tab(session, [RUST_HOST_RIG_TOOLS_CAPABILITY])
-        assert SP.mesh_geometry_spec(tab).label == "geometry owned-rust-exact.pac"
-        assert sent == []  # no pose: nothing to switch off
-        _rig_command(session, 1, "rig_select_bone", {"bone_index": 3})
-        _rig_command(session, 2, "rig_pose_set_rotation", {"rotation": [0.0, 0.0, 30.0]})
-        spec = SP.mesh_geometry_spec(tab)
-        assert spec.label == "geometry owned-rust-exact.pac (bind pose)"
-        assert sent == [{"event": "cdmw_command", "command": "rig_pose_preview", "arguments": {"enabled": False}}]
-        assert tab.status_message_requested.calls == [(SP.BIND_POSE_NOTE, False)]
-        # What the helper then sends back: the preview off, the pose kept for later.
-        _rig_command(session, 3, "rig_pose_preview", {"enabled": False})
-        shadow = session.shadow_service._session(session.shadow_session_id)
-        assert not shadow.pose_preview_enabled and shadow.bone_pose_rotations
-        # An older helper is not sent a command it does not know; the staged file is the bind pose anyway.
-        _rig_command(session, 4, "rig_pose_preview", {"enabled": True})
-        old, old_sent = _live_link_tab(session, [])
-        assert SP.mesh_geometry_spec(old).label.endswith("(bind pose)") and old_sent == []
-    finally:
-        session.cancel()
-        authoritative.close_edit_session("authoritative-rust-exact", force_without_saving=True)
-
-
 # -- the host's picker step and the AI tools ---------------------------------------------
 
 def test_an_offered_archive_choice_answers_the_rig_picker_and_keeps_the_selection(tmp_path: Path) -> None:

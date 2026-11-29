@@ -70,7 +70,7 @@ holder (`speed_prefabs_tab`) that is neither on the rail nor in the tool stack.
 `cdmw/ui/speed_prefabs/hosting.py` routes each page to the tab that shows it
 (`PAGE_HOSTS`) and fills a host page lazily through `HostedPageSlot`. The tool key
 `speed_prefabs` stays valid for the AI tools (`speed.*`, `tables.editor_*` with
-`where: "speed_prefabs"`), Live Link and `_activate_tool_key`. Building the workspace reads
+`where: "speed_prefabs"`) and `_activate_tool_key`. Building the workspace reads
 nothing: the sets are read when Speed is first shown, and the Prefabs search reads only the
 file index. Opening Prefabs & World or Game Tables never reads an action chart.
 

@@ -541,10 +541,6 @@ def run_gui() -> int:
                 pump_startup_splash,
                 previous_session_unclean=bool(_previous_session_unclean),
             )
-            # Live Link with Crimson Live Edit: a read-only check off the UI thread; no poller when it is off.
-            from cdmw.ui.live_link.controller import install_live_link
-
-            install_live_link(self)
             self._initialize_error_reporting()
 
         def _initialize_existing_instance_activation_polling(self) -> None:

@@ -81,6 +81,16 @@ impl LabApplication {
     }
 
     fn draw_cdmw_blender_bridge_body(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(crate::localization::tr(
+                    "Experimental: test edited meshes in game.",
+                ))
+                .small()
+                .color(ui.visuals().warn_fg_color),
+            )
+            .wrap(),
+        );
         let bridge = self.cdmw_blender_bridge.clone();
         let link = state_str(&bridge, "link_label").unwrap_or("Not linked");
         let sync = state_str(&bridge, "sync_label").unwrap_or("In sync");

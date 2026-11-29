@@ -19,6 +19,4 @@ stages and presets, and the staged composition rules of the unified build. `conf
 the DMM Conflict Inspector's winner, sibling and semantic rules, the five Patch Health tiers
 and the path-anonymising report text. Both are pure: they read no file, DMM, or game.
 
-`live_link/` owns the `live_link_v1` wire rules (`protocol.py`: strict JSON, closed keys, fences, deadlines, the ten operations and the 150-character staged path rule) and the `cdmw_live_link_promotion_v1` record (`promotion.py`). It performs no I/O. `schemas/live_link_v1.json` and `tests/fixtures/live_link_v1/cases.json` are its published contract; Crimson Live Edit's C++ reader runs the same cases.
-
 Related tests: domain-specific tests plus architecture boundary guards under `tests/`.

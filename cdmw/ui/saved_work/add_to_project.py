@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog, QPushButton, QWidget
 
 from cdmw.workers.project_jobs import ProjectJobRunner
 
-BUTTON_TEXT = "Add to Active Project (.cdmwproj)"
+BUTTON_TEXT = "Add to Active Project (.cdmwproj, experimental)"
 _EVENTS_ATTRIBUTE = "_cdmw_project_events"
 
 
@@ -73,7 +73,7 @@ class AddToProjectAction(QObject):
         self._collect = collect
         self._draft_root = draft_root or (lambda: window_draft_root(owner))
         self._pending: Optional[tuple[str, Callable]] = None
-        self.button = QPushButton(self.tr("Add to Active Project (.cdmwproj)"), owner)
+        self.button = QPushButton(self.tr("Add to Active Project (.cdmwproj, experimental)"), owner)
         self.button.setObjectName(f"{studio}AddToActiveProject")
         self.button.setToolTip(self.tr(
             "Add these edits to the project open in Drafts & Mods as one component. Adding again under the same "

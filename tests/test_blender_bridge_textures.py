@@ -138,33 +138,18 @@ def test_cdmw_sends_texture_only_updates_to_blender(linked):
         assert image.getpixel((0, 0)) == (255, 0, 0, 255)
 
 
-def test_live_edit_is_offered_only_when_live_link_is_there(linked, tmp_path, monkeypatch):
+def test_live_edit_is_stubbed_off_for_alpha8(linked, tmp_path):
     from cdmw.services.blender_bridge import live_link
 
     session, controller, peer = linked
     assert live_link.live_link_available() is False
-    previews = []
-    module = types.ModuleType("cdmw.services.live_link")
-    module.preview_service = lambda: SimpleNamespace(available=lambda: True, preview=previews.append)
-    monkeypatch.setitem(sys.modules, "cdmw.services.live_link", module)
-    assert live_link.live_link_available() is True
+    assert "alpha.9" in live_link.preview_in_live_edit(None).casefold()
     _send_with_texture(peer, tmp_path)
     controller.poll()
     review = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
-    assert review["live_link"] is True
-    result = run(session, "blender_bridge_apply", {"token": review["token"], "live_edit": True})["result"]
-    assert result["blender_bridge_live_edit"] is True
-    from cdmw.ui.mesh_editor import blender_bridge_flow
-
-    messages = []
-    tab = SimpleNamespace(standalone_rust_authoring_session=session, standalone_rust_capabilities=(),
-                          status_message_requested=SimpleNamespace(emit=lambda text, error: messages.append(text)),
-                          standalone_workspace=None)
-    monkeypatch.setattr(blender_bridge_flow, "start_polling", lambda tab, controller: None)
-    blender_bridge_flow.after_command(tab, {"command": "blender_bridge_apply"}, {"payload": {}})
-    assert previews == [tab]
-    blender_bridge_flow.after_command(tab, {"command": "blender_bridge_apply"}, {"payload": {}})
-    assert previews == [tab]  # taken once
+    assert review["live_link"] is False
+    result = run(session, "blender_bridge_apply", {"token": review["token"]})["result"]
+    assert result["blender_bridge_live_edit"] is False
 
 
 # -- MCP -------------------------------------------------------------------------------

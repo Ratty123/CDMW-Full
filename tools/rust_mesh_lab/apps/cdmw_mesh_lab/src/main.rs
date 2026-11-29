@@ -9575,7 +9575,7 @@ impl LabApplication {
 
 /// When egui's timed repaint is due: None for an immediate one (drawn at once)
 /// and for "no repaint" (`Duration::MAX`, or anything that does not fit).
-fn egui_repaint_deadline(delay: std::time::Duration, now: Instant) -> Option<Instant> {
+pub(crate) fn egui_repaint_deadline(delay: std::time::Duration, now: Instant) -> Option<Instant> {
     if delay.is_zero() || delay == std::time::Duration::MAX {
         return None;
     }
@@ -9585,7 +9585,7 @@ fn egui_repaint_deadline(delay: std::time::Duration, now: Instant) -> Option<Ins
 /// Whether egui's answer to a window event asks for a frame. egui-winit answers
 /// "repaint" for the redraw itself; requesting another from it drew every frame
 /// back to back, unthrottled under Mailbox presentation (section 8.7 B4).
-fn egui_event_wants_redraw(repaint: bool, event: &WindowEvent) -> bool {
+pub(crate) fn egui_event_wants_redraw(repaint: bool, event: &WindowEvent) -> bool {
     repaint && !matches!(event, WindowEvent::RedrawRequested)
 }
 

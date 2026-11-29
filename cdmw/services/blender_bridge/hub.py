@@ -1040,6 +1040,45 @@ class BlenderBridgeHub:
             matched = [self.pulled_assets[aid] for aid in asset_ids if aid in self.pulled_assets]
             if not matched:
                 src_hint = str(body.get("source_path") or "").strip()
+                norm_hint = src_hint.replace("\\", "/").strip("/").lower()
+                has_local = bool(src_hint and Path(src_hint).is_file())
+                has_archive = bool(
+                    norm_hint
+                    and self.catalog is not None
+                    and getattr(self.catalog, "bodies", None) is not None
+                    and self.catalog.bodies.entry(norm_hint) is not None
+                )
+                if has_local or has_archive:
+                    distinct_aids = list(dict.fromkeys(asset_ids)) or ["asset"]
+                    fallback_aid = next((aid for aid in distinct_aids if aid), distinct_aids[0])
+                    fallback_gen = int(body.get("generation", 0) or 0)
+                    fallback_stem = Path(src_hint).stem or fallback_aid or "mesh"
+                    validation_pkg = {
+                        "generation": fallback_gen,
+                        "assets": [{"asset_id": aid, "stem": fallback_stem} for aid in distinct_aids],
+                        "parts": [],
+                    }
+                    stage_msg = {
+                        **message,
+                        "body": {**body, "route": "replacement", "generation": fallback_gen},
+                    }
+                    try:
+                        staged = stage_return(self.link.root, self.link.private_root, stage_msg, validation_pkg)
+                    except ReturnRefused as exc:
+                        outcome = "superseded" if exc.code == "SUPERSEDED" else "refused"
+                        self.link.send_result(outcome, seq=seq, reasons=[f"{exc.code}: {exc}"])
+                        return {"kind": "refused", "text": str(exc)}
+                    record = {
+                        "seq": staged.seq,
+                        "route": "replacement",
+                        "asset_id": fallback_aid,
+                        "source_path": src_hint,
+                        "staged": staged,
+                        "package": validation_pkg,
+                    }
+                    self.pending_mesh_returns[staged.seq] = record
+                    self.message = f"Blender sent edits for {fallback_stem}."
+                    return {"kind": "hub_mesh_return_ready", **record}
                 reason = (
                     f"No pulled package record matched {src_hint}; re-import it via Browse Archives or open it in Mesh Editor first."
                     if src_hint

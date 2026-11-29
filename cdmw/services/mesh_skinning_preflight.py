@@ -50,33 +50,101 @@ def _path_names_conflicting_player_rig(virtual_path: str, target_pab_path: str) 
     return bool(explicit) and PurePosixPath(rig_path(target_pab_path)).name not in explicit
 
 
-def attach_pac_import_skin(
-    mesh,
-    pac_path,
-    snapshot,
-    target_path,
+_SIDECAR_MESH_ATTRS = (
+    "_cdmw_obj_sidecar_payload",
+    "_cdmw_obj_sidecar_present",
+    "_cdmw_imported_from_obj",
+    "_cdmw_edit_operations",
+    "_cdmw_sidecar_source_asset_hash",
+    "_cdmw_sidecar_source_asset_size",
+)
+
+
+def _clear_foreign_pac_donor_metadata(mesh) -> None:
+    for attr in _SIDECAR_MESH_ATTRS:
+        if hasattr(mesh, attr):
+            delattr(mesh, attr)
+    for part in getattr(mesh, "submeshes", ()) or ():
+        part.source_vertex_offsets = []
+        part.source_vertex_map = []
+        part.source_vertex_map_authority = ""
+        part.source_bone_palette = ()
+        part.source_skin_weight_layout = ""
+        part.source_descriptor_offset = -1
+        part.source_index_offset = -1
+        part.source_index_count = 0
+        part.source_vertex_stride = 0
+        for attr in ("_cdmw_verified_skin_mapping", "_cdmw_skin_weights_changed", "_cdmw_source_palette_size"):
+            if hasattr(part, attr):
+                delattr(part, attr)
+
+
+def _has_foreign_donor_metadata(mesh) -> bool:
+    if getattr(mesh, "_cdmw_obj_sidecar_present", False):
+        return True
+    return any(
+        getattr(part, "source_vertex_offsets", None)
+        or getattr(part, "source_vertex_map", None)
+        or getattr(part, "source_vertex_map_authority", "")
+        or getattr(part, "source_bone_palette", None)
+        or getattr(part, "source_skin_weight_layout", "")
+        for part in (getattr(mesh, "submeshes", ()) or ())
+    )
+
+
+def _target_is_rigid_single_slot(mesh) -> bool:
+    return bool(mesh.submeshes) and all(
+        len(part.bone_indices) == len(part.vertices)
+        and len(part.bone_weights) == len(part.vertices)
+        and all(
+            tuple((index, weight) for index, weight in zip(indices, weights) if weight > 0) == ((0, 1.0),)
+            for indices, weights in zip(part.bone_indices, part.bone_weights)
+        )
+        for part in mesh.submeshes
+    )
+
+
+def _template_is_static_or_rigid(
+    target_data: bytes,
+    target_path: str,
     *,
-    skeleton_edits=(),
-    allow_unresolved_for_transfer: bool = False,
-    stop_event=None,
-):
-    """Resolve a direct ``.pac`` import's skeleton so authored weights keep rig identity."""
-    from pathlib import Path, PurePosixPath
-    from cdmw.domain.cancellation import raise_if_cancelled
-    from cdmw.models import ArchiveEntry
-    from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
-    from cdmw.modding.mesh_deformer import copy_extra_submesh_attrs
-    from cdmw.modding.mesh_glb_interchange import _source_slot_skins
+    attachment_prefab_data: bytes = b"",
+) -> bool:
     from cdmw.modding.mesh_parser import (
+        _pac_embeds_bones,
         decoded_pac_bone_palette,
         pac_bone_palette_candidates,
-        resolve_pac_bone_palette,
+        parse_mesh,
     )
-    from cdmw.modding.skeleton_parser import parse_pab
-    from cdmw.services.local_mesh_source import _index_local_folder, infer_local_mesh_virtual_path
+    from cdmw.modding.skeleton_writer import pab_bone_name_hash
+    from cdmw.services.new_item_variants import _has_exact_socket_attachment
 
-    if str(getattr(mesh, "format", "") or "").casefold() != "pac":
-        return mesh, ()
+    if not target_data:
+        return False
+    if attachment_prefab_data and _has_exact_socket_attachment(attachment_prefab_data, target_path):
+        return True
+    try:
+        target_mesh = parse_mesh(target_data, target_path)
+    except Exception:  # noqa: BLE001 - unreadable template stays fail-closed
+        return False
+    if not target_mesh.submeshes:
+        return False
+    if not any(any(part.bone_weights) for part in target_mesh.submeshes):
+        return True
+    if str(getattr(target_mesh, "format", "") or "").casefold() != "pac":
+        return False
+    if not _target_is_rigid_single_slot(target_mesh):
+        return False
+    if _pac_embeds_bones(target_data):
+        return True
+    decoded = decoded_pac_bone_palette(target_data)
+    if decoded == (pab_bone_name_hash("B_Weapon_0001"),):
+        return True
+    return not decoded and not pac_bone_palette_candidates(target_data)
+
+
+def _clone_mesh_for_skin_preflight(mesh):
+    from cdmw.modding.mesh_deformer import copy_extra_submesh_attrs
 
     working = replace(mesh, submeshes=[])
     for part in mesh.submeshes:
@@ -86,15 +154,76 @@ def attach_pac_import_skin(
             bone_weights=list(part.bone_weights),
         )
         copy_extra_submesh_attrs(part, cloned)
-        cloned.source_vertex_offsets = []
-        cloned.source_vertex_map = []
-        cloned.source_vertex_map_authority = ""
-        cloned.source_bone_palette = ()
-        cloned.source_skin_weight_layout = ""
         if not any(cloned.bone_indices) and not any(cloned.bone_weights):
             cloned.bone_indices = []
             cloned.bone_weights = []
         working.submeshes.append(cloned)
+    _clear_foreign_pac_donor_metadata(working)
+    return working
+
+
+def _clear_imported_skin_for_static_template(mesh):
+    working = _clone_mesh_for_skin_preflight(mesh)
+    working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
+    working.has_bones = False
+    working.interchange_skeleton_edit = None
+    working._cdmw_static_template_skin_cleared_notes = (
+        "The selected template has no character skeleton (static/rigid attachment); "
+        "cleared imported skin weights and imported as static geometry for placement.",
+    )
+    return working
+
+
+def attach_pac_import_skin(
+    mesh,
+    pac_path,
+    snapshot,
+    target_path,
+    *,
+    skeleton_edits=(),
+    allow_unresolved_for_transfer: bool = False,
+    attachment_prefab_data: bytes = b"",
+    stop_event=None,
+):
+    """Resolve a direct ``.pac`` import's skeleton so authored weights keep rig identity."""
+    from pathlib import Path, PurePosixPath
+    from cdmw.domain.cancellation import raise_if_cancelled
+    from cdmw.models import ArchiveEntry
+    from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
+    from cdmw.modding.mesh_glb_interchange import _source_slot_skins
+    from cdmw.modding.mesh_parser import (
+        decoded_pac_bone_palette,
+        pac_bone_palette_candidates,
+        resolve_pac_bone_palette,
+    )
+    from cdmw.modding.skeleton_parser import parse_pab
+    from cdmw.services.local_mesh_source import _index_local_folder, infer_local_mesh_virtual_path
+
+    pac_file = Path(pac_path)
+    is_direct_pac = pac_file.suffix.casefold() == ".pac"
+    if str(getattr(mesh, "format", "") or "").casefold() != "pac" and not _has_foreign_donor_metadata(mesh):
+        return mesh, ()
+
+    working = _clone_mesh_for_skin_preflight(mesh)
+
+    if not is_direct_pac:
+        notes_list: list[str] = []
+        cleaned_submeshes = []
+        cleared_unskinned = False
+        for part in working.submeshes:
+            has_raw = any(part.bone_indices) or any(part.bone_weights)
+            if has_raw and not part.interchange_skin:
+                cleaned_submeshes.append(clear_authored_skin(part))
+                cleared_unskinned = True
+            else:
+                cleaned_submeshes.append(part)
+        working.submeshes = cleaned_submeshes
+        if cleared_unskinned:
+            notes_list.append(
+                f"{pac_file.name} carried companion PAC weights without a glTF rig; imported without bone weights."
+            )
+        working.has_bones = has_authored_skin(working)
+        return working, tuple(notes_list)
 
     if not has_authored_skin(working):
         working.has_bones = False
@@ -105,7 +234,6 @@ def attach_pac_import_skin(
         for part in working.submeshes
         for row in part.bone_indices
     )
-    pac_file = Path(pac_path)
     raise_if_cancelled(stop_event)
     pac_data = pac_file.read_bytes()
 
@@ -113,11 +241,20 @@ def attach_pac_import_skin(
         target_skel, _target_skel_data, target_pab_path, _applied_edit = template_skeleton(
             snapshot, target_path, skeleton_edits=skeleton_edits
         )
-    except ValueError:
+    except ValueError as exc:
         if is_rigid_single_slot:
             working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
             working.has_bones = False
             return working, ("Source PAC uses rigid single-slot binding; imported as static geometry for this template.",)
+        if "fixed-layout PAB" not in str(exc) and _template_is_static_or_rigid(
+            snapshot.payload(target_path), target_path, attachment_prefab_data=attachment_prefab_data
+        ):
+            working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
+            working.has_bones = False
+            return working, (
+                "The selected template has no character skeleton (static/rigid attachment); "
+                "cleared source PAC weights and imported as static geometry for placement.",
+            )
         if allow_unresolved_for_transfer:
             working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
             working.has_bones = False
@@ -436,9 +573,10 @@ def template_skeleton(snapshot, target_path, skeleton_edit=None, *, skeleton_edi
     from cdmw.modding.skeleton_parser import parse_pab
 
     by_path, by_basename = snapshot.archive_index_maps()
+    target_data = snapshot.payload(target_path)
     entry, _report = resolve_skeleton_for_model(
         snapshot.entry(target_path), archive_entries_by_normalized_path=by_path,
-        archive_entries_by_basename=by_basename, pac_data=snapshot.payload(target_path),
+        archive_entries_by_basename=by_basename, pac_data=target_data,
         read_entry_data=lambda item: snapshot.payload(item.path),
     )
     if entry is None:
@@ -447,6 +585,8 @@ def template_skeleton(snapshot, target_path, skeleton_edit=None, *, skeleton_edi
     skeleton = parse_pab(skeleton_data, entry.path)
     if skeleton.parser_mode != "fixed" or skeleton.parse_warning:
         raise ValueError("The selected template's skeleton is not a complete fixed-layout PAB.")
+    if not resolve_pac_bone_palette(target_data, skeleton):
+        raise ValueError("The selected template has no unique matching skeleton.")
     if skeleton_edit is None:
         skeleton_edit = next((edit for edit in skeleton_edits if edit.path == rig_path(entry.path)), None)
     if skeleton_edit is not None:
@@ -536,7 +676,8 @@ def _missing_bone_advice(error, skeleton, pab_path, skeleton_edits):
 
 
 def prepare_new_item_skin(mesh, snapshot, target_path, *, choices=(), stop_event=None, palette_extension_bones=(),
-                          transfer_transform=None, skeleton_edit=None, skeleton_edits=()):
+                          transfer_transform=None, skeleton_edit=None, skeleton_edits=(),
+                          attachment_prefab_data: bytes = b""):
     """Resolve the exact captured template/PAB through snapshot provenance.
 
     With a skeleton edit for the template's rig (``skeleton_edit``, or the
@@ -549,8 +690,15 @@ def prepare_new_item_skin(mesh, snapshot, target_path, *, choices=(), stop_event
 
     raise_if_cancelled(stop_event)
     original = snapshot.payload(target_path)
-    skeleton, skeleton_data, pab_path, skeleton_edit = template_skeleton(
-        snapshot, target_path, skeleton_edit, skeleton_edits=skeleton_edits)
+    try:
+        skeleton, skeleton_data, pab_path, skeleton_edit = template_skeleton(
+            snapshot, target_path, skeleton_edit, skeleton_edits=skeleton_edits)
+    except ValueError as exc:
+        if "fixed-layout PAB" not in str(exc) and _template_is_static_or_rigid(
+            original, target_path, attachment_prefab_data=attachment_prefab_data
+        ):
+            return _clear_imported_skin_for_static_template(mesh), ()
+        raise
     used = used_added_bones(mesh, skeleton_edit, choices) if skeleton_edit is not None else ()
     if skeleton_edit is not None and not used:
         # Nothing ships the edit then (Build plan keeps it only for used bones), so

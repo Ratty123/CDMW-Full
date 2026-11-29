@@ -2,8 +2,8 @@ schema_version = "1.0.0"
 
 id = "cdmw_blender_bridge"
 version = "3.0.0"
-name = "CDMW Bridge"
-tagline = "Crimson Desert Blender Studio backed by CDMW"
+name = "CDMW Bridge (Experimental)"
+tagline = "Crimson Desert Blender Studio backed by CDMW (Experimental)"
 maintainer = "Crimson Desert Mod Workbench"
 type = "add-on"
 tags = ["Import-Export", "Game Engine"]

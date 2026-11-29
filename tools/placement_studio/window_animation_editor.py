@@ -239,7 +239,7 @@ class AnimationEditorMixin:
         create_form = kit.Form()
         create_form.add_wide(self._clip_edit_title)
 
-        self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Live Webcam Puppet"))
+        self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Live Webcam Puppet (Experimental)"))
         self._live_mocap_toggle_button.setObjectName("EditorPrimaryButton")
         self._live_mocap_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self._live_mocap_toggle_button.setToolTip(translate_active_ui_text(
@@ -247,19 +247,19 @@ class AnimationEditorMixin:
         ))
         self._live_mocap_toggle_button.clicked.connect(self._toggle_live_mocap_panel)
 
-        self._mocap_capture_button = QPushButton(translate_active_ui_text("Track Video / Studio…"))
+        self._mocap_capture_button = QPushButton(translate_active_ui_text("Track Video / Studio (Experimental)…"))
         self._mocap_capture_button.setToolTip(
             "Track body motion from an .mp4/.mov video or webcam directly onto this character."
         )
         self._mocap_capture_button.clicked.connect(self._open_mocap_studio)
 
-        self._mocap_import_button = QPushButton("Import Mocap…")
+        self._mocap_import_button = QPushButton("Import Mocap (Experimental)…")
         self._mocap_import_button.setToolTip(
             "Import .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx animations onto Bip01."
         )
         self._mocap_import_button.clicked.connect(self._open_mocap_import)
 
-        self._bridge_edit_blender_button = QPushButton("Edit in Blender")
+        self._bridge_edit_blender_button = QPushButton("Edit in Blender (Experimental)")
         self._bridge_edit_blender_button.setToolTip(
             "Open Blender directly via CDMW Blender Bridge with this clip & rig loaded."
         )
@@ -1333,7 +1333,7 @@ class AnimationEditorMixin:
         if skeleton is None or not getattr(skeleton, "bones", ()):
             QMessageBox.warning(
                 self,
-                translate_active_ui_text("Import Mocap Animation"),
+                translate_active_ui_text("Import Mocap Animation (Experimental)"),
                 translate_active_ui_text("Load a character first before importing motion capture."),
             )
             return

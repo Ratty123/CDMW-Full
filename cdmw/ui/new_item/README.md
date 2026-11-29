@@ -1798,8 +1798,6 @@ exported `.pae`/`.paem` or a `.cdmw` package.
 - **Show stage floor** (`effect_ground_visible`) toggles the ground plane independently.
 - The emitter list mutes an emitter when unticked in the preview only; **Solo selected**
   and **Show all** isolate or restore layers without changing exported data.
-- **Preview in Live Edit** sends the staged effect through `effect_apply`, with
-  **Clear Live Preview** beside it.
 - A one-line notice states that stage controls are viewport-only, summarizes active
   approximations, and prompts in-game verification.
 

@@ -64,6 +64,12 @@ class PatchHealthPage(QWidget):
         self.banner.setProperty("warningBanner", True)
         self.banner.hide()
         layout.addWidget(self.banner)
+        self.experimental_label = QLabel(self.tr(
+            "Experimental: Patch Health and rebase previews are verified offline only; test rebuilt mods in game."
+        ), self)
+        self.experimental_label.setObjectName("HintLabel")
+        self.experimental_label.setWordWrap(True)
+        layout.addWidget(self.experimental_label)
         row = QHBoxLayout()
         self.audit_button = QPushButton(self.tr("Audit Loadout"), self)
         self.audit_button.setObjectName("PatchHealthAudit")

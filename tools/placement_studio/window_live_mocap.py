@@ -227,7 +227,7 @@ class LiveMocapMixin:
         self._live_mocap_status = kit.AutoHideHint("")
         form.add_wide(self._live_mocap_status)
 
-        outer.addWidget(kit.Section(translate_active_ui_text("Live Webcam Puppet"), form, expanded=True))
+        outer.addWidget(kit.Section(translate_active_ui_text("Live Webcam Puppet (Experimental)"), form, expanded=True))
         panel.setVisible(False)
         return panel
 
@@ -318,7 +318,7 @@ class LiveMocapMixin:
         skeleton = self._editor_skeleton()
         ok, reason = is_humanoid_skeleton(skeleton)
         if not ok:
-            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet"), reason)
+            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet (Experimental)"), reason)
             return
 
         stop_pb = getattr(self, "_stop_playback", None)
@@ -565,7 +565,7 @@ class LiveMocapMixin:
             viewport.set_moving(False)
         if error:
             self._live_mocap_status.setText(error)
-            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet"), error)
+            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet (Experimental)"), error)
             return
         if seq is None or not seq.frames:
             self._live_mocap_sequence = None
@@ -709,7 +709,7 @@ class LiveMocapMixin:
             )
             cleaned = apply_mocap_cleanup(rep.clip, skeleton, opts, base_clip=template)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet"), str(exc))
+            QMessageBox.warning(self, translate_active_ui_text("Live Webcam Puppet (Experimental)"), str(exc))
             return
         self._stop_live_mocap(hide_panel=True, restore_pose=False)
         self._apply_mocap_result(cleaned, "live_webcam", opts, raw_clip=rep.clip)
@@ -729,7 +729,7 @@ class LiveMocapMixin:
             self._live_mocap_record_button.setText(translate_active_ui_text("Record"))
             if hide_panel:
                 self._live_mocap_panel.setVisible(False)
-                self._live_mocap_toggle_button.setText(translate_active_ui_text("Live Webcam Puppet"))
+                self._live_mocap_toggle_button.setText(translate_active_ui_text("Live Webcam Puppet (Experimental)"))
         if restore_pose:
             if getattr(self, "_playback", None) is not None and self._playback.loaded:
                 apply_fn = getattr(self, "_apply_playback_frame", None)

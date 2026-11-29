@@ -131,27 +131,10 @@ def test_live_link_stages_the_bind_pose_while_a_pose_is_previewed(tmp_path: Path
         assert not pose_preview_active(service, key)  # Rest is the bind pose
         _rig_command(session, 3, "rig_pose_set_rotation", {"rotation": [20.0, 0.0, 70.0]})
         assert pose_preview_active(service, key)
-        # What Live Link's Mesh Editor preview stages: the shadow snapshot, rebuilt.
+        # What bind-pose staging captures: the shadow snapshot, rebuilt.
         staged, _ = service.rebuild_result_from_snapshot(session._source_coordinate_snapshot(
             service.capture_export_snapshot(key)))
         assert staged.data == bind.data == source
-    finally:
-        session.cancel()
-        authoritative.close_edit_session("authoritative-rust-exact", force_without_saving=True)
-
-
-def test_live_link_geometry_label_names_the_bind_pose(tmp_path: Path, monkeypatch) -> None:
-    from cdmw.ui.live_link import studio_previews as SP
-
-    _source, authoritative, session = _open_exact_session(tmp_path / "s", resolved_rig=True)
-    try:
-        monkeypatch.setattr(SP, "_focused_fence", lambda: ("0123456789abcdef", ""))
-        tab = SimpleNamespace(standalone_rust_authoring_session=session,
-                              _current_target_entry=lambda: SimpleNamespace(path="owned-rust-exact.pac"))
-        assert SP.mesh_geometry_spec(tab).label == "geometry owned-rust-exact.pac"
-        _rig_command(session, 1, "rig_select_bone", {"bone_index": 3})
-        _rig_command(session, 2, "rig_pose_set_rotation", {"rotation": [0.0, 0.0, 30.0]})
-        assert SP.mesh_geometry_spec(tab).label == "geometry owned-rust-exact.pac (bind pose)"
     finally:
         session.cancel()
         authoritative.close_edit_session("authoritative-rust-exact", force_without_saving=True)

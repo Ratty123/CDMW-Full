@@ -65,6 +65,11 @@ class PerksPanel(QGroupBox):
             "they do not add damage, stats or elemental status effects."
         )
         layout.addWidget(self._legacy_intro)
+        self._experimental_note = NoteLabel(
+            "Experimental: gameplay perks and visual effect changes require in-game verification.",
+            WARN,
+        )
+        layout.addWidget(self._experimental_note)
 
         perks = self._build_perks_section()
         layout.addWidget(perks)

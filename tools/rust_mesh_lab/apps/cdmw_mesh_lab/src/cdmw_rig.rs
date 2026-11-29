@@ -1101,7 +1101,7 @@ impl LabApplication {
                 let paint = ui
                     .add_enabled(
                         idle && blocked.is_none(),
-                        Button::new(crate::localization::tr("Paint Weights in Blender...")),
+                        Button::new(crate::localization::tr("Paint Weights in Blender (Experimental)...")).wrap(),
                     )
                     .on_hover_text(crate::localization::tr(
                         "Open this mesh in Blender through Blender Bridge, in Weight Paint on the active bone. Return it with Blender Bridge's Review and Apply; the PAC palette and 6 / 4-slot checks run again then.",

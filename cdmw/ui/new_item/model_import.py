@@ -1328,7 +1328,8 @@ def load_model_import_source(
                 raise ValueError(_nothing_to_import(chosen, root))
         raise_if_cancelled(stop_event)
         scene = import_scene_mesh_with_report(Path(model_path), include_external_audit=False,
-                                              preserve_skinning=True, stop_event=stop_event)
+                                              preserve_skinning=True, attach_roundtrip_sidecar=False,
+                                              stop_event=stop_event)
         raise_if_cancelled(stop_event)
         preview_model = parsed_mesh_to_preview_model(scene.mesh)
         texture_count = int(attach_scene_preview_textures(preview_model, scene, Path(model_path)) or 0)

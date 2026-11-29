@@ -84,7 +84,7 @@ class TemplatePanel(QGroupBox):
         row.addWidget(self.worn_by_label)
         row.addWidget(self.worn_by)
         # Paintings are not cloned through the equipment steps; they have a template of their own.
-        self.painting_button = QPushButton("New painting...")
+        self.painting_button = QPushButton("New painting (Experimental)...")
         self.painting_button.setObjectName("new_item_new_painting")
         self.painting_button.setToolTip("Add your own pictures as new paintings in a DMM mod, each in a frame of the game.")
         self.painting_button.clicked.connect(self._open_painting_dialog)

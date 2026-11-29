@@ -81,6 +81,7 @@ class RustMeshEditorHostFrame(QFrame):
     """Hosts one process-owned winit child and owns its failure/result UI."""
 
     retry_requested = Signal()
+    report_error_requested = Signal()
     focus_requested = Signal()
     run_validation_requested = Signal()
     build_mod_requested = Signal()
@@ -155,6 +156,11 @@ class RustMeshEditorHostFrame(QFrame):
         self._retry_button.setObjectName("MeshEditorRustHostRetry")
         self._retry_button.clicked.connect(self.retry_requested.emit)
         retry_row.addWidget(self._retry_button)
+        self._report_error_button = QPushButton("View Error Report...", self._status_page)
+        self._report_error_button.setObjectName("MeshEditorRustHostReportError")
+        self._report_error_button.clicked.connect(self.report_error_requested.emit)
+        self._report_error_button.setVisible(False)
+        retry_row.addWidget(self._report_error_button)
         retry_row.addStretch(1)
         status_layout.addLayout(retry_row)
         status_layout.addStretch(1)
@@ -476,6 +482,7 @@ class RustMeshEditorHostFrame(QFrame):
         self._set_child_visible(False)
         self._status_label.setText("")
         self._retry_button.setVisible(False)
+        self._report_error_button.setVisible(False)
         self._pages.setCurrentWidget(self._status_page)
         self._pages.setVisible(True)
 
@@ -485,6 +492,7 @@ class RustMeshEditorHostFrame(QFrame):
         self._set_child_visible(False)
         self._status_label.setText(str(message or "Preparing Mesh Editor..."))
         self._retry_button.setVisible(False)
+        self._report_error_button.setVisible(False)
         self._pages.setCurrentWidget(self._status_page)
         self._pages.setVisible(True)
 
@@ -494,14 +502,23 @@ class RustMeshEditorHostFrame(QFrame):
         self._set_child_visible(False)
         self._status_label.setText(str(message or "Mesh Editor failed."))
         self._retry_button.setVisible(True)
+        self._report_error_button.setVisible(False)
         self._pages.setCurrentWidget(self._status_page)
         self._pages.setVisible(True)
+
+    def set_error_actions(self, *, can_retry: bool = True, can_report: bool = False) -> None:
+        """Configure the Retry and View Error Report actions on the status page."""
+
+        self._retry_button.setVisible(bool(can_retry))
+        self._report_error_button.setVisible(bool(can_report))
 
     def failure_shown(self) -> str:
         """The error this page shows with Retry, in the interface's language, or "" while it
         shows anything else (read by AI tools, which must not go by the message's words)."""
 
-        if self._pages.currentWidget() is self._status_page and not self._retry_button.isHidden():
+        if self._pages.currentWidget() is self._status_page and (
+            not self._retry_button.isHidden() or not self._report_error_button.isHidden()
+        ):
             return str(self._status_label.text() or "Mesh Editor failed.")
         return ""
 

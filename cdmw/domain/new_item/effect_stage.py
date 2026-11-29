@@ -128,23 +128,11 @@ def stage_notice(stage: EffectStage, *, approximated: int = 0) -> str:
     return "; ".join(parts) + ". Verify the effect in game."
 
 
-def live_edit_layer_args(stem: str) -> Optional[dict]:
-    """``effect_apply`` arguments for Live Link, or None without a stem."""
-
-    from cdmw.domain.live_link.promotion import _layer_id
-
-    stem = str(stem or "").strip()
-    if not stem:
-        return None
-    return {"stem": stem, "layer_id": _layer_id({"stem": stem})}
-
-
 __all__ = [
     "BACKDROPS",
     "BLOOM_STRENGTH_RANGE",
     "EffectStage",
     "MOTIONS",
-    "live_edit_layer_args",
     "normalize_backdrop",
     "normalize_motion",
     "normalize_muted",

@@ -1,6 +1,7 @@
 """Authored GLB -> New Item import -> real shared PAC output, without a body."""
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -741,3 +742,242 @@ def test_new_item_controller_import_pac_retains_interchange_skin_for_skinning_di
     _finish(app, tab.controller)
     assert tab.controller.model_import.skinning_reports[0].policy == "transfer"
     assert tab.controller.model_import.raw_import_mesh.submeshes[0].interchange_skin
+
+
+def _rigid_single_slot_pac(pac_bytes: bytes) -> bytes:
+    from cdmw.modding.mesh_parser import parse_mesh
+
+    raw = bytearray(pac_bytes)
+    parsed = parse_mesh(pac_bytes, "rigid.pac")
+    for sub in parsed.submeshes:
+        for offset in sub.source_vertex_offsets:
+            raw[offset + 20:offset + 28] = bytes(8)
+            raw[offset + 28:offset + 34] = bytes([255, 0, 0, 0, 0, 0])
+            raw[offset + 39] = 63
+    return bytes(raw)
+
+
+def _rigid_single_slot_no_palette_pac(service, sid):
+    from tests.test_mesh_rust_authoring import _pac_fixture
+
+    return _rigid_single_slot_pac(_pac_fixture(skinned=True))
+
+
+def test_sidecar_glb_from_pac_exports_imports_cleanly_for_armor_with_and_without_skeleton(editor, tmp_path):
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from cdmw.modding.mesh_totals import refresh_mesh_totals
+    from cdmw.modding.scene_importer import import_scene_mesh_with_report
+    from cdmw.services.mesh_skinning_preflight import (
+        attach_pac_import_skin,
+        has_authored_skin,
+        prepare_new_item_skin,
+    )
+
+    service, sid, order = editor
+    snapshot = service.capture_export_snapshot(sid)
+    bones = [(f"bone{i}", 0x12340000 + i) for i in range(8)]
+    pab_bytes = _noncollinear_pab_bytes(bones)
+    pab_path = "character/model/1_pc/1_phm/phm_01.pab"
+    target_path = "character/model/1_pc/1_phm/armor/template_armor.pac"
+    skel = parse_pab_for_test(pab_bytes, pab_path)
+    snap = _pac_snapshot({target_path: snapshot.original_data, pab_path: pab_bytes})
+
+    # 1. Sidecar GLB exported WITH skeleton: load_model_import_source keeps GLB format + flip_v and preserves weights.
+    mesh_sk = service.working_mesh(sid, clone=True)
+    mesh_sk.interchange_skeleton = skel
+    for sub in mesh_sk.submeshes:
+        sub.bone_indices = [(1, 2)] * len(sub.vertices)
+        sub.bone_weights = [(0.25, 0.75)] * len(sub.vertices)
+    out_sk = tmp_path / "with_skel"
+    paths_sk = export_glb(mesh_sk, out_sk, "armor_with_skel", skeleton=skel, bone_palette=order)
+    glb_sk = Path(paths_sk[0])
+    assert Path(str(glb_sk) + ".meta.json").is_file()
+
+    src_sk = load_model_import_source(glb_sk)
+    try:
+        assert str(src_sk.scene.mesh.format).casefold() == "glb"
+        assert src_sk.flip_texture_v is True
+        assert getattr(src_sk.scene, "uvs_v_flipped", False) is True
+        assert not getattr(src_sk.scene.mesh, "_cdmw_obj_sidecar_present", False)
+        assert not src_sk.scene.mesh.submeshes[0].source_vertex_map_authority
+        attached_sk, notes_sk = attach_pac_import_skin(src_sk.scene.mesh, src_sk.model_path, snap, target_path)
+        assert attached_sk is src_sk.scene.mesh and notes_sk == ()
+        mapped, _reports = prepare_new_item_skin(attached_sk, snap, target_path)
+        snapshot.mesh.interchange_skeleton = skel
+        written = _write(snapshot, mapped).submeshes[0]
+        assert dict(zip(written.bone_indices[0], written.bone_weights[0])) == pytest.approx({1: 0.25, 2: 0.75}, abs=1 / 255)
+    finally:
+        src_sk.cleanup()
+
+    # Defense-in-depth: even if attach_pac_import_skin receives a sidecar-attached mesh directly, it never parses GLB as PAC.
+    sidecar_scene = import_scene_mesh_with_report(glb_sk, include_external_audit=False, preserve_skinning=True)
+    assert str(sidecar_scene.mesh.format).casefold() == "pac"
+    assert sidecar_scene.mesh.submeshes[0].source_vertex_map_authority == "target_donor_record"
+    cleaned_sk, notes_direct = attach_pac_import_skin(sidecar_scene.mesh, glb_sk, snap, target_path)
+    assert cleaned_sk.has_bones
+    assert notes_direct == ()
+    assert cleaned_sk.submeshes[0].source_vertex_map_authority == ""
+    assert cleaned_sk.submeshes[0].source_vertex_offsets == []
+    assert not hasattr(cleaned_sk, "_cdmw_obj_sidecar_present")
+
+    # 2. Sidecar GLB exported WITHOUT skeleton: load_model_import_source is unrigged, and direct defense-in-depth clears raw weights.
+    mesh_nosk = service.working_mesh(sid, clone=True)
+    for sub in mesh_nosk.submeshes:
+        sub.bone_indices = [(1, 2)] * len(sub.vertices)
+        sub.bone_weights = [(0.5, 0.5)] * len(sub.vertices)
+    out_nosk = tmp_path / "no_skel"
+    paths_nosk = export_glb(mesh_nosk, out_nosk, "armor_no_skel", skeleton=None)
+    glb_nosk = Path(paths_nosk[0])
+    assert Path(str(glb_nosk) + ".meta.json").is_file()
+
+    src_nosk = load_model_import_source(glb_nosk)
+    try:
+        assert not has_authored_skin(src_nosk.scene.mesh)
+    finally:
+        src_nosk.cleanup()
+
+    sidecar_nosk = import_scene_mesh_with_report(glb_nosk, include_external_audit=False, preserve_skinning=True)
+    assert has_authored_skin(sidecar_nosk.mesh)
+    cleaned_nosk, notes_nosk = attach_pac_import_skin(sidecar_nosk.mesh, glb_nosk, snap, target_path)
+    assert not cleaned_nosk.has_bones
+    assert not has_authored_skin(cleaned_nosk)
+    assert any("without a glTF rig" in n for n in notes_nosk)
+
+
+def test_rigged_glb_and_nonrigid_pac_on_static_and_socket_weapon_templates_clear_weights_and_fail_closed_on_wearables(
+    studio, editor, tmp_path, monkeypatch
+):
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.modding.skeleton_writer import pab_bone_name_hash
+    from cdmw.services.mesh_skinning_preflight import (
+        attach_pac_import_skin,
+        has_authored_skin,
+        prepare_new_item_skin,
+        template_skeleton,
+    )
+    from tests.test_mesh_rust_authoring import _pac_fixture, _with_resolvable_bone_palette
+    from tests.test_new_item_variant_rig import (
+        MODEL as _VARIANT_RIG_MODEL,
+        PREFAB as _VARIANT_RIG_PREFAB,
+        _pac as _variant_rig_pac,
+        _snapshot as _variant_rig_snapshot,
+    )
+    from tests.test_mesh_weapon_collisions import weapon_fixture
+    from tests.test_pac_short_bone_palette import HEAD as _HEAD_HASH, WEAPON as _WEAPON_HASH, _helmet
+
+    app, tab = studio
+    service, sid, order = editor
+    snapshot = service.capture_export_snapshot(sid)
+    bones = [(f"bone{i}", 0x12340000 + i) for i in range(8)]
+    pab_bytes = _noncollinear_pab_bytes(bones)
+    phm_pab_path = "character/model/1_pc/1_phm/phm_01.pab"
+
+    # Build a rigged source GLB (export via test helper)
+    glb_src = tmp_path / "rigged_weapon.glb"
+    glb_mesh = service.working_mesh(sid, clone=True)
+    from cdmw.modding.mesh_glb_interchange import export_glb
+
+    exported_glb = export_glb(glb_mesh, tmp_path, "rigged_weapon", skeleton=parse_pab_for_test(pab_bytes, phm_pab_path), bone_palette=order)
+    glb_src = Path(exported_glb[0])
+    Path(str(glb_src) + ".meta.json").unlink(missing_ok=True)
+    loaded = load_model_import_source(glb_src)
+    try:
+        rigged_mesh = loaded.scene.mesh
+        assert has_authored_skin(rigged_mesh)
+
+        # Form 1: unskinned PAC weapon
+        unskinned_pac = _pac_fixture(skinned=False)
+        w1_path = "character/model/1_pc/1_phm/weapon/unskinned_sword.pac"
+        w1_snap = _pac_snapshot({w1_path: unskinned_pac, phm_pab_path: pab_bytes})
+        out1, rep1 = prepare_new_item_skin(rigged_mesh, w1_snap, w1_path)
+        assert not out1.has_bones and not has_authored_skin(out1) and rep1 == ()
+        assert getattr(out1, "_cdmw_static_template_skin_cleared_notes", ())
+
+        # Form 2: rigid single-slot PAC with no bone palette
+        rigid_pac = _rigid_single_slot_no_palette_pac(service, sid)
+        w2_path = "character/model/1_pc/1_phm/weapon/rigid_sword.pac"
+        w2_snap = _pac_snapshot({w2_path: rigid_pac, phm_pab_path: pab_bytes})
+        with pytest.raises(ValueError, match="no unique matching skeleton"):
+            template_skeleton(w2_snap, w2_path)
+        out2, rep2 = prepare_new_item_skin(rigged_mesh, w2_snap, w2_path)
+        assert not out2.has_bones and not has_authored_skin(out2) and rep2 == ()
+
+        # Form 3: embedded B_Weapon_0001 weapon PAC even WITH phm_01.pab in snapshot!
+        emb_weapon_pac = weapon_fixture()
+        w3_path = "character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_swd_0001.pac"
+        w3_snap = _pac_snapshot({w3_path: emb_weapon_pac, phm_pab_path: pab_bytes})
+        with pytest.raises(ValueError, match="no unique matching skeleton"):
+            template_skeleton(w3_snap, w3_path)
+        out3, rep3 = prepare_new_item_skin(rigged_mesh, w3_snap, w3_path)
+        assert not out3.has_bones and not has_authored_skin(out3) and rep3 == ()
+
+        # Form 4: 1-entry (B_Weapon_0001,) short palette weapon PAC (real in-place decoded 1-bone palette)
+        w4_pac = _rigid_single_slot_pac(_helmet((_WEAPON_HASH,)))
+        w4_path = "character/model/1_pc/1_phm/weapon/cd_phm_01_sword_0288.pac"
+        w4_snap = _pac_snapshot({w4_path: w4_pac})
+        out4, _rep4 = prepare_new_item_skin(rigged_mesh, w4_snap, w4_path)
+        assert not out4.has_bones and not has_authored_skin(out4)
+
+        # Form 5: socket-attached weapon with non-rigid tassel submesh + _attachedSocketName prefab
+        w5_snap = _variant_rig_snapshot()
+        prefab_bytes = w5_snap.payload(_VARIANT_RIG_PREFAB)
+        out5, _rep5 = prepare_new_item_skin(rigged_mesh, w5_snap, _VARIANT_RIG_MODEL, attachment_prefab_data=prefab_bytes)
+        assert not out5.has_bones and not has_authored_skin(out5)
+
+        # Non-rigid multi-slot .pac imported onto static weapon template clears weights too.
+        foreign_pac = tmp_path / "foreign_multi.pac"
+        foreign_pac.write_bytes(_with_resolvable_bone_palette(_pac_fixture(skinned=True), tuple(0x99990000 + i for i in range(8))))
+        src_pac = load_model_import_source(foreign_pac)
+        try:
+            pac_out, pac_notes = attach_pac_import_skin(src_pac.scene.mesh, foreign_pac, w3_snap, w3_path)
+            assert not pac_out.has_bones and not has_authored_skin(pac_out)
+            assert any("static/rigid attachment" in n for n in pac_notes)
+        finally:
+            src_pac.cleanup()
+
+        # Fail-closed guard 1: multi-bone wearable PAC whose .pab is missing STILL raises!
+        missing_armor_path = "character/model/1_pc/1_phm/armor/cd_phm_00_ub_0001.pac"
+        missing_armor_snap = _pac_snapshot({missing_armor_path: snapshot.original_data})
+        with pytest.raises(ValueError, match="no unique matching skeleton"):
+            prepare_new_item_skin(rigged_mesh, missing_armor_snap, missing_armor_path)
+
+        # Fail-closed guard 2: 1-bone helmet (Bip01 Head) whose .pab is missing STILL raises!
+        helmet_pac = _rigid_single_slot_pac(_helmet((_HEAD_HASH,)))
+        missing_helmet_path = "character/model/1_pc/2_phw/hel/cd_phw_00_hel_00_0151.pac"
+        missing_helmet_snap = _pac_snapshot({missing_helmet_path: helmet_pac})
+        with pytest.raises(ValueError, match="no unique matching skeleton"):
+            prepare_new_item_skin(rigged_mesh, missing_helmet_snap, missing_helmet_path)
+    finally:
+        loaded.cleanup()
+
+    # Controller flow: rigged GLB imported onto socket-attached weapon clears skinning_target and runs fitted_placement.
+    real_snap = tab.controller.snapshot
+
+    class _WeaponSnapProxy:
+        def __getattr__(self, name):
+            return getattr(real_snap, name)
+
+        def has_entry(self, path):
+            return path in w5_snap.entries
+
+        def payload(self, path):
+            return w5_snap.payload(path)
+
+        def entry(self, path):
+            return w5_snap.entry(path)
+
+        def archive_index_maps(self):
+            return w5_snap.archive_index_maps()
+
+    monkeypatch.setattr(tab.controller, "snapshot", _WeaponSnapProxy())
+    monkeypatch.setattr(tab.controller, "_active_variant", (_VARIANT_RIG_PREFAB, _VARIANT_RIG_MODEL))
+    monkeypatch.setattr(tab.controller, "template_primary_entry", lambda: w5_snap.entry(_VARIANT_RIG_MODEL))
+    assert tab.controller.start_model_import(glb_src)
+    _finish(app, tab.controller)
+    imp = tab.controller.model_import
+    assert imp is not None
+    assert imp.skinning_target == ""
+    assert imp.skinning_reports == ()
+    assert not imp.raw_import_mesh.has_bones
+    assert not tab.model_panel.skinning_button.isEnabled()
+    assert any("static/rigid attachment" in n for n in imp.notes)

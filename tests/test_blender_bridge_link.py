@@ -1022,3 +1022,91 @@ def test_hub_coalesces_queued_searches_and_catalog_caches_dds_char_and_skeletons
     assert p1 is p2
     bodies.set_source(None)
     assert bodies._skeleton_cache == {} and bodies._pose_cache == {}
+
+
+def test_controller_edit_in_blender_records_source_path_and_hub_stages_source_fallback(tmp_path):
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.package import rewrite_glb_json
+    from tests.test_blender_bridge_bodies import _archive, _body_pac
+
+    bodies, index = _archive(tmp_path)
+    bodies._dmm_library = lambda: None
+    target_path = "character/model/1_pc/1_phm/nude/cd_phm_00_nude_00_0001.pac"
+    catalog = ArchiveMeshCatalog(bodies)
+    assert index.files.get(target_path)
+
+    # Create a real package via a source hub first to get valid GLB bytes with part extras,
+    # then close that hub and clear pulled_index.json so a fresh Hub has no pulled record.
+    hub1 = BlenderBridgeHub(tmp_path / "ws", resolve_body=bodies.resolve, list_targets=bodies.targets, catalog=catalog, alive=lambda _p: True)
+    try:
+        peer1 = FakeBlender(hub1.link.root, hub1.link.link_id)
+        peer1.hello()
+        hub1.poll()
+        peer1.receive()
+        peer1.mailbox.send("asset_pull_request", {"kind": "mesh", "path": target_path})
+        hub1.poll()
+        peer1.receive()
+        aid = peer1.package["assets"][0]["asset_id"]
+        glb_bytes = rewrite_glb_json(peer1.original_glb(aid), lambda _d: None)
+    finally:
+        hub1.close()
+
+    pulled_idx = tmp_path / "ws" / "blender_bridge_private" / "pulled_index.json"
+    if pulled_idx.is_file():
+        pulled_idx.unlink()
+
+    hub2 = BlenderBridgeHub(tmp_path / "ws", resolve_body=bodies.resolve, list_targets=bodies.targets, catalog=catalog, alive=lambda _p: True)
+    try:
+        assert hub2.pulled_assets == {}
+        peer2 = FakeBlender(hub2.link.root, hub2.link.link_id)
+        peer2.hello()
+        hub2.poll()
+        peer2.receive()
+
+        ret_dir = peer2.root / "returns" / "orphan_ret"
+        ret_dir.mkdir(parents=True)
+        ret_glb = ret_dir / f"{aid}.glb"
+        ret_glb.write_bytes(glb_bytes)
+
+        # Unknown source_path is still refused.
+        peer2.mailbox.send(
+            "return_ready",
+            {
+                "route": "edit",
+                "generation": 9,
+                "source_path": "character/model/does_not_exist.pac",
+                "files": [protocol.file_ref(peer2.root, ret_glb, role="asset", asset_id=aid)],
+            },
+        )
+        refused = hub2.poll()
+        assert refused == [{"kind": "refused", "text": "No pulled mesh matched this return."}]
+
+        # Valid archive source_path is accepted and staged as a replacement handoff for Mesh Editor.
+        peer2.mailbox.send(
+            "return_ready",
+            {
+                "route": "edit",
+                "generation": 9,
+                "source_path": target_path,
+                "files": [protocol.file_ref(peer2.root, ret_glb, role="asset", asset_id=aid)],
+            },
+        )
+        accepted = hub2.poll()
+        assert [e["kind"] for e in accepted] == ["hub_mesh_return_ready"]
+        assert accepted[0]["route"] == "replacement"
+        assert accepted[0]["source_path"] == target_path
+    finally:
+        hub2.close()
+
+
+def test_edit_in_blender_package_carries_source_path(tmp_path, exact):
+    _source, _service, session = exact
+    controller, _ = bridge(session, tmp_path / "ws_src")
+    run(session, "blender_bridge_edit", {"_blender": fake_blender_exe(tmp_path)})
+    assert controller.link is not None
+    expected_path = str(
+        getattr(session.shadow_service.working_mesh(session.shadow_session_id, clone=False), "path", "")
+    )
+    assert controller.link.package.get("source_path") == expected_path
+    assert controller.link.package.get("source_path")

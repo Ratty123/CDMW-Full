@@ -585,7 +585,7 @@ class ArchiveBrowserActionMixin:
         if entry.extension in {".paac", ".paacdesc"}:
             _add_menu_section("data", "Action Chart")
             if is_editable_action_chart_path(entry.path):
-                edit_chart_action = menu.addAction(menu_icons["data"], "Edit Action Chart...")
+                edit_chart_action = menu.addAction(menu_icons["data"], "Edit Action Chart (Experimental)...")
                 edit_chart_action.setToolTip(
                     "Change the chart's clips, blend spaces, sockets, effects and timing, then export a DMM mod."
                 )

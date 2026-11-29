@@ -26,8 +26,6 @@ Imported model roots are leased by readers and retired through
 `new_item_cleanup_worker.py` only after those leases finish, so replacement, discard,
 failure, and shutdown never block the UI thread on recursive cleanup.
 
-`live_link_worker.py` runs Live Link's read-only probe on the thread pool and its mailbox poll thread (started only when Crimson Live Edit is installed with `LiveLink=1`), with generation-checked results and a nonblocking shutdown.
-
 ## Focused checks
 
 Related tests: `tests/test_workers.py` and worker entries under `tests/`.

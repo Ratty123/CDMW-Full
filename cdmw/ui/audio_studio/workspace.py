@@ -109,6 +109,12 @@ class AudioStudioWorkspace(QWidget):
         header.addWidget(self.status_label, 1)
         header.addWidget(self.reload_button)
         layout.addLayout(header)
+        self.experimental_label = QLabel(
+            "Experimental: Audio & Voiceover edits are checked offline only; test exported mods in game."
+        )
+        self.experimental_label.setObjectName("HintLabel")
+        self.experimental_label.setWordWrap(True)
+        layout.addWidget(self.experimental_label)
         self.tabs = _CurrentPageTabWidget(self)
         self.tabs.setObjectName("audioStudioTabs")
         self.hirc_page = HircEventsPage(self)

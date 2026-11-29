@@ -158,7 +158,6 @@ def test_settings_setup_and_window_menu_expose_blender_bridge(tmp_path, app, mon
     from PySide6.QtCore import QSettings
     from cdmw.ui.settings_tab import SettingsTab
     from cdmw.ui.shell.menus import ShellMenusMixin
-    from cdmw.ui.live_link.chip import LiveLinkStatusChip
     from PySide6.QtWidgets import QMainWindow
 
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
@@ -180,8 +179,8 @@ def test_settings_setup_and_window_menu_expose_blender_bridge(tmp_path, app, mon
 
     shell = _DummyShell()
     shell._build_shell_menus()
-    assert isinstance(shell.live_link_chip, LiveLinkStatusChip)
-    assert shell.blender_bridge_action.text() == "Blender Bridge..."
+    assert shell.live_link_chip is None
+    assert shell.blender_bridge_action.text() == "Blender Bridge (Experimental)..."
     shell.close()
 
 

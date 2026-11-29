@@ -39,7 +39,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Reopen the picker or use Refresh DMM to read installed updates; an updated reference must be selected again. Mods remain separately installed. CDMW does not read CC’s private profiles or apply its automatic fitting rules. New items that keep the game’s original parts can use those rules in game; custom parts need their own fitting. Wearable by writes eligibility into the new item, independently of Equip All Armor. An unrestricted template already allows all characters.</p>
     <p>New parts export as additive registrations for DMM 4.4.0 or newer, preserving the shared part table. Enable the item registrations entry alongside the archive in DMM. CDMW does not add duplicate CC/FAF/FAM part rules. Dyes on new models need their own model-path rows and supported material mappings. Preview and export checks do not prove in-game fit or equipping.</p>
     <h4>Paintings</h4>
-    <p><b>New painting...</b>, beside Find on the Template page, adds your own pictures as new paintings. Choose a frame (the frames the game's paintings use, listed by size), a PNG or JPG picture, and whether the picture fills the canvas or shows whole. Type a name and a description; English is required and other languages fall back to it. <b>Add painting</b> puts several paintings into one build.</p>
+    <p><b>New painting (Experimental)...</b>, beside Find on the Template page, adds your own pictures as new paintings. Choose a frame (the frames the game's paintings use, listed by size), a PNG or JPG picture, and whether the picture fills the canvas or shows whole. Type a name and a description; English is required and other languages fall back to it. <b>Add painting</b> puts several paintings into one build.</p>
     <p>The middle of the dialog shows the result. <b>Front view</b> draws the chosen frame to scale with your picture on its canvas, as soft as the texture the build writes. <b>3D view</b> shows the frame's own mesh from the game with your picture on its canvas, in Create New Item's 3D preview; drag to turn it and scroll to zoom. Neither is the game itself. <b>Build log</b>, beside the status line, shows what the last build wrote.</p>
     <p><b>Build mod</b> writes a DMM mod folder. Each painting gets its own item, gimmick and housing object with new keys and joins the paintings' housing group. The frame's mesh is shared and the picture becomes a texture of its own, so no painting of the game is replaced. To add more paintings later, build them into the same folder; the paintings already in it are kept. A folder holding another mod is refused.</p>
     <p>A new painting keeps the price and knowledge entry of a game painting with the same frame, and is added to no shop or item group. Custom paintings have not been tested in the game: whether they appear in the housing menu, and how a player obtains one, are not established.</p>
@@ -82,7 +82,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Write stock item package exports the current combat and item settings for the selected template without building a new-item plan. It keeps the existing item identity and allocates no new item IDs. Appearance, new-item names and shop placement use normal new-item export. Stock edits require item.overrides version 1 and matching sources. Compatible fields compose; conflicting replacements and changes to borrowed records refuse. Select existing localization references; new localized text requires a new item. Opaque auxiliary payloads and runtime lookups remain source dependencies.</p>
     <h4>Visual Effects</h4>
     <p>Browse effects, filter by category or timing, and inspect the selected effect in the placed preview. Review layers, emitters and attachment placement, then apply staged changes before planning. Visual effects and gameplay perks are separate; choose perks in Stats, Perks &amp; Prices.</p>
-    <p>The Stage tab changes only how the preview looks and never what is exported. <b>Backdrop</b> offers Studio, Dark Arena, Dusk and Night Torch (dimming ambient fill accordingly). <b>Light the item from the effect</b> adds up to four clustered point lights from glowing particles and lightning onto the item and floor. <b>Motion</b> (Static, Idle sway, Weapon swing, Orbit path) moves the stage item so non-local particles and ribbons trail through world space, and <b>Show stage floor</b> toggles the ground plane. Untick an emitter to mute it, choose <b>Solo selected</b> to isolate one, choose <b>Show all</b> to restore all, or use <b>Preview in Live Edit</b> when connected.</p>
+    <p>The Stage tab changes only how the preview looks and never what is exported. <b>Backdrop</b> offers Studio, Dark Arena, Dusk and Night Torch (dimming ambient fill accordingly). <b>Light the item from the effect</b> adds up to four clustered point lights from glowing particles and lightning onto the item and floor. <b>Motion</b> (Static, Idle sway, Weapon swing, Orbit path) moves the stage item so non-local particles and ribbons trail through world space, and <b>Show stage floor</b> toggles the ground plane. Untick an emitter to mute it, choose <b>Solo selected</b> to isolate one, or choose <b>Show all</b> to restore all.</p>
     <p>The HDR pass accumulates additive glow without per-particle clipping, renders scene-copy screen refraction, 2D RG distortion, dedicated mask/base/normal textures, signed Fresnel rims, lit alpha smoke, GPU-instanced meshes, connected cubic B-spline ribbons, crossed beams, 3D vector fields, 128-sample spline tracks and parent-child sub-emitter carriers. These are offline viewport approximations calibrated against shader disassembly and shipped assets, not live in-game proof; verify exported effects in game.</p>
     <h4>Distribution</h4>
     <p>Choose how the player obtains the item: a supported shop, recipe, reward or item group. Review quantities, prices, ingredients and dependencies. Recipes and reward edits remain experimental. A valid item record without a working distribution route may never become available during normal play.</p>
@@ -160,7 +160,7 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
                   <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, <a href="topic:live_link">Live Link</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
+                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
                   <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
@@ -538,7 +538,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Action charts, blend spaces and sequences store clips and sub-charts relative to the folders the game reads them from. Those paths count as confirmed references, and an action chart's Asset Family lists the clips, blend spaces, sub-charts and prefabs it names.</p>
                 <h4>Edit an action chart</h4>
                 <ol>
-                  <li>In Archive Browser, click Action Charts and choose Find Action Chart by Character..., select a character's weapon slot and click Edit Chart. You can also right-click an action chart (.paac) and choose Edit Action Chart....</li>
+                  <li>In Archive Browser, click Action Charts and choose Find Action Chart by Character..., select a character's weapon slot and click Edit Chart. You can also right-click an action chart (.paac) and choose Edit Action Chart (Experimental)....</li>
                   <li>Under each slot, the finder lists the charts that slot's chart includes. Which chart plays depends on the weapons equipped, so check the slot for that loadout and its included charts: Kliff's dual-wield idle comes from dualweapon_upper, which his SubWeapon chart includes.</li>
                   <li>On the Animations tab, select an animation. Change its clip or blend space and click Set for This Animation; other animations that play the same clip keep theirs.</li>
                   <li>Use Clip Length sets the animation's Clip end to the length of the clip in the Clip field. Show in Archive Browser finds that clip so you can preview it while the editor stays open.</li>
@@ -769,7 +769,7 @@ class AboutDocumentationEnglishMixin:
                   <li><b>Touch-up and cleanup</b> has the brushes Add weight, Subtract weight, Set weight and Smooth weights: choose one and drag over the model. Each stroke is one Undo step. Auto-Normalize keeps the active bone's value and shares the rest, and L &harr; R symmetry paints the mirrored side too.</li>
                   <li><b>Smooth Selected</b>, <b>Set / Flood</b>, <b>Prune Tiny</b>, <b>Mirror L &rarr; R</b> and <b>Mirror R &rarr; L</b> clean up the selected vertices. For a mirror, select the receiving side.</li>
                   <li><b>Transfer from Reference</b> copies weights from the nearest surface of another open Part, chosen in Reference Part. <b>Donor PAC from Game Archives...</b> and <b>Donor PAC File...</b> do the same from a PAC made for the same skeleton. Bones are matched by name, and bones this file's palette lacks are dropped.</li>
-                  <li><b>Paint Weights in Blender...</b> opens the mesh in Blender in Weight Paint on the active bone. Return it with Review and Apply in Blender Bridge; the palette and 6 / 4-bone checks run again then.</li>
+                  <li><b>Paint Weights in Blender (Experimental)...</b> opens the mesh in Blender in Weight Paint on the active bone. Return it with Review and Apply in Blender Bridge; the palette and 6 / 4-bone checks run again then.</li>
                 </ul>
                 <p><b>Test the weights in a pose</b></p>
                 <ul>
@@ -778,7 +778,7 @@ class AboutDocumentationEnglishMixin:
                   <li><b>Pose-test in Rig</b>, in Morph &amp; Refit's Cross-Body Port options, opens this page with Pose preview on.</li>
                 </ul>
                 <p>A game vertex holds six bones, or four on cloth. Frame bone and Frame influence move the camera only.</p>
-                <div class="doc-callout doc-warning"><b>Preview only:</b> a pose is shown on screen and is never saved. Finish, exports, drafts, Blender Bridge and Live Link keep the bind pose, and Live Link's preview is named "(bind pose)". It is CDMW's own skinning, not the game's animation, so it does not show how the item deforms in game. A transfer is refused when the selection is far from its donor, and a donor must use this mesh's skeleton. Pose preview shows one file at a time: for a worn set, open one piece.</div>
+                <div class="doc-callout doc-warning"><b>Preview only:</b> a pose is shown on screen and is never saved. Finish, exports, drafts and Blender Bridge keep the bind pose. It is CDMW's own skinning, not the game's animation, so it does not show how the item deforms in game. A transfer is refused when the selection is far from its donor, and a donor must use this mesh's skeleton. Pose preview shows one file at a time: for a worn set, open one piece.</div>
                 <h4>Morph &amp; Refit</h4>
                 <p>For an existing item, start with Open in Mesh Editor. Load or assign the body driver, load the garments, select their parts and bind them. Inspect the fit at cuffs, underarms, belts and thin trim. Reset discards a preview; Bake keeps it. Refit changes geometry, not the skeleton or animation.</p>
                 <p>Bake is the last step in Morph &amp; Refit, not the export. After Bake, the panel names the next steps: choose Finish Edit Mesh at the top right, then Build Mod on the page that opens. With Free Edit output, Finish saves the package instead.</p>
@@ -1053,9 +1053,9 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Drafts &amp; Mods</b> (Authoring) holds project workspaces, and <b>Mod Management</b> (Utilities) has the Conflict Inspector and Patch Health tabs. A project (.cdmwproj) gathers edits from several tools and builds them as one DMM mod. The game's files and DMM's settings are only read.</p>
                 <p><b>Build a project</b></p>
                 <ol>
-                  <li>In Project workspace (.cdmwproj) click New... and choose an empty folder. To return to a project later, choose it in the project box.</li>
+                  <li>In Project workspace (.cdmwproj, experimental) click New... and choose an empty folder. To return to a project later, choose it in the project box.</li>
                   <li>Click Add Recipe... or Add Mod Folder... to bring files in. Select drafts, built mods or item packages in the list and click Link Selected Work (they stay where they are) or Adopt Selected Work (their files are copied into the project).</li>
-                  <li>Add to Active Project (.cdmwproj), on Bus Mixer and Batch Replace, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
+                  <li>Add to Active Project (.cdmwproj, experimental), on Bus Mixer and Batch Replace, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
                   <li>Untick a component in the Included column to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
                   <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build, so untick one of them.</li>
                   <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths; Import .cdmwproj.zip... reads one.</li>
@@ -1074,40 +1074,6 @@ class AboutDocumentationEnglishMixin:
                   <li>Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase to list the files that would change. Click Apply Rebase to write them; if the game changed meanwhile, preview again.</li>
                 </ol>
                 <div class="doc-callout doc-warning"><b>Experimental:</b> projects, the Conflict Inspector and Patch Health have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. A project cannot name a priority winner from the interface yet. AI apps can read all three through experimental tools that change nothing.</div>
-                """,
-            },
-            {
-                "id": "live_link",
-                "title": "Live Link",
-                "summary": "Connect CDMW with Crimson Live Edit to pick the items you wear in game, preview edits on the running game and take Live Edit's changes back into the studios (experimental).",
-                "keywords": "live link crimson live edit in game preview running game pick from game setup LiveLink CdmwDirectory promote live edits apply draw stow move speed placement transparency shader modes translucent veil clear glass cutout eyecover ghost status chip drawer experimental",
-                "html": """
-                <p><b>Live Link</b> connects CDMW with Crimson Live Edit, an in-game companion mod you install separately. It reads what Live Edit reports, sends your edits to the running game as previews and brings Live Edit's changes back into the studios. Nothing is injected, and no game archive or save is changed.</p>
-                <p><b>What you need</b></p>
-                <ul>
-                  <li>A Crimson Live Edit build that includes Live Link, installed in the game's bin64 folder with the game closed. CDMW does not install it.</li>
-                  <li>The game folder chosen in Browse Archives.</li>
-                  <li>LiveLink=1 in CrimsonLiveEdit.ini, which Setup writes after you confirm. CDMW writes nothing else into the game folder.</li>
-                </ul>
-                <p><b>Connect</b></p>
-                <ol>
-                  <li>Choose More, then Window, then Live Link... to open the drawer. The Live Link chip beside Activity opens it too.</li>
-                  <li>Click Setup..., then Detect. Get Crimson Live Edit opens its download page.</li>
-                  <li>Tick Turn Live Link on (LiveLink=1) and click Write Settings.... CDMW lists each change, backs up the file and writes only after you confirm. A source copy can also tick Let Live Edit's helpers use this CDMW (CdmwDirectory).</li>
-                  <li>Start the game. The chip changes from Waiting to Ready; Build Mismatch means Live Edit runs another game build.</li>
-                </ol>
-                <p><b>Use it in the studios</b></p>
-                <ol>
-                  <li>Click Pick from Game in Browse Archives, Mesh Editor, Texture Editor, Motion &amp; Combat or Create New Item and choose the item Live Edit has focused or equipped. A model's path is reported only for the focused item.</li>
-                  <li>Click Preview in Live Edit to show the Mesh Editor's working mesh with unfinished edits, the Texture Editor's edited texture or Create New Item's GLB or ZIP model. The Mesh Editor's menu adds Preview Painted Material in Live Edit and Preview Original Model in Live Edit.</li>
-                  <li>Click Draw in Game in Motion &amp; Combat; its menu has Stow in Game and Preview Move Speed in Game (Moves &amp; Speed set).</li>
-                  <li>Click Clear Live Preview to put the item back. A preview is sent once and never resent; if Live Edit does not answer in time, it may still apply it once.</li>
-                </ol>
-                <p><b>Take Live Edit's changes back</b></p>
-                <p>In the drawer, Promote Live Edits keeps them as To a CDMW Draft or Keep Last Preview as a Mod. Apply in Create New Item, Apply in Motion &amp; Combat, Apply Move Speed in Motion &amp; Combat and Apply Materials in Mesh Editor put them into the studios' own controls, and Open Promoted Record... reopens a kept record.</p>
-                <p><b>Shader modes</b></p>
-                <p>Apply Materials in Mesh Editor maps only Live Edit's Translucent to Equipment glass, Veil to Sheer net veil and Clear glass to Layered glass, without its per-part values. Cutout, EyeCover, Texture cutout, Ghost, smoothness and metallic work in Live Edit only: the drawer names them and the Mesh Editor is not changed.</p>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> Live Link has only been checked offline, with tests and a stand-in for the game. No preview has been seen in game: how a preview looks, what Clear Live Preview restores, the placement offset and the glow strength are untested there. AI apps can read the link and send approved previews through the experimental Live Link tools.</div>
                 """,
             },
             {
@@ -1153,7 +1119,7 @@ class AboutDocumentationEnglishMixin:
                 "id": "blender_bridge",
                 "title": "Blender Bridge",
                 "summary": "Edit an open mesh in Blender through the CDMW Bridge add-on, then review and apply the result (experimental).",
-                "keywords": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures live link live edit cloth archive refit replacement install update blender 5.1.1 experimental",
+                "keywords": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures cloth archive refit replacement install update blender 5.1.1 experimental",
                 "html": """
                 <p><b>Blender Bridge</b> (Mesh Editor, Output) links the open mesh to Blender through the bundled <b>CDMW Bridge</b> add-on. You edit in Blender and send the result back, and CDMW checks it before it touches the mesh. Blender never writes game files.</p>
                 <p><b>Edit a mesh in Blender</b></p>
@@ -1173,17 +1139,16 @@ class AboutDocumentationEnglishMixin:
                   <li>A worn set opens as one package, and only the pieces you changed are applied.</li>
                   <li>Test Pose buttons in Blender preview Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing. Some come from game clips and some are built-in turns. Send always uses Rest.</li>
                   <li>Send to CDMW with modified textures sends changed textures. They land in the Docked Textures panel with their own Undo, and need one matching texture open in the Texture Editor. A glTF metallic-roughness map is not pasted. Texture Editor edits on the linked mesh are pushed to Blender.</li>
-                  <li>Apply + Also Preview in Live Edit appears only while Live Link is connected.</li>
                   <li>To start in Blender, auto-connect to the open CDMW Hub (or click Launch CDMW), then browse loaded archives from Browse &amp; Import or File &gt; Import &gt; Crimson Desert (CDMW)...: Meshes, Complete Characters (.app_xml onto one fused armature), Animations (.paa onto a selected armature or rig), or Ref Rigs.</li>
                   <li>When several pulled assets are open in Blender, pick Send Target before checking or sending; CDMW automatically opens Mesh Editor, Create New Item, or Motion &amp; Combat &gt; Clip Editor for returned work.</li>
                   <li>From Blender alone, the installed v3.0.0 add-on can start a silent headless engine (--bridge-daemon) when CDMW is closed, organizes tools into three drawers (Import, Rig &amp; Weights, Export &amp; Mod) plus Add-on Preferences, adds category chips, Favorites, LOD filtering, and local .pac/.pam/.pamlod/.paa/.cdmw file import, and provides Auto-Bind, Transfer Weights, Clean &amp; Limit (6/4 bones), and Mirror L/R in Rig &amp; Weights.</li>
-                  <li>Direct Build DMM Mod... and Export Game File... write clean mod folders or .pac/.pam/.pamlod/.paa files through CDMW's exporter without modifying .paz/.pamt game archives, alongside Open in CDMW and Preview in Game (Live Link).</li>
+                  <li>Direct Build DMM Mod... and Export Game File... write clean mod folders or .pac/.pam/.pamlod/.paa files through CDMW's exporter without modifying .paz/.pamt game archives, alongside Open in CDMW.</li>
                 </ul>
                 <p><b>Cloth</b></p>
                 <p>A same-topology edit keeps a Part's cloth binding, and such a Part holds at most 4 weights per vertex. A changed shape cannot keep it: the replacement drops the binding, so bind cloth again in Cloth / Guides.</p>
                 <p>While an Archive Refit is open, Edit in Blender is disabled: finish the refit first, then edit the result in Blender. Worn sets are not stopped.</p>
                 <p>AI connections can read the link and send the same commands, and each change asks first. They cannot install the add-on.</p>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> Blender 5.1.1 is the only version proven. Its checks ran on CDMW's own test files, one in a visible window, and the add-on says "untested version" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Jiggle, real game characters and Live Link with the game were not tested. Test every mod in game.</div>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> Blender 5.1.1 is the only version proven. Its checks ran on CDMW's own test files, one in a visible window, and the add-on says "untested version" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Jiggle and real game characters were not tested. Test every mod in game.</div>
                 """,
             },
             {

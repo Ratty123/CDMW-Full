@@ -58,6 +58,7 @@ fn the_helper_announces_and_decodes_the_blender_bridge_event() {
 fn the_output_section_shows_the_link_and_starts_edit_in_blender() -> TestResult {
     let mut ui = bridge_ui(connected())?;
     ui.reveal("Blender Bridge")?;
+    ui.reveal("Experimental: test edited meshes in game.")?;
     ui.reveal("Connected · In sync")?;
     ui.reveal("Blender 5.1.1")?;
     let actions = ui.actions_from_click("Edit in Blender")?;

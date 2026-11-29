@@ -32,7 +32,7 @@ class BlendSpaceMixin:
         layout = QVBoxLayout(page)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(4)
-        intro = QLabel("Blend spaces mix several clips by a parameter (speed, direction). Only values the file "
+        intro = QLabel("Experimental: Blend spaces mix several clips by a parameter (speed, direction). Only values the file "
                        "stores can change here; whether the game honours an edited value is not proven.")
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)

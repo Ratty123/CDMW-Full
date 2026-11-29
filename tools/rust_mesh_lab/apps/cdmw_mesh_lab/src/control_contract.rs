@@ -895,7 +895,7 @@ rig.mirror|rig_weights|command: "rig_mirror_weights"|UiAction::CdmwCommand
 rig.reference_transfer|rig_weights|command: "rig_transfer_reference_weights"|UiAction::CdmwCommand
 rig.donor_from_archive|rig_weights|"Donor PAC from Game Archives..."|"Transfer weights from donor PAC"
 rig.donor_file|rig_weights|UiAction::ChooseCdmwRigDonor|choose_cdmw_rig_donor
-rig.paint_in_blender|rig_weights|"Paint Weights in Blender..."|UiAction::CdmwCommand
+rig.paint_in_blender|rig_weights|"Paint Weights in Blender (Experimental)..."|UiAction::CdmwCommand
 refit.pose_test_in_rig|morph_refit|UiAction::OpenRigPoseTest|UiAction::OpenRigPoseTest
 topology.loop_cut_parameters|topology|cdmw_loop_cut_count|cdmw_loop_cut_count
 topology.refine_parameters|topology|cdmw_refine_strength|cdmw_refine_strength

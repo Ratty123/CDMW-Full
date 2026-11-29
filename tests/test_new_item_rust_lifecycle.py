@@ -12,6 +12,7 @@ import pytest
 from PySide6.QtCore import QEvent, QProcess, Signal
 from PySide6.QtWidgets import QApplication, QWidget
 
+from cdmw.services.error_capture_service import active_error_capture
 from cdmw.ui.new_item.rust_ui_tab import RustNewItemStudioTab
 
 
@@ -262,3 +263,142 @@ def test_finder_thumbnails_pause_while_the_page_is_in_front(monkeypatch):
         assert calls == [("pause", tab, True), ("resume", tab)]
     finally:
         tab.request_shutdown()
+
+
+@pytest.fixture
+def isolated_error_capture():
+    capture = active_error_capture()
+    capture.clear_incidents()
+    try:
+        yield capture
+    finally:
+        capture.clear_incidents()
+
+
+def test_shared_engine_stall_falls_back_to_standalone_and_escalates_on_second_failure(
+    presentation, monkeypatch, isolated_error_capture
+):
+    from cdmw.services.engine_capture import engine_capture_router
+    from cdmw.ui.preview.engine_viewport import EnginePageChannel, engine_page_factory
+
+    _app, tab, process, _errors = presentation
+    opened = []
+    tab._window = SimpleNamespace(show_error_report_dialog=lambda incident: opened.append(incident))
+    popups = []
+
+    def listener(incident, notify_popup):
+        popups.append((incident.message, notify_popup))
+
+    isolated_error_capture.add_listener(listener)
+    try:
+        process.refusal = lambda: None
+        standalone_proc = Mock(spec=QProcess)
+        resident_stub = SimpleNamespace(page_blocker=lambda: False)
+        monkeypatch.setattr(engine_capture_router(), "resident_controller", lambda: resident_stub)
+        tab._process_factory = engine_page_factory(
+            tab._engine_page_refusals,
+            fallback=lambda _owner: standalone_proc,
+        )
+        assert isinstance(tab._process_factory(tab), EnginePageChannel)
+
+        tab.show()
+        tab._ready = True
+        tab._first_frame_ready = True
+        tab._sent_generation = 2
+        tab._rendered_generation = 1
+        tab._frame_delivery = Mock()
+        tab._frame_delivery.isValid.return_value = True
+        tab._frame_delivery.elapsed.return_value = 10001
+        tab._publish_state()
+
+        assert tab._engine_page_refusals.get(id(tab)) is True
+        assert popups == [("The Rust interface stopped acknowledging updates. Use Retry to reopen the same workspace.", False)]
+        assert not tab._host._retry_button.isHidden()
+        assert not tab._host._report_error_button.isHidden()
+        assert "stopped acknowledging updates" in tab._host.failure_shown()
+
+        tab._host._report_error_button.click()
+        assert len(opened) == 1 and opened[0] is tab._last_error_incident
+
+        # Simulate Retry launching via the real factory after stall; shared engine is refused -> standalone fallback.
+        selected = tab._process_factory(tab)
+        assert selected is standalone_proc
+        tab._process = standalone_proc
+        tab._stopping = False
+        tab._ready = True
+        tab._state_delivery = Mock()
+        tab._state_delivery.isValid.return_value = True
+        tab._state_delivery.elapsed.return_value = 10001
+        tab._sent_generation = 3
+        tab._received_generation = 2
+        tab._publish_state()
+
+        assert len(popups) == 2 and popups[1][1] is True
+    finally:
+        isolated_error_capture.remove_listener(listener)
+
+
+def test_hard_failures_escalate_immediately_when_visible_and_recovery_resets_counter(
+    presentation, isolated_error_capture
+):
+    _app, tab, process, _errors = presentation
+    popups = []
+
+    def listener(incident, notify_popup):
+        popups.append((incident.message, notify_popup))
+
+    isolated_error_capture.add_listener(listener)
+    try:
+        # Hidden prewarm failure should capture quietly without popping up a dialog.
+        tab._prewarming = True
+        process.errorString.return_value = "missing exe"
+        tab._process_error(QProcess.FailedToStart)
+        assert len(popups) == 1 and popups[0][1] is False
+
+        # Healthy render settles and _mark_recovered resets the consecutive failure counter.
+        tab._stopping = False
+        tab._prewarming = False
+        tab._ready = True
+        tab._first_frame_ready = False
+        tab._sent_generation = 1
+        tab.show()
+        _message(tab, "layout", generation=1, pixels_per_point=1, portals=[])
+        assert tab._retry_recovery_timer.isActive()
+        tab._mark_recovered()
+        assert tab._consecutive_failures == 0
+
+        # Next visible hard failure escalates immediately with auto_popup=True.
+        tab._fail("Presentation stream corrupted.", hard=True)
+        assert len(popups) == 2 and popups[1][1] is True
+    finally:
+        isolated_error_capture.remove_listener(listener)
+
+
+def test_unexpected_standalone_process_crash_escalates_and_host_actions_toggle(
+    presentation, isolated_error_capture
+):
+    _app, tab, _process, _errors = presentation
+    popups = []
+
+    def listener(incident, notify_popup):
+        popups.append((incident.message, notify_popup))
+
+    isolated_error_capture.add_listener(listener)
+    try:
+        tab._window = SimpleNamespace(show_error_report_dialog=lambda _incident: None)
+        tab.show()
+        tab._stderr = "fatal Rust panic inside renderer"
+        tab._process_finished(1)
+        assert len(popups) == 1 and popups[0][1] is True
+        assert not tab._host._report_error_button.isHidden()
+
+        # Host set_error_actions can show Report Error alone and keep failure_shown active.
+        tab._host.set_error_actions(can_retry=False, can_report=True)
+        assert tab._host._retry_button.isHidden()
+        assert not tab._host._report_error_button.isHidden()
+        assert "The Rust interface stopped." in tab._host.failure_shown()
+        tab._host.show_loading("Reloading…")
+        assert tab._host._report_error_button.isHidden()
+        assert tab._host.failure_shown() == ""
+    finally:
+        isolated_error_capture.remove_listener(listener)

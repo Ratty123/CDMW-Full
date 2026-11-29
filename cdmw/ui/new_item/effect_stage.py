@@ -130,12 +130,6 @@ class EffectStageControls(QWidget):
         buttons.addStretch(1)
         layout.addLayout(buttons)
         self.live_edit = None
-        if live_edit_provider is not None:
-            from cdmw.ui.live_link.preview import PreviewInLiveEditButton
-
-            self.live_edit = PreviewInLiveEditButton(live_edit_provider, op="effect_apply", parent=self)
-            self.live_edit.setObjectName("effect_stage_live_edit")
-            buttons.addWidget(self.live_edit)
         self.notice = QLabel("")
         self.notice.setObjectName("effect_stage_notice")
         self.notice.setWordWrap(True)

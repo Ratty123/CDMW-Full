@@ -92,7 +92,7 @@ class MocapImportDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(translate_active_ui_text("Import Mocap Animation"))
+        self.setWindowTitle(translate_active_ui_text("Import Mocap Animation (Experimental)"))
         self.resize(740, 480)
         self._skeleton = skeleton
         self._template = template
@@ -420,7 +420,7 @@ class MocapImportDialog(QDialog):
         self._browse_button.setEnabled(True)
         if error:
             self._status_label.setText(error)
-            QMessageBox.warning(self, translate_active_ui_text("Import Mocap Animation"), error)
+            QMessageBox.warning(self, translate_active_ui_text("Import Mocap Animation (Experimental)"), error)
             return
         self.result_clip = report.clip
         self.result_raw_clip = raw_clip

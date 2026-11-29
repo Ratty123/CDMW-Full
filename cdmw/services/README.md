@@ -39,9 +39,9 @@ preview stacks merely from importing the service modules.
 to archive export, attachment, model relationship, sidecar, audio, prefab,
 weapon-swap, and index operations.
 
-## Live Link
+## Live Link (deferred to Alpha.9)
 
-`live_link_service.py` owns Crimson Live Edit detection, the read-only probe, CDMW's heartbeat, "Open in CDMW" handoffs, Setup's two-key INI write (the only service write inside a game folder, under the "Live Link Setup" permit), staging, commands and the answer wait; it is plain blocking I/O for worker threads and imports no widgets. `live_link_promotion.py` keeps promoted live edits with a Mesh Editor draft or as a CDMW mod. `live_link.py` is the small registry through which Blender Bridge (`blender_bridge/live_link.py`) reaches the preview lane without importing UI. Contract and limits: `cdmw/ui/live_link/README.md`.
+Active Live Link services (`live_link.py`, `live_link_service.py`, `live_link_promotion.py`) are archived for Alpha.9; `blender_bridge/live_link.py` is stubbed off.
 
 ## Mesh and texture workflows
 

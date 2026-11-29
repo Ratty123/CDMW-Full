@@ -230,6 +230,7 @@ class BridgeSession:
         self.export_pending = False
         self.last_export_result: dict[str, Any] = {}
         self.preview_seq = 0
+        self._checked_dead_edit_keys: set[tuple[str, int]] = set()
         _sessions[link_id] = self
 
     # -- lifecycle ---------------------------------------------------------
@@ -267,20 +268,207 @@ class BridgeSession:
             if redraw:
                 _tag_redraw()
 
-    def _adopt_orphaned_hub_assets(self) -> None:
+    def reset_scene_state(self) -> None:
+        """Clear per-scene Hub state (after File > Open) and adopt any orphaned scene assets."""
+
         if self.link_kind != "hub":
             return
+        self.pulled_assets.clear()
+        self.package = {}
+        self.baseline = {}
+        self.touched.clear()
+        self.active_animation = {}
+        self.last_export_result = {}
+        self.sync = "in_sync"
+        self._last_dirty = None
+        self.export_pending = False
+        self.pull_pending = False
+        self._checked_dead_edit_keys.clear()
+        try:
+            from . import ui as _ui
+
+            _ui._last_checks.pop(self.link_id, None)
+        except Exception:  # noqa: BLE001
+            pass
+        self._adopt_orphaned_hub_assets()
+
+    def _load_disk_package(self, old_link: str, generation: int) -> dict[str, Any] | None:
+        if not old_link or not protocol.is_valid_link_id(old_link) or int(generation) < 0:
+            return None
+        pkg_file = self.root.parent / old_link / "packages" / f"{int(generation):04d}" / "package.json"
+        try:
+            if not pkg_file.is_file():
+                return None
+            payload = json.loads(pkg_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    def _merge_package_for_asset(self, disk_pkg: Mapping[str, Any], orig_aid: str, target_aid: str) -> None:
+        if not disk_pkg:
+            return
+        have_a = {str(a.get("asset_id")) for a in self.package.get("assets", ())}
+        merged_a = list(self.package.get("assets", ()))
+        for a in disk_pkg.get("assets", ()) or ():
+            if not isinstance(a, Mapping) or str(a.get("asset_id") or "") != orig_aid:
+                continue
+            if target_aid not in have_a:
+                cloned_a = dict(a)
+                cloned_a["asset_id"] = target_aid
+                merged_a.append(cloned_a)
+                have_a.add(target_aid)
+        have_p = {(str(p.get("asset_id")), int(p.get("part_index", 0))) for p in self.package.get("parts", ())}
+        merged_p = list(self.package.get("parts", ()))
+        for p in disk_pkg.get("parts", ()) or ():
+            if not isinstance(p, Mapping) or str(p.get("asset_id") or "") != orig_aid:
+                continue
+            pidx = int(p.get("part_index", 0))
+            if (target_aid, pidx) not in have_p:
+                cloned_p = dict(p)
+                cloned_p["asset_id"] = target_aid
+                merged_p.append(cloned_p)
+                have_p.add((target_aid, pidx))
+        base_pkg = dict(self.package) if self.package else {
+            "generation": int(disk_pkg.get("generation", 0) or 0),
+        }
+        self.package = {**base_pkg, "assets": merged_a, "parts": merged_p}
+
+    def _has_adoptable_orphans(self) -> bool:
+        if self.link_kind != "hub":
+            return False
         objects = getattr(getattr(bpy, "data", None), "objects", ()) or ()
+        dead_groups: dict[str, list[Any]] = {}
         for obj in objects:
             try:
+                if obj.get("cdmw_reference"):
+                    continue
                 old_link = obj.get("cdmw_link_id")
             except Exception:  # noqa: BLE001
                 continue
-            if not isinstance(old_link, str) or not old_link.startswith("CDMW-") or old_link == self.link_id:
+            if not isinstance(old_link, str) or not old_link or old_link == self.link_id:
+                continue
+            existing_sess = _sessions.get(old_link)
+            if existing_sess is not None and not existing_sess.closed:
+                continue
+            if old_link.startswith("CDMW-"):
+                return True
+            if "cdmw_part_index" in obj.keys() or "cdmw_asset_id" in obj.keys():
+                dead_groups.setdefault(old_link, []).append(obj)
+        for old_link, group_objs in dead_groups.items():
+            for o in group_objs:
+                if str(o.get("cdmw_source_path") or "").strip():
+                    return True
+            first = group_objs[0]
+            gen = int(first.get("cdmw_generation", 0) or 0)
+            if (old_link, gen) in self._checked_dead_edit_keys:
+                continue
+            orig_aid = str(first.get("cdmw_asset_id") or "")
+            disk_pkg = self._load_disk_package(old_link, gen)
+            src = ""
+            if disk_pkg is not None:
+                src = str(
+                    disk_pkg.get("source_path")
+                    or (disk_pkg.get("asset_sources") or {}).get(orig_aid, "")
+                    or ""
+                ).strip()
+            if src:
+                return True
+            self._checked_dead_edit_keys.add((old_link, gen))
+        return False
+
+    def _adopt_orphaned_hub_assets(self) -> bool:
+        if self.link_kind != "hub":
+            return False
+        objects = getattr(getattr(bpy, "data", None), "objects", ()) or ()
+        orphan_groups: dict[str, list[Any]] = {}
+        for obj in objects:
+            try:
+                if obj.get("cdmw_reference"):
+                    continue
+                old_link = obj.get("cdmw_link_id")
+            except Exception:  # noqa: BLE001
+                continue
+            if not isinstance(old_link, str) or not old_link or old_link == self.link_id:
                 continue
             existing_sess = _sessions.get(old_link)
             if existing_sess is None or existing_sess.closed:
-                obj["cdmw_link_id"] = self.link_id
+                orphan_groups.setdefault(old_link, []).append(obj)
+
+        adopted = False
+        pkg_cache: dict[tuple[str, int], dict[str, Any] | None] = {}
+        for old_link, group_objs in orphan_groups.items():
+            is_hub_origin = old_link.startswith("CDMW-")
+            group_sources = {
+                str(o.get("cdmw_source_path") or "").strip()
+                for o in group_objs
+            } - {""}
+            part_objs = [o for o in group_objs if "cdmw_part_index" in o.keys() or "cdmw_asset_id" in o.keys()]
+
+            def _pkg_for(orig_aid: str, gen: int) -> dict[str, Any] | None:
+                key = (old_link, int(gen))
+                if key not in pkg_cache:
+                    pkg_cache[key] = self._load_disk_package(old_link, gen)
+                return pkg_cache[key]
+
+            if not is_hub_origin:
+                if not part_objs:
+                    continue
+                first = part_objs[0]
+                first_aid = str(first.get("cdmw_asset_id") or "")
+                first_gen = int(first.get("cdmw_generation", 0) or 0)
+                if not group_sources:
+                    disk_pkg = _pkg_for(first_aid, first_gen)
+                    pkg_src = ""
+                    if disk_pkg is not None:
+                        pkg_src = str(
+                            disk_pkg.get("source_path")
+                            or (disk_pkg.get("asset_sources") or {}).get(first_aid, "")
+                            or ""
+                        ).strip()
+                    if pkg_src:
+                        group_sources.add(pkg_src)
+                    else:
+                        # Legacy edit-link mesh without source_path stays unlinked so user_models() offers Create New Item.
+                        self._checked_dead_edit_keys.add((old_link, first_gen))
+                        continue
+
+            self._checked_dead_edit_keys = {
+                k for k in self._checked_dead_edit_keys if k[0] != old_link
+            }
+            for o in group_objs:
+                o["cdmw_link_id"] = self.link_id
+                adopted = True
+                try:
+                    has_aid = "cdmw_asset_id" in o.keys()
+                except Exception:  # noqa: BLE001
+                    has_aid = False
+                if not has_aid:
+                    continue
+                orig_aid = str(o.get("cdmw_asset_id") or "")
+                if not orig_aid:
+                    continue
+                gen = int(o.get("cdmw_generation", 0) or 0)
+                disk_pkg = _pkg_for(orig_aid, gen)
+                target_aid = old_link if (not is_hub_origin and orig_aid == "asset") else orig_aid
+                if target_aid != orig_aid:
+                    o["cdmw_asset_id"] = target_aid
+                if not str(o.get("cdmw_source_path") or "").strip():
+                    recovered_src = next(iter(group_sources), "")
+                    if not recovered_src and disk_pkg is not None:
+                        recovered_src = str(
+                            disk_pkg.get("source_path")
+                            or (disk_pkg.get("asset_sources") or {}).get(orig_aid, "")
+                            or ""
+                        ).strip()
+                    if recovered_src:
+                        o["cdmw_source_path"] = recovered_src
+                if disk_pkg is not None:
+                    has_parts = any(
+                        str(p.get("asset_id") or "") == target_aid
+                        for p in (self.package.get("parts") or ())
+                    )
+                    if not has_parts:
+                        self._merge_package_for_asset(disk_pkg, orig_aid, target_aid)
 
         if _last_hub_state:
             for aid, meta in (_last_hub_state.get("pulled_assets") or {}).items():
@@ -309,24 +497,30 @@ class BridgeSession:
 
         for obj in objects:
             try:
-                if obj.get("cdmw_link_id") != self.link_id or "cdmw_asset_id" not in obj.keys():
+                if obj.get("cdmw_reference") or obj.get("cdmw_link_id") != self.link_id or "cdmw_asset_id" not in obj.keys():
                     continue
                 aid = str(obj.get("cdmw_asset_id") or "")
             except Exception:  # noqa: BLE001
                 continue
             if not aid or aid in self.pulled_assets:
                 continue
+            pkg_asset = next(
+                (a for a in (self.package.get("assets") or ()) if isinstance(a, Mapping) and str(a.get("asset_id") or "") == aid),
+                {},
+            )
             src = str(obj.get("cdmw_source_path") or "")
-            stem = Path(src).stem if src else str(obj.get("cdmw_node_name") or aid)
+            stem = Path(src).stem if src else str(pkg_asset.get("stem") or obj.get("cdmw_node_name") or aid)
             self.pulled_assets[aid] = {
                 "asset_id": aid,
                 "stem": stem,
-                "display_name": str(obj.get("cdmw_display_name") or ""),
+                "display_name": str(obj.get("cdmw_display_name") or pkg_asset.get("display_name") or ""),
                 "character_stem": str(obj.get("cdmw_character_stem") or ""),
                 "source_path": src,
                 "generation": int(obj.get("cdmw_generation", 0) or 0),
                 "local_file": False,
             }
+            adopted = True
+        return adopted
 
     def _heartbeat(self, *, force: bool = False) -> None:
         now = time.time()
@@ -349,7 +543,13 @@ class BridgeSession:
             self.last_error = f"{exc.code}: {exc}"
         self._heartbeat()
         self._report_status()
-        if handled:
+        adopted = (
+            self.link_kind == "hub"
+            and self.state == "connected"
+            and self._has_adoptable_orphans()
+            and self._adopt_orphaned_hub_assets()
+        )
+        if handled or adopted:
             _tag_redraw()
         return handled
 
@@ -895,6 +1095,24 @@ class BridgeSession:
                     "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
                 }
+            pkg_parts = [
+                p for p in (self.package.get("parts") or ())
+                if not target_id or str(p.get("asset_id") or "") == target_id
+            ]
+            if not pkg_parts:
+                rep_summary = self.check("replacement", asset_id=target_id)
+                return {
+                    "kind": "mesh_replacement",
+                    "route": "replacement",
+                    "label": label,
+                    "mode_label": "Full Replacement (topology changed)",
+                    "asset_id": asset_id,
+                    "source_path": source_path,
+                    "ready": not rep_summary["blocked"],
+                    "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
+                    "session_kind": self.link_kind,
+                    "missing_package_meta": True,
+                }
             rep_summary = self.check("replacement", asset_id=target_id)
             topo_only = all(
                 c in {"TOPOLOGY_CHANGED", "ID_MISSING", "ID_INVALID", "UV_SEAM_ADDED"}
@@ -1043,14 +1261,18 @@ class BridgeSession:
         self.export_pending = True
         self.last_export_result = {}
         export_warnings: list[str] = []
-        if route != "animation" and textures.has_changed_textures(parts):
-            export_warnings.append(
-                "Modified Blender textures are not included in geometry-only direct export; use Send with Include textures to update textures."
-            )
+        if route != "animation":
+            from . import textures
+
+            if textures.has_changed_textures(parts):
+                export_warnings.append(
+                    "Modified Blender textures are not included in geometry-only direct export; use Send with Include textures to update textures."
+                )
+        payload_route = "auto" if ctx.get("missing_package_meta") else route
         payload = {
             "request_id": req_id,
             "mode": str(mode),
-            "route": route,
+            "route": payload_route,
             "output_path": str(output_path or ""),
             "mod_title": str(mod_title or ctx.get("label") or "Blender_Mod"),
             "asset_id": aid,
@@ -1071,29 +1293,51 @@ class BridgeSession:
         """Choices for which pulled scene asset to verify or send back to CDMW."""
 
         choices = [("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")]
+        live_aids = {str(o.get("cdmw_asset_id") or "") for o in blender_io.tagged_parts(self.link_id)}
         for aid, info in self.pulled_assets.items():
+            if live_aids and aid not in live_aids:
+                continue
             char_prefix = f"{info['character_stem']}: " if info.get("character_stem") else ""
             label = f"{char_prefix}{info.get('display_name') or info.get('stem') or aid}"
             choices.append((aid, label, str(info.get("source_path") or "")))
         return choices
 
     def active_pulled_asset_id(self, preferred: str = "") -> str | None:
-        """Pick the pulled asset targeted by explicit choice, selection, dirty state, or first pulled."""
+        """Pick the pulled asset targeted by explicit choice, selection, dirty state, or live scene parts."""
 
-        if not self.pulled_assets:
+        live_aids = {str(o.get("cdmw_asset_id") or "") for o in blender_io.tagged_parts(self.link_id)}
+        live_aids.discard("")
+        if not self.pulled_assets and not live_aids:
             return None
-        if preferred and preferred != "__auto__" and preferred in self.pulled_assets:
-            return preferred
+        if preferred and preferred != "__auto__":
+            if preferred in live_aids or (not live_aids and preferred in self.pulled_assets):
+                return preferred
         active = getattr(getattr(bpy.context, "view_layer", None), "objects", None)
         active_obj = getattr(active, "active", None)
         if active_obj is not None:
             aid = str(active_obj.get("cdmw_asset_id", "") or "")
-            if aid in self.pulled_assets:
+            if aid and (aid in live_aids or (not live_aids and aid in self.pulled_assets)):
                 return aid
         for aid in self.dirty_assets():
-            if aid in self.pulled_assets:
+            if aid in live_aids or (not live_aids and aid in self.pulled_assets):
                 return aid
+        if live_aids:
+            return next((aid for aid in self.pulled_assets if aid in live_aids), next(iter(live_aids)))
         return next(iter(self.pulled_assets), None)
+
+    @staticmethod
+    def _fallback_package_parts(parts: list) -> list[dict[str, Any]]:
+        return [
+            {
+                "asset_id": str(obj.get("cdmw_asset_id") or ""),
+                "part_index": int(obj.get("cdmw_part_index", 0) or 0),
+                "name": str(obj.get("cdmw_node_name") or obj.name),
+                "mesh": str(obj.get("cdmw_mesh_name") or getattr(getattr(obj, "data", None), "name", None) or obj.name),
+                "skinned": bool(hasattr(obj, "find_armature") and obj.find_armature() is not None),
+                "max_influences": checks.ORDINARY_MAX_INFLUENCES,
+            }
+            for obj in parts
+        ]
 
     def check(self, route: str = "edit", *, asset_id: str | None = None) -> dict[str, Any]:
         if route == "animation":
@@ -1123,6 +1367,8 @@ class BridgeSession:
                 "assets": [a for a in self.package.get("assets", ()) if str(a.get("asset_id")) == target_id],
                 "parts": [p for p in self.package.get("parts", ()) if str(p.get("asset_id")) == target_id],
             }
+        if parts and route != "edit" and not pkg.get("parts"):
+            pkg = {**pkg, "parts": self._fallback_package_parts(parts)}
         dirty = (self.dirty_assets() or None) if route == "edit" and self.worn_set() and not target_id else None
         return blender_io.run_checks(parts, pkg, route, link_id=self.link_id, dirty_assets=dirty)
 
@@ -1269,6 +1515,10 @@ def open_link(link_root: Path | str, link_id: str) -> BridgeSession:
     return session
 
 
+_persistent = getattr(getattr(getattr(bpy, "app", None), "handlers", None), "persistent", None) or (lambda fn: fn)
+
+
+@_persistent
 def on_depsgraph_update(scene, depsgraph) -> None:
     """Mark the pieces whose tagged objects changed geometry or transforms (registered by `ui.register`)."""
 
@@ -1285,6 +1535,17 @@ def on_depsgraph_update(scene, depsgraph) -> None:
             current = _sessions.get(link_id) if link_id else None
             if current is not None and current.state == "connected":
                 current.touched.add(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
+
+
+@_persistent
+def on_load_post(_dummy=None) -> None:
+    """Reset per-scene Hub state and adopt orphaned CDMW assets after loading a .blend file."""
+
+    hub = hub_session()
+    if hub is None or hub.closed:
+        return
+    hub.reset_scene_state()
+    _tag_redraw()
 
 
 def _auto_connect_hub() -> bool:
@@ -1421,7 +1682,7 @@ register_exit_handler()
 
 __all__ = [
     "BridgeSession", "CAPABILITIES", "SendRefused", "active_sessions", "edit_session", "get_session",
-    "hub_session", "is_daemon_starting", "load_bookmarks", "open_link", "pump_all",
+    "hub_session", "is_daemon_starting", "load_bookmarks", "on_load_post", "open_link", "pump_all",
     "queue_send_when_gui_ready", "record_recent", "register_exit_handler", "register_search_callback",
     "set_user_disconnected", "toggle_favorite", "unregister_exit_handler", "unregister_search_callback",
 ]

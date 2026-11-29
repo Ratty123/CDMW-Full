@@ -1376,7 +1376,7 @@ class CDMW_PT_settings_popover(bpy.types.Panel):
 
 class CDMW_PT_bridge(bpy.types.Panel):
     bl_idname = "CDMW_PT_bridge"
-    bl_label = "Crimson Desert"
+    bl_label = "Crimson Desert (Experimental)"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "CDMW"
@@ -1672,6 +1672,8 @@ def register() -> None:
     session.register_exit_handler()
     if session.on_depsgraph_update not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(session.on_depsgraph_update)
+    if hasattr(bpy.app.handlers, "load_post") and session.on_load_post not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(session.on_load_post)
     ensure_timer()
 
 
@@ -1684,6 +1686,8 @@ def unregister() -> None:
         bpy.types.TOPBAR_MT_file_export.remove(_menu_func_export)
     if session.on_depsgraph_update in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(session.on_depsgraph_update)
+    if hasattr(bpy.app.handlers, "load_post") and session.on_load_post in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(session.on_load_post)
     if bpy.app.timers.is_registered(session.pump_all):
         bpy.app.timers.unregister(session.pump_all)
     for current in session.active_sessions():

@@ -819,8 +819,8 @@ def _source_names(objects: Iterable):
 
     try:
         for obj in objects:
-            claim(bpy.data.objects, obj, str(obj["cdmw_node_name"]))
-            claim(bpy.data.meshes, obj.data, str(obj["cdmw_mesh_name"]))
+            claim(bpy.data.objects, obj, str(obj.get("cdmw_node_name") or obj.name))
+            claim(bpy.data.meshes, obj.data, str(obj.get("cdmw_mesh_name") or obj.data.name))
         yield
     finally:
         for item, name in reversed(renames):
@@ -878,14 +878,38 @@ def export_parts(parts: list, path: Path | str) -> dict[str, Any]:
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
     # Use _truncate_id_name so expected matches the 63-byte datablock name Blender wrote into GLB.
-    expected = [{"mesh": _truncate_id_name(str(obj["cdmw_mesh_name"]))} for obj in parts]
+    expected = [{"mesh": _truncate_id_name(str(obj.get("cdmw_mesh_name") or obj.data.name))} for obj in parts]
     return glb_verify.verify_glb_file(path, expected_parts=expected)
 
 
-def user_models(link_id: str) -> list:
-    """Meshes the artist made: selected ones first, never a CDMW Part or reference."""
+def _active_cdmw_link_ids(link_id: str) -> set[str]:
+    """Return active non-closed CDMW link IDs so orphaned objects remain selectable as custom models."""
 
-    candidates = [obj for obj in bpy.data.objects if obj.type == "MESH" and "cdmw_part_index" not in obj.keys()
+    live_ids: set[str] = {str(link_id)} if link_id else set()
+    try:
+        from . import session as _session
+
+        for sess in _session.active_sessions():
+            lid = getattr(sess, "link_id", None)
+            if lid:
+                live_ids.add(str(lid))
+    except Exception:  # noqa: BLE001 - safe if imported standalone in tests
+        pass
+    return live_ids
+
+
+def _is_active_cdmw_part(obj, live_ids: set[str]) -> bool:
+    if "cdmw_part_index" not in obj.keys():
+        return False
+    lid = str(obj.get("cdmw_link_id") or "")
+    return bool(lid and lid in live_ids)
+
+
+def user_models(link_id: str) -> list:
+    """Meshes the artist made: selected ones first, never an active CDMW Part or reference."""
+
+    live_ids = _active_cdmw_link_ids(link_id)
+    candidates = [obj for obj in bpy.data.objects if obj.type == "MESH" and not _is_active_cdmw_part(obj, live_ids)
                   and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects]
     selected = [obj for obj in candidates if obj.select_get()]
     return selected or candidates

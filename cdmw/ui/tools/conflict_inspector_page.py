@@ -77,6 +77,12 @@ class ConflictInspectorPage(QWidget):
         self.banner.setProperty("warningBanner", True)
         self.banner.hide()
         layout.addWidget(self.banner)
+        self.experimental_label = QLabel(self.tr(
+            "Experimental: DMM conflict and merge detection is verified offline only; in-game load order is unverified."
+        ), self)
+        self.experimental_label.setObjectName("HintLabel")
+        self.experimental_label.setWordWrap(True)
+        layout.addWidget(self.experimental_label)
         row = QHBoxLayout()
         self.scan_button = QPushButton(self.tr("Scan Loadout"), self)
         self.scan_button.setObjectName("ConflictInspectorScan")

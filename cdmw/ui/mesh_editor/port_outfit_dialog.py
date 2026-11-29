@@ -50,7 +50,7 @@ class PortOutfitDialog(QDialog):
                  analyse: Callable[[object], dict] | None = None, source_body: str = ""):
         super().__init__(parent)
         self.setObjectName("mesh_refit_port_outfit_dialog")
-        self.setWindowTitle(self.tr("Cross-Body / Port Outfit"))
+        self.setWindowTitle(self.tr("Cross-Body / Port Outfit (Experimental)"))
         self.settings: CrossBodySettings | None = None
         self.port_chosen = False
         self._source_rig, self._target_rig, self._source_body = source_rig, target_rig, source_body

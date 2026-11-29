@@ -20,10 +20,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from cdmw.domain.live_link.promotion import _layer_id  # noqa: E402
 from cdmw.domain.new_item.effect_stage import (  # noqa: E402
     EffectStage,
-    live_edit_layer_args,
     normalize_backdrop,
     normalize_muted,
     stage_display_patch,
@@ -153,12 +151,6 @@ class EffectStageRulesTest(unittest.TestCase):
         self.assertIn("never exported", notice)
         self.assertIn("approximate point light", notice)
         self.assertIn("2 emitter(s) use an approximated secondary layer", notice)
-
-    def test_live_edit_arguments_match_the_promotion_layer_id(self):
-        self.assertIsNone(live_edit_layer_args("  "))
-        args = live_edit_layer_args("cd_fire_sword_01")
-        self.assertEqual(args, {"stem": "cd_fire_sword_01", "layer_id": _layer_id({"stem": "cd_fire_sword_01"})})
-        self.assertRegex(args["layer_id"], r"^[0-9a-f]{32}$")
 
 
 class SecondaryLayerTest(unittest.TestCase):
@@ -450,15 +442,6 @@ class ShippedFixtureSecondaryLayerTest(unittest.TestCase):
 
 
 class LiveEditEffectSpecTest(unittest.TestCase):
-    def test_spec_applies_the_staged_stem_or_explains_why_not(self):
-        from cdmw.ui.live_link.studio_previews import new_item_effect_spec
-
-        self.assertIn("Choose an effect", new_item_effect_spec(SimpleNamespace(staged_state=SimpleNamespace(stem=""))))
-        spec = new_item_effect_spec(SimpleNamespace(staged_state=SimpleNamespace(stem="cd_frost_01")))
-        self.assertEqual(spec.op, "effect_apply")
-        self.assertEqual(spec.args["stem"], "cd_frost_01")
-        self.assertEqual(spec.stage, "")
-
     def test_switching_stems_clears_stale_mutes_and_syncs_external_solo(self):
         from cdmw.ui.new_item.effect_stage import EMITTER_INDEX_ROLE, EffectStageControls
         from PySide6.QtWidgets import QApplication

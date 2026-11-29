@@ -271,29 +271,8 @@ class PlacementStudioTab(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
-        # Live Link: Pick from Game, shown only while Crimson Live Edit is connected.
-        from cdmw.ui.live_link.pick_button import PickFromGameButton
-
-        self.live_link_pick_button = PickFromGameButton("placement", shell=window)
-        live_link_row = QHBoxLayout()
-        live_link_row.setContentsMargins(6, 0, 6, 0)
-        live_link_row.addStretch(1)
-        live_link_row.addWidget(self.live_link_pick_button)
-        from cdmw.ui.live_link.preview import PreviewInLiveEditButton
-        from cdmw.ui.live_link.studio_previews import draw_spec, speed_spec, stow_spec
-
-        def speed_from_workspace():
-            from cdmw.ui.speed_prefabs.hosting import speed_workspace_of
-
-            shell = window if window is not None else self.window()
-            return speed_spec(speed_workspace_of(shell, create=False))
-
-        self.live_link_carry_button = PreviewInLiveEditButton(
-            draw_spec, op="draw", label="Draw in Game",
-            extra=(("Stow in Game", stow_spec, "stow"),
-                   ("Preview Move Speed in Game (Moves & Animation set)", speed_from_workspace, "speed_live")))
-        live_link_row.addWidget(self.live_link_carry_button)
-        self._layout.addLayout(live_link_row)
+        self.live_link_pick_button = None
+        self.live_link_carry_button = None
         self._layout.addWidget(self._bootstrap_panel, 1)
 
         QTimer.singleShot(0, self._bootstrap)
