@@ -88,6 +88,78 @@ _EFFECT_TEXTURE_RESOURCE_LIMIT = 128
 _EFFECT_TEXTURE_FILE_BYTES = 64 * 1024 * 1024
 _EFFECT_TEXTURE_TOTAL_BYTES = 512 * 1024 * 1024
 _PREVIEW_MANIFEST_MAX_BYTES = 16 * 1024 * 1024
+_EFFECT_OVERLAY_MAX_BYTES = _preview_files.EFFECT_OVERLAY_MAX_BYTES
+
+
+def _write_preview_manifest(
+    package_dir: Path,
+    manifest: dict[str, object],
+    *,
+    root_identity: tuple[int, int],
+    cancelled: Callable[[], bool] | None = None,
+) -> Path:
+    """Write ``manifest.json``, spilling oversized ``effects_overlay`` into an owned file."""
+
+    from cdmw.services.mesh_rust_authoring import _session_root_identity
+
+    _cancelled(cancelled)
+    state = manifest.get("state")
+    scene = state.get("preview_scene") if isinstance(state, Mapping) else None
+    overlay = scene.get("effects_overlay") if isinstance(scene, Mapping) else None
+
+    overlay_bytes: bytes | None = None
+    manifest_json = ""
+    if isinstance(overlay, Mapping):
+        overlay_json = json.dumps(overlay, separators=(",", ":"), sort_keys=True)
+        fits_inline = False
+        if len(overlay_json) <= _PREVIEW_MANIFEST_MAX_BYTES:
+            manifest_json = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
+            fits_inline = len(manifest_json) <= _PREVIEW_MANIFEST_MAX_BYTES
+        if not fits_inline:
+            _cancelled(cancelled)
+            overlay_bytes = overlay_json.encode("utf-8")
+            if len(overlay_bytes) > _EFFECT_OVERLAY_MAX_BYTES:
+                raise ValueError("preview effects overlay exceeds its size limit")
+            overlay_digest = hashlib.sha256(overlay_bytes).hexdigest().upper()
+            external_scene = {
+                key: value for key, value in scene.items() if key != "effects_overlay"
+            }
+            external_state = dict(state)
+            external_state["preview_scene"] = external_scene
+            external_manifest = dict(manifest)
+            external_manifest["state"] = external_state
+            external_manifest["effects_overlay_file"] = {
+                "path": "effects_overlay.json",
+                "data_type": "effects_overlay_json",
+                "count": 1,
+                "byte_length": len(overlay_bytes),
+                "sha256": overlay_digest,
+                "content_type": "application/json",
+            }
+            manifest_json = json.dumps(
+                external_manifest, separators=(",", ":"), sort_keys=True
+            )
+    else:
+        manifest_json = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
+
+    if len(manifest_json) > _PREVIEW_MANIFEST_MAX_BYTES:  # ensure_ascii keeps bytes == characters
+        raise ValueError("preview manifest exceeds its size limit")
+
+    if overlay_bytes is not None:
+        _cancelled(cancelled)
+        _session_root_identity(package_dir, root_identity)
+        atomic_write_bytes(
+            package_dir / "effects_overlay.json",
+            overlay_bytes,
+            durable=_preview_files.PREVIEW_CACHE_FSYNC,
+        )
+        _session_root_identity(package_dir, root_identity)
+
+    manifest_path = package_dir / "manifest.json"
+    atomic_write_text(
+        manifest_path, manifest_json, durable=_preview_files.PREVIEW_CACHE_FSYNC
+    )
+    return manifest_path
 
 
 def _write_effect_texture_resources(
@@ -2609,14 +2681,11 @@ def build_rust_preview_package_from_preview_core(
         "theme": dict(theme or {}),
         "state": {"preview_scene": scene_payload},
     }
-    manifest_path = package_dir / "manifest.json"
-    manifest_json = json.dumps(manifest_payload, separators=(",", ":"), sort_keys=True)
-    if len(manifest_json) > _PREVIEW_MANIFEST_MAX_BYTES:
-        raise ValueError("preview manifest exceeds its size limit")
-    atomic_write_text(
-        manifest_path,
-        manifest_json,
-        durable=_preview_files.PREVIEW_CACHE_FSYNC,
+    manifest_path = _write_preview_manifest(
+        package_dir,
+        manifest_payload,
+        root_identity=root_identity,
+        cancelled=cancelled,
     )
     return RustPreviewPackage(
         package_dir=package_dir,
@@ -3087,14 +3156,16 @@ def build_rust_preview_package(
             manifest["preview_core_material_graph"] = graph
             from cdmw.services.mesh_preview_material_source import preview_core_material_contract
             manifest["material_contract"] = preview_core_material_contract(scene)
-    manifest_path = package_dir / "manifest.json"
-    # Dense effect surfaces can exceed the shared Python/Rust 16 MiB limit
-    # from indentation alone. Keep every value, and reject genuinely oversized
-    # inputs on this worker before atomic publication or viewport handoff.
-    manifest_json = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
-    if len(manifest_json) > _PREVIEW_MANIFEST_MAX_BYTES:  # ensure_ascii keeps bytes == characters
-        raise ValueError("preview manifest exceeds its size limit")
-    atomic_write_text(manifest_path, manifest_json, durable=_preview_files.PREVIEW_CACHE_FSYNC)
+    # Dense effect surfaces and mesh particles can exceed the shared Python/Rust
+    # 16 MiB manifest limit; _write_preview_manifest spills effects_overlay to
+    # effects_overlay.json while still rejecting genuinely oversized manifests
+    # before atomic publication or viewport handoff.
+    manifest_path = _write_preview_manifest(
+        package_dir,
+        manifest,
+        root_identity=root_identity,
+        cancelled=cancelled,
+    )
     return RustPreviewPackage(
         package_dir=package_dir,
         manifest_path=manifest_path,
@@ -3247,7 +3318,13 @@ def validate_rust_preview_package(path: Path | str, *, hash_unverified: bool = T
         started_ns = time.time_ns()
         package_dir, payload = _read_preview_manifest(path)
         folders: set[Path] = set()
-        validate_preview_files(package_dir, payload, hash_unverified=hash_unverified, checked_dirs=folders)
+        validate_preview_files(
+            package_dir,
+            payload,
+            hash_unverified=hash_unverified,
+            checked_dirs=folders,
+            effect_overlay_max_bytes=_EFFECT_OVERLAY_MAX_BYTES,
+        )
     except (OSError, UnicodeError, ValueError, TypeError, OverflowError, RecursionError) as exc:
         return (str(exc),)
     _remember_valid_package(package_dir, folders, started_ns)

@@ -57,6 +57,13 @@ def test_a_material_state_is_bounded_as_the_editor_bounds_it() -> None:
     assert authoring._RUST_PREVIEW_PACKAGE_MANIFEST_MAX_BYTES == _rust_constant("MAX_MANIFEST_BYTES")
 
 
+def test_the_effects_overlay_file_limit_is_the_same_on_both_sides() -> None:
+    from cdmw.services import mesh_rust_preview_files, mesh_rust_preview_package
+
+    assert mesh_rust_preview_package._EFFECT_OVERLAY_MAX_BYTES == _rust_constant("MAX_EFFECT_OVERLAY_BYTES")
+    assert mesh_rust_preview_files.EFFECT_OVERLAY_MAX_BYTES == mesh_rust_preview_package._EFFECT_OVERLAY_MAX_BYTES
+
+
 def test_a_set_material_state_over_the_limit_is_refused_before_it_is_written(tmp_path, monkeypatch) -> None:
     import pytest
     from types import SimpleNamespace

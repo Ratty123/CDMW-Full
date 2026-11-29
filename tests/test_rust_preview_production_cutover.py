@@ -1646,3 +1646,47 @@ def test_session_material_resource_shares_the_cache_file(tmp_path, durable):
     # editor sessions on the same volume both share the file instead of copying it.
     assert os.path.samefile(source, published)
     assert sorted(path.name for path in package.iterdir()) == [reference["path"]]
+
+
+def test_real_over_16mib_effects_overlay_spills_and_validates(tmp_path: Path) -> None:
+    texture = b"DDS " + bytes(range(124))
+    digest = hashlib.sha256(texture).hexdigest()
+    # Real compact effects_overlay over 16 MiB without patching the limit.
+    large_overlay = {
+        "schema": 1,
+        "emitters": [{"name": "dense_surface", "spawn_volume_type": 6}],
+        "spawn_surfaces": {
+            "item": {
+                "vertices": [[0.123456, 0.234567, 0.345678]] * 620_000,
+                "normals": [[0.0, 1.0, 0.0]],
+                "faces": [[0, 0, 0]],
+                "areas": [0.5],
+            }
+        },
+    }
+    package = build_rust_preview_package(
+        _triangle(),
+        output_package_dir=tmp_path / "large-effect-package",
+        include_material_resources=False,
+        effects_overlay=large_overlay,
+        effect_texture_resources={"effect/texture/fire_a.dds": texture},
+    )
+
+    manifest_bytes = package.manifest_path.read_bytes()
+    assert len(manifest_bytes) < 16 * 1024
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
+    assert "effects_overlay" not in manifest["state"]["preview_scene"]
+    overlay_ref = manifest["effects_overlay_file"]
+    assert overlay_ref["path"] == "effects_overlay.json"
+    assert overlay_ref["byte_length"] > 16 * 1024 * 1024
+    assert (package.package_dir / "effects_overlay.json").stat().st_size == overlay_ref["byte_length"]
+    overlay = json.loads((package.package_dir / "effects_overlay.json").read_text(encoding="utf-8"))
+    assert overlay["texture_files"] == {"effect/texture/fire_a.dds": f"effect_textures/{digest}.dds"}
+    assert validate_rust_preview_package(package.package_dir, hash_unverified=True) == ()
+    assert validate_rust_preview_package(package.package_dir, hash_unverified=False) == ()
+
+    # Conflicting inline + external overlay must fail validation.
+    conflicting = copy.deepcopy(manifest)
+    conflicting["state"]["preview_scene"]["effects_overlay"] = {"schema": 1}
+    package.manifest_path.write_text(json.dumps(conflicting), encoding="utf-8")
+    assert validate_rust_preview_package(package.package_dir, hash_unverified=True) != ()

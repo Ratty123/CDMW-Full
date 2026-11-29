@@ -38,6 +38,7 @@ _verified_files_lock = threading.Lock()
 # file by file (decision 6). Build output, drafts, saved work and settings,
 # which may be the only copy, keep their flush. Read at call time.
 PREVIEW_CACHE_FSYNC = False
+EFFECT_OVERLAY_MAX_BYTES = 256 * 1024 * 1024
 _verified_files: "OrderedDict[tuple[int, int, int, int], str]" = OrderedDict()
 
 
@@ -184,6 +185,7 @@ def validate_preview_files(
     *,
     hash_unverified: bool = True,
     checked_dirs: set[Path] | None = None,
+    effect_overlay_max_bytes: int = EFFECT_OVERLAY_MAX_BYTES,
 ) -> None:
     """Reject incomplete, changed, escaping or writable cached preview inputs.
 
@@ -206,6 +208,32 @@ def validate_preview_files(
         value = payload.get(name)
         if not isinstance(value, dict) or not reference_fields <= value.keys():
             raise ValueError(f"preview {name} reference is missing")
+
+    overlay_ref = payload.get("effects_overlay_file")
+    if overlay_ref is not None:
+        if not isinstance(overlay_ref, dict) or not reference_fields <= overlay_ref.keys():
+            raise ValueError("preview effects_overlay_file reference is invalid")
+        count = overlay_ref.get("count")
+        byte_length = overlay_ref.get("byte_length")
+        if (
+            overlay_ref.get("path") != "effects_overlay.json"
+            or overlay_ref.get("data_type") != "effects_overlay_json"
+            or overlay_ref.get("content_type") != "application/json"
+            or isinstance(count, bool)
+            or count != 1
+            or isinstance(byte_length, bool)
+            or not isinstance(byte_length, int)
+            or byte_length <= 0
+        ):
+            raise ValueError("preview effects_overlay_file reference is invalid")
+        if byte_length > effect_overlay_max_bytes:
+            raise ValueError("preview effects overlay exceeds its size limit")
+        state = payload.get("state")
+        scene = state.get("preview_scene") if isinstance(state, dict) else None
+        if not isinstance(scene, dict):
+            raise ValueError("preview effects_overlay_file requires preview_scene state")
+        if "effects_overlay" in scene:
+            raise ValueError("preview effects_overlay_file conflicts with inline effects_overlay")
 
     for group in ("textures", "effect_textures"):
         for texture in payload.get(group, ()):
@@ -250,10 +278,16 @@ def validate_preview_files(
                 elif hash_unverified:
                     pending_hashes.append((candidate, digest))
                 verified[candidate] = identity
-                if value.get("content_type") == "application/json" and hash_unverified:
+                if (
+                    value.get("content_type") == "application/json"
+                    and value.get("data_type") != "effects_overlay_json"
+                    and hash_unverified
+                ):
                     # Geometry/channels JSON may contain additional references.
                     # The UI-thread check reads no content; the worker that
                     # verified this package already followed them.
+                    # effects_overlay.json is a pure payload with no nested
+                    # file references, so SHA-256 verification alone suffices.
                     with candidate.open(encoding="utf-8") as stream:
                         nested = json.load(stream)
                     if not isinstance(nested, dict):

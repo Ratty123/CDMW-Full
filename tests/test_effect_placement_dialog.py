@@ -369,6 +369,98 @@ class DialogTests(_DialogPresentationMixin, _DialogTestCase):
             self.assertEqual(len(surface["areas"]), len(part.faces))
         self.assertIsNone(controller.process, "this is a headless host-loading test")
 
+    def test_surface_effect_over_manifest_limit_spills_to_external_overlay_file(self) -> None:
+        import hashlib
+        import json
+        from dataclasses import replace
+
+        from cdmw.services.mesh_rust_preview_package import validate_rust_preview_package
+        from cdmw.ui.preview.dotnet_host import RustPreviewHostFrame
+        from tests.test_effect_placement_preview import _fire_preview
+
+        mesh = _blade()
+        part = mesh.submeshes[0]
+        vertices, faces = part.vertices, part.faces
+        copies = 1_200
+        part.vertices = vertices * copies
+        part.normals *= copies
+        part.uvs *= copies
+        part.faces = [tuple(i + k * len(vertices) for i in face) for k in range(copies) for face in faces]
+        part.vertex_count, part.face_count = len(part.vertices), len(part.faces)
+        mesh.total_vertices, mesh.total_faces = part.vertex_count, part.face_count
+        effect = _fire_preview()
+        effect = replace(effect, emitters=tuple(replace(emitter, spawn_volume_type=6) for emitter in effect.emitters))
+        folder = tempfile.TemporaryDirectory(prefix="cdmw_effect_external_overlay_")
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        workspace = EffectPlacementWorkspace(
+            item_mesh=mesh, box_min=(-1.0, -1.0, -1.0), box_max=(1.0, 1.0, 1.0),
+            output_root=root, effect_preview=effect,
+            character_builder=lambda **_kwargs: SimpleNamespace(mesh=mesh, item_rotation=None),
+            host_factory=RustPreviewHostFrame,
+        )
+        self.addCleanup(self._shutdown_workspace, workspace)
+        controller = workspace.host.controller
+        controller.set_visible(False)
+        failures = []
+        controller.package_failed.connect(lambda *args: failures.append(args))
+        with patch("cdmw.services.mesh_rust_preview_package._PREVIEW_MANIFEST_MAX_BYTES", 64 * 1024):
+            workspace._start_package()
+            self._settle(lambda: workspace._thread is None)
+
+        self.assertIsNone(workspace._thread)
+        self.assertEqual(failures, [], "external effects_overlay.json must satisfy the preview package contract")
+        self.assertFalse(workspace._content_failed, workspace.status.text())
+        package = Path(controller.desired_package_path)
+        manifest_bytes = (package / "manifest.json").read_bytes()
+        self.assertLessEqual(len(manifest_bytes), 64 * 1024)
+        with patch("cdmw.services.mesh_rust_preview_package._PREVIEW_MANIFEST_MAX_BYTES", 64 * 1024):
+            self.assertEqual(validate_rust_preview_package(package, hash_unverified=True), ())
+            self.assertEqual(validate_rust_preview_package(package, hash_unverified=False), ())
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        self.assertNotIn("effects_overlay", manifest["state"]["preview_scene"])
+        overlay_ref = manifest["effects_overlay_file"]
+        overlay_path = package / overlay_ref["path"]
+        overlay_bytes = overlay_path.read_bytes()
+        self.assertEqual(overlay_ref["path"], "effects_overlay.json")
+        self.assertEqual(overlay_ref["data_type"], "effects_overlay_json")
+        self.assertEqual(overlay_ref["count"], 1)
+        self.assertEqual(overlay_ref["byte_length"], len(overlay_bytes))
+        self.assertEqual(overlay_ref["sha256"], hashlib.sha256(overlay_bytes).hexdigest().upper())
+        overlay_payload = json.loads(overlay_bytes.decode("utf-8"))
+        for surface in (overlay_payload["spawn_surfaces"]["item"], overlay_payload["spawn_surfaces"]["character"]):
+            self.assertEqual(surface["vertices"], [list(value) for value in part.vertices])
+            self.assertEqual(surface["normals"], [list(value) for value in part.normals])
+            self.assertEqual(surface["faces"], [list(value) for value in part.faces])
+            self.assertEqual(len(surface["areas"]), len(part.faces))
+
+        # Tampering with effects_overlay.json must be caught before helper startup.
+        overlay_path.write_bytes(overlay_bytes[:-1] + b" ")
+        self.assertNotEqual(validate_rust_preview_package(package, hash_unverified=True), ())
+
+        # Overlays beyond the external size limit fail cleanly on the worker before publication.
+        limit_folder = tempfile.TemporaryDirectory(prefix="cdmw_effect_overlay_limit_")
+        self.addCleanup(limit_folder.cleanup)
+        limit_root = Path(limit_folder.name)
+        limit_workspace = EffectPlacementWorkspace(
+            item_mesh=mesh, box_min=(-1.0, -1.0, -1.0), box_max=(1.0, 1.0, 1.0),
+            output_root=limit_root, effect_preview=effect,
+            character_builder=lambda **_kwargs: SimpleNamespace(mesh=mesh, item_rotation=None),
+            host_factory=RustPreviewHostFrame,
+        )
+        self.addCleanup(self._shutdown_workspace, limit_workspace)
+        limit_workspace.host.controller.set_visible(False)
+        with (
+            patch("cdmw.services.mesh_rust_preview_package._PREVIEW_MANIFEST_MAX_BYTES", 64 * 1024),
+            patch("cdmw.services.mesh_rust_preview_package._EFFECT_OVERLAY_MAX_BYTES", 1024),
+        ):
+            limit_workspace._start_package()
+            self._settle(lambda: limit_workspace._thread is None)
+        self.assertTrue(limit_workspace._content_failed)
+        self.assertIn("effects overlay exceeds its size limit", limit_workspace.status.text())
+        self.assertEqual(limit_workspace.host.controller.desired_package_path, "")
+        self.assertEqual(list(limit_root.iterdir()), [])
+
     def test_oversized_effect_package_fails_before_viewport_handoff(self) -> None:
         from tests.test_effect_placement_preview import _fire_preview
 

@@ -1027,10 +1027,19 @@ class _TabOutputMixin:
         self.assertLess(actions.indexOf(panel.build_button), actions.indexOf(panel.export_button))
         self.assertFalse(left.isAncestorOf(panel.log))
         self.assertTrue(panel.activity.isAncestorOf(panel.log))
-        for control in (panel.mode_buttons, panel.manager, panel.export_root, panel.plan_state, panel.actions):
+        for control in (
+            panel.mode_buttons, panel.manager, panel.export_root, panel.plan_state,
+            panel.actions_row, panel.actions, panel.busy_box, panel.busy_bar, panel.busy_state,
+        ):
             self.assertTrue(panel.sidebar.isAncestorOf(control))
+        for control in (panel.busy_bar, panel.busy_state, panel.busy_box):
+            self.assertFalse(left.isAncestorOf(control))
+            self.assertFalse(panel.sidebar_scroll.isAncestorOf(control))
+        self.assertFalse(panel.sidebar_scroll.isAncestorOf(panel.actions_row))
         self.assertFalse(panel.sidebar_scroll.isAncestorOf(panel.actions))
         self.assertFalse(panel.sidebar_scroll.isAncestorOf(panel.plan_state))
+        actions_row_layout = panel.actions_row.layout()
+        self.assertLess(actions_row_layout.indexOf(panel.actions), actions_row_layout.indexOf(panel.busy_box))
         self.assertFalse(panel.workspace_splitter.childrenCollapsible())
         self.assertTrue(panel.log.isReadOnly())
         self.assertTrue(panel.log.isVisibleTo(panel))
@@ -1059,11 +1068,18 @@ class _TabOutputMixin:
         tab.controller.status_message.emit("Could not write the output.", True)
         self.assertTrue(panel.log.isVisibleTo(panel))
         self.assertIn("Could not write the output.", panel.log.toPlainText())
+        tab.controller._lane = "export"
         panel._busy_changed(True)
         self.assertFalse(panel.output_mode.isEnabled())
         self.assertFalse(panel.folder_mode_button.isEnabled())
         self.assertFalse(panel.folder_controls.isEnabled())
+        self.assertTrue(panel.busy_box.isVisibleTo(tab))
+        self.assertTrue(panel.busy_bar.isVisibleTo(tab))
+        self.assertTrue(panel.busy_state.isVisibleTo(tab))
+        self.assertIn("Writing the mod folder...", panel.busy_state.plain_text())
+        tab.controller._lane = ""
         panel._busy_changed(False)
+        self.assertFalse(panel.busy_box.isVisibleTo(tab))
         panel.output_mode.setCurrentIndex(panel.output_mode.findData("folder"))
         self.assertTrue(panel.folder_mode_button.isChecked())
         tab.show_step(0)

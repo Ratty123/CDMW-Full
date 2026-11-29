@@ -49,6 +49,7 @@ pub(crate) const MAX_TEXTURE_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_EFFECT_TEXTURE_RESOURCES: usize = 128;
 const MAX_EFFECT_TEXTURE_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_EFFECT_TEXTURE_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_EFFECT_OVERLAY_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_MATERIAL_PRESENTATIONS: usize = 2_048;
 const MAX_PREVIEW_CORE_BATCHES: usize = 4_096;
 const MAX_PREVIEW_CORE_VERTICES: usize = 2_000_000;
@@ -601,6 +602,8 @@ pub struct SessionManifest {
     pub textures: Vec<SessionTextureReference>,
     #[serde(default)]
     pub effect_textures: Vec<EffectTextureReference>,
+    #[serde(default)]
+    pub effects_overlay_file: Option<FileReference>,
     #[serde(default)]
     pub material_presentations: Vec<SessionMaterialPresentation>,
     #[serde(default)]
@@ -1303,7 +1306,7 @@ impl LoadedCdmwSessionPackage {
             .ok_or_else(|| SessionError::InvalidManifest("manifest has no parent".to_owned()))?
             .to_path_buf();
         let manifest_bytes = read_limited(&manifest_path, MAX_MANIFEST_BYTES)?;
-        let manifest: SessionManifest = serde_json::from_slice(&manifest_bytes)?;
+        let mut manifest: SessionManifest = serde_json::from_slice(&manifest_bytes)?;
         validate_manifest_for(
             &manifest,
             expected_schema,
@@ -1412,6 +1415,21 @@ impl LoadedCdmwSessionPackage {
             }
         }
         let effect_textures = read_effect_texture_resources(&root, &manifest)?;
+        if let Some(reference) = manifest.effects_overlay_file.clone() {
+            check_preview_cancelled(cancelled)?;
+            let overlay = read_effects_overlay_reference(&root, &reference)?;
+            check_preview_cancelled(cancelled)?;
+            let Some(scene) = manifest
+                .state
+                .get_mut("preview_scene")
+                .and_then(Value::as_object_mut)
+            else {
+                return Err(SessionError::InvalidManifest(
+                    "effects overlay file requires preview_scene state".to_owned(),
+                ));
+            };
+            scene.insert("effects_overlay".to_owned(), overlay);
+        }
         let (material_composition_metrics, layers) =
             if let Some(graph) = manifest.preview_core_material_graph.as_ref() {
                 crate::preview_gpu_layers::prepare_arc(
@@ -2551,6 +2569,7 @@ impl CdmwBridge {
                 preview_core_material_graph: None,
                 textures: Vec::new(),
                 effect_textures: Vec::new(),
+                effects_overlay_file: None,
                 material_presentations: Vec::new(),
                 replacement_material_states: Vec::new(),
                 texture_status: Value::Null,
@@ -3060,6 +3079,39 @@ fn validate_manifest_for(
                 .collect();
             validate_preview_core_material_graph(manifest, graph, &owners, true)?;
         }
+    }
+    if let Some(reference) = manifest.effects_overlay_file.as_ref() {
+        if expected_schema != PREVIEW_PACKAGE_SCHEMA {
+            return Err(SessionError::InvalidManifest(
+                "effects overlay file is allowed only in read-only preview packages".to_owned(),
+            ));
+        }
+        validate_effects_overlay_reference(reference)?;
+        let Some(scene) = manifest.state.get("preview_scene").and_then(Value::as_object) else {
+            return Err(SessionError::InvalidManifest(
+                "effects overlay file requires preview_scene state".to_owned(),
+            ));
+        };
+        if scene.contains_key("effects_overlay") {
+            return Err(SessionError::InvalidManifest(
+                "effects overlay cannot be both inline and external".to_owned(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_effects_overlay_reference(reference: &FileReference) -> Result<(), SessionError> {
+    if reference.path != "effects_overlay.json"
+        || reference.data_type != "effects_overlay_json"
+        || reference.content_type != "application/json"
+        || reference.count != 1
+        || reference.byte_length == 0
+        || reference.byte_length > MAX_EFFECT_OVERLAY_BYTES
+    {
+        return Err(SessionError::InvalidManifest(
+            "effects overlay file reference is invalid".to_owned(),
+        ));
     }
     Ok(())
 }
@@ -4157,6 +4209,26 @@ fn read_mesh_document_binary_reference(
     Ok(bytes)
 }
 
+fn read_effects_overlay_reference(
+    root: &Path,
+    reference: &FileReference,
+) -> Result<Value, SessionError> {
+    validate_effects_overlay_reference(reference)?;
+    let bytes = read_json_reference(root, reference)?;
+    if bytes.len() as u64 > MAX_EFFECT_OVERLAY_BYTES {
+        return Err(SessionError::InvalidPayload(
+            "effects overlay exceeds its size limit".to_owned(),
+        ));
+    }
+    let overlay: Value = serde_json::from_slice(&bytes)?;
+    if !overlay.is_object() {
+        return Err(SessionError::InvalidPayload(
+            "effects overlay must be a JSON object".to_owned(),
+        ));
+    }
+    Ok(overlay)
+}
+
 fn read_json_reference(root: &Path, reference: &FileReference) -> Result<Vec<u8>, SessionError> {
     read_json_reference_counting(root, reference, false)
 }
@@ -4724,6 +4796,10 @@ fn reject_unexpected_initial_files(
                     reference.map(|resource| resource.path.clone())
                 }),
         );
+    }
+    if let Some(reference) = manifest.effects_overlay_file.as_ref() {
+        validate_effects_overlay_reference(reference)?;
+        allowed.insert(reference.path.clone());
     }
     if let Some(reference) = manifest.state.get("hair").and_then(|h| h.get("file")) {
         let reference: FileReference = serde_json::from_value(reference.clone())?;
@@ -8411,6 +8487,113 @@ pub(crate) mod tests {
                 .is_err(),
             "tampered DDS header must be rejected even with resident map entry"
         );
+    }
+
+    #[test]
+    fn external_effects_overlay_file_is_verified_and_hydrated_for_preview_packages() {
+        let root = tempdir().expect("root");
+        let manifest_path = write_preview_core_package_fixture(root.path());
+        let overlay = json!({
+            "schema": 1,
+            "emitters": [{"name": "flame", "spawn_volume_type": 5}],
+            "spawn_surfaces": {
+                "item": {
+                    "vertices": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                    "normals": [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
+                    "faces": [[0, 1, 2]],
+                    "areas": [0.5]
+                }
+            }
+        });
+        let overlay_bytes = serde_json::to_vec(&overlay).expect("overlay bytes");
+        let overlay_path = root.path().join("effects_overlay.json");
+        fs::write(&overlay_path, &overlay_bytes).expect("write overlay file");
+        let mut manifest: Value =
+            serde_json::from_slice(&fs::read(&manifest_path).expect("manifest bytes"))
+                .expect("manifest JSON");
+        manifest["state"] = json!({
+            "preview_scene": {
+                "renderer_authority": "rust_wgpu_resident_scene",
+                "session_id": manifest["session_id"].clone()
+            }
+        });
+        let valid_ref = json!({
+            "path": "effects_overlay.json",
+            "data_type": "effects_overlay_json",
+            "count": 1,
+            "byte_length": overlay_bytes.len(),
+            "sha256": sha256_upper(&overlay_bytes),
+            "content_type": "application/json"
+        });
+        manifest["effects_overlay_file"] = valid_ref.clone();
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).expect("manifest")).unwrap();
+
+        let package =
+            LoadedCdmwSessionPackage::load_preview(&manifest_path).expect("external overlay loads");
+        let scene = &package.manifest().state["preview_scene"];
+        assert_eq!(scene["effects_overlay"], overlay);
+        crate::preview_effect_spawn::EffectSurfaces::read(scene, &|| false)
+            .expect("hydrated effect surfaces decode");
+
+        // Conflicting inline + external effects_overlay must be rejected.
+        let mut conflicting = manifest.clone();
+        conflicting["state"]["preview_scene"]["effects_overlay"] = json!({"schema": 1});
+        fs::write(&manifest_path, serde_json::to_vec(&conflicting).unwrap()).unwrap();
+        assert!(LoadedCdmwSessionPackage::load_preview(&manifest_path).is_err());
+
+        // Non-object payload must be rejected even with a matching hash.
+        let bad_json = b"[]";
+        let mut non_object = manifest.clone();
+        non_object["effects_overlay_file"]["byte_length"] = json!(bad_json.len());
+        non_object["effects_overlay_file"]["sha256"] = json!(sha256_upper(bad_json));
+        fs::write(&overlay_path, bad_json).unwrap();
+        fs::write(&manifest_path, serde_json::to_vec(&non_object).unwrap()).unwrap();
+        assert!(LoadedCdmwSessionPackage::load_preview(&manifest_path).is_err());
+        fs::write(&overlay_path, &overlay_bytes).unwrap();
+
+        // Invalid reference fields or oversized declarations must be rejected.
+        for (field, value) in [
+            ("path", json!("../effects_overlay.json")),
+            ("data_type", json!("mesh_document_json")),
+            ("content_type", json!("application/octet-stream")),
+            ("count", json!(0)),
+            ("count", json!(2)),
+            ("byte_length", json!(0)),
+            ("byte_length", json!(MAX_EFFECT_OVERLAY_BYTES + 1)),
+            ("sha256", json!("0".repeat(64))),
+        ] {
+            let mut invalid = manifest.clone();
+            invalid["effects_overlay_file"][field] = value;
+            fs::write(&manifest_path, serde_json::to_vec(&invalid).unwrap()).unwrap();
+            assert!(
+                LoadedCdmwSessionPackage::load_preview(&manifest_path).is_err(),
+                "invalid field {field}"
+            );
+        }
+
+        // Authoring packages must reject effects_overlay_file.
+        let authoring_root = tempdir().expect("authoring root");
+        let authoring_manifest_path = write_loaded_package_fixture(authoring_root.path());
+        fs::write(authoring_root.path().join("effects_overlay.json"), &overlay_bytes).unwrap();
+        let mut authoring_manifest: Value = serde_json::from_slice(
+            &fs::read(&authoring_manifest_path).expect("authoring manifest bytes"),
+        )
+        .unwrap();
+        authoring_manifest["state"] = manifest["state"].clone();
+        authoring_manifest["effects_overlay_file"] = valid_ref;
+        fs::write(
+            &authoring_manifest_path,
+            serde_json::to_vec(&authoring_manifest).unwrap(),
+        )
+        .unwrap();
+        assert!(LoadedCdmwSessionPackage::load(&authoring_manifest_path).is_err());
+
+        // Tampered file bytes must fail SHA-256 verification.
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let mut tampered = overlay_bytes.clone();
+        tampered[0] ^= b' ';
+        fs::write(&overlay_path, &tampered).unwrap();
+        assert!(LoadedCdmwSessionPackage::load_preview(&manifest_path).is_err());
     }
 }
 

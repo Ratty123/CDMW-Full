@@ -344,3 +344,50 @@ def test_rust_new_item_tab_auto_recovers_recoverable_surface_failures_before_sho
         host_tab._stop_deadline.stop()
         host_tab.deleteLater()
         QApplication.processEvents()
+
+
+def test_output_loading_indicator_renders_beside_destination_actions_in_rust_ui(studio):
+    _fixture, tab, bridge = studio
+    panel = tab.output_panel
+    tab.show_step(6)
+    QApplication.processEvents()
+
+    def walk(node):
+        if isinstance(node, dict):
+            yield node
+            for child in node.get("children") or ():
+                yield from walk(child)
+
+    def destination_group(doc):
+        return next(
+            node for node in walk(doc["root"])
+            if node.get("kind") == "group" and node.get("label") == "Destination"
+        )
+
+    idle_dest = destination_group(bridge.snapshot())
+    assert [n for n in walk(idle_dest) if n.get("kind") == "progress"] == []
+
+    tab.controller._lane = "export"
+    panel._busy_changed(True)
+    QApplication.processEvents()
+    try:
+        busy_dest = destination_group(bridge.snapshot())
+        action_rows = [
+            node for node in walk(busy_dest)
+            if node.get("kind") == "row"
+            and any(child.get("label") == "Send to DMM" for child in walk(node))
+            and any(child.get("kind") == "progress" for child in walk(node))
+        ]
+        assert len(action_rows) == 1
+        assert any(
+            child.get("kind") == "label"
+            and "Writing the mod folder..." in str(child.get("props", {}).get("text", ""))
+            for child in walk(action_rows[0])
+        )
+    finally:
+        tab.controller._lane = ""
+        panel._busy_changed(False)
+        QApplication.processEvents()
+
+    settled_dest = destination_group(bridge.snapshot())
+    assert [n for n in walk(settled_dest) if n.get("kind") == "progress"] == []

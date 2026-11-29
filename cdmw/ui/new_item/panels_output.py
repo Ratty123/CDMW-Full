@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QGroupBox,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
@@ -116,9 +117,7 @@ class OutputPanel(QGroupBox):
         self.busy_bar.setTextVisible(False)
         self.busy_bar.setFixedHeight(6)
         self.busy_bar.setVisible(False)
-        layout.addWidget(self.busy_bar)
         self.busy_state = NoteLabel("", None)
-        layout.addWidget(self.busy_state)
         self._busy_detail = ""
         self._busy_elapsed = QElapsedTimer()
         self._busy_timer = QTimer(self)
@@ -315,7 +314,21 @@ class OutputPanel(QGroupBox):
             "Write the mod straight into DMM's mods folder. Then enable it in DMM and click Mount."))
         self.send_dmm_button.clicked.connect(lambda _checked=False: self._send_to_dmm())
         actions.addWidget(self.send_dmm_button)
-        sidebar_layout.addWidget(self.actions)
+        self.actions_row = QWidget()
+        actions_row = QHBoxLayout(self.actions_row)
+        actions_row.setContentsMargins(0, 0, 0, 0)
+        actions_row.setSpacing(10)
+        actions_row.addWidget(self.actions, 0, Qt.AlignmentFlag.AlignTop)
+        self.busy_box = QWidget()
+        busy_layout = QVBoxLayout(self.busy_box)
+        busy_layout.setContentsMargins(0, 0, 0, 0)
+        busy_layout.setSpacing(4)
+        busy_layout.addWidget(self.busy_bar)
+        busy_layout.addWidget(self.busy_state)
+        busy_layout.addStretch(1)
+        self.busy_box.setVisible(False)
+        actions_row.addWidget(self.busy_box, 1, Qt.AlignmentFlag.AlignVCenter)
+        sidebar_layout.addWidget(self.actions_row)
         self._stale_reason = self._pending_stale_reason = self._plan_blocked = ""
         self._plan_was_shown = False
         self._export_notification = None
@@ -599,6 +612,7 @@ class OutputPanel(QGroupBox):
         self._export_error = ""
         if not self._controller.busy:
             self.busy_state.set_note("", None)
+            self.busy_box.setVisible(False)
         enabled = plan is not None
         if enabled:
             self._plan_was_shown = True
@@ -742,6 +756,7 @@ class OutputPanel(QGroupBox):
         self._busy_timer.stop()
         if not working:
             self.busy_state.set_note(self._install_error, BLOCK if self._install_error else None)
+            self.busy_box.setVisible(bool(self._install_error))
         else:
             self._busy_detail = {
                 "plan": self.tr("Building the plan."),
@@ -752,6 +767,7 @@ class OutputPanel(QGroupBox):
             self._busy_elapsed.start()
             self._busy_timer.start()
             self._refresh_busy_detail()
+            self.busy_box.setVisible(True)
         self.build_button.setEnabled(not busy)
         has_plan = self._controller.has_current_plan
         self.export_button.setEnabled(has_plan and not busy)
