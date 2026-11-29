@@ -50,10 +50,30 @@ _last_daemon_start = 0.0
 _daemon_cooldown_until = 0.0
 _daemon_starting = False
 _search_callbacks: list = []
+_shutting_down = False
+_pending_gui_send: dict[str, Any] | None = None
+_last_hub_state: dict[str, Any] = {}
 
 
 def is_daemon_starting() -> bool:
     return bool(_daemon_starting)
+
+
+def queue_send_when_gui_ready(
+    route: str,
+    *,
+    include_textures: bool = False,
+    asset_id: str = "__auto__",
+) -> None:
+    """Queue a Blender-to-CDMW send to flush automatically once CDMW Desktop connects."""
+
+    global _pending_gui_send
+    _pending_gui_send = {
+        "route": str(route or "edit"),
+        "include_textures": bool(include_textures),
+        "asset_id": str(asset_id or "__auto__"),
+        "queued_at": time.time(),
+    }
 
 
 def _bookmarks_path(root: Path | None) -> Path | None:
@@ -127,6 +147,8 @@ def unregister_search_callback(callback) -> None:
 
 
 def _tag_redraw() -> None:
+    if _shutting_down:
+        return
     wm = getattr(bpy.context, "window_manager", None)
     if wm is None:
         return
@@ -203,6 +225,7 @@ class BridgeSession:
         self.game_root = ""
         self.dmm_mods_root = ""
         self.live_link_available = False
+        self.gui_running = True
         self.export_seq = 0
         self.export_pending = False
         self.last_export_result: dict[str, Any] = {}
@@ -224,15 +247,86 @@ class BridgeSession:
             self.last_error = str(features.FeatureError(report["missing"]))
         self._heartbeat(force=True)
 
-    def goodbye(self, reason: str = "closed") -> None:
+    def goodbye(self, reason: str = "closed", *, redraw: bool = True) -> None:
         if self.closed:
             return
+        if self.link_kind == "hub":
+            _last_hub_state.clear()
+            _last_hub_state.update({
+                "link_id": self.link_id,
+                "pulled_assets": {k: dict(v) for k, v in self.pulled_assets.items()},
+                "package": dict(self.package) if self.package else {},
+                "baseline": dict(self.baseline) if self.baseline else {},
+                "active_animation": dict(self.active_animation) if self.active_animation else {},
+            })
         try:
             self.mailbox.send("goodbye", {"reason": reason})
         finally:
             self.closed = True
             _sessions.pop(self.link_id, None)
-            _tag_redraw()
+            if redraw:
+                _tag_redraw()
+
+    def _adopt_orphaned_hub_assets(self) -> None:
+        if self.link_kind != "hub":
+            return
+        objects = getattr(getattr(bpy, "data", None), "objects", ()) or ()
+        for obj in objects:
+            try:
+                old_link = obj.get("cdmw_link_id")
+            except Exception:  # noqa: BLE001
+                continue
+            if not isinstance(old_link, str) or not old_link.startswith("CDMW-") or old_link == self.link_id:
+                continue
+            existing_sess = _sessions.get(old_link)
+            if existing_sess is None or existing_sess.closed:
+                obj["cdmw_link_id"] = self.link_id
+
+        if _last_hub_state:
+            for aid, meta in (_last_hub_state.get("pulled_assets") or {}).items():
+                self.pulled_assets.setdefault(str(aid), dict(meta))
+            for k, val in (_last_hub_state.get("baseline") or {}).items():
+                self.baseline.setdefault(str(k), str(val))
+            prev_pkg = _last_hub_state.get("package") or {}
+            if prev_pkg:
+                if not self.package:
+                    self.package = dict(prev_pkg)
+                else:
+                    have_a = {str(a.get("asset_id")) for a in self.package.get("assets", ())}
+                    merged_a = list(self.package.get("assets", ()))
+                    for a in prev_pkg.get("assets", ()):
+                        if str(a.get("asset_id")) not in have_a:
+                            merged_a.append(a)
+                    have_p = {(str(p.get("asset_id")), int(p.get("part_index", 0))) for p in self.package.get("parts", ())}
+                    merged_p = list(self.package.get("parts", ()))
+                    for p in prev_pkg.get("parts", ()):
+                        key = (str(p.get("asset_id")), int(p.get("part_index", 0)))
+                        if key not in have_p:
+                            merged_p.append(p)
+                    self.package = {**self.package, "assets": merged_a, "parts": merged_p}
+            if not self.active_animation and _last_hub_state.get("active_animation"):
+                self.active_animation = dict(_last_hub_state["active_animation"])
+
+        for obj in objects:
+            try:
+                if obj.get("cdmw_link_id") != self.link_id or "cdmw_asset_id" not in obj.keys():
+                    continue
+                aid = str(obj.get("cdmw_asset_id") or "")
+            except Exception:  # noqa: BLE001
+                continue
+            if not aid or aid in self.pulled_assets:
+                continue
+            src = str(obj.get("cdmw_source_path") or "")
+            stem = Path(src).stem if src else str(obj.get("cdmw_node_name") or aid)
+            self.pulled_assets[aid] = {
+                "asset_id": aid,
+                "stem": stem,
+                "display_name": str(obj.get("cdmw_display_name") or ""),
+                "character_stem": str(obj.get("cdmw_character_stem") or ""),
+                "source_path": src,
+                "generation": int(obj.get("cdmw_generation", 0) or 0),
+                "local_file": False,
+            }
 
     def _heartbeat(self, *, force: bool = False) -> None:
         now = time.time()
@@ -266,9 +360,9 @@ class BridgeSession:
             self.pull_pending = False
             self._load_package(body)
         elif kind == "hub_status":
+            global _daemon_starting, _pending_gui_send
             self.link_kind = "hub"
             self.state = "connected"
-            global _daemon_starting
             _daemon_starting = False
             was_loaded = self.archives_loaded
             self.archives_loaded = bool(body.get("archives_loaded", False))
@@ -276,6 +370,23 @@ class BridgeSession:
             self.game_root = str(body.get("game_root", "") or self.game_root)
             self.dmm_mods_root = str(body.get("dmm_mods_root", "") or self.dmm_mods_root)
             self.live_link_available = bool(body.get("live_link_available", False))
+            self.gui_running = bool(body.get("gui_running", True))
+            self._adopt_orphaned_hub_assets()
+            if _pending_gui_send is not None:
+                age = time.time() - float(_pending_gui_send.get("queued_at", 0.0) or 0.0)
+                if age >= 90.0:
+                    _pending_gui_send = None
+                elif self.gui_running:
+                    queued = _pending_gui_send
+                    _pending_gui_send = None
+                    try:
+                        self.send_return(
+                            str(queued.get("route") or "edit"),
+                            include_textures=bool(queued.get("include_textures", False)),
+                            asset_id=str(queued.get("asset_id") or "__auto__"),
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        self.last_error = str(exc)
             if self.archives_loaded and (
                 not was_loaded
                 or (self.search_seq == 0 and not self.search_results and not self.search_pending)
@@ -1093,12 +1204,24 @@ class BridgeSession:
             from . import textures
 
             files.extend(textures.export_role_textures(self, folder, parts))
-        message = self.mailbox.send("return_ready", {
+        return_source_path = ""
+        if target_id:
+            return_source_path = str(self.pulled_assets.get(target_id, {}).get("source_path") or "")
+        if not return_source_path and parts:
+            return_source_path = str(parts[0].get("cdmw_source_path") or "")
+        if not return_source_path:
+            return_source_path = str(self.package.get("source_path") or "")
+        return_body: dict[str, Any] = {
             "route": route, "generation": generation, "files": files, "include_textures": include_textures,
             "dirty_pieces": dirty_pieces,
             "checks": {"blocking_codes": summary["blocking_codes"],
                        "findings": [f for f in summary["findings"] if f["severity"] != checks.INFO][:32]},
-        })
+        }
+        if target_id or len(assets) == 1:
+            return_body["asset_id"] = str(target_id or assets[0])
+        if return_source_path:
+            return_body["source_path"] = return_source_path
+        message = self.mailbox.send("return_ready", return_body)
         self.sync = "return_waiting"
         return message
 
@@ -1273,18 +1396,32 @@ def pump_all() -> float | None:
 
 
 def _shutdown_on_exit() -> None:
+    global _shutting_down
+    _shutting_down = True
     for current in active_sessions():
         try:
-            current.goodbye("blender_exit")
+            current.goodbye("blender_exit", redraw=False)
         except Exception:  # noqa: BLE001
             pass
 
 
-atexit.register(_shutdown_on_exit)
+def register_exit_handler() -> None:
+    global _shutting_down
+    _shutting_down = False
+    atexit.unregister(_shutdown_on_exit)
+    atexit.register(_shutdown_on_exit)
+
+
+def unregister_exit_handler() -> None:
+    atexit.unregister(_shutdown_on_exit)
+
+
+register_exit_handler()
 
 
 __all__ = [
     "BridgeSession", "CAPABILITIES", "SendRefused", "active_sessions", "edit_session", "get_session",
-    "hub_session", "is_daemon_starting", "load_bookmarks", "open_link", "pump_all", "record_recent",
-    "register_search_callback", "set_user_disconnected", "toggle_favorite", "unregister_search_callback",
+    "hub_session", "is_daemon_starting", "load_bookmarks", "open_link", "pump_all",
+    "queue_send_when_gui_ready", "record_recent", "register_exit_handler", "register_search_callback",
+    "set_user_disconnected", "toggle_favorite", "unregister_exit_handler", "unregister_search_callback",
 ]

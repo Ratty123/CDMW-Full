@@ -236,6 +236,7 @@ def run_bridge_daemon(
         game_root=str(active_game) if active_game is not None else "",
         dmm_mods_root=str(active_dmm) if active_dmm is not None else "",
         on_config_update=_on_config_update,
+        gui_running=False,
         clock=clock,
         alive=alive,
     )
@@ -249,7 +250,7 @@ def run_bridge_daemon(
     try:
         while max_polls is None or polls < int(max_polls):
             polls += 1
-            if polls % 10 == 0:
+            if polls % 3 == 0:
                 if any(
                     row.get("kind") == "hub" and row.get("link_id") != hub.link.link_id
                     for row in registry.live_links(bridge_root, alive)

@@ -150,6 +150,45 @@ def _resolve_session(link_id: str = "", route: str = "") -> session.BridgeSessio
     return edit or hub or _current()
 
 
+def _active_target_session(
+    context,
+    edit: session.BridgeSession | None,
+    hub: session.BridgeSession | None,
+) -> session.BridgeSession | None:
+    """Resolve the session owning the currently active/selected scene object."""
+
+    candidates: list[Any] = []
+    if context is not None:
+        active = getattr(context, "active_object", None)
+        if active is None:
+            vl = getattr(context, "view_layer", None)
+            active = getattr(getattr(vl, "objects", None), "active", None)
+        if active is not None:
+            candidates.append(active)
+        for sel in getattr(context, "selected_objects", ()) or ():
+            if sel is not None and sel not in candidates:
+                candidates.append(sel)
+    for obj in candidates:
+        try:
+            lid = str(obj.get("cdmw_link_id") or "")
+        except Exception:  # noqa: BLE001
+            lid = ""
+        if lid:
+            found = session.get_session(lid)
+            if found is not None and not found.closed:
+                return found
+    if edit is not None and blender_io.tagged_parts(edit.link_id):
+        return edit
+    if hub is not None and (
+        hub.pulled_assets
+        or blender_io.tagged_parts(hub.link_id)
+        or blender_io.user_models(hub.link_id)
+        or hub.active_animation
+    ):
+        return hub
+    return edit or hub or _current()
+
+
 def _category_to_kind(category: str) -> str:
     if category == "characters":
         return "character"
@@ -458,37 +497,43 @@ class CDMW_UL_search_results(bpy.types.UIList):
 
 # -- connection & engine operators ----------------------------------------------
 
+def _spawn_cdmw_gui() -> tuple[bool, str]:
+    config = cdmw_launch_config()
+    if config is None:
+        return False, tr("CDMW launch path is unknown. Run Install / Update Bridge in CDMW once.")
+    cmd, cwd = config
+    env = dict(os.environ)
+    for key in ("PYTHONHOME", "PYTHONPATH"):
+        env.pop(key, None)
+    kwargs: dict = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+        "env": env,
+    }
+    if cwd and Path(cwd).is_dir():
+        kwargs["cwd"] = cwd
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        subprocess.Popen(cmd, **kwargs)
+    except OSError as exc:
+        return False, str(exc)
+    return True, ""
+
+
 class CDMW_OT_launch_cdmw(bpy.types.Operator):
     bl_idname = "cdmw.bridge_launch_cdmw"
     bl_label = "Open CDMW"
     bl_description = "Start Crimson Desert Mod Workbench so Blender can connect"
 
     def execute(self, context):
-        config = cdmw_launch_config()
-        if config is None:
-            self.report({"ERROR"}, tr("CDMW launch path is unknown. Run Install / Update Bridge in CDMW once."))
-            return {"CANCELLED"}
-        cmd, cwd = config
-        env = dict(os.environ)
-        for key in ("PYTHONHOME", "PYTHONPATH"):
-            env.pop(key, None)
-        kwargs: dict = {
-            "stdin": subprocess.DEVNULL,
-            "stdout": subprocess.DEVNULL,
-            "stderr": subprocess.DEVNULL,
-            "close_fds": True,
-            "env": env,
-        }
-        if cwd and Path(cwd).is_dir():
-            kwargs["cwd"] = cwd
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-        else:
-            kwargs["start_new_session"] = True
-        try:
-            subprocess.Popen(cmd, **kwargs)
-        except OSError as exc:
-            self.report({"ERROR"}, str(exc))
+        ok, err = _spawn_cdmw_gui()
+        if not ok:
+            self.report({"ERROR"}, err)
             return {"CANCELLED"}
         session.set_user_disconnected(False)
         ensure_timer()
@@ -1050,7 +1095,7 @@ class CDMW_OT_check(bpy.types.Operator):
 
 class CDMW_OT_send(bpy.types.Operator):
     bl_idname = "cdmw.bridge_send"
-    bl_label = "Open in CDMW"
+    bl_label = "Edit in CDMW"
     bl_description = "Send the active asset back into CDMW's Mesh Editor, Create New Item, or Clip Editor"
     route: StringProperty(default="auto")
     include_textures: BoolProperty(name="Include modified textures", default=False)
@@ -1058,13 +1103,41 @@ class CDMW_OT_send(bpy.types.Operator):
     link_id: StringProperty(default="")
 
     def execute(self, context):
-        current = _resolve_session(self.link_id, self.route)
+        current = (
+            session.get_session(self.link_id)
+            if self.link_id
+            else _active_target_session(context, _edit(), _hub())
+        ) or _resolve_session(self.link_id, self.route)
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         route = self.route
         if route == "auto":
             route = str(current.detect_export_context(self.target_asset_id)["route"])
+        if current.link_kind == "hub" and not getattr(current, "gui_running", True) and cdmw_launch_config() is not None:
+            target_id = (
+                current.active_pulled_asset_id(self.target_asset_id or "")
+                if route not in {"new_item", "animation"}
+                else (self.target_asset_id if self.target_asset_id and self.target_asset_id != "__auto__" else None)
+            )
+            summary = current.check(route, asset_id=target_id)
+            if summary["blocked"]:
+                _last_checks[current.link_id] = summary
+                self.report({"WARNING"}, tr("Send is blocked: fix the checks in the CDMW panel."))
+                return {"CANCELLED"}
+            ok, err = _spawn_cdmw_gui()
+            if not ok:
+                self.report({"ERROR"}, err)
+                return {"CANCELLED"}
+            session.queue_send_when_gui_ready(
+                route,
+                include_textures=self.include_textures,
+                asset_id=target_id or self.target_asset_id,
+            )
+            session.set_user_disconnected(False)
+            ensure_timer()
+            self.report({"INFO"}, tr("Starting CDMW. Blender will connect automatically."))
+            return {"FINISHED"}
         try:
             current.send_return(route, include_textures=self.include_textures, asset_id=self.target_asset_id)
         except session.SendRefused as exc:
@@ -1323,6 +1396,20 @@ class CDMW_PT_bridge(bpy.types.Panel):
             row.label(text=tr("Engine offline"), icon="INFO")
         row.popover(panel="CDMW_PT_settings_popover", text="", icon="PREFERENCES")
 
+        target = _active_target_session(context, _edit(), hub)
+        if target is not None:
+            state = getattr(getattr(context, "scene", None), "cdmw_bridge", None)
+            selected_target = state.send_target if (state is not None and target.link_kind == "hub") else "__auto__"
+            ctx = target.detect_export_context(selected_target, inspect_mesh=False)
+            if ctx["kind"] != "none":
+                send_row = layout.row(align=True)
+                send_row.scale_y = 1.15
+                top_send = send_row.operator("cdmw.bridge_send", text=tr("Edit in CDMW"), icon="SCREEN_BACK")
+                top_send.route = "auto" if ctx["kind"] in {"mesh_edit", "mesh_replacement"} else ctx["route"]
+                top_send.link_id = target.link_id
+                top_send.target_asset_id = selected_target
+                top_send.include_textures = bool(state.include_textures) if state is not None else False
+
 
 class CDMW_PT_import(bpy.types.Panel):
     bl_idname = "CDMW_PT_import"
@@ -1458,16 +1545,14 @@ class CDMW_PT_export(bpy.types.Panel):
         hub = _hub()
         edit = _edit()
         state = getattr(context.scene, "cdmw_bridge", None)
-        target_session = edit or hub or _current()
+        target_session = _active_target_session(context, edit, hub)
         if target_session is None:
             layout.label(text=tr("Waiting for CDMW engine..."), icon="INFO")
             return
 
         selected_target = state.send_target if (state is not None and target_session.link_kind == "hub") else "__auto__"
-        if state is not None and hub is not None and len(hub.pulled_assets) > 1:
-            if edit is None or not blender_io.tagged_parts(edit.link_id):
-                target_session = hub
-                layout.prop(state, "send_target")
+        if state is not None and hub is not None and target_session is hub and len(hub.pulled_assets) > 1:
+            layout.prop(state, "send_target")
 
         ctx = target_session.detect_export_context(selected_target, inspect_mesh=False)
         card = layout.box()
@@ -1509,7 +1594,7 @@ class CDMW_PT_export(bpy.types.Panel):
 
         if state is not None and ctx["kind"] in {"mesh_edit", "mesh_replacement"}:
             actions.prop(state, "include_textures")
-        send_op = actions.operator("cdmw.bridge_send", text=tr("Open in CDMW"), icon="SCREEN_BACK")
+        send_op = actions.operator("cdmw.bridge_send", text=tr("Edit in CDMW"), icon="SCREEN_BACK")
         send_op.route = "auto" if ctx["kind"] in {"mesh_edit", "mesh_replacement"} else ctx["route"]
         send_op.link_id = target_session.link_id
         send_op.target_asset_id = selected_target
@@ -1584,6 +1669,7 @@ def register() -> None:
     if hasattr(bpy.types, "TOPBAR_MT_file_export"):
         bpy.types.TOPBAR_MT_file_export.append(_menu_func_export)
     session.register_search_callback(_sync_search_results)
+    session.register_exit_handler()
     if session.on_depsgraph_update not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(session.on_depsgraph_update)
     ensure_timer()
@@ -1602,6 +1688,7 @@ def unregister() -> None:
         bpy.app.timers.unregister(session.pump_all)
     for current in session.active_sessions():
         current.goodbye("add-on disabled")
+    session.unregister_exit_handler()
     if hasattr(bpy.types.Scene, "cdmw_bridge"):
         del bpy.types.Scene.cdmw_bridge
     for cls in reversed(CLASSES):

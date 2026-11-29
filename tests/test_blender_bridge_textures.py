@@ -415,3 +415,240 @@ def test_edit_in_blender_falls_back_to_archive_pac_xml_textures_when_preview_pat
         if not session.closed:
             session.cancel()
         service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
+
+
+def test_bake_preview_core_material_composites_ver2_layers_orm_and_emissive(tmp_path):
+    from cdmw.modding.material_layer_bake import bake_preview_core_material
+    from cdmw.modding.mesh_interchange_materials import interchange_material
+    from cdmw.modding.mesh_parser import SubMesh
+
+    pkg = tmp_path / "pc_ver2"
+    pkg.mkdir()
+
+    # Quadrant RGB mask: top-left R, top-right G, bottom-left B, bottom-right R
+    mask = np.zeros((4, 4, 4), dtype=np.uint8)
+    mask[:2, :2] = (255, 0, 0, 255)
+    mask[:2, 2:] = (0, 255, 0, 255)
+    mask[2:, :2] = (0, 0, 255, 255)
+    mask[2:, 2:] = (255, 0, 0, 255)
+    mask_p = pkg / "sword_ma.png"
+    Image.fromarray(mask, "RGBA").save(mask_p)
+
+    # Grime detail mask: top row bright green -> grime applies; bottom rows zero -> clean
+    mg = np.zeros((4, 4, 4), dtype=np.uint8)
+    mg[0, :2] = (0, 255, 0, 255)
+    mg_p = pkg / "sword_mg.png"
+    Image.fromarray(mg, "RGBA").save(mg_p)
+
+    diff_r = pkg / "layer_r.png"
+    diff_g = pkg / "layer_g.png"
+    diff_b = pkg / "layer_b.png"
+    diff_grime = pkg / "grime_r.png"
+    sp_r = pkg / "layer_r_sp.png"
+    sp_g = pkg / "layer_g_sp.png"
+    sp_b = pkg / "layer_b_sp.png"
+    emi_p = pkg / "blade_emi.png"
+
+    Image.new("RGBA", (2, 2), (240, 200, 120, 255)).save(diff_r)
+    Image.new("RGBA", (2, 2), (180, 180, 180, 255)).save(diff_g)
+    Image.new("RGBA", (2, 2), (200, 140, 80, 255)).save(diff_b)
+    Image.new("RGBA", (2, 2), (30, 20, 15, 255)).save(diff_grime)
+    Image.new("RGBA", (2, 2), (255, 70, 230, 255)).save(sp_r)   # rough ~0.27, metal ~0.90
+    Image.new("RGBA", (2, 2), (255, 180, 30, 255)).save(sp_g)   # rough ~0.71, metal ~0.12
+    Image.new("RGBA", (2, 2), (255, 110, 200, 255)).save(sp_b)  # rough ~0.43, metal ~0.78
+    Image.new("RGBA", (2, 2), (255, 255, 255, 255)).save(emi_p)
+
+    batch = {
+        "base_color": [1.0, 1.0, 1.0],
+        "shader_family": "SkinnedMeshEmissive_Ver2",
+        "emissive_color": [0.02, 0.95, 0.62],
+        "emissive_intensity": 2.5,
+        "dds_textures": {
+            "emissive": {"source_path": str(emi_p), "archive_path": "character/texture/sword_emi.dds"},
+        },
+        "material_layers": [
+            {"layer_role": "base", "mask_channel": "r", "diffuse_source": ""},
+            {
+                "layer_role": "detail",
+                "mask_channel": "r",
+                "mask_parameter": "_colorBlendingMaskTexture",
+                "mask_source": str(mask_p),
+                "diffuse_source": str(diff_r),
+                "material_source": str(sp_r),
+                "tint": [0.95, 0.78, 0.25, 1.0],
+                "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                "blend_flags": 15,
+                "blend_opacity": 1.0,
+            },
+            {
+                "layer_role": "detail",
+                "mask_channel": "g",
+                "mask_parameter": "_colorBlendingMaskTexture",
+                "mask_source": str(mask_p),
+                "diffuse_source": str(diff_g),
+                "material_source": str(sp_g),
+                "tint": [0.25, 0.45, 0.90, 1.0],
+                "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                "blend_flags": 15,
+                "blend_opacity": 1.0,
+            },
+            {
+                "layer_role": "detail",
+                "mask_channel": "b",
+                "mask_parameter": "_colorBlendingMaskTexture",
+                "mask_source": str(mask_p),
+                "diffuse_source": str(diff_b),
+                "material_source": str(sp_b),
+                "tint": [0.9, 0.35, 0.2, 1.0],
+                "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                "blend_flags": 15,
+                "blend_opacity": 1.0,
+            },
+            {
+                "layer_role": "grime",
+                "mask_channel": "r",
+                "mask_parameter": "_colorBlendingMaskTexture",
+                "mask_source": str(mask_p),
+                "detail_mask_source": str(mg_p),
+                "diffuse_source": str(diff_grime),
+                "tint": [0.2, 0.15, 0.1, 1.0],
+                "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                "grime_blend": [64, 192, 128],
+            },
+        ],
+    }
+
+    baked = bake_preview_core_material({"package": str(pkg), "batch": batch, "conservation": {}})
+    assert Path(baked["base_path"]).is_file()
+    assert Path(baked["metallic_roughness_path"]).is_file()
+    out_rgb = np.asarray(Image.open(baked["base_path"]).convert("RGB"))
+    out_orm = np.asarray(Image.open(baked["metallic_roughness_path"]).convert("RGB"))
+
+    # Distinct colors per quadrant + darkened grime in row 0
+    tl_clean = out_rgb[1, 1]
+    tr = out_rgb[1, 3]
+    bl = out_rgb[3, 1]
+    tl_grime = out_rgb[0, 0]
+    assert int(tl_clean[0]) > int(tl_clean[2]) + 30   # warm gold
+    assert int(tr[2]) > int(tr[0]) + 30               # blue-tinted G channel
+    assert int(bl[0]) > int(bl[2]) + 30               # bronze/copper B channel
+    assert float(tl_grime.mean()) < float(tl_clean.mean()) - 30.0
+    assert int(out_orm[1, 1, 2]) > int(out_orm[1, 3, 2]) + 80  # metal in B matches R vs G
+
+    sub = SubMesh(name="blade", material="blade", vertices=[(0, 0, 0)], normals=[(0, 0, 1)], uvs=[(0, 0)], faces=[])
+    sub.preview_native_material_overrides = {"preview_core_material_source": {"package": str(pkg), "batch": batch, "conservation": {}}}
+    mat = interchange_material(sub)
+    assert Path(mat["textures"]["baseColorTexture"]["path"]) == Path(baked["base_path"])
+    assert Path(mat["textures"]["metallicRoughnessTexture"]["path"]) == Path(baked["metallic_roughness_path"])
+    assert Path(mat["textures"]["emissiveTexture"]["path"]) == emi_p
+    assert mat["emissiveFactor"] == pytest.approx([0.02, 0.95, 0.62], abs=1e-4)
+    assert mat["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"] == pytest.approx(2.5)
+
+
+def test_catalog_pac_xml_fallback_skips_grime_as_base_and_uses_detaildiffuse(tmp_path):
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+
+    grime_png = tmp_path / "grime.png"
+    detail_png = tmp_path / "detail.png"
+    Image.new("RGBA", (2, 2), (25, 20, 15, 255)).save(grime_png)
+    Image.new("RGBA", (2, 2), (210, 175, 95, 255)).save(detail_png)
+    xml_bytes = (
+        '<ModelProperty><MaterialList>'
+        '<MaterialWrapper _subMeshName="BladeSub">'
+        '<MaterialParameterTexture _name="_grimeDiffuseTextureR">'
+        '<Texture _path="character/texture/grime_r.dds"/>'
+        '</MaterialParameterTexture>'
+        '<MaterialParameterTexture _name="_detailDiffuseMaskR">'
+        '<Texture _path="character/texture/detail_r.dds"/>'
+        '</MaterialParameterTexture>'
+        '</MaterialWrapper>'
+        '</MaterialList></ModelProperty>'
+    ).encode("utf-8")
+    pac_entry = SimpleNamespace(path="character/model/1_pc/1_phm/weapon/blade.pac", extension=".pac", size=8)
+    xml_entry = SimpleNamespace(path="character/modelproperty/1_pc/1_phm/weapon/blade.pac_xml", extension=".pac_xml", size=len(xml_bytes))
+    grime_entry = SimpleNamespace(path="character/texture/grime_r.dds", extension=".dds", size=grime_png.stat().st_size)
+    detail_entry = SimpleNamespace(path="character/texture/detail_r.dds", extension=".dds", size=detail_png.stat().st_size)
+    entries = {e.path: e for e in (pac_entry, xml_entry, grime_entry, detail_entry)}
+    payloads = {
+        xml_entry.path: xml_bytes,
+        grime_entry.path: grime_png.read_bytes(),
+        detail_entry.path: detail_png.read_bytes(),
+    }
+
+    class FakeIndex:
+        by_path = {k: [v] for k, v in entries.items()}
+
+        def active_entry(self, p):
+            return entries.get(str(p or "").replace("\\", "/").strip("/").lower())
+
+    bodies = ArchiveBodies(index=FakeIndex(), read_entry=lambda e: payloads[e.path])
+    catalog = ArchiveMeshCatalog(bodies)
+    sub = SubMesh(name="BladeSub", material="BladeMat", texture="BladeSub")
+    mesh = ParsedMesh(path=pac_entry.path, format="pac", submeshes=[sub])
+    catalog._attach_pac_xml_textures(pac_entry, mesh, FakeIndex(), tmp_path / "tex")
+
+    base_slots = [p for k, p in sub.texture_slots if k == "base"]
+    assert len(base_slots) == 1
+    assert Path(base_slots[0]).name.endswith("detail_r.dds")
+
+
+def test_catalog_attach_preview_core_textures_binds_material_source(tmp_path, monkeypatch):
+    from cdmw.models import ArchiveEntry
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    import cdmw.rendering.native_preview_core as npc
+
+    pamt = tmp_path / "0.pamt"
+    pamt.write_bytes(b"pamt")
+    pac_entry = ArchiveEntry(
+        path="character/model/1_pc/1_phm/weapon/sword.pac",
+        pamt_path=pamt,
+        paz_file="0.paz",
+        offset=0,
+        comp_size=10,
+        orig_size=10,
+        flags=0,
+        paz_index=0,
+    )
+    pkg_dir = tmp_path / "pc_out"
+    pkg_dir.mkdir()
+    manifest_file = pkg_dir / "manifest.json"
+    manifest_file.write_text(
+        json.dumps({
+            "schema_version": 8,
+            "batches": [
+                {
+                    "index": 0,
+                    "material_name": "SwordMat",
+                    "editor_identity": {"source_submesh_index": 0},
+                    "material_layers": [],
+                }
+            ],
+            "material_conservation": {"parameters": []},
+        }),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(npc, "find_native_preview_core_binary", lambda: tmp_path / "cdmw-preview-core.exe")
+    monkeypatch.setattr(
+        npc,
+        "run_native_preview_core_preview_job",
+        lambda *_a, **_kw: SimpleNamespace(succeeded=True, package_path=manifest_file),
+    )
+
+    class FakeIndex:
+        by_path = {pac_entry.path: [pac_entry]}
+
+        def active_entry(self, p):
+            return pac_entry if p == pac_entry.path else None
+
+    catalog = ArchiveMeshCatalog(ArchiveBodies(index=FakeIndex(), read_entry=lambda _e: b"pac"))
+    sub = SubMesh(name="SwordSub", material="SwordMat")
+    mesh = ParsedMesh(path=pac_entry.path, format="pac", submeshes=[sub])
+    assert catalog._attach_preview_core_textures(pac_entry, mesh, tmp_path / "work") is True
+    bound = sub.preview_native_material_overrides["preview_core_material_source"]
+    assert Path(bound["package"]) == pkg_dir
+    assert bound["batch"]["material_name"] == "SwordMat"

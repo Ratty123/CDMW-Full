@@ -173,6 +173,23 @@ def _valid_nonwhite_rgb(values: object) -> tuple[float, float, float] | None:
     return None
 
 
+def preview_core_material_properties(submesh) -> dict[str, object]:
+    """Extract scalar/emissive presentation extras from a bound Preview Core material source."""
+
+    overrides = getattr(submesh, "preview_native_material_overrides", None)
+    if not isinstance(overrides, Mapping):
+        return {}
+    source = overrides.get("preview_core_material_source")
+    if not isinstance(source, Mapping):
+        return {}
+    batch = source.get("batch")
+    if not isinstance(batch, Mapping):
+        return {}
+    from cdmw.modding.material_layer_bake import _extract_presentation_extras
+
+    return _extract_presentation_extras(batch)
+
+
 def preview_core_material_texture_slots(
     submesh,
 ) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None]:
@@ -194,6 +211,18 @@ def preview_core_material_texture_slots(
         package_dir = pkg_path.parent if pkg_path.is_file() else pkg_path
 
     slots: dict[str, dict[str, object]] = {}
+
+    baked: dict[str, object] = {}
+    if isinstance(batch.get("material_layers"), (list, tuple)) and batch.get("material_layers"):
+        from cdmw.modding.material_layer_bake import bake_preview_core_material
+
+        baked = bake_preview_core_material(source)
+        baked_base = str(baked.get("base_path") or "").strip()
+        if baked_base and Path(baked_base).is_file():
+            slots["baseColorTexture"] = {"path": baked_base, "texCoord": 0}
+        baked_orm = str(baked.get("metallic_roughness_path") or "").strip()
+        if baked_orm and Path(baked_orm).is_file():
+            slots["metallicRoughnessTexture"] = {"path": baked_orm, "texCoord": 0}
 
     raw_textures = batch.get("textures")
     if isinstance(raw_textures, Mapping):
@@ -384,15 +413,24 @@ def interchange_material(submesh) -> dict:
         )
     # glTF multiplies each texture by its scalar factor. Avoid default 0.8/0.5/0.0
     # preview fallbacks wiping out textured metalness, emission, roughness, or albedo.
+    pc_props = preview_core_material_properties(submesh) if pc_slots else {}
     pbr = result["pbrMetallicRoughness"]
     if ("metallicTexture" in slots or "metallicRoughnessTexture" in slots) and not any(
         name.casefold() in parameters for name in ("metallicFactor", "metallic", "metalness")
     ):
         pbr["metallicFactor"] = 1.0
+    elif "metallic_factor" in pc_props and not any(
+        name.casefold() in parameters for name in ("metallicFactor", "metallic", "metalness")
+    ):
+        pbr["metallicFactor"] = float(pc_props["metallic_factor"])
     if ("roughnessTexture" in slots or "metallicRoughnessTexture" in slots) and not any(
         name.casefold() in parameters for name in ("roughnessFactor", "roughness")
     ):
         pbr["roughnessFactor"] = 1.0
+    elif "roughness_factor" in pc_props and not any(
+        name.casefold() in parameters for name in ("roughnessFactor", "roughness")
+    ):
+        pbr["roughnessFactor"] = float(pc_props["roughness_factor"])
     if "baseColorTexture" in slots and len(source_color) < 3 and not any(
         name.casefold() in parameters for name in ("baseColorFactor", "diffuseFactor")
     ):
@@ -401,7 +439,13 @@ def interchange_material(submesh) -> dict:
     if "emissiveTexture" in slots and not any(
         name.casefold() in parameters for name in ("emissiveColor", "emissionColor", "emissiveFactor")
     ):
-        result["emissiveFactor"] = [1.0, 1.0, 1.0]
+        emi_rgb = pc_props.get("emissive_factor")
+        result["emissiveFactor"] = list(emi_rgb) if isinstance(emi_rgb, (list, tuple)) and len(emi_rgb) == 3 else [1.0, 1.0, 1.0]
+        emi_str = pc_props.get("emissive_strength")
+        if isinstance(emi_str, (int, float)) and float(emi_str) > 1.0 and not any(
+            name.casefold() in parameters for name in ("emissiveStrength", "emissionStrength", "gltfEmissiveStrength")
+        ):
+            result["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": float(emi_str)}}
     return result
 
 

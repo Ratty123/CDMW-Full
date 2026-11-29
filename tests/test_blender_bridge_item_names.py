@@ -626,3 +626,228 @@ def test_large_catalog_search_with_live_extra_names_is_constant_callback_and_fas
     res_all = catalog.search_meshes("", hide_lods=True, limit=40)
     assert res_all["total"] == 10000 and len(res_all["results"]) == 40
     assert calls["extra"] <= 2
+
+
+def test_hub_persists_pulled_index_across_daemon_to_gui_restart(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from tests.blender_bridge_helpers import FakeBlender
+    from tests.test_mesh_interchange_authoring import authored_mesh
+
+    ws = tmp_path / "ws"
+    mesh = authored_mesh(tmp_path / "src")
+
+    class FakeCatalog:
+        def status(self):
+            return {"archives_loaded": True, "archive_entries": 1}
+
+        def resolve_mesh_for_bridge(self, path, *, work_dir, options=None):
+            from cdmw.modding.mesh_glb_interchange import export_glb
+            from cdmw.services.blender_bridge.package import prepare_asset_glb
+
+            export_dir = Path(work_dir) / "pulled" / "sword-123456"
+            exported = export_glb(mesh, export_dir, name="sword-123456")
+            return {
+                "asset_id": "sword-123456",
+                "stem": "cd_phm_02_sword_0014",
+                "display_name": "Vessel of Dark Pursuit",
+                "source_path": path,
+                "prepared": prepare_asset_glb(Path(exported[0]).read_bytes(), asset_id="sword-123456", stem="cd_phm_02_sword_0014", part_facts=[{}], display_name="Vessel of Dark Pursuit"),
+                "sidecar": Path(exported[1]),
+                "poses": None,
+            }
+
+    daemon_hub = BlenderBridgeHub(ws, catalog=FakeCatalog(), gui_running=False)
+    peer = FakeBlender(daemon_hub.link.root, daemon_hub.link.link_id)
+    peer.hello()
+    daemon_hub.poll()
+    peer.mailbox.send("asset_pull_request", {"kind": "mesh", "path": "character/model/cd_phm_02_sword_0014.pac"})
+    daemon_hub.poll()
+    msgs = peer.receive()
+    status_msg = next(m for m in msgs if m["type"] == "hub_status")
+    assert status_msg["body"]["gui_running"] is False
+    assert (ws / "blender_bridge_private" / "pulled_index.json").is_file()
+    daemon_hub.close()
+
+    gui_hub = BlenderBridgeHub(ws, catalog=FakeCatalog(), gui_running=True)
+    try:
+        assert "sword-123456" in gui_hub.pulled_assets
+        gui_peer = FakeBlender(gui_hub.link.root, gui_hub.link.link_id)
+        gui_peer.hello()
+        gui_hub.poll()
+        gui_msgs = gui_peer.receive()
+        assert next(m for m in gui_msgs if m["type"] == "hub_status")["body"]["gui_running"] is True
+
+        # Re-send the asset pulled during the daemon session using package generation 1
+        ret_dir = gui_peer.root / "returns" / "ret01"
+        ret_dir.mkdir(parents=True)
+        pkg_glb = daemon_hub.link.root / "packages" / "0001" / "sword-123456.glb"
+        ret_glb = ret_dir / "sword-123456.glb"
+        ret_glb.write_bytes(pkg_glb.read_bytes())
+        gui_peer.mailbox.send(
+            "return_ready",
+            {
+                "route": "edit",
+                "generation": 1,
+                "include_textures": False,
+                "asset_id": "sword-123456",
+                "source_path": "character/model/cd_phm_02_sword_0014.pac",
+                "files": [protocol.file_ref(gui_peer.root, ret_glb, role="asset", asset_id="sword-123456")],
+            },
+        )
+        events = gui_hub.poll()
+        assert any(ev.get("kind") == "hub_mesh_return_ready" for ev in events)
+    finally:
+        gui_hub.close()
+
+
+def test_session_adopts_orphaned_hub_assets_and_flushes_queued_gui_send(tmp_path, monkeypatch):
+    from cdmw.blender_addon.cdmw_blender_bridge.core import mailbox, protocol
+
+    fake_bpy, FakeObject, _created, _cols = _make_fake_bpy()
+    fake_bpy.app.version_string = "5.1.1"
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    for mod in list(sys.modules):
+        if mod == "cdmw.blender_addon.cdmw_blender_bridge" or mod.startswith("cdmw.blender_addon.cdmw_blender_bridge."):
+            if ".core" not in mod:
+                sys.modules.pop(mod, None)
+    session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    blender_io = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.blender_io")
+    try:
+        monkeypatch.setattr(session.blender_io, "option_report", lambda: {"missing": []})
+        monkeypatch.setattr(session.blender_io, "export_parts", lambda parts, target: target.parent.mkdir(parents=True, exist_ok=True) or target.write_bytes(b"glb"))
+
+        # Simulate an orphaned object left over from a prior CDMW daemon hub
+        obj = FakeObject("Blade")
+        obj["cdmw_link_id"] = "CDMW-00000001"
+        obj["cdmw_asset_id"] = "sword-123456"
+        obj["cdmw_part_index"] = 0
+        obj["cdmw_source_path"] = "character/model/cd_phm_02_sword_0014.pac"
+        obj["cdmw_display_name"] = "Vessel of Dark Pursuit"
+        obj["cdmw_generation"] = 4
+        fake_bpy.data.objects = [obj]
+        monkeypatch.setattr(session.blender_io, "tagged_parts", lambda link_id=None: [obj] if link_id in {None, obj.get("cdmw_link_id")} else [])
+
+        link_dir = tmp_path / "CDMW-00000002"
+        mb_to_blender = mailbox.Mailbox(link_dir, "CDMW-00000002", outbox=protocol.TO_BLENDER, inbox=protocol.TO_CDMW)
+        sess = session.open_link(link_dir, "CDMW-00000002")
+        sess.package = {"generation": 4, "assets": [{"asset_id": "sword-123456", "stem": "cd_phm_02_sword_0014"}], "parts": [{"asset_id": "sword-123456", "part_index": 0}]}
+        monkeypatch.setattr(sess, "check", lambda route="edit", asset_id=None: {"blocked": False, "blocking_codes": [], "findings": []})
+
+        session.queue_send_when_gui_ready("edit", include_textures=False, asset_id="sword-123456")
+        mb_to_blender.send("hub_status", {"archives_loaded": True, "archive_entries": 10, "gui_running": True})
+        handled = sess.pump()
+        assert "hub_status" in handled
+        assert not sess.last_error, f"sess.last_error={sess.last_error!r} sync={sess.sync!r}"
+        assert obj["cdmw_link_id"] == "CDMW-00000002"
+        assert "sword-123456" in sess.pulled_assets
+        assert sess.pulled_assets["sword-123456"]["generation"] == 4
+        sent_returns = [m for m in mb_to_blender.receive() if m["type"] == "return_ready"]
+        assert len(sent_returns) == 1
+        assert sent_returns[0]["body"]["asset_id"] == "sword-123456"
+        assert sent_returns[0]["body"]["source_path"] == "character/model/cd_phm_02_sword_0014.pac"
+        assert sent_returns[0]["body"]["generation"] == 4
+    finally:
+        session._sessions.clear()
+        session._last_hub_state.clear()
+        session._pending_gui_send = None
+        for mod in (
+            "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+            "cdmw.blender_addon.cdmw_blender_bridge.session",
+        ):
+            sys.modules.pop(mod, None)
+
+
+def test_ui_active_target_session_prefers_selected_hub_object_over_older_edit(monkeypatch):
+    fake_bpy, FakeObject, _created, _cols = _make_fake_bpy()
+    fake_bpy.types = SimpleNamespace(
+        AddonPreferences=type("AddonPreferences", (), {}),
+        PropertyGroup=type("PropertyGroup", (), {}),
+        UIList=type("UIList", (), {}),
+        Operator=type("Operator", (), {}),
+        Panel=type("Panel", (), {}),
+    )
+    fake_bpy.props = SimpleNamespace(
+        BoolProperty=lambda **_k: None,
+        CollectionProperty=lambda **_k: None,
+        EnumProperty=lambda **_k: None,
+        IntProperty=lambda **_k: None,
+        PointerProperty=lambda **_k: None,
+        StringProperty=lambda **_k: None,
+    )
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    monkeypatch.setitem(sys.modules, "bpy.props", fake_bpy.props)
+    monkeypatch.setitem(sys.modules, "bpy.utils", fake_bpy.utils)
+    monkeypatch.setitem(sys.modules, "bmesh", SimpleNamespace())
+    class _Mat:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def __matmul__(self, _other):
+            return self
+
+        def inverted(self):
+            return self
+
+    monkeypatch.setitem(
+        sys.modules,
+        "mathutils",
+        SimpleNamespace(
+            Matrix=_Mat,
+            Vector=_Mat,
+            kdtree=SimpleNamespace(KDTree=_Mat),
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "bpy_extras",
+        SimpleNamespace(io_utils=SimpleNamespace(ExportHelper=type("ExportHelper", (), {}), ImportHelper=type("ImportHelper", (), {}))),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "bpy_extras.io_utils",
+        SimpleNamespace(ExportHelper=type("ExportHelper", (), {}), ImportHelper=type("ImportHelper", (), {})),
+    )
+    for mod in (
+        "cdmw.blender_addon.cdmw_blender_bridge.autofix",
+        "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+        "cdmw.blender_addon.cdmw_blender_bridge.poses",
+        "cdmw.blender_addon.cdmw_blender_bridge.previews",
+        "cdmw.blender_addon.cdmw_blender_bridge.rig_tools",
+        "cdmw.blender_addon.cdmw_blender_bridge.session",
+        "cdmw.blender_addon.cdmw_blender_bridge.ui",
+    ):
+        sys.modules.pop(mod, None)
+    session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    ui = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.ui")
+    try:
+        edit_sess = SimpleNamespace(link_id="armor-11111111", closed=False)
+        hub_sess = SimpleNamespace(link_id="CDMW-22222222", closed=False, pulled_assets={"sword": {}}, active_animation={})
+        monkeypatch.setattr(session, "_sessions", {"armor-11111111": edit_sess, "CDMW-22222222": hub_sess})
+        monkeypatch.setattr(ui.blender_io, "tagged_parts", lambda lid: [SimpleNamespace()] if lid == "armor-11111111" else [])
+        monkeypatch.setattr(ui.blender_io, "user_models", lambda _lid: [])
+
+        hub_obj = FakeObject("Vessel of Dark Pursuit")
+        hub_obj["cdmw_link_id"] = "CDMW-22222222"
+        ctx_hub = SimpleNamespace(active_object=hub_obj, selected_objects=[hub_obj])
+        assert ui._active_target_session(ctx_hub, edit_sess, hub_sess) is hub_sess
+
+        edit_obj = FakeObject("Armor")
+        edit_obj["cdmw_link_id"] = "armor-11111111"
+        ctx_edit = SimpleNamespace(active_object=edit_obj, selected_objects=[edit_obj])
+        assert ui._active_target_session(ctx_edit, edit_sess, hub_sess) is edit_sess
+
+        # No active selection falls back to active edit session
+        ctx_none = SimpleNamespace(active_object=None, selected_objects=[])
+        assert ui._active_target_session(ctx_none, edit_sess, hub_sess) is edit_sess
+    finally:
+        for mod in (
+            "cdmw.blender_addon.cdmw_blender_bridge.autofix",
+            "cdmw.blender_addon.cdmw_blender_bridge.blender_io",
+            "cdmw.blender_addon.cdmw_blender_bridge.poses",
+            "cdmw.blender_addon.cdmw_blender_bridge.previews",
+            "cdmw.blender_addon.cdmw_blender_bridge.rig_tools",
+            "cdmw.blender_addon.cdmw_blender_bridge.session",
+            "cdmw.blender_addon.cdmw_blender_bridge.ui",
+        ):
+            sys.modules.pop(mod, None)

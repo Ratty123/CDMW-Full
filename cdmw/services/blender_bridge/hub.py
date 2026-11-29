@@ -40,6 +40,7 @@ class BlenderBridgeHub:
         on_config_update: Callable[[dict[str, Any]], None] | None = None,
         live_preview_handler: Callable[[dict[str, Any]], str] | None = None,
         defer_live_preview: bool = False,
+        gui_running: bool = True,
         clock: Callable[[], float] = time.time,
         alive: Callable[[int], bool] = pid_alive,
     ) -> None:
@@ -54,6 +55,7 @@ class BlenderBridgeHub:
         self.on_config_update = on_config_update
         self.live_preview_handler = live_preview_handler
         self.defer_live_preview = bool(defer_live_preview)
+        self.gui_running = bool(gui_running)
         self._lock = threading.RLock()
         self._preview_cv = threading.Condition(self._lock)
         self._preview_closed = False
@@ -82,6 +84,7 @@ class BlenderBridgeHub:
         self._extra_targets: list[str] | None = None
         self._last_archives_loaded: bool | None = None
         self._archives_dirty = False
+        self._load_pulled_index()
         self._advertise()
 
     def _catalog_status(self) -> dict[str, Any]:
@@ -140,7 +143,87 @@ class BlenderBridgeHub:
             "game_root": self.game_root,
             "dmm_mods_root": self.dmm_mods_root,
             "live_link_available": live_ok,
+            "gui_running": bool(self.gui_running),
         })
+
+    def _pulled_index_path(self) -> Path:
+        from .link import bridge_roots
+
+        _pub, private_parent = bridge_roots(self.workspace)
+        return private_parent / "pulled_index.json"
+
+    def _load_pulled_index(self) -> None:
+        import json
+
+        path = self._pulled_index_path()
+        if not path.is_file():
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        rows = payload.get("assets") if isinstance(payload, Mapping) else payload
+        if not isinstance(rows, list):
+            return
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            aid = str(row.get("asset_id") or "").strip()
+            pkg_path_str = str(row.get("package_path") or "").strip()
+            if not aid or not pkg_path_str or aid in self.pulled_assets:
+                continue
+            pkg_path = Path(pkg_path_str)
+            if not pkg_path.is_file():
+                continue
+            try:
+                pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            self.pulled_assets[aid] = {
+                "asset_id": aid,
+                "stem": str(row.get("stem") or aid),
+                "display_name": str(row.get("display_name") or ""),
+                "character_stem": str(row.get("character_stem") or ""),
+                "source_path": str(row.get("source_path") or ""),
+                "sidecar": str(row.get("sidecar") or ""),
+                "local_file": bool(row.get("local_file", False)),
+                "generation": int(row.get("generation", 0) or 0),
+                "package_path": str(pkg_path),
+                "package": pkg,
+            }
+
+    def _save_pulled_index(self) -> None:
+        from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_json
+
+        path = self._pulled_index_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            rows: list[dict[str, Any]] = []
+            for aid, item in self.pulled_assets.items():
+                pkg_path = str(item.get("package_path") or "")
+                if not pkg_path:
+                    gen = int(item.get("generation", 0) or 0)
+                    cand = self.link.root / "packages" / f"{gen:04d}" / "package.json"
+                    if cand.is_file():
+                        pkg_path = str(cand)
+                if not pkg_path:
+                    continue
+                rows.append({
+                    "asset_id": str(aid),
+                    "stem": str(item.get("stem") or aid),
+                    "display_name": str(item.get("display_name") or ""),
+                    "character_stem": str(item.get("character_stem") or ""),
+                    "source_path": str(item.get("source_path") or ""),
+                    "sidecar": str(item.get("sidecar") or ""),
+                    "local_file": bool(item.get("local_file", False)),
+                    "generation": int(item.get("generation", 0) or 0),
+                    "package_path": pkg_path,
+                })
+            if len(rows) > 64:
+                rows = rows[-64:]
+            atomic_write_json(path, {"assets": rows})
+        except OSError:
+            pass
 
     def targets(self) -> list[str]:
         extra = self._extra_targets or []
@@ -348,6 +431,7 @@ class BlenderBridgeHub:
         )
         with self._lock:
             pkg = self.link.load_package_json(generation)
+            pkg_json_path = self.link.root / "packages" / f"{int(generation):04d}" / "package.json"
             packaged_sidecar = self.link.private_root / "packages" / f"{int(generation):04d}" / f"{prepared.asset_id}.glb.meta.json"
             self.pulled_assets[prepared.asset_id] = {
                 "asset_id": prepared.asset_id,
@@ -357,8 +441,10 @@ class BlenderBridgeHub:
                 "sidecar": str(packaged_sidecar if packaged_sidecar.is_file() else resolved["sidecar"]),
                 "local_file": bool(local_file),
                 "generation": generation,
+                "package_path": str(pkg_json_path),
                 "package": pkg,
             }
+            self._save_pulled_index()
             self._merge_pulled_package(generation, pkg)
             if not self._preview_closed:
                 self.link.publish_package({**reply, "kind": "pulled_mesh", "source_path": resolved["source_path"]}, pkg, mesh_revision=0)
@@ -435,6 +521,7 @@ class BlenderBridgeHub:
         )
         with self._lock:
             pkg = self.link.load_package_json(generation)
+            pkg_json_path = self.link.root / "packages" / f"{int(generation):04d}" / "package.json"
             asset_sources = dict(resolved.get("asset_sources") or {})
             asset_stems = dict(resolved.get("asset_stems") or {})
             sidecars = dict(resolved.get("sidecars") or {})
@@ -449,8 +536,10 @@ class BlenderBridgeHub:
                     "source_path": asset_sources.get(aid, resolved["source_path"]),
                     "sidecar": str(packaged_sidecar if packaged_sidecar.is_file() else (sidecars.get(aid) or "")),
                     "generation": generation,
+                    "package_path": str(pkg_json_path),
                     "package": pkg,
                 }
+            self._save_pulled_index()
             self._merge_pulled_package(generation, pkg)
             if not self._preview_closed:
                 self.link.publish_package(
@@ -943,12 +1032,20 @@ class BlenderBridgeHub:
                     "checks": dict(staged.blender_summary)}
 
         if route in {"edit", "replacement"}:
-            files = message.get("body", {}).get("files") or ()
+            body = message.get("body") or {}
+            files = body.get("files") or ()
             asset_ids = [str(ref.get("asset_id", "")) for ref in files if ref.get("role", "asset") != "texture"]
+            if any(aid not in self.pulled_assets for aid in asset_ids):
+                self._load_pulled_index()
             matched = [self.pulled_assets[aid] for aid in asset_ids if aid in self.pulled_assets]
             if not matched:
-                self.link.send_result("refused", seq=seq,
-                                      reasons=["Open the mesh in CDMW or import it via Browse & Import first."])
+                src_hint = str(body.get("source_path") or "").strip()
+                reason = (
+                    f"No pulled package record matched {src_hint}; re-import it via Browse Archives or open it in Mesh Editor first."
+                    if src_hint
+                    else "Open the mesh in CDMW or import it via Browse & Import first."
+                )
+                self.link.send_result("refused", seq=seq, reasons=[reason])
                 return {"kind": "refused", "text": "No pulled mesh matched this return."}
             pulled = matched[0]
             if len(matched) == 1:
@@ -972,6 +1069,18 @@ class BlenderBridgeHub:
                 base_pkg["assets"] = merged_assets
                 base_pkg["parts"] = merged_parts
                 validation_pkg = base_pkg
+            pkg_gen = int(validation_pkg.get("generation", -1) or -1)
+            if pkg_gen >= 0:
+                priv_parent = self._pulled_index_path().parent.resolve()
+                for item in matched:
+                    aid = str(item.get("asset_id") or "")
+                    expected_sidecar = self.link.private_root / "packages" / f"{pkg_gen:04d}" / f"{aid}.glb.meta.json"
+                    raw_sidecar = str(item.get("sidecar") or "").strip()
+                    if not expected_sidecar.is_file() and raw_sidecar:
+                        src_sidecar = Path(raw_sidecar)
+                        if src_sidecar.is_file() and src_sidecar.resolve().is_relative_to(priv_parent):
+                            expected_sidecar.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copyfile(src_sidecar, expected_sidecar)
             try:
                 staged = stage_return(self.link.root, self.link.private_root, message, validation_pkg)
             except ReturnRefused as exc:

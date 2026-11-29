@@ -532,6 +532,158 @@ class ArchiveMeshCatalog:
         palette = tuple(resolve_pac_bone_palette(raw_bytes, skeleton))
         return skeleton, palette
 
+    def _attach_preview_core_textures(self, entry, mesh, work_dir: Path) -> bool:
+        """Bind Preview Core layered material graphs onto submeshes when native core is available."""
+
+        from cdmw.models import ArchiveEntry, ModelPreviewRenderSettings
+
+        if not isinstance(entry, ArchiveEntry):
+            return False
+        pamt_path = getattr(entry, "pamt_path", None)
+        if not pamt_path or not Path(str(pamt_path)).is_file():
+            return False
+        try:
+            import json
+            from cdmw.modding.pac_xml_profiles import parse_pac_xml_profile
+            from cdmw.rendering.native_preview_core import (
+                find_native_preview_core_binary,
+                run_native_preview_core_preview_job,
+            )
+            from cdmw.services.mesh_preview_material_source import _item_set_piece_package_root
+            from cdmw.workers.archive_preview_native import native_preview_model_property_indices
+        except Exception:  # noqa: BLE001
+            return False
+
+        if find_native_preview_core_binary() is None:
+            return False
+
+        try:
+            norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").lower()
+            deps: list[Any] = [entry]
+            seen = {norm}
+
+            def _add_dep(cand: Any) -> None:
+                if cand is None:
+                    return
+                c_norm = str(getattr(cand, "path", "") or "").replace("\\", "/").strip("/").lower()
+                if not c_norm or c_norm in seen:
+                    return
+                seen.add(c_norm)
+                deps.append(cand)
+
+            sidecar_suffix = ".pami" if norm.endswith((".pam", ".pamlod")) else ".pac_xml"
+            xml_candidates: list[str] = []
+            if "/model/" in norm:
+                prop = norm.replace("/model/", "/modelproperty/", 1)
+                xml_candidates.append(str(PurePosixPath(prop).with_suffix(sidecar_suffix)))
+                if sidecar_suffix == ".pami":
+                    xml_candidates.append(str(PurePosixPath(prop).with_suffix(".pac_xml")))
+            xml_candidates.append(str(PurePosixPath(norm).with_suffix(sidecar_suffix)))
+            if sidecar_suffix == ".pami":
+                xml_candidates.append(str(PurePosixPath(norm).with_suffix(".pac_xml")))
+            xml_entry = None
+            for cand_path in xml_candidates:
+                found = self.bodies.entry(cand_path)
+                if found is not None:
+                    xml_entry = found
+                    _add_dep(found)
+                    break
+            if xml_entry is not None:
+                try:
+                    xml_text = self.bodies.read(xml_entry).decode("utf-8", errors="replace")
+                    report = parse_pac_xml_profile(xml_text, str(xml_entry.path))
+                    for wrapper in getattr(report, "wrappers", ()) or ():
+                        for ref in getattr(wrapper, "texture_refs", ()) or ():
+                            tex_path = str(getattr(ref, "texture_path", "") or "").replace("\\", "/").strip("/").lower()
+                            if not tex_path:
+                                continue
+                            tex_entry = self.bodies.entry(tex_path)
+                            if tex_entry is None and tex_path.startswith("texture/"):
+                                tex_entry = self.bodies.entry(tex_path[len("texture/"):])
+                            _add_dep(tex_entry)
+                except Exception:  # noqa: BLE001
+                    pass
+
+            pkg_root = _item_set_piece_package_root(entry, None)
+            native_cache = (
+                work_dir.parent / "preview_cache" / "native_core"
+                if work_dir.parent.name == "blender_bridge_private" or (work_dir.parent / "preview_cache").is_dir()
+                else work_dir / "native_core"
+            )
+            native_cache.mkdir(parents=True, exist_ok=True)
+            model_indices = native_preview_model_property_indices(deps, None, model_paths=(str(entry.path),))
+            attempt = run_native_preview_core_preview_job(
+                entry,
+                cache_root=native_cache,
+                render_settings=ModelPreviewRenderSettings(use_textures_by_default=True),
+                dependency_entries=tuple(deps),
+                dependency_entries_complete=False,
+                model_property_indices=model_indices,
+                package_root=pkg_root,
+                timeout_seconds=20.0,
+                use_service=True,
+            )
+            if not getattr(attempt, "succeeded", False) or not getattr(attempt, "package_path", None):
+                return False
+            pkg_path = Path(attempt.package_path)
+            manifest_file = pkg_path if pkg_path.is_file() else (pkg_path / "manifest.json")
+            if not manifest_file.is_file() or manifest_file.stat().st_size > 16 * 1024 * 1024:
+                return False
+            manifest = json.loads(manifest_file.read_text(encoding="utf-8-sig"))
+            batches = list(manifest.get("batches") or ())
+            if not batches:
+                return False
+            conservation = manifest.get("material_conservation") or manifest.get("conservation") or {}
+            pkg_dir = manifest_file.parent
+
+            submeshes = list(getattr(mesh, "submeshes", ()) or ())
+            by_submesh_idx: dict[int, Mapping[str, Any]] = {}
+            by_mat_name: dict[str, list[Mapping[str, Any]]] = {}
+            for batch in batches:
+                if not isinstance(batch, Mapping):
+                    continue
+                ident = batch.get("editor_identity") or {}
+                if isinstance(ident, Mapping) and "source_submesh_index" in ident:
+                    try:
+                        by_submesh_idx.setdefault(int(ident["source_submesh_index"]), batch)
+                    except (TypeError, ValueError):
+                        pass
+                mname = str(batch.get("material_name") or "").strip().casefold()
+                if mname:
+                    by_mat_name.setdefault(mname, []).append(batch)
+
+            bound_any = False
+            for idx, submesh in enumerate(submeshes):
+                matched = None
+                if len(batches) == len(submeshes):
+                    matched = batches[idx]
+                if matched is None:
+                    matched = by_submesh_idx.get(idx)
+                if matched is None:
+                    for key in (
+                        str(getattr(submesh, "material", "") or "").strip().casefold(),
+                        str(getattr(submesh, "name", "") or "").strip().casefold(),
+                    ):
+                        rows = by_mat_name.get(key)
+                        if rows:
+                            matched = rows[0]
+                            break
+                if matched is None and idx < len(batches):
+                    matched = batches[idx]
+                if not isinstance(matched, Mapping):
+                    continue
+                overrides = dict(getattr(submesh, "preview_native_material_overrides", None) or {})
+                overrides["preview_core_material_source"] = {
+                    "package": str(pkg_dir),
+                    "batch": dict(matched),
+                    "conservation": dict(conservation) if isinstance(conservation, Mapping) else {},
+                }
+                submesh.preview_native_material_overrides = overrides
+                bound_any = True
+            return bound_any
+        except Exception:  # noqa: BLE001 - preview core failures fall back to pure-Python XML extraction
+            return False
+
     def _attach_pac_xml_textures(self, entry, mesh, index, tex_dir: Path) -> None:
         """Best-effort texture extraction from `.pac_xml` so Blender shows PBR materials."""
 
@@ -624,14 +776,26 @@ class ArchiveMeshCatalog:
             "opacity": "opacity",
         }
         by_submesh: dict[str, list[tuple[str, str]]] = {}
+        detail_diffuse_fallback: dict[str, str] = {}
         for wrapper in getattr(report, "wrappers", ()) or ():
             sub_key = str(getattr(wrapper, "wrapper_name", "") or "").strip().casefold()
             for tex_ref_obj in getattr(wrapper, "texture_refs", ()) or ():
                 if getattr(tex_ref_obj, "stock_runtime", False):
                     continue
+                param_name = str(getattr(tex_ref_obj, "parameter_name", "") or "").lower()
                 kind = role_map.get(str(getattr(tex_ref_obj, "role", "") or "").casefold())
                 tex_ref = str(getattr(tex_ref_obj, "texture_path", "") or "").replace("\\", "/").strip("/").lower()
-                if not kind or not tex_ref:
+                if not tex_ref:
+                    continue
+                if "grime" in param_name:
+                    # Grime overlays belong only in composited layers, never as the part's primary base albedo.
+                    continue
+                if "detaildiffuse" in param_name and sub_key not in detail_diffuse_fallback:
+                    local_detail = _extract_texture_ref(tex_ref)
+                    if local_detail is not None:
+                        detail_diffuse_fallback[sub_key] = str(local_detail)
+                    continue
+                if not kind:
                     continue
                 if kind == "material":
                     stem = PurePosixPath(tex_ref).stem.lower()
@@ -643,12 +807,14 @@ class ArchiveMeshCatalog:
                     by_submesh.setdefault(sub_key, []).append((kind, str(local)))
         for submesh in getattr(mesh, "submeshes", ()) or ():
             slots = None
+            matched_key = ""
             for candidate_key in (
                 str(getattr(submesh, "name", "") or "").strip().casefold(),
                 str(getattr(submesh, "material", "") or "").strip().casefold(),
             ):
-                if candidate_key and candidate_key in by_submesh:
-                    slots = list(by_submesh[candidate_key])
+                if candidate_key and (candidate_key in by_submesh or candidate_key in detail_diffuse_fallback):
+                    matched_key = candidate_key
+                    slots = list(by_submesh.get(candidate_key, ()))
                     break
             existing = list(getattr(submesh, "texture_slots", ()) or ())
             combined = [*existing, *(slots or ())]
@@ -686,8 +852,25 @@ class ArchiveMeshCatalog:
                         break
                     if "base" in present_kinds:
                         break
+            if "base" not in present_kinds and matched_key and matched_key in detail_diffuse_fallback:
+                combined.append(("base", detail_diffuse_fallback[matched_key]))
+                present_kinds.add("base")
             if combined != existing:
                 submesh.texture_slots = combined
+
+    def _attach_mesh_textures(self, entry, mesh, index, work_dir: Path, tex_dir: Path) -> None:
+        """Bind Preview Core textures when possible, falling back to `.pac_xml` for unbound parts."""
+
+        self._attach_preview_core_textures(entry, mesh, work_dir)
+        fallback_subs = [
+            sub for sub in getattr(mesh, "submeshes", ()) or ()
+            if not (
+                isinstance(getattr(sub, "preview_native_material_overrides", None), Mapping)
+                and "preview_core_material_source" in sub.preview_native_material_overrides
+            )
+        ]
+        if fallback_subs:
+            self._attach_pac_xml_textures(entry, SimpleNamespace(submeshes=fallback_subs), index, tex_dir)
 
     def resolve_mesh_for_bridge(
         self,
@@ -784,7 +967,7 @@ class ArchiveMeshCatalog:
                 if hasattr(submesh, "bone_weights"):
                     submesh.bone_weights = []
         if load_textures and entry is not None and index is not None and norm.endswith(MESH_EXTENSIONS):
-            self._attach_pac_xml_textures(entry, mesh, index, Path(work_dir) / "tex_cache")
+            self._attach_mesh_textures(entry, mesh, index, Path(work_dir), Path(work_dir) / "tex_cache")
         elif not load_textures:
             for submesh in getattr(mesh, "submeshes", ()) or ():
                 _strip_submesh_textures(submesh)
@@ -1137,7 +1320,7 @@ class ArchiveMeshCatalog:
                     if hasattr(submesh, "bone_weights"):
                         submesh.bone_weights = []
             if load_textures:
-                self._attach_pac_xml_textures(comp_entry, mesh, index, tex_dir)
+                self._attach_mesh_textures(comp_entry, mesh, index, Path(work_dir), tex_dir)
             else:
                 for submesh in getattr(mesh, "submeshes", ()) or ():
                     _strip_submesh_textures(submesh)
