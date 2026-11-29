@@ -443,7 +443,7 @@ impl LabApplication {
         None
     }
 
-    fn open_cdmw_session_page(&self, context: &egui::Context, page: CdmwSidebarPage, reveal: &str) {
+    pub(super) fn open_cdmw_session_page(&self, context: &egui::Context, page: CdmwSidebarPage, reveal: &str) {
         if cdmw_sidebar_visible(context, CDMW_TOOLS_SIDEBAR) {
             context.data_mut(|data| data.insert_temp(egui::Id::new(reveal), true));
         } else {

@@ -9,15 +9,53 @@ use super::*;
 use egui::Button;
 
 impl LabApplication {
+    pub(super) fn cdmw_blender_bridge_has_pending_return(&self) -> bool {
+        self.cdmw_blender_bridge
+            .get("return_waiting")
+            .is_some_and(|value| !value.is_null())
+            || self
+                .cdmw_blender_bridge
+                .get("review")
+                .is_some_and(|value| !value.is_null())
+    }
+
+    pub(super) fn cdmw_blender_bridge_output_title(&self, base_title: String) -> String {
+        if self.cdmw_blender_bridge_has_pending_return() {
+            format!("{base_title} · {}", crate::localization::tr("Return waiting"))
+        } else {
+            base_title
+        }
+    }
+
     /// Keep CDMW's latest bridge state. With Fast Apply on, a newly waiting
     /// return is reviewed at once; CDMW applies it or opens the Review.
     pub(crate) fn apply_cdmw_blender_bridge_state(&mut self, state: Value) -> Option<UiAction> {
         self.cdmw_blender_bridge = state;
-        let bridge = &self.cdmw_blender_bridge;
-        let waiting = bridge
+        let waiting = self
+            .cdmw_blender_bridge
             .get("return_waiting")
             .and_then(|row| row.get("seq"))
-            .and_then(Value::as_u64)?;
+            .and_then(Value::as_u64);
+        let review_token = self
+            .cdmw_blender_bridge
+            .get("review")
+            .and_then(|row| row.get("token"))
+            .and_then(Value::as_str);
+        if waiting.is_some() || review_token.is_some() {
+            let key = Some((waiting, review_token.map(str::to_owned)));
+            if self.cdmw_blender_bridge_revealed_return != key {
+                self.cdmw_blender_bridge_revealed_return = key;
+                let context = self.egui_context.clone();
+                self.open_cdmw_session_page(&context, CdmwSidebarPage::Output, CDMW_REVEAL_OUTPUT);
+                context.data_mut(|data| {
+                    data.insert_temp(egui::Id::new(CDMW_REVEAL_BLENDER_BRIDGE), true);
+                });
+            }
+        } else {
+            self.cdmw_blender_bridge_revealed_return = None;
+        }
+        let bridge = &self.cdmw_blender_bridge;
+        let waiting = waiting?;
         if !state_bool(bridge, "fast_apply")
             || !bridge.get("review").is_none_or(Value::is_null)
             || self.cdmw_busy()
@@ -31,6 +69,61 @@ impl LabApplication {
             arguments: json!({"fast_apply": true}),
             label: "Review Blender return",
         })
+    }
+
+    /// Visible top banner whenever Blender sent edits back, even while Output is collapsed.
+    pub(super) fn draw_cdmw_blender_bridge_banner(
+        &mut self,
+        root_ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+    ) {
+        if self.hair.active() || !self.cdmw_blender_bridge_has_pending_return() {
+            return;
+        }
+        let bridge = self.cdmw_blender_bridge.clone();
+        let review = bridge.get("review").filter(|value| !value.is_null());
+        let busy = self.cdmw_busy();
+        egui::Panel::top("cdmw-blender-bridge-return").show(root_ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    RichText::new(format!(
+                        "{} · {}",
+                        crate::localization::tr("Blender Bridge"),
+                        crate::localization::tr("Return waiting")
+                    ))
+                    .strong(),
+                );
+                ui.separator();
+                if let Some(review) = review {
+                    Self::draw_cdmw_blender_bridge_review_actions(ui, actions, review, busy);
+                } else {
+                    if ui
+                        .add_enabled(
+                            !busy,
+                            Button::new(crate::localization::tr("Review Blender's return")),
+                        )
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "blender_bridge_review",
+                            arguments: json!({}),
+                            label: "Review Blender return",
+                        });
+                    }
+                    if ui
+                        .add_enabled(!busy, Button::new(crate::localization::tr("Discard")))
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "blender_bridge_discard",
+                            arguments: json!({}),
+                            label: "Discard Blender return",
+                        });
+                    }
+                }
+            });
+        });
     }
 
     pub(crate) fn retry_pending_blender_bridge_fast_apply(&mut self) -> Option<UiAction> {
@@ -64,20 +157,25 @@ impl LabApplication {
         ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
     ) {
-        let waiting = self
-            .cdmw_blender_bridge
-            .get("return_waiting")
-            .is_some_and(|value| !value.is_null());
+        let waiting = self.cdmw_blender_bridge_has_pending_return();
+        let reveal = ui
+            .ctx()
+            .data_mut(|data| data.remove_temp::<bool>(egui::Id::new(CDMW_REVEAL_BLENDER_BRIDGE)))
+            .unwrap_or(false);
         let mut title = crate::localization::tr("Blender Bridge");
         if waiting {
             title.push_str(" · ");
             title.push_str(&crate::localization::tr("Return waiting"));
         }
         ui.separator();
-        egui::CollapsingHeader::new(title)
+        let section = egui::CollapsingHeader::new(title)
             .id_salt("Blender Bridge")
             .default_open(true)
+            .open(reveal.then_some(true))
             .show(ui, |ui| self.draw_cdmw_blender_bridge_body(ui, actions));
+        if reveal {
+            section.header_response.scroll_to_me(Some(egui::Align::Min));
+        }
     }
 
     fn draw_cdmw_blender_bridge_body(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
@@ -413,13 +511,113 @@ impl LabApplication {
         (selected_pieces, selection_empty)
     }
 
+    fn draw_cdmw_blender_bridge_review_actions(
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        review: &Value,
+        busy: bool,
+    ) {
+        let token = review.get("token").and_then(Value::as_str).unwrap_or("");
+        let route = review
+            .get("route")
+            .and_then(Value::as_str)
+            .unwrap_or("edit");
+        let pauses: Vec<&str> = review
+            .get("pauses")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if route == "edit" && pauses.contains(&"BOTH_CHANGED") {
+            if ui
+                .add_enabled(
+                    !busy,
+                    Button::new(crate::localization::tr("Apply Blender's version")),
+                )
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_apply",
+                    arguments: json!({"token": token, "choice": "apply_blender"}),
+                    label: "Apply Blender Edit",
+                });
+            }
+            if ui
+                .add_enabled(
+                    !busy,
+                    Button::new(crate::localization::tr("Update Blender instead")),
+                )
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_update_blender",
+                    arguments: json!({}),
+                    label: "Update Blender",
+                });
+            }
+        } else if route == "edit" {
+            if ui
+                .add_enabled(!busy, Button::new(crate::localization::tr("Apply")))
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_apply",
+                    arguments: json!({"token": token}),
+                    label: "Apply Blender Edit",
+                });
+            }
+            // Offered only while Live Link (#3) is really connected; CDMW says so.
+            if review
+                .get("live_link")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                && ui
+                    .add_enabled(
+                        !busy,
+                        Button::new(crate::localization::tr(
+                            "Apply + Also Preview in Live Edit",
+                        )),
+                    )
+                    .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_apply",
+                    arguments: json!({"token": token, "live_edit": true}),
+                    label: "Apply Blender Edit",
+                });
+            }
+        } else if ui
+            .add_enabled(
+                !busy,
+                Button::new(crate::localization::tr("Continue in Import Replacement")),
+            )
+            .clicked()
+        {
+            actions.push(UiAction::CdmwCommand {
+                command: "replacement_choose",
+                arguments: json!({"scope": "entire", "blender_bridge_token": token}),
+                label: "Import replacement",
+            });
+        }
+        if ui
+            .add_enabled(!busy, Button::new(crate::localization::tr("Discard")))
+            .clicked()
+        {
+            actions.push(UiAction::CdmwCommand {
+                command: "blender_bridge_discard",
+                arguments: json!({}),
+                label: "Discard Blender return",
+            });
+        }
+    }
+
     fn draw_cdmw_blender_bridge_review(
         &mut self,
         ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
         review: &Value,
     ) {
-        let token = review.get("token").and_then(Value::as_str).unwrap_or("");
         let route = review
             .get("route")
             .and_then(Value::as_str)
@@ -460,96 +658,9 @@ impl LabApplication {
                 ui.colored_label(ui.visuals().warn_fg_color, crate::localization::tr(text));
             }
         }
-        let pauses: Vec<&str> = review
-            .get("pauses")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
         let busy = self.cdmw_busy();
         ui.horizontal_wrapped(|ui| {
-            if route == "edit" && pauses.contains(&"BOTH_CHANGED") {
-                if ui
-                    .add_enabled(
-                        !busy,
-                        Button::new(crate::localization::tr("Apply Blender's version")),
-                    )
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "blender_bridge_apply",
-                        arguments: json!({"token": token, "choice": "apply_blender"}),
-                        label: "Apply Blender Edit",
-                    });
-                }
-                if ui
-                    .add_enabled(
-                        !busy,
-                        Button::new(crate::localization::tr("Update Blender instead")),
-                    )
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "blender_bridge_update_blender",
-                        arguments: json!({}),
-                        label: "Update Blender",
-                    });
-                }
-            } else if route == "edit" {
-                if ui
-                    .add_enabled(!busy, Button::new(crate::localization::tr("Apply")))
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "blender_bridge_apply",
-                        arguments: json!({"token": token}),
-                        label: "Apply Blender Edit",
-                    });
-                }
-                // Offered only while Live Link (#3) is really connected; CDMW says so.
-                if review
-                    .get("live_link")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-                    && ui
-                        .add_enabled(
-                            !busy,
-                            Button::new(crate::localization::tr(
-                                "Apply + Also Preview in Live Edit",
-                            )),
-                        )
-                        .clicked()
-                {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "blender_bridge_apply",
-                        arguments: json!({"token": token, "live_edit": true}),
-                        label: "Apply Blender Edit",
-                    });
-                }
-            } else if ui
-                .add_enabled(
-                    !busy,
-                    Button::new(crate::localization::tr("Continue in Import Replacement")),
-                )
-                .clicked()
-            {
-                actions.push(UiAction::CdmwCommand {
-                    command: "replacement_choose",
-                    arguments: json!({"scope": "entire", "blender_bridge_token": token}),
-                    label: "Import replacement",
-                });
-            }
-            if ui
-                .add_enabled(!busy, Button::new(crate::localization::tr("Discard")))
-                .clicked()
-            {
-                actions.push(UiAction::CdmwCommand {
-                    command: "blender_bridge_discard",
-                    arguments: json!({}),
-                    label: "Discard Blender return",
-                });
-            }
+            Self::draw_cdmw_blender_bridge_review_actions(ui, actions, review, busy);
         });
     }
 }

@@ -124,6 +124,8 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
         return
     if command in {"replacement_apply", "replacement_cancel"} and getattr(controller, "handoff_seq", None) is not None:
         controller.complete_replacement(applied=command == "replacement_apply")
+    elif command == "replacement_choose" and getattr(controller, "handoff_seq", None) is not None:
+        pass
     elif not command.startswith("blender_bridge_"):
         return
     # Apply (or a Fast Apply inside Review) leaves its UI-thread work on the controller.
@@ -355,7 +357,16 @@ class _HubReceiver(QObject):
                 return
             push_state(tab, state)
         if text:
-            _emit_hub_status(str(text), is_error=False)
+            status_text = str(text)
+            is_error = state is None
+            set_rust_status = getattr(tab, "_set_rust_status", None) if tab is not None else None
+            if callable(set_rust_status):
+                try:
+                    set_rust_status(status_text, error=is_error)
+                except TypeError:
+                    set_rust_status(status_text)
+            else:
+                _emit_hub_status(status_text, is_error=is_error)
 
 
 def _unwrap_main_window(owner):

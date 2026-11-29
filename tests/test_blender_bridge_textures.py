@@ -385,6 +385,7 @@ def test_edit_in_blender_falls_back_to_archive_pac_xml_textures_when_preview_pat
                 res = run(session, "blender_bridge_edit", {
                     "_blender": fake_blender_exe(tmp_path),
                     "_archive_source": FakeArchiveSource(),
+                    "include_textures": True,
                 })
             finally:
                 ars.read_archive_entry_data = orig_read

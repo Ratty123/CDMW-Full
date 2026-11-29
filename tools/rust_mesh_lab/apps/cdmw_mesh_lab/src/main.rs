@@ -2745,6 +2745,10 @@ struct LabApplication {
     cdmw_blender_bridge: Value,
     /// The waiting return Fast Apply already asked CDMW to review.
     cdmw_blender_bridge_auto_review: Option<u64>,
+    /// The waiting/review return `(seq, token)` that already auto-revealed Output.
+    cdmw_blender_bridge_revealed_return: Option<(Option<u64>, Option<String>)>,
+    /// The pending Import Replacement token that already auto-opened Inspector > Parts.
+    cdmw_replacement_pending_revealed_token: Option<String>,
     cdmw_blender_include_textures: bool,
     cdmw_blender_include_rig: bool,
     cdmw_blender_include_poses: bool,
@@ -3047,7 +3051,9 @@ impl LabApplication {
             cdmw_pending_texture_updates: std::collections::BTreeMap::new(),
             cdmw_blender_bridge: Value::Null,
             cdmw_blender_bridge_auto_review: None,
-            cdmw_blender_include_textures: true,
+            cdmw_blender_bridge_revealed_return: None,
+            cdmw_replacement_pending_revealed_token: None,
+            cdmw_blender_include_textures: false,
             cdmw_blender_include_rig: true,
             cdmw_blender_include_poses: true,
             cdmw_blender_rig_display: "stick".to_owned(),
@@ -5027,6 +5033,23 @@ impl LabApplication {
             self.hydrate_hair(hair);
             if self.cdmw_jiggle.show_regions {
                 self.publish_mesh_snapshot();
+            }
+            let pending_token = self.cdmw_state["replacement"]["pending"]["token"]
+                .as_str()
+                .map(str::to_owned);
+            if pending_token.is_some() && pending_token != self.cdmw_replacement_pending_revealed_token {
+                self.cdmw_replacement_pending_revealed_token = pending_token;
+                cdmw_ui::set_cdmw_sidebar_expanded(
+                    &self.egui_context,
+                    cdmw_ui::CDMW_INSPECTOR_SIDEBAR,
+                    true,
+                );
+                self.egui_context.data_mut(|data| {
+                    data.insert_temp(egui::Id::new("cdmw_parts_panel_open"), true);
+                    data.insert_temp(egui::Id::new("cdmw_parts_panel_islands"), false);
+                });
+            } else if pending_token.is_none() {
+                self.cdmw_replacement_pending_revealed_token = None;
             }
         }
         result

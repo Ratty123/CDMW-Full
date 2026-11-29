@@ -370,6 +370,7 @@ def export_editable_mesh(
     include_rig: bool = True,
     submesh_indices: Sequence[int] | None = None,
     texture_fallback_resolver: Callable[[object], None] | None = None,
+    verify_reparse: bool = True,
 ) -> dict[str, object]:
     """Export one coherent session snapshot, publishing only complete files.
 
@@ -383,9 +384,17 @@ def export_editable_mesh(
     stop_event = stop_event if stop_event is not None else threading.Event()
     output_dir = Path(output_dir)
     _wait_for_texture_updates(texture_updates_waiter, stop_event)
-    snapshot = service.capture_export_snapshot(
-        session_id, stop_event=stop_event, expected_mesh_revision=expected_mesh_revision,
-    )
+    try:
+        snapshot = service.capture_export_snapshot(
+            session_id,
+            stop_event=stop_event,
+            expected_mesh_revision=expected_mesh_revision,
+            include_textures=bool(include_textures),
+        )
+    except TypeError:
+        snapshot = service.capture_export_snapshot(
+            session_id, stop_event=stop_event, expected_mesh_revision=expected_mesh_revision,
+        )
     snapshot = _filter_export_snapshot(
         snapshot,
         include_textures=bool(include_textures),
@@ -418,8 +427,12 @@ def export_editable_mesh(
             payload = json.loads(metadata.read_text(encoding="utf-8"))
             atomic_write_text(staging_dir / "original_asset_hash.txt", str(payload.get("source_asset_hash", "") or ""))
         _raise_export_cancelled(stop_event)
-        reparse = _package_reparse_report(staging_dir, name, snapshot.mesh, texture_rows,
-                                         texture_bindings, formats=formats)
+        reparse = (
+            _package_reparse_report(staging_dir, name, snapshot.mesh, texture_rows,
+                                    texture_bindings, formats=formats)
+            if verify_reparse
+            else {"status": "skipped"}
+        )
         artifact_rows = _package_artifact_rows(staging_dir, texture_rows)
         snapshot_payload = service.export_snapshot_report(snapshot, artifacts=artifact_rows, output_reparse=reparse)
         snapshot_payload["resolved_texture_bindings"] = list(texture_bindings)

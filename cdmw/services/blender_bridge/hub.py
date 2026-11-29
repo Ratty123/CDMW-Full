@@ -392,7 +392,7 @@ class BlenderBridgeHub:
                 return self._refuse_pull(generation, path or "mesh", str(resolved or "Could not load that mesh."))
         prepared = resolved["prepared"]
         opts = dict(options or {})
-        load_textures = bool(opts.get("load_textures", True))
+        load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         rig_display = str(opts.get("rig_display", "stick") or "stick").strip().lower()
@@ -483,7 +483,7 @@ class BlenderBridgeHub:
             with self._lock:
                 return self._refuse_pull(generation, path or "character", str(resolved or "Could not load that character."))
         prepared_list = list(resolved["prepared"])
-        load_textures = bool(opts.get("load_textures", True))
+        load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         rig_display = str(opts.get("rig_display", "stick") or "stick").strip().lower()

@@ -312,3 +312,97 @@ fn item_set_piece_checkboxes_use_and_disambiguate_display_names() -> TestResult 
     assert_eq!(args["pieces"], json!(["piece0", "piece1"]));
     Ok(())
 }
+
+#[test]
+fn textures_default_to_off_and_can_be_opted_in() -> TestResult {
+    let mut ui = bridge_ui(connected())?;
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_edit"),
+        Some(json!({
+            "include_textures": false,
+            "include_rig": true,
+            "include_poses": true,
+            "rig_display": "stick",
+            "material_preview": false,
+        }))
+    );
+
+    ui.reveal("What to open in Blender")?;
+    ui.actions_from_click("Include textures")?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Edit in Blender")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_edit"),
+        Some(json!({
+            "include_textures": true,
+            "include_rig": true,
+            "include_poses": true,
+            "rig_display": "stick",
+            "material_preview": true,
+        }))
+    );
+    Ok(())
+}
+
+#[test]
+fn pending_return_auto_reveals_output_and_shows_top_banner() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 1_100.0),
+    );
+    ui.application.cdmw_state["authoring_enabled"] = json!(true);
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 10, "route": "replacement"});
+    state["review"] = json!({
+        "token": "rep10",
+        "route": "replacement",
+        "pauses": ["TOPOLOGY"],
+        "parts": [{"index": 0, "name": "Blade", "vertices": 545}],
+        "warnings": [],
+        "fit_active": false,
+    });
+    ui.application
+        .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
+    ui.settle_layout();
+
+    // Without manually expanding Output, the top banner and Output > Blender Bridge are immediately visible.
+    assert!(ui.label_rect("Blender Bridge · Return waiting").is_some());
+    assert!(ui.label_rect("Output · Return waiting").is_some());
+    let actions = ui.actions_from_click("Continue in Import Replacement")?;
+    assert_eq!(
+        command_arguments(&actions, "replacement_choose"),
+        Some(json!({"scope": "entire", "blender_bridge_token": "rep10"}))
+    );
+    Ok(())
+}
+
+#[test]
+fn pending_replacement_auto_opens_inspector_parts() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 1_100.0),
+    );
+    let mut state = ui.application.cdmw_state.clone();
+    state["authoring_enabled"] = json!(true);
+    state["replacement"]["pending"] = json!({
+        "token": "pending_tok_1",
+        "source": "edited_sword.glb",
+        "targets": [{"id": "part_0", "name": "Blade"}],
+        "sources": [{"index": 0, "name": "Blade", "vertices": 545}],
+        "mapping": [0],
+    });
+    ui.application.install_validated_cdmw_state(state, None)?;
+    ui.settle_layout();
+
+    assert!(cdmw_ui::cdmw_sidebar_visible(
+        &ui.application.egui_context,
+        cdmw_ui::CDMW_INSPECTOR_SIDEBAR
+    ));
+    let parts_open = ui.application.egui_context.data_mut(|data| {
+        data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
+            .unwrap_or(false)
+    });
+    assert!(parts_open);
+    Ok(())
+}

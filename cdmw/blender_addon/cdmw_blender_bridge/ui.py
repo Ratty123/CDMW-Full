@@ -115,9 +115,9 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def ensure_timer() -> None:
+def ensure_timer(first_interval: float = 0.05) -> None:
     if not bpy.app.timers.is_registered(session.pump_all):
-        bpy.app.timers.register(session.pump_all, first_interval=0.1, persistent=True)
+        bpy.app.timers.register(session.pump_all, first_interval=float(first_interval), persistent=True)
 
 
 def _current() -> session.BridgeSession | None:
@@ -209,11 +209,11 @@ def _row_to_kind(item) -> str:
 def _pull_options(state) -> dict:
     if state is None:
         return {
-            "load_textures": True,
+            "load_textures": False,
             "load_skeleton": True,
             "load_poses": True,
             "rig_display": "stick",
-            "material_preview": True,
+            "material_preview": False,
             "attach_selected_rig": False,
         }
     load_tex = bool(state.load_textures)
@@ -360,7 +360,7 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
     )
     default_load_textures: BoolProperty(
         name="Load textures on import",
-        default=True,
+        default=False,
     )
 
     def draw(self, context):
@@ -424,7 +424,7 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         default=True,
         update=_on_search_filter_changed,
     )
-    load_textures: BoolProperty(name="Textures", default=True)
+    load_textures: BoolProperty(name="Textures", default=False)
     load_skeleton: BoolProperty(name="Skeleton & Weights", default=True)
     load_poses: BoolProperty(name="Test Poses", default=True)
     rig_display: EnumProperty(
@@ -560,6 +560,11 @@ class CDMW_OT_apply_preferences(bpy.types.Operator):
         prefs = addon_preferences()
         if prefs is None:
             return {"CANCELLED"}
+        scene = getattr(context, "scene", None)
+        state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
+        if state is not None:
+            state.load_textures = bool(getattr(prefs, "default_load_textures", False))
+            state.hide_lods = bool(getattr(prefs, "default_hide_lods", True))
         hub = _hub()
         game_dir = _abspath(getattr(prefs, "game_folder", ""))
         dmm_dir = _abspath(getattr(prefs, "dmm_mods_folder", ""))
@@ -906,7 +911,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         rig_col = opts2.row(align=True)
         rig_col.enabled = bool(state.load_skeleton)
         rig_col.prop(state, "rig_display", text=tr("Rig"))
-        opts2.prop(state, "auto_material_preview")
+        tex_prev_col = opts2.row(align=True)
+        tex_prev_col.enabled = bool(state.load_textures)
+        tex_prev_col.prop(state, "auto_material_preview")
         opts2.prop(state, "attach_selected_rig")
 
     def execute(self, context):
@@ -1473,7 +1480,9 @@ class CDMW_PT_import(bpy.types.Panel):
             pcol.enabled = bool(state.load_skeleton)
             pcol.prop(state, "load_poses")
             pcol.prop(state, "rig_display", text=tr("Rig"))
-            layout.prop(state, "auto_material_preview")
+            tprev_col = layout.row(align=True)
+            tprev_col.enabled = bool(state.load_textures)
+            tprev_col.prop(state, "auto_material_preview")
             layout.prop(state, "attach_selected_rig")
 
 

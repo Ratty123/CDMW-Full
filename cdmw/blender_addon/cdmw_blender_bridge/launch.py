@@ -130,7 +130,7 @@ def main() -> None:
         session.open_link(link, link_id)
         ui = import_module(module.__name__ + ".ui")
         ui.remember_workspace(Path(link).parent)
-        ui.ensure_timer()
+        ui.ensure_timer(first_interval=0.01)
     if not getattr(bpy.app, "background", False):
         try:
             bpy.app.timers.register(_reveal_sidebar, first_interval=0.5)

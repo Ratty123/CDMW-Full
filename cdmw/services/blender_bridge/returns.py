@@ -234,7 +234,9 @@ def _recover_for_target_subset(edited, working, target_indices: Sequence[int]):
 
 def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[str, Any]], *, route: str,
                    conflict: bool = False, fit_active: bool = False, archive_refit: bool = False,
-                   textures: Mapping[str, Path] | None = None, live_link: bool = False) -> dict[str, Any]:
+                   textures: Mapping[str, Path] | None = None, live_link: bool = False,
+                   verification: Mapping[str, Any] | None = None,
+                   renamed: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Per-Part counts the Review panel shows, plus the reasons Fast Apply must pause."""
 
     parts = []
@@ -276,9 +278,18 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
         for row in package_rows:
             if row.get("has_cloth_binding"):
                 cloth_dropped.append(str(row.get("name")))
-        for index, part in enumerate(edited_mesh.submeshes if edited_mesh is not None else ()):
-            parts.append({"index": index, "name": str(part.name), "vertices": len(part.vertices),
-                          "faces": len(part.faces)})
+        if edited_mesh is not None:
+            for index, part in enumerate(edited_mesh.submeshes):
+                parts.append({"index": index, "name": str(part.name), "vertices": len(part.vertices),
+                              "faces": len(part.faces)})
+        elif verification is not None:
+            renamed_map = dict(renamed or {})
+            for index, mesh_row in enumerate(verification.get("meshes") or ()):
+                mesh_name = str(mesh_row.get("name") or f"Part {index}")
+                display_name = renamed_map.get(mesh_name, mesh_name)
+                faces = sum(int(prim.get("indices", 0) or 0) // 3 for prim in (mesh_row.get("primitives") or ()))
+                parts.append({"index": index, "name": str(display_name),
+                              "vertices": int(mesh_row.get("vertices", 0) or 0), "faces": faces})
     warnings = []
     if fit_active:
         warnings.append({"code": "FIT_BAKE", "text": "A Morph or Fit profile is active. Apply keeps the profile and "

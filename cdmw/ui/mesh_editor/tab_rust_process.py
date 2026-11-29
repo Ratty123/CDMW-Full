@@ -1542,7 +1542,7 @@ class MeshEditorRustProcessMixin:
         push_on_ready(self)  # a batch that kept running while the editor reopened
         from cdmw.ui.mesh_editor.blender_bridge_flow import deliver_pending_hub_return_on_ready
 
-        deliver_pending_hub_return_on_ready(self)
+        hub_handoff = deliver_pending_hub_return_on_ready(self)
         became_ready = getattr(self, "became_ready", None)  # the live-edit component's signal
         if became_ready is not None and hasattr(became_ready, "emit"):
             became_ready.emit()
@@ -1586,7 +1586,7 @@ class MeshEditorRustProcessMixin:
                 "materials to stay within the 768 MiB texture limit.",
                 error=True,
             )
-        else:
+        elif not hub_handoff:
             self._set_rust_status(
                 "Mesh Editor is ready. Changes remain isolated until Finish Edit Mesh."
             )

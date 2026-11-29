@@ -1001,6 +1001,7 @@ class _MeshServiceSessionLayerCore(
         *,
         stop_event: object | None = None,
         expected_mesh_revision: int | None = None,
+        include_textures: bool = True,
     ):
         if stop_event is not None and getattr(stop_event, "is_set", lambda: False)():
             raise RunCancelled("Export snapshot cancelled")
@@ -1011,6 +1012,7 @@ class _MeshServiceSessionLayerCore(
             session_id,
             stop_event=stop_event,
             expected_mesh_revision=expected_mesh_revision,
+            include_textures=include_textures,
         )
 
     def open_edit_session(

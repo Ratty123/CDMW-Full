@@ -93,11 +93,11 @@ class BlenderBridgeController:
         self.pose_source = None
         self.asset_id = "asset"
         self.last_send_options: dict[str, Any] = {
-            "include_textures": True,
+            "include_textures": False,
             "include_rig": True,
             "include_poses": True,
             "rig_display": "stick",
-            "material_preview": True,
+            "material_preview": False,
             "pieces": [],
         }
 
@@ -105,7 +105,7 @@ class BlenderBridgeController:
     def _normalize_send_options(args: Mapping[str, Any]) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import RIG_DISPLAY_MODES
 
-        include_textures = bool(args.get("include_textures", True))
+        include_textures = bool(args.get("include_textures", False))
         include_rig = bool(args.get("include_rig", True))
         include_poses = bool(args.get("include_poses", True)) and include_rig
         rig_display = str(args.get("rig_display", "stick") or "stick").strip().lower()
@@ -226,6 +226,7 @@ class BlenderBridgeController:
                 include_rig=send_opts["include_rig"],
                 submesh_indices=selected_indices,
                 texture_fallback_resolver=fallback_resolver,
+                verify_reparse=False,
             )
             authoring._raise_if_cancelled(stop_event)
             self._sync_normal_space_from_sidecar(Path(result["metadata_path"]), part_facts)
@@ -508,10 +509,13 @@ class BlenderBridgeController:
         from .live_link import live_link_available
 
         context = session.archive_refit_context
+        first_asset = staged.assets[0] if staged.assets else None
         summary = review_summary(original, edited, link.package.get("parts", ()), route=staged.route,
                                  conflict=conflict, fit_active=self._morph_active(authoring),
                                  archive_refit=context is not None and not is_item_set(context),
-                                 textures=staged.textures, live_link=live_link_available())
+                                 textures=staged.textures, live_link=live_link_available(),
+                                 verification=first_asset.verification if first_asset is not None else None,
+                                 renamed=first_asset.renamed if first_asset is not None else None)
         with self._lock:
             self.staged, self.review = staged, summary
         apply_now, reasons = fast_apply_decision(enabled=self.fast_apply, route=staged.route,
@@ -536,6 +540,7 @@ class BlenderBridgeController:
         from .live_link import live_link_available
 
         context = session.archive_refit_context
+        first_asset = staged.assets[0] if staged.assets else None
         summary = review_summary(
             original,
             edited,
@@ -546,6 +551,8 @@ class BlenderBridgeController:
             archive_refit=context is not None and not is_item_set(context),
             textures=staged.textures,
             live_link=live_link_available(),
+            verification=first_asset.verification if first_asset is not None else None,
+            renamed=first_asset.renamed if first_asset is not None else None,
         )
         with self._lock:
             self.link = _HubReturnLinkAdapter(hub_link, package, staged, on_result)
@@ -735,6 +742,10 @@ class BlenderBridgeController:
             link = self.link
             status = link.status if link is not None else None
             waiting = link.return_waiting if link is not None else None
+            if (waiting is not None and self.handoff_seq is not None
+                    and int(waiting.get("seq", -1)) == int(self.handoff_seq)):
+                # Replacement is actively handed off to Import Replacement; clear the stale prompt.
+                waiting = None
             cdmw_changed = bool(link is not None and mesh_revision is not None
                                 and link.cdmw_changed_since_send(mesh_revision))
             if (cdmw_changed and link is not None and status is not None and status.state == "connected"

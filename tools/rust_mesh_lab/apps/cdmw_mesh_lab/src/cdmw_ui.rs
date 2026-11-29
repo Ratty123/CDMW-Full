@@ -685,6 +685,7 @@ const CDMW_WIDE_CHROME_MIN_WIDTH: f32 = 1_280.0;
 pub(super) const CDMW_TOOLS_SIDEBAR: &str = "cdmw_tools_sidebar_visible";
 pub(super) const CDMW_INSPECTOR_SIDEBAR: &str = "cdmw_inspector_sidebar_visible";
 const CDMW_REVEAL_OUTPUT: &str = "cdmw_reveal_output_section";
+const CDMW_REVEAL_BLENDER_BRIDGE: &str = "cdmw_reveal_blender_bridge";
 const CDMW_RAIL_TOOLS: [(CdmwRailPage, &str, Option<ViewportTool>); 18] = [
     (CdmwRailPage::Select, "Select", Some(ViewportTool::Select)),
     (CdmwRailPage::Move, "Move", Some(ViewportTool::Move)),
@@ -1721,7 +1722,7 @@ fn cdmw_chrome_fits_one_row(context: &egui::Context, available_width: f32) -> bo
     available_width >= CDMW_WIDE_CHROME_MIN_WIDTH * control_scale
 }
 
-fn cdmw_sidebar_visible(context: &egui::Context, id: &str) -> bool {
+pub(super) fn cdmw_sidebar_visible(context: &egui::Context, id: &str) -> bool {
     context.data_mut(|data| data.get_temp::<bool>(egui::Id::new(id)).unwrap_or(true))
 }
 
@@ -2276,6 +2277,7 @@ impl LabApplication {
         self.draw_cdmw_shortcut_editor(&root_ui.ctx().clone());
         self.draw_cdmw_session_bar(root_ui, &mut actions);
         self.draw_cdmw_handoff_banner(root_ui);
+        self.draw_cdmw_blender_bridge_banner(root_ui, &mut actions);
         self.draw_cdmw_save_failed_banner(root_ui);
         self.draw_cdmw_correction_comparison_banner(root_ui, &mut actions);
         self.draw_cdmw_bottom_bar(root_ui, &mut actions);
@@ -3212,7 +3214,10 @@ impl LabApplication {
                                         data.remove_temp::<bool>(egui::Id::new(CDMW_REVEAL_OUTPUT))
                                     })
                                     .unwrap_or(false);
-                                let section = crate::localization::collapsing("Output")
+                                let output_title = self.cdmw_blender_bridge_output_title(
+                                    crate::localization::tr("Output"),
+                                );
+                                let section = egui::CollapsingHeader::new(output_title)
                                     .id_salt("cdmw-output")
                                     .default_open(false)
                                     .open(reveal.then_some(true))

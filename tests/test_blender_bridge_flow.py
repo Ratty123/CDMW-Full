@@ -149,6 +149,11 @@ def test_a_finished_replacement_apply_tells_blender(tmp_path, app):
     assert results == [("applied", 9)] and controller.handoff_seq is None
     flow.after_command(tab, {"command": "replacement_apply"}, {})
     assert results == [("applied", 9)]
+    # Replacement choose while handoff_seq is set pushes cleared review/return_waiting state.
+    controller.handoff_seq = 10
+    tab.sent.clear()
+    flow.after_command(tab, {"command": "replacement_choose"}, {})
+    assert len(tab.sent) == 1 and tab.sent[0]["event"] == "blender_bridge"
     thread = flow._state(tab).thread
     flow.shutdown(tab)
     assert thread is None or _pump(app, thread.isFinished)

@@ -1050,3 +1050,27 @@ def test_shutdown_on_exit_sends_goodbye_without_touching_bpy_context(tmp_path, m
         for leftover in addon_session.active_sessions():
             leftover.goodbye("cleanup", redraw=False)
         addon_session.register_exit_handler()
+
+
+def test_blender_addon_defaults_textures_off_for_faster_imports():
+    import ast
+
+    ui_path = Path(__file__).resolve().parents[1] / "cdmw" / "blender_addon" / "cdmw_blender_bridge" / "ui.py"
+    tree = ast.parse(ui_path.read_text(encoding="utf-8"), filename=str(ui_path))
+    defaults: dict[str, bool] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name in {"CDMWBridgePreferences", "CDMWBridgeSceneState"}:
+            for stmt in node.body:
+                if (
+                    isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and stmt.target.id in {"default_load_textures", "load_textures"}
+                    and isinstance(stmt.annotation, ast.Call)
+                ):
+                    for kw in stmt.annotation.keywords:
+                        if kw.arg == "default" and isinstance(kw.value, ast.Constant):
+                            defaults[f"{node.name}.{stmt.target.id}"] = bool(kw.value.value)
+    assert defaults == {
+        "CDMWBridgePreferences.default_load_textures": False,
+        "CDMWBridgeSceneState.load_textures": False,
+    }

@@ -1110,3 +1110,22 @@ def test_edit_in_blender_package_carries_source_path(tmp_path, exact):
     )
     assert controller.link.package.get("source_path") == expected_path
     assert controller.link.package.get("source_path")
+
+
+def test_edit_in_blender_defaults_textures_off_and_skips_snapshot_texture_capture(tmp_path, exact, monkeypatch):
+    _source, _service, session = exact
+    controller, _ = bridge(session, tmp_path / "ws_fast_default")
+    capture_calls: list[bool] = []
+    orig_capture = session.shadow_service.capture_export_snapshot
+
+    def spy_capture(*args, **kwargs):
+        capture_calls.append(bool(kwargs.get("include_textures", True)))
+        return orig_capture(*args, **kwargs)
+
+    monkeypatch.setattr(session.shadow_service, "capture_export_snapshot", spy_capture)
+    run(session, "blender_bridge_edit", {"_blender": fake_blender_exe(tmp_path)})
+    assert capture_calls == [False]
+    pkg = controller.link.package
+    assert pkg["send_options"]["include_textures"] is False
+    assert pkg["send_options"]["material_preview"] is False
+    assert controller.state()["send_options"]["include_textures"] is False

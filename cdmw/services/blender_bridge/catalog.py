@@ -882,7 +882,7 @@ class ArchiveMeshCatalog:
         """Read-only parse + tagged GLB build for one archive mesh path."""
 
         opts = dict(options or {})
-        load_textures = bool(opts.get("load_textures", True))
+        load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         index = self.bodies.index()
@@ -915,7 +915,7 @@ class ArchiveMeshCatalog:
         entry=None,
         index=None,
         work_dir: Path,
-        load_textures: bool = True,
+        load_textures: bool = False,
         load_skeleton: bool = True,
         load_poses: bool = True,
         local_dir: Path | None = None,
@@ -1028,7 +1028,7 @@ class ArchiveMeshCatalog:
         import zipfile
 
         opts = dict(options or {})
-        load_textures = bool(opts.get("load_textures", True))
+        load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         target = Path(str(file_path or "").strip())
@@ -1246,7 +1246,7 @@ class ArchiveMeshCatalog:
         """Read-only parse + fused multi-part GLB build for an `.app_xml` character preset."""
 
         opts = dict(options or {})
-        load_textures = bool(opts.get("load_textures", True))
+        load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
         index = self.bodies.index()

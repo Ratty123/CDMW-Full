@@ -274,3 +274,24 @@ def test_message_text_never_names_a_staged_file(linked, field):
     result = run(session, "blender_bridge_review")["result"]
     assert result["outcome"] == "refused"
     assert not any("escape" in str(p) for p in controller.link.private_root.rglob("*"))
+
+
+def test_replacement_review_populates_parts_from_glb_verification_and_clears_waiting_on_handoff(linked):
+    _source, _service, session, controller, peer = linked
+    mesh = peer.package["parts"][0]["mesh"]
+    peer.send_glb(peer.original_glb(), route="replacement")
+    controller.poll()
+    review = run(session, "blender_bridge_review")["result"]
+    assert review["outcome"] == "review"
+    review_state = review["blender_bridge"]["review"]
+    assert len(review_state["parts"]) == 1
+    assert review_state["parts"][0]["name"] == _working(session).name
+    assert review_state["parts"][0]["vertices"] >= 1
+    assert review["blender_bridge"]["return_waiting"] is not None
+
+    staged = controller.replacement_handoff(review_state["token"])
+    assert controller.handoff_seq == staged.seq
+    state_during_handoff = controller.state()
+    assert state_during_handoff["return_waiting"] is None
+    assert state_during_handoff["review"] is None
+    controller.complete_replacement(applied=False)

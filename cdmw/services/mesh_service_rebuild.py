@@ -343,6 +343,7 @@ class MeshRebuildServiceMixin:
         *,
         stop_event: object | None = None,
         expected_mesh_revision: int | None = None,
+        include_textures: bool = True,
     ) -> MeshExportSnapshot:
         session = self._session(session_id)
         _raise_if_cancelled(stop_event)
@@ -421,7 +422,7 @@ class MeshRebuildServiceMixin:
                 if str(mesh.format).casefold() == "pac":
                     from cdmw.modding.mesh_parser import resolve_pac_bone_palette
                     mesh.interchange_bone_palette = resolve_pac_bone_palette(session.original_data, session.skeleton)
-            texture_resources = self._capture_texture_resources(session, mesh)
+            texture_resources = self._capture_texture_resources(session, mesh) if include_textures else ()
             base_mesh = session.base_mesh if session.base_mesh_is_original_parse else None
             texture_revisions = tuple(
                 (resource.resource_id, resource.channel, int(resource.revision))

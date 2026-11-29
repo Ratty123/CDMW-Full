@@ -1640,7 +1640,7 @@ def pump_all() -> float | None:
         try:
             if session.pump():
                 busy = True
-            if session.search_pending or session.pull_pending or session.export_pending:
+            if session.state == "waiting_package" or session.search_pending or session.pull_pending or session.export_pending:
                 busy = True
         except Exception as exc:  # noqa: BLE001 - a broken link must not kill Blender's timers
             session.state = "faulted"
