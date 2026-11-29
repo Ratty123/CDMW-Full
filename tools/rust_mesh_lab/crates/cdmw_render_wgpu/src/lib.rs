@@ -1,7 +1,11 @@
 #![forbid(unsafe_code)]
 
+mod env_backdrop;
 mod environment_ibl;
-pub use environment_ibl::StudioLookSettings;
+mod hdr_loader;
+pub use environment_ibl::{
+    CustomHdriPreview, EnvironmentPreset, StudioLookSettings, builtin_environment_sphere_rgba8,
+};
 mod glow_proof;
 mod gpu_lifecycle;
 mod shader_controls_proof;
@@ -1307,7 +1311,7 @@ fn shade_surface_ex(
                 studio_roughness, metalness, studio_spec, studio_occlusion, is_skin, is_hair,
                 is_eye || eye_cover || is_glass || shader_kind == 10.0, icon_shadow);
         } else {
-            let studio_key_dir = studio_rotate_world_light(normalize(vec3<f32>(-0.45, 0.8, -0.55)));
+            let studio_key_dir = studio_rotate_world_light(studio_key_dir());
             let studio_shadow = shadow_visibility_screen(input.world_position, surface_normal, input.position.xy, studio_key_dir);
             let surface = StudioSurface(
                 texel.rgb,
@@ -3891,6 +3895,7 @@ pub struct WindowRenderer {
     emission_bloom: emission_bloom::EmissionBloom,
     effect_light: wgpu::RenderPipeline,
     shadow_resources: lighting_depth::ShadowResources,
+    env_backdrop: Option<env_backdrop::EnvBackdrop>,
     ambient_occlusion: lighting_depth::AmbientOcclusion,
     lighting_depth_settings: LightingDepthSettings,
     studio_look_settings: StudioLookSettings,
@@ -3976,6 +3981,35 @@ impl WindowRenderer {
 
     pub fn set_studio_look_settings(&mut self, settings: StudioLookSettings) {
         self.studio_look_settings = settings;
+    }
+
+    pub fn load_custom_hdri_from_bytes(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<CustomHdriPreview, RenderError> {
+        self.shadow_resources.upload_custom_hdri(&self.queue, bytes)
+    }
+
+    pub fn load_custom_hdri_from_path(
+        &mut self,
+        path: &Path,
+    ) -> Result<CustomHdriPreview, RenderError> {
+        let bytes =
+            hdr_loader::read_hdr_bytes_checked(path).map_err(RenderError::InvalidSnapshot)?;
+        self.shadow_resources
+            .upload_custom_hdri(&self.queue, &bytes)
+    }
+
+    pub fn clear_custom_hdri(&mut self) {
+        self.shadow_resources.clear_custom_hdri(&self.queue);
+    }
+
+    pub fn reset_egui_renderer(&mut self) {
+        self.egui_renderer = egui_wgpu::Renderer::new(
+            &self.device,
+            self.config.format,
+            egui_wgpu::RendererOptions::default(),
+        );
     }
 
     pub fn supports_material_layers(&self) -> bool {
@@ -4632,6 +4666,7 @@ impl WindowRenderer {
             emission_bloom: pipelines.emission_bloom,
             effect_light: pipelines.effect_light,
             shadow_resources: pipelines.shadow_resources,
+            env_backdrop: pipelines.env_backdrop,
             ambient_occlusion: pipelines.ambient_occlusion,
             lighting_depth_settings: LightingDepthSettings::default(),
             studio_look_settings: StudioLookSettings::default(),
@@ -5049,6 +5084,7 @@ impl WindowRenderer {
         self.show_normals = false;
         self.show_bounds = false;
         self.mesh_viewport = None;
+        self.reset_egui_renderer();
         Ok(())
     }
 
@@ -5253,11 +5289,8 @@ impl WindowRenderer {
         bytes: &[u8],
         sha256: &str,
     ) -> Result<usize, RenderError> {
-        let identity = dds_identity_from_plan(&dds_upload_plan(
-            bytes,
-            TextureRole::Normal,
-            Some(sha256),
-        )?)?;
+        let identity =
+            dds_identity_from_plan(&dds_upload_plan(bytes, TextureRole::Normal, Some(sha256))?)?;
         let linear_key = format!("{}:linear", identity.source_sha256);
         if let Some(index) = self
             .effect_textures
@@ -5281,7 +5314,10 @@ impl WindowRenderer {
     }
 
     /// Upload a 128-stop `Rgba16Float` 1D LUT texture for `_temperatureColorSpline`.
-    pub fn add_effect_temperature_lut(&mut self, samples: &[[f32; 4]]) -> Result<usize, RenderError> {
+    pub fn add_effect_temperature_lut(
+        &mut self,
+        samples: &[[f32; 4]],
+    ) -> Result<usize, RenderError> {
         if samples.is_empty() {
             return Err(RenderError::InvalidOverlay(
                 "temperature LUT cannot be empty".to_owned(),
@@ -5377,7 +5413,16 @@ impl WindowRenderer {
         sprite_index: usize,
         secondary_index: usize,
     ) -> Result<usize, RenderError> {
-        self.add_effect_texture_set_ext(sprite_index, Some(secondary_index), None, None, 0, None, None, None)
+        self.add_effect_texture_set_ext(
+            sprite_index,
+            Some(secondary_index),
+            None,
+            None,
+            0,
+            None,
+            None,
+            None,
+        )
     }
 
     /// Bind optional secondary, `_textureMask`, and `_textureBase`/`_textureNormal`
@@ -5418,13 +5463,22 @@ impl WindowRenderer {
         let sprite = self.effect_textures.get(sprite_index).ok_or_else(|| {
             RenderError::InvalidOverlay("effect texture set names an unavailable sprite".to_owned())
         })?;
-        let resolve = |slot: Option<usize>| -> Result<Option<(Arc<wgpu::Texture>, wgpu::TextureFormat, String)>, RenderError> {
+        let resolve = |slot: Option<usize>| -> Result<
+            Option<(Arc<wgpu::Texture>, wgpu::TextureFormat, String)>,
+            RenderError,
+        > {
             match slot {
                 Some(idx) => {
                     let t = self.effect_textures.get(idx).ok_or_else(|| {
-                        RenderError::InvalidOverlay("effect texture set names an unavailable companion".to_owned())
+                        RenderError::InvalidOverlay(
+                            "effect texture set names an unavailable companion".to_owned(),
+                        )
                     })?;
-                    Ok(Some((Arc::clone(&t._texture), t.view_format, t.source_sha256.clone())))
+                    Ok(Some((
+                        Arc::clone(&t._texture),
+                        t.view_format,
+                        t.source_sha256.clone(),
+                    )))
                 }
                 None => Ok(None),
             }
@@ -5435,7 +5489,13 @@ impl WindowRenderer {
         let opf = resolve(optical_flow_index)?;
         let dtp = resolve(depth_temp_index)?;
         let lut = resolve(temp_lut_index)?;
-        if sec.is_none() && msk.is_none() && cmp.is_none() && opf.is_none() && dtp.is_none() && lut.is_none() {
+        if sec.is_none()
+            && msk.is_none()
+            && cmp.is_none()
+            && opf.is_none()
+            && dtp.is_none()
+            && lut.is_none()
+        {
             return Ok(sprite_index);
         }
         let identity = format!(
@@ -6224,6 +6284,7 @@ impl WindowRenderer {
         output_width: u32,
         output_height: u32,
         viewport: Option<[f32; 4]>,
+        allow_backdrop: bool,
     ) {
         let shadow = self.mesh.as_ref().map(|mesh| {
             self.shadow_resources.frame(
@@ -6252,48 +6313,48 @@ impl WindowRenderer {
                 self.material_revision,
             )
         });
-        let mut record_opaque_and_ao = |target_view: &wgpu::TextureView,
-                                        target_ms: Option<&wgpu::TextureView>| {
-            {
-                let (mesh_color_view, resolve_target, store) = if let Some(ms_view) = target_ms {
-                    (ms_view, Some(target_view), wgpu::StoreOp::Store)
-                } else {
-                    (target_view, None, wgpu::StoreOp::Store)
-                };
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("CDMW Rust Mesh Lab viewport"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: mesh_color_view,
-                        resolve_target,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(view_mode_background(
-                                self.view_mode,
-                                if self.camera_uniform.lighting_preset == 2 {
-                                    clear_colour_for_target(
-                                        [0.006, 0.008, 0.012, self.clear_colour.a as f32],
-                                        self.config.format.is_srgb(),
-                                    )
-                                } else {
-                                    self.clear_colour
-                                },
-                            )),
-                            store,
-                        },
-                        depth_slice: None,
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &depth.view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Store,
+        let mut record_opaque_and_ao =
+            |target_view: &wgpu::TextureView, target_ms: Option<&wgpu::TextureView>| {
+                {
+                    let (mesh_color_view, resolve_target, store) = if let Some(ms_view) = target_ms
+                    {
+                        (ms_view, Some(target_view), wgpu::StoreOp::Store)
+                    } else {
+                        (target_view, None, wgpu::StoreOp::Store)
+                    };
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("CDMW Rust Mesh Lab viewport"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: mesh_color_view,
+                            resolve_target,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(view_mode_background(
+                                    self.view_mode,
+                                    if self.camera_uniform.lighting_preset == 2 {
+                                        clear_colour_for_target(
+                                            [0.006, 0.008, 0.012, self.clear_colour.a as f32],
+                                            self.config.format.is_srgb(),
+                                        )
+                                    } else {
+                                        self.clear_colour
+                                    },
+                                )),
+                                store,
+                            },
+                            depth_slice: None,
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &depth.view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(1.0),
+                                store: wgpu::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
                         }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                if let Some(mesh) = &self.mesh {
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
                     if let Some([x, y, width, height]) = viewport {
                         let maximum_x = output_width.saturating_sub(1) as f32;
                         let maximum_y = output_height.saturating_sub(1) as f32;
@@ -6313,157 +6374,187 @@ impl WindowRenderer {
                             scissor_bottom.saturating_sub(scissor_y).max(1),
                         );
                     }
-                    self.face_selection.prepare_depth(
-                        &mut pass,
-                        mesh,
-                        &self.default_material_binding,
-                        &self.camera_bind_group,
-                        self.view_mode,
-                        self.face_selection_xray,
-                    );
-                    self.rig_weights.prepare_depth(
-                        &mut pass,
-                        mesh,
-                        &self.default_material_binding,
-                        &self.camera_bind_group,
-                        self.view_mode,
-                        self.view_mode == ViewMode::XRay,
-                    );
-                    if let Some(shadow) = &shadow {
-                        pass.set_bind_group(3, shadow.binding, &[]);
-                        if self.ground_visible {
-                            let (low, high) = mesh
-                                .lighting_bounds
-                                .world_bounds(&self.camera_uniform, &mesh.material_ranges);
-                            if high.cmpgt(low).any() {
-                                material_layers::bind(&mut pass, &self.default_material_binding);
-                                pass.set_bind_group(1, &self.camera_bind_group, &[]);
-                                self.ground.draw(
-                                    &self.queue,
-                                    &mut pass,
-                                    ground::quad(
-                                        low,
-                                        high,
-                                        self.ground_grid,
-                                        view_mode_darkens_background(self.view_mode),
-                                    ),
-                                );
+                    let world_opacity = self.studio_look_settings.sanitized_world_opacity();
+                    if allow_backdrop
+                        && lighting_depth::textured(self.view_mode)
+                        && self.camera_uniform.lighting_preset == 3
+                        && world_opacity > 0.001
+                        && let (Some(backdrop), Some(env_ibl)) =
+                            (&self.env_backdrop, self.shadow_resources.env_ibl_ref())
+                    {
+                        let effective_env = environment_ibl::effective_environment(
+                            self.view_mode,
+                            self.studio_look_settings,
+                        );
+                        let (_, _, layer) = env_ibl.active_env_state(effective_env);
+                        let look_u = self.studio_look_settings.look_uniform();
+                        backdrop.draw(
+                            &self.queue,
+                            &mut pass,
+                            self.camera_uniform.view_projection,
+                            world_opacity,
+                            self.studio_look_settings.sanitized_world_blur(),
+                            layer,
+                            look_u[1],
+                            [look_u[2], look_u[3]],
+                            self.config.format.is_srgb(),
+                        );
+                    }
+                    if let Some(mesh) = &self.mesh {
+                        self.face_selection.prepare_depth(
+                            &mut pass,
+                            mesh,
+                            &self.default_material_binding,
+                            &self.camera_bind_group,
+                            self.view_mode,
+                            self.face_selection_xray,
+                        );
+                        self.rig_weights.prepare_depth(
+                            &mut pass,
+                            mesh,
+                            &self.default_material_binding,
+                            &self.camera_bind_group,
+                            self.view_mode,
+                            self.view_mode == ViewMode::XRay,
+                        );
+                        if let Some(shadow) = &shadow {
+                            pass.set_bind_group(3, shadow.binding, &[]);
+                            if self.ground_visible {
+                                let (low, high) = mesh
+                                    .lighting_bounds
+                                    .world_bounds(&self.camera_uniform, &mesh.material_ranges);
+                                if high.cmpgt(low).any() {
+                                    material_layers::bind(
+                                        &mut pass,
+                                        &self.default_material_binding,
+                                    );
+                                    pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                                    self.ground.draw(
+                                        &self.queue,
+                                        &mut pass,
+                                        ground::quad(
+                                            low,
+                                            high,
+                                            self.ground_grid,
+                                            view_mode_darkens_background(self.view_mode),
+                                        ),
+                                    );
+                                }
                             }
                         }
-                    }
-                    draw_mesh(
-                        &mut pass,
-                        mesh,
-                        &self.default_material_binding,
-                        &self.active_material_bindings,
-                        &self.camera_bind_group,
-                        &self.solid_pipeline,
-                        self.cutout_pipeline.as_ref(),
-                        &self.blended_pipeline,
-                        Some(&self.glass_pipelines),
-                        transparency.as_ref(),
-                        &self.wire_pipeline,
-                        &self.xray_wire_pipeline,
-                        &self.point_pipeline,
-                        &self.xray_pipeline,
-                        &self.normal_pipeline,
-                        &self.bounds_pipeline,
-                        &self.bone_pipeline,
-                        if self.preview_lines_xray {
-                            &self.effect_pipeline
-                        } else {
-                            &self.guide_pipeline
-                        },
-                        &self.effect_pipeline,
-                        self.skeleton_lines.as_ref(),
-                        self.preview_lines.as_ref(),
-                        self.effect_lines.as_ref(),
-                        self.view_mode,
-                        self.show_normals,
-                        self.show_bounds,
-                        false, // Skeleton context is drawn above weight and selection colours below.
-                    );
-                    let has_effect_light = self.camera_uniform.effect_light_colour[3] > 0.0
-                        || self
-                            .camera_uniform
-                            .effect_extra_lights_colour
-                            .iter()
-                            .any(|c| c[3] > 0.0);
-                    if has_effect_light && effect_light_lit_mode(self.view_mode) {
-                        pass.set_vertex_buffer(0, mesh.vertex.slice(..));
-                        pass.set_bind_group(1, &self.camera_bind_group, &[]);
-                        draw_textured_solid(
+                        draw_mesh(
                             &mut pass,
                             mesh,
                             &self.default_material_binding,
                             &self.active_material_bindings,
-                            &self.effect_light,
-                            None,
-                            &self.effect_light,
-                            None,
-                            None,
-                        );
-                    }
-                    if self.effect_batches.is_empty() && self.effect_mesh.is_empty() {
-                        self.rig_weights.draw(
-                            &mut pass,
-                            &self.default_material_binding,
                             &self.camera_bind_group,
-                            self.view_mode == ViewMode::XRay,
-                        );
-                        self.face_selection.draw(
-                            &mut pass,
-                            &self.default_material_binding,
-                            &self.camera_bind_group,
-                            self.face_selection_xray,
-                        );
-                        self.refit_warning.draw(
-                            &mut pass,
-                            &self.default_material_binding,
-                            &self.camera_bind_group,
-                            true,
-                        );
-                        self.part_hover.draw(
-                            &mut pass,
-                            &self.default_material_binding,
-                            &self.camera_bind_group,
-                            true,
-                        );
-                    }
-                    if self.show_bones
-                        && let Some(lines) = &self.skeleton_lines
-                    {
-                        material_layers::bind(&mut pass, &self.default_material_binding);
-                        pass.set_bind_group(1, &self.camera_bind_group, &[]);
-                        draw_overlay_lines(
-                            &mut pass,
-                            &lines.vertices,
-                            lines.vertex_count,
+                            &self.solid_pipeline,
+                            self.cutout_pipeline.as_ref(),
+                            &self.blended_pipeline,
+                            Some(&self.glass_pipelines),
+                            transparency.as_ref(),
+                            &self.wire_pipeline,
+                            &self.xray_wire_pipeline,
+                            &self.point_pipeline,
+                            &self.xray_pipeline,
+                            &self.normal_pipeline,
+                            &self.bounds_pipeline,
                             &self.bone_pipeline,
+                            if self.preview_lines_xray {
+                                &self.effect_pipeline
+                            } else {
+                                &self.guide_pipeline
+                            },
+                            &self.effect_pipeline,
+                            self.skeleton_lines.as_ref(),
+                            self.preview_lines.as_ref(),
+                            self.effect_lines.as_ref(),
+                            self.view_mode,
+                            self.show_normals,
+                            self.show_bounds,
+                            false, // Skeleton context is drawn above weight and selection colours below.
                         );
+                        let has_effect_light = self.camera_uniform.effect_light_colour[3] > 0.0
+                            || self
+                                .camera_uniform
+                                .effect_extra_lights_colour
+                                .iter()
+                                .any(|c| c[3] > 0.0);
+                        if has_effect_light && effect_light_lit_mode(self.view_mode) {
+                            pass.set_vertex_buffer(0, mesh.vertex.slice(..));
+                            pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                            draw_textured_solid(
+                                &mut pass,
+                                mesh,
+                                &self.default_material_binding,
+                                &self.active_material_bindings,
+                                &self.effect_light,
+                                None,
+                                &self.effect_light,
+                                None,
+                                None,
+                            );
+                        }
+                        if self.effect_batches.is_empty() && self.effect_mesh.is_empty() {
+                            self.rig_weights.draw(
+                                &mut pass,
+                                &self.default_material_binding,
+                                &self.camera_bind_group,
+                                self.view_mode == ViewMode::XRay,
+                            );
+                            self.face_selection.draw(
+                                &mut pass,
+                                &self.default_material_binding,
+                                &self.camera_bind_group,
+                                self.face_selection_xray,
+                            );
+                            self.refit_warning.draw(
+                                &mut pass,
+                                &self.default_material_binding,
+                                &self.camera_bind_group,
+                                true,
+                            );
+                            self.part_hover.draw(
+                                &mut pass,
+                                &self.default_material_binding,
+                                &self.camera_bind_group,
+                                true,
+                            );
+                        }
+                        if self.show_bones
+                            && let Some(lines) = &self.skeleton_lines
+                        {
+                            material_layers::bind(&mut pass, &self.default_material_binding);
+                            pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                            draw_overlay_lines(
+                                &mut pass,
+                                &lines.vertices,
+                                lines.vertex_count,
+                                &self.bone_pipeline,
+                            );
+                        }
                     }
                 }
-            }
-            if let Some(shadow) = &shadow {
-                let (color, resolve) =
-                    target_ms.map_or((target_view, None), |ms_view| (ms_view, Some(target_view)));
-                self.ambient_occlusion.record(
-                    &self.device,
-                    &self.queue,
-                    encoder,
-                    color,
-                    resolve,
-                    &depth.view,
-                    depth.id,
-                    &self.camera_uniform,
-                    shadow.radius,
-                    [output_width, output_height],
-                    viewport,
-                    self.view_mode,
-                    self.lighting_depth_settings,
-                );
-            }
-        };
+                if let Some(shadow) = &shadow {
+                    let (color, resolve) = target_ms
+                        .map_or((target_view, None), |ms_view| (ms_view, Some(target_view)));
+                    self.ambient_occlusion.record(
+                        &self.device,
+                        &self.queue,
+                        encoder,
+                        color,
+                        resolve,
+                        &depth.view,
+                        depth.id,
+                        &self.camera_uniform,
+                        shadow.radius,
+                        [output_width, output_height],
+                        viewport,
+                        self.view_mode,
+                        self.lighting_depth_settings,
+                    );
+                }
+            };
         if self.mesh.is_some() && self.has_effect_refraction() {
             self.effect_hdr.prepare_refraction_scene(
                 &self.device,
@@ -6576,6 +6667,7 @@ impl WindowRenderer {
             width,
             height,
             None,
+            !transparent,
         );
         self.clear_colour = saved_clear_colour;
         if let Some(ranges) = saved_ranges {
@@ -6685,6 +6777,7 @@ impl WindowRenderer {
             self.config.width,
             self.config.height,
             self.mesh_viewport,
+            true,
         );
         if let Some(descriptor) = &screen_descriptor {
             let ui_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -7723,7 +7816,73 @@ async fn material_capture_device() -> Result<SharedGpu, RenderError> {
 }
 
 #[allow(clippy::too_many_arguments)]
+pub async fn run_headless_studio_look_capture(
+    gpu: Option<&SharedGpu>,
+    snapshot: &DrawSnapshot,
+    textures: &[HeadlessMaterialTexture<'_>],
+    factors: &[HeadlessMaterialFactors<'_>],
+    layers: &[MaterialLayerSet],
+    lighting_preset: LightingPreset,
+    depth_settings: LightingDepthSettings,
+    studio_look_settings: StudioLookSettings,
+    custom_hdri_bytes: Option<&[u8]>,
+    options: HeadlessMaterialCaptureOptions,
+    output: HeadlessMaterialCaptureOutput<'_>,
+) -> Result<HeadlessMaterialCaptureReport, RenderError> {
+    material_capture_batch_with_look(
+        gpu,
+        snapshot,
+        textures,
+        factors,
+        layers,
+        &[HeadlessMaterialCaptureRequest { options, output }],
+        None,
+        &[],
+        depth_settings,
+        lighting_preset,
+        None,
+        studio_look_settings,
+        custom_hdri_bytes,
+    )
+    .await?
+    .pop()
+    .ok_or_else(|| RenderError::InvalidSnapshot("studio look capture returned no frame".into()))
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn material_capture_batch(
+    gpu: Option<&SharedGpu>,
+    snapshot: &DrawSnapshot,
+    textures: &[HeadlessMaterialTexture<'_>],
+    factors: &[HeadlessMaterialFactors<'_>],
+    layers: &[MaterialLayerSet],
+    requests: &[HeadlessMaterialCaptureRequest<'_>],
+    motion: Option<&mut MotionCapture<'_>>,
+    verified_sha256: &[&str],
+    depth_settings: LightingDepthSettings,
+    lighting_preset: LightingPreset,
+    background_colour: Option<[f32; 4]>,
+) -> Result<Vec<HeadlessMaterialCaptureReport>, RenderError> {
+    material_capture_batch_with_look(
+        gpu,
+        snapshot,
+        textures,
+        factors,
+        layers,
+        requests,
+        motion,
+        verified_sha256,
+        depth_settings,
+        lighting_preset,
+        background_colour,
+        StudioLookSettings::default(),
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn material_capture_batch_with_look(
     gpu: Option<&SharedGpu>,
     snapshot: &DrawSnapshot,
     textures: &[HeadlessMaterialTexture<'_>],
@@ -7735,6 +7894,8 @@ async fn material_capture_batch(
     depth_settings: LightingDepthSettings,
     lighting_preset: LightingPreset,
     background_colour: Option<[f32; 4]>,
+    studio_look_settings: StudioLookSettings,
+    custom_hdri_bytes: Option<&[u8]>,
 ) -> Result<Vec<HeadlessMaterialCaptureReport>, RenderError> {
     let batch_started = std::time::Instant::now();
     let Some(first_request) = requests.first() else {
@@ -7932,6 +8093,12 @@ async fn material_capture_batch(
         sample_count,
     );
     pipelines.lighting_depth_settings = depth_settings;
+    pipelines.studio_look_settings = studio_look_settings;
+    if let Some(bytes) = custom_hdri_bytes {
+        pipelines
+            .shadow_resources
+            .upload_custom_hdri(&queue, bytes)?;
+    }
     if let Some(error) = error_scope.pop().await {
         return Err(RenderError::Device(format!(
             "material capture setup validation failed: {error}"
@@ -10350,6 +10517,31 @@ fn record_headless_pass(
         occlusion_query_set: None,
         multiview_mask: None,
     });
+    let world_opacity = pipelines.studio_look_settings.sanitized_world_opacity();
+    if lighting_depth::textured(mode)
+        && camera_uniform.lighting_preset == 3
+        && world_opacity > 0.001
+        && let (Some(backdrop), Some(env_ibl)) = (
+            &pipelines.env_backdrop,
+            pipelines.shadow_resources.env_ibl_ref(),
+        )
+    {
+        let effective_env =
+            environment_ibl::effective_environment(mode, pipelines.studio_look_settings);
+        let (_, _, layer) = env_ibl.active_env_state(effective_env);
+        let look_u = pipelines.studio_look_settings.look_uniform();
+        backdrop.draw(
+            queue,
+            &mut pass,
+            camera_uniform.view_projection,
+            world_opacity,
+            pipelines.studio_look_settings.sanitized_world_blur(),
+            layer,
+            look_u[1],
+            [look_u[2], look_u[3]],
+            camera_uniform.output_is_srgb != 0,
+        );
+    }
     pass.set_bind_group(3, shadow.binding, &[]);
     draw_mesh(
         &mut pass,
@@ -10919,6 +11111,7 @@ fn changed_pixel_count(reference: &[u8], candidate: &[u8]) -> Result<usize, Rend
 struct Pipelines {
     sample_count: u32,
     shadow_resources: lighting_depth::ShadowResources,
+    env_backdrop: Option<env_backdrop::EnvBackdrop>,
     ambient_occlusion: lighting_depth::AmbientOcclusion,
     lighting_depth_settings: LightingDepthSettings,
     studio_look_settings: StudioLookSettings,
@@ -11569,16 +11762,21 @@ fn pipelines_from_shared(
         &shared.shader,
         sample_count,
     );
+    let shadow_resources = lighting_depth::ShadowResources::new(
+        device,
+        queue,
+        &shared.texture_layout,
+        &shared.camera_layout,
+        &shared.shader,
+    );
+    let env_backdrop = shadow_resources
+        .env_ibl_ref()
+        .map(|ibl| env_backdrop::EnvBackdrop::new(device, format, sample_count, ibl));
     Pipelines {
         sample_count,
         ground,
-        shadow_resources: lighting_depth::ShadowResources::new(
-            device,
-            queue,
-            &shared.texture_layout,
-            &shared.camera_layout,
-            &shared.shader,
-        ),
+        shadow_resources,
+        env_backdrop,
         ambient_occlusion: lighting_depth::AmbientOcclusion::new(device, format, sample_count),
         lighting_depth_settings: LightingDepthSettings::default(),
         studio_look_settings: StudioLookSettings::default(),
@@ -11971,16 +12169,16 @@ fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> Gl
         )
     };
     let ground = ground::Ground::new(device, format, &layout, &shader, sample_count);
+    let shadow_resources =
+        lighting_depth::ShadowResources::new(device, queue, texture_layout, camera_layout, &shader);
+    let env_backdrop = shadow_resources
+        .env_ibl_ref()
+        .map(|ibl| env_backdrop::EnvBackdrop::new(device, format, sample_count, ibl));
     Pipelines {
         sample_count,
         ground,
-        shadow_resources: lighting_depth::ShadowResources::new(
-            device,
-            queue,
-            texture_layout,
-            camera_layout,
-            &shader,
-        ),
+        shadow_resources,
+        env_backdrop,
         ambient_occlusion: lighting_depth::AmbientOcclusion::new(device, format, sample_count),
         lighting_depth_settings: LightingDepthSettings::default(),
         studio_look_settings: StudioLookSettings::default(),
@@ -15775,8 +15973,8 @@ mod tests {
             .expect("particle WGSL validates");
 
             let mesh_source = format!("{particle_source}\n{}", effect_mesh_shader::SHADER);
-            let mesh_module =
-                wgpu::naga::front::wgsl::parse_str(&mesh_source).expect("mesh particle WGSL parses");
+            let mesh_module = wgpu::naga::front::wgsl::parse_str(&mesh_source)
+                .expect("mesh particle WGSL parses");
             wgpu::naga::valid::Validator::new(
                 wgpu::naga::valid::ValidationFlags::all(),
                 wgpu::naga::valid::Capabilities::all(),
@@ -15784,8 +15982,8 @@ mod tests {
             .validate(&mesh_module)
             .expect("mesh particle WGSL validates");
         }
-        let refract_mod =
-            wgpu::naga::front::wgsl::parse_str(effect_hdr::REFRACT_SHADER).expect("refract WGSL parses");
+        let refract_mod = wgpu::naga::front::wgsl::parse_str(effect_hdr::REFRACT_SHADER)
+            .expect("refract WGSL parses");
         wgpu::naga::valid::Validator::new(
             wgpu::naga::valid::ValidationFlags::all(),
             wgpu::naga::valid::Capabilities::all(),
@@ -17700,20 +17898,32 @@ mod tests {
             wetness: 5.0,
             exposure: 0.01,
             env_rotation_degrees: 540.0,
-        }
-        .look_uniform();
-        assert_eq!(clamped[0], 1.0);
-        assert_eq!(clamped[1], 0.4);
-        assert!(clamped[2].abs() < 1e-5);
-        assert!((clamped[3] + 1.0).abs() < 1e-5);
+            world_opacity: 2.0,
+            world_blur: -1.0,
+            ..Default::default()
+        };
+        let clamped_u = clamped.look_uniform();
+        assert_eq!(clamped_u[0], 1.0);
+        assert_eq!(clamped_u[1], 0.4);
+        assert!(clamped_u[2].abs() < 1e-5);
+        assert!((clamped_u[3] + 1.0).abs() < 1e-5);
+        assert_eq!(clamped.sanitized_world_opacity(), 1.0);
+        assert_eq!(clamped.sanitized_world_blur(), 0.0);
 
         let non_finite = StudioLookSettings {
             wetness: f32::NAN,
             exposure: f32::INFINITY,
             env_rotation_degrees: f32::NEG_INFINITY,
-        }
-        .look_uniform();
-        assert_eq!(non_finite, StudioLookSettings::default().look_uniform());
+            world_opacity: f32::NAN,
+            world_blur: f32::INFINITY,
+            ..Default::default()
+        };
+        assert_eq!(
+            non_finite.look_uniform(),
+            StudioLookSettings::default().look_uniform()
+        );
+        assert_eq!(non_finite.sanitized_world_opacity(), 0.0);
+        assert_eq!(non_finite.sanitized_world_blur(), 0.5);
 
         let look_90 = StudioLookSettings {
             env_rotation_degrees: 90.0,

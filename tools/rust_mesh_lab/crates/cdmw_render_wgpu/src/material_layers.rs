@@ -354,8 +354,13 @@ fn evaluate_material_layers(uv: vec2<f32>, base: vec4<f32>, view_ts: vec3<f32>) 
     let env_ibl = if ibl {
         r#"
 struct StudioEnvUniform {
-    sh_studio: array<vec4<f32>, 9>,
-    sh_outdoor: array<vec4<f32>, 9>,
+    sh: array<vec4<f32>, 9>,
+    key_dir_layer: vec4<f32>,
+    key_color_diff: vec4<f32>,
+    fill_dir_spec: vec4<f32>,
+    fill_color: vec4<f32>,
+    rim_dir: vec4<f32>,
+    rim_color: vec4<f32>,
     look: vec4<f32>,
 };
 @group(3) @binding(5) var studio_env_map: texture_2d_array<f32>;
@@ -374,6 +379,38 @@ fn studio_env_rotation() -> vec2<f32> {
     return studio_env_uniform.look.zw;
 }
 
+fn studio_key_dir() -> vec3<f32> {
+    return safe_normalize(studio_env_uniform.key_dir_layer.xyz, vec3<f32>(-0.45, 0.8, -0.55));
+}
+
+fn studio_key_colour() -> vec3<f32> {
+    return studio_env_uniform.key_color_diff.rgb;
+}
+
+fn studio_fill_dir() -> vec3<f32> {
+    return safe_normalize(studio_env_uniform.fill_dir_spec.xyz, vec3<f32>(0.70, 0.26, 0.44));
+}
+
+fn studio_fill_colour() -> vec3<f32> {
+    return studio_env_uniform.fill_color.rgb;
+}
+
+fn studio_rim_dir() -> vec3<f32> {
+    return safe_normalize(studio_env_uniform.rim_dir.xyz, vec3<f32>(0.22, 0.60, 0.76));
+}
+
+fn studio_rim_colour() -> vec3<f32> {
+    return studio_env_uniform.rim_color.rgb;
+}
+
+fn studio_env_diff_gain() -> f32 {
+    return studio_env_uniform.key_color_diff.w;
+}
+
+fn studio_env_spec_gain() -> f32 {
+    return studio_env_uniform.fill_dir_spec.w;
+}
+
 fn studio_rotate_env_lookup(d: vec3<f32>) -> vec3<f32> {
     let sc = studio_env_rotation();
     return vec3<f32>(d.x * sc.y - d.z * sc.x, d.y, d.x * sc.x + d.z * sc.y);
@@ -389,7 +426,7 @@ fn studio_equirect_uv(dir: vec3<f32>) -> vec2<f32> {
 fn studio_env_radiance(R: vec3<f32>, rough: f32, outdoor: bool) -> vec3<f32> {
     let local_r = studio_rotate_env_lookup(R);
     let uv = studio_equirect_uv(local_r);
-    let layer = select(0, 1, outdoor);
+    let layer = i32(round(clamp(studio_env_uniform.key_dir_layer.w, 0.0, 6.0)));
     let lod = clamp(rough, 0.0, 1.0) * 6.0;
     return max(textureSampleLevel(studio_env_map, studio_env_sampler, uv, layer, lod).rgb, vec3<f32>(0.015));
 }
@@ -408,14 +445,8 @@ fn studio_env_irradiance(N: vec3<f32>, outdoor: bool) -> vec3<f32> {
         0.54627422 * (n.x * n.x - n.y * n.y),
     );
     var sum = vec3<f32>(0.0);
-    if outdoor {
-        for (var i = 0u; i < 9u; i++) {
-            sum += studio_env_uniform.sh_outdoor[i].rgb * basis[i];
-        }
-    } else {
-        for (var i = 0u; i < 9u; i++) {
-            sum += studio_env_uniform.sh_studio[i].rgb * basis[i];
-        }
+    for (var i = 0u; i < 9u; i++) {
+        sum += studio_env_uniform.sh[i].rgb * basis[i];
     }
     return max(sum, vec3<f32>(0.02));
 }
@@ -425,6 +456,20 @@ fn studio_env_irradiance(N: vec3<f32>, outdoor: bool) -> vec3<f32> {
 fn studio_wetness() -> f32 { return 0.0; }
 fn studio_exposure() -> f32 { return 1.0; }
 fn studio_env_rotation() -> vec2<f32> { return vec2<f32>(0.0, 1.0); }
+fn studio_key_dir() -> vec3<f32> { return normalize(vec3<f32>(-0.45, 0.8, -0.55)); }
+fn studio_key_colour() -> vec3<f32> {
+    return select(vec3<f32>(1.00, 0.95, 0.88) * 2.85, vec3<f32>(1.00, 0.94, 0.84) * 3.45, camera.view_mode == 9u);
+}
+fn studio_fill_dir() -> vec3<f32> { return normalize(vec3<f32>(0.70, 0.26, 0.44)); }
+fn studio_fill_colour() -> vec3<f32> {
+    return select(vec3<f32>(0.64, 0.76, 0.94) * 0.78, vec3<f32>(0.54, 0.70, 0.96) * 0.68, camera.view_mode == 9u);
+}
+fn studio_rim_dir() -> vec3<f32> { return normalize(vec3<f32>(0.22, 0.60, 0.76)); }
+fn studio_rim_colour() -> vec3<f32> {
+    return select(vec3<f32>(0.96, 0.85, 0.74) * 0.62, vec3<f32>(0.84, 0.88, 0.94) * 0.42, camera.view_mode == 9u);
+}
+fn studio_env_diff_gain() -> f32 { return select(0.84, 0.92, camera.view_mode == 9u); }
+fn studio_env_spec_gain() -> f32 { return select(0.88, 0.94, camera.view_mode == 9u); }
 fn studio_env_radiance(R: vec3<f32>, rough: f32, outdoor: bool) -> vec3<f32> {
     return studio_hdr_environment(R, rough, outdoor);
 }

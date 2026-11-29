@@ -823,10 +823,15 @@ pub struct ViewStateChange {
     /// A lighting preset id from the View panel's menu (`LightingPreset::MENU`).
     pub lighting_preset: Option<&'static str>,
     /// The Studio look: Wetness 0 to 1, Exposure 0.5 to 2, Light rotation in degrees,
-    /// -180 to 180. The view uses them under the Studio (fixed lights) preset.
+    /// -180 to 180, Environment preset id, World Opacity 0 to 1, Blur 0 to 1, and optional
+    /// custom Radiance .hdr file path. The view uses them under the Studio (fixed lights) preset.
+    pub environment: Option<&'static str>,
     pub wetness: Option<f32>,
     pub exposure: Option<f32>,
     pub light_rotation: Option<f32>,
+    pub world_opacity: Option<f32>,
+    pub world_blur: Option<f32>,
+    pub custom_hdri_path: Option<String>,
 }
 
 /// Hello capability: the helper takes `highlight_part` (`HostEvent::HighlightPart`).
@@ -994,6 +999,16 @@ const VIEW_STATE_LIGHTING_PRESETS: [&str; 4] = [
     cdmw_render_wgpu::LightingPreset::MENU[3].id(),
 ];
 
+const VIEW_STATE_ENVIRONMENTS: [&str; 7] = [
+    cdmw_render_wgpu::EnvironmentPreset::ALL[0].id(),
+    cdmw_render_wgpu::EnvironmentPreset::ALL[1].id(),
+    cdmw_render_wgpu::EnvironmentPreset::ALL[2].id(),
+    cdmw_render_wgpu::EnvironmentPreset::ALL[3].id(),
+    cdmw_render_wgpu::EnvironmentPreset::ALL[4].id(),
+    cdmw_render_wgpu::EnvironmentPreset::ALL[5].id(),
+    cdmw_render_wgpu::EnvironmentPreset::ALL[6].id(),
+];
+
 /// `set_view_state`: each key is optional; a name outside its list, a number outside its
 /// range or a colour that is not `#RRGGBB` refuses the whole message.
 fn decode_set_view_state(value: &Value) -> Result<ViewStateChange, SessionError> {
@@ -1062,6 +1077,14 @@ fn decode_set_view_state(value: &Value) -> Result<ViewStateChange, SessionError>
                 .ok_or_else(|| bad("selection_xray as true or false".to_owned()))?,
         ),
     };
+    let custom_hdri_path = match given("custom_hdri_path") {
+        None => None,
+        Some(item) => Some(
+            item.as_str()
+                .map(|text| text.trim().to_owned())
+                .ok_or_else(|| bad("custom_hdri_path as a string".to_owned()))?,
+        ),
+    };
     let change = ViewStateChange {
         reset: name("reset", &["overlay", "colours", "look"])?,
         selection_shape: name("selection_shape", &["click", "brush", "rectangle", "lasso"])?,
@@ -1079,9 +1102,13 @@ fn decode_set_view_state(value: &Value) -> Result<ViewStateChange, SessionError>
         show_parts: parts("show_parts")?,
         hide_parts: parts("hide_parts")?,
         lighting_preset: name("lighting_preset", &VIEW_STATE_LIGHTING_PRESETS)?,
+        environment: name("environment", &VIEW_STATE_ENVIRONMENTS)?,
         wetness: number("wetness", 0.0, 1.0)?,
         exposure: number("exposure", 0.5, 2.0)?,
         light_rotation: number("light_rotation", -180.0, 180.0)?,
+        world_opacity: number("world_opacity", 0.0, 1.0)?,
+        world_blur: number("world_blur", 0.0, 1.0)?,
+        custom_hdri_path,
     };
     if change
         .show_parts
@@ -7878,9 +7905,13 @@ pub(crate) mod tests {
         value["hide_parts"] = json!([2, 0]);
         value["reset"] = json!("overlay");
         value["lighting_preset"] = json!("studio_fixed");
+        value["environment"] = json!("sunset");
         value["wetness"] = json!(0.25);
         value["exposure"] = json!(1.5);
         value["light_rotation"] = json!(-90.0);
+        value["world_opacity"] = json!(0.75);
+        value["world_blur"] = json!(0.44);
+        value["custom_hdri_path"] = json!("C:/tmp/sky.hdr");
         let HostEvent::SetViewState(change) = bridge.decode_host_event(value) else {
             panic!("set_view_state was not taken");
         };
@@ -7891,9 +7922,13 @@ pub(crate) mod tests {
         assert_eq!(change.hide_parts, vec![2, 0]);
         assert_eq!(change.reset, Some("overlay"));
         assert_eq!(change.lighting_preset, Some("studio_fixed"));
+        assert_eq!(change.environment, Some("sunset"));
         assert_eq!(change.wetness, Some(0.25));
         assert_eq!(change.exposure, Some(1.5));
         assert_eq!(change.light_rotation, Some(-90.0));
+        assert_eq!(change.world_opacity, Some(0.75));
+        assert_eq!(change.world_blur, Some(0.44));
+        assert_eq!(change.custom_hdri_path.as_deref(), Some("C:/tmp/sky.hdr"));
         assert!(matches!(
             bridge.decode_host_event(base.clone()),
             HostEvent::SetViewState(change) if change == ViewStateChange::default()
@@ -7909,9 +7944,13 @@ pub(crate) mod tests {
             ("selection_xray", json!("yes")),
             ("reset", json!("everything")),
             ("lighting_preset", json!("icon_studio")),
+            ("environment", json!("mars")),
             ("wetness", json!(1.5)),
             ("exposure", json!(0.1)),
             ("light_rotation", json!(270.0)),
+            ("world_opacity", json!(1.2)),
+            ("world_blur", json!(-0.1)),
+            ("custom_hdri_path", json!(42)),
         ] {
             let mut value = base.clone();
             value[key] = bad;

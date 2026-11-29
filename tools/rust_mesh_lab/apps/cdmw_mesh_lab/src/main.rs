@@ -1901,6 +1901,8 @@ enum UiAction {
     SetSelectionHighlightHidden(bool),
     /// Viewport-only aids for judging a material; never part of the model or its export.
     MaterialInspection(MaterialInspectionChange),
+    BrowseCustomHdri,
+    ClearCustomHdri,
     /// Ask for a texture file, then hand it to the host with the panel's current controls.
     ChooseCdmwShaderTexture {
         part_ids: Value,
@@ -1991,6 +1993,8 @@ impl UiAction {
                 | Self::SetViewportBackground(_)
                 | Self::SetSelectionHighlightHidden(_)
                 | Self::MaterialInspection(_)
+                | Self::BrowseCustomHdri
+                | Self::ClearCustomHdri
         )
     }
 
@@ -2013,6 +2017,8 @@ impl UiAction {
             | Self::StandardView(_)
             | Self::OrbitMode
             | Self::OrbitYaw(_)
+            | Self::BrowseCustomHdri
+            | Self::ClearCustomHdri
             | Self::Undo
             | Self::Redo
             | Self::CdmwHistoryCursor { .. }
@@ -2622,7 +2628,7 @@ fn add_cdmw_material_presentations(
     Ok(uploaded)
 }
 
-fn render_pending_egui_textures<E>(
+pub(crate) fn render_pending_egui_textures<E>(
     pending: &mut egui::TexturesDelta,
     render: impl FnOnce(&egui::TexturesDelta) -> Result<(), E>,
 ) -> Result<(), E> {
@@ -2794,6 +2800,11 @@ struct LabApplication {
     shared_preview_settings: Option<serde_json::Value>,
     lighting_preset: cdmw_render_wgpu::LightingPreset,
     studio_look: cdmw_render_wgpu::StudioLookSettings,
+    viewport_shading_hud: cdmw_ui::viewport_shading::ViewportShadingHud,
+    custom_hdri_path: Option<PathBuf>,
+    custom_hdri_preview: Option<cdmw_render_wgpu::CustomHdriPreview>,
+    custom_hdri_error: Option<String>,
+    pending_ui_actions: Vec<UiAction>,
     show_bones: bool,
     deformation_heatmap_enabled: bool,
     deformation_heatmap_applied: bool,
@@ -3082,6 +3093,11 @@ impl LabApplication {
             shared_preview_settings: None,
             lighting_preset: cdmw_render_wgpu::LightingPreset::StudioFixed,
             studio_look: cdmw_render_wgpu::StudioLookSettings::default(),
+            viewport_shading_hud: cdmw_ui::viewport_shading::ViewportShadingHud::default(),
+            custom_hdri_path: None,
+            custom_hdri_preview: None,
+            custom_hdri_error: None,
+            pending_ui_actions: Vec::new(),
             show_bones: false,
             deformation_heatmap_enabled: true,
             deformation_heatmap_applied: true,
@@ -6524,6 +6540,7 @@ impl LabApplication {
             let rectangle = ui.max_rect();
             self.update_viewport_rect(rectangle);
             let response = ui.allocate_rect(rectangle, egui::Sense::click_and_drag());
+            self.draw_viewport_shading_hud(ui.ctx(), rectangle);
             self.handle_viewport_input(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);
             self.draw_pbr_paint_viewport_overlay(ui, rectangle);
@@ -6540,6 +6557,7 @@ impl LabApplication {
             );
         });
         self.draw_pbr_2d_uv_window(root_ui.ctx());
+        actions.append(&mut self.pending_ui_actions);
         actions
     }
 
@@ -6553,7 +6571,9 @@ impl LabApplication {
             | UiAction::CdmwShaderPreview(_)
             | UiAction::SetViewportBackground(_)
             | UiAction::SetSelectionHighlightHidden(_)
-            | UiAction::MaterialInspection(_) => false,
+            | UiAction::MaterialInspection(_)
+            | UiAction::BrowseCustomHdri
+            | UiAction::ClearCustomHdri => false,
             UiAction::CdmwCommand {
                 command, arguments, ..
             } if cdmw_request_origin(command, arguments)
@@ -7071,6 +7091,8 @@ impl LabApplication {
                     self.face_selection_overlay = None;
                 }
                 UiAction::MaterialInspection(change) => self.apply_material_inspection(change),
+                UiAction::BrowseCustomHdri => self.browse_custom_hdri(),
+                UiAction::ClearCustomHdri => self.clear_custom_hdri(),
                 UiAction::ChooseCdmwShaderTexture {
                     part_ids,
                     controls,
@@ -7710,6 +7732,53 @@ impl LabApplication {
         }
     }
 
+    fn browse_custom_hdri(&mut self) {
+        if let Some(path) = self
+            .cdmw_file_dialog()
+            .set_title(crate::localization::tr(
+                "Choose a Radiance HDRI (.hdr) file",
+            ))
+            .add_filter(crate::localization::tr("Radiance HDR"), &["hdr"])
+            .pick_file()
+        {
+            self.load_custom_hdri_path(&path);
+        }
+    }
+
+    fn load_custom_hdri_path(&mut self, path: &Path) {
+        if let Some(renderer) = &mut self.renderer {
+            match renderer.load_custom_hdri_from_path(path) {
+                Ok(preview) => {
+                    self.custom_hdri_path = Some(path.to_path_buf());
+                    self.custom_hdri_preview = Some(preview);
+                    self.custom_hdri_error = None;
+                    self.lighting_preset = cdmw_render_wgpu::LightingPreset::StudioFixed;
+                    self.studio_look.environment = cdmw_render_wgpu::EnvironmentPreset::Custom;
+                }
+                Err(error) => {
+                    self.custom_hdri_error = Some(error.to_string());
+                }
+            }
+        } else {
+            self.custom_hdri_path = Some(path.to_path_buf());
+            self.custom_hdri_error = None;
+            self.lighting_preset = cdmw_render_wgpu::LightingPreset::StudioFixed;
+            self.studio_look.environment = cdmw_render_wgpu::EnvironmentPreset::Custom;
+        }
+    }
+
+    fn clear_custom_hdri(&mut self) {
+        self.custom_hdri_path = None;
+        self.custom_hdri_preview = None;
+        self.custom_hdri_error = None;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.clear_custom_hdri();
+        }
+        if self.studio_look.environment == cdmw_render_wgpu::EnvironmentPreset::Custom {
+            self.studio_look.environment = cdmw_render_wgpu::EnvironmentPreset::Studio;
+        }
+    }
+
     fn choose_cdmw_free_edit(&mut self) {
         if self.cdmw_has_archive_refit() || self.cdmw_has_item_set() {
             self.status =
@@ -8052,7 +8121,7 @@ impl LabApplication {
             self.publish_mesh_snapshot();
         }
 
-        if response.hovered() {
+        if response.hovered() && !self.viewport_shading_hud.pointer_over_hud(ui.ctx()) {
             // Scroll smoothing can continue after the pointer leaves a tool
             // panel. Only a wheel event over this viewport owns camera input.
             let input_options = ui.ctx().options(|options| options.input_options);
@@ -9074,6 +9143,7 @@ impl LabApplication {
         // forcing signature miss ensures textures, layers, and direct edits re-upload cleanly.
         self.cdmw_configured_materials_sig = None;
         self.cdmw_bound_material_count = 0;
+        self.viewport_shading_hud.clear_textures();
         self.invalidate_pbr_paint_renderer_resources();
     }
 
@@ -9084,6 +9154,19 @@ impl LabApplication {
         self.hair.invalidate_scene();
         self.cdmw_rig.overlay_key = None;
         self.rebuild_pbr_paint_renderer_slots_and_sync();
+        if let Some(path) = self.custom_hdri_path.clone()
+            && let Some(renderer) = &mut self.renderer
+        {
+            match renderer.load_custom_hdri_from_path(&path) {
+                Ok(preview) => {
+                    self.custom_hdri_preview = Some(preview);
+                    self.custom_hdri_error = None;
+                }
+                Err(error) => {
+                    self.custom_hdri_error = Some(error.to_string());
+                }
+            }
+        }
     }
 
     fn create_renderer(&mut self, window: Arc<Window>) -> Result<WindowRenderer, String> {

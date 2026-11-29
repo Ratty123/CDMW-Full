@@ -18,6 +18,7 @@ mod refit_diagnostics;
 pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
 #[cfg(test)]
 mod theme_readability;
+pub(crate) mod viewport_shading;
 
 pub(crate) mod numeric {
     //! Shared precision controls. Increments are per-widget session UI state,
@@ -1895,6 +1896,199 @@ fn cdmw_font_range(theme: &Value) -> (f64, f64) {
     (min, max)
 }
 
+pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &Value) {
+    crate::localization::configure(egui_context, theme);
+    crate::new_item_ui::fonts::configure_editor(egui_context, theme);
+    let density = theme
+        .get("density")
+        .and_then(Value::as_str)
+        .unwrap_or("compact");
+    // Qt point sizes are typographic points; egui sizes are logical pixels.
+    // At the Windows 96-DPI baseline this 4/3 conversion makes the embedded
+    // text match the surrounding PySide controls instead of appearing tiny.
+    // One font range on every surface (P11): CDMW sends it with the sizes.
+    let (min_points, max_points) = cdmw_font_range(theme);
+    let font_size = (theme
+        .get("font_point_size")
+        .and_then(Value::as_f64)
+        .unwrap_or(10.0)
+        .clamp(min_points, max_points) as f32)
+        * (96.0 / 72.0);
+    let data_font_size = (theme
+        .get("data_font_point_size")
+        .and_then(Value::as_f64)
+        .unwrap_or(f64::from(font_size) * 72.0 / 96.0)
+        .clamp(min_points, max_points) as f32)
+        * (96.0 / 72.0);
+    let min_font_size = min_points as f32 * (96.0 / 72.0);
+    let window = cdmw_theme_colour(theme, "window", Color32::from_rgb(30, 30, 30));
+    let dark = cdmw_theme_is_dark(theme, window);
+    let active_theme = if dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    };
+    let mut style = (*egui_context.style_of(active_theme)).clone();
+    let (item_spacing, button_padding, interaction_height): (egui::Vec2, egui::Vec2, f32) =
+        if density.eq_ignore_ascii_case("comfortable") {
+            (egui::vec2(10.0, 8.0), egui::vec2(12.0, 7.0), 34.0)
+        } else if density.eq_ignore_ascii_case("normal") {
+            (egui::vec2(8.0, 6.0), egui::vec2(10.0, 5.0), 29.0)
+        } else {
+            (egui::vec2(6.0, 4.0), egui::vec2(8.0, 4.0), 25.0)
+        };
+    let _ = interaction_height;
+    let metrics = theme.get("layout_metrics");
+    let metric_pair = |name: &str, fallback: egui::Vec2| {
+        metrics
+            .and_then(|value| value.get(name))
+            .and_then(Value::as_array)
+            .and_then(|pair| {
+                Some(egui::vec2(
+                    pair.first()?.as_f64()? as f32,
+                    pair.get(1)?.as_f64()? as f32,
+                ))
+            })
+            .unwrap_or(fallback)
+    };
+    let metric = |name: &str| {
+        metrics
+            .and_then(|value| value.get(name))
+            .and_then(Value::as_f64)
+    };
+    // The spacing the Qt stylesheet uses (P11 step 4).
+    // ...but never looser than CDMW Native's editor (6,4 spacing, 5,3 padding,
+    // 5,4 window margin): the side panels stay tight at every density.
+    style.spacing.item_spacing =
+        metric_pair("item_spacing", item_spacing).min(egui::vec2(6.0, 4.0));
+    style.spacing.button_padding =
+        metric_pair("frame_pad", button_padding).min(egui::vec2(5.0, 3.0));
+    let window_pad = metric_pair("window_pad", egui::vec2(7.0, 6.0)).min(egui::vec2(5.0, 4.0));
+    style.spacing.window_margin = egui::Margin::symmetric(window_pad.x as i8, window_pad.y as i8);
+    if let Some(indent) = metric("indent") {
+        style.spacing.indent = indent as f32;
+    }
+    if let Some(scrollbar) = metric("scrollbar") {
+        style.spacing.scroll.bar_width = scrollbar as f32;
+    }
+    // Controls follow the text and its padding, not a fixed height.
+    style.spacing.interact_size.y = font_size + 2.0 * style.spacing.button_padding.y;
+    for (text_style, size, family) in [
+        (
+            egui::TextStyle::Small,
+            (font_size - 96.0 / 72.0).max(min_font_size),
+            egui::FontFamily::Proportional,
+        ),
+        (
+            egui::TextStyle::Body,
+            font_size,
+            egui::FontFamily::Proportional,
+        ),
+        (
+            egui::TextStyle::Button,
+            font_size,
+            egui::FontFamily::Proportional,
+        ),
+        (
+            egui::TextStyle::Heading,
+            font_size + 3.0,
+            egui::FontFamily::Proportional,
+        ),
+        (
+            egui::TextStyle::Monospace,
+            data_font_size,
+            egui::FontFamily::Monospace,
+        ),
+    ] {
+        style
+            .text_styles
+            .insert(text_style, egui::FontId::new(size, family));
+    }
+
+    let surface = cdmw_theme_colour(theme, "surface", style.visuals.window_fill);
+    let surface_alt = cdmw_theme_colour(theme, "surface_alt", style.visuals.faint_bg_color);
+    let field = cdmw_theme_colour(theme, "field", style.visuals.extreme_bg_color);
+    let field_alt = cdmw_theme_colour(theme, "field_alt", style.visuals.code_bg_color);
+    let border = cdmw_theme_colour(theme, "border", style.visuals.window_stroke.color);
+    let border_strong = cdmw_theme_colour(theme, "border_strong", border);
+    let text = cdmw_theme_colour(theme, "text", style.visuals.text_color());
+    let text_muted = cdmw_theme_colour(theme, "text_muted", text.gamma_multiply(0.72));
+    let text_strong = cdmw_theme_colour(theme, "text_strong", text);
+    let button = cdmw_theme_colour(theme, "button", surface_alt);
+    let button_hover = cdmw_theme_colour(theme, "button_hover", button);
+    let button_pressed = cdmw_theme_colour(theme, "button_pressed", surface);
+    let button_border = cdmw_theme_colour(theme, "button_border", border_strong);
+    let accent = cdmw_theme_colour(theme, "accent", Color32::from_rgb(53, 150, 215));
+    let accent_soft = cdmw_theme_colour(theme, "accent_soft", accent.gamma_multiply(0.55));
+    let mut visuals = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+    visuals.panel_fill = window;
+    visuals.window_fill = surface;
+    visuals.window_stroke = Stroke::new(1.0, border);
+    visuals.faint_bg_color = surface_alt;
+    visuals.extreme_bg_color = field;
+    visuals.text_edit_bg_color = Some(field);
+    visuals.code_bg_color = field_alt;
+    visuals.weak_text_color = Some(text_muted);
+    visuals.hyperlink_color = accent;
+    visuals.warn_fg_color = cdmw_theme_colour(theme, "warning_text", visuals.warn_fg_color);
+    visuals.error_fg_color = cdmw_theme_colour(theme, "error", visuals.error_fg_color);
+    visuals.selection.bg_fill = accent_soft;
+    // Selected controls use the muted accent surface, not the bright accent.
+    visuals.selection.stroke = Stroke::new(1.0, text_strong);
+    visuals.widgets.noninteractive.bg_fill = surface;
+    visuals.widgets.noninteractive.weak_bg_fill = surface;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text);
+    visuals.widgets.inactive.bg_fill = button;
+    visuals.widgets.inactive.weak_bg_fill = button;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, button_border);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, text_strong);
+    visuals.widgets.hovered.bg_fill = button_hover;
+    visuals.widgets.hovered.weak_bg_fill = button_hover;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, border_strong);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, text_strong);
+    visuals.widgets.active.bg_fill = button_pressed;
+    visuals.widgets.active.weak_bg_fill = button_pressed;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, text_strong);
+    visuals.widgets.open = visuals.widgets.hovered;
+    // egui draws a disabled control with its enabled fill and border and only
+    // fades it, so the fade alone must set it apart. Fade each theme as far as
+    // its own disabled button text (as the host app draws it) and never below
+    // 4.5:1, so disabled labels stay readable but no longer look clickable.
+    let disabled_text = cdmw_contrast(
+        cdmw_theme_colour(theme, "button_disabled_text", text_muted),
+        cdmw_theme_colour(theme, "button_disabled", surface),
+    );
+    let target = disabled_text
+        .min(cdmw_contrast(text_strong, button) * 0.6)
+        .max(4.5);
+    visuals.disabled_alpha = (35..=90)
+        .map(|percent| percent as f32 / 100.0)
+        .find(|alpha| {
+            let fill = cdmw_mix(button, window, *alpha);
+            cdmw_contrast(cdmw_mix(text_strong, fill, *alpha), fill) >= target
+        })
+        .unwrap_or(0.9);
+    let accent_text = cdmw_theme_colour(theme, "accent_text", Color32::PLACEHOLDER);
+    egui_context.data_mut(|data| {
+        if accent_text == Color32::PLACEHOLDER {
+            data.remove::<Color32>(egui::Id::new(CDMW_ACCENT_TEXT));
+        } else {
+            data.insert_temp(egui::Id::new(CDMW_ACCENT_TEXT), accent_text);
+        }
+    });
+    style.visuals = visuals;
+    egui_context.set_style_of(active_theme, style);
+    // An explicit preference is required: egui-winit also reports the OS
+    // theme, which previously replaced CDMW's dark style with a white UI.
+    egui_context.set_theme(active_theme);
+}
+
 fn cdmw_theme_colour(theme: &Value, key: &str, fallback: Color32) -> Color32 {
     let Some(value) = theme
         .get("palette")
@@ -2037,197 +2231,7 @@ impl LabApplication {
 
     pub(super) fn apply_cdmw_theme_payload(&self, theme: &Value) {
         self.remember_cdmw_host_scale(theme);
-        crate::localization::configure(&self.egui_context, theme);
-        crate::new_item_ui::fonts::configure_editor(&self.egui_context, theme);
-        let density = theme
-            .get("density")
-            .and_then(Value::as_str)
-            .unwrap_or("compact");
-        // Qt point sizes are typographic points; egui sizes are logical pixels.
-        // At the Windows 96-DPI baseline this 4/3 conversion makes the embedded
-        // text match the surrounding PySide controls instead of appearing tiny.
-        // One font range on every surface (P11): CDMW sends it with the sizes.
-        let (min_points, max_points) = cdmw_font_range(theme);
-        let font_size = (theme
-            .get("font_point_size")
-            .and_then(Value::as_f64)
-            .unwrap_or(10.0)
-            .clamp(min_points, max_points) as f32)
-            * (96.0 / 72.0);
-        let data_font_size = (theme
-            .get("data_font_point_size")
-            .and_then(Value::as_f64)
-            .unwrap_or(f64::from(font_size) * 72.0 / 96.0)
-            .clamp(min_points, max_points) as f32)
-            * (96.0 / 72.0);
-        let min_font_size = min_points as f32 * (96.0 / 72.0);
-        let window = cdmw_theme_colour(theme, "window", Color32::from_rgb(30, 30, 30));
-        let dark = cdmw_theme_is_dark(theme, window);
-        let active_theme = if dark {
-            egui::Theme::Dark
-        } else {
-            egui::Theme::Light
-        };
-        let mut style = (*self.egui_context.style_of(active_theme)).clone();
-        let (item_spacing, button_padding, interaction_height): (egui::Vec2, egui::Vec2, f32) =
-            if density.eq_ignore_ascii_case("comfortable") {
-                (egui::vec2(10.0, 8.0), egui::vec2(12.0, 7.0), 34.0)
-            } else if density.eq_ignore_ascii_case("normal") {
-                (egui::vec2(8.0, 6.0), egui::vec2(10.0, 5.0), 29.0)
-            } else {
-                (egui::vec2(6.0, 4.0), egui::vec2(8.0, 4.0), 25.0)
-            };
-        let _ = interaction_height;
-        let metrics = theme.get("layout_metrics");
-        let metric_pair = |name: &str, fallback: egui::Vec2| {
-            metrics
-                .and_then(|value| value.get(name))
-                .and_then(Value::as_array)
-                .and_then(|pair| {
-                    Some(egui::vec2(
-                        pair.first()?.as_f64()? as f32,
-                        pair.get(1)?.as_f64()? as f32,
-                    ))
-                })
-                .unwrap_or(fallback)
-        };
-        let metric = |name: &str| {
-            metrics
-                .and_then(|value| value.get(name))
-                .and_then(Value::as_f64)
-        };
-        // The spacing the Qt stylesheet uses (P11 step 4).
-        // ...but never looser than CDMW Native's editor (6,4 spacing, 5,3 padding,
-        // 5,4 window margin): the side panels stay tight at every density.
-        style.spacing.item_spacing =
-            metric_pair("item_spacing", item_spacing).min(egui::vec2(6.0, 4.0));
-        style.spacing.button_padding =
-            metric_pair("frame_pad", button_padding).min(egui::vec2(5.0, 3.0));
-        let window_pad = metric_pair("window_pad", egui::vec2(7.0, 6.0)).min(egui::vec2(5.0, 4.0));
-        style.spacing.window_margin =
-            egui::Margin::symmetric(window_pad.x as i8, window_pad.y as i8);
-        if let Some(indent) = metric("indent") {
-            style.spacing.indent = indent as f32;
-        }
-        if let Some(scrollbar) = metric("scrollbar") {
-            style.spacing.scroll.bar_width = scrollbar as f32;
-        }
-        // Controls follow the text and its padding, not a fixed height.
-        style.spacing.interact_size.y = font_size + 2.0 * style.spacing.button_padding.y;
-        for (text_style, size, family) in [
-            (
-                egui::TextStyle::Small,
-                (font_size - 96.0 / 72.0).max(min_font_size),
-                egui::FontFamily::Proportional,
-            ),
-            (
-                egui::TextStyle::Body,
-                font_size,
-                egui::FontFamily::Proportional,
-            ),
-            (
-                egui::TextStyle::Button,
-                font_size,
-                egui::FontFamily::Proportional,
-            ),
-            (
-                egui::TextStyle::Heading,
-                font_size + 3.0,
-                egui::FontFamily::Proportional,
-            ),
-            (
-                egui::TextStyle::Monospace,
-                data_font_size,
-                egui::FontFamily::Monospace,
-            ),
-        ] {
-            style
-                .text_styles
-                .insert(text_style, egui::FontId::new(size, family));
-        }
-
-        let surface = cdmw_theme_colour(theme, "surface", style.visuals.window_fill);
-        let surface_alt = cdmw_theme_colour(theme, "surface_alt", style.visuals.faint_bg_color);
-        let field = cdmw_theme_colour(theme, "field", style.visuals.extreme_bg_color);
-        let field_alt = cdmw_theme_colour(theme, "field_alt", style.visuals.code_bg_color);
-        let border = cdmw_theme_colour(theme, "border", style.visuals.window_stroke.color);
-        let border_strong = cdmw_theme_colour(theme, "border_strong", border);
-        let text = cdmw_theme_colour(theme, "text", style.visuals.text_color());
-        let text_muted = cdmw_theme_colour(theme, "text_muted", text.gamma_multiply(0.72));
-        let text_strong = cdmw_theme_colour(theme, "text_strong", text);
-        let button = cdmw_theme_colour(theme, "button", surface_alt);
-        let button_hover = cdmw_theme_colour(theme, "button_hover", button);
-        let button_pressed = cdmw_theme_colour(theme, "button_pressed", surface);
-        let button_border = cdmw_theme_colour(theme, "button_border", border_strong);
-        let accent = cdmw_theme_colour(theme, "accent", Color32::from_rgb(53, 150, 215));
-        let accent_soft = cdmw_theme_colour(theme, "accent_soft", accent.gamma_multiply(0.55));
-        let mut visuals = if dark {
-            egui::Visuals::dark()
-        } else {
-            egui::Visuals::light()
-        };
-        visuals.panel_fill = window;
-        visuals.window_fill = surface;
-        visuals.window_stroke = Stroke::new(1.0, border);
-        visuals.faint_bg_color = surface_alt;
-        visuals.extreme_bg_color = field;
-        visuals.text_edit_bg_color = Some(field);
-        visuals.code_bg_color = field_alt;
-        visuals.weak_text_color = Some(text_muted);
-        visuals.hyperlink_color = accent;
-        visuals.warn_fg_color = cdmw_theme_colour(theme, "warning_text", visuals.warn_fg_color);
-        visuals.error_fg_color = cdmw_theme_colour(theme, "error", visuals.error_fg_color);
-        visuals.selection.bg_fill = accent_soft;
-        // Selected controls use the muted accent surface, not the bright accent.
-        visuals.selection.stroke = Stroke::new(1.0, text_strong);
-        visuals.widgets.noninteractive.bg_fill = surface;
-        visuals.widgets.noninteractive.weak_bg_fill = surface;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
-        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text);
-        visuals.widgets.inactive.bg_fill = button;
-        visuals.widgets.inactive.weak_bg_fill = button;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, button_border);
-        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, text_strong);
-        visuals.widgets.hovered.bg_fill = button_hover;
-        visuals.widgets.hovered.weak_bg_fill = button_hover;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, border_strong);
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, text_strong);
-        visuals.widgets.active.bg_fill = button_pressed;
-        visuals.widgets.active.weak_bg_fill = button_pressed;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.0, accent);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.0, text_strong);
-        visuals.widgets.open = visuals.widgets.hovered;
-        // egui draws a disabled control with its enabled fill and border and only
-        // fades it, so the fade alone must set it apart. Fade each theme as far as
-        // its own disabled button text (as the host app draws it) and never below
-        // 4.5:1, so disabled labels stay readable but no longer look clickable.
-        let disabled_text = cdmw_contrast(
-            cdmw_theme_colour(theme, "button_disabled_text", text_muted),
-            cdmw_theme_colour(theme, "button_disabled", surface),
-        );
-        let target = disabled_text
-            .min(cdmw_contrast(text_strong, button) * 0.6)
-            .max(4.5);
-        visuals.disabled_alpha = (35..=90)
-            .map(|percent| percent as f32 / 100.0)
-            .find(|alpha| {
-                let fill = cdmw_mix(button, window, *alpha);
-                cdmw_contrast(cdmw_mix(text_strong, fill, *alpha), fill) >= target
-            })
-            .unwrap_or(0.9);
-        let accent_text = cdmw_theme_colour(theme, "accent_text", Color32::PLACEHOLDER);
-        self.egui_context.data_mut(|data| {
-            if accent_text == Color32::PLACEHOLDER {
-                data.remove::<Color32>(egui::Id::new(CDMW_ACCENT_TEXT));
-            } else {
-                data.insert_temp(egui::Id::new(CDMW_ACCENT_TEXT), accent_text);
-            }
-        });
-        style.visuals = visuals;
-        self.egui_context.set_style_of(active_theme, style);
-        // An explicit preference is required: egui-winit also reports the OS
-        // theme, which previously replaced CDMW's dark style with a white UI.
-        self.egui_context.set_theme(active_theme);
+        apply_host_theme_to_context(&self.egui_context, theme);
     }
 
     pub(super) fn draw_cdmw_ui(&mut self, root_ui: &mut egui::Ui) -> Vec<UiAction> {
@@ -2263,6 +2267,7 @@ impl LabApplication {
                 actions.push(UiAction::FinishCdmw);
             }
             self.draw_cdmw_viewport(root_ui);
+            actions.append(&mut self.pending_ui_actions);
             return actions;
         }
         let mut actions = Vec::new();
@@ -2313,6 +2318,7 @@ impl LabApplication {
             self.draw_cdmw_compact_settings(root_ui, &mut actions);
         }
         self.draw_cdmw_viewport(root_ui);
+        actions.append(&mut self.pending_ui_actions);
         self.draw_pbr_2d_uv_window(root_ui.ctx());
         self.escape_to_orbit(&root_ui.ctx().clone(), escape_free, &mut actions);
         let vertex_parameters_visible = !self.hair.active()
@@ -3574,39 +3580,24 @@ impl LabApplication {
                 }
             });
         if self.lighting_preset == cdmw_render_wgpu::LightingPreset::StudioFixed {
-            let mut wetness_percent = self.studio_look.wetness * 100.0;
-            if ui
-                .add(
-                    crate::cdmw_ui::numeric::slider(&mut wetness_percent, 0.0..=100.0)
-                        .suffix("%")
-                        .text(crate::localization::tr("Wetness")),
-                )
-                .changed()
-            {
-                self.studio_look.wetness = (wetness_percent / 100.0).clamp(0.0, 1.0);
+            let custom_label = self
+                .custom_hdri_path
+                .as_deref()
+                .and_then(|path| path.file_name())
+                .and_then(|name| name.to_str())
+                .map(str::to_owned);
+            let look_res = viewport_shading::draw_studio_look_panel_controls(
+                ui,
+                &mut self.studio_look,
+                custom_label.as_deref(),
+                self.custom_hdri_preview.is_some(),
+                self.custom_hdri_error.as_deref(),
+            );
+            if look_res.browse_custom_hdri {
+                actions.push(UiAction::BrowseCustomHdri);
             }
-            ui.add(
-                crate::cdmw_ui::numeric::slider(&mut self.studio_look.exposure, 0.5..=2.0)
-                    .text(crate::localization::tr("Exposure")),
-            );
-            ui.add(
-                crate::cdmw_ui::numeric::slider(
-                    &mut self.studio_look.env_rotation_degrees,
-                    -180.0..=180.0,
-                )
-                .suffix("°")
-                .text(crate::localization::tr("Light rotation")),
-            );
-            // Its own row: beside the slider it is cut off at large font sizes.
-            let is_default = self.studio_look == cdmw_render_wgpu::StudioLookSettings::default();
-            if ui
-                .add_enabled(
-                    !is_default,
-                    egui::Button::new(crate::localization::tr("Reset")),
-                )
-                .clicked()
-            {
-                self.studio_look = cdmw_render_wgpu::StudioLookSettings::default();
+            if look_res.clear_custom_hdri {
+                actions.push(UiAction::ClearCustomHdri);
             }
         }
         ui.horizontal_wrapped(|ui| {
@@ -6548,13 +6539,19 @@ impl LabApplication {
             Some("look") => self.studio_look = cdmw_render_wgpu::StudioLookSettings::default(),
             _ => {}
         }
-        // The View panel's Lighting menu and, under Studio (fixed lights), its Wetness,
-        // Exposure and Light rotation sliders.
+        // The View panel's Lighting menu and, under Studio (fixed lights), its Environment,
+        // Wetness, Exposure, Light rotation, World Opacity, Blur and Custom HDRI controls.
         if let Some(preset) = change
             .lighting_preset
             .and_then(cdmw_render_wgpu::LightingPreset::from_id)
         {
             self.lighting_preset = preset;
+        }
+        if let Some(env) = change
+            .environment
+            .and_then(cdmw_render_wgpu::EnvironmentPreset::from_id)
+        {
+            self.studio_look.environment = env;
         }
         if let Some(wetness) = change.wetness {
             self.studio_look.wetness = wetness;
@@ -6564,6 +6561,19 @@ impl LabApplication {
         }
         if let Some(rotation) = change.light_rotation {
             self.studio_look.env_rotation_degrees = rotation;
+        }
+        if let Some(opacity) = change.world_opacity {
+            self.studio_look.world_opacity = opacity;
+        }
+        if let Some(blur) = change.world_blur {
+            self.studio_look.world_blur = blur;
+        }
+        if let Some(path) = change.custom_hdri_path {
+            if path.is_empty() {
+                self.clear_custom_hdri();
+            } else {
+                self.load_custom_hdri_path(std::path::Path::new(&path));
+            }
         }
         if let Some(shape) = change.selection_shape {
             self.selection_tool = match shape {
@@ -6678,9 +6688,13 @@ impl LabApplication {
             "vertex_size": self.overlay_vertex_size,
             "hidden_parts": hidden,
             "lighting_preset": self.lighting_preset.id(),
+            "environment": self.studio_look.environment.id(),
             "wetness": self.studio_look.wetness,
             "exposure": self.studio_look.exposure,
             "light_rotation": self.studio_look.env_rotation_degrees,
+            "world_opacity": self.studio_look.world_opacity,
+            "world_blur": self.studio_look.world_blur,
+            "custom_hdri_path": self.custom_hdri_path.as_ref().map(|path| path.display().to_string()),
             // The look sliders show, and the view uses them, only under this preset.
             "look_applies": self.lighting_preset == cdmw_render_wgpu::LightingPreset::StudioFixed,
         })
@@ -7022,6 +7036,7 @@ impl LabApplication {
             }
             self.update_viewport_rect(rectangle);
             let response = ui.allocate_rect(rectangle, egui::Sense::click_and_drag());
+            self.draw_viewport_shading_hud(ui.ctx(), rectangle);
             let authoring = state_bool(&self.cdmw_state, "authoring_enabled");
             let busy = self.cdmw_busy();
             let edit_allowed = !busy && (self.viewport_tool == ViewportTool::Select || authoring);
@@ -7053,6 +7068,53 @@ impl LabApplication {
                     .rect_filled(rectangle, 0.0, Color32::from_black_alpha(35));
             }
         });
+    }
+
+    pub(super) fn draw_viewport_shading_hud(&mut self, ctx: &egui::Context, rectangle: egui::Rect) {
+        let custom_label = self
+            .custom_hdri_path
+            .as_deref()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .map(str::to_owned);
+        let custom_preview = self.custom_hdri_preview.as_ref().map(|preview| {
+            (
+                preview.revision,
+                preview.rgba8.as_slice(),
+                preview.sphere_size,
+            )
+        });
+        let textured_available = !self.cdmw_mode() || self.cdmw_textured_mode_available;
+        let result = self.viewport_shading_hud.draw(
+            ctx,
+            rectangle,
+            viewport_shading::ViewportShadingState {
+                view_mode: self.view_mode,
+                lighting_preset: &mut self.lighting_preset,
+                studio_look: &mut self.studio_look,
+                lighting_depth: &mut self.lighting_depth,
+                ground_visible: &mut self.ground_visible,
+                ground_grid: &mut self.ground_grid,
+                textured_available,
+                textured_reason: &self.cdmw_textured_mode_reason,
+                custom_hdri_label: custom_label.as_deref(),
+                custom_hdri_preview: custom_preview,
+                custom_hdri_error: self.custom_hdri_error.as_deref(),
+            },
+        );
+        if let Some(mode) = result.new_view_mode {
+            if self.cdmw_mode() {
+                self.set_cdmw_display_mode(mode);
+            } else {
+                self.view_mode = mode;
+            }
+        }
+        if result.browse_custom_hdri {
+            self.pending_ui_actions.push(UiAction::BrowseCustomHdri);
+        }
+        if result.clear_custom_hdri {
+            self.pending_ui_actions.push(UiAction::ClearCustomHdri);
+        }
     }
 
     fn selected_counts(&self) -> SelectedCounts {

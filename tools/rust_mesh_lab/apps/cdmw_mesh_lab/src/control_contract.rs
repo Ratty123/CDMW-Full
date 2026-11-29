@@ -161,6 +161,8 @@ const CDMW_UI_SOURCE: &str = concat!(
     "\n",
     include_str!("cdmw_ui/morph_refit_extensions.rs"),
     "\n",
+    include_str!("cdmw_ui/viewport_shading.rs"),
+    "\n",
     include_str!("cdmw_history.rs"),
     "\n",
     include_str!("cdmw_islands.rs"),
@@ -574,12 +576,17 @@ fn runtime_route(key: &str) -> RuntimeRoute {
             "viewport_background_colour+viewport_grid_colour",
         ),
         "display.lighting" => (Kind::SharedSetting, "lighting_preset"),
+        "display.studio_look.environment" => (Kind::LocalState, "studio_look.environment"),
         "display.studio_look.wetness" => (Kind::LocalState, "studio_look.wetness"),
         "display.studio_look.exposure" => (Kind::LocalState, "studio_look.exposure"),
         "display.studio_look.light_rotation" => {
             (Kind::LocalState, "studio_look.env_rotation_degrees")
         }
+        "display.studio_look.world_opacity" => (Kind::LocalState, "studio_look.world_opacity"),
+        "display.studio_look.world_blur" => (Kind::LocalState, "studio_look.world_blur"),
+        "display.studio_look.custom_hdri" => (Kind::LocalState, "custom_hdri_preview"),
         "display.studio_look.reset" => (Kind::LocalState, "studio_look"),
+        "viewport.shading_popover" => (Kind::LocalState, "viewport_shading_hud"),
         "camera.front" | "camera.back" | "camera.top" | "camera.left" | "camera.right"
         | "camera.bottom" => (Kind::UiAction, "UiAction::StandardView"),
         "camera.yaw_minus_15" | "camera.yaw_plus_15" => (Kind::UiAction, "UiAction::OrbitYaw"),
@@ -741,10 +748,15 @@ display.background_colour|camera_display|executable|session|false|
 display.grid_colour|camera_display|executable|session|false|
 display.colours.reset|camera_display|executable|session|false|
 display.lighting|camera_display|executable|session|false|
+display.studio_look.environment|camera_display|executable|session|false|
 display.studio_look.wetness|camera_display|executable|session|false|
 display.studio_look.exposure|camera_display|executable|session|false|
 display.studio_look.light_rotation|camera_display|executable|session|false|
+display.studio_look.world_opacity|camera_display|executable|session|false|
+display.studio_look.world_blur|camera_display|executable|session|false|
+display.studio_look.custom_hdri|camera_display|executable|session|false|
 display.studio_look.reset|camera_display|executable|session|false|
+viewport.shading_popover|camera_display|executable|session|false|
 camera.front|camera_display|executable|session|false|
 camera.back|camera_display|executable|session|false|
 camera.top|camera_display|executable|session|false|

@@ -907,3 +907,226 @@ fn offscreen_icon_studio_keeps_a_pupil_dark() -> TestResult {
     );
     Ok(())
 }
+
+fn synthetic_high_contrast_hdr() -> Vec<u8> {
+    let width = 32usize;
+    let height = 16usize;
+    let mut bytes =
+        format!("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y {height} +X {width}\n").into_bytes();
+    for y in 0..height {
+        for x in 0..width {
+            // High-frequency azimuthal checker + strong warm-top / cool-bottom contrast
+            // so rotation and mip-level blur produce measurable pixel changes.
+            let stripe = (x / 2 + y / 2) % 2 == 0;
+            let rgbe = if y < height / 2 {
+                if stripe {
+                    [250, 175, 45, 132]
+                } else {
+                    [30, 10, 8, 128]
+                }
+            } else if stripe {
+                [25, 110, 245, 131]
+            } else {
+                [220, 40, 200, 130]
+            };
+            bytes.extend_from_slice(&rgbe);
+        }
+    }
+    bytes
+}
+
+#[test]
+#[ignore = "requires a D3D12 adapter"]
+fn offscreen_studio_look_environments_backdrop_blur_and_rotation() -> TestResult {
+    let mut snapshot = triangle_application()?
+        .mesh
+        .as_ref()
+        .unwrap()
+        .draw_snapshot();
+    snapshot.positions.clear();
+    snapshot.normals.clear();
+    snapshot.uvs.clear();
+    snapshot.shader_masks.clear();
+    snapshot.indices.clear();
+    snapshot.triangle_materials.clear();
+    // Tall narrow strip leaves the left/right image borders open to the backdrop
+    // while keeping a specular metal card across the center.
+    for (z, facing) in [(0.01_f32, 1.0_f32), (-0.01, -1.0)] {
+        let start = snapshot.positions.len() as u32;
+        snapshot.positions.extend([
+            [-0.28 * facing, -1.0, z],
+            [0.28 * facing, -1.0, z],
+            [0.28 * facing, 1.0, z],
+            [-0.28 * facing, 1.0, z],
+        ]);
+        snapshot.normals.extend([[0.25 * facing, 0.25, facing]; 4]);
+        snapshot.uvs.extend([[0.5, 0.5]; 4]);
+        snapshot.shader_masks.extend([[1.0, 1.0, 0.0]; 4]);
+        snapshot
+            .indices
+            .extend([0, 1, 2, 0, 2, 3].map(|i| i + start));
+        snapshot.triangle_materials.extend([0; 2]);
+    }
+    let texture =
+        cdmw_texture::encode_rgba8_dds(1, 1, &[190, 190, 195, 255], TextureRole::BaseColor)?;
+    let owner = [vec![0]];
+    let textures = [HeadlessMaterialTexture {
+        bytes: &texture,
+        role: TextureRole::BaseColor,
+        material_indices_by_lod: &owner,
+    }];
+    let factors = [HeadlessMaterialFactors {
+        factors: MaterialPreviewFactors {
+            translucency_surface: Some([Some(0.25), Some(0.8)]),
+            ..MaterialPreviewFactors::default()
+        },
+        material_indices_by_lod: &owner,
+    }];
+    let folder = tempdir()?;
+    let hdr_bytes = synthetic_high_contrast_hdr();
+
+    let render_look = |name: &str,
+                       look: cdmw_render_wgpu::StudioLookSettings,
+                       custom_hdr: Option<&[u8]>|
+     -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let lit = folder.path().join(format!("{name}-lit.bmp"));
+        let base = folder.path().join(format!("{name}-base.bmp"));
+        let parts = folder.path().join(format!("{name}-parts.bmp"));
+        pollster::block_on(cdmw_render_wgpu::run_headless_studio_look_capture(
+            None,
+            &snapshot,
+            &textures,
+            &factors,
+            &[],
+            LightingPreset::StudioFixed,
+            LightingDepthSettings {
+                shadows: false,
+                ambient_occlusion: false,
+            },
+            look,
+            custom_hdr,
+            HeadlessMaterialCaptureOptions {
+                width: 64,
+                height: 64,
+                camera: Some(HeadlessMaterialCaptureCamera {
+                    yaw_degrees: 12.0,
+                    pitch_degrees: 8.0,
+                }),
+                ..Default::default()
+            },
+            HeadlessMaterialCaptureOutput {
+                textured_bmp: &lit,
+                base_color_bmp: &base,
+                part_id_bmp: &parts,
+                normal_map: None,
+                material_response: None,
+                layer_mask: None,
+            },
+        ))?;
+        let image = std::fs::read(lit)?;
+        Ok(image[54..].to_vec())
+    };
+
+    let pixel_at = |pixels: &[u8], x: usize, y: usize| -> [u8; 3] {
+        let idx = (y * 64 + x) * 4;
+        [pixels[idx + 2], pixels[idx + 1], pixels[idx]]
+    };
+
+    // 1. All 6 built-in environments + custom .hdr must differ visibly.
+    let mut env_captures = Vec::new();
+    for preset in cdmw_render_wgpu::EnvironmentPreset::BUILTIN {
+        let pixels = render_look(
+            preset.id(),
+            cdmw_render_wgpu::StudioLookSettings {
+                environment: preset,
+                ..Default::default()
+            },
+            None,
+        )?;
+        env_captures.push((preset.label().to_owned(), pixels));
+    }
+    let custom_pixels = render_look(
+        "custom_hdr",
+        cdmw_render_wgpu::StudioLookSettings {
+            environment: cdmw_render_wgpu::EnvironmentPreset::Custom,
+            ..Default::default()
+        },
+        Some(&hdr_bytes),
+    )?;
+    env_captures.push(("Custom HDRI".to_owned(), custom_pixels));
+
+    for i in 0..env_captures.len() {
+        for j in (i + 1)..env_captures.len() {
+            assert_ne!(
+                env_captures[i].1, env_captures[j].1,
+                "{} and {} rendered identical pixels",
+                env_captures[i].0, env_captures[j].0
+            );
+        }
+    }
+
+    // 2. World Opacity 0.0 vs 1.0 changes outer background corners.
+    let solid_bg = &env_captures[0].1;
+    let backdrop_unblurred = render_look(
+        "custom_backdrop_sharp",
+        cdmw_render_wgpu::StudioLookSettings {
+            environment: cdmw_render_wgpu::EnvironmentPreset::Custom,
+            world_opacity: 1.0,
+            world_blur: 0.0,
+            ..Default::default()
+        },
+        Some(&hdr_bytes),
+    )?;
+    assert_ne!(
+        pixel_at(solid_bg, 2, 2),
+        pixel_at(&backdrop_unblurred, 2, 2),
+        "world_opacity = 1.0 should draw HDRI backdrop in background pixels"
+    );
+
+    // 3. Blur 0.0 vs 1.0 softens high-frequency background variation.
+    let backdrop_blurred = render_look(
+        "custom_backdrop_blur",
+        cdmw_render_wgpu::StudioLookSettings {
+            environment: cdmw_render_wgpu::EnvironmentPreset::Custom,
+            world_opacity: 1.0,
+            world_blur: 1.0,
+            ..Default::default()
+        },
+        Some(&hdr_bytes),
+    )?;
+    let border_variation = |pixels: &[u8]| -> u64 {
+        let mut total = 0_u64;
+        for y in 4..60 {
+            for x in [2_usize, 3, 4, 59, 60] {
+                let a = pixel_at(pixels, x, y);
+                let b = pixel_at(pixels, x + 1, y);
+                total += u64::from(a[0].abs_diff(b[0]))
+                    + u64::from(a[1].abs_diff(b[1]))
+                    + u64::from(a[2].abs_diff(b[2]));
+            }
+        }
+        total
+    };
+    let sharp_var = border_variation(&backdrop_unblurred);
+    let blur_var = border_variation(&backdrop_blurred);
+    assert_ne!(backdrop_unblurred, backdrop_blurred);
+    assert!(
+        blur_var < sharp_var,
+        "world_blur = 1.0 ({blur_var}) should reduce border variance below world_blur = 0.0 ({sharp_var})"
+    );
+
+    // 4. Environment rotation 0 deg vs 90 deg rotates backdrop & lighting.
+    let rotated = render_look(
+        "custom_backdrop_rot90",
+        cdmw_render_wgpu::StudioLookSettings {
+            environment: cdmw_render_wgpu::EnvironmentPreset::Custom,
+            world_opacity: 1.0,
+            world_blur: 0.25,
+            env_rotation_degrees: 90.0,
+            ..Default::default()
+        },
+        Some(&hdr_bytes),
+    )?;
+    assert_ne!(backdrop_unblurred, rotated);
+    Ok(())
+}

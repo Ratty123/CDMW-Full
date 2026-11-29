@@ -35,6 +35,7 @@ mod refit_extensions;
 mod replacement_weights_tests;
 mod rig_page_tests;
 mod side_panel_widths;
+mod viewport_shading_tests;
 mod precision_controls {
     use super::*;
     use crate::cdmw_ui::numeric;
@@ -11294,6 +11295,7 @@ fn host_view_state_sets_the_lighting_preset_and_studio_look() -> TestResult {
             wetness: 0.5,
             exposure: 1.5,
             env_rotation_degrees: -45.0,
+            ..cdmw_render_wgpu::StudioLookSettings::default()
         }
     );
     application.apply_host_view_state(crate::cdmw_session::ViewStateChange {

@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 use crate::preview_effect_lightning::LightningView;
 
+use crate::preview_effects::push_effect_line;
 #[cfg(test)]
 use crate::preview_effects::{effect_emitter_billboards, particle_kinematics};
-use crate::preview_effects::push_effect_line;
 
 use crate::camera::{OrbitCamera, StandardView};
 use crate::cdmw_material_preview_factors;
@@ -11,14 +11,15 @@ use crate::cdmw_session::{
     CdmwEffectTextureResource, CdmwTextureResource, LoadedCdmwSessionPackage, PREVIEW_BACKEND,
     PREVIEW_PROTOCOL, RENDERER, SessionMaterialPresentation,
 };
+use crate::cdmw_ui::viewport_shading::{ViewportShadingHud, ViewportShadingState};
 use crate::preview_geometry::{PreviewGeometry, placed_scene, retain_live_placement};
 use crate::preview_loader::{LoadRequest, PreviewLoader};
 use anyhow::{Context, Result};
 use cdmw_formats::{MeshDocument, SourceRange, Submesh};
 use cdmw_mesh::{DrawSnapshot, Provenance, Selection, WorkingMesh};
 use cdmw_render_wgpu::{
-    EffectLineVertex, LightingDepthSettings, LightingPreset, MaterialPreviewFactors, ViewMode,
-    WindowRenderer,
+    CustomHdriPreview, EffectLineVertex, EnvironmentPreset, LightingDepthSettings, LightingPreset,
+    MaterialPreviewFactors, StudioLookSettings, ViewMode, WindowRenderer,
 };
 use crossbeam_channel::{Receiver, Sender, bounded};
 use egui::{Pos2, Rect, Vec2 as EguiVec2};
@@ -588,6 +589,19 @@ pub struct PreviewApplication {
     /// The edit revision this preview shows instead of its package's mesh, while
     /// it follows an edit of the same file (P4 V5); cleared by a package load.
     followed_revision: Option<crate::engine::FollowedRevision>,
+    egui_context: egui::Context,
+    egui_state: Option<egui_winit::State>,
+    pending_egui_textures: egui::TexturesDelta,
+    last_localization: Value,
+    lighting_preset: LightingPreset,
+    lighting_depth: LightingDepthSettings,
+    ground_visible: bool,
+    ground_grid: bool,
+    studio_look: StudioLookSettings,
+    custom_hdri_path: Option<PathBuf>,
+    custom_hdri_preview: Option<CustomHdriPreview>,
+    custom_hdri_error: Option<String>,
+    viewport_shading_hud: ViewportShadingHud,
 }
 
 /// The mode drawn: an icon capture is always textured, so a view mode chosen
@@ -708,6 +722,19 @@ impl PreviewApplication {
             secondary: false,
             followed_revision: None,
             icon_capture: false,
+            egui_context: egui::Context::default(),
+            egui_state: None,
+            pending_egui_textures: egui::TexturesDelta::default(),
+            last_localization: Value::Null,
+            lighting_preset: LightingPreset::StudioFixed,
+            lighting_depth: LightingDepthSettings::default(),
+            ground_visible: true,
+            ground_grid: true,
+            studio_look: StudioLookSettings::default(),
+            custom_hdri_path: None,
+            custom_hdri_preview: None,
+            custom_hdri_error: None,
+            viewport_shading_hud: ViewportShadingHud::default(),
         };
         application.refresh_visible_snapshot();
         application.apply_canonical_view(false);
@@ -1006,12 +1033,179 @@ impl PreviewApplication {
         })
     }
 
+    fn reset_egui_hud(&mut self) {
+        self.viewport_shading_hud.clear_textures();
+        self.pending_egui_textures.clear();
+        self.egui_state = None;
+    }
+
+    fn ensure_egui_hud(&mut self, window: &Window) {
+        if self.egui_state.is_none() {
+            self.egui_state = Some(egui_winit::State::new(
+                self.egui_context.clone(),
+                egui::ViewportId::ROOT,
+                window,
+                Some(window.scale_factor() as f32),
+                window.theme(),
+                None,
+            ));
+            self.sync_egui_theme_and_localization();
+        }
+    }
+
+    fn sync_egui_theme_and_localization(&self) {
+        if !self.state.theme.is_null() {
+            crate::cdmw_ui::apply_host_theme_to_context(&self.egui_context, &self.state.theme);
+        }
+        if !self.last_localization.is_null() {
+            crate::localization::configure(&self.egui_context, &self.last_localization);
+        }
+    }
+
+    fn reupload_custom_hdri(&mut self) {
+        let Some(path) = self.custom_hdri_path.clone() else {
+            return;
+        };
+        if let Some(renderer) = &mut self.renderer {
+            match renderer.load_custom_hdri_from_path(&path) {
+                Ok(preview) => {
+                    self.custom_hdri_preview = Some(preview);
+                    self.custom_hdri_error = None;
+                }
+                Err(error) => {
+                    self.custom_hdri_error = Some(error.to_string());
+                }
+            }
+        }
+    }
+
+    fn browse_custom_hdri(&mut self) {
+        let _language = crate::localization::enter(&self.egui_context);
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(crate::localization::tr(
+                "Choose a Radiance HDRI (.hdr) file",
+            ))
+            .add_filter(crate::localization::tr("Radiance HDR"), &["hdr"]);
+        if let Some(window) = self.window.as_deref() {
+            dialog = dialog.set_parent(window);
+        }
+        if let Some(path) = dialog.pick_file() {
+            self.load_custom_hdri_path(&path);
+        }
+    }
+
+    fn load_custom_hdri_path(&mut self, path: &Path) {
+        if let Some(renderer) = &mut self.renderer {
+            match renderer.load_custom_hdri_from_path(path) {
+                Ok(preview) => {
+                    self.custom_hdri_path = Some(path.to_path_buf());
+                    self.custom_hdri_preview = Some(preview);
+                    self.custom_hdri_error = None;
+                    self.lighting_preset = LightingPreset::StudioFixed;
+                    self.studio_look.environment = EnvironmentPreset::Custom;
+                }
+                Err(error) => {
+                    self.custom_hdri_error = Some(error.to_string());
+                }
+            }
+        } else {
+            self.custom_hdri_path = Some(path.to_path_buf());
+            self.custom_hdri_error = None;
+            self.lighting_preset = LightingPreset::StudioFixed;
+            self.studio_look.environment = EnvironmentPreset::Custom;
+        }
+        self.sync_hud_presentation_state(false);
+    }
+
+    fn clear_custom_hdri(&mut self) {
+        self.custom_hdri_path = None;
+        self.custom_hdri_preview = None;
+        self.custom_hdri_error = None;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.clear_custom_hdri();
+        }
+        if self.studio_look.environment == EnvironmentPreset::Custom {
+            self.studio_look.environment = EnvironmentPreset::Studio;
+        }
+        self.sync_hud_presentation_state(false);
+    }
+
+    fn sync_hud_presentation_state(&mut self, view_mode_changed: bool) {
+        if !self.state.presentation.is_object() {
+            self.state.presentation = json!({});
+        }
+        let presentation = self.state.presentation.as_object_mut().expect("object");
+        let display_val = presentation.entry("display").or_insert_with(|| json!({}));
+        if !display_val.is_object() {
+            *display_val = json!({});
+        }
+        let display = display_val.as_object_mut().expect("object");
+        if view_mode_changed {
+            display.insert(
+                "mode".to_owned(),
+                json!(if self.view_mode == ViewMode::Wireframe {
+                    "wire"
+                } else {
+                    "textured"
+                }),
+            );
+            display.insert(
+                "view_mode".to_owned(),
+                json!(crate::view_modes::shared_id(self.view_mode, false)),
+            );
+        }
+        display.insert(
+            "lighting_preset".to_owned(),
+            json!(self.lighting_preset.id()),
+        );
+        display.insert("ground_visible".to_owned(), json!(self.ground_visible));
+        display.insert("ground_grid_visible".to_owned(), json!(self.ground_grid));
+        display.insert(
+            "studio_look".to_owned(),
+            json!({
+                "environment": self.studio_look.environment.id(),
+                "wetness": self.studio_look.wetness,
+                "exposure": self.studio_look.exposure,
+                "light_rotation": self.studio_look.env_rotation_degrees,
+                "world_opacity": self.studio_look.world_opacity,
+                "world_blur": self.studio_look.world_blur,
+                "custom_hdri_path": self
+                    .custom_hdri_path
+                    .as_deref()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+            }),
+        );
+        let quality_val = display.entry("quality").or_insert_with(|| json!({}));
+        if !quality_val.is_object() {
+            *quality_val = json!({});
+        }
+        let quality = quality_val.as_object_mut().expect("object");
+        quality.insert(
+            "preview_shadows".to_owned(),
+            json!(self.lighting_depth.shadows),
+        );
+        quality.insert(
+            "preview_ambient_occlusion".to_owned(),
+            json!(self.lighting_depth.ambient_occlusion),
+        );
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_view_mode(drawn_view_mode(self.view_mode, self.icon_capture));
+            renderer.set_lighting_preset(self.lighting_preset);
+            renderer.set_studio_look_settings(self.studio_look);
+            renderer.set_lighting_depth_settings(self.lighting_depth);
+            renderer.set_ground(self.ground_visible && !self.icon_capture, self.ground_grid);
+        }
+    }
+
     pub(crate) fn lend_view(&mut self) -> Result<LentView, String> {
         if let Some(reason) = self.edit_in_place_blocker() {
             return Err(reason.to_owned());
         }
         let window = self.window.clone().expect("checked above");
-        let renderer = self.renderer.take().expect("checked above");
+        let mut renderer = self.renderer.take().expect("checked above");
+        renderer.reset_egui_renderer();
+        self.reset_egui_hud();
         self.lent = true;
         self.lent_scene_revision = Some(self.scene_revision);
         self.next_frame = None;
@@ -1040,6 +1234,7 @@ impl PreviewApplication {
         finished: bool,
     ) {
         self.lent = false;
+        self.reset_egui_hud();
         if let Some(camera) = camera {
             self.camera.keep_orbit_of(&camera);
         }
@@ -1061,6 +1256,8 @@ impl PreviewApplication {
             self.finished_kept_request = None;
             self.lent_scene_revision = None;
             self.renderer = Some(renderer);
+            self.reupload_custom_hdri();
+            self.apply_presentation(false);
             self.render_failures = 0;
             if let Some(window) = &self.window {
                 window.request_redraw();
@@ -1084,6 +1281,7 @@ impl PreviewApplication {
             self.recover_gpu(error);
             return;
         }
+        self.reupload_custom_hdri();
         self.render_failures = 0;
         self.apply_presentation(false);
         self.apply_overlays();
@@ -1115,6 +1313,7 @@ impl PreviewApplication {
             return Ok(()); // the edit state owns the renderer until it returns it
         }
         self.gpu_recovery.cancel_pending();
+        self.reset_egui_hud();
         let window = self.window.clone().ok_or("Preview window is unavailable")?;
         self.renderer = Some(
             self.make_renderer(window)
@@ -1134,6 +1333,7 @@ impl PreviewApplication {
             self.renderer = None;
             return Err(error);
         }
+        self.reupload_custom_hdri();
         self.render_failures = 0;
         // Orbit/pan gestures update the live camera, independently of the
         // last host presentation message. Rebuilding GPU state must keep it.
@@ -1144,6 +1344,7 @@ impl PreviewApplication {
     fn renderer_failed(&mut self, reason: String) {
         self.gpu_recovery.cancel_pending();
         self.renderer = None;
+        self.reset_egui_hud();
         self.next_frame = None;
         self.render_failures = 6;
         self.texture_uploads.pending = false;
@@ -1156,6 +1357,7 @@ impl PreviewApplication {
         // CPU geometry, materials, camera and placement remain authoritative.
         // Drop the failed device before attempting any new GPU allocation.
         self.renderer = None;
+        self.reset_egui_hud();
         self.texture_uploads.pending = false;
         self.fail_deferred_capture(&reason);
         self.next_frame = None;
@@ -1941,13 +2143,23 @@ impl PreviewApplication {
             "capture_request" => self.start_capture(&value),
             "package_capture_request" => self.start_package_capture(&value),
             "close_request" | "cancel" => self.exit_requested = true,
-            "ui_localization_state" => self.bridge.send(json!({
-                "event": "ui_localization_state_ack",
-                "status": "applied",
-                "revision": value.get("revision").cloned().unwrap_or(json!(0)),
-            })),
+            "ui_localization_state" => {
+                self.last_localization = value.clone();
+                crate::localization::configure(&self.egui_context, &self.last_localization);
+                if let Some(window) = &self.window
+                    && self.visible
+                {
+                    window.request_redraw();
+                }
+                self.bridge.send(json!({
+                    "event": "ui_localization_state_ack",
+                    "status": "applied",
+                    "revision": value.get("revision").cloned().unwrap_or(json!(0)),
+                }));
+            }
             "ui_theme_state" => {
                 self.state.theme = value.clone();
+                self.sync_egui_theme_and_localization();
                 if let Some(background) = value
                     .get("palette")
                     .and_then(|palette| palette.get("window"))
@@ -1956,6 +2168,11 @@ impl PreviewApplication {
                     && let Some(renderer) = &mut self.renderer
                 {
                     renderer.set_clear_colour(background);
+                }
+                if let Some(window) = &self.window
+                    && self.visible
+                {
+                    window.request_redraw();
                 }
                 self.ack_state(event, &value);
                 return true;
@@ -2107,6 +2324,102 @@ impl PreviewApplication {
             .and_then(Value::as_bool)
             .unwrap_or(true);
         let stage_env = crate::preview_effects::stage_env_scale(Some(display));
+        let shadows = quality
+            .get("preview_shadows")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let ambient_occlusion = quality
+            .get("preview_ambient_occlusion")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let lighting_preset = display
+            .get("lighting_preset")
+            .and_then(Value::as_str)
+            .or_else(|| {
+                quality
+                    .get("preview_lighting_preset")
+                    .and_then(Value::as_str)
+            })
+            .and_then(LightingPreset::from_id)
+            .unwrap_or(LightingPreset::StudioFixed);
+        self.ground_visible = display
+            .get("effect_ground_visible")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| {
+                display
+                    .get("ground_visible")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true)
+            });
+        self.ground_grid = ground_grid;
+        self.lighting_depth = LightingDepthSettings {
+            shadows,
+            ambient_occlusion,
+        };
+        self.lighting_preset = lighting_preset;
+        let requested_custom_path = display
+            .get("studio_look")
+            .and_then(Value::as_object)
+            .and_then(|look| {
+                if let Some(env) = look
+                    .get("environment")
+                    .and_then(Value::as_str)
+                    .and_then(EnvironmentPreset::from_id)
+                {
+                    self.studio_look.environment = env;
+                }
+                if let Some(wetness) = look.get("wetness").and_then(Value::as_f64) {
+                    self.studio_look.wetness = (wetness as f32).clamp(0.0, 1.0);
+                }
+                if let Some(exposure) = look.get("exposure").and_then(Value::as_f64) {
+                    self.studio_look.exposure = (exposure as f32).clamp(-4.0, 4.0);
+                }
+                if let Some(rot) = look
+                    .get("light_rotation")
+                    .or_else(|| look.get("env_rotation_degrees"))
+                    .and_then(Value::as_f64)
+                {
+                    self.studio_look.env_rotation_degrees = (rot as f32).clamp(-180.0, 180.0);
+                }
+                if let Some(opacity) = look.get("world_opacity").and_then(Value::as_f64) {
+                    self.studio_look.world_opacity = (opacity as f32).clamp(0.0, 1.0);
+                }
+                if let Some(blur) = look.get("world_blur").and_then(Value::as_f64) {
+                    self.studio_look.world_blur = (blur as f32).clamp(0.0, 1.0);
+                }
+                look.get("custom_hdri_path")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            });
+        if let Some(path) = requested_custom_path {
+            if path.is_empty() {
+                if self.custom_hdri_path.is_some() {
+                    self.custom_hdri_path = None;
+                    self.custom_hdri_preview = None;
+                    self.custom_hdri_error = None;
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.clear_custom_hdri();
+                    }
+                }
+            } else if self.custom_hdri_path.as_deref() != Some(Path::new(&path)) {
+                let path_buf = PathBuf::from(&path);
+                if let Some(renderer) = &mut self.renderer {
+                    match renderer.load_custom_hdri_from_path(&path_buf) {
+                        Ok(preview) => {
+                            self.custom_hdri_path = Some(path_buf);
+                            self.custom_hdri_preview = Some(preview);
+                            self.custom_hdri_error = None;
+                        }
+                        Err(error) => {
+                            self.custom_hdri_error = Some(error.to_string());
+                        }
+                    }
+                } else {
+                    self.custom_hdri_path = Some(path_buf);
+                    self.custom_hdri_error = None;
+                }
+            }
+        }
         if let Some(renderer) = &mut self.renderer {
             if let Some(background) = background {
                 renderer.set_clear_colour(background);
@@ -2124,16 +2437,7 @@ impl PreviewApplication {
                 wire
             };
             renderer.set_overlay_colours(wire, vertex);
-            renderer.set_lighting_depth_settings(LightingDepthSettings {
-                shadows: quality
-                    .get("preview_shadows")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true),
-                ambient_occlusion: quality
-                    .get("preview_ambient_occlusion")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true),
-            });
+            renderer.set_lighting_depth_settings(self.lighting_depth);
             let bloom_strength = display
                 .get("effect_bloom_strength")
                 .and_then(Value::as_f64)
@@ -2141,18 +2445,8 @@ impl PreviewApplication {
                 .unwrap_or(0.75);
             renderer.set_effect_bloom_strength(bloom_strength);
             // By id, so a preset the renderer gains is one the app can ask for.
-            renderer.set_lighting_preset(
-                display
-                    .get("lighting_preset")
-                    .and_then(Value::as_str)
-                    .or_else(|| {
-                        quality
-                            .get("preview_lighting_preset")
-                            .and_then(Value::as_str)
-                    })
-                    .and_then(LightingPreset::from_id)
-                    .unwrap_or(LightingPreset::StudioFixed),
-            );
+            renderer.set_lighting_preset(self.lighting_preset);
+            renderer.set_studio_look_settings(self.studio_look);
         }
         if apply_camera && let Some(camera) = self.state.presentation.get("camera") {
             let yaw_degrees = camera.get("yaw").and_then(Value::as_f64).unwrap_or(-35.0) as f32;
@@ -2599,8 +2893,9 @@ impl PreviewApplication {
             );
             let base_matrix = matrix_from_protocol(overlay.and_then(|v| v.get("base_transform")));
             let muted = crate::preview_effects::muted_emitters(display, active_layer);
-            let motion_at =
-                |t: f32| crate::preview_effects::stage_motion_matrix(motion_mode, t, framing_extent);
+            let motion_at = |t: f32| {
+                crate::preview_effects::stage_motion_matrix(motion_mode, t, framing_extent)
+            };
             let carrier_anchors = crate::preview_effects::collect_carrier_anchors(
                 overlay,
                 time,
@@ -3379,8 +3674,14 @@ impl PreviewApplication {
 
     fn navigator_center(&self) -> Vec2 {
         let rectangle = self.viewport_rect();
-        let inset = 58.0 * self.ui_scale();
-        Vec2::new(rectangle.right() - inset, rectangle.top() + inset)
+        let scale = self.ui_scale();
+        let inset = 58.0 * scale;
+        let top_inset = if rectangle.height() >= 200.0 * scale {
+            96.0 * scale
+        } else {
+            inset
+        };
+        Vec2::new(rectangle.right() - inset, rectangle.top() + top_inset)
     }
 
     fn navigator_view_at(&self, point: Vec2) -> Option<StandardView> {
@@ -3663,11 +3964,11 @@ impl PreviewApplication {
                 json!({"enabled": true, "intensity": 1.0}),
             );
         }
-        self.apply_material_parameters().map_err(anyhow::Error::msg)?;
+        self.apply_material_parameters()
+            .map_err(anyhow::Error::msg)?;
         self.apply_presentation(false);
         self.apply_overlays();
-        let rectangle =
-            Rect::from_min_size(Pos2::ZERO, EguiVec2::new(width as f32, height as f32));
+        let rectangle = Rect::from_min_size(Pos2::ZERO, EguiVec2::new(width as f32, height as f32));
         // Frame tightly around the held item + upper torso so reach-cage bounds
         // (e.g. 507 m in Torch 4) do not push the camera hundreds of meters out.
         self.camera.frame_explicit_bounds_in_viewport(
@@ -3741,10 +4042,13 @@ impl ApplicationHandler for PreviewApplication {
         if !self.visible {
             self.renderer_idle.pause(Instant::now());
         }
+        self.reset_egui_hud();
+        self.ensure_egui_hud(&window);
         if let Err(error) = self.configure_renderer() {
             self.renderer_failed(error);
             return;
         }
+        self.reupload_custom_hdri();
         let has_explicit_camera = self.state.presentation.get("camera").is_some();
         self.apply_presentation(has_explicit_camera);
         if !has_explicit_camera {
@@ -3782,6 +4086,26 @@ impl ApplicationHandler for PreviewApplication {
         {
             let _ = cdmw_win32_embed::focus_child_window(&window);
         }
+        let egui_response = if !self.icon_capture {
+            self.egui_state
+                .as_mut()
+                .map(|state| state.on_window_event(&window, &event))
+        } else {
+            None
+        };
+        let egui_consumed = egui_response.as_ref().is_some_and(|res| res.consumed);
+        if egui_response.as_ref().is_some_and(|res| res.repaint) {
+            window.request_redraw();
+        }
+        let pointer_over_hud = !self.icon_capture
+            && self
+                .viewport_shading_hud
+                .pointer_over_hud(&self.egui_context);
+        let active_viewport_drag = self.orbiting
+            || self.panning
+            || self.left_camera_drag
+            || self.navigator_drag.is_some()
+            || self.gizmo_drag.is_some();
         match event {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::CloseRequested => self.exit_requested = true,
@@ -3793,7 +4117,11 @@ impl ApplicationHandler for PreviewApplication {
                 if event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Escape) =>
             {
-                self.cancel_gesture();
+                if !self.icon_capture && self.viewport_shading_hud.popover_open {
+                    self.viewport_shading_hud.popover_open = false;
+                } else {
+                    self.cancel_gesture();
+                }
                 window.request_redraw();
             }
             WindowEvent::Resized(size) => {
@@ -3805,6 +4133,10 @@ impl ApplicationHandler for PreviewApplication {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let current = Vec2::new(position.x as f32, position.y as f32);
+                if (egui_consumed || pointer_over_hud) && !active_viewport_drag {
+                    self.pointer = Some(current);
+                    return;
+                }
                 if let Some(mut drag) = self.navigator_drag.take() {
                     let delta = current - drag.last_pointer;
                     if delta.length_squared() > 0.0 {
@@ -3846,6 +4178,9 @@ impl ApplicationHandler for PreviewApplication {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => match (state, button) {
+                (ElementState::Pressed, _) if egui_consumed || pointer_over_hud => {
+                    window.request_redraw();
+                }
                 (ElementState::Pressed, MouseButton::Left) => {
                     let quality = &self.state.presentation["display"]["quality"];
                     let pan = camera_modifier_matches(
@@ -3915,6 +4250,7 @@ impl ApplicationHandler for PreviewApplication {
                     self.right_press = self.pointer;
                 }
                 (ElementState::Released, MouseButton::Right) => {
+                    let had_press = self.orbiting || self.panning || self.right_press.is_some();
                     self.orbiting = false;
                     self.panning = false;
                     let context_click = self
@@ -3922,12 +4258,14 @@ impl ApplicationHandler for PreviewApplication {
                         .zip(self.pointer)
                         .is_some_and(|(start, end)| start.distance(end) <= 4.0);
                     self.right_press = None;
-                    if context_click && self.part_picking_enabled() {
-                        if let Some(point) = self.pointer {
-                            self.emit_part_pick("context", point, self.pick_part(point));
+                    if had_press {
+                        if context_click && self.part_picking_enabled() {
+                            if let Some(point) = self.pointer {
+                                self.emit_part_pick("context", point, self.pick_part(point));
+                            }
+                        } else {
+                            self.emit_view_state("orbit");
                         }
-                    } else {
-                        self.emit_view_state("orbit");
                     }
                 }
                 (ElementState::Pressed, MouseButton::Middle) => {
@@ -3938,7 +4276,7 @@ impl ApplicationHandler for PreviewApplication {
                     self.orbiting = binding == "orbit";
                     self.panning = binding == "pan";
                 }
-                (ElementState::Released, MouseButton::Middle) => {
+                (ElementState::Released, MouseButton::Middle) if self.panning || self.orbiting => {
                     self.panning = false;
                     self.orbiting = false;
                     self.emit_view_state("pan");
@@ -3946,6 +4284,10 @@ impl ApplicationHandler for PreviewApplication {
                 _ => {}
             },
             WindowEvent::MouseWheel { delta, .. } => {
+                if egui_consumed || pointer_over_hud {
+                    window.request_redraw();
+                    return;
+                }
                 let amount = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y * 120.0,
                     MouseScrollDelta::PixelDelta(position) => position.y as f32,
@@ -3967,13 +4309,111 @@ impl ApplicationHandler for PreviewApplication {
                 }
                 let effect_time = self.effect_time();
                 self.refresh_scene_overlays(effect_time);
+                let mut hud_browse = false;
+                let mut hud_clear = false;
+                let mut hud_view_mode_changed = false;
+                let mut hud_changed = false;
+                let egui_frame = if !self.icon_capture && self.renderer.is_some() {
+                    self.ensure_egui_hud(&window);
+                    self.sync_egui_theme_and_localization();
+                    if let Some(state) = &mut self.egui_state {
+                        let mut raw_input = state.take_egui_input(&window);
+                        if self.parent_hwnd != 0
+                            && let Ok(focused) = cdmw_win32_embed::has_keyboard_focus(&window)
+                        {
+                            raw_input.focused = focused;
+                            if let Some(viewport) =
+                                raw_input.viewports.get_mut(&egui::ViewportId::ROOT)
+                            {
+                                viewport.focused = Some(focused);
+                            }
+                            raw_input
+                                .events
+                                .retain(|item| !matches!(item, egui::Event::WindowFocused(_)));
+                        }
+                        let custom_label = self
+                            .custom_hdri_path
+                            .as_deref()
+                            .and_then(|path| path.file_name())
+                            .and_then(|name| name.to_str())
+                            .map(str::to_owned);
+                        let custom_preview = self.custom_hdri_preview.as_ref().map(|preview| {
+                            (
+                                preview.revision,
+                                preview.rgba8.as_slice(),
+                                preview.sphere_size,
+                            )
+                        });
+                        let context = self.egui_context.clone();
+                        let full_output = context.run_ui(raw_input, |ui| {
+                            let _language = crate::localization::enter(ui.ctx());
+                            let hud_rect = ui.ctx().input(|input| input.viewport_rect());
+                            let res = self.viewport_shading_hud.draw(
+                                ui.ctx(),
+                                hud_rect,
+                                ViewportShadingState {
+                                    view_mode: self.view_mode,
+                                    lighting_preset: &mut self.lighting_preset,
+                                    studio_look: &mut self.studio_look,
+                                    lighting_depth: &mut self.lighting_depth,
+                                    ground_visible: &mut self.ground_visible,
+                                    ground_grid: &mut self.ground_grid,
+                                    textured_available: true,
+                                    textured_reason: "",
+                                    custom_hdri_label: custom_label.as_deref(),
+                                    custom_hdri_preview: custom_preview,
+                                    custom_hdri_error: self.custom_hdri_error.as_deref(),
+                                },
+                            );
+                            if let Some(mode) = res.new_view_mode {
+                                self.view_mode = mode;
+                                hud_view_mode_changed = true;
+                            }
+                            hud_changed = res.changed;
+                            hud_browse = res.browse_custom_hdri;
+                            hud_clear = res.clear_custom_hdri;
+                        });
+                        self.pending_egui_textures
+                            .append(full_output.textures_delta);
+                        state.handle_platform_output_with_event_loop(
+                            &window,
+                            event_loop,
+                            full_output.platform_output,
+                        );
+                        let paint_jobs =
+                            context.tessellate(full_output.shapes, full_output.pixels_per_point);
+                        Some((paint_jobs, full_output.pixels_per_point))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if hud_changed || hud_view_mode_changed {
+                    self.sync_hud_presentation_state(hud_view_mode_changed);
+                }
                 let camera = self.camera.view_projection(self.viewport_rect());
                 if let Some(renderer) = &mut self.renderer {
                     renderer.set_material_time(effect_time);
                     renderer.set_view_mode(drawn_view_mode(self.view_mode, self.icon_capture));
+                    renderer.set_lighting_preset(self.lighting_preset);
+                    renderer.set_studio_look_settings(self.studio_look);
+                    renderer.set_lighting_depth_settings(self.lighting_depth);
+                    renderer
+                        .set_ground(self.ground_visible && !self.icon_capture, self.ground_grid);
                     renderer.set_camera_with_basis(camera, self.camera.right(), self.camera.up());
                     renderer.set_mesh_viewport(None);
-                    match renderer.render() {
+                    let render_result = if let Some((paint_jobs, pixels_per_point)) = &egui_frame {
+                        crate::render_pending_egui_textures(
+                            &mut self.pending_egui_textures,
+                            |textures| {
+                                renderer.render_egui(paint_jobs, textures, *pixels_per_point)
+                            },
+                        )
+                    } else {
+                        renderer.render()
+                    };
+                    match render_result {
                         Ok(()) => {
                             self.render_failures = 0;
                             self.next_frame = None;
@@ -3999,6 +4439,13 @@ impl ApplicationHandler for PreviewApplication {
                             }
                         }
                     }
+                }
+                if hud_browse {
+                    self.browse_custom_hdri();
+                    window.request_redraw();
+                } else if hud_clear {
+                    self.clear_custom_hdri();
+                    window.request_redraw();
                 }
                 if self.render_failures == 0
                     && self.state.needs_animated_frame(
@@ -4038,6 +4485,7 @@ impl ApplicationHandler for PreviewApplication {
             // The surface and the scene go; the device stays for every other
             // window, and keeps only what its retained list allows (8.8 cause 2).
             self.renderer = None;
+            self.reset_egui_hud();
             if let Some(gpu) = self.device.get() {
                 gpu.trim_retained();
             }

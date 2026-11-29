@@ -21,7 +21,7 @@ RUST_UI_FILES = (
     "main.rs", "cdmw_ui/delete_guidance.rs", "cdmw_ui/keyboard.rs", "cdmw_ui/morph_authoring.rs",
     "cdmw_ui/morph_body_controls.rs", "cdmw_ui/morph_outfit_workflows.rs",
     "cdmw_ui/morph_workflow.rs", "cdmw_ui/refit_diagnostics.rs", "cdmw_ui/blender_bridge.rs",
-    "cdmw_ui/morph_refit_extensions.rs",
+    "cdmw_ui/morph_refit_extensions.rs", "cdmw_ui/viewport_shading.rs",
 )
 
 

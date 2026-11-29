@@ -102,11 +102,12 @@ impl SceneBounds {
         camera: &CameraUniform,
         visible: &[GpuMaterialRange],
         look: environment_ibl::StudioLookSettings,
+        studio_key: Vec3,
     ) -> (Mat4, Vec3, f32) {
         let (low, high) = self.world(Mat4::from_cols_array_2d(&camera.scene_model), visible);
         let center = (low + high) * 0.5;
         let radius = ((high - low).length() * 0.6).max(0.1);
-        let mut light = key_direction(camera);
+        let mut light = key_direction(camera, studio_key);
         if camera.lighting_preset == 3 {
             light = look.rotate_world_direction(light);
         }
@@ -128,9 +129,9 @@ fn extend(bounds: &mut Option<(Vec3, Vec3)>, point: Vec3) {
     }));
 }
 
-fn key_direction(camera: &CameraUniform) -> Vec3 {
+fn key_direction(camera: &CameraUniform, studio_key: Vec3) -> Vec3 {
     if camera.lighting_preset == 3 {
-        return Vec3::new(-0.45, 0.8, -0.55).normalize();
+        return studio_key.normalize_or(Vec3::new(-0.45, 0.8, -0.55).normalize());
     }
     let view = Vec3::from_slice(&camera.view_direction).normalize_or(-Vec3::Z);
     let right = Vec3::from_slice(&camera.camera_right).normalize_or(Vec3::X);
@@ -280,7 +281,7 @@ pub(super) struct ShadowResources {
     shadow_uniform_buffer: wgpu::Buffer,
     studio_ao_uniform_buffer: Option<wgpu::Buffer>,
     env_uniform_buffer: Option<wgpu::Buffer>,
-    last_env_look: Cell<Option<[u32; 4]>>,
+    last_env_look: Cell<Option<(environment_ibl::EnvironmentPreset, u64, [u32; 4])>>,
     light_camera_buffer: wgpu::Buffer,
     light_camera_bind_group: wgpu::BindGroup,
     studio_camera_buffer: wgpu::Buffer,
@@ -564,9 +565,13 @@ impl ShadowResources {
         let (studio_camera_buffer, studio_camera_bind_group) =
             create_camera_uniform_and_group("fixed studio camera depth camera");
         let initial_look = env_uniform_buffer.as_ref().map(|_| {
-            environment_ibl::StudioLookSettings::default()
-                .look_uniform()
-                .map(f32::to_bits)
+            (
+                environment_ibl::EnvironmentPreset::Studio,
+                0_u64,
+                environment_ibl::StudioLookSettings::default()
+                    .look_uniform()
+                    .map(f32::to_bits),
+            )
         });
         Self {
             _texture: texture,
@@ -593,6 +598,32 @@ impl ShadowResources {
         }
     }
 
+    pub(super) fn env_ibl_ref(&self) -> Option<&environment_ibl::GpuEnvironmentIbl> {
+        self.env_ibl.as_ref()
+    }
+
+    pub(super) fn upload_custom_hdri(
+        &mut self,
+        queue: &wgpu::Queue,
+        bytes: &[u8],
+    ) -> Result<environment_ibl::CustomHdriPreview, RenderError> {
+        let Some(env_ibl) = &mut self.env_ibl else {
+            return Err(RenderError::Device(
+                "Custom HDRI requires environment IBL support (texture limit >= 18).".to_owned(),
+            ));
+        };
+        let preview = env_ibl.upload_custom_hdri(queue, bytes)?;
+        self.last_env_look.set(None);
+        Ok(preview)
+    }
+
+    pub(super) fn clear_custom_hdri(&mut self, queue: &wgpu::Queue) {
+        if let Some(env_ibl) = &mut self.env_ibl {
+            env_ibl.clear_custom_hdri(queue);
+            self.last_env_look.set(None);
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn frame(
         &self,
@@ -609,9 +640,12 @@ impl ShadowResources {
         size: [u32; 2],
         viewport: Option<[f32; 4]>,
     ) -> ShadowFrame<'_> {
-        let (light, center, radius) = mesh
-            .lighting_bounds
-            .fit(camera, &mesh.material_ranges, look);
+        let effective_env = environment_ibl::effective_environment(mode, look);
+        let active_rig =
+            environment_ibl::active_rig_for_preset(self.env_ibl.as_ref(), effective_env);
+        let (light, center, radius) =
+            mesh.lighting_bounds
+                .fit(camera, &mesh.material_ranges, look, active_rig.key_dir);
         let enabled = settings.shadows && textured(mode) && shadow_supported(device);
         let studio_ao = camera.lighting_preset >= 3
             && settings.ambient_occlusion
@@ -658,15 +692,15 @@ impl ShadowResources {
             ao_parameters[24..28].copy_from_slice(&screen);
             queue.write_buffer(ao_buffer, 0, bytemuck::cast_slice(&ao_parameters));
         }
-        if let (Some(_), Some(env_buffer)) = (&self.env_ibl, &self.env_uniform_buffer) {
-            let look_key = look.look_uniform().map(f32::to_bits);
+        if let (Some(env_ibl), Some(env_buffer)) = (&self.env_ibl, &self.env_uniform_buffer) {
+            let look_key = (
+                effective_env,
+                env_ibl.custom_revision(),
+                look.look_uniform().map(f32::to_bits),
+            );
             if self.last_env_look.get() != Some(look_key) {
-                let data = environment_ibl::cached_env_data();
-                let uniform = environment_ibl::StudioEnvUniform {
-                    sh_studio: data.sh_studio,
-                    sh_outdoor: data.sh_outdoor,
-                    look: look.look_uniform(),
-                };
+                let (sh, rig, layer) = env_ibl.active_env_state(effective_env);
+                let uniform = environment_ibl::StudioEnvUniform::from_env(*sh, rig, layer, look);
                 queue.write_buffer(env_buffer, 0, bytemuck::bytes_of(&uniform));
                 self.last_env_look.set(Some(look_key));
             }
@@ -1217,12 +1251,12 @@ mod tests {
         let mut camera = CameraUniform::new(true);
         camera.lighting_preset = LightingPreset::StudioFixed.shader_value();
         let expected = Vec3::new(-0.45, 0.8, -0.55).normalize();
-        assert!(key_direction(&camera).abs_diff_eq(expected, 1e-6));
+        assert!(key_direction(&camera, expected).abs_diff_eq(expected, 1e-6));
         camera.view_direction = [1.0, 0.0, 0.0, 0.0];
         camera.camera_right = [0.0, 0.0, 1.0, 0.0];
-        assert!(key_direction(&camera).abs_diff_eq(expected, 1e-6));
+        assert!(key_direction(&camera, expected).abs_diff_eq(expected, 1e-6));
         camera.lighting_preset = LightingPreset::NeutralStudio.shader_value();
-        assert!(!key_direction(&camera).abs_diff_eq(expected, 0.1));
+        assert!(!key_direction(&camera, expected).abs_diff_eq(expected, 0.1));
     }
 
     #[test]

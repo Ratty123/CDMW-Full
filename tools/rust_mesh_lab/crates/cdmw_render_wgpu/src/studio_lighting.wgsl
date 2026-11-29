@@ -249,22 +249,15 @@ fn studio_direct_brdf(
 
 fn fixed_studio_lighting(s: StudioSurface) -> StudioTerms {
     let directions = array<vec3<f32>, 3>(
-        studio_rotate_world_light(normalize(vec3<f32>(-0.45, 0.8, -0.55))),
-        studio_rotate_world_light(normalize(vec3<f32>(0.70, 0.26, 0.44))),
-        studio_rotate_world_light(normalize(vec3<f32>(0.22, 0.60, 0.76))),
+        studio_rotate_world_light(studio_key_dir()),
+        studio_rotate_world_light(studio_fill_dir()),
+        studio_rotate_world_light(studio_rim_dir()),
     );
-    var colours = array<vec3<f32>, 3>(
-        vec3<f32>(1.00, 0.95, 0.88) * 2.85 * s.shadow,
-        vec3<f32>(0.64, 0.76, 0.94) * 0.78,
-        vec3<f32>(0.96, 0.85, 0.74) * 0.62,
+    let colours = array<vec3<f32>, 3>(
+        studio_key_colour() * s.shadow,
+        studio_fill_colour(),
+        studio_rim_colour(),
     );
-    if s.outdoor {
-        colours = array<vec3<f32>, 3>(
-            vec3<f32>(1.00, 0.94, 0.84) * 3.45 * s.shadow,
-            vec3<f32>(0.54, 0.70, 0.96) * 0.68,
-            vec3<f32>(0.84, 0.88, 0.94) * 0.42,
-        );
-    }
 
     let wetness = studio_wetness();
     // Per Ver2 shader dataflow: wetness lowers roughness up to 70% and darkens porous matte albedo.
@@ -330,8 +323,8 @@ fn fixed_studio_lighting(s: StudioSurface) -> StudioTerms {
     let cavity = mix(0.40, 1.0, s.occlusion);
     let spec_cavity = studio_specular_occlusion(NV, cavity, eff_rough);
 
-    let env_diff_gain = select(0.84, 0.92, s.outdoor);
-    let env_spec_gain = select(0.88, 0.94, s.outdoor);
+    let env_diff_gain = studio_env_diff_gain();
+    let env_spec_gain = studio_env_spec_gain();
     let hair_env_scale = select(1.0, 0.25, s.is_hair);
     let skin_env_scale = select(1.0, 0.56, s.is_skin);
 
