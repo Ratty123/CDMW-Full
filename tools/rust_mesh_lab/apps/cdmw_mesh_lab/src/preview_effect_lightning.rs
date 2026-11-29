@@ -800,6 +800,9 @@ mod tests {
                 material_shading: [1.0, 0.0, 0.0, 0.0],
                 material_uv: [1.0, 1.0, 0.0, 0.0],
                 sprite_options: [-2.0, 0.0, 1.0, 1.0],
+                uv_rect: [0.0, 0.0, 1.0, 1.0],
+                sequence_info: [0.0; 4],
+                material_extra2: [0.0, 1.0, 0.0, 0.0],
             })
             .collect::<Vec<_>>();
         let asset = EffectMeshAsset {

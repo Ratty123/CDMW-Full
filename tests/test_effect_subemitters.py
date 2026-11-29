@@ -112,3 +112,19 @@ def test_inherited_zero_count_and_explicit_override_use_the_resolved_carrier(ove
     preview = _preview(parent, _variation(20, parent=10, spawn_type=1),
                        emitter_documents={path: replace(document, root=base)})
     assert len(preview.emitters) == (0 if override is None else 1)
+
+
+def test_null_embedded_emitter_in_variation_resolves_from_emitter_documents():
+    path = 'effect/binary__/emitter/owned_null_emb.paem'
+    base_var = _variation(10, count=2, drawn=True)
+    base_root = copy.deepcopy(base_var.child('_internalEmitterData'))
+    null_var = ReflectNode(
+        'EmitterVariationData',
+        0,
+        values=[_value('_emitterDataName', 'String', b'emitter/owned_null_emb', 1)],
+        children=[('_internalEmitterData', None)],
+    )
+    document = decode_effect_binary((FIXTURES / (STEM + '.pae')).read_bytes())
+    preview = _preview(null_var, emitter_documents={path: replace(document, root=base_root)})
+    assert len(preview.emitters) == 1
+    assert preview.emitters[0].burst == 2

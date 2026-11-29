@@ -387,14 +387,17 @@ class NewItemService:
             raise_if_cancelled(stop_event, "New item plan cancelled.")
             files = route_model_files(files, allocated.material_route, result=model, scene=scene, glow=allocated.glow,
                                      translucency=allocated.translucency, on_log=report, stop_event=stop_event)
-        elif allocated.glow is not None or allocated.translucency is not None or allocated.shader_controls or allocated.template_transform:
+        elif (allocated.glow is not None or allocated.translucency is not None or allocated.shader_controls
+              or allocated.template_transform or allocated.surface_settings):
             from cdmw.services.new_item_template_model import prepare_template_model
 
             family = snapshot.family(allocated.template_key)
             paths = [item.path for item in family.files_for("pac") if item.exists]
             paths.sort(key=lambda path: PurePosixPath(path).stem.casefold() != family.model_stem.casefold())
-            files = prepare_template_model(snapshot, paths, glow=allocated.glow, translucency=allocated.translucency, shader_controls=allocated.shader_controls,
-                                           transform=allocated.template_transform, on_log=report,
+            files = prepare_template_model(snapshot, paths, glow=allocated.glow, translucency=allocated.translucency,
+                                           shader_controls=allocated.shader_controls,
+                                           transform=allocated.template_transform,
+                                           surface_settings=allocated.surface_settings, on_log=report,
                                            on_progress=on_progress, stop_event=stop_event)
         if files is not None and model is not None and getattr(model, "baked_appearance", None) is None:
             from cdmw.services.new_item_surface import apply_surface_settings

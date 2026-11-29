@@ -269,10 +269,67 @@ fn sample_4pack_frame(local_uv: vec2<f32>, frame_idx: f32, cols: f32, rows: f32,
     return masks[ch];
 }
 
+fn companion_cell_uv(
+    uv: vec2<f32>,
+    frame_idx: f32,
+    uv_rect: vec4<f32>,
+    lcols: f32,
+    lrows: f32,
+    dims: vec2<f32>,
+) -> vec2<f32> {
+    if lcols > 0.5 {
+        return cell_uv_full(uv, frame_idx, lcols, lrows, dims);
+    }
+    if uv_rect.z < 0.999 || uv_rect.w < 0.999 {
+        let cell = uv_rect.zw;
+        let origin = uv_rect.xy;
+        let inset = min(0.5 / max(dims, vec2<f32>(1.0)), cell * 0.49);
+        let local_uv = clamp(uv * cell, inset, cell - inset);
+        return origin + local_uv;
+    }
+    return clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn sample_companion_atlas(
+    uv_a: vec2<f32>,
+    uv_b: vec2<f32>,
+    tiled_uv: vec2<f32>,
+    uv_rect: vec4<f32>,
+    sequence_info: vec4<f32>,
+    fblend: f32,
+) -> vec4<f32> {
+    let dims = vec2<f32>(textureDimensions(effect_companion));
+    let lcols = sequence_info.x;
+    let lrows = max(sequence_info.y, 1.0);
+    if lcols > 0.5 {
+        let a = textureSampleLevel(effect_companion, effect_sampler, cell_uv_full(uv_a, sequence_info.z, lcols, lrows, dims), 0.0);
+        let b = textureSampleLevel(effect_companion, effect_sampler, cell_uv_full(uv_b, sequence_info.w, lcols, lrows, dims), 0.0);
+        return mix(a, b, fblend);
+    }
+    if uv_rect.z < 0.999 || uv_rect.w < 0.999 {
+        let cell = uv_rect.zw;
+        let origin = uv_rect.xy;
+        let inset = min(0.5 / max(dims, vec2<f32>(1.0)), cell * 0.49);
+        let local_uv = clamp(tiled_uv * cell, inset, cell - inset);
+        let columns = max(1.0, round(1.0 / cell.x));
+        let rows = max(1.0, round(1.0 / cell.y));
+        let frame = round(origin.y / cell.y) * columns + round(origin.x / cell.x);
+        let next_frame = min(frame + 1.0, columns * rows - 1.0);
+        let next_origin = vec2<f32>(next_frame % columns, floor(next_frame / columns)) * cell;
+        return mix(
+            textureSampleLevel(effect_companion, effect_sampler, origin + local_uv, 0.0),
+            textureSampleLevel(effect_companion, effect_sampler, next_origin + local_uv, 0.0),
+            fblend,
+        );
+    }
+    return textureSampleLevel(effect_companion, effect_sampler, clamp(tiled_uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
+}
+
 fn shade_lit_smoke(
     rgb: vec3<f32>,
     world_pos: vec3<f32>,
     uv: vec2<f32>,
+    normal_uv: vec2<f32>,
     base_normal: vec3<f32>,
     facing: f32,
     companion_mode: u32,
@@ -287,11 +344,13 @@ fn shade_lit_smoke(
     }
     var n = base_normal;
     if companion_mode == 2u {
-        let nmap = textureSampleLevel(effect_companion, effect_sampler, uv, 0.0).xyz * 2.0 - vec3<f32>(1.0);
+        let raw_n = textureSampleLevel(effect_companion, effect_sampler, normal_uv, 0.0);
         let right = camera.camera_right.xyz;
         let up = camera.camera_up.xyz;
         let fwd = -camera.view_direction.xyz;
-        n = normalize(right * nmap.x + up * nmap.y + fwd * max(nmap.z, 0.1));
+        let nxy = raw_n.xy * 2.0 - vec2<f32>(1.0);
+        let nz = sqrt(max(0.01, 1.0 - min(dot(nxy, nxy), 0.99)));
+        n = normalize(right * nxy.x - up * nxy.y + fwd * nz);
     } else if facing < 0.0 {
         // Soft spherical normal across the billboard quad for billowy smoke shading.
         let p = uv * 2.0 - vec2<f32>(1.0);
@@ -310,7 +369,11 @@ fn shade_lit_smoke(
     }
     let env_scale = clamp(camera.stage_lighting.x, 0.08, 1.5);
     let key_dir = normalize(vec3<f32>(0.45, 0.80, 0.35));
-    let hemi = mix(0.38, 1.0, clamp(dot(n, key_dir) * 0.5 + 0.5, 0.0, 1.0)) * env_scale;
+    let hemi = mix(
+        select(0.38, 0.48, companion_mode == 2u),
+        select(1.0, 1.35, companion_mode == 2u),
+        clamp(dot(n, key_dir) * 0.5 + 0.5, 0.0, 1.0),
+    ) * env_scale;
     var scatter = vec3<f32>(hemi);
     var local_emit = emitter_light_contribution(world_pos, n, camera.effect_light_position, camera.effect_light_colour);
     local_emit += emitter_light_contribution(world_pos, n, camera.effect_extra_lights_position[0], camera.effect_extra_lights_colour[0]);
@@ -318,7 +381,18 @@ fn shade_lit_smoke(
     local_emit += emitter_light_contribution(world_pos, n, camera.effect_extra_lights_position[2], camera.effect_extra_lights_colour[2]);
     scatter += local_emit * 0.22;
     let occ = select(1.0, mix(0.68, 1.15, clamp(smoke_depth * 1.4, 0.0, 1.0)), has_smoke_depth);
-    let lit = rgb * max(scatter * occ, vec3<f32>(0.22 * env_scale));
+    var spec = vec3<f32>(0.0);
+    if companion_mode == 2u {
+        let view_len = length(camera.view_direction.xyz);
+        let view_dir = select(
+            vec3<f32>(0.0, 0.0, 1.0),
+            -camera.view_direction.xyz / max(view_len, 1e-6),
+            view_len > 1e-6,
+        );
+        let half_vec = normalize(key_dir + view_dir);
+        spec = vec3<f32>(pow(max(dot(n, half_vec), 0.0), 28.0) * 0.22 * env_scale);
+    }
+    let lit = rgb * max(scatter * occ, vec3<f32>(0.22 * env_scale)) + spec;
     return mix(rgb, lit, clamp(lit_strength, 0.0, 1.0));
 }
 
@@ -407,16 +481,6 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
             let sa = textureSampleLevel(effect_sprite, effect_sampler, cell_uv_full(uv_a, fa, lcols, lrows, sdims), 0.0);
             let sb = textureSampleLevel(effect_sprite, effect_sampler, cell_uv_full(uv_b, fb, lcols, lrows, sdims), 0.0);
             sprite = mix(sa, sb, fblend);
-            if input.sprite_options.x >= 0.0 {
-                let masks = select(sprite, vec4<f32>(linear_to_srgb(sprite.rgb), sprite.a), is_srgb);
-                sprite = vec4<f32>(1.0, 1.0, 1.0, masks[u32(input.sprite_options.x)]);
-            } else if input.material_shading.x > 0.0 && abs(input.material_shading.x - 1.0) > 1e-4 {
-                let exp_val = input.material_shading.x;
-                sprite = vec4<f32>(
-                    pow(clamp(sprite.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(exp_val)),
-                    sprite.a,
-                );
-            }
         }
     } else {
         let cell = input.uv_rect.zw;
@@ -431,6 +495,8 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
         let next_origin = vec2<f32>(next_frame % columns, floor(next_frame / columns)) * cell;
         sprite = mix(textureSampleLevel(effect_sprite, effect_sampler, origin + local_uv, 0.0),
             textureSampleLevel(effect_sprite, effect_sampler, next_origin + local_uv, 0.0), input.sprite_options.y);
+    }
+    if input.sprite_options.x >= -1.5 && !(lcols > 0.5 && is_fourpack_quad) {
         if input.sprite_options.x >= 0.0 {
             // Only colour views applied an sRGB conversion. Scalar BC4/R8 masks
             // already contain linear coverage, as does the alpha channel.
@@ -438,14 +504,23 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
             if is_srgb {
                 masks = vec4<f32>(linear_to_srgb(sprite.rgb), sprite.a);
             }
-            sprite = vec4<f32>(1.0, 1.0, 1.0, masks[u32(input.sprite_options.x)]);
-        } else if input.material_shading.x > 0.0 && abs(input.material_shading.x - 1.0) > 1e-4 {
-            // Apply _emissiveIntensityExponent only to colour RGB (not 4pack channel masks or alpha).
-            let exp_val = input.material_shading.x;
-            sprite = vec4<f32>(
-                pow(clamp(sprite.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(exp_val)),
-                sprite.a,
-            );
+            let ch = u32(round(input.sprite_options.x));
+            let mask_val = select(masks[min(ch, 3u)], min(masks.r, masks.a), ch == 4u);
+            sprite = vec4<f32>(1.0, 1.0, 1.0, mask_val);
+        } else {
+            if (extra2_flags & 64u) != 0u {
+                sprite = vec4<f32>(1.0, 1.0, 1.0, sprite.r);
+            } else if (extra2_flags & 128u) != 0u && !EFFECT_HDR_ADDITIVE {
+                sprite.a = max(sprite.r, max(sprite.g, sprite.b));
+            }
+            if input.material_shading.x > 0.0 && abs(input.material_shading.x - 1.0) > 1e-4 {
+                // Apply _emissiveIntensityExponent only to colour RGB (not 4pack channel masks or alpha).
+                let exp_val = input.material_shading.x;
+                sprite = vec4<f32>(
+                    pow(clamp(sprite.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(exp_val)),
+                    sprite.a,
+                );
+            }
         }
     }
     var depth_temp_val = 0.0;
@@ -467,10 +542,25 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     var base_rgb = vec3<f32>(0.0);
     if companion_mode == 1u {
         // Coexisting _textureBase behind _textureEmissive (fire+smoke / dual-layer).
-        let base_uv = clamp(tiled_uv, vec2<f32>(0.0), vec2<f32>(1.0));
-        let base_sample = textureSampleLevel(effect_companion, effect_sampler, base_uv, 0.0);
-        base_rgb = base_sample.rgb;
-        sprite.a = max(sprite.a, base_sample.a);
+        let base_sample = sample_companion_atlas(
+            uv_a,
+            uv_b,
+            tiled_uv,
+            input.uv_rect,
+            input.sequence_info,
+            fblend,
+        );
+        var base_a = base_sample.a;
+        if (extra2_flags & 256u) != 0u {
+            base_rgb = vec3<f32>(0.0);
+            base_a = base_sample.r;
+        } else {
+            base_rgb = base_sample.rgb;
+            if (extra2_flags & 512u) != 0u {
+                base_a = max(base_sample.r, max(base_sample.g, base_sample.b));
+            }
+        }
+        sprite.a = max(sprite.a, base_a);
     }
     var rgb: vec3<f32>;
     if has_temp_lut {
@@ -494,10 +584,20 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     let smoke_gx = dpdx(depth_temp_val);
     let smoke_gy = dpdy(depth_temp_val);
     if input.material_shading.w > 0.0 && !EFFECT_HDR_ADDITIVE {
+        let companion_dims = vec2<f32>(textureDimensions(effect_companion));
+        let normal_uv = companion_cell_uv(
+            select(tiled_uv, uv_a, lcols > 0.5),
+            fa,
+            input.uv_rect,
+            lcols,
+            lrows,
+            companion_dims,
+        );
         rgb = shade_lit_smoke(
             rgb,
             input.world,
             distorted_uv,
+            normal_uv,
             input.world_normal,
             input.facing,
             companion_mode,
@@ -515,7 +615,7 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     if input.material.z > 0.0 {
         let by_coverage = input.material_extra.y < 0.0;
         let width = max(abs(input.material_extra.y), 0.001);
-        let source = select(noise, sprite.a * input.colour.a, by_coverage);
+        let source = select(noise, sprite.a, by_coverage);
         dissolve = smoothstep(input.material.z, input.material.z + width, source);
         if input.material.z >= 1.0 { dissolve = 0.0; }
         if !by_coverage {
@@ -570,6 +670,7 @@ fn fs_effect_particle(input: EffectParticleOut, @builtin(sample_index) sample_in
 @fragment
 fn fs_effect_distortion(input: EffectParticleOut, @builtin(sample_index) sample_index: u32) -> @location(0) vec4<f32> {
     let flags = u32(round(max(input.material_extra.w, 0.0)));
+    let extra2_flags = u32(round(max(input.material_extra2.w, 0.0)));
     let has_secondary = (flags & 1u) != 0u;
     let d = effect_secondary_sample(input.uv, input.material, input.material_extra);
     let fade = scene_depth_fade(input, sample_index);
@@ -587,7 +688,12 @@ fn fs_effect_distortion(input: EffectParticleOut, @builtin(sample_index) sample_
             if input.sprite_options.z < 0.5 {
                 masks = vec4<f32>(linear_to_srgb(s.rgb), s.a);
             }
-            sprite_alpha = masks[u32(input.sprite_options.x)];
+            let ch = u32(round(input.sprite_options.x));
+            sprite_alpha = select(masks[min(ch, 3u)], min(masks.r, masks.a), ch == 4u);
+        } else if (extra2_flags & 64u) != 0u {
+            sprite_alpha = s.r;
+        } else if (extra2_flags & 128u) != 0u {
+            sprite_alpha = max(s.r, max(s.g, s.b));
         } else {
             sprite_alpha = s.a;
         }

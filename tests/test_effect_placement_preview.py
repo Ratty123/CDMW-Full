@@ -401,8 +401,11 @@ class ReplayTests(unittest.TestCase):
         once = [replace(emitter, loop=False, infinite_life=False, spawn_time=0.5, loop_count=1,
                         start_delay=(0.0, 0.25), life=(0.5, 1.0), simulation_speed=2.0)
                 for emitter in preview.emitters]
+        # (0.25 delay + 0.5 s spawning once + 1.0 s life) at double speed, then the rest
+        self.assertAlmostEqual(replay_seconds(replace(preview, emitters=tuple(once))), 0.875 + REPLAY_PAUSE_SECONDS)
+        twice = [replace(emitter, loop_count=2) for emitter in once]
         # (0.25 delay + 0.5 s spawning twice + 1.0 s life) at double speed, then the rest
-        self.assertAlmostEqual(replay_seconds(replace(preview, emitters=tuple(once))), 1.125 + REPLAY_PAUSE_SECONDS)
+        self.assertAlmostEqual(replay_seconds(replace(preview, emitters=tuple(twice))), 1.125 + REPLAY_PAUSE_SECONDS)
         held = (replace(once[0], infinite_life=True), *once[1:])
         self.assertEqual(replay_seconds(replace(preview, emitters=held)), 0.0, "an infinite particle never finishes")
         self.assertEqual(replay_seconds(None), 0.0)
@@ -430,11 +433,133 @@ class ReplayTests(unittest.TestCase):
         self.assertTrue(controls.loop.isChecked(), "one-shot effects replay by default")
         controls.set_replay_seconds(2.5)
         self.assertEqual(placement.host.sent[-1], {"loop_seconds": 2.5})
+        self.assertIn("2.50 s", controls.loop.toolTip())
         controls.loop.setChecked(False)
         self.assertEqual(placement.host.sent[-1], {"loop_seconds": 0.0})
         controls.loop.setChecked(True)
         controls.set_replay_seconds(0)
         self.assertEqual(placement.host.sent[-1], {"loop_seconds": 0.0}, "a continuous effect is not restarted")
+
+
+class Phase5PreviewMaterialAndSecondaryTests(unittest.TestCase):
+    def test_animated_self_distortion_spline_and_alpha_test_normalization(self) -> None:
+        from cdmw.services.effect_secondary_layer import secondary_layer
+
+        sec_dist, _ = secondary_layer({
+            "name": "EffectUberStandard",
+            "values": {"_selfDistortionIntensity": 0.5},
+            "splines": {"_selfDistortionIntensitySpline": {"samples": ((0.0, 0.5, 1.0),)}},
+            "textures": {"_textureDistortion": "effect/texture/noise.dds"},
+        })
+        self.assertIsInstance(sec_dist["distortion"], list)
+        self.assertEqual(sec_dist["distortion"], [0.0, 0.25, 0.5])
+
+        sec_ramp, _ = secondary_layer({
+            "name": "EffectUberStandard",
+            "values": {"_alphaTest": 1.0},
+            "splines": {"_alphaTestSpline": {"samples": ((1.0, 2.5, 5.0),)}},
+            "textures": {},
+        })
+        self.assertIsInstance(sec_ramp["dissolve"], list)
+        self.assertEqual(sec_ramp["dissolve"], [0.2, 0.5, 1.0])
+
+        sec_const, _ = secondary_layer({
+            "name": "EffectUberStandard",
+            "values": {"_alphaTest": 1.0},
+            "splines": {"_alphaTestSpline": {"samples": ((5.0, 5.0, 5.0),)}},
+            "textures": {},
+        })
+        self.assertIsInstance(sec_const["dissolve"], float)
+        self.assertAlmostEqual(sec_const["dissolve"], 0.95)
+
+    def test_blend_mode_use_4channel_distortion_only_loop_and_null_embedded(self) -> None:
+        import copy
+        import struct
+        from dataclasses import replace
+        from cdmw.core.effect_binary import ReflectNode, ReflectValue, decode_effect_binary
+        from cdmw.services.effect_preview_model import (
+            EmitterPreview,
+            _Source,
+            _emitter_preview,
+            build_effect_preview,
+            emitter_paths_of,
+        )
+        from cdmw.core.effect_edit import EmitterLayout
+
+        def val(name, type_name, raw, kind=0):
+            return ReflectValue(name, type_name, kind, raw, 0)
+
+        def tex_param(label, path):
+            tex = ReflectNode("TextureRef", 0, values=[val("_path", "String", path.encode("utf-8"), 1)])
+            return ReflectNode("MaterialParameterTexture", 0, values=[val("_name", "String", label.encode("utf-8"), 1)], children=[("_value", tex)])
+
+        def perm(name, value):
+            return ReflectNode("Permutation", 0, values=[
+                val("_name", "String", name.encode("utf-8"), 1),
+                val("_value", "int", struct.pack("<i", value), 0),
+            ])
+
+        # 1) USE_4CHANNEL on a 4x4 grayscale texture must NOT set texture_channels=4 or halve sequence
+        mat_gray = ReflectNode("EffectMaterialData2", 0, values=[val("_materialName", "String", b"EffectUberStandard", 1)], children=[
+            ("_parameters", (tex_param("_textureEmissive", "effect/texture/pafx_water_splash_middle_001a_4x4_grayscale.dds"),)),
+            ("_permutations", (perm("USE_4CHANNEL", 1),)),
+        ])
+        rd_gray = ReflectNode("EmitterRenderData", 0, values=[
+            val("_sequenceCountX", "int", struct.pack("<i", 4)),
+            val("_sequenceCountY", "int", struct.pack("<i", 4)),
+        ])
+        node_gray = ReflectNode("EmitterData", 0, children=[("_effectMaterialData2", mat_gray), ("_renderData", rd_gray)])
+        ep_gray = _emitter_preview("gray", [_Source(node_gray, EmitterLayout())], {}, [])
+        self.assertEqual(ep_gray.texture_channels, 1)
+        self.assertEqual(ep_gray.sequence, (4, 4))
+        self.assertEqual(ep_gray.loop_count, 1)
+        self.assertFalse(ep_gray.loop)
+
+        # 2) Explicit _blendMode=3 with zero emissive/brightness sets blend="alpha", uses_base_colour=True, lit_smoke=True
+        mat_opaque = ReflectNode("EffectMaterialData2", 0, values=[val("_materialName", "String", b"EffectUberStandard", 1)], children=[
+            ("_parameters", (tex_param("_textureEmissive", "effect/texture/smoke.dds"),)),
+        ])
+        rd_opaque = ReflectNode("EmitterRenderData", 0, values=[
+            val("_blendMode", "int", struct.pack("<i", 3)),
+            val("_emissiveColor", "float3", struct.pack("<3f", 0.0, 0.0, 0.0)),
+            val("_emissiveBrightness", "float", struct.pack("<f", 0.0)),
+            val("_color", "float3", struct.pack("<3f", 0.4, 0.5, 0.6)),
+            val("_brightness", "float", struct.pack("<f", 1.0)),
+        ])
+        node_opaque = ReflectNode("EmitterData", 0, children=[("_effectMaterialData2", mat_opaque), ("_renderData", rd_opaque)])
+        ep_opaque = _emitter_preview("smoke_opaque", [_Source(node_opaque, EmitterLayout())], {}, [])
+        self.assertEqual(ep_opaque.blend, "alpha")
+        self.assertEqual(ep_opaque.blend_mode, 3)
+        self.assertTrue(ep_opaque.lit_smoke)
+        for got, expected in zip(ep_opaque.color_over_life[0], (0.4, 0.5, 0.6)):
+            self.assertAlmostEqual(got, expected, places=5)
+
+        # 3) Sentinel _loopCount=0x07FFFFFF -> loop=True
+        sp_sent = ReflectNode("EmitterSpawnData", 0, values=[val("_loopCount", "int", struct.pack("<i", 0x07FFFFFF))])
+        ep_sent = _emitter_preview("sent", [_Source(ReflectNode("EmitterData", 0, children=[("_spawnData", sp_sent)]), EmitterLayout())], {}, [])
+        self.assertTrue(ep_sent.loop)
+
+        # 4) distortion_only sets flag and defaults secondary["scene_distortion"] = 0.25
+        mat_dist = ReflectNode("EffectMaterialData2", 0, values=[val("_materialName", "String", b"EffectDistortion", 1)], children=[
+            ("_parameters", (tex_param("_textureDistortion", "effect/texture/d.dds"),)),
+        ])
+        ep_dist = _emitter_preview("dist", [_Source(ReflectNode("EmitterData", 0, children=[("_effectMaterialData2", mat_dist)]), EmitterLayout())], {}, [])
+        self.assertTrue(ep_dist.distortion_only)
+        self.assertEqual(ep_dist.secondary["scene_distortion"], 0.25)
+
+        # 5) Null _internalEmitterData resolves via emitter_documents in build_effect_preview and emitter_paths_of
+        fixtures = Path(__file__).parent / "fixtures" / "effects"
+        doc = decode_effect_binary((fixtures / "fx_hit_common_fire_attach_a_loop.pae").read_bytes())
+        trail = decode_effect_binary((fixtures / "cdem_last_fire_circle_trail_001a.paem").read_bytes())
+        root = copy.deepcopy(doc.root)
+        v0 = root.child("_emitterVariationDataArray")[0]
+        v0.children = [(k, None if k == "_internalEmitterData" else v) for k, v in v0.children]
+        root.children = [(k, (v0,) if k == "_emitterVariationDataArray" else v) for k, v in root.children]
+        null_doc = replace(doc, root=root)
+        self.assertIn("effect/binary__/emitter/cdem_last_fire_circle_trail_001a.paem", emitter_paths_of(null_doc))
+        built = build_effect_preview("null_emb", null_doc, emitter_documents={"custom/cdem_last_fire_circle_trail_001a.paem": trail})
+        self.assertEqual(len(built.emitters), 1)
+        self.assertEqual(built.emitters[0].name, "emitter/cdem_last_fire_circle_trail_001a")
 
 
 class TextureNamingTests(unittest.TestCase):

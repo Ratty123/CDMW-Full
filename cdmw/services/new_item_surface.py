@@ -13,7 +13,7 @@ from cdmw.services.new_item_planning import NewItemPlanError
 from cdmw.services.translucency_surface import _encode_surface
 
 
-def apply_surface_settings(files, choices, *, result=None, scene=None, stop_event=None):
+def apply_surface_settings(files, choices, *, result=None, scene=None, read_fallback=None, stop_event=None):
     if not choices:
         return files
     validate_surface_settings(choices)
@@ -54,9 +54,14 @@ def apply_surface_settings(files, choices, *, result=None, scene=None, stop_even
                     continue
                 original = wrapper.textures.get(role, "")
                 local = by_lower.get(original.replace("\\", "/").casefold())
-                if local is None:
+                if local is not None:
+                    payload = side[local]
+                elif original and read_fallback is not None:
+                    payload = read_fallback(original)
+                else:
+                    payload = None
+                if payload is None:
                     raise NewItemPlanError(f"{wrapper.submesh_name}: surface editing needs the owned {role} texture.")
-                payload = side[local]
                 for choice, regions in selected:
                     raise_if_cancelled(stop_event)
                     if role == "_baseColorTexture":
@@ -69,6 +74,7 @@ def apply_surface_settings(files, choices, *, result=None, scene=None, stop_even
                 identity = hashlib.sha256(payload).hexdigest()[:16]
                 target = str(PurePosixPath(original.replace("\\", "/")).with_suffix("")) + f"_surface_{identity}.dds"
                 side[target] = payload
+                by_lower[target.casefold()] = target
                 pattern = (r'(<MaterialParameterTexture\b[^>]*\b_name="' + re.escape(role)
                            + r'"[^>]*>(?:(?!</MaterialParameterTexture>)[\s\S])*?\b_path=")[^"]*(")')
                 block, count = re.subn(pattern, lambda match: match[1] + target + match[2], block)

@@ -28,8 +28,9 @@ from types import MappingProxyType
 from typing import Callable, Iterable, List, Mapping, Optional, Protocol, Sequence, Tuple
 
 from cdmw.core.effect_binary import EffectDocument, ReflectNode, half_floats
-from cdmw.core.effect_edit import COLOR_CURVE_ID, TEMPERATURE_BRIGHTNESS, TEMPERATURE_RAMP, EmitterLayout, LookLike, emitter_paths_of
+from cdmw.core.effect_edit import COLOR_CURVE_ID, TEMPERATURE_BRIGHTNESS, TEMPERATURE_RAMP, EmitterLayout, LookLike
 from cdmw.core.effect_edit import curve_id_of, curve_is_removed, parameter_name_of
+from cdmw.core.effect_edit import emitter_paths_of as _core_emitter_paths_of
 from cdmw.services.effect_secondary_layer import secondary_layer, secondary_note
 from cdmw.domain.cancellation import RunCancelled
 
@@ -247,6 +248,7 @@ class EmitterPreview:
     depth_offset_is_temp: bool = False
     temperature_lut: Tuple[Tuple[float, float, float, float], ...] = ()
     temperature_brightness: float = 1.0
+    distortion_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -709,6 +711,7 @@ def _emitter_texture_parameters(sources, sequence):
         companion_texture, companion_mode = base_tex, 1
     elif normal_tex and normal_tex != texture:
         companion_texture, companion_mode = normal_tex, 2
+    packed_channels = False
     if "4pack" in texture.lower():
         # These atlases pack four masks into each RGBA texel; the authored
         # logical grid counts the four channels as a 2x2 subdivision.
@@ -733,6 +736,9 @@ def _emitter_texture_parameters(sources, sequence):
         uv_tiling_offset or (1.0, 1.0, 0.0, 0.0),
         blend_mode if blend_mode is not None else (3 if blend == "alpha" else 0),
         bool(normal_tex),
+        texture_is_emissive,
+        bool(emissive_tex),
+        bool(base_tex),
     )
 
 
@@ -765,8 +771,8 @@ def _emitter_preview(
         float(_read(sources, "_spawnData", "_lifeTimeMax", fallback("_lifeTimeMax", 1.0), _number)),
     )
     max_particles = int(_read(sources, "_spawnData", "_maxParticleCount", 200, _number))
-    loop_count = int(_read(sources, "_spawnData", "_loopCount", fallback("_loopCount", 0), _number))
-    loop = loop_count == -1
+    loop_count = int(_read(sources, "_spawnData", "_loopCount", fallback("_loopCount", 1), _number))
+    loop = loop_count < 0 or loop_count >= 1_000_000
     infinite_life = bool(_read(sources, "_spawnData", "_isInfiniteParticle", 0, _number))
     spawn_time = float(_read(sources, "_spawnData", "_spawnTime", fallback("_spawnTime", 0.0), _number))
     mass = float(_read(sources, "_simulationData", "_mass", 1.0, _number))
@@ -818,14 +824,21 @@ def _emitter_preview(
     (
         texture, blend, ramp, temperature_brightness, packed_channels, texture_is_mask, uses_base_colour,
         sequence, mask_texture, companion_texture, companion_mode, uv_tiling_offset, material_blend_mode,
-        has_normal_map,
+        has_normal_map, texture_is_emissive, has_emissive_tex, has_base_tex,
     ) = _emitter_texture_parameters(
         sources, sequence,
     )
 
     geometry_type = int(_read(sources, "_renderData", "_geometryType", 0, _number))
-    blend_mode_override = _read(sources, "_renderData", "_blendMode", material_blend_mode, _number)
-    blend_mode_int = int(blend_mode_override) if math.isfinite(float(blend_mode_override)) else material_blend_mode
+    raw_blend_mode = _read(sources, "_renderData", "_blendMode", None, _number)
+    if raw_blend_mode is not None and math.isfinite(float(raw_blend_mode)):
+        blend_mode_int = int(raw_blend_mode)
+        if blend_mode_int in (2, 3):
+            blend = "alpha"
+    else:
+        blend_mode_int = material_blend_mode
+    if blend_mode_int == 3 and (not texture_is_emissive or max(emissive) <= 1e-6 or brightness <= 1e-6):
+        uses_base_colour = True
     sequence_play_speed = float(_read(sources, "_renderData", "_sequencePlaySpeed", 0.0, _number))
     gpu_flags = int(_read(sources, "_renderData", "_gpuParticleRenderingFlags", 0, _number)) | int(
         _read(sources, "_renderData", "_particleRenderingFlags", 0, _number)
@@ -904,7 +917,10 @@ def _emitter_preview(
     ):
         # DXIL `c424fdfd_ps` L2024 gates `_textureMask` sampling on `_materialFlags & 0x2000`.
         mask_texture = ""
+    distortion_only = ("distortion" in material_name.lower()) and not has_emissive_tex and not has_base_tex
     secondary, unmodelled_secondary = secondary_layer(shader_material)
+    if distortion_only and "scene_distortion" not in secondary:
+        secondary["scene_distortion"] = 0.25
     secondary_status = secondary_note(name, secondary, unmodelled_secondary)
     if secondary_status:
         notes.append(secondary_status)
@@ -1077,6 +1093,7 @@ def _emitter_preview(
         depth_offset_is_temp=depth_offset_is_temp,
         temperature_lut=temperature_lut,
         temperature_brightness=effective_temp_bright,
+        distortion_only=distortion_only,
     )
 
 
@@ -1278,6 +1295,35 @@ def _colors_over_life(color_curve: Sequence[Sequence[float]], ramp: Ramp, temper
     return tuple(out)
 
 
+def _paem_path_from_name(raw_name: str) -> str:
+    cleaned = str(raw_name or "").strip().replace("\\", "/").lstrip("/")
+    if not cleaned or cleaned.casefold() == "none":
+        return ""
+    if cleaned.lower().startswith("effect/") and cleaned.lower().endswith(".paem"):
+        return cleaned
+    stem = cleaned.split("/", 1)[-1] if cleaned.startswith("emitter/") else cleaned.rsplit("/", 1)[-1]
+    if stem.lower().endswith(".paem"):
+        stem = stem[:-5]
+    return f"effect/binary__/emitter/{stem}.paem" if stem else ""
+
+
+def emitter_paths_of(document: EffectDocument) -> Tuple[str, ...]:
+    """External `.paem` paths referenced by `document`, including null-`_internalEmitterData` variations."""
+
+    paths = list(_core_emitter_paths_of(document))
+    variations = document.root.child("_emitterVariationDataArray")
+    for variation in variations if isinstance(variations, tuple) else ():
+        if _first_child(variation, "_internalEmitterData") is not None:
+            continue
+        name_value = variation.value("_emitterDataName")
+        if name_value is None:
+            continue
+        candidate = _paem_path_from_name(str(name_value.value or ""))
+        if candidate and candidate not in paths:
+            paths.append(candidate)
+    return tuple(paths)
+
+
 def build_effect_preview(
     stem: str,
     document: EffectDocument,
@@ -1308,19 +1354,32 @@ def build_effect_preview(
         name_value = variation.value("_emitterDataName")
         name = str(name_value.value) if name_value is not None else f"emitter {index}"
         embedded = _first_child(variation, "_internalEmitterData")
+        base_doc = None
         if embedded is None:
-            notes.append(f"{name}: no embedded emitter data")
-            continue
-        path = embedded.type_name.lstrip("/")
-        sources = [_Source(embedded, (layouts.get(path) if layouts else None) or EmitterLayout())]
-        base_doc = emitter_documents.get(path) if emitter_documents else None
-        if base_doc is not None:
-            sources.append(_Source(base_doc.root, EmitterLayout()))
-        elif embedded.type_name != "EmitterData":
-            notes.append(
-                f"{name}: the emitter file {path.rsplit('/', 1)[-1]} is not in the archives; the effect's own overrides "
-                "describe it, and what they leave out is what a shipped emitter typically does"
-            )
+            path = _paem_path_from_name(name)
+            if path and emitter_documents:
+                base_doc = emitter_documents.get(path)
+                if base_doc is None:
+                    target_name = path.rsplit("/", 1)[-1].casefold()
+                    base_doc = next(
+                        (doc for key, doc in emitter_documents.items() if key.rsplit("/", 1)[-1].casefold() == target_name),
+                        None,
+                    )
+            if base_doc is None:
+                notes.append(f"{name}: no embedded emitter data")
+                continue
+            sources = [_Source(base_doc.root, EmitterLayout())]
+        else:
+            path = embedded.type_name.lstrip("/")
+            sources = [_Source(embedded, (layouts.get(path) if layouts else None) or EmitterLayout())]
+            base_doc = emitter_documents.get(path) if emitter_documents else None
+            if base_doc is not None:
+                sources.append(_Source(base_doc.root, EmitterLayout()))
+            elif embedded.type_name != "EmitterData":
+                notes.append(
+                    f"{name}: the emitter file {path.rsplit('/', 1)[-1]} is not in the archives; the effect's own overrides "
+                    "describe it, and what they leave out is what a shipped emitter typically does"
+                )
         preset_name = _string_from(sources, "_renderGroupPreset")
         preset = preset_documents.get(preset_name) if preset_name and preset_documents else None
         if preset is not None:
@@ -1348,8 +1407,9 @@ def build_effect_preview(
                 if isinstance(decoded, (int, float)) or (isinstance(decoded, tuple) and len(decoded) <= 4 and all(isinstance(v, (int, float)) for v in decoded)):
                     field_values[value.name] = decoded if isinstance(decoded, tuple) else (decoded,)
         field_values['_alignMode'] = (_alignment_mode(sources),)
-        editor_emitters.append({"index": index, "name": name, "enabled": enabled, "fields": sorted(field_names), "values": field_values, "resolved": document.walk_complete and (bool(base_doc and base_doc.walk_complete) or embedded.type_name == "EmitterData")})
-        raw_built = _emitter_preview(name, sources, meshes, notes if enabled else [], emitter_file_read=base_doc is not None or embedded.type_name == "EmitterData")
+        inline_embedded = embedded is not None and embedded.type_name == "EmitterData"
+        editor_emitters.append({"index": index, "name": name, "enabled": enabled, "fields": sorted(field_names), "values": field_values, "resolved": document.walk_complete and (bool(base_doc and base_doc.walk_complete) or inline_embedded)})
+        raw_built = _emitter_preview(name, sources, meshes, notes if enabled else [], emitter_file_read=base_doc is not None or inline_embedded)
         nit_table = light_preset_nits or DEFAULT_LIGHT_PRESET_NITS
         preset_key = raw_built.emissive_light_preset.strip().lower()
         preset_nits = float(nit_table.get(preset_key, DEFAULT_LIGHT_PRESET_NITS.get(preset_key, 0.0))) if preset_key else 0.0
@@ -1569,7 +1629,7 @@ def replay_seconds(preview: Optional[EffectPreview]) -> float:
     for emitter in preview.emitters:
         if emitter.loop or emitter.infinite_life:
             return 0.0
-        spawning = emitter.spawn_time * (max(0, emitter.loop_count) + 1) if emitter.spawn_time > 0 else 0.0
+        spawning = emitter.spawn_time * max(1, emitter.loop_count) if emitter.spawn_time > 0 else 0.0
         span = max(emitter.start_delay) + spawning + max(emitter.life)
         longest = max(longest, span / max(0.01, emitter.simulation_speed))
     return min(3600.0, longest + REPLAY_PAUSE_SECONDS) if longest > 0 else 0.0

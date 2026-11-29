@@ -1289,7 +1289,7 @@ pub(crate) fn effect_emitter_particles_with_context(
             if surface_spawn || mesh_index.is_some() {
                 10000
             } else {
-                64
+                max_particles_per_emitter.max(64)
             },
         );
     let authored_maximum = emitter
@@ -1329,12 +1329,12 @@ pub(crate) fn effect_emitter_particles_with_context(
         .filter(|value| value.is_finite())
         .unwrap_or(0.0)
         .max(0.0);
-    let repeats = emitter
+    let plays = emitter
         .get("loop_count")
         .and_then(Value::as_i64)
-        .unwrap_or(0)
-        .clamp(0, 1000);
-    let spawn_time = spawn_time * (repeats + 1) as f32;
+        .unwrap_or(1)
+        .clamp(1, 1000);
+    let spawn_time = spawn_time * plays as f32;
     let last_birth = if looping {
         simulation_time
     } else {
@@ -1570,14 +1570,13 @@ pub(crate) fn effect_emitter_particles_with_context(
         );
         let (ribbon_uv_rect, ribbon_seq_info, ribbon_frame_blend, ribbon_fourpack) =
             effect_sequence_frames(emitter, rep_seq_progress);
-        let ribbon_channel =
-            if emitter.get("texture_channels").and_then(Value::as_u64) == Some(4)
-                || emitter.get("texture_is_mask").and_then(Value::as_bool) == Some(true)
-            {
-                0
-            } else {
-                -1
-            };
+        let (ribbon_channel, ribbon_fourpack) = resolve_texture_channel(
+            emitter,
+            texture_index,
+            ribbon_fourpack,
+            emitter_index as f32 * 173.17 + 37.1,
+            false,
+        );
         let is_flipbook = ribbon_seq_info[0] > 1.5
             || ribbon_seq_info[1] > 1.5
             || ribbon_uv_rect[2] < 0.999
@@ -1840,22 +1839,18 @@ pub(crate) fn effect_emitter_particles_with_context(
                 flipbook_progress(emitter, age, life, progress, held, sequence_play_speed);
             let (uv_rect, sequence_info, frame_blend, fourpack_quad) =
                 effect_sequence_frames(emitter, sequence_progress);
-            let texture_channel = if fourpack_quad {
-                0
-            } else if emitter.get("texture_channels").and_then(Value::as_u64) == Some(4) {
-                (seed_unit(seed + 37.1) * 4.0).floor().min(3.0) as i32
-            } else if emitter.get("texture_is_mask").and_then(Value::as_bool) == Some(true) {
-                0
-            } else if kind == "mesh"
+            let is_mesh_untextured = kind == "mesh"
                 && emitter
                     .get("texture")
                     .and_then(Value::as_str)
-                    .is_none_or(str::is_empty)
-            {
-                -2
-            } else {
-                -1
-            };
+                    .is_none_or(str::is_empty);
+            let (texture_channel, fourpack_quad) = resolve_texture_channel(
+                emitter,
+                texture_index,
+                fourpack_quad,
+                seed + 37.1,
+                is_mesh_untextured,
+            );
             if kind == "mesh"
                 && emitter
                     .get("particle_faces")
@@ -1902,6 +1897,8 @@ pub(crate) fn effect_emitter_particles_with_context(
                 if let Some(mesh_index) = mesh_index {
                     let mat_pair = material.gpu_with_flags(false, false, 0);
                     let mat_ext = material.gpu_extended();
+                    let extra2_flags = (u32::from(material.depth_offset_is_temp) << 3)
+                        | (u32::from(fourpack_quad) << 4);
                     mesh_instances.push(cdmw_render_wgpu::EffectMeshInstance {
                         mesh_index,
                         texture_index,
@@ -1925,6 +1922,14 @@ pub(crate) fn effect_emitter_particles_with_context(
                             material_shading: mat_ext.1,
                             material_uv: mat_ext.2,
                             sprite_options: [texture_channel as f32, frame_blend, 1.0, 1.0],
+                            uv_rect,
+                            sequence_info,
+                            material_extra2: [
+                                material.optical_flow_strength,
+                                material.temperature_brightness,
+                                material.depth_offset,
+                                extra2_flags as f32,
+                            ],
                         },
                     });
                 } else {
@@ -2115,27 +2120,38 @@ pub(crate) fn effect_emitter_particles_with_context(
                 }
                 let final_right = (right_axis * size.x * 0.5).to_array();
                 let final_up = (up_axis * size.y * stretch.clamp(1.0, 20.0) * 0.5).to_array();
-                instances.push(EffectBillboardInstance {
-                    center: center.to_array(),
-                    axis_right: final_right,
-                    axis_up: final_up,
-                    colour,
-                    uv_rect,
-                    texture_channel,
-                    frame_blend,
-                    triangle_uvs: None,
-                    texture_index,
-                    blend,
-                    depth: 0.0,
-                    material,
-                    sequence_info,
-                    fourpack_quad,
-                    triangle_flipbook: false,
-                });
+                let distortion_only = emitter
+                    .get("distortion_only")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if !distortion_only {
+                    instances.push(EffectBillboardInstance {
+                        center: center.to_array(),
+                        axis_right: final_right,
+                        axis_up: final_up,
+                        colour,
+                        uv_rect,
+                        texture_channel,
+                        frame_blend,
+                        triangle_uvs: None,
+                        texture_index,
+                        blend,
+                        depth: 0.0,
+                        material,
+                        sequence_info,
+                        fourpack_quad,
+                        triangle_flipbook: false,
+                    });
+                }
                 let scene_dist = scene_distortion_at(emitter, progress);
-                if scene_dist > 1.0e-4 && instances.len() < max_instances_per_emitter {
+                let dist_strength = if distortion_only {
+                    scene_dist.max(0.25)
+                } else {
+                    scene_dist
+                };
+                if dist_strength > 1.0e-4 && instances.len() < max_instances_per_emitter {
                     let mut dist_mat = material;
-                    dist_mat.distortion = scene_dist;
+                    dist_mat.distortion = dist_strength;
                     instances.push(EffectBillboardInstance {
                         center: center.to_array(),
                         axis_right: final_right,
@@ -2171,17 +2187,13 @@ pub(crate) fn effect_emitter_particles_with_context(
         );
         let (ribbon_uv_rect, ribbon_seq_info, ribbon_frame_blend, ribbon_fourpack) =
             effect_sequence_frames(emitter, rep_seq_progress);
-        let ribbon_channel = if ribbon_fourpack {
-            0
-        } else if emitter.get("texture_channels").and_then(Value::as_u64) == Some(4) {
-            (seed_unit(emitter_index as f32 * 173.17 + 37.1) * 4.0)
-                .floor()
-                .min(3.0) as i32
-        } else if emitter.get("texture_is_mask").and_then(Value::as_bool) == Some(true) {
-            0
-        } else {
-            -1
-        };
+        let (ribbon_channel, ribbon_fourpack) = resolve_texture_channel(
+            emitter,
+            texture_index,
+            ribbon_fourpack,
+            emitter_index as f32 * 173.17 + 37.1,
+            false,
+        );
         let is_flipbook = ribbon_seq_info[0] > 1.5
             || ribbon_seq_info[1] > 1.5
             || ribbon_uv_rect[2] < 0.999
@@ -2211,6 +2223,28 @@ pub(crate) fn effect_emitter_particles_with_context(
         billboards: instances,
         meshes: mesh_instances,
         carrier_anchors,
+    }
+}
+
+fn resolve_texture_channel(
+    emitter: &Value,
+    texture_index: usize,
+    fourpack_quad: bool,
+    seed: f32,
+    is_mesh_untextured: bool,
+) -> (i32, bool) {
+    if is_mesh_untextured {
+        (-2, false)
+    } else if texture_index == 0 {
+        (-1, false)
+    } else if fourpack_quad {
+        (0, true)
+    } else if emitter.get("texture_channels").and_then(Value::as_u64) == Some(4) {
+        ((seed_unit(seed) * 4.0).floor().min(3.0) as i32, false)
+    } else if emitter.get("texture_is_mask").and_then(Value::as_bool) == Some(true) {
+        (4, false)
+    } else {
+        (-1, false)
     }
 }
 
@@ -3034,7 +3068,7 @@ mod tests {
             0,
             1.5,
             0.005,
-            0,
+            1,
             Mat4::IDENTITY,
             Vec3::X,
             Vec3::Y,
@@ -3172,7 +3206,7 @@ mod tests {
         torch5b["depth_offset_is_temp"] = json!(true);
 
         let res = effect_emitter_particles_with_context(
-            &torch5b, 0, 2.5, 0.005, 0, base_rot, Vec3::X, Vec3::Y, -Vec3::Z, 64, view, None, None, &ctx,
+            &torch5b, 0, 2.5, 0.005, 1, base_rot, Vec3::X, Vec3::Y, -Vec3::Z, 64, view, None, None, &ctx,
         );
         assert!(res.billboards.len() >= 10);
         let min_y = res.billboards.iter().map(|b| b.center[1]).fold(f32::INFINITY, f32::min);
@@ -3238,5 +3272,92 @@ mod tests {
             (r1 - (1.0 / (128.0 / 30.0))).abs() < 1e-4,
             "128-frame infinite ribbon at t=1s should be ~7/30 through atlas (~0.234), got {r1}"
         );
+    }
+
+    #[test]
+    fn vfx_fixes_mask_min_ra_distortion_only_loop_count_burst_and_fallback_guard() {
+        let view = LightningView {
+            eye: Vec3::Z * 5.0,
+            vertical_fov: 0.8,
+            height: 480.0,
+        };
+        let motion_fn = |_: f32| Mat4::IDENTITY;
+        let ctx = EffectSimContext {
+            motion_transform_at: &motion_fn,
+            world_time: 0.5,
+            ..EffectSimContext::default()
+        };
+
+        // 1. texture_is_mask == true with uploaded texture_index != 0 uses MASK_MIN_RA (channel 4).
+        let mut mask_em = emitter();
+        mask_em["texture_is_mask"] = json!(true);
+        let mask_res = effect_emitter_particles_with_context(
+            &mask_em, 0, 0.5, 0.01, 2, Mat4::IDENTITY, Vec3::X, Vec3::Y, -Vec3::Z, 64, view, None, None, &ctx,
+        );
+        assert_eq!(mask_res.billboards.len(), 1);
+        assert_eq!(mask_res.billboards[0].texture_channel, 4);
+        assert!(!mask_res.billboards[0].fourpack_quad);
+
+        // 2. texture_index == 0 guard forces texture_channel = -1 and fourpack_quad = false.
+        let mut fallback_em = emitter();
+        fallback_em["texture_is_mask"] = json!(true);
+        fallback_em["texture_channels"] = json!(4);
+        fallback_em["sequence"] = json!([4, 4]);
+        let fallback_res = effect_emitter_particles_with_context(
+            &fallback_em, 0, 0.5, 0.01, 0, Mat4::IDENTITY, Vec3::X, Vec3::Y, -Vec3::Z, 64, view, None, None, &ctx,
+        );
+        assert_eq!(fallback_res.billboards.len(), 1);
+        assert_eq!(fallback_res.billboards[0].texture_channel, -1);
+        assert!(!fallback_res.billboards[0].fourpack_quad);
+
+        // 3. distortion_only emits ONLY EffectBlendMode::Distortion (no Alpha quad) with strength >= 0.25.
+        let mut dist_em = emitter();
+        dist_em["distortion_only"] = json!(true);
+        let dist_res = effect_emitter_particles_with_context(
+            &dist_em, 0, 0.5, 0.01, 1, Mat4::IDENTITY, Vec3::X, Vec3::Y, -Vec3::Z, 64, view, None, None, &ctx,
+        );
+        assert_eq!(dist_res.billboards.len(), 1);
+        assert_eq!(dist_res.billboards[0].blend, EffectBlendMode::Distortion);
+        assert!(dist_res.billboards[0].material.distortion >= 0.25);
+
+        // 4. loop_count == 1 plays once (spawn_time * 1), not twice; loop_count == 0 keeps 1 play.
+        let mut loop_em = emitter();
+        loop_em["loop"] = json!(false);
+        loop_em["burst"] = json!(1);
+        loop_em["life"] = json!([0.1, 0.1]);
+        loop_em["bursts_per_second"] = json!(30.0);
+        loop_em["spawn_time"] = json!(1.0);
+        loop_em["loop_count"] = json!(1);
+        assert!(draw(&loop_em, 1.5).is_empty());
+        loop_em["loop_count"] = json!(0);
+        assert!(draw(&loop_em, 1.5).is_empty());
+
+        // 5. Normal quality (particle_limit = 256) allows burst > 64 (e.g. 128 Blood burst).
+        let mut burst_em = emitter();
+        burst_em["burst"] = json!(128);
+        burst_em["max_particles"] = json!(256);
+        let burst_res = effect_emitter_particles_with_context(
+            &burst_em, 0, 0.5, 0.01, 1, Mat4::IDENTITY, Vec3::X, Vec3::Y, -Vec3::Z, 256, view, None, None, &ctx,
+        );
+        assert_eq!(burst_res.billboards.len(), 128);
+
+        // 6. Mesh particle forwards flipbook sequence_info, uv_rect, frame_blend, and fourpack_quad.
+        let mut mesh_em = emitter();
+        mesh_em["kind"] = json!("mesh");
+        mesh_em["texture"] = json!("effect/blood_atlas.dds");
+        mesh_em["texture_channels"] = json!(4);
+        mesh_em["sequence"] = json!([4, 4]);
+        mesh_em["logical_sequence"] = json!([8, 8]);
+        mesh_em["particle_vertices"] = json!([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        mesh_em["particle_faces"] = json!([[0, 1, 2]]);
+        let mesh_res = effect_emitter_particles_with_context(
+            &mesh_em, 0, 0.5, 0.01, 1, Mat4::IDENTITY, Vec3::X, Vec3::Y, -Vec3::Z, 256, view, None, Some(0), &ctx,
+        );
+        assert_eq!(mesh_res.meshes.len(), 1);
+        let p = &mesh_res.meshes[0].particle;
+        assert_eq!(p.sequence_info[0], 8.0);
+        assert_eq!(p.sequence_info[1], 8.0);
+        assert!(p.sequence_info[2] > 0.0);
+        assert_eq!((p.material_extra2[3] as u32) & 16u32, 16u32);
     }
 }

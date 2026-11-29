@@ -98,6 +98,14 @@ class EffectPlaybackControls(QWidget):
     def set_replay_seconds(self, seconds):
         """The shown effect's length for Loop; 0 when it keeps running by itself."""
         self._replay_seconds = max(0.0, float(seconds or 0.0))
+        if self._replay_seconds > 0.0:
+            self.loop.setToolTip(
+                f'Replay this one-shot effect every {self._replay_seconds:.2f} s after it finishes.'
+            )
+        else:
+            self.loop.setToolTip(
+                'Replay an effect that plays once after it finishes. Continuous effects keep running either way.'
+            )
         self._send_loop()
 
     def _send_loop(self):

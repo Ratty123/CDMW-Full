@@ -327,6 +327,13 @@ class EffectLibraryModel(QAbstractTableModel):
             details.append(translate_active_ui_text("Categories are inferred from names; preview the effect to check its appearance."))
             if item.behavior == "Unknown":
                 details.append(translate_active_ui_text("Timing metadata is unavailable or incomplete."))
+            elif item.behavior == "One-shot" and item.facts is not None:
+                duration = max(
+                    float(getattr(item.facts, "life_cycle_time", 0.0) or 0.0),
+                    float(getattr(item.facts, "max_spawnable_time", 0.0) or 0.0),
+                )
+                if duration > 0.0:
+                    details.append(f"Duration: {duration:.2g} s")
             if item.facts is not None:
                 for path in getattr(item.facts, 'missing_dependencies', ()):
                     details.append('Missing: ' + path)

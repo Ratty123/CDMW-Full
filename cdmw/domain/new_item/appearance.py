@@ -118,15 +118,39 @@ def dye_color_groups(index) -> Tuple[Tuple[str, Tuple[Tuple[float, float, float]
     return tuple(out)
 
 
+GLOW_STRENGTH_MAX_GAME = 20.0
+
+
+def glow_percent_to_intensity(percent: float) -> float:
+    """Map perceptual 0–100% glow strength to game intensity 0.0–20.0."""
+
+    value = float(percent)
+    if not math.isfinite(value):
+        return 0.0
+    pct = min(100.0, max(0.0, value))
+    return round(GLOW_STRENGTH_MAX_GAME * (pct / 100.0) ** 2, 3)
+
+
+def glow_intensity_to_percent(intensity: float) -> int:
+    """Map game glow intensity 0.0–20.0 back to a 0–100% perceptual slider step."""
+
+    value = float(intensity)
+    if not math.isfinite(value) or value <= 0.0:
+        return 0
+    clamped = min(GLOW_STRENGTH_MAX_GAME, value)
+    return int(round(100.0 * math.sqrt(clamped / GLOW_STRENGTH_MAX_GAME)))
+
+
 def glow_feedback(intensity: float, pulse_frequency: float = 0.0) -> str:
-    """What the HDR preview does with this glow: halo above 1, pulsing when animated."""
+    """What the HDR preview does with this glow: subtle up to 0.5, HDR bloom halo above 0.5."""
 
     intensity = float(intensity)
     if not math.isfinite(intensity) or intensity <= 0.0:
-        return "No glow: the part does not emit light."
-    halo = "an HDR bloom halo spreads beyond the part" if intensity > 1.0 else "it glows without a bloom halo"
+        return "No glow (0% · 0.00): the part does not emit light."
+    percent = glow_intensity_to_percent(intensity)
+    halo = "a visible HDR bloom halo spreads beyond the part" if intensity > 0.5 else "subtle glow without a bloom halo"
     pulse = f"; pulses {pulse_frequency:g} time(s) a second" if pulse_frequency > 0 else ""
-    return f"Intensity {intensity:g}: {halo}{pulse}. Viewport preview; verify the glow in game."
+    return f"Strength {percent}% ({intensity:.2f}): {halo}{pulse}. Viewport preview; verify the glow in game."
 
 
 @dataclass(frozen=True)
@@ -163,6 +187,7 @@ __all__ = [
     "CURATED_GROUP_LABEL",
     "DyeTestState",
     "FINISH_PRESETS",
+    "GLOW_STRENGTH_MAX_GAME",
     "HIGHLIGHTS",
     "TextureStripRow",
     "dye_color_groups",
@@ -170,5 +195,7 @@ __all__ = [
     "dye_target_status",
     "finish_edit",
     "glow_feedback",
+    "glow_intensity_to_percent",
+    "glow_percent_to_intensity",
     "texture_strip_rows",
 ]

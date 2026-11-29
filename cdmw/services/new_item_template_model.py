@@ -156,7 +156,7 @@ def transform_template_pac(payload, matrix, *, stop_event=None):
     return bytes(result)
 
 
-def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, shader_controls=(), transform=(), on_log=None, on_progress=None, stop_event=None):
+def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, shader_controls=(), transform=(), surface_settings=(), on_log=None, on_progress=None, stop_event=None):
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, rewrite_emission
     from cdmw.services.new_item_planning import ModelFiles, NewItemPlanError
     from cdmw.services.new_item_materials import encode_emissive_solid
@@ -166,6 +166,8 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
         raise NewItemPlanError("The template has no editable model.")
     selected_glow = {name.casefold() for name in (glow.parts if glow else ())}
     selected_glass = {name.casefold() for name in (translucency.parts if translucency else ())}
+    surface_names = {name.casefold() for name, _choice in surface_settings}
+    selected_surface = {name.casefold() for name, choice in surface_settings if choice.wanted}
     found_glow, found_glass, found_controls = set(), set(), set()
     from cdmw.domain.mesh.shader_controls import EYE_COVER, validate_choices
     validate_choices(shader_controls, glow_parts=tuple(selected_glow), translucent_parts=tuple(selected_glass), equipment=True)
@@ -188,6 +190,8 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
         original = snapshot.payload(xml)
         text = original.decode("utf-8-sig")
         glass = {}
+        surface_in_xml = set()
+        wanted_surface_in_xml = set()
         has_emission = False
         for row in find_material_wrappers(text):
             name = row.submesh_name.casefold()
@@ -198,10 +202,22 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
             if name in selected_glass:
                 found_glass.add(name)
                 glass[name] = translucency.values_for(name)
+            if name in surface_names:
+                surface_in_xml.add(name)
+            if name in selected_surface:
+                wanted_surface_in_xml.add(name)
         if glass:
             from cdmw.services.new_item_template_materials import bake_template_translucency
 
             text, textures, baked_notes = bake_template_translucency(snapshot, text, path, glass,
+                on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+            side.update(textures)
+            notes.extend(baked_notes)
+        surface_bake_parts = wanted_surface_in_xml - set(glass)
+        if surface_bake_parts:
+            from cdmw.services.new_item_template_materials import bake_template_surface
+
+            text, textures, baked_notes = bake_template_surface(snapshot, text, path, surface_bake_parts,
                 on_log=on_log, on_progress=on_progress, stop_event=stop_event)
             side.update(textures)
             notes.extend(baked_notes)
@@ -274,11 +290,21 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
                 read_shader_texture, stop_event=stop_event, allow_missing=True, on_log=on_log)
             side.update(textures)
             found_controls.update(matched)
-        if has_emission or glass or shader_controls:
+        if has_emission or glass or shader_controls or surface_in_xml:
             side[xml] = (b"\xef\xbb\xbf" if original.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8")
     missing = (selected_glow - found_glow) | (selected_glass - found_glass) | ({name.casefold() for name, _ in shader_controls} - found_controls)
     if missing:
         raise NewItemPlanError("Template material bindings were not found: " + ", ".join(sorted(missing)))
     side.update({path: data for path, data in geometry.items() if path != paths[0]})
-    return ModelFiles(pac_data=geometry[paths[0]], side_files=side, material_route="template",
-                      notes=tuple(notes))
+    model_files = ModelFiles(pac_data=geometry[paths[0]], side_files=side, material_route="template",
+                             notes=tuple(notes))
+    if surface_settings:
+        from cdmw.services.new_item_surface import apply_surface_settings
+
+        model_files = apply_surface_settings(
+            model_files,
+            surface_settings,
+            read_fallback=lambda entry_path: snapshot.payload(entry_path) if snapshot.has_entry(entry_path) else None,
+            stop_event=stop_event,
+        )
+    return model_files

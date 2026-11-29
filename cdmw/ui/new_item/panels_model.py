@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QRadioButton,
     QScrollArea,
     QSizePolicy,
+    QSlider,
     QSplitter,
     QTabWidget,
     QToolButton,
@@ -173,16 +174,57 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         """Set the Surface part's colour, roughness and metallic from a finish preset."""
 
         editor = self.surface_editor
-        if (
-            self._controller.draft.model_source is ModelSource.TEMPLATE
-            or self._controller.model_import is None
-            or editor.part.currentData() is None
-        ):
-            self._controller.status_message.emit("Import a model and choose a part under Surface first.", True)
+        selected_part = self.appearance_studio.part.currentData()
+        if selected_part is not None:
+            index = editor.part.findData(selected_part)
+            if index >= 0 and editor.part.currentIndex() != index:
+                editor.part.setCurrentIndex(index)
+        part_name = editor.part.currentData()
+        if part_name is None:
+            self._controller.status_message.emit("Choose a template or import a model and select a part first.", True)
             return
         if not editor.isChecked():
             editor.setChecked(True)
         editor._set_choice(edit)
+        if self.appearance_studio.finish.currentData() == "glowing_rune":
+            target_folded = str(part_name).casefold()
+            with QSignalBlocker(self.glow_parts):
+                for row in range(self.glow_parts.count()):
+                    item = self.glow_parts.item(row)
+                    item_name = str(item.data(Qt.ItemDataRole.UserRole) or item.text())
+                    if item_name.casefold() == target_folded:
+                        item.setCheckState(Qt.CheckState.Checked)
+            with QSignalBlocker(self.glow_box):
+                self.glow_box.setChecked(True)
+            self._set_glow_details_visible(True)
+            if edit.color is not None:
+                self._controller.draft.glow_color = tuple(float(channel) for channel in edit.color)
+            self._set_glow_swatch()
+            self._glow_changed()
+
+    def _appearance_part_selected(self, part_name: str) -> None:
+        if getattr(self, "_syncing_surface_part", False):
+            return
+        self._syncing_surface_part = True
+        try:
+            index = self.surface_editor.part.findData(part_name)
+            if index >= 0 and self.surface_editor.part.currentIndex() != index:
+                self.surface_editor.part.setCurrentIndex(index)
+        finally:
+            self._syncing_surface_part = False
+
+    def _surface_part_changed(self, _index: int) -> None:
+        if getattr(self, "_syncing_surface_part", False):
+            return
+        self._syncing_surface_part = True
+        try:
+            part_name = self.surface_editor.part.currentData()
+            if part_name is not None:
+                index = self.appearance_studio.part.findData(part_name)
+                if index >= 0 and self.appearance_studio.part.currentIndex() != index:
+                    self.appearance_studio.part.setCurrentIndex(index)
+        finally:
+            self._syncing_surface_part = False
 
     # ------------------------------------------------------------------ texture maps
 
@@ -198,7 +240,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.texture_thumbnails.cancel()
         self.appearance_studio.set_texture_rows(self._controller.material_texture_rows(),
                                                 self._controller.draft.texture_overrides)
-        if self.appearance_studio.isVisible():
+        if self.appearance_studio.isVisible() and self.appearance_studio.isChecked():
             self._request_texture_thumbnails()
 
     def _request_texture_thumbnails(self) -> None:
@@ -356,7 +398,10 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         for widget in (self.plain_pbr, self.own_sheath):
             appearance_layout.addWidget(widget)
         self._build_model_appearance_controls(model, appearance_layout, import_row)
+        self._syncing_surface_part = False
         self.appearance_studio.finish_chosen.connect(self._apply_finish_preset)
+        self.appearance_studio.part_selected.connect(self._appearance_part_selected)
+        self.surface_editor.part.currentIndexChanged.connect(self._surface_part_changed)
         self.appearance_studio.paint_requested.connect(lambda: self._appearance_handoff("paint"))
         self.appearance_studio.blender_requested.connect(lambda: self._appearance_handoff("blender"))
         from cdmw.ui.new_item.texture_thumbnails import TextureThumbnailLoader
@@ -370,16 +415,15 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         controller.template_changed.connect(lambda _key: self._clear_icon_thumbnail())
         controller.model_import_changed.connect(lambda _model: self.refresh_texture_maps())
         controller.model_changed.connect(lambda _model: self.refresh_texture_maps())
-        self.glow_intensity.valueChanged.connect(lambda _value: self._refresh_glow_feedback())
         self.blender_details.layout().insertWidget(0, self.blender_details.toggle)
-        # Each finished section becomes a collapsible card (expanded); the sections
+        # Each finished section becomes a collapsible card (collapsed by default); the sections
         # themselves, their object names and checkable states are unchanged.
         from PySide6.QtWidgets import QGroupBox
         from cdmw.ui.new_item.collapsible_card import wrap_in_cards
         sections = [appearance_layout.itemAt(index).widget() for index in range(appearance_layout.count())]
         self.appearance_cards = wrap_in_cards(appearance_layout, [
             widget for widget in sections
-            if isinstance(widget, QGroupBox) and widget is not self.appearance_studio])
+            if isinstance(widget, QGroupBox) and widget is not self.appearance_studio], expanded=False)
         appearance_layout.addStretch(1)
         # Model section order: the file, then what prepares it (Mesh Editor, cloth,
         # weights), then the details to read when something needs attention.
@@ -938,19 +982,38 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         glow_row.addWidget(self.glow_color_button)
         self.glow_strength_label = QLabel("Strength")
         glow_row.addWidget(self.glow_strength_label)
+        from cdmw.domain.new_item.appearance import glow_feedback, glow_intensity_to_percent
         from cdmw.ui.wheel_guard import enable_focused_wheel
+        self.glow_strength_slider = QSlider(Qt.Orientation.Horizontal)
+        self.glow_strength_slider.setObjectName("new_item_glow_strength_slider")
+        self.glow_strength_slider.setRange(0, 100)
+        self.glow_strength_slider.setSingleStep(1)
+        self.glow_strength_slider.setPageStep(5)
+        self.glow_strength_slider.setValue(glow_intensity_to_percent(4.0))
+        self.glow_strength_slider.setToolTip(
+            "Perceptual glow strength (0–100%, mapped to game intensity 0–20). Subtle glow up to 0.5; HDR bloom halo above 0.5."
+        )
+        self.glow_strength_slider.valueChanged.connect(self._glow_strength_slider_changed)
+        glow_row.addWidget(self.glow_strength_slider, 1)
+        self.glow_strength_readout = QLabel(f"{glow_intensity_to_percent(4.0)}% ({4.0:.2f})")
+        self.glow_strength_readout.setObjectName("new_item_glow_strength_readout")
+        glow_row.addWidget(self.glow_strength_readout)
         self.glow_intensity = enable_focused_wheel(QDoubleSpinBox())
-        self.glow_intensity.setRange(0.1, 20.0)
-        self.glow_intensity.setSingleStep(0.5)
-        self.glow_intensity.setDecimals(1)
+        self.glow_intensity.setRange(0.0, 20.0)
+        self.glow_intensity.setSingleStep(0.1)
+        self.glow_intensity.setDecimals(2)
         self.glow_intensity.setValue(4.0)
+        self.glow_intensity.setVisible(False)
         self.glow_intensity.setToolTip(
             "How strongly the selected parts glow. Shipped emissive equipment commonly uses 1 to 10; the format limit is 20."
         )
-        self.glow_intensity.valueChanged.connect(lambda _value: self._glow_changed())
+        self.glow_intensity.valueChanged.connect(self._glow_intensity_changed)
         glow_row.addWidget(self.glow_intensity)
-        glow_row.addStretch(1)
         glow_layout.addLayout(glow_row)
+        self.glow_box_feedback = QLabel(glow_feedback(0.0))
+        self.glow_box_feedback.setObjectName("new_item_glow_box_feedback")
+        self.glow_box_feedback.setWordWrap(True)
+        glow_layout.addWidget(self.glow_box_feedback)
         from cdmw.ui.new_item.glow_animation_editor import GlowAnimationEditor
         self.glow_animation = GlowAnimationEditor(self.glow_box)
         self.glow_animation.refresh(self._controller.draft.glow_animation, self._controller.draft.glow_rgb)
@@ -960,7 +1023,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             self.glow_parts,
             self.glow_color_button,
             self.glow_strength_label,
-            self.glow_intensity,
+            self.glow_strength_slider,
+            self.glow_strength_readout,
+            self.glow_box_feedback,
             self.glow_animation,
         )
         self.glow_box.toggled.connect(self._set_glow_details_visible)
@@ -1517,35 +1582,72 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         with QSignalBlocker(self.keep_physics):
             self.keep_physics.setChecked(bool(draft.keep_template_physics))
 
+    def _glow_strength_slider_changed(self, percent: int) -> None:
+        from cdmw.domain.new_item.appearance import glow_percent_to_intensity
+
+        intensity = glow_percent_to_intensity(percent)
+        self.glow_strength_readout.setText(f"{int(percent)}% ({intensity:.2f})")
+        with QSignalBlocker(self.glow_intensity):
+            self.glow_intensity.setValue(intensity)
+        self._glow_changed()
+
+    def _glow_intensity_changed(self, value: float) -> None:
+        from cdmw.domain.new_item.appearance import glow_intensity_to_percent
+
+        percent = glow_intensity_to_percent(value)
+        self.glow_strength_readout.setText(f"{percent}% ({float(value):.2f})")
+        with QSignalBlocker(self.glow_strength_slider):
+            self.glow_strength_slider.setValue(percent)
+        self._glow_changed()
+
     def _refresh_glow_feedback(self) -> None:
         draft = self._controller.draft
-        if draft.glow_parts:
-            self.appearance_studio.set_glow(
-                float(draft.glow_intensity),
-                float(getattr(draft.glow_animation, "pulse_frequency", 0.0) or 0.0),
-            )
-        else:
-            self.appearance_studio.set_glow(0.0, 0.0)
+        intensity = float(draft.glow_intensity) if draft.glow_parts else 0.0
+        pulse = float(getattr(draft.glow_animation, "pulse_frequency", 0.0) or 0.0) if draft.glow_parts else 0.0
+        self.appearance_studio.set_glow(intensity, pulse)
+        box_feedback = getattr(self, "glow_box_feedback", None)
+        if box_feedback is not None:
+            from cdmw.domain.new_item.appearance import glow_feedback
+            box_feedback.setText(glow_feedback(intensity, pulse))
 
     def refresh_glow_parts(self) -> None:
         """Fill the part list from the chosen template, keeping what was already ticked."""
+        from cdmw.domain.new_item.appearance import glow_intensity_to_percent
 
         self._sync_appearance_toggles()
         chosen = set(self._controller.draft.glow_parts)
         self.glow_animation.refresh(self._controller.draft.glow_animation, self._controller.draft.glow_rgb)
-        self.glow_intensity.blockSignals(True)
-        self.glow_intensity.setValue(self._controller.draft.glow_intensity)
-        self.glow_intensity.blockSignals(False)
+        intensity = float(self._controller.draft.glow_intensity)
+        percent = glow_intensity_to_percent(intensity)
+        with QSignalBlocker(self.glow_intensity):
+            self.glow_intensity.setValue(intensity)
+        with QSignalBlocker(self.glow_strength_slider):
+            self.glow_strength_slider.setValue(percent)
+        self.glow_strength_readout.setText(f"{percent}% ({intensity:.2f})")
         self._set_glow_swatch()
         parts = self._controller.material_parts()
         self.translucency_editor.refresh(parts, self._controller.draft.translucency,
                                          authored=self._controller.material_authored_translucency())
-        source = self._controller.model_import if self._controller.draft.model_source is ModelSource.IMPORTED else None
+        is_imported = self._controller.draft.model_source is ModelSource.IMPORTED and self._controller.model_import is not None
+        source = self._controller.model_import if is_imported else None
         mesh = getattr(getattr(source, "scene", None), "mesh", None)
-        self.surface_editor.refresh(parts, self._controller.draft.surface_settings,
-            enabled=source is not None, mesh=mesh, glow=glow_choice(self._controller.draft))
-        self.appearance_studio.apply_finish.setEnabled(
-            source is not None and self.surface_editor.part.currentData() is not None
+        self.surface_editor.refresh(
+            parts,
+            self._controller.draft.surface_settings,
+            enabled=bool(parts),
+            mesh=mesh,
+            glow=glow_choice(self._controller.draft),
+            reason="" if parts else "Choose a template or import a model first to edit surface colour and reflections.",
+            template_mode=not is_imported,
+        )
+        self.appearance_studio.set_parts(parts, self.surface_editor.part.currentData())
+        finish_enabled = bool(parts) and self.surface_editor.part.currentData() is not None
+        self.appearance_studio.finish.setEnabled(finish_enabled)
+        self.appearance_studio.part.setEnabled(finish_enabled)
+        self.appearance_studio.apply_finish.setEnabled(finish_enabled)
+        self.appearance_studio.set_handoff_availability(
+            is_imported,
+            "" if is_imported else "Import a custom model to use 3D PBR Paint or Blender Bridge.",
         )
         self._refresh_glow_feedback()
         self._refresh_body_visibility()
@@ -1681,7 +1783,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
 
     def _surface_changed(self, choices) -> None:
         self._controller.draft.surface_settings = choices
-        if choices:
+        if choices and self._controller.draft.model_source is ModelSource.IMPORTED:
             self.plain_pbr.setChecked(True)
         self._controller.invalidate_plan()
         self._sync_glow_preview()
@@ -1787,8 +1889,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
 
         self._update_material_overlap_warning()
         preview = self.preview
-        source = self._controller.model_import
+        source = self._controller.model_import if self._controller.draft.model_source is ModelSource.IMPORTED else None
         if source is None:
+            self.surface_editor.update_glow(None, glow_choice(self._controller.draft))
             if self._controller.draft.template_key is not None:
                 self._appearance_preview_timer.start()
             return

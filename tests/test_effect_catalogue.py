@@ -230,6 +230,162 @@ class DependencyLoopClassificationTests(unittest.TestCase):
         self.assertEqual(EffectLibraryRow.from_stem(STEM, cat_dis.get(STEM)).behavior, "One-shot")
         self.assertNotIn(paem_path, cat_dis.get(STEM).missing_dependencies)
 
+    def test_null_embedded_emitter_sentinel_loop_pasg_and_stale_root_flags(self) -> None:
+        import struct
+        from types import SimpleNamespace
+        from cdmw.core.effect_binary import ReflectNode, ReflectValue
+        from cdmw.core.effect_writer import serialize_effect, set_typed_value
+        from cdmw.services.effect_catalogue import build_effect_catalogue
+        from cdmw.services.effect_catalogue_dependencies import DependencyIndex, _variation_base_paem_path
+        from cdmw.ui.new_item.effect_library_model import EffectLibraryModel, EffectLibraryRow
+        from tests.test_effect_authoring import Snapshot, STEM
+
+        self.assertEqual(CATALOGUE_SCHEMA, 6)
+
+        # _variation_base_paem_path resolves null emb via _emitterDataName + known_paths basename match.
+        v_null = ReflectNode(
+            "EmitterVariationData",
+            0,
+            values=[ReflectValue("_emitterDataName", "String", 1, b"emitter/custom_beam", 0)],
+            children=[("_internalEmitterData", None)],
+        )
+        self.assertEqual(_variation_base_paem_path(v_null, None), "effect/binary__/emitter/custom_beam.paem")
+        self.assertEqual(
+            _variation_base_paem_path(v_null, None, known_paths=("effect/binary__/sub/custom_beam.paem",)),
+            "effect/binary__/sub/custom_beam.paem",
+        )
+
+        snapshot = Snapshot()
+        pae_path = f"effect/binary__/releasebin/{STEM}.pae"
+        paem_path = "effect/binary__/emitter/cdem_last_fire_circle_trail_001a.paem"
+
+        # 1) Null _internalEmitterData pointing to a finite base .paem, with stale root _hasInfiniteEmitter=1 -> One-shot!
+        pae_doc = decode_effect_binary(snapshot.data[pae_path])
+        v0 = pae_doc.root.child("_emitterVariationDataArray")[0]
+        v0.children = [(k, None if k == "_internalEmitterData" else v) for k, v in v0.children]
+        pae_doc.root.children = [(k, (v0,) if k == "_emitterVariationDataArray" else v) for k, v in pae_doc.root.children]
+        assert set_typed_value(pae_doc, pae_doc.root, "_hasInfiniteEmitter", 1)
+        paem_doc = decode_effect_binary(snapshot.data[paem_path])
+        assert set_typed_value(paem_doc, paem_doc.root.child("_spawnData"), "_loopCount", 1)
+        assert set_typed_value(paem_doc, paem_doc.root.child("_spawnData"), "_isInfiniteParticle", 0)
+        snapshot.data[paem_path] = serialize_effect(snapshot.data[paem_path], paem_doc)
+        snapshot.data["effect/binary__/releasebin/null_emb_finite.pae"] = serialize_effect(snapshot.data[pae_path], pae_doc)
+
+        # 2) Sentinel _loopCount = 0x07FFFFFF via DependencyIndex -> Loop!
+        sentinel_paem = "effect/binary__/emitter/sentinel_emitter.paem"
+        sentinel_doc = decode_effect_binary(snapshot.data[paem_path])
+        assert set_typed_value(sentinel_doc, sentinel_doc.root.child("_spawnData"), "_loopCount", 0x07FFFFFF)
+        snapshot.data[sentinel_paem] = serialize_effect(snapshot.data[paem_path], sentinel_doc)
+        v_sent = ReflectNode(
+            "EmitterVariationData",
+            0,
+            values=[ReflectValue("_emitterDataName", "String", 1, b"emitter/sentinel_emitter", 0)],
+            children=[("_internalEmitterData", None)],
+        )
+        doc_sent = decode_effect_binary(snapshot.data[pae_path])
+        doc_sent.root.children = [(k, (v_sent,) if k == "_emitterVariationDataArray" else v) for k, v in doc_sent.root.children]
+        doc_sent.root.values = [v for v in doc_sent.root.values if v.name not in ("_hasInfiniteEmitter", "_hasInfiniteLifeTimeParticle")]
+
+        # 3) _simulationGroupPreset (.pasg) provides _loopCount = -1 between emb and base .paem
+        pasg_path = "effect/binary__/simulationpreset/infinite_sim.pasg"
+        pasg_doc = decode_effect_binary(snapshot.data[paem_path])
+        assert set_typed_value(pasg_doc, pasg_doc.root.child("_spawnData"), "_loopCount", -1)
+        snapshot.data[pasg_path] = serialize_effect(snapshot.data[paem_path], pasg_doc)
+
+        snapshot.effect_stems = ("null_emb_finite",)
+        snapshot.entries = {p: SimpleNamespace(path=p, orig_size=len(b)) for p, b in snapshot.data.items()}
+        snapshot.entry = snapshot.entries.__getitem__
+        snapshot.read_entry = lambda entry: snapshot.data[entry.path]
+        cat = build_effect_catalogue(snapshot)
+        facts_finite = cat.get("null_emb_finite")
+        self.assertIn(paem_path, facts_finite.dependencies)
+        self.assertEqual(EffectLibraryRow.from_stem("null_emb_finite", facts_finite).behavior, "One-shot")
+
+        # Missing active base .paem falls back to root flags
+        snapshot_missing = Snapshot()
+        del snapshot_missing.data[paem_path]
+        snapshot_missing.data["effect/binary__/releasebin/null_emb_missing.pae"] = snapshot.data["effect/binary__/releasebin/null_emb_finite.pae"]
+        snapshot_missing.effect_stems = ("null_emb_missing",)
+        snapshot_missing.entries = {p: SimpleNamespace(path=p, orig_size=len(b)) for p, b in snapshot_missing.data.items()}
+        snapshot_missing.entry = snapshot_missing.entries.__getitem__
+        snapshot_missing.read_entry = lambda entry: snapshot_missing.data[entry.path]
+        cat_missing = build_effect_catalogue(snapshot_missing)
+        facts_missing = cat_missing.get("null_emb_missing")
+        self.assertIn(paem_path, facts_missing.missing_dependencies)
+        self.assertTrue(facts_missing.infinite_emitter)
+
+        # Sentinel and .pasg enrichment checks
+        dep_idx = DependencyIndex(snapshot, lambda: None)
+        sent_facts = dep_idx.enrich(effect_facts_from_document("sent", doc_sent), doc_sent)
+        self.assertTrue(sent_facts.infinite_emitter)
+
+        emb_with_pasg = ReflectNode(
+            "EmitterData",
+            0,
+            values=[ReflectValue("_simulationGroupPreset", "String", 1, b"infinite_sim", 0)],
+            children=[("_spawnData", ReflectNode("EmitterSpawnData", 0, values=[]))],
+        )
+        v_pasg = ReflectNode(
+            "EmitterVariationData",
+            0,
+            values=[ReflectValue("_emitterDataName", "String", 1, b"emitter/cdem_last_fire_circle_trail_001a", 0)],
+            children=[("_internalEmitterData", emb_with_pasg)],
+        )
+        emb_with_pasg.type_name = "/" + paem_path
+        doc_pasg = decode_effect_binary(snapshot.data[pae_path])
+        doc_pasg.root.children = [(k, (v_pasg,) if k == "_emitterVariationDataArray" else v) for k, v in doc_pasg.root.children]
+        doc_pasg.root.values = [v for v in doc_pasg.root.values if v.name not in ("_hasInfiniteEmitter", "_hasInfiniteLifeTimeParticle")]
+        pasg_facts = dep_idx.enrich(effect_facts_from_document("pasg_fx", doc_pasg), doc_pasg)
+        self.assertTrue(pasg_facts.infinite_emitter)
+
+        # ToolTipRole displays One-shot duration when life_cycle_time > 0
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        model = EffectLibraryModel()
+        timed_facts = EffectFacts(
+            stem="fx_timed", name="", emitters=(), textures=(), meshes=(),
+            box_min=(0.0, 0.0, 0.0), box_max=(1.0, 1.0, 1.0),
+            infinite_emitter=False, infinite_particle=False, has_lights=False,
+            max_spawnable_time=1.0, life_cycle_time=2.5, byte_length=10,
+        )
+        model.replace_rows((EffectLibraryRow.from_stem("fx_timed", timed_facts),))
+        tip = model.data(model.index(0, 1), int(Qt.ItemDataRole.ToolTipRole))
+        self.assertIn("Duration: 2.5 s", tip)
+
+    def test_zero_bbox_falls_back_to_emitter_bounds_and_average_scale(self) -> None:
+        import copy
+        import struct
+        from dataclasses import replace
+        from cdmw.core.effect_binary import ReflectNode, ReflectValue
+
+        doc = decode_effect_binary(FIXTURE.read_bytes())
+        root = copy.deepcopy(doc.root)
+        # Zero root bounding box -> union of embedded emitters' _emitterBoundBoxMin / _emitterBoundBoxMax
+        root.values = [
+            ReflectValue(v.name, v.type_name, v.kind, struct.pack("<3f", 0.0, 0.0, 0.0), v.offset)
+            if v.name in ("_boundingBoxMin", "_boundingBoxMax")
+            else v
+            for v in root.values
+        ]
+        facts = effect_facts_from_document("zero_root_bbox", replace(doc, root=root))
+        self.assertGreater(facts.size[0], 0.0)
+        self.assertGreater(facts.size[1], 0.0)
+        self.assertGreater(facts.size[2], 0.0)
+
+        # Also zero emitter bounding boxes -> fall back to +/- _precomputeAverageParticleScale
+        for variation in root.child("_emitterVariationDataArray"):
+            emb = variation.child("_internalEmitterData")
+            emb.values = [
+                ReflectValue(v.name, v.type_name, v.kind, struct.pack("<3f", 0.0, 0.0, 0.0), v.offset)
+                if v.name in ("_emitterBoundBoxMin", "_emitterBoundBoxMax")
+                else v
+                for v in emb.values
+            ]
+        facts_avg = effect_facts_from_document("zero_emitter_bbox", replace(doc, root=root))
+        self.assertGreater(facts_avg.size[0], 0.4)
+        self.assertAlmostEqual(facts_avg.box_min[0], -facts_avg.box_max[0], places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

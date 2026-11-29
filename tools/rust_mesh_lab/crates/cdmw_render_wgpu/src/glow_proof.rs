@@ -239,6 +239,67 @@ pub(super) fn verify(
             "White glow strength 0/0.1/1/4, textured dark/light samples (lighting {lighting}): {strengths:?}"
         );
     }
+    // StudioFixed (lighting_preset == 3): colored glow preserves hue without
+    // clipping to flat white at 4.0 and radiates a wide outer halo.
+    let mut studio_samples = BTreeMap::new();
+    let mut studio_halos = BTreeMap::new();
+    for (label, intensity) in [("off", 0.0), ("strong", 4.0)] {
+        *camera = saved_camera;
+        camera.scene_model = Mat4::IDENTITY.to_cols_array_2d();
+        camera.lighting_preset = 3;
+        let bindings = BTreeMap::from([(
+            0,
+            make_binding(
+                &white,
+                None,
+                MaterialPreviewFactors {
+                    texture_tint: Some([0.0; 3]),
+                    base_tint_strength: Some(0.0),
+                    emissive_color: Some([1.0, 0.25, 0.05]),
+                    emissive_intensity: Some(intensity),
+                    specular: Some(0.0),
+                    roughness: Some(1.0),
+                    ..Default::default()
+                },
+            )?,
+        )]);
+        let (buffer, width, height) = render_headless_readback_at(
+            device,
+            queue,
+            format,
+            &mesh,
+            default_binding,
+            &bindings,
+            camera_binding,
+            pipelines,
+            camera,
+            camera_buffer,
+            ViewMode::TexturedSolid,
+            64,
+            64,
+            Mat4::IDENTITY,
+            None,
+            false,
+            None,
+        );
+        let pixels = read_headless_pixels(device, &buffer, width, height)?;
+        let center = ((height / 2 * width + width / 2) * 4) as usize;
+        let outside = ((height / 2 * width + width - 2) * 4) as usize;
+        studio_samples.insert(label, <[u8; 4]>::try_from(&pixels[center..center + 4]).unwrap());
+        studio_halos.insert(label, <[u8; 4]>::try_from(&pixels[outside..outside + 4]).unwrap());
+    }
+    let sc = studio_samples["strong"];
+    let sh = studio_halos["strong"];
+    let s0h = studio_halos["off"];
+    if sc[2] <= sc[1].saturating_add(20)
+        || sc[1] <= sc[0].saturating_add(10)
+        || sc[0] >= 240
+        || sh[2] <= s0h[2].saturating_add(5)
+    {
+        return Err(RenderError::Device(format!(
+            "StudioFixed colored glow clipped to white or lost outer halo: centre={sc:?}, halo={sh:?}, off_halo={s0h:?}"
+        )));
+    }
     // A hidden emitter must not bleed through an opaque foreground surface.
     // Transparent and cutout foregrounds must retain the visible source behind.
     let mut overlap = snapshot.clone();

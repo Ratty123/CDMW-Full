@@ -209,8 +209,8 @@ def validate_spec(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
     for field_name, choices, imported, route in surface_choices:
         try:
             validate_surface_settings(choices)
-            if choices and (not imported or route != MaterialRoute.PLAIN_PBR):
-                raise ValueError("Surface edits require an imported model with Plain PBR materials.")
+            if choices and imported and route != MaterialRoute.PLAIN_PBR:
+                raise ValueError("Surface edits on imported models require Plain PBR materials.")
         except ValueError as exc:
             issues.append(_issue("surface_settings.invalid", field_name, str(exc)))
     try:

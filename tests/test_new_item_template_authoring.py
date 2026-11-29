@@ -77,6 +77,52 @@ def test_template_appearance_and_placement_survive_plan_and_pac_reparse(template
     assert snapshot.payload(PAC_XML) == original[PAC_XML]
 
 
+def test_template_surface_settings_validate_and_export_with_plain_pbr_maps(tmp_path):
+    from io import BytesIO
+    from PIL import Image
+    from cdmw.core.pac_xml_standard_material import PlainMaterial, plain_material_xml
+    from cdmw.domain.new_item.rules import validate_spec
+    from cdmw.domain.new_item.spec import MaterialRoute
+    from cdmw.domain.new_item.surface import SurfaceEdit
+
+    def _dds(rgba):
+        stream = BytesIO()
+        Image.new("RGBA", (8, 8), rgba).save(stream, format="DDS")
+        return stream.getvalue()
+
+    files = current_files()
+    files[PAC], _mesh = _skinned_pac()
+    base_path = "character/texture/sword_plain_base.dds"
+    mat_path = "character/texture/sword_plain_sp.dds"
+    files[base_path] = _dds((120, 120, 120, 255))
+    files[mat_path] = _dds((255, 180, 0, 255))
+    files[PAC_XML] = (
+        '<ModelPropertyList><ModelProperty Index="0">'
+        '<SkinnedMeshMaterialWrapper _subMeshName="Blade">'
+        + plain_material_xml(PlainMaterial(base=base_path, material=mat_path))
+        + "</SkinnedMeshMaterialWrapper></ModelProperty></ModelPropertyList>"
+    ).encode("utf-8")
+    entries = parse_archive_pamt(build_package(tmp_path / "game", files))
+    service = NewItemService()
+    snapshot = service.build_snapshot(entries, read_entry=_read)
+
+    surface = (("Blade", SurfaceEdit(color=(0.2, 0.6, 1.0), roughness=0.4, metallic=0.0)),)
+    template_spec = replace(spec(), surface_settings=surface)
+    assert not any(issue.code == "surface_settings.invalid" for issue in validate_spec(template_spec))
+    bad_import_spec = replace(template_spec, model_source=ModelSource.IMPORTED, material_route=MaterialRoute.BUILDER)
+    assert any(issue.code == "surface_settings.invalid" for issue in validate_spec(bad_import_spec))
+
+    plan = service.plan(template_spec, snapshot)
+    out_path = next(path for path in plan.loose_files if path.endswith("/" + plan.spec.stem + ".pac"))
+    xml = plan.loose_files[xml_path(out_path)].decode("utf-8")
+    row = find_material_wrappers(xml)[0]
+    assert "_surface_" in row.textures["_baseColorTexture"]
+    assert "_surface_" in row.textures["_materialTexture"]
+    assert row.textures["_baseColorTexture"] in plan.loose_files
+    assert row.textures["_materialTexture"] in plan.loose_files
+    assert snapshot.payload(PAC_XML) == files[PAC_XML]
+
+
 def _events_until(app, condition, timeout=3):
     deadline = time.monotonic() + timeout
     while not condition() and time.monotonic() < deadline:

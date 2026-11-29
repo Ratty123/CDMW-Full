@@ -62,9 +62,42 @@ impl LabApplication {
                 }).inner;
                 if changed { values[..3].copy_from_slice(&color); }
                 else { color.copy_from_slice(&values[..3]); }
-                for (i, (label, maximum)) in [("Strength", 20.0), ("Scroll U", 10.0), ("Scroll V", 10.0),
+                let mut strength_pct = ((values[3].clamp(0.0, 20.0) / 20.0).sqrt() * 100.0).round() as i32;
+                let strength_hover = crate::localization::tr(
+                    "Perceptual glow strength (0–100%, mapped to game intensity 0–20). Subtle glow up to 0.5; HDR bloom halo above 0.5.",
+                );
+                ui.add(
+                    crate::cdmw_ui::numeric::value(&mut values[3])
+                        .range(0.0..=20.0)
+                        .text(crate::localization::tr("Strength"))
+                        .fixed_decimals(3),
+                )
+                .on_hover_text(strength_hover.clone());
+                ui.horizontal(|ui| {
+                    let previous_width = ui.spacing().slider_width;
+                    ui.spacing_mut().slider_width = (ui.available_width() - 92.0).max(60.0);
+                    let saved = ui.visuals().clone();
+                    ui.visuals_mut().widgets.inactive.bg_fill = crate::cdmw_ui::cdmw_slider_rail(&saved);
+                    ui.visuals_mut().selection.bg_fill = saved.hyperlink_color;
+                    let slider = ui.add(
+                        egui::Slider::new(&mut strength_pct, 0..=100)
+                            .show_value(false)
+                            .smart_aim(false)
+                            .trailing_fill(true),
+                    );
+                    *ui.visuals_mut() = saved;
+                    ui.spacing_mut().slider_width = previous_width;
+                    if slider.changed() {
+                        let pct = (strength_pct as f32) / 100.0;
+                        values[3] = (20.0 * pct * pct * 1000.0).round() / 1000.0;
+                    }
+                    ui.label(format!("{strength_pct}% ({:.2})", values[3]));
+                })
+                .response
+                .on_hover_text(strength_hover);
+                for (i, (label, maximum)) in [("Scroll U", 10.0), ("Scroll V", 10.0),
                     ("Pulse speed", 10.0), ("Pulse floor", 1.0)].into_iter().enumerate() {
-                    ui.add(crate::cdmw_ui::numeric::slider(&mut values[3 + i], 0.0..=maximum)
+                    ui.add(crate::cdmw_ui::numeric::slider(&mut values[4 + i], 0.0..=maximum)
                         .text(crate::localization::tr(label)).fixed_decimals(3))
                         .on_hover_text(crate::localization::tr("Zero speed is static. Scroll moves the glow map only; a solid map cannot show movement. Pulse floor is capped by each pixel's glow. Preview timing is approximate."));
                 }

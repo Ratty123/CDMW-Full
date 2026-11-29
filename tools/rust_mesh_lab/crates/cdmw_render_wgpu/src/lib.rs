@@ -939,7 +939,8 @@ fn shade_surface_ex(
         return present_srgb(vec3<f32>(layer_mask), 1.0);
     }
     let gltf_pbr = (material.flags & MATERIAL_GLTF_PBR) != 0u;
-    var emission_colour = material.emissive_color_and_intensity.rgb;
+    let base_emission_colour = srgb_to_linear(max(material.emissive_color_and_intensity.rgb, vec3<f32>(0.0)));
+    var emission_colour = base_emission_colour;
     var emission_strength = material.emissive_color_and_intensity.a;
     if (material.flags & MATERIAL_EMISSIVE) != 0u {
         let emissive_sample = textureSampleBias(
@@ -963,7 +964,7 @@ fn shade_surface_ex(
             var reveal = x * x * (3.0 - 2.0 * x);
             if progress <= 0.0 { reveal = 0.0; }
             if progress >= 1.0 { reveal = 1.0; }
-            emission_colour = material.emissive_color_and_intensity.rgb * emissive_rgb;
+            emission_colour = base_emission_colour * emissive_rgb;
             emission_strength = emissive_sample.a * material.emission_reveal.w * reveal;
         }
     }
@@ -972,18 +973,19 @@ fn shade_surface_ex(
         let floor = min(emission_strength, material.emission_animation.w);
         emission_strength = floor + (emission_strength - floor) * (0.5 + 0.5 * sin(3.14159265359 * material.emission_animation.z * camera.material_time));
     }
-    // Archive materials lack the game's exposure context. Use a conservative
-    // preview exposure instead of the old 2.2x boost, retaining texture detail
-    // at ordinary strengths. Imported glTF keeps its authored radiance scale.
-    let emissive = emission_colour * emission_strength * select(0.5, 1.0, gltf_pbr || camera.lighting_preset >= 3u) + shader_glow;
+    let raw_emissive = emission_colour * emission_strength;
     if emission_only {
         // The game's translucent shaders never read their declared glow inputs.
         if eye_cover || layered || material.translucency_factors.z > 0.5 { return vec4<f32>(0.0); }
         // Preserve HDR emission before surface tone mapping; diffuse white and
         // specular highlights must never become glow sources.
-        return vec4<f32>(min(max(emissive, vec3<f32>(0.0)), vec3<f32>(64.0)),
+        let bloom_emissive = raw_emissive * 0.5 + shader_glow;
+        return vec4<f32>(min(max(bloom_emissive, vec3<f32>(0.0)), vec3<f32>(64.0)),
             select(1.0, material_alpha, (material.flags & MATERIAL_ALPHA_BLEND) != 0u));
     }
+    // Archive materials lack the game's exposure context. Calibrate surface emission
+    // per lighting preset so StudioFixed retains hue and headroom at high strengths.
+    let emissive = raw_emissive * select(0.5, 0.38, camera.lighting_preset >= 3u) + shader_glow;
     let geometry_normal = facing_normal(input.normal, front_facing);
     let tangent = normalize(input.tangent.xyz - geometry_normal * dot(geometry_normal, input.tangent.xyz));
     let bitangent = normalize(cross(geometry_normal, tangent)) * input.tangent.w;
@@ -1233,25 +1235,6 @@ fn shade_surface_ex(
         // The skin shader writes roughness capped at 0.7.
         roughness = min(roughness, 0.7);
     }
-    // Explicit surface edits replace packed G/B, matching the exported DDS.
-    // Apply after source layers and factors; never alter absorption or emission.
-    if material.translucency_surface.z > 0.5 {
-        roughness = clamp(round(material.translucency_surface.x * 255.0) / 255.0, 0.04, 1.0);
-    }
-    if material.translucency_surface.w > 0.5 {
-        metalness = clamp(round(material.translucency_surface.y * 255.0) / 255.0, 0.0, 1.0);
-    }
-    if eye_cover {
-        // EyeCover's texture edits are applied after ordinary Surface edits in export.
-        if shader_value(7u) >= 0.0 { roughness = clamp(shader_value(7u), 0.04, 1.0); }
-        if shader_value(8u) >= 0.0 { metalness = clamp(shader_value(8u), 0.0, 1.0); }
-    }
-    if shader_kind == 10.0 {
-        // SkinnedMeshGlass never reads the material map: roughness is a scalar,
-        // clamped to 0.05 at the bottom (permutation 847d3e4f4bfba86c).
-        roughness = clamp(shader_value(6u), 0.05, 1.0);
-        metalness = 0.0;
-    }
     var raw_occlusion = 1.0;
     if (material.flags & MATERIAL_OCCLUSION) != 0u {
         raw_occlusion = clamp(textureSampleBias(occlusion_texture, material_sampler, sample_uv, MATERIAL_MIP_LOD_BIAS).r, 0.0, 1.0);
@@ -1269,6 +1252,25 @@ fn shade_surface_ex(
         roughness = layer_surface.orm.g;
         metalness = layer_surface.orm.b;
         occlusion = layer_surface.orm.r;
+    }
+    // Explicit surface edits replace packed G/B, matching the exported DDS.
+    // Apply after source layers (including layered templates) and factors; never alter absorption or emission.
+    if material.translucency_surface.z > 0.5 {
+        roughness = clamp(round(material.translucency_surface.x * 255.0) / 255.0, 0.04, 1.0);
+    }
+    if material.translucency_surface.w > 0.5 {
+        metalness = clamp(round(material.translucency_surface.y * 255.0) / 255.0, 0.0, 1.0);
+    }
+    if eye_cover {
+        // EyeCover's texture edits are applied after ordinary Surface edits in export.
+        if shader_value(7u) >= 0.0 { roughness = clamp(shader_value(7u), 0.04, 1.0); }
+        if shader_value(8u) >= 0.0 { metalness = clamp(shader_value(8u), 0.0, 1.0); }
+    }
+    if shader_kind == 10.0 {
+        // SkinnedMeshGlass never reads the material map: roughness is a scalar,
+        // clamped to 0.05 at the bottom (permutation 847d3e4f4bfba86c).
+        roughness = clamp(shader_value(6u), 0.05, 1.0);
+        metalness = 0.0;
     }
     if shader_kind == 20.0 {
         // The leaf shaders read neither roughness nor metal from a map: roughness
@@ -2893,6 +2895,10 @@ struct GpuOverlayLines {
 
 struct GpuEffectTexture {
     srgb: bool,
+    single_channel: bool,
+    opaque_bc1: bool,
+    companion_single_channel: bool,
+    companion_opaque_bc1: bool,
     source_sha256: String,
     _texture: Arc<wgpu::Texture>,
     view_format: wgpu::TextureFormat,
@@ -5232,6 +5238,15 @@ impl WindowRenderer {
                         | ((tex.companion_mode & 3) << 2);
                     copy.particle.material_extra[3] = flags as f32;
                     copy.particle.sprite_options[3] = if tex.srgb { 0.0 } else { 1.0 };
+                    if copy.texture_index != 0 && tex.single_channel {
+                        let ch = copy.particle.sprite_options[0].round() as i32;
+                        if (1..=3).contains(&ch) {
+                            copy.particle.sprite_options[0] = 0.0;
+                        }
+                    }
+                    let base_extra2 = copy.particle.material_extra2[3].max(0.0).round() as u32;
+                    let extra2_flags = base_extra2 | effect_texture_extra2_flags(tex);
+                    copy.particle.material_extra2[3] = extra2_flags as f32;
                 }
                 copy
             })
@@ -5259,8 +5274,8 @@ impl WindowRenderer {
         bytes: &[u8],
         sha256: Option<&str>,
     ) -> Result<usize, RenderError> {
-        let identity =
-            dds_identity_from_plan(&dds_upload_plan(bytes, TextureRole::BaseColor, sha256)?)?;
+        let plan = dds_upload_plan(bytes, TextureRole::BaseColor, sha256)?;
+        let identity = dds_identity_from_plan(&plan)?;
         if let Some(index) = self
             .effect_textures
             .iter()
@@ -5268,8 +5283,9 @@ impl WindowRenderer {
         {
             return Ok(index);
         }
+        let opaque_bc1 = dds_is_opaque_bc1(&plan, bytes);
         let uploaded = self.cached_dds_texture(bytes, TextureRole::BaseColor, sha256)?;
-        let texture = effect_texture_binding(
+        let mut texture = effect_texture_binding(
             &self.device,
             &self.effect_texture_bind_group_layout,
             &self.effect_sampler,
@@ -5278,6 +5294,8 @@ impl WindowRenderer {
             uploaded.view_format,
             uploaded.source_sha256,
         );
+        texture.single_channel = uploaded.single_channel;
+        texture.opaque_bc1 = opaque_bc1;
         self.effect_textures.push(texture);
         Ok(self.effect_textures.len() - 1)
     }
@@ -5289,8 +5307,8 @@ impl WindowRenderer {
         bytes: &[u8],
         sha256: &str,
     ) -> Result<usize, RenderError> {
-        let identity =
-            dds_identity_from_plan(&dds_upload_plan(bytes, TextureRole::Normal, Some(sha256))?)?;
+        let plan = dds_upload_plan(bytes, TextureRole::Normal, Some(sha256))?;
+        let identity = dds_identity_from_plan(&plan)?;
         let linear_key = format!("{}:linear", identity.source_sha256);
         if let Some(index) = self
             .effect_textures
@@ -5299,8 +5317,9 @@ impl WindowRenderer {
         {
             return Ok(index);
         }
+        let opaque_bc1 = dds_is_opaque_bc1(&plan, bytes);
         let uploaded = self.cached_dds_texture(bytes, TextureRole::Normal, Some(sha256))?;
-        let texture = effect_texture_binding(
+        let mut texture = effect_texture_binding(
             &self.device,
             &self.effect_texture_bind_group_layout,
             &self.effect_sampler,
@@ -5309,6 +5328,8 @@ impl WindowRenderer {
             uploaded.view_format,
             linear_key,
         );
+        texture.single_channel = uploaded.single_channel;
+        texture.opaque_bc1 = opaque_bc1;
         self.effect_textures.push(texture);
         Ok(self.effect_textures.len() - 1)
     }
@@ -5464,7 +5485,7 @@ impl WindowRenderer {
             RenderError::InvalidOverlay("effect texture set names an unavailable sprite".to_owned())
         })?;
         let resolve = |slot: Option<usize>| -> Result<
-            Option<(Arc<wgpu::Texture>, wgpu::TextureFormat, String)>,
+            Option<(Arc<wgpu::Texture>, wgpu::TextureFormat, String, bool, bool)>,
             RenderError,
         > {
             match slot {
@@ -5478,11 +5499,18 @@ impl WindowRenderer {
                         Arc::clone(&t._texture),
                         t.view_format,
                         t.source_sha256.clone(),
+                        t.single_channel,
+                        t.opaque_bc1,
                     )))
                 }
                 None => Ok(None),
             }
         };
+        let sprite_single_channel = sprite.single_channel;
+        let sprite_opaque_bc1 = sprite.opaque_bc1;
+        let sprite_tex = Arc::clone(&sprite._texture);
+        let sprite_view_format = sprite.view_format;
+        let sprite_sha256 = sprite.source_sha256.clone();
         let sec = resolve(secondary_index)?;
         let msk = resolve(mask_index)?;
         let cmp = resolve(companion_index)?;
@@ -5500,7 +5528,7 @@ impl WindowRenderer {
         }
         let identity = format!(
             "{}+{}+{}+{}+{}+{}+{}+{}",
-            sprite.source_sha256,
+            sprite_sha256,
             sec.as_ref().map_or("-", |v| v.2.as_str()),
             msk.as_ref().map_or("-", |v| v.2.as_str()),
             cmp.as_ref().map_or("-", |v| v.2.as_str()),
@@ -5516,22 +5544,28 @@ impl WindowRenderer {
         {
             return Ok(index);
         }
-        let texture = effect_texture_set_binding_ext(
+        let cmp_single_channel = cmp.as_ref().is_some_and(|v| v.3);
+        let cmp_opaque_bc1 = cmp.as_ref().is_some_and(|v| v.4);
+        let mut texture = effect_texture_set_binding_ext(
             &self.device,
             &self.effect_texture_bind_group_layout,
             &self.effect_sampler,
             &self.effect_repeat_sampler,
-            Arc::clone(&sprite._texture),
-            sprite.view_format,
+            sprite_tex,
+            sprite_view_format,
             identity,
-            sec.map(|(t, f, _)| (t, f)),
-            msk.map(|(t, f, _)| (t, f)),
-            cmp.map(|(t, f, _)| (t, f)),
+            sec.map(|(t, f, _, _, _)| (t, f)),
+            msk.map(|(t, f, _, _, _)| (t, f)),
+            cmp.map(|(t, f, _, _, _)| (t, f)),
             companion_mode,
-            opf.map(|(t, f, _)| (t, f)),
-            dtp.map(|(t, f, _)| (t, f)),
-            lut.map(|(t, f, _)| (t, f)),
+            opf.map(|(t, f, _, _, _)| (t, f)),
+            dtp.map(|(t, f, _, _, _)| (t, f)),
+            lut.map(|(t, f, _, _, _)| (t, f)),
         );
+        texture.single_channel = sprite_single_channel;
+        texture.opaque_bc1 = sprite_opaque_bc1;
+        texture.companion_single_channel = cmp_single_channel;
+        texture.companion_opaque_bc1 = cmp_opaque_bc1;
         self.effect_textures.push(texture);
         Ok(self.effect_textures.len() - 1)
     }
@@ -5641,7 +5675,7 @@ impl WindowRenderer {
         if instances.iter().any(|instance| {
             instance.texture_index >= self.effect_textures.len()
                 || !instance.depth.is_finite()
-                || !(-2..=3).contains(&instance.texture_channel)
+                || !(-2..=4).contains(&instance.texture_channel)
                 || !instance.frame_blend.is_finite()
                 || !(0.0..=1.0).contains(&instance.frame_blend)
                 || !instance.material.is_finite()
@@ -5712,12 +5746,18 @@ impl WindowRenderer {
                 );
                 let (material_mask, material_shading, material_uv) =
                     instance.material.gpu_extended();
-                let extra2_flags = u32::from(texture.optical_flow.is_some())
-                    | (u32::from(texture.depth_temp.is_some()) << 1)
-                    | (u32::from(texture.temp_lut.is_some()) << 2)
+                let extra2_flags = effect_texture_extra2_flags(texture)
                     | (u32::from(instance.material.depth_offset_is_temp) << 3)
                     | (u32::from(instance.fourpack_quad) << 4)
                     | (u32::from(instance.triangle_flipbook) << 5);
+                let texture_channel = if instance.texture_index != 0
+                    && texture.single_channel
+                    && (1..=3).contains(&instance.texture_channel)
+                {
+                    0
+                } else {
+                    instance.texture_channel
+                };
                 GpuEffectBillboardInstance {
                     center: instance.center,
                     axis_right: instance.axis_right,
@@ -5728,7 +5768,7 @@ impl WindowRenderer {
                         .map(|uv| [uv[0][0], uv[0][1], uv[1][0], uv[1][1]])
                         .unwrap_or(instance.uv_rect),
                     sprite_options: [
-                        instance.texture_channel as f32,
+                        texture_channel as f32,
                         instance.frame_blend,
                         if instance.triangle_uvs.is_some() {
                             1.0
@@ -6553,6 +6593,25 @@ impl WindowRenderer {
                         self.view_mode,
                         self.lighting_depth_settings,
                     );
+                    if let Some(mesh) = &self.mesh {
+                        self.emission_bloom.record(
+                            &self.device,
+                            &self.queue,
+                            encoder,
+                            color,
+                            resolve,
+                            &depth.view,
+                            [output_width, output_height],
+                            viewport,
+                            mesh,
+                            &self.default_material_binding,
+                            &self.active_material_bindings,
+                            &self.camera_bind_group,
+                            self.view_mode,
+                            shadow.binding,
+                            transparency.as_ref(),
+                        );
+                    }
                 }
             };
         if self.mesh.is_some() && self.has_effect_refraction() {
@@ -6574,24 +6633,6 @@ impl WindowRenderer {
             output_height,
             viewport,
         );
-        if let Some(mesh) = &self.mesh
-            && let Some(shadow) = &shadow
-        {
-            self.emission_bloom.record(
-                &self.device,
-                encoder,
-                view,
-                [output_width, output_height],
-                viewport,
-                mesh,
-                &self.default_material_binding,
-                &self.active_material_bindings,
-                &self.camera_bind_group,
-                self.view_mode,
-                shadow.binding,
-                transparency.as_ref(),
-            );
-        }
     }
 
     pub fn capture_frame(
@@ -10609,8 +10650,11 @@ fn record_headless_pass(
     );
     pipelines.emission_bloom.record(
         device,
+        queue,
         encoder,
-        resolve_target.unwrap_or(color),
+        color,
+        resolve_target,
+        &depth.view,
         size,
         None,
         mesh,
@@ -11406,6 +11450,10 @@ fn effect_texture_set_binding_ext(
     });
     GpuEffectTexture {
         srgb: view_format.is_srgb(),
+        single_channel: false,
+        opaque_bc1: false,
+        companion_single_channel: false,
+        companion_opaque_bc1: false,
         source_sha256,
         _texture: texture,
         view_format,
@@ -11785,6 +11833,7 @@ fn pipelines_from_shared(
             format,
             &shared.pipeline_layout,
             &shared.shader,
+            sample_count,
         ),
         effect_light: create_effect_light_pipeline(
             device,
@@ -12182,7 +12231,7 @@ fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> Gl
         ambient_occlusion: lighting_depth::AmbientOcclusion::new(device, format, sample_count),
         lighting_depth_settings: LightingDepthSettings::default(),
         studio_look_settings: StudioLookSettings::default(),
-        emission_bloom: emission_bloom::EmissionBloom::new(device, format, &layout, &shader),
+        emission_bloom: emission_bloom::EmissionBloom::new(device, format, &layout, &shader, sample_count),
         effect_light: create_effect_light_pipeline(device, format, &layout, &shader, sample_count),
         glass,
         solid: create_pipeline(
@@ -14579,6 +14628,39 @@ fn dds_format_is_single_channel(format: &DdsFormat) -> bool {
     )
 }
 
+fn dds_is_opaque_bc1(plan: &cdmw_texture::DdsUploadPlan, bytes: &[u8]) -> bool {
+    if !matches!(plan.metadata.format, DdsFormat::Bc1Unorm | DdsFormat::Bc1Srgb) {
+        return false;
+    }
+    let Some(mip0) = plan.levels.first() else {
+        return false;
+    };
+    let end = mip0.byte_offset.saturating_add(mip0.byte_length);
+    let Some(data) = bytes.get(mip0.byte_offset..end) else {
+        return false;
+    };
+    let has_punchthrough_alpha = data.chunks_exact(8).any(|block| {
+        let c0 = u16::from_le_bytes([block[0], block[1]]);
+        let c1 = u16::from_le_bytes([block[2], block[3]]);
+        if c0 > c1 {
+            return false;
+        }
+        let indices = u32::from_le_bytes([block[4], block[5], block[6], block[7]]);
+        (0..16).any(|i| ((indices >> (i * 2)) & 3) == 3)
+    });
+    !has_punchthrough_alpha
+}
+
+fn effect_texture_extra2_flags(texture: &GpuEffectTexture) -> u32 {
+    u32::from(texture.optical_flow.is_some())
+        | (u32::from(texture.depth_temp.is_some()) << 1)
+        | (u32::from(texture.temp_lut.is_some()) << 2)
+        | (u32::from(texture.single_channel) << 6)
+        | (u32::from(texture.opaque_bc1) << 7)
+        | (u32::from(texture.companion_single_channel) << 8)
+        | (u32::from(texture.companion_opaque_bc1) << 9)
+}
+
 fn dds_format_is_signed_normal(format: &DdsFormat) -> bool {
     matches!(format, DdsFormat::Bc5Snorm | DdsFormat::Rg8Snorm)
 }
@@ -14901,15 +14983,21 @@ fn map_dds_format(
 }
 
 mod emission_bloom {
-    //! HDR emission is blurred separately, then blended into the view's headroom.
-    //! The quarter-resolution targets are reused; white albedo never produces bloom.
+    //! Full-resolution scene-depth-tested HDR emission capture, 5-level multi-mip
+    //! downsample/tent-upsample pyramid, and screen-blended halo composite.
     use super::*;
     use std::cell::RefCell;
+    use wgpu::util::DeviceExt;
 
     const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+    const BLOOM_LEVELS: usize = 5;
+    const UPSAMPLE_WEIGHT: f32 = 0.85;
+    const COMPOSITE_GAIN: f32 = 0.14;
+
     const POST_SHADER: &str = r#"
     @group(0) @binding(0) var source: texture_2d<f32>;
     @group(0) @binding(1) var linear_sampler: sampler;
+    @group(1) @binding(0) var<uniform> uv_bounds: vec4<f32>;
     struct Quad { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> };
     @vertex fn vs(@builtin(vertex_index) index: u32) -> Quad {
         let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
@@ -14918,25 +15006,39 @@ mod emission_bloom {
         out.uv = uv;
         return out;
     }
-    fn blur(uv: vec2<f32>, axis: vec2<f32>) -> vec4<f32> {
-        let step = axis / vec2<f32>(textureDimensions(source));
+    fn clamp_uv(uv: vec2<f32>) -> vec2<f32> {
+        let half_texel = 0.5 / vec2<f32>(textureDimensions(source));
+        let mid = 0.5 * (uv_bounds.xy + uv_bounds.zw);
+        let lo = min(uv_bounds.xy + half_texel, mid);
+        let hi = max(uv_bounds.zw - half_texel, mid);
+        return clamp(uv, lo, hi);
+    }
+    @fragment fn downsample(input: Quad) -> @location(0) vec4<f32> {
+        let texel = 1.0 / vec2<f32>(textureDimensions(source));
         var light = vec3<f32>(0.0);
-        var total = 0.0;
-        for (var i = -8; i <= 8; i += 1) {
-            let weight = exp(-f32(i * i) / 24.0);
-            light += textureSampleLevel(source, linear_sampler, uv + step * f32(i), 0.0).rgb * weight;
-            total += weight;
+        for (var y = -1; y <= 1; y += 2) {
+            for (var x = -1; x <= 1; x += 2) {
+                let sample_uv = clamp_uv(input.uv + vec2<f32>(f32(x), f32(y)) * texel);
+                light += textureSampleLevel(source, linear_sampler, sample_uv, 0.0).rgb;
+            }
         }
-        return vec4<f32>(light / total, 0.0);
+        return vec4<f32>(light * 0.25, 0.0);
     }
-    @fragment fn horizontal(input: Quad) -> @location(0) vec4<f32> {
-        return blur(input.uv, vec2<f32>(1.0, 0.0));
-    }
-    @fragment fn vertical(input: Quad) -> @location(0) vec4<f32> {
-        return blur(input.uv, vec2<f32>(0.0, 1.0));
+    @fragment fn upsample(input: Quad) -> @location(0) vec4<f32> {
+        let texel = 1.0 / vec2<f32>(textureDimensions(source));
+        var light = textureSampleLevel(source, linear_sampler, clamp_uv(input.uv), 0.0).rgb * 4.0;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv + vec2<f32>(texel.x, 0.0)), 0.0).rgb * 2.0;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv - vec2<f32>(texel.x, 0.0)), 0.0).rgb * 2.0;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv + vec2<f32>(0.0, texel.y)), 0.0).rgb * 2.0;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv - vec2<f32>(0.0, texel.y)), 0.0).rgb * 2.0;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv + texel), 0.0).rgb;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv - texel), 0.0).rgb;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv + vec2<f32>(texel.x, -texel.y)), 0.0).rgb;
+        light += textureSampleLevel(source, linear_sampler, clamp_uv(input.uv + vec2<f32>(-texel.x, texel.y)), 0.0).rgb;
+        return vec4<f32>(light * (UPSAMPLE_WEIGHT / 16.0), 0.0);
     }
     @fragment fn composite(input: Quad) -> @location(0) vec4<f32> {
-        let light = textureSampleLevel(source, linear_sampler, input.uv, 0.0).rgb * 0.08;
+        let light = textureSampleLevel(source, linear_sampler, clamp_uv(input.uv), 0.0).rgb * COMPOSITE_GAIN;
         // Compress by peak, preserving the glow's hue as its strength increases.
         var halo = light / (1.0 + max(light.r, max(light.g, light.b)));
         if !OUTPUT_IS_SRGB {
@@ -14954,20 +15056,22 @@ mod emission_bloom {
 
     struct Targets {
         size: [u32; 2],
-        emission: Target,
-        horizontal: Target,
-        vertical: Target,
-        depth: DepthTarget,
+        emission_ms: Option<wgpu::TextureView>,
+        emission_resolved: Target,
+        mips: Vec<Target>,
     }
 
     pub(super) struct EmissionBloom {
+        sample_count: u32,
         opaque: wgpu::RenderPipeline,
         blended: wgpu::RenderPipeline,
-        horizontal: wgpu::RenderPipeline,
-        vertical: wgpu::RenderPipeline,
+        downsample: wgpu::RenderPipeline,
+        upsample: wgpu::RenderPipeline,
         composite: wgpu::RenderPipeline,
         layout: wgpu::BindGroupLayout,
         sampler: wgpu::Sampler,
+        uv_buffer: wgpu::Buffer,
+        uv_bind_group: wgpu::BindGroup,
         targets: RefCell<Option<Targets>>,
     }
 
@@ -14977,6 +15081,7 @@ mod emission_bloom {
             format: wgpu::TextureFormat,
             mesh_layout: &wgpu::PipelineLayout,
             shader: &wgpu::ShaderModule,
+            sample_count: u32,
         ) -> Self {
             let opaque = create_pipeline(
                 device,
@@ -14987,9 +15092,9 @@ mod emission_bloom {
                 wgpu::PrimitiveTopology::TriangleList,
                 "fs_emission",
                 solid_cull_mode(),
-                PipelineDepth::Write,
+                PipelineDepth::Test,
                 None,
-                1,
+                sample_count,
             );
             let blended = create_pipeline(
                 device,
@@ -15002,24 +15107,53 @@ mod emission_bloom {
                 solid_cull_mode(),
                 PipelineDepth::Test,
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                1,
+                sample_count,
             );
             let layout = create_post_texture_bind_group_layout(device);
             let sampler = create_effect_sampler(device);
+            let uv_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("Emission bloom UV bounds layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+            let uv_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Emission bloom UV bounds"),
+                contents: bytemuck::cast_slice(&[0.0_f32, 0.0, 1.0, 1.0]),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+            let uv_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Emission bloom UV bounds binding"),
+                layout: &uv_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uv_buffer.as_entire_binding(),
+                }],
+            });
             let post_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Emission bloom layout"),
-                bind_group_layouts: &[Some(&layout)],
+                bind_group_layouts: &[Some(&layout), Some(&uv_layout)],
                 immediate_size: 0,
             });
-            let source = POST_SHADER.replace(
-                "OUTPUT_IS_SRGB",
-                if format.is_srgb() { "true" } else { "false" },
-            );
+            let source = POST_SHADER
+                .replace(
+                    "OUTPUT_IS_SRGB",
+                    if format.is_srgb() { "true" } else { "false" },
+                )
+                .replace("UPSAMPLE_WEIGHT", &format!("{UPSAMPLE_WEIGHT:.4}"))
+                .replace("COMPOSITE_GAIN", &format!("{COMPOSITE_GAIN:.4}"));
             let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Emission bloom"),
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             });
-            let pipeline = |entry: &str, target, blend| {
+            let pipeline = |entry: &str, target, blend, msaa_count| {
                 device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                     label: Some(entry),
                     layout: Some(&post_layout),
@@ -15031,7 +15165,10 @@ mod emission_bloom {
                     },
                     primitive: Default::default(),
                     depth_stencil: None,
-                    multisample: Default::default(),
+                    multisample: wgpu::MultisampleState {
+                        count: msaa_count,
+                        ..Default::default()
+                    },
                     fragment: Some(wgpu::FragmentState {
                         module: &post,
                         entry_point: Some(entry),
@@ -15046,8 +15183,16 @@ mod emission_bloom {
                     cache: None,
                 })
             };
-            let horizontal = pipeline("horizontal", FORMAT, None);
-            let vertical = pipeline("vertical", FORMAT, None);
+            let additive = wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::One,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                },
+                alpha: wgpu::BlendComponent::OVER,
+            };
+            let downsample = pipeline("downsample", FORMAT, None, 1);
+            let upsample = pipeline("upsample", FORMAT, Some(additive), 1);
             let composite = pipeline(
                 "composite",
                 format,
@@ -15063,22 +15208,26 @@ mod emission_bloom {
                     },
                     alpha: wgpu::BlendComponent::OVER,
                 }),
+                sample_count,
             );
             Self {
+                sample_count,
                 opaque,
                 blended,
-                horizontal,
-                vertical,
+                downsample,
+                upsample,
                 composite,
                 layout,
                 sampler,
+                uv_buffer,
+                uv_bind_group,
                 targets: RefCell::new(None),
             }
         }
 
-        fn target(&self, device: &wgpu::Device, width: u32, height: u32) -> Target {
+        fn target(&self, device: &wgpu::Device, width: u32, height: u32, label: &str) -> Target {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("Quarter resolution HDR bloom"),
+                label: Some(label),
                 size: wgpu::Extent3d {
                     width,
                     height,
@@ -15094,7 +15243,7 @@ mod emission_bloom {
             });
             let view = texture.create_view(&Default::default());
             let binding = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Bloom source"),
+                label: Some(label),
                 layout: &self.layout,
                 entries: &[
                     wgpu::BindGroupEntry {
@@ -15114,8 +15263,11 @@ mod emission_bloom {
         pub(super) fn record(
             &self,
             device: &wgpu::Device,
+            queue: &wgpu::Queue,
             encoder: &mut wgpu::CommandEncoder,
             output: &wgpu::TextureView,
+            resolve: Option<&wgpu::TextureView>,
+            depth: &wgpu::TextureView,
             size: [u32; 2],
             viewport: Option<[f32; 4]>,
             mesh: &GpuMeshBuffers,
@@ -15126,43 +15278,83 @@ mod emission_bloom {
             shadow: &wgpu::BindGroup,
             transparency: Option<&material_transparency::PreparedTransparency>,
         ) {
-            if !matches!(mode, ViewMode::TexturedSolid | ViewMode::GameOutdoor)
+            if size[0] == 0
+                || size[1] == 0
+                || !matches!(mode, ViewMode::TexturedSolid | ViewMode::GameOutdoor)
                 || mesh.vertex_count == 0
                 || !materials.values().any(|binding| binding.emits_light)
             {
                 return;
             }
-            let width = size[0].div_ceil(4).max(1);
-            let height = size[1].div_ceil(4).max(1);
+            let width = size[0].max(1);
+            let height = size[1].max(1);
             let mut storage = self.targets.borrow_mut();
             if storage.as_ref().is_none_or(|t| t.size != [width, height]) {
+                let emission_ms = (self.sample_count > 1).then(|| {
+                    device
+                        .create_texture(&wgpu::TextureDescriptor {
+                            label: Some("HDR emission multisample"),
+                            size: wgpu::Extent3d {
+                                width,
+                                height,
+                                depth_or_array_layers: 1,
+                            },
+                            mip_level_count: 1,
+                            sample_count: self.sample_count,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: FORMAT,
+                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                            view_formats: &[],
+                        })
+                        .create_view(&Default::default())
+                });
+                let emission_resolved = self.target(device, width, height, "HDR emission resolved");
+                let mut mips = Vec::with_capacity(BLOOM_LEVELS);
+                let mut mip = [width.div_ceil(2).max(1), height.div_ceil(2).max(1)];
+                for _ in 0..BLOOM_LEVELS {
+                    mips.push(self.target(device, mip[0], mip[1], "HDR bloom mip"));
+                    mip = [mip[0].div_ceil(2).max(1), mip[1].div_ceil(2).max(1)];
+                }
                 *storage = Some(Targets {
                     size: [width, height],
-                    emission: self.target(device, width, height),
-                    horizontal: self.target(device, width, height),
-                    vertical: self.target(device, width, height),
-                    depth: create_depth_target_with_sample_count(device, width, height, 1),
+                    emission_ms,
+                    emission_resolved,
+                    mips,
                 });
             }
             let targets = storage.as_ref().expect("bloom targets");
+            let uv_bounds = if let Some([x, y, w, h]) = viewport {
+                let sw = width as f32;
+                let sh = height as f32;
+                let u0 = (x / sw).clamp(0.0, 1.0);
+                let v0 = (y / sh).clamp(0.0, 1.0);
+                let u1 = ((x + w) / sw).clamp(u0, 1.0);
+                let v1 = ((y + h) / sh).clamp(v0, 1.0);
+                [u0, v0, u1, v1]
+            } else {
+                [0.0, 0.0, 1.0, 1.0]
+            };
+            queue.write_buffer(&self.uv_buffer, 0, bytemuck::cast_slice(&uv_bounds));
             {
+                let (capture_view, capture_resolve) = match &targets.emission_ms {
+                    Some(ms) => (ms, Some(&targets.emission_resolved.view)),
+                    None => (&targets.emission_resolved.view, None),
+                };
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("Visible emission only"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &targets.emission.view,
-                        resolve_target: None,
+                        view: capture_view,
+                        resolve_target: capture_resolve,
                         depth_slice: None,
                         ops: wgpu::Operations {
                             load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                             store: wgpu::StoreOp::Store,
                         },
                     })],
+                    // Reuse the completed scene depth read-only for exact occlusion.
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &targets.depth.view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Discard,
-                        }),
+                        view: depth,
+                        depth_ops: None,
                         stencil_ops: None,
                     }),
                     timestamp_writes: None,
@@ -15170,17 +15362,25 @@ mod emission_bloom {
                     multiview_mask: None,
                 });
                 if let Some([x, y, w, h]) = viewport {
-                    let sx = width as f32 / size[0].max(1) as f32;
-                    let sy = height as f32 / size[1].max(1) as f32;
-                    let x = (x * sx).clamp(0.0, width.saturating_sub(1) as f32);
-                    let y = (y * sy).clamp(0.0, height.saturating_sub(1) as f32);
+                    let x = x.clamp(0.0, width.saturating_sub(1) as f32);
+                    let y = y.clamp(0.0, height.saturating_sub(1) as f32);
                     pass.set_viewport(
                         x,
                         y,
-                        (w * sx).max(1.0).min(width as f32 - x),
-                        (h * sy).max(1.0).min(height as f32 - y),
+                        w.max(1.0).min(width as f32 - x),
+                        h.max(1.0).min(height as f32 - y),
                         0.0,
                         1.0,
+                    );
+                    let sx = x.floor() as u32;
+                    let sy = y.floor() as u32;
+                    let sr = (x + w).ceil().min(width as f32) as u32;
+                    let sb = (y + h).ceil().min(height as f32) as u32;
+                    pass.set_scissor_rect(
+                        sx,
+                        sy,
+                        sr.saturating_sub(sx).max(1),
+                        sb.saturating_sub(sy).max(1),
                     );
                 }
                 pass.set_vertex_buffer(0, mesh.vertex.slice(..));
@@ -15198,33 +15398,21 @@ mod emission_bloom {
                     transparency,
                 );
             }
-            for (pipeline, source, target, composite) in [
-                (
-                    &self.horizontal,
-                    &targets.emission.binding,
-                    &targets.horizontal.view,
-                    false,
-                ),
-                (
-                    &self.vertical,
-                    &targets.horizontal.binding,
-                    &targets.vertical.view,
-                    false,
-                ),
-                (&self.composite, &targets.vertical.binding, output, true),
-            ] {
+            let run_post = |encoder: &mut wgpu::CommandEncoder,
+                            pipeline: &wgpu::RenderPipeline,
+                            source: &wgpu::BindGroup,
+                            target: &wgpu::TextureView,
+                            target_resolve: Option<&wgpu::TextureView>,
+                            load: wgpu::LoadOp<wgpu::Color>,
+                            clip: bool| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("Emission halo"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: target,
-                        resolve_target: None,
+                        resolve_target: target_resolve,
                         depth_slice: None,
                         ops: wgpu::Operations {
-                            load: if composite {
-                                wgpu::LoadOp::Load
-                            } else {
-                                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-                            },
+                            load,
                             store: wgpu::StoreOp::Store,
                         },
                     })],
@@ -15233,20 +15421,62 @@ mod emission_bloom {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-                if composite && let Some([x, y, w, h]) = viewport {
-                    let x = (x.max(0.0) as u32).min(size[0].saturating_sub(1));
-                    let y = (y.max(0.0) as u32).min(size[1].saturating_sub(1));
+                if clip && let Some([x, y, w, h]) = viewport {
+                    let sx = (x.max(0.0) as u32).min(width.saturating_sub(1));
+                    let sy = (y.max(0.0) as u32).min(height.saturating_sub(1));
                     pass.set_scissor_rect(
-                        x,
-                        y,
-                        (w.ceil().max(1.0) as u32).min(size[0] - x),
-                        (h.ceil().max(1.0) as u32).min(size[1] - y),
+                        sx,
+                        sy,
+                        (w.ceil().max(1.0) as u32).min(width - sx),
+                        (h.ceil().max(1.0) as u32).min(height - sy),
                     );
                 }
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(0, source, &[]);
+                pass.set_bind_group(1, &self.uv_bind_group, &[]);
                 pass.draw(0..3, 0..1);
+            };
+            let mips = &targets.mips;
+            run_post(
+                encoder,
+                &self.downsample,
+                &targets.emission_resolved.binding,
+                &mips[0].view,
+                None,
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                false,
+            );
+            for level in 1..mips.len() {
+                run_post(
+                    encoder,
+                    &self.downsample,
+                    &mips[level - 1].binding,
+                    &mips[level].view,
+                    None,
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    false,
+                );
             }
+            for level in (1..mips.len()).rev() {
+                run_post(
+                    encoder,
+                    &self.upsample,
+                    &mips[level].binding,
+                    &mips[level - 1].view,
+                    None,
+                    wgpu::LoadOp::Load,
+                    false,
+                );
+            }
+            run_post(
+                encoder,
+                &self.composite,
+                &mips[0].binding,
+                output,
+                resolve,
+                wgpu::LoadOp::Load,
+                true,
+            );
         }
     }
 }

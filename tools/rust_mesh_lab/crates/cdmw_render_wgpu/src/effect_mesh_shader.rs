@@ -17,6 +17,9 @@ struct MeshParticle {
     material_shading: vec4<f32>,
     material_uv: vec4<f32>,
     sprite_options: vec4<f32>,
+    uv_rect: vec4<f32>,
+    sequence_info: vec4<f32>,
+    material_extra2: vec4<f32>,
 };
 struct LightningView {
     eye_height: vec4<f32>,
@@ -235,7 +238,7 @@ fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32)
         particle_input.colour = input.colour;
         particle_input.world = input.world;
         particle_input.soft_range = input.soft_range;
-        particle_input.uv_rect = vec4<f32>(0.0, 0.0, 1.0, 1.0);
+        particle_input.uv_rect = p.uv_rect;
         particle_input.sprite_options = p.sprite_options.xyw;
         particle_input.material = p.material;
         particle_input.material_extra = p.material_extra;
@@ -246,8 +249,8 @@ fn fs_effect_mesh(input: LightningOut, @builtin(sample_index) sample_index: u32)
         let wn = lightning_normalize(input.world_normal);
         particle_input.world_normal = wn;
         particle_input.facing = select(-1.0, abs(dot(wn, view_dir)), dot(wn, wn) > 0.5);
-        particle_input.sequence_info = vec4<f32>(0.0);
-        particle_input.material_extra2 = vec4<f32>(0.0, 1.0, 0.0, 0.0);
+        particle_input.sequence_info = p.sequence_info;
+        particle_input.material_extra2 = p.material_extra2;
         return shade_effect_particle(particle_input, sample_index);
     }
     var colour = input.colour;

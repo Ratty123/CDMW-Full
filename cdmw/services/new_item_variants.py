@@ -93,12 +93,14 @@ def prepare_variant_models(spec, snapshot, models, scenes, *, on_log=None, on_pr
                                          appearance.shader_controls, appearance.model_path,
                                          glow=appearance.glow_choice(), material_route=appearance.material_route)
                 result[appearance.identity] = model
-            elif appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls or appearance.template_transform:
+            elif (appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls
+                  or appearance.template_transform or appearance.surface_settings):
                 from cdmw.services.new_item_template_model import prepare_template_model
 
                 result[appearance.identity] = prepare_template_model(
                     snapshot, [appearance.model_path], glow=appearance.glow_choice(),
-                    translucency=appearance.translucency, shader_controls=appearance.shader_controls, transform=appearance.template_transform,
+                    translucency=appearance.translucency, shader_controls=appearance.shader_controls,
+                    transform=appearance.template_transform, surface_settings=appearance.surface_settings,
                     on_log=on_log, on_progress=on_progress, stop_event=stop_event,
                 )
             continue

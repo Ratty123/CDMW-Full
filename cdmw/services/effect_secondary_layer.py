@@ -145,7 +145,21 @@ def _shipped_layer(values: Mapping[str, Any], splines: Mapping[str, Any], textur
 
     alpha_test = _finite(values.get("_alphaTest"))
     if alpha_test is not None:
-        dissolve = _over_life(alpha_test, splines.get("_alphaTestSpline"), 0.0, 1.0)
+        raw_curve = _raw_curve(splines.get("_alphaTestSpline"))
+        if raw_curve:
+            raw_products = [alpha_test * sample for sample in raw_curve]
+            peak_raw = max(raw_products)
+            if peak_raw > 1.05:
+                # Authored alpha-test ramps can peak up to 5.0 alongside _alphaTest=1.0;
+                # normalize by peak_raw so dissolve animates instead of saturating at 1.0.
+                values_list = [min(1.0, max(0.0, value / peak_raw)) for value in raw_products]
+            else:
+                values_list = [min(1.0, max(0.0, value)) for value in raw_products]
+        else:
+            values_list = [min(1.0, max(0.0, alpha_test))]
+        if all(value >= 0.99 for value in values_list):
+            values_list = [min(0.95, value) for value in values_list]
+        dissolve = values_list[0] if max(values_list) - min(values_list) <= 1e-4 else values_list
         peak = max(dissolve) if isinstance(dissolve, list) else dissolve
         if peak > ALPHA_TEST_MIN:
             out["dissolve"] = dissolve
@@ -271,7 +285,7 @@ def secondary_layer(material: Mapping[str, Any]) -> Tuple[Dict[str, Any], Tuple[
         out["dissolve"] = min(1.0, max(0.0, float(out["dissolve"])))
     if "fresnel_power" in out and not isinstance(out["fresnel_power"], list):
         out["fresnel_power"] = min(16.0, max(-16.0, float(out["fresnel_power"])))
-    if "distortion" in out:
+    if "distortion" in out and not isinstance(out["distortion"], list):
         out["distortion"] = min(1.0, max(-1.0, float(out["distortion"])))
     return out, tuple(dict.fromkeys(unmodelled))
 

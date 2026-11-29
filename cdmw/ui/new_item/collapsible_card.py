@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QBoxLayout, QToolButton, QVBoxLayout, QWidget
 
 
 class CollapsibleCard(QWidget):
-    def __init__(self, title: str, body: QWidget, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, title: str, body: QWidget, parent: Optional[QWidget] = None, *, expanded: bool = True) -> None:
         super().__init__(parent)
         import re
 
@@ -27,13 +27,14 @@ class CollapsibleCard(QWidget):
         self.header.setObjectName(f"{base}_card_toggle")
         self.header.setText(title)
         self.header.setCheckable(True)
-        self.header.setChecked(True)
+        self.header.setChecked(bool(expanded))
         self.header.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.header.setArrowType(Qt.ArrowType.DownArrow)
+        self.header.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
         self.header.setAutoRaise(True)
         self.header.toggled.connect(self.set_expanded)
         layout.addWidget(self.header)
         self.body = body
+        self.body.setVisible(bool(expanded))
         layout.addWidget(body)
 
     @property
@@ -48,7 +49,7 @@ class CollapsibleCard(QWidget):
         self.body.setVisible(bool(expanded))
 
 
-def wrap_in_cards(layout: QBoxLayout, widgets, titles=None) -> tuple:
+def wrap_in_cards(layout: QBoxLayout, widgets, titles=None, *, expanded: bool = True) -> tuple:
     """Replace each of ``widgets`` in ``layout`` with a CollapsibleCard around it."""
 
     cards = []
@@ -57,7 +58,7 @@ def wrap_in_cards(layout: QBoxLayout, widgets, titles=None) -> tuple:
         if index < 0:
             continue
         title = (titles or {}).get(widget) or getattr(widget, "title", lambda: "")() or widget.objectName()
-        card = CollapsibleCard(title, widget)
+        card = CollapsibleCard(title, widget, expanded=expanded)
         layout.insertWidget(index, card)
         cards.append(card)
     return tuple(cards)

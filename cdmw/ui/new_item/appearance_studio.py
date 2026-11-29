@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -220,6 +220,7 @@ class AppearanceStudioCard(QGroupBox):
     """Finish presets, glow feedback, the texture map strip and 3D / Blender handoffs."""
 
     finish_chosen = Signal(object)
+    part_selected = Signal(str)
     paint_requested = Signal()
     blender_requested = Signal()
     #: (MaterialTextureRow, file path): replace this part's map with the chosen file.
@@ -233,15 +234,21 @@ class AppearanceStudioCard(QGroupBox):
         super().__init__("Material finish and maps (Experimental)", parent)
         self.setObjectName("new_item_appearance_studio")
         self.setCheckable(True)
-        self.setChecked(True)
+        self.setChecked(False)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(6, 6, 6, 6)
         self.body = QWidget()
+        self.body.setVisible(False)
         outer.addWidget(self.body)
-        self.toggled.connect(self.body.setVisible)
+        self.toggled.connect(self._on_toggled)
         layout = QVBoxLayout(self.body)
         layout.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
+        self.part = QComboBox()
+        self.part.setObjectName("new_item_finish_part")
+        self.part.setToolTip("The material part that receives the selected finish preset.")
+        self.part.currentIndexChanged.connect(self._part_changed)
+        row.addWidget(self.part, 1)
         self.finish = QComboBox()
         self.finish.setObjectName("new_item_finish_preset")
         for identifier, (label, *_values) in FINISH_PRESETS.items():
@@ -249,8 +256,8 @@ class AppearanceStudioCard(QGroupBox):
         row.addWidget(self.finish, 1)
         self.apply_finish = QPushButton("Apply to selected part")
         self.apply_finish.setObjectName("new_item_apply_finish")
-        self.apply_finish.setToolTip("Sets the surface colour, roughness and metallic of the part chosen under "
-                                     "Surface. A starting point; the game shader decides the final look.")
+        self.apply_finish.setToolTip("Sets the surface colour, roughness and metallic of the chosen part. "
+                                     "A starting point; the game shader decides the final look.")
         self.apply_finish.clicked.connect(lambda: self.finish_chosen.emit(finish_edit(str(self.finish.currentData()))))
         row.addWidget(self.apply_finish)
         layout.addLayout(row)
@@ -294,14 +301,64 @@ class AppearanceStudioCard(QGroupBox):
         buttons.addWidget(self.blender)
         buttons.addStretch(1)
         layout.addLayout(buttons)
+        self.handoff_note = QLabel("")
+        self.handoff_note.setObjectName("new_item_handoff_note")
+        self.handoff_note.setWordWrap(True)
+        self.handoff_note.setVisible(False)
+        layout.addWidget(self.handoff_note)
         self.set_texture_slots(())
+
+    def _on_toggled(self, checked: bool) -> None:
+        self.body.setVisible(bool(checked))
+        if checked:
+            self.shown.emit()
+
+    def _part_changed(self, _index: int) -> None:
+        data = self.part.currentData()
+        if data is not None:
+            self.part_selected.emit(str(data))
+
+    def set_parts(self, parts, current_part=None) -> None:
+        """Populate available material parts as ``(label, name)`` and toggle finish controls."""
+
+        entries = list(parts or ())
+        with QSignalBlocker(self.part):
+            self.part.clear()
+            for name, label in entries:
+                self.part.addItem(label, name)
+            target_index = -1
+            if current_part is not None:
+                target_index = self.part.findData(current_part)
+                if target_index < 0:
+                    folded = str(current_part).casefold()
+                    target_index = next(
+                        (idx for idx in range(self.part.count())
+                         if str(self.part.itemData(idx) or "").casefold() == folded),
+                        -1,
+                    )
+            if target_index < 0 and self.part.count() > 0:
+                target_index = 0
+            self.part.setCurrentIndex(target_index)
+        has_parts = bool(entries)
+        self.finish.setEnabled(has_parts)
+        self.part.setEnabled(has_parts)
+        self.apply_finish.setEnabled(has_parts)
+
+    def set_handoff_availability(self, enabled: bool, reason: str = "") -> None:
+        enabled = bool(enabled)
+        self.paint.setEnabled(enabled)
+        self.blender.setEnabled(enabled)
+        note = "" if enabled else str(reason or "").strip()
+        self.handoff_note.setText(note)
+        self.handoff_note.setVisible(bool(note))
 
     def set_glow(self, intensity: float, pulse_frequency: float = 0.0) -> None:
         self.glow.setText(glow_feedback(intensity, pulse_frequency))
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API name
         super().showEvent(event)
-        self.shown.emit()
+        if self.isChecked():
+            self.shown.emit()
 
     def set_texture_rows(self, rows, overrides=()) -> None:
         """The model's texture maps per part (MaterialTextureRow) and the draft's overrides."""
@@ -343,6 +400,16 @@ class AppearanceStudioCard(QGroupBox):
         row = self.selected_row()
         self.replace_map.setEnabled(row is not None)
         self.reset_map.setEnabled(row is not None and (row.material.casefold(), row.parameter) in self._overridden)
+        if row is not None and row.material:
+            target = row.material.casefold()
+            for idx in range(self.part.count()):
+                data = self.part.itemData(idx)
+                if data is not None and str(data).casefold() == target:
+                    if self.part.currentIndex() != idx:
+                        self.part.setCurrentIndex(idx)
+                    else:
+                        self.part_selected.emit(str(data))
+                    break
 
     def _choose_replacement(self) -> None:
         from PySide6.QtWidgets import QFileDialog

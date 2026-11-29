@@ -141,11 +141,13 @@ def _template_progressive_source(
     translucency=None,
     shader_controls=(), snapshot=None,
     placement_scene=False,
+    surface_settings=(),
 ):
     geometry_token = ("template-scene", token, include_character)
     # The plain template package is read-only in the viewport; the gizmo moves only the
     # editable role of a placement scene, so Model & Placement asks for one.
-    if not placement_scene and not include_character and glow is None and translucency is None and not shader_controls:
+    if (not placement_scene and not include_character and glow is None and translucency is None
+            and not shader_controls and not surface_settings):
         from functools import partial
 
         return token, _progressive_preview_source(
@@ -155,19 +157,22 @@ def _template_progressive_source(
         )
     from cdmw.ui.new_item.item_preview import PlacementScene
     from cdmw.services.new_item_materials import glow_preview_mesh
+    from cdmw.services.new_item_surface import surface_preview_mesh
     from cdmw.services.new_item_translucency import translucency_preview_mesh
 
     # The composed material cache must name the same scene as its geometry and
     # worker request. Include character visibility and invalidate packages that
     # lost the template's wrapper names before applying appearance edits.
-    token = (*token, "appearance-v3", include_character, repr(glow), repr(translucency), repr(shader_controls))
+    token = (*token, "appearance-v4", include_character, repr(glow), repr(translucency), repr(shader_controls),
+             repr(surface_settings))
     scene_token = ("template-character", template_key, token) if include_character else token
 
     def appearance(mesh, stop_event):
         from cdmw.services.shader_controls_preview import shader_preview_mesh
-        return shader_preview_mesh(translucency_preview_mesh(glow_preview_mesh(mesh, glow), translucency,
-                                   snapshot=snapshot, stop_event=stop_event),
-                                   shader_controls, snapshot=snapshot, stop_event=stop_event)
+        edited = translucency_preview_mesh(glow_preview_mesh(mesh, glow), translucency,
+                                           snapshot=snapshot, stop_event=stop_event)
+        edited = surface_preview_mesh(edited, surface_settings)
+        return shader_preview_mesh(edited, shader_controls, snapshot=snapshot, stop_event=stop_event)
 
     def build_geometry_character_scene(stop_event):
         return PlacementScene(
@@ -461,6 +466,7 @@ class NewItemPreviewControllerMixin:
             self.draft.translucency,
             self.draft.shader_controls, self.snapshot,
             placement_scene=bool(editable_template),
+            surface_settings=self.draft.surface_settings,
         )
 
     def _template_geometry_build(self):

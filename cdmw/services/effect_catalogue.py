@@ -34,7 +34,7 @@ __all__ = [
     "save_effect_catalogue",
 ]
 
-CATALOGUE_SCHEMA = 5
+CATALOGUE_SCHEMA = 6
 Vec3 = Tuple[float, float, float]
 LogFn = Callable[[str], None]
 ProgressFn = Callable[[int, int, str], None]
@@ -107,8 +107,8 @@ class EffectCatalogue:
 def effect_facts_from_document(stem: str, document: EffectDocument) -> EffectFacts:
     root = document.root
 
-    def vec(name: str) -> Vec3:
-        value = root.value(name)
+    def vec(name: str, node=root) -> Vec3:
+        value = node.value(name)
         if value is None:
             return (0.0, 0.0, 0.0)
         raw = value.value
@@ -141,6 +141,43 @@ def effect_facts_from_document(stem: str, document: EffectDocument) -> EffectFac
         forever = spawn.value("_isInfiniteParticle")
         if forever is not None and forever.value:
             infinite_particle = True
+    box_min = vec("_boundingBoxMin")
+    box_max = vec("_boundingBoxMax")
+    if box_min == (0.0, 0.0, 0.0) and box_max == (0.0, 0.0, 0.0):
+        variations = root.child("_emitterVariationDataArray")
+        if isinstance(variations, tuple):
+            mins, maxs, avg_scales = [], [], []
+            for variation in variations:
+                avg_val = variation.value("_precomputeAverageParticleScale")
+                emb = variation.child("_internalEmitterData")
+                if isinstance(emb, tuple):
+                    emb = emb[0] if emb else None
+                if avg_val is None and emb is not None:
+                    avg_val = emb.value("_precomputeAverageParticleScale")
+                if avg_val is not None:
+                    raw = avg_val.value
+                    if isinstance(raw, tuple) and len(raw) >= 3:
+                        avg_vec = tuple(abs(float(raw[i])) for i in range(3))
+                    elif isinstance(raw, (int, float)):
+                        avg_vec = (abs(float(raw)),) * 3
+                    else:
+                        avg_vec = (0.0, 0.0, 0.0)
+                    if any(v > 1e-6 for v in avg_vec):
+                        avg_scales.append(avg_vec)
+                if emb is None:
+                    continue
+                e_min = vec("_emitterBoundBoxMin", emb)
+                e_max = vec("_emitterBoundBoxMax", emb)
+                if any(abs(h - l) > 1e-6 for l, h in zip(e_min, e_max)):
+                    mins.append(e_min)
+                    maxs.append(e_max)
+            if mins and maxs:
+                box_min = tuple(min(v[i] for v in mins) for i in range(3))  # type: ignore[assignment]
+                box_max = tuple(max(v[i] for v in maxs) for i in range(3))  # type: ignore[assignment]
+            elif avg_scales:
+                peak = tuple(max(v[i] for v in avg_scales) for i in range(3))
+                box_min = (-peak[0], -peak[1], -peak[2])
+                box_max = (peak[0], peak[1], peak[2])
     resources = document.resources()
     textures = tuple(path for path in resources if path.lower().endswith(".dds") and "nonetexture" not in path.lower())
     meshes = tuple(path for path in resources if path.lower().endswith((".pam", ".pac")))
@@ -150,8 +187,8 @@ def effect_facts_from_document(stem: str, document: EffectDocument) -> EffectFac
         emitters=document.emitter_names(),
         textures=textures,
         meshes=meshes,
-        box_min=vec("_boundingBoxMin"),
-        box_max=vec("_boundingBoxMax"),
+        box_min=box_min,
+        box_max=box_max,
         infinite_emitter=infinite_emitter,
         infinite_particle=infinite_particle,
         has_lights=flag("_hasEmitterLights"),
@@ -203,7 +240,11 @@ def build_effect_catalogue(
         try:
             data = bytes(snapshot.read_entry(snapshot.entry(path)))
             document = decode_effect_binary(data, metadata_only=True)
-            catalogue.facts[stem] = dependencies.enrich(effect_facts_from_document(stem, document), document)
+            facts = effect_facts_from_document(stem, document)
+            if facts.box_min == (0.0, 0.0, 0.0) and facts.box_max == (0.0, 0.0, 0.0) and document.walk_complete:
+                document = decode_effect_binary(data, metadata_only=False)
+                facts = effect_facts_from_document(stem, document)
+            catalogue.facts[stem] = dependencies.enrich(facts, document)
         except (EffectBinaryError, ValueError, OSError) as exc:
             catalogue.facts[stem] = EffectFacts(
                 stem=stem, name="", emitters=(), textures=(), meshes=(), box_min=(0.0, 0.0, 0.0), box_max=(0.0, 0.0, 0.0),

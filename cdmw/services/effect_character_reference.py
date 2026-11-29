@@ -64,6 +64,19 @@ CHARACTER_SUBMESH_PREFIX = "effect_character_"
 #: The fallback playable rig and attachment when the selected template cannot resolve its own.
 _RIG_MODEL = "1_phm"
 _HAND_SOCKET = "RHand_Socket"
+_HAND_GRIP_CLIPS: Mapping[str, Tuple[str, ...]] = {
+    "1_phm": (
+        "character/motion/1_pc/1_phm/cd_phm_dlsd_01_01_nor_std_idle_00.paa",
+        "character/motion/1_pc/1_phm/cd_phm_swd1_01_01_nor_std_idle_00.paa",
+    ),
+    "2_phw": (
+        "character/motion/1_pc/2_phw/cd_phw_2rpr_01_01_nor_std_idle_00.paa",
+        "character/motion/1_pc/2_phw/cd_phw_lswd_01_01_nor_std_idle_00.paa",
+        "character/motion/1_pc/2_phw/cd_phw_rpr_01_01_nor_std_idle_00.paa",
+    ),
+}
+_HAND_POSE_ROOT_BONES = frozenset({"bip01 r hand", "bip01 l hand"})
+_HELD_HAND_SOCKETS = frozenset({"rhand_socket", "lhand_socket"})
 #: The fallback item-side frame. Exact descriptor routes also use Long, Short, lantern and
 #: carry-specific child sockets.
 _CHILD_SOCKET = "Basic_ChildSocket"
@@ -92,6 +105,9 @@ class CharacterReference:
     sources: Tuple[str, ...]
     body_matrices: Mapping[str, Tuple[float, ...]] = field(default_factory=dict)
     parts: Mapping[str, object] = field(default_factory=dict)
+    held_body: Optional[ParsedMesh] = None
+    held_body_matrices: Mapping[str, Tuple[float, ...]] = field(default_factory=dict)
+    held_pose_clip: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +256,214 @@ def _body_mesh_paths(
     return ArmourIndex(pieces).base_body(model)
 
 
+def _assembled_body_mesh(submeshes: List[SubMesh]) -> ParsedMesh:
+    """Package decoded body submeshes into a single canonical reference mesh."""
+
+    every = [vertex for submesh in submeshes for vertex in submesh.vertices]
+    low = tuple(min(vertex[axis] for vertex in every) for axis in range(3))
+    high = tuple(max(vertex[axis] for vertex in every) for axis in range(3))
+    return ParsedMesh(
+        path=f"{CHARACTER_SUBMESH_PREFIX}reference.pac",
+        format="pac",
+        submeshes=submeshes,
+        bbox_min=low,
+        bbox_max=high,
+        total_vertices=sum(len(item.vertices) for item in submeshes),
+        total_faces=sum(len(item.faces) for item in submeshes),
+        has_uvs=True,
+        has_bones=False,
+    )
+
+
+def _build_hand_grip_pose(
+    hierarchy,
+    document,
+    body_pieces: Sequence[Tuple[str, bytes, ParsedMesh]],
+    clip_candidates: Sequence[str],
+    read_fn: Callable[[str], bytes],
+    max_vertices: int,
+) -> Tuple[Optional[ParsedMesh], Mapping[str, Tuple[float, ...]], str]:
+    """Pose only strict hand-bone descendants at frame 0 of the first valid idle clip.
+
+    Keeps the body, arms, and ``Bip01 R/L Hand`` themselves in bind pose so wearables and
+    non-hand sockets stay unchanged while fingers and ``Bip_Weapon_R/L`` curl into grip.
+    """
+
+    if not clip_candidates or not body_pieces:
+        return None, {}, ""
+    try:
+        import numpy as np
+
+        from tools.paa_motion.format import parse_paa
+        from tools.paa_motion.pose import bind_transform, local_transforms, matrix_multiply, matrix_of
+        from tools.placement_studio.skeleton import matrix_from
+        from tools.placement_studio.skinning import deform, load_skinned, skin_matrices
+    except Exception:  # noqa: BLE001 - hand grip posing is strictly best effort
+        return None, {}, ""
+
+    clip = None
+    clip_path = ""
+    for candidate in clip_candidates:
+        try:
+            clip = parse_paa(read_fn(candidate), name=candidate)
+            clip_path = candidate
+            break
+        except RunCancelled:
+            raise
+        except Exception:  # noqa: BLE001 - missing or unreadable clip falls through
+            continue
+    if clip is None:
+        return None, {}, ""
+
+    try:
+        bones = tuple(getattr(hierarchy.parsed, "bones", ()) or ())
+        if not bones:
+            return None, {}, ""
+
+        hand_descendants: set[int] = set()
+        for index, bone in enumerate(bones):
+            parent = int(getattr(bone, "parent_index", -1))
+            seen = {index}
+            while 0 <= parent < len(bones) and parent not in seen:
+                seen.add(parent)
+                if str(getattr(bones[parent], "name", "")).lower() in _HAND_POSE_ROOT_BONES:
+                    hand_descendants.add(index)
+                    break
+                parent = int(getattr(bones[parent], "parent_index", -1))
+        if not hand_descendants:
+            return None, {}, ""
+
+        locs = local_transforms(hierarchy.parsed, clip, 0.0)
+        identity = (
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        )
+        world: List[Tuple[float, ...]] = [identity] * len(bones)
+        for index, bone in enumerate(bones):
+            if index in hand_descendants:
+                loc = matrix_of(locs[index])
+            else:
+                raw_local = getattr(bone, "local_bind_matrix", ()) or ()
+                loc = (
+                    tuple(float(v) for v in raw_local)
+                    if len(raw_local) == 16
+                    else matrix_of(bind_transform(bone))
+                )
+            parent = int(getattr(bone, "parent_index", -1))
+            world[index] = matrix_multiply(loc, world[parent]) if 0 <= parent < index else loc
+
+        bone_indices = {str(getattr(bone, "name", "")): index for index, bone in enumerate(bones)}
+        held_body_matrices: dict[str, Tuple[float, ...]] = {}
+        for body_socket in document.sockets():
+            parent_idx = bone_indices.get(body_socket.parent_bone)
+            if parent_idx is None:
+                continue
+            posed_matrix = matrix_multiply(
+                matrix_from(body_socket.rotation, body_socket.translation),
+                world[parent_idx],
+            )
+            held_body_matrices[body_socket.name] = tuple(float(v) for v in posed_matrix)
+
+        mats = skin_matrices(hierarchy.parsed, world)
+        mats_3x3 = mats[:, :3, :3]
+        hand_bone_tuple = tuple(sorted(hand_descendants))
+
+        held_submeshes: List[SubMesh] = []
+        total = 0
+        for path, raw_bytes, parsed in body_pieces:
+            raw_submeshes = tuple(getattr(parsed, "submeshes", ()) or ())
+            skinned = None
+            deformed_positions = None
+            blend_3x3 = None
+            submesh_slices: List[Optional[Tuple[int, int]]] = [None] * len(raw_submeshes)
+            try:
+                skinned = load_skinned(raw_bytes, path, hierarchy.parsed, parsed_mesh=parsed)
+            except RunCancelled:
+                raise
+            except Exception:  # noqa: BLE001 - unskinned piece stays in bind pose
+                skinned = None
+
+            if skinned is not None and skinned.vertex_count > 0:
+                has_hand_weights = bool(
+                    np.any(np.isin(skinned.bones, hand_bone_tuple) & (skinned.weights > 0.0))
+                )
+                if has_hand_weights:
+                    cursor = 0
+                    computed_slices: List[Optional[Tuple[int, int]]] = []
+                    for submesh in raw_submeshes:
+                        count = len(submesh.vertices)
+                        # exact_skin includes every submesh with vertices; the fallback skips
+                        # submeshes without faces. Match whichever path load_skinned took.
+                        included = bool(count) and (skinned.influences_exact or bool(submesh.faces))
+                        if included and cursor + count <= skinned.vertex_count:
+                            computed_slices.append((cursor, cursor + count))
+                            cursor += count
+                        else:
+                            computed_slices.append(None)
+                    if cursor == skinned.vertex_count:
+                        submesh_slices = computed_slices
+                        deformed_positions = deform(skinned, mats)
+                        blend_3x3 = np.zeros((skinned.vertex_count, 3, 3), dtype=np.float64)
+                        for slot in range(skinned.bones.shape[1]):
+                            weight = skinned.weights[:, slot]
+                            active = np.flatnonzero(weight)
+                            if not len(active):
+                                continue
+                            blend_3x3[active] += (
+                                weight[active, None, None] * mats_3x3[skinned.bones[active, slot]]
+                            )
+
+            for submesh, slc in zip(raw_submeshes, submesh_slices):
+                bind_vertices = [tuple(float(value) for value in vertex[:3]) for vertex in submesh.vertices]
+                if not bind_vertices:
+                    continue
+                total += len(bind_vertices)
+                if total > max_vertices:
+                    break
+                if deformed_positions is not None and blend_3x3 is not None and slc is not None:
+                    start, end = slc
+                    vertices = [
+                        (float(row[0]), float(row[1]), float(row[2]))
+                        for row in deformed_positions[start:end]
+                    ]
+                    if submesh.normals and len(submesh.normals) == len(bind_vertices):
+                        src_normals = np.asarray(submesh.normals, dtype=np.float64)
+                        transformed = np.einsum("nj,njk->nk", src_normals, blend_3x3[start:end])
+                        norms = np.linalg.norm(transformed, axis=1, keepdims=True)
+                        valid = norms[:, 0] > 1e-12
+                        safe_norms = np.where(valid[:, None], norms, 1.0)
+                        normalized = np.where(valid[:, None], transformed / safe_norms, src_normals)
+                        normals = [(float(row[0]), float(row[1]), float(row[2])) for row in normalized]
+                    else:
+                        normals = list(submesh.normals or ()) or [(0.0, 1.0, 0.0)] * len(vertices)
+                else:
+                    vertices = bind_vertices
+                    normals = list(submesh.normals or ()) or [(0.0, 1.0, 0.0)] * len(vertices)
+                held_submeshes.append(
+                    SubMesh(
+                        name=f"{CHARACTER_SUBMESH_PREFIX}{len(held_submeshes)}",
+                        material=f"{CHARACTER_SUBMESH_PREFIX}body",
+                        vertices=vertices,
+                        uvs=list(submesh.uvs or ()) or [(0.0, 0.0)] * len(vertices),
+                        normals=normals,
+                        faces=list(submesh.faces or ()),
+                        vertex_count=len(vertices),
+                        face_count=len(submesh.faces or ()),
+                    )
+                )
+            if total > max_vertices:
+                break
+        if not held_submeshes:
+            return None, {}, ""
+        return _assembled_body_mesh(held_submeshes), held_body_matrices, clip_path
+    except RunCancelled:
+        raise
+    except Exception:  # noqa: BLE001 - hand grip posing is strictly best effort
+        return None, {}, ""
+
+
 def build_character_reference(
     entry_paths: Iterable[str],
     read: Callable[[str], bytes],
@@ -279,10 +503,10 @@ def build_character_reference(
     for index, path in enumerate(entry_paths):
         if index % 1024 == 0:
             raise_if_cancelled(stop_event, "Operation cancelled.")
-        # Only geometry, rigs, sockets and character descriptions can contribute.
+        # Only geometry, rigs, sockets, character descriptions, and targeted grip clips can contribute.
         # Keep archive textures and other unrelated files out of normalization
         # and sorting, which otherwise monopolize the first preview preparation.
-        if str(path or "").rstrip("/\\").lower().endswith((".pac", ".pab", ".xml")):
+        if str(path or "").rstrip("/\\").lower().endswith((".pac", ".pab", ".xml", ".paa")):
             paths.append(_normalize(path))
     raise_if_cancelled(stop_event, "Operation cancelled.")
     model = _normalize(rig_model).rsplit("/", 1)[-1] or _RIG_MODEL
@@ -334,14 +558,17 @@ def build_character_reference(
 
     submeshes: List[SubMesh] = []
     sources: List[str] = []
+    body_pieces: List[Tuple[str, bytes, ParsedMesh]] = []
     total = 0
     for path in _body_mesh_paths(paths, {}, rig_model=model):
         try:
-            parsed = parse_mesh(checked_read(path), path.rsplit("/", 1)[-1])
+            raw_bytes = checked_read(path)
+            parsed = parse_mesh(raw_bytes, path.rsplit("/", 1)[-1])
         except RunCancelled:
             raise
         except Exception:  # noqa: BLE001 - one piece that does not decode is not the end
             continue
+        added = False
         for submesh in tuple(getattr(parsed, "submeshes", ()) or ()):
             vertices = [tuple(float(value) for value in vertex[:3]) for vertex in submesh.vertices]
             if not vertices:
@@ -349,6 +576,7 @@ def build_character_reference(
             total += len(vertices)
             if total > max_vertices:
                 break
+            added = True
             submeshes.append(
                 SubMesh(
                     name=f"{CHARACTER_SUBMESH_PREFIX}{len(submeshes)}",
@@ -361,23 +589,24 @@ def build_character_reference(
                     face_count=len(submesh.faces or ()),
                 )
             )
+        if added:
+            body_pieces.append((path, raw_bytes, parsed))
         sources.append(path)
         if total > max_vertices:
             break
+    held_body: Optional[ParsedMesh] = None
+    held_body_matrices: Mapping[str, Tuple[float, ...]] = {}
+    held_pose_clip = ""
     if submeshes:
-        every = [vertex for submesh in submeshes for vertex in submesh.vertices]
-        low = tuple(min(vertex[axis] for vertex in every) for axis in range(3))
-        high = tuple(max(vertex[axis] for vertex in every) for axis in range(3))
-        mesh = ParsedMesh(
-            path=f"{CHARACTER_SUBMESH_PREFIX}reference.pac",
-            format="pac",
-            submeshes=submeshes,
-            bbox_min=low,
-            bbox_max=high,
-            total_vertices=sum(len(item.vertices) for item in submeshes),
-            total_faces=sum(len(item.faces) for item in submeshes),
-            has_uvs=True,
-            has_bones=False,
+        mesh = _assembled_body_mesh(submeshes)
+        known_paths = set(paths)
+        clip_candidates = tuple(
+            candidate
+            for candidate in (_normalize(item) for item in _HAND_GRIP_CLIPS.get(model, ()))
+            if candidate in known_paths
+        )
+        held_body, held_body_matrices, held_pose_clip = _build_hand_grip_pose(
+            hierarchy, document, body_pieces, clip_candidates, checked_read, max_vertices
         )
     else:
         from cdmw.services.effect_placement_preview import character_reference_mesh
@@ -387,14 +616,25 @@ def build_character_reference(
     return CharacterReference(
         body=mesh, body_matrix=body_matrix, socket=socket_name, rig=rig, sources=tuple(sources),
         body_matrices=body_matrices, parts=parts,
+        held_body=held_body, held_body_matrices=held_body_matrices, held_pose_clip=held_pose_clip,
     )
 
 
 def _preferred_prefab_paths(prefab_paths: Sequence[str]) -> Tuple[str, ...]:
-    """The template's part order, with held parts before sheathed ``_in`` companions."""
+    """The template's part order: held right-hand, held left-hand, then sheathed ``_in`` companions."""
 
     normalized = tuple(_normalize(path) for path in prefab_paths if path)
-    return tuple(sorted(normalized, key=lambda path: "_in" in path))
+    return tuple(
+        sorted(
+            normalized,
+            key=lambda path: (
+                1 if "_in" in path else 0,
+                0
+                if (path.endswith("_r.prefab") or "_r." in path)
+                else (1 if (path.endswith("_l.prefab") or "_l." in path) else 0),
+            ),
+        )
+    )
 
 
 def _part_names_in_prefab(prefab: bytes, known: Iterable[str] = ()) -> Tuple[str, ...]:
@@ -674,7 +914,11 @@ def character_reference_from_snapshot(
             else character_rig_model(model_folder)
         )
         reference = build_character_reference(
-            _snapshot_paths(snapshot, (".pac", ".pab", ".xml")),
+            _snapshot_paths(
+                snapshot,
+                (".pac", ".pab", ".xml"),
+                also=_HAND_GRIP_CLIPS.get(selected_rig, ()),
+            ),
             snapshot.payload,
             rig_model=selected_rig,
             stop_event=stop_event,
@@ -742,7 +986,22 @@ def held_character_from_snapshot(
         body_socket, requested_child_socket, _route_from = _item_attachment_route(
             prefab_paths, checked_read, reference
         )
-        routed_reference = _reference_at_socket(reference, body_socket)
+        if (
+            body_socket.lower() in _HELD_HAND_SOCKETS
+            and reference.held_body is not None
+            and body_socket in reference.held_body_matrices
+        ):
+            from dataclasses import replace
+
+            routed_reference = replace(
+                reference,
+                body=reference.held_body,
+                body_matrix=reference.held_body_matrices[body_socket],
+                body_matrices=reference.held_body_matrices,
+                socket=body_socket,
+            )
+        else:
+            routed_reference = _reference_at_socket(reference, body_socket)
         if routed_reference.socket != body_socket:
             requested_child_socket = _CHILD_SOCKET
         child, child_socket, held_from, sockets = item_child_frame(
@@ -758,13 +1017,17 @@ def held_character_from_snapshot(
         return None, f"The character for the placement viewport could not be read: {exc}"
     body = held.body_name
     if held.held_from == "prefab":
-        return held, f"Placement viewport: {body} holds the item at {held.socket}, mated by the item's own {held.child_socket}."
-    if held.held_from == "convention":
-        return held, (
+        message = f"Placement viewport: {body} holds the item at {held.socket}, mated by the item's own {held.child_socket}."
+    elif held.held_from == "convention":
+        message = (
             f"Placement viewport: {body} holds the item at {held.socket}, mated by the {held.child_socket} that most "
             "weapons of this kind use, because the item's own prefab named no socket file."
         )
-    return held, (
-        f"Placement viewport: {body} holds the item at {held.socket} with no mating frame, so the angle it is held "
-        "at may be a quarter turn off."
-    )
+    else:
+        message = (
+            f"Placement viewport: {body} holds the item at {held.socket} with no mating frame, so the angle it is held "
+            "at may be a quarter turn off."
+        )
+    if body_socket.lower() in _HELD_HAND_SOCKETS and reference.held_body is None:
+        message += " (bind pose: hand grip offset not applied)"
+    return held, message

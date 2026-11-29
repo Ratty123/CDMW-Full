@@ -27,6 +27,8 @@ from cdmw.domain.new_item.appearance import (
     CURATED_GROUP_LABEL,
     finish_edit,
     glow_feedback,
+    glow_intensity_to_percent,
+    glow_percent_to_intensity,
     texture_strip_rows,
 )
 
@@ -74,8 +76,15 @@ def test_test_dyes_are_display_keys_only_and_bounded():
 
 
 def test_glow_feedback_texture_rows_and_colour_groups():
-    assert "without a bloom halo" in glow_feedback(0.8)
-    assert "HDR bloom halo" in glow_feedback(4.0, 2.0) and "pulses 2" in glow_feedback(4.0, 2.0)
+    assert glow_percent_to_intensity(0) == 0.0
+    assert glow_percent_to_intensity(50) == 5.0
+    assert glow_percent_to_intensity(100) == 20.0
+    assert glow_intensity_to_percent(0.0) == 0
+    assert glow_intensity_to_percent(4.0) == 45
+    assert glow_intensity_to_percent(20.0) == 100
+    assert "without a bloom halo" in glow_feedback(0.4) and "14%" in glow_feedback(0.4)
+    assert "HDR bloom halo" in glow_feedback(0.8)
+    assert "HDR bloom halo" in glow_feedback(4.0, 2.0) and "45%" in glow_feedback(4.0, 2.0) and "pulses 2" in glow_feedback(4.0, 2.0)
     assert glow_feedback(0).startswith("No glow")
     slots = (SimpleNamespace(target_material="Guard", semantic="normal", source_path="guard_n.png",
                              status=SimpleNamespace(value="packaged"), conversion="PNG → BC5"),
@@ -152,19 +161,34 @@ def test_appearance_card_presets_glow_maps_and_handoffs(app):
 
     card = AppearanceStudioCard()
     try:
-        chosen, handoffs = [], []
+        assert not card.isChecked() and card.body.isHidden(), "starts collapsed by default"
+        shown, chosen, handoffs, parts_selected = [], [], [], []
+        card.shown.connect(lambda: shown.append(True))
         card.finish_chosen.connect(chosen.append)
+        card.part_selected.connect(parts_selected.append)
         card.paint_requested.connect(lambda: handoffs.append("paint"))
         card.blender_requested.connect(lambda: handoffs.append("blender"))
+        card.setChecked(True)
+        assert shown == [True] and not card.body.isHidden()
+        assert card.paint.isEnabled() and card.blender.isEnabled() and card.handoff_note.isHidden()
+        card.set_parts((("Blade_01", "Blade"), ("Guard_01", "Guard")), "Guard_01")
+        assert card.part.currentData() == "Guard_01" and card.apply_finish.isEnabled()
         card.finish.setCurrentIndex(card.finish.findData("burnished_gold"))
         card.apply_finish.click()
         assert chosen[-1].metallic == 1.0 and chosen[-1].color == (1.0, 0.77, 0.34)
         card.paint.click()
         card.blender.click()
         assert handoffs == ["paint", "blender"]
+        card.set_handoff_availability(False, "Import a custom model to use 3D PBR Paint or Blender Bridge.")
+        assert not card.paint.isEnabled() and not card.blender.isEnabled()
+        assert not card.handoff_note.isHidden() and "Import a custom model" in card.handoff_note.text()
         card.set_glow(3.0)
         assert "HDR bloom halo" in card.glow.text()
         assert card.maps.count() == 1 and "once its materials are prepared" in card.maps.item(0).text()
+        card.set_texture_rows((
+            SimpleNamespace(material="blade_01", parameter="_baseColorTexture", path="blade.dds"),
+        ))
+        assert parts_selected[-1] == "Blade_01" and card.part.currentData() == "Blade_01"
         card.set_texture_slots((SimpleNamespace(target_material="Blade", semantic="emissive",
                                                 source_path="glow.png", status="packaged", conversion=""),))
         assert card.maps.item(0).text().startswith("Blade · Emissive · glow.png")
@@ -288,6 +312,7 @@ def test_dye_editor_validates_targets_autoloads_and_hands_off(tmp_path, app):
 
 
 def test_appearance_sections_are_collapsible_cards_that_automation_can_reach(app):
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QCheckBox, QGroupBox, QVBoxLayout, QWidget
 
     from cdmw.mcp.new_item_workflow import set_control
@@ -301,10 +326,16 @@ def test_appearance_sections_are_collapsible_cards_that_automation_can_reach(app
     inner = QCheckBox("Pulse", glow)
     QVBoxLayout(glow).addWidget(inner)
     layout.addWidget(glow)
+    surface = QGroupBox("Surface")
+    surface.setObjectName("new_item_surface")
+    layout.addWidget(surface)
     try:
         (card,) = wrap_in_cards(layout, [glow])
+        (collapsed_card,) = wrap_in_cards(layout, [surface], expanded=False)
         page.show()
         assert isinstance(card, CollapsibleCard) and card.expanded and layout.indexOf(card) == 0
+        assert not collapsed_card.expanded and collapsed_card.header.arrowType() == Qt.ArrowType.RightArrow
+        assert surface.isHidden()
         assert card.objectName() == "new_item_glow_card" and glow.objectName() == "new_item_glow"
         card.header.click()
         assert not card.expanded and glow.isHidden()
@@ -338,3 +369,90 @@ def test_edit_in_blender_starts_directly_only_when_the_model_is_open(app, monkey
     editor.standalone_rust_host_output_commands_supported = True
     editor.standalone_rust_ready = False
     assert not start("blender"), "an unready helper keeps the hint"
+
+
+def test_surface_editor_shows_inline_availability_and_template_notes(app):
+    from cdmw.ui.new_item.surface_editor import SurfaceEditor
+
+    editor = SurfaceEditor()
+    try:
+        editor.show()
+        editor.refresh((), (), enabled=False)
+        assert not editor.isEnabled()
+        assert not editor.availability_note.isHidden()
+        assert "Choose a template or import a model" in editor.availability_note.text()
+        editor.refresh((("Blade_01", "Blade"),), (), enabled=True, template_mode=True)
+        assert editor.isEnabled() and editor.availability_note.isHidden()
+        editor.setChecked(True)
+        assert not editor.template_note.isHidden()
+        assert "Plain PBR" in editor.template_note.text()
+        editor.refresh((("Blade_01", "Blade"),), (), enabled=True, template_mode=False)
+        assert editor.template_note.isHidden()
+    finally:
+        editor.deleteLater()
+
+
+def test_model_panel_template_finish_glowing_rune_and_glow_slider_sync(tmp_path, app):
+    from cdmw.domain.new_item.spec import ModelSource
+    from cdmw.ui.new_item.controller import NewItemStudioController
+    from cdmw.ui.new_item.panels_model import ModelPanel
+    from cdmw.ui.new_item.state import NewItemDraft
+    from tests.test_independent_items import setup_game
+
+    service, snapshot, _ = setup_game(tmp_path)
+    controller = NewItemStudioController(service=service, synchronous=True)
+    controller.snapshot = snapshot
+    controller.draft = NewItemDraft(template_key=1001295)
+    identity = controller.primary_variant_identity()
+    assert identity is not None
+    controller.select_variant(identity)
+    controller._template_parts = {identity[1]: (("Blade_01", "Blade"), ("Guard_01", "Guard"))}
+    panel = ModelPanel(controller)
+    try:
+        panel.show()
+        assert not panel.appearance_studio.isChecked()
+        assert panel.appearance_cards and all(not card.expanded for card in panel.appearance_cards)
+        panel.refresh_glow_parts()
+        # Passive refresh must preserve default 4.0 rather than snapping to 4.05.
+        assert controller.draft.glow_intensity == 4.0
+        assert panel.glow_strength_slider.value() == 45
+        assert panel.glow_strength_readout.text() == "45% (4.00)"
+        assert panel.glow_intensity.isHidden()
+
+        # Slider <-> spinbox bidirectional sync and hidden spinbox invariance.
+        panel.glow_box.setChecked(True)
+        assert panel.glow_intensity.isHidden()
+        assert panel.glow_strength_slider.isVisibleTo(panel.glow_box)
+        assert panel.glow_box_feedback.isVisibleTo(panel.glow_box)
+        panel.glow_strength_slider.setValue(50)
+        assert controller.draft.glow_intensity == 5.0
+        assert panel.glow_intensity.value() == 5.0
+        assert panel.glow_strength_readout.text() == "50% (5.00)"
+        panel.glow_intensity.setValue(8.0)
+        assert controller.draft.glow_intensity == 8.0
+        assert panel.glow_strength_slider.value() == 63
+
+        # Template mode: surface editor + finish presets enabled; 3D handoffs disabled with note.
+        assert controller.draft.model_source is ModelSource.TEMPLATE
+        assert panel.surface_editor.isEnabled()
+        panel.appearance_studio.setChecked(True)
+        assert panel.appearance_studio.apply_finish.isEnabled()
+        assert not panel.appearance_studio.paint.isEnabled()
+        assert not panel.appearance_studio.handoff_note.isHidden()
+
+        panel.appearance_studio.part.setCurrentIndex(panel.appearance_studio.part.findData("Guard_01"))
+        assert panel.surface_editor.part.currentData() == "Guard_01"
+        panel.appearance_studio.finish.setCurrentIndex(panel.appearance_studio.finish.findData("brushed_steel"))
+        panel.appearance_studio.apply_finish.click()
+        assert dict(controller.draft.surface_settings)["Guard_01"].metallic == 1.0
+
+        panel.appearance_studio.finish.setCurrentIndex(panel.appearance_studio.finish.findData("glowing_rune"))
+        panel.appearance_studio.apply_finish.click()
+        assert "Guard_01" in controller.draft.glow_parts
+        assert panel.glow_box.isChecked()
+        assert controller.draft.glow_color == FINISH_PRESETS["glowing_rune"][1]
+    finally:
+        panel.close()
+        controller.shutdown()
+        panel.deleteLater()
+        app.processEvents()

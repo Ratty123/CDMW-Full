@@ -54,6 +54,9 @@ pub struct EffectMeshParticle {
     pub material_shading: [f32; 4],
     pub material_uv: [f32; 4],
     pub sprite_options: [f32; 4],
+    pub uv_rect: [f32; 4],
+    pub sequence_info: [f32; 4],
+    pub material_extra2: [f32; 4],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -400,6 +403,9 @@ impl MeshParticles {
                     .chain(p.material_shading.iter())
                     .chain(p.material_uv.iter())
                     .chain(p.sprite_options.iter())
+                    .chain(p.uv_rect.iter())
+                    .chain(p.sequence_info.iter())
+                    .chain(p.material_extra2.iter())
                     .any(|v| !v.is_finite())
                 || p.scale_age[..3].iter().any(|v| *v <= 0.)
             {

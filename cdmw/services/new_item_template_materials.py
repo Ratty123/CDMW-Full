@@ -102,6 +102,33 @@ def bake_template_translucency(snapshot, text, model_path, settings, *, on_log=N
     return text, textures, tuple(dict.fromkeys(note for _, notes in results for note in notes))
 
 
+def bake_template_surface(snapshot, text, model_path, part_names, *, on_log=None, on_progress=None, stop_event=None):
+    """Flatten layered template parts to Plain PBR before applying surface colour/reflection edits."""
+    from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
+    from cdmw.core.material_shader_controls import edit_material_variants
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
+
+    wanted = {wrapper_key(name) for name in part_names}
+
+    def bake(fragment):
+        selected = [row for row in find_material_wrappers(fragment)
+                    if wrapper_key(row.submesh_name) in wanted and (
+                        row.shader not in {"SkinnedMeshStandard", "SkinnedMeshEmissive", "SkinnedMeshTranslucent"}
+                        or not row.textures.get("_baseColorTexture")
+                        or _is_placeholder_model_texture(row.textures["_baseColorTexture"]))]
+        counts = Counter(wrapper_key(row.submesh_name) for row in selected)
+        for row in selected:
+            if counts[wrapper_key(row.submesh_name)] > 1:
+                raise NewItemPlanError(f"Ambiguous layered material binding: {row.submesh_name}")
+        fragment, textures, notes = _bake_template_materials(snapshot, fragment, model_path, selected, {},
+            purpose="surface", on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+        return fragment, (textures, notes)
+
+    text, results = edit_material_variants(text, bake)
+    textures = {path: data for files, _ in results for path, data in files.items()}
+    return text, textures, tuple(dict.fromkeys(note for _, notes in results for note in notes))
+
+
 def bake_template_skin_glow(snapshot, text, model_path, settings, *, on_log=None, on_progress=None, stop_event=None):
     """Convert skin's diffuse/normal/surface inputs before using equipment emission."""
     from cdmw.core.material_shader_controls import edit_material_variants
@@ -139,7 +166,7 @@ def _bake_template_materials(snapshot, text, model_path, selected, settings, *, 
     source_hash = hashlib.sha256(text.encode("utf-8")).digest()
     backend = native_texture_backend_identity()
     payloads = {}
-    suffix = "glass" if purpose == "translucency" else "glow"
+    suffix = "glass" if purpose == "translucency" else "surface" if purpose == "surface" else "glow"
     with TemporaryDirectory(prefix=f"cdmw_template_{suffix}_") as temp:
         root = Path(temp)
         for index, row in enumerate(selected):

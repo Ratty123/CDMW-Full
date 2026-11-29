@@ -741,7 +741,8 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             add_half_hot.at(SIZE / 2 + 9, SIZE / 2)
         ),
     )?;
-    // 11. The shipped alpha test erodes the sprite's own coverage (no noise holes).
+    // 11. The shipped alpha test erodes the sprite's own texture coverage
+    // (`sprite.a`) without double-eroding against `colour.a` (half_gray alpha ~0.502).
     let test_alpha = |threshold: f32, coverage_mode: bool| {
         let edge = if coverage_mode { -0.02 } else { 0.02 };
         render(
@@ -753,15 +754,15 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
                     ..base
                 }],
                 alpha,
-                0,
+                5,
             )],
             black,
             1.,
         )
         .map(|frame| frame.covered())
     };
-    let kept = test_alpha(0.5, true)?;
-    let cut = test_alpha(0.7, true)?;
+    let kept = test_alpha(0.4, true)?;
+    let cut = test_alpha(0.6, true)?;
     require(
         kept + full / 50 >= full && cut == 0,
         format!("alpha test did not erode coverage: kept={kept} cut={cut} full={full}"),
@@ -1084,6 +1085,9 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
                     material_shading: [1.0, 0.0, 0.0, 0.0],
                     material_uv: [1.0, 1.0, 0.0, 0.0],
                     sprite_options: [-1.0, 0.0, 0.0, srgb_flag],
+                    uv_rect: [0.0, 0.0, 1.0, 1.0],
+                    sequence_info: [0.0; 4],
+                    material_extra2: [0.0, 1.0, 0.0, 0.0],
                 },
             }],
             EffectMeshView {
@@ -1221,6 +1225,9 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
                     material_shading: [1.0, 0.0, 0.0, 0.0],
                     material_uv: [1.0, 1.0, 0.0, 0.0],
                     sprite_options: [-1.0, 0.0, 0.0, srgb_flag],
+                    uv_rect: [0.0, 0.0, 1.0, 1.0],
+                    sequence_info: [0.0; 4],
+                    material_extra2: [0.0, 1.0, 0.0, 0.0],
                 },
             };
             8

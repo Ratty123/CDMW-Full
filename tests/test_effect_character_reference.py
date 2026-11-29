@@ -336,6 +336,24 @@ class ChildFrameTests(unittest.TestCase):
             ("z_right.prefab", "a_left.prefab", "z_right_in.prefab"),
         )
 
+    def test_preferred_prefab_paths_prefers_right_over_left_and_held_over_sheathed(self) -> None:
+        from cdmw.services.effect_character_reference import _preferred_prefab_paths
+
+        self.assertEqual(
+            _preferred_prefab_paths((
+                "sword_r_in.prefab",
+                "sword_l_in.prefab",
+                "sword_l.prefab",
+                "sword_r.prefab",
+            )),
+            (
+                "sword_r.prefab",
+                "sword_l.prefab",
+                "sword_r_in.prefab",
+                "sword_l_in.prefab",
+            ),
+        )
+
     def test_without_a_prefab_the_kind_s_own_convention_stands_in(self) -> None:
         from cdmw.services.effect_character_reference import item_child_frame
 
@@ -801,6 +819,452 @@ class PackageFrameTests(unittest.TestCase):
         preview = self._package()
         self.assertIsNone(preview.item_rotation, "no character, no turn, and the numbers are the picture")
         self.assertEqual(preview.body_submesh_count, 1, "the stand-in figure is one piece")
+
+
+class HandGripPoseTests(unittest.TestCase):
+    """Authentic hand-grip posing: strict hand descendants curl while body & wearables stay in bind pose."""
+
+    RIG = "character/model/1_pc/1_phm/phm_01.pab"
+    SOCKETS = "character/model/1_pc/1_phm/phm_01.pab.sockets.xml"
+    NUDE = "character/model/1_pc/1_phm/nude/cd_phm_00_nude_00_0001.pac"
+    FACE = "character/model/1_pc/1_phm/head/head/cd_phm_00_head_00_0001.pac"
+    CLIP = "character/motion/1_pc/1_phm/cd_phm_dlsd_01_01_nor_std_idle_00.paa"
+
+    @staticmethod
+    def _invert_4x4(mat):
+        import numpy as np
+
+        inv = np.linalg.inv(np.asarray(mat, dtype=np.float64).reshape(4, 4))
+        return tuple(float(v) for v in inv.reshape(16))
+
+    def _build_rig_and_meshes(self):
+        from cdmw.modding.skeleton_parser import Bone, Skeleton
+        from tools.paa_motion.encode import encode_paa
+        from tools.paa_motion.format import BoneTrack, MotionClip
+        from tools.paa_motion.pose import bind_transform, matrix_multiply, matrix_of
+        from tools.placement_studio.skeleton import BoneHierarchy
+
+        # Bones:
+        # 0: Bip01 Pelvis (root)
+        # 1: Bip01 R Hand (child of 0, at (0.5, 1.0, 0.0)) -- MUST stay in bind pose
+        # 2: Bip01 R Finger0 (child of 1, offset (0.1, 0.0, 0.0)) -- MUST curl
+        # 3: Bip_Weapon_R (child of 1, offset (0.0, -0.05, 0.0)) -- MUST move
+        # 4: Bip01 L Hand (child of 0, at (-0.5, 1.0, 0.0)) -- MUST stay in bind pose
+        # 5: Bip_Weapon_L (child of 4, offset (0.0, -0.05, 0.0)) -- MUST move
+        # 6: Bip01 Head (child of 0, at (0.0, 1.6, 0.0)) -- MUST stay in bind pose
+        specs = [
+            ("Bip01 Pelvis", 0x10001, -1, (0.0, 0.0, 0.0)),
+            ("Bip01 R Hand", 0x10002, 0, (0.5, 1.0, 0.0)),
+            ("Bip01 R Finger0", 0x10003, 1, (0.1, 0.0, 0.0)),
+            ("Bip_Weapon_R", 0x10004, 1, (0.0, -0.05, 0.0)),
+            ("Bip01 L Hand", 0x10005, 0, (-0.5, 1.0, 0.0)),
+            ("Bip_Weapon_L", 0x10006, 4, (0.0, -0.05, 0.0)),
+            ("Bip01 Head", 0x10007, 0, (0.0, 1.6, 0.0)),
+        ]
+        bones = []
+        for idx, (name, name_hash, parent, pos) in enumerate(specs):
+            bone = Bone(
+                index=idx,
+                name=name,
+                name_hash=name_hash,
+                parent_index=parent,
+                position=pos,
+                rotation=(0.0, 0.0, 0.0, 1.0),
+                scale=(1.0, 1.0, 1.0),
+            )
+            local = matrix_of(bind_transform(bone))
+            world = matrix_multiply(local, bones[parent].bind_matrix) if parent >= 0 else local
+            bone.local_bind_matrix = local
+            bone.inv_local_bind_matrix = self._invert_4x4(local)
+            bone.bind_matrix = world
+            bone.inv_bind_matrix = self._invert_4x4(world)
+            bones.append(bone)
+        skeleton = Skeleton(bones=bones, bone_count=len(bones))
+        hierarchy = BoneHierarchy.from_pab.__func__  # unused; instantiate directly
+        from tools.placement_studio.skeleton import BoneNode, Vec3
+
+        hierarchy = BoneHierarchy(
+            [
+                BoneNode(
+                    index=b.index,
+                    name=b.name,
+                    parent_index=b.parent_index,
+                    bind_matrix=b.bind_matrix,
+                    local_position=Vec3(*b.position),
+                )
+                for b in bones
+            ],
+            self.RIG,
+            skeleton,
+        )
+
+        sockets_xml = """<SocketBoneData>
+\t<SocketList Count="3">
+\t\t<Socket Name="RHand_Socket" Parent="Bip_Weapon_R" Rotation="0.0 0.0 0.0 1.0" Translation="0.0 0.0 0.0"/>
+\t\t<Socket Name="LHand_Socket" Parent="Bip_Weapon_L" Rotation="0.0 0.0 0.0 1.0" Translation="0.0 0.0 0.0"/>
+\t\t<Socket Name="LForearm_Socket" Parent="Bip01 L Hand" Rotation="0.0 0.0 0.0 1.0" Translation="0.0 0.1 0.0"/>
+\t</SocketList>
+</SocketBoneData>""".encode("utf-8")
+
+        # 90-degree rotation around Y: (x, y, z) -> (-z, y, x) or (z, y, -x)
+        rot_y90 = (0.0, 0.70710678, 0.0, 0.70710678)
+        clip = MotionClip(
+            version=(2, 3),
+            flags=0,
+            tag="",
+            unit_scale=1.0,
+            skeleton_path="",
+            duration=1.0,
+            key_bytes=0,
+            skeletal_bone_count=5,
+            root_bone_count=0,
+            tracks=(
+                # Pelvis & R Hand deltas in clip MUST be ignored (stay in bind pose)
+                BoneTrack(0x10001, translation=((0, (5.0, 5.0, 5.0)),), rotation=((0, rot_y90),)),
+                BoneTrack(0x10002, translation=((0, (1.0, 1.0, 1.0)),), rotation=((0, rot_y90),)),
+                # Strict descendants of Bip01 R/L Hand MUST apply at frame 0
+                BoneTrack(0x10003, translation=((0, (0.02, -0.04, 0.0)),), rotation=((0, rot_y90),)),
+                BoneTrack(0x10004, translation=((0, (0.01, -0.02, 0.03)),), rotation=((0, rot_y90),)),
+                BoneTrack(0x10006, translation=((0, (-0.01, -0.02, 0.03)),), rotation=((0, rot_y90),)),
+            ),
+        )
+        clip_bytes = encode_paa(clip)
+
+        # Nude PAC: two submeshes (torso bound to Pelvis=0, hand bound to R Finger0=2)
+        torso_submesh = SubMesh(
+            name="torso",
+            material="skin",
+            vertices=[(0.0, 0.5, 0.0), (0.1, 0.5, 0.0), (0.0, 0.7, 0.0)],
+            uvs=[(0.0, 0.0)] * 3,
+            normals=[(0.0, 0.0, 1.0)] * 3,
+            faces=[(0, 1, 2)],
+            bone_indices=[(0,)] * 3,
+            bone_weights=[(1.0,)] * 3,
+            vertex_count=3,
+            face_count=1,
+        )
+        finger_submesh = SubMesh(
+            name="finger",
+            material="skin",
+            vertices=[(0.6, 1.0, 0.0), (0.65, 1.0, 0.0), (0.6, 1.05, 0.0)],
+            uvs=[(0.0, 0.0)] * 3,
+            normals=[(0.0, 0.0, 1.0)] * 3,
+            faces=[(0, 1, 2)],
+            bone_indices=[(2,)] * 3,
+            bone_weights=[(1.0,)] * 3,
+            vertex_count=3,
+            face_count=1,
+        )
+        nude_mesh = ParsedMesh(
+            path=self.NUDE,
+            format="pac",
+            submeshes=[torso_submesh, finger_submesh],
+            bbox_min=(0.0, 0.5, 0.0),
+            bbox_max=(0.65, 1.05, 0.0),
+            total_vertices=6,
+            total_faces=2,
+            has_uvs=True,
+            has_bones=True,
+        )
+        # Head PAC: no hand weights (bound to Head=6)
+        head_submesh = SubMesh(
+            name="head",
+            material="skin",
+            vertices=[(0.0, 1.6, 0.0), (0.05, 1.6, 0.0), (0.0, 1.7, 0.0)],
+            uvs=[(0.0, 0.0)] * 3,
+            normals=[(0.0, 0.0, 1.0)] * 3,
+            faces=[(0, 1, 2)],
+            bone_indices=[(6,)] * 3,
+            bone_weights=[(1.0,)] * 3,
+            vertex_count=3,
+            face_count=1,
+        )
+        head_mesh = ParsedMesh(
+            path=self.FACE,
+            format="pac",
+            submeshes=[head_submesh],
+            bbox_min=(0.0, 1.6, 0.0),
+            bbox_max=(0.05, 1.7, 0.0),
+            total_vertices=3,
+            total_faces=1,
+            has_uvs=True,
+            has_bones=True,
+        )
+        return hierarchy, sockets_xml, clip_bytes, nude_mesh, head_mesh
+
+    def test_hand_only_paa_posing_curls_fingers_and_moves_hand_sockets_only(self) -> None:
+        from unittest.mock import patch
+
+        from cdmw.services.effect_character_reference import held_character_from_snapshot
+
+        hierarchy, sockets_xml, clip_bytes, nude_mesh, head_mesh = self._build_rig_and_meshes()
+        entries = {
+            self.RIG: b"PAB",
+            self.SOCKETS: sockets_xml,
+            self.NUDE: b"NUDE_PAC",
+            self.FACE: b"HEAD_PAC",
+            self.CLIP: clip_bytes,
+            HELD_PREFAB: _prefab([SOCKET_FILE]),
+            SOCKET_FILE: SOCKETS_XML,
+        }
+
+        def fake_parse_mesh(data, filename=""):
+            if data == b"NUDE_PAC":
+                return nude_mesh
+            if data == b"HEAD_PAC":
+                return head_mesh
+            raise AssertionError(f"Unexpected mesh bytes for {filename}")
+
+        with (
+            patch("tools.placement_studio.skeleton.BoneHierarchy.from_pab", return_value=hierarchy),
+            patch("cdmw.modding.mesh_parser.parse_mesh", side_effect=fake_parse_mesh),
+            patch(
+                "cdmw.modding.mesh_parser.resolve_pac_bone_palette",
+                return_value=tuple(range(len(hierarchy.parsed.bones))),
+            ),
+        ):
+            reference = build_character_reference(entries.keys(), entries.__getitem__, rig_model="1_phm")
+
+        self.assertIsNotNone(reference)
+        self.assertIsNotNone(reference.held_body)
+        self.assertEqual(reference.held_pose_clip, self.CLIP)
+
+        # Bind body stays in bind pose; torso & head stay identical in held_body; finger submesh curled.
+        self.assertEqual(reference.body.submeshes[1].vertices[0], (0.6, 1.0, 0.0))
+        self.assertEqual(reference.held_body.submeshes[0].vertices, reference.body.submeshes[0].vertices)
+        self.assertEqual(reference.held_body.submeshes[2].vertices, reference.body.submeshes[2].vertices)
+        self.assertNotEqual(reference.held_body.submeshes[1].vertices[0], reference.body.submeshes[1].vertices[0])
+        # Finger normal (0, 0, 1) rotated by +90 deg around Y becomes (1, 0, 0) and unit-length.
+        curled_normal = reference.held_body.submeshes[1].normals[0]
+        self.assertAlmostEqual(curled_normal[0], 1.0, places=5)
+        self.assertAlmostEqual(curled_normal[1], 0.0, places=5)
+        self.assertAlmostEqual(curled_normal[2], 0.0, places=5)
+
+        # RHand_Socket and LHand_Socket moved; LForearm_Socket (parented to Bip01 L Hand itself) stayed in bind pose.
+        self.assertNotEqual(reference.held_body_matrices["RHand_Socket"], reference.body_matrices["RHand_Socket"])
+        self.assertNotEqual(reference.held_body_matrices["LHand_Socket"], reference.body_matrices["LHand_Socket"])
+        self.assertEqual(reference.held_body_matrices["LForearm_Socket"], reference.body_matrices["LForearm_Socket"])
+
+        class _Snapshot:
+            def __init__(self, payloads) -> None:
+                self._payloads = payloads
+                self.entries = {path: type("E", (), {"orig_size": len(data)}) for path, data in payloads.items()}
+
+            def payload(self, path: str) -> bytes:
+                return self._payloads[path]
+
+            @staticmethod
+            def row(key):
+                return key
+
+            @staticmethod
+            def equip_type_name(row):
+                return "Helm" if row == 99 else "OneHandSword"
+
+        snap = _Snapshot(entries)
+
+        # Held right-hand weapon uses held_body and held_body_matrices with no bind-pose warning.
+        with patch(
+            "cdmw.services.effect_character_reference._item_attachment_route",
+            return_value=("RHand_Socket", "Basic_ChildSocket", "descriptor"),
+        ):
+            held, said = held_character_from_snapshot(
+                snap, reference, prefab_paths=(HELD_PREFAB,), model_folder="1_pc/1_phm/weapon/1_onehandweapon"
+            )
+        self.assertIsNotNone(held)
+        self.assertEqual(held.socket, "RHand_Socket")
+        self.assertNotIn("bind pose: hand grip offset not applied", said)
+        from cdmw.services.effect_character_reference import item_child_frame
+        from tools.placement_studio.skeleton import multiply
+
+        child_mat, _cs, _hf, _fx = item_child_frame(
+            entries.keys(), entries.__getitem__, prefab_paths=(HELD_PREFAB,),
+        )
+        attachment = multiply(child_mat, reference.held_body_matrices["RHand_Socket"])
+        origin = attachment[12:15]
+        expected_finger_v0 = tuple(
+            reference.held_body.submeshes[1].vertices[0][axis] - origin[axis] for axis in range(3)
+        )
+        for axis in range(3):
+            self.assertAlmostEqual(held.mesh.submeshes[1].vertices[0][axis], expected_finger_v0[axis], places=6)
+
+        # Held left-hand weapon also uses held_body and held_body_matrices["LHand_Socket"].
+        with patch(
+            "cdmw.services.effect_character_reference._item_attachment_route",
+            return_value=("LHand_Socket", "Basic_ChildSocket", "descriptor"),
+        ):
+            left_held, left_said = held_character_from_snapshot(
+                snap, reference, prefab_paths=(HELD_PREFAB,), model_folder="1_pc/1_phm/weapon/1_onehandweapon"
+            )
+        self.assertEqual(left_held.socket, "LHand_Socket")
+        self.assertNotIn("bind pose: hand grip offset not applied", left_said)
+        left_attachment = multiply(child_mat, reference.held_body_matrices["LHand_Socket"])
+        left_origin = left_attachment[12:15]
+        expected_left_finger_v0 = tuple(
+            reference.held_body.submeshes[1].vertices[0][axis] - left_origin[axis] for axis in range(3)
+        )
+        for axis in range(3):
+            self.assertAlmostEqual(
+                left_held.mesh.submeshes[1].vertices[0][axis], expected_left_finger_v0[axis], places=6
+            )
+
+        # Shield / forearm socket stays on bind pose body.
+        with patch(
+            "cdmw.services.effect_character_reference._item_attachment_route",
+            return_value=("LForearm_Socket", "Basic_ChildSocket", "descriptor"),
+        ):
+            shield_held, shield_said = held_character_from_snapshot(
+                snap, reference, prefab_paths=(HELD_PREFAB,), model_folder="1_pc/1_phm/weapon/3_shield"
+            )
+        self.assertEqual(shield_held.socket, "LForearm_Socket")
+        self.assertNotIn("bind pose: hand grip offset not applied", shield_said)
+        arm_attachment = multiply(child_mat, reference.body_matrices["LForearm_Socket"])
+        arm_origin = arm_attachment[12:15]
+        expected_bind_finger = tuple(
+            reference.body.submeshes[1].vertices[0][axis] - arm_origin[axis] for axis in range(3)
+        )
+        for axis in range(3):
+            self.assertAlmostEqual(
+                shield_held.mesh.submeshes[1].vertices[0][axis], expected_bind_finger[axis], places=6
+            )
+
+        # Wearable stays strictly on reference.body (bind pose).
+        wearable, wearable_said = held_character_from_snapshot(
+            snap, reference, model_folder="1_pc/1_phm/armor/13_hel", template_key=99
+        )
+        self.assertIs(wearable.mesh, reference.body)
+        self.assertEqual(wearable_said, "")
+
+    def test_missing_or_unreadable_paa_clip_degrades_gracefully_with_bind_pose_warning(self) -> None:
+        from unittest.mock import patch
+
+        from cdmw.services.effect_character_reference import (
+            _HAND_GRIP_CLIPS,
+            character_reference_from_snapshot,
+            held_character_from_snapshot,
+        )
+
+        hierarchy, sockets_xml, _clip_bytes, nude_mesh, head_mesh = self._build_rig_and_meshes()
+        entries = {
+            self.RIG: b"PAB",
+            self.SOCKETS: sockets_xml,
+            self.NUDE: b"NUDE_PAC",
+            self.FACE: b"HEAD_PAC",
+            # Corrupt .paa clip present to verify unreadable clip degrades cleanly.
+            self.CLIP: b"NOT_A_VALID_PAA",
+            HELD_PREFAB: _prefab([SOCKET_FILE]),
+            SOCKET_FILE: SOCKETS_XML,
+        }
+
+        def fake_parse_mesh(data, filename=""):
+            return nude_mesh if data == b"NUDE_PAC" else head_mesh
+
+        asked_extensions = []
+        probed_also = []
+
+        class _Snapshot:
+            entries = {}
+
+            @staticmethod
+            def entry_paths_with_extensions(extensions):
+                asked_extensions.append(tuple(extensions))
+                return (
+                    HandGripPoseTests.RIG,
+                    HandGripPoseTests.SOCKETS,
+                    HandGripPoseTests.NUDE,
+                    HandGripPoseTests.FACE,
+                    HELD_PREFAB,
+                    SOCKET_FILE,
+                )
+
+            @staticmethod
+            def has_entry(path):
+                probed_also.append(path)
+                return path in entries
+
+            @staticmethod
+            def payload(path):
+                return entries[path]
+
+        with (
+            patch("tools.placement_studio.skeleton.BoneHierarchy.from_pab", return_value=hierarchy),
+            patch("cdmw.modding.mesh_parser.parse_mesh", side_effect=fake_parse_mesh),
+        ):
+            reference, ref_said = character_reference_from_snapshot(_Snapshot(), rig_model="1_phm")
+
+        self.assertEqual(asked_extensions, [(".pac", ".pab", ".xml")])
+        self.assertEqual(tuple(probed_also), _HAND_GRIP_CLIPS["1_phm"])
+        self.assertEqual(ref_said, "")
+        self.assertIsNotNone(reference)
+        self.assertIsNone(reference.held_body)
+        self.assertEqual(reference.held_body_matrices, {})
+        self.assertEqual(reference.held_pose_clip, "")
+
+        held, said = held_character_from_snapshot(
+            _Snapshot(), reference, prefab_paths=(HELD_PREFAB,), model_folder="1_pc/1_phm/weapon/1_onehandweapon"
+        )
+        self.assertIsNotNone(held)
+        self.assertIn("(bind pose: hand grip offset not applied)", said)
+
+    def test_fallback_skinning_slices_submeshes_correctly_when_unfaced_submesh_precedes_hand(self) -> None:
+        from unittest.mock import patch
+
+        hierarchy, sockets_xml, clip_bytes, nude_mesh, _head_mesh = self._build_rig_and_meshes()
+        # First submesh has vertices near Pelvis (0,0,0) but no faces (so fallback load_skinned skips it);
+        # second submesh has vertices right on Bip01 R Finger0 (0.6, 1.0, 0.0) with faces.
+        unfaced_submesh = SubMesh(
+            name="marker",
+            material="skin",
+            vertices=[(0.0, 0.0, 0.0)],
+            uvs=[(0.0, 0.0)],
+            normals=[(0.0, 0.0, 1.0)],
+            faces=[],
+            bone_indices=[(0,)],
+            bone_weights=[(1.0,)],
+            vertex_count=1,
+            face_count=0,
+        )
+        finger_only = SubMesh(
+            name="finger",
+            material="skin",
+            vertices=[(0.6, 1.0, 0.0), (0.62, 1.0, 0.0), (0.6, 1.02, 0.0)],
+            uvs=[(0.0, 0.0)] * 3,
+            normals=[(0.0, 0.0, 1.0)] * 3,
+            faces=[(0, 1, 2)],
+            bone_indices=[(2,)] * 3,
+            bone_weights=[(1.0,)] * 3,
+            vertex_count=3,
+            face_count=1,
+        )
+        mesh_with_unfaced = ParsedMesh(
+            path=self.NUDE,
+            format="pac",
+            submeshes=[unfaced_submesh, finger_only],
+            bbox_min=(0.0, 0.0, 0.0),
+            bbox_max=(0.62, 1.02, 0.0),
+            total_vertices=4,
+            total_faces=1,
+            has_uvs=True,
+            has_bones=True,
+        )
+        entries = {
+            self.RIG: b"PAB",
+            self.SOCKETS: sockets_xml,
+            self.NUDE: b"NUDE_PAC",
+            self.CLIP: clip_bytes,
+        }
+        with (
+            patch("tools.placement_studio.skeleton.BoneHierarchy.from_pab", return_value=hierarchy),
+            patch("cdmw.modding.mesh_parser.parse_mesh", return_value=mesh_with_unfaced),
+            patch("cdmw.modding.mesh_parser.resolve_pac_bone_palette", return_value=()),
+        ):
+            reference = build_character_reference(entries.keys(), entries.__getitem__, rig_model="1_phm")
+
+        self.assertIsNotNone(reference)
+        self.assertIsNotNone(reference.held_body)
+        # Unfaced submesh stayed in bind pose; finger submesh was deformed cleanly.
+        self.assertEqual(reference.held_body.submeshes[0].vertices, reference.body.submeshes[0].vertices)
+        self.assertNotEqual(reference.held_body.submeshes[1].vertices, reference.body.submeshes[1].vertices)
 
 
 if __name__ == "__main__":

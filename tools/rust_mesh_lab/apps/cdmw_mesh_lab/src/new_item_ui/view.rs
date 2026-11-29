@@ -426,12 +426,16 @@ impl PresentationView {
                 let min = node.number("minimum", -1e12);
                 let max = node.number("maximum", 1e12);
                 let response = if node.kind == "slider" {
-                    ui.add(
+                    let previous_width = ui.spacing().slider_width;
+                    ui.spacing_mut().slider_width = ui.available_width().clamp(110.0, 220.0);
+                    let response = ui.add(
                         egui::Slider::new(&mut value, min..=max)
                             .step_by(node.number("step", 1.0))
                             .show_value(false)
                             .integer(),
-                    )
+                    );
+                    ui.spacing_mut().slider_width = previous_width;
+                    response
                 } else {
                     ui.add_enabled_ui(!node.flag("readonly"), |ui| {
                         ui.add_sized(

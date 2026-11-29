@@ -22,6 +22,11 @@ class SurfaceEditor(QGroupBox):
         self.setCheckable(True)
         self.setChecked(False)
         layout = QVBoxLayout(self)
+        self.availability_note = QLabel("")
+        self.availability_note.setObjectName("new_item_surface_availability_note")
+        self.availability_note.setWordWrap(True)
+        self.availability_note.setVisible(False)
+        layout.addWidget(self.availability_note)
         self.details = QWidget()
         layout.addWidget(self.details)
         controls = QVBoxLayout(self.details)
@@ -61,6 +66,11 @@ class SurfaceEditor(QGroupBox):
         note = QLabel("Selected part only. Lighting and glass can still affect its appearance.")
         note.setWordWrap(True)
         controls.addWidget(note)
+        self.template_note = QLabel("Edited layered template parts bake to Plain PBR maps on export.")
+        self.template_note.setObjectName("new_item_surface_template_note")
+        self.template_note.setWordWrap(True)
+        self.template_note.setVisible(False)
+        controls.addWidget(self.template_note)
         self.reset = QPushButton("Restore source surface")
         controls.addWidget(self.reset)
         self.part.currentIndexChanged.connect(self._show_part)
@@ -72,7 +82,7 @@ class SurfaceEditor(QGroupBox):
         self.toggled.connect(self._toggled)
         self.details.hide()
 
-    def refresh(self, parts, choices, *, enabled, mesh=None, glow=None):
+    def refresh(self, parts, choices, *, enabled, mesh=None, glow=None, reason: str = "", template_mode: bool = False):
         old = self.part.currentData()
         self._loading = True
         self._choices = dict(choices)
@@ -80,11 +90,26 @@ class SurfaceEditor(QGroupBox):
         for name, label in parts:
             self.part.addItem(label, name)
         self.part.setCurrentIndex(max(0, self.part.findData(old)))
-        self.setEnabled(enabled and bool(parts))
-        self.setToolTip("Edit the imported model's surface in preview and export. Uses Plain PBR materials."
-                        if enabled else "Import a model to edit its surface colour and reflections.")
-        self.setChecked(bool(choices))
-        self.details.setVisible(bool(choices))
+        is_enabled = bool(enabled and parts)
+        self.setEnabled(is_enabled)
+        inline_reason = ""
+        if not is_enabled:
+            inline_reason = str(reason or "").strip() or (
+                "Choose a template or import a model first to edit surface colour and reflections."
+                if not parts else "Surface editing is currently unavailable."
+            )
+        self.availability_note.setText(inline_reason)
+        self.availability_note.setVisible(bool(inline_reason))
+        self.template_note.setVisible(is_enabled and bool(template_mode))
+        if is_enabled and template_mode:
+            tip = "Edit the template's surface in preview and export. Layered template parts bake to Plain PBR maps."
+        elif is_enabled:
+            tip = "Edit the imported model's surface in preview and export. Uses Plain PBR materials."
+        else:
+            tip = inline_reason
+        self.setToolTip(tip)
+        self.setChecked(bool(choices) and is_enabled)
+        self.details.setVisible(bool(choices) and is_enabled)
         self.update_glow(mesh, glow)
         self._loading = False
         self._show_part()
@@ -99,6 +124,16 @@ class SurfaceEditor(QGroupBox):
             for index in group["source_submesh_indices"]:
                 for name in appearance_preview_part_names(mesh.submeshes[index]):
                     self._glow_colours[name.casefold()] = tuple(colour)
+        if (
+            mesh is None
+            and glow is not None
+            and getattr(glow, "parts", ())
+            and float(getattr(glow, "intensity", 0.0) or 0.0) > 0.0
+        ):
+            colour = tuple(float(c) for c in tuple(getattr(glow, "color", ()) or ())[:3])
+            if len(colour) == 3:
+                for name in glow.parts:
+                    self._glow_colours[str(name).casefold()] = colour
         self.match_glow.setEnabled(str(self.part.currentData()).casefold() in self._glow_colours)
 
     def _show_part(self, *_args):
