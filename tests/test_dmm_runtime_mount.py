@@ -1253,3 +1253,286 @@ def test_preview_health_and_texture_editor_reflect_dmm_overlay_and_refresh(tmp_p
     assert opened_textures[0][1].read_bytes() == b"DDS dmm texture"
     assert dmm.dmm_mod_from_note(opened_textures[0][0].prepared_note) == "ArmorMod"
     group.deleteLater()
+
+
+def test_files_dmm_adds_open_prepares_vanilla_skeleton_and_descriptor(tmp_path, monkeypatch):
+    from PySide6.QtCore import QObject, QTimer, Signal
+    from PySide6.QtWidgets import QWidget
+    from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
+    from cdmw.domain.archives.catalogue import (
+        ArchiveDurableIdentity, ArchiveEntryDto, ArchiveEntryRef, ArchiveEntryRole, ArchiveLookupKind, ArchiveLookupResult,
+    )
+    from cdmw.domain.archives.catalogue_operations import PrepareEntriesResult, PrepareEntryResult
+    from cdmw.ui.archive_browser.dmm_added_files import DmmAddedFilesGroup, _expected_sidecar_path, added_files
+    from tests.test_mesh_editor_pab_resolution import _pab
+    from tests.test_mesh_rust_authoring import _pac_fixture, _with_resolvable_bone_palette
+
+    _qt()
+    game = _game(tmp_path)
+    mods = tmp_path / "mods"
+    armor_pac = "character/model/1_pc/1_phm/armor/cd_phm_00_ub_9999.pac"
+    xml_path = _expected_sidecar_path(armor_pac)
+    bones = tuple(0xB1000000 + i for i in range(8))
+    pac_bytes = _with_resolvable_bone_palette(_pac_fixture(skinned=True), bones)
+    pab_bytes = _pab(bones)
+    descriptor_path = "character/prefab/1_pc/01_phm/nude/cd_phm_00_nude_00_0001.prefabdata_xml"
+    followup_pab_path = "character/model/1_pc/1_phm/phm_followup.pab"
+    phm_pab_path = "character/model/1_pc/1_phm/phm_01.pab"
+
+    dmm_sidecar = _write(mods / "ArmorMod" / xml_path, b"<Root/>")
+    dmm_pac = _write(mods / "ArmorMod" / armor_pac, pac_bytes)
+    _manifest(game, [f"file\t{armor_pac}\t{dmm_pac}", f"file\t{xml_path}\t{dmm_sidecar}"])
+
+    phm_prepared = _write(tmp_path / "vanilla_phm.pab", pab_bytes)
+    descriptor_prepared = _write(
+        tmp_path / "vanilla_desc.prefabdata_xml",
+        f'<Root><SkeletonName filename="{followup_pab_path}"/></Root>'.encode("utf-8"),
+    )
+    followup_prepared = _write(tmp_path / "vanilla_followup.pab", pab_bytes)
+
+    overlay = dmm.DmmMountOverlay(tmp_path / "copies")
+    monkeypatch.setattr(dmm, "_overlay", overlay)
+
+    dtos = {
+        phm_pab_path: (ArchiveEntryDto(
+            "s", 101, ArchiveDurableIdentity(phm_pab_path, "0.pamt", 1, 64), phm_pab_path,
+            "0.pamt", "0.paz", 1, 64, len(pab_bytes), len(pab_bytes), 0, ".pab", "0", ArchiveEntryRole.OTHER, "Skeleton", True,
+            is_active_override=True,
+        ), phm_prepared),
+        descriptor_path: (ArchiveEntryDto(
+            "s", 102, ArchiveDurableIdentity(descriptor_path, "0.pamt", 2, 64), descriptor_path,
+            "0.pamt", "0.paz", 2, 64, 64, 64, 0, ".prefabdata_xml", "0", ArchiveEntryRole.OTHER, "Prefab", True,
+            is_active_override=True,
+        ), descriptor_prepared),
+        followup_pab_path: (ArchiveEntryDto(
+            "s", 103, ArchiveDurableIdentity(followup_pab_path, "0.pamt", 3, 64), followup_pab_path,
+            "0.pamt", "0.paz", 3, 64, len(pab_bytes), len(pab_bytes), 0, ".pab", "0", ArchiveEntryRole.OTHER, "Skeleton", True,
+            is_active_override=True,
+        ), followup_prepared),
+    }
+
+    class Service(QObject):
+        batch_ready = Signal(str, str, object)
+        result_ready = Signal(str, str, object)
+        request_failed = Signal(str, object)
+        request_cancelled = Signal(str)
+
+        def __init__(self):
+            super().__init__()
+            self.n = 0
+            self.requests = []
+            self.by_id = {dto.entry_id: (dto, prep) for dto, prep in dtos.values()}
+
+        def resolve_entries(self, request, *, ui_generation=0):
+            self.n += 1
+            req_id = f"res-{self.n}"
+            self.requests.append((request.kind, tuple(request.values)))
+            wanted = {value.casefold() for value in request.values}
+            found = []
+            for path, (dto, _prep) in dtos.items():
+                if request.kind is ArchiveLookupKind.BASENAMES:
+                    if Path(path).name.casefold() in wanted:
+                        found.append(dto)
+                elif path.casefold() in wanted:
+                    found.append(dto)
+            QTimer.singleShot(0, lambda: self.result_ready.emit(
+                req_id, "resolve_entries", ArchiveLookupResult("s", tuple(found), len(found), False),
+            ))
+            return req_id
+
+        def prepare_entries(self, request, *, ui_generation=0, dmm_overlay=True):
+            self.n += 1
+            req_id = f"prep-{self.n}"
+            items = []
+            for eid in request.entry_ids:
+                dto, prep = self.by_id[eid]
+                items.append(PrepareEntryResult(
+                    ArchiveEntryRef("s", eid, dto.identity, dto.path),
+                    str(prep), prep.stat().st_size, "deadbeef", None,
+                ))
+            QTimer.singleShot(0, lambda: self.result_ready.emit(
+                req_id, "prepare_entries", PrepareEntriesResult("s", tuple(items), len(items), len(items), 100),
+            ))
+            return req_id
+
+        def cancel(self, _request_id):
+            pass
+
+    opened = []
+
+    class Tab:
+        def open_archive_session(self, entry, *, archive_dependencies=None):
+            opened.append((entry, archive_dependencies))
+
+    class Shell:
+        mesh_editor_tab = Tab()
+
+        def _prepare_mesh_editor_archive_launch(self, _entry):
+            return True
+
+        def _activate_tool_widget(self, _tab):
+            pass
+
+        def set_status_message(self, *_args, **_kwargs):
+            pass
+
+    service = Service()
+
+    class Archive(QWidget):
+        archive_remote_bridge = SimpleNamespace(
+            current_session=SimpleNamespace(session_id="s", package_root=str(game)),
+            controller=SimpleNamespace(generation=1),
+        )
+        archive_catalogue_service = service
+        shell = Shell()
+
+    archive = Archive()
+    group = DmmAddedFilesGroup(archive)
+    mount = dmm.read_runtime_mount(game)
+    group._show_rows(added_files(dict(mount.files), set()), "")
+    group.select_paths([armor_pac])
+    group.open_selected()
+    assert _until(lambda: len(opened) == 1)
+
+    assert any(kind is ArchiveLookupKind.BASENAMES and "phm_01.pab" in vals for kind, vals in service.requests)
+    assert any(kind is ArchiveLookupKind.EXACT_PATHS and descriptor_path in vals for kind, vals in service.requests)
+    assert any(kind is ArchiveLookupKind.EXACT_PATHS and followup_pab_path in vals for kind, vals in service.requests)
+
+    entry, context = opened[0]
+    assert context.entry_for_path(phm_pab_path) is not None
+    assert context.entry_for_path(followup_pab_path) is not None
+
+    skel_entry, _report = resolve_skeleton_for_model(
+        entry,
+        archive_entries_by_normalized_path=context.entries_by_normalized_path,
+        archive_entries_by_basename=context.entries_by_basename,
+        pac_data=pac_bytes,
+        read_entry_data=lambda item: Path(item.prepared_path).read_bytes(),
+    )
+    assert skel_entry is not None and skel_entry.path.endswith(".pab")
+    archive.deleteLater()
+
+
+def test_dmm_mounted_page_open_resolves_vanilla_pab_and_keeps_mod_pab_without_duplicate(tmp_path, monkeypatch):
+    from PySide6.QtCore import QObject, QSettings, QTimer, Signal
+    from PySide6.QtWidgets import QWidget
+    from cdmw.domain.archives.catalogue import (
+        ArchiveDurableIdentity, ArchiveEntryDto, ArchiveEntryRef, ArchiveEntryRole, ArchiveLookupKind, ArchiveLookupResult,
+    )
+    from cdmw.domain.archives.catalogue_operations import PrepareEntriesResult, PrepareEntryResult
+    from cdmw.ui.tools.dmm_mounted_mods_page import DmmMountedModsPage
+
+    _qt()
+    game = _game(tmp_path)
+    mods = tmp_path / "DMM" / "mods"
+    custom_pac = "character/model/custom/hero_armor.pac"
+    vanilla_phm = "character/model/1_pc/1_phm/phm_01.pab"
+    mod_custom_pab = "character/model/1_pc/1_phm/mod_alt/phm_01.pab"
+
+    _write(mods / "NoPabMod" / custom_pac, b"pac-without-pab")
+    _write(mods / "WithPabMod" / custom_pac, b"pac-with-pab")
+    _write(mods / "WithPabMod" / mod_custom_pab, b"mod-pab-bytes")
+    vanilla_pab_file = _write(tmp_path / "vanilla_phm.pab", b"vanilla-pab-bytes")
+
+    overlay = dmm.DmmMountOverlay(tmp_path / "copies")
+    monkeypatch.setattr(dmm, "_overlay", overlay)
+
+    dto_pab = ArchiveEntryDto(
+        "s", 201, ArchiveDurableIdentity(vanilla_phm, "0.pamt", 1, 64), vanilla_phm,
+        "0.pamt", "0.paz", 1, 64, 17, 17, 0, ".pab", "0", ArchiveEntryRole.OTHER, "Skeleton", True,
+        is_active_override=True,
+    )
+
+    class Service(QObject):
+        batch_ready = Signal(str, str, object)
+        result_ready = Signal(str, str, object)
+        request_failed = Signal(str, object)
+        request_cancelled = Signal(str)
+
+        def __init__(self):
+            super().__init__()
+            self.n = 0
+            self.basename_queries = []
+
+        def resolve_entries(self, request, *, ui_generation=0):
+            self.n += 1
+            req_id = f"res-{self.n}"
+            if request.kind is ArchiveLookupKind.BASENAMES:
+                self.basename_queries.append(tuple(request.values))
+            wanted = {v.casefold() for v in request.values}
+            found = ()
+            if request.kind is ArchiveLookupKind.BASENAMES and "phm_01.pab" in wanted:
+                found = (dto_pab,)
+            QTimer.singleShot(0, lambda: self.result_ready.emit(
+                req_id, "resolve_entries", ArchiveLookupResult("s", found, len(found), False),
+            ))
+            return req_id
+
+        def prepare_entries(self, request, *, ui_generation=0, dmm_overlay=True):
+            self.n += 1
+            req_id = f"prep-{self.n}"
+            items = tuple(
+                PrepareEntryResult(
+                    ArchiveEntryRef("s", 201, dto_pab.identity, vanilla_phm),
+                    str(vanilla_pab_file), 17, "deadbeef", None,
+                )
+                for eid in request.entry_ids if eid == 201
+            )
+            QTimer.singleShot(0, lambda: self.result_ready.emit(
+                req_id, "prepare_entries", PrepareEntriesResult("s", items, len(items), len(items), 17),
+            ))
+            return req_id
+
+        def cancel(self, _request_id):
+            pass
+
+    opened = []
+    service = Service()
+    shell = SimpleNamespace(
+        settings=QSettings(str(tmp_path / "ui.ini"), QSettings.Format.IniFormat),
+        mesh_editor_tab=SimpleNamespace(
+            open_archive_session=lambda entry, *, archive_dependencies=None: opened.append((entry, archive_dependencies))
+        ),
+        textures=SimpleNamespace(open_prepared_archive_texture=lambda *_a: None),
+        _prepare_mesh_editor_archive_launch=lambda _e: True,
+        _activate_tool_widget=lambda _w: None,
+        set_status_message=lambda *_a, **_kw: None,
+    )
+    archive = SimpleNamespace(
+        settings=shell.settings,
+        shell=shell,
+        archive_remote_bridge=SimpleNamespace(
+            current_session=SimpleNamespace(session_id="s", package_root=str(game)),
+            controller=SimpleNamespace(generation=1),
+        ),
+        archive_catalogue_service=service,
+    )
+
+    # Case 1: DMM mod has no .pab -> Mounted in DMM fetches vanilla phm_01.pab via BASENAMES.
+    _manifest(game, [f"file\t{custom_pac}\t{mods / 'NoPabMod' / custom_pac}"])
+    page = DmmMountedModsPage(archive, get_game_root=lambda: str(game), settings=shell.settings)
+    page.select_paths([custom_pac])
+    page.open_selected_in_mesh_editor()
+    assert _until(lambda: len(opened) == 1)
+    assert any("phm_01.pab" in query for query in service.basename_queries)
+    _entry1, ctx1 = opened[0]
+    assert ctx1.entry_for_path(vanilla_phm) is not None
+    assert Path(ctx1.entry_for_path(vanilla_phm).prepared_path).read_bytes() == b"vanilla-pab-bytes"
+    page.deleteLater()
+
+    # Case 2: DMM mod ships its own phm_01.pab -> keeps mod's .pab without duplicating vanilla phm_01.pab.
+    _manifest(game, [
+        f"file\t{custom_pac}\t{mods / 'WithPabMod' / custom_pac}",
+        f"file\t{mod_custom_pab}\t{mods / 'WithPabMod' / mod_custom_pab}",
+    ])
+    overlay.refresh(game)
+    page2 = DmmMountedModsPage(archive, get_game_root=lambda: str(game), settings=shell.settings)
+    page2.select_paths([custom_pac])
+    page2.open_selected_in_mesh_editor()
+    assert _until(lambda: len(opened) == 2)
+    _entry2, ctx2 = opened[1]
+    pab_entries = [item for item in ctx2.entries if item.path.casefold().endswith(".pab")]
+    assert len(pab_entries) == 1
+    assert pab_entries[0].path.casefold() == mod_custom_pab
+    assert Path(pab_entries[0].prepared_path).read_bytes() == b"mod-pab-bytes"
+    page2.deleteLater()

@@ -217,7 +217,10 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
     skinned = {id(part) for part in source.submeshes if part.interchange_skin or part.bone_indices or part.bone_weights}
     if not skinned:
         return source
-    if str(source.format).casefold() not in {"gltf", "glb"}:
+    source_format = str(source.format).casefold()
+    if source_format not in {"gltf", "glb"} and not (
+        source_format == "pac" and all(part.interchange_skin for part in source.submeshes if id(part) in skinned)
+    ):
         raise ValueError("Skinned replacement requires a GLB/glTF exported from the matching game armature; use editable-package import for round-trip packages.")
     if str(snapshot.mesh.format).casefold() != "pac":
         raise ValueError("Imported skin weights require a PAC target with a resolved bone palette.")

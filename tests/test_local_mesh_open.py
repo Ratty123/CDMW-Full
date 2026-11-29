@@ -471,3 +471,14 @@ def test_steamapps_common_path_is_never_classified_as_game_root_and_str_has_infe
     assert root == steam_mesh.parent.resolve()
     assert has_inferred_game_path("character/model/1_pc/sword.pac") is True
     assert has_inferred_game_path("local/custom_armor.pac") is False
+
+
+def test_bare_custom_pac_requests_player_pab_fallback_basenames(tmp_path: Path) -> None:
+    from cdmw.modding.skeleton_parser import FALLBACK_PLAYER_PAB_BASENAMES
+
+    pac = tmp_path / "my_custom_armor.pac"
+    pac.write_bytes(_synthetic_pac_bytes())
+    prepared = prepare_local_mesh_source(pac)
+    assert prepared.entry.path == "local/my_custom_armor.pac"
+    for basename in FALLBACK_PLAYER_PAB_BASENAMES:
+        assert basename in prepared.missing_vanilla_basenames

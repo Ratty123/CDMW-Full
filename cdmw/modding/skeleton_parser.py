@@ -378,3 +378,73 @@ def iter_pab_candidate_basenames(pac_path: str) -> tuple[str, ...]:
         _append("identityskeleton")
 
     return tuple(ordered)
+
+
+FALLBACK_PLAYER_PAB_BASENAMES: tuple[str, ...] = (
+    "phm_01.pab",
+    "phw_01.pab",
+    "ptm_01.pab",
+    "ppdm_01.pab",
+    "identityskeleton.pab",
+)
+
+_DESCRIPTOR_FAMILY_ALIASES: dict[str, tuple[str, str]] = {
+    "ndem": ("phm", "01_phm"),
+    "ntw": ("phw", "02_phw"),
+}
+
+
+def iter_pab_lookup_basenames(pac_path: str) -> tuple[str, ...]:
+    """Candidate ``.pab`` basenames for ``pac_path``, followed by player-rig fallbacks."""
+    return tuple(dict.fromkeys((*iter_pab_candidate_basenames(pac_path), *FALLBACK_PLAYER_PAB_BASENAMES)))
+
+
+def iter_pab_descriptor_paths(pac_path: str) -> tuple[str, ...]:
+    """Candidate ``.prefabdata_xml`` skeleton descriptor paths for a ``character/model/`` PAC."""
+    normalized = str(pac_path or "").replace("\\", "/").strip().strip("/").lower()
+    if not normalized.endswith(".pac") or not normalized.startswith("character/model/"):
+        return ()
+
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw_path: str) -> None:
+        candidate = str(raw_path or "").replace("\\", "/").strip().strip("/").lower()
+        if candidate and candidate not in seen:
+            seen.add(candidate)
+            ordered.append(candidate)
+
+    _add(normalized.replace("/model/", "/prefab/", 1).removesuffix(".pac") + ".prefabdata_xml")
+
+    parts = [part for part in PurePosixPath(normalized).parts if part]
+    if len(parts) >= 4:
+        folder = "/".join(parts[:-1])
+        stem = PurePosixPath(normalized).stem
+        separator = stem.rfind("_")
+        if separator > 0 and stem[separator + 1 :].isdigit() and stem[:separator] == parts[-2]:
+            _add(
+                folder.replace("character/model/", "character/prefab/", 1)
+                + f"/{stem[:separator]}_nude{stem[separator:]}.prefabdata_xml"
+            )
+
+    if len(parts) >= 5 and parts[2] in {"1_pc", "3_npc"}:
+        family_parts = parts[3].split("_", 1)
+        if len(family_parts) == 2 and family_parts[0].isdigit() and 2 <= len(family_parts[1]) <= 5 and family_parts[1].isalpha():
+            number = int(family_parts[0])
+            family = family_parts[1]
+            player_family = ""
+            folders: tuple[str, ...] = ()
+            if parts[2] == "1_pc":
+                player_family = family
+                folders = tuple(dict.fromkeys((parts[3], f"{number:02d}_{family}")))
+            elif family in _DESCRIPTOR_FAMILY_ALIASES:
+                player_family, alias_folder = _DESCRIPTOR_FAMILY_ALIASES[family]
+                folders = (alias_folder,)
+            elif family.startswith("n"):
+                player_family = "p" + family[1:]
+                folders = tuple(dict.fromkeys((f"{number}_{player_family}", f"{number:02d}_{player_family}")))
+            for folder_name in folders:
+                for prefix in ("", "cd_"):
+                    _add(f"character/prefab/1_pc/{folder_name}/nude/{prefix}{player_family}_00_nude_00_0001.prefabdata_xml")
+
+    return tuple(ordered)

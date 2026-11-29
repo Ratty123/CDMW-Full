@@ -8411,7 +8411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1134,
+          "line": 1198,
           "sink": "tr"
         }
       ]
@@ -8421,7 +8421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1266,
+          "line": 1330,
           "sink": "tr"
         }
       ]
@@ -8431,7 +8431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1256,
+          "line": 1320,
           "sink": "tr"
         }
       ]
@@ -8441,7 +8441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1250,
+          "line": 1314,
           "sink": "tr"
         }
       ]
@@ -8796,7 +8796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 994,
+          "line": 1058,
           "sink": "tr"
         }
       ]
@@ -10456,7 +10456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1119,
+          "line": 1183,
           "sink": "tr"
         }
       ]
@@ -10466,7 +10466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 461,
+          "line": 525,
           "sink": "tr"
         }
       ]
@@ -12536,7 +12536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 456,
+          "line": 520,
           "sink": "tr"
         }
       ]
@@ -12546,7 +12546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 955,
+          "line": 1019,
           "sink": "tr"
         }
       ]
@@ -13111,7 +13111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1136,
+          "line": 1200,
           "sink": "tr"
         }
       ]
@@ -28776,7 +28776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 878,
+          "line": 905,
           "sink": "log"
         }
       ]
@@ -35486,7 +35486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 921,
+          "line": 985,
           "sink": "tr"
         }
       ]
@@ -35526,7 +35526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 715,
+          "line": 742,
           "sink": "progress"
         }
       ]
@@ -35866,7 +35866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 522,
+          "line": 597,
           "sink": "setText"
         }
       ]
@@ -38276,7 +38276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 575,
+          "line": 602,
           "sink": "emit"
         }
       ]
@@ -38286,7 +38286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 673,
+          "line": 700,
           "sink": "emit"
         }
       ]
@@ -38436,7 +38436,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 105,
+          "line": 352,
           "sink": "ValueError"
         }
       ]
@@ -41981,7 +41981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 889,
+          "line": 953,
           "sink": "tr"
         }
       ]
@@ -42761,7 +42761,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 538,
+          "line": 602,
           "sink": "tr"
         },
         {
@@ -47126,7 +47126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1459,
+          "line": 1523,
           "sink": "tr"
         }
       ]
@@ -47216,22 +47216,22 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 684,
+          "line": 759,
           "sink": "_show_dmm_status"
         },
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 734,
+          "line": 809,
           "sink": "_show_dmm_status"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1647,
+          "line": 1711,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1698,
+          "line": 1762,
           "sink": "tr"
         }
       ]
@@ -47361,12 +47361,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 699,
+          "line": 774,
           "sink": "getExistingDirectory"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1662,
+          "line": 1726,
           "sink": "tr"
         }
       ]
@@ -47461,7 +47461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 379,
+          "line": 443,
           "sink": "tr"
         }
       ]
@@ -47561,7 +47561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 381,
+          "line": 445,
           "sink": "tr"
         }
       ]
@@ -47966,12 +47966,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 448,
+          "line": 523,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 531,
+          "line": 595,
           "sink": "tr"
         }
       ]
@@ -48051,12 +48051,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 712,
+          "line": 787,
           "sink": "_show_dmm_status"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1675,
+          "line": 1739,
           "sink": "tr"
         }
       ]
@@ -48186,7 +48186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1477,
+          "line": 1541,
           "sink": "tr"
         }
       ]
@@ -48906,12 +48906,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 189,
+          "line": 190,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 267,
+          "line": 331,
           "sink": "ValueError"
         }
       ]
@@ -49128,6 +49128,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
           "line": 4443,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Could not resolve a matching game skeleton for {value_0}: {value_1} Open the PAC in Mesh Editor to export a rigged GLB, or import again with Transfer from template.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_skinning_preflight.py",
+          "line": 254,
+          "sink": "ValueError"
         }
       ]
     },
@@ -51471,12 +51481,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 879,
+          "line": 943,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 884,
+          "line": 948,
           "sink": "tr"
         }
       ]
@@ -52806,7 +52816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1139,
+          "line": 1203,
           "sink": "tr"
         }
       ]
@@ -52816,7 +52826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 514,
+          "line": 589,
           "sink": "_show_rows"
         }
       ]
@@ -52856,7 +52866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1476,
+          "line": 1540,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -52866,12 +52876,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 121,
+          "line": 174,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 143,
+          "line": 196,
           "sink": "ValueError"
         }
       ]
@@ -52881,27 +52891,27 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 186,
+          "line": 187,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 194,
+          "line": 195,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 264,
+          "line": 328,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 272,
+          "line": 336,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 288,
+          "line": 352,
           "sink": "ValueError"
         }
       ]
@@ -53046,7 +53056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 546,
+          "line": 621,
           "sink": "setText"
         }
       ]
@@ -53056,7 +53066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 518,
+          "line": 593,
           "sink": "_show_rows"
         }
       ]
@@ -53076,12 +53086,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1476,
+          "line": 1540,
           "sink": "apply_entry_id_scope"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1498,
+          "line": 1562,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -63221,12 +63231,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 868,
+          "line": 932,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 873,
+          "line": 937,
           "sink": "tr"
         }
       ]
@@ -69216,7 +69226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 679,
+          "line": 706,
           "sink": "progress"
         }
       ]
@@ -71201,7 +71211,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 476,
+          "line": 540,
           "sink": "tr"
         }
       ]
@@ -71471,7 +71481,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 428,
+          "line": 492,
           "sink": "tr"
         },
         {
@@ -71496,7 +71506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 414,
+          "line": 489,
           "sink": "setTitle"
         }
       ]
@@ -71506,7 +71516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 416,
+          "line": 491,
           "sink": "setToolTip"
         }
       ]
@@ -71851,7 +71861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 507,
+          "line": 571,
           "sink": "tr"
         }
       ]
@@ -71946,7 +71956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 450,
+          "line": 514,
           "sink": "tr"
         }
       ]
@@ -72806,7 +72816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 445,
+          "line": 520,
           "sink": "QPushButton"
         },
         {
@@ -75361,12 +75371,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1000,
+          "line": 1064,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1230,
+          "line": 1294,
           "sink": "tr"
         }
       ]
@@ -77826,7 +77836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 480,
+          "line": 544,
           "sink": "tr"
         }
       ]
@@ -78161,7 +78171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1129,
+          "line": 1193,
           "sink": "tr"
         }
       ]
@@ -83701,7 +83711,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 785,
+          "line": 812,
           "sink": "emit"
         }
       ]
@@ -83866,7 +83876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 776,
+          "line": 803,
           "sink": "log"
         }
       ]
@@ -87051,7 +87061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 847,
+          "line": 874,
           "sink": "emit"
         }
       ]
@@ -87641,7 +87651,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 272,
+          "line": 275,
           "sink": "ValueError"
         }
       ]
@@ -87661,7 +87671,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 253,
+          "line": 256,
           "sink": "ValueError"
         }
       ]
@@ -87671,7 +87681,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 261,
+          "line": 264,
           "sink": "ValueError"
         }
       ]
@@ -87951,7 +87961,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 276,
+          "line": 279,
           "sink": "ValueError"
         }
       ]
@@ -87961,7 +87971,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 280,
+          "line": 283,
           "sink": "ValueError"
         }
       ]
@@ -87971,7 +87981,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 267,
+          "line": 270,
           "sink": "ValueError"
         }
       ]
@@ -87981,7 +87991,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 248,
+          "line": 251,
           "sink": "ValueError"
         }
       ]
@@ -87991,7 +88001,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 242,
+          "line": 245,
           "sink": "ValueError"
         }
       ]
@@ -88001,7 +88011,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 284,
+          "line": 287,
           "sink": "ValueError"
         }
       ]
@@ -88021,7 +88031,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 228,
+          "line": 231,
           "sink": "ValueError"
         }
       ]
@@ -88031,7 +88041,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 223,
+          "line": 226,
           "sink": "ValueError"
         }
       ]
@@ -95381,7 +95391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 514,
+          "line": 578,
           "sink": "tr"
         }
       ]
@@ -96286,7 +96296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1108,
+          "line": 1172,
           "sink": "tr"
         }
       ]
@@ -96296,7 +96306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 463,
+          "line": 527,
           "sink": "tr"
         }
       ]
@@ -98871,7 +98881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 510,
+          "line": 574,
           "sink": "tr"
         }
       ]
@@ -100936,7 +100946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 509,
+          "line": 584,
           "sink": "_show_rows"
         }
       ]
@@ -104631,7 +104641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 919,
+          "line": 983,
           "sink": "tr"
         }
       ]
@@ -106336,7 +106346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 970,
+          "line": 1034,
           "sink": "tr"
         }
       ]
@@ -106351,12 +106361,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 462,
+          "line": 526,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1115,
+          "line": 1179,
           "sink": "tr"
         }
       ]
@@ -106366,7 +106376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1263,
+          "line": 1327,
           "sink": "tr"
         }
       ]
@@ -106376,7 +106386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1138,
+          "line": 1202,
           "sink": "tr"
         }
       ]
@@ -107426,12 +107436,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 1071,
+          "line": 1098,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 1072,
+          "line": 1099,
           "sink": "emit"
         }
       ]
@@ -110026,7 +110036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 458,
+          "line": 522,
           "sink": "tr"
         }
       ]
@@ -110951,7 +110961,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 134,
+          "line": 381,
           "sink": "ValueError"
         }
       ]
@@ -111341,12 +111351,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 428,
+          "line": 492,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 478,
+          "line": 542,
           "sink": "tr"
         }
       ]
@@ -111866,7 +111876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1131,
+          "line": 1195,
           "sink": "tr"
         }
       ]
@@ -111876,7 +111886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1223,
+          "line": 1287,
           "sink": "tr"
         }
       ]
@@ -112561,7 +112571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 470,
+          "line": 497,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -112751,7 +112761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 503,
+          "line": 530,
           "sink": "progress"
         }
       ]
@@ -114061,7 +114071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 425,
+          "line": 489,
           "sink": "tr"
         }
       ]
@@ -114071,7 +114081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1121,
+          "line": 1185,
           "sink": "tr"
         }
       ]
@@ -114081,7 +114091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1122,
+          "line": 1186,
           "sink": "tr"
         }
       ]
@@ -114146,7 +114156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 414,
+          "line": 478,
           "sink": "tr"
         }
       ]
@@ -118356,7 +118366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 472,
+          "line": 536,
           "sink": "tr"
         }
       ]
@@ -120126,7 +120136,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 261,
+          "line": 508,
           "sink": "ValueError"
         }
       ]
@@ -121196,7 +121206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 471,
+          "line": 535,
           "sink": "tr"
         }
       ]
@@ -121206,7 +121216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 424,
+          "line": 488,
           "sink": "tr"
         }
       ]
@@ -123401,7 +123411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1472,
+          "line": 1536,
           "sink": "tr"
         }
       ]
@@ -127651,12 +127661,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 417,
+          "line": 481,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1061,
+          "line": 1125,
           "sink": "tr"
         }
       ]
@@ -129126,7 +129136,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 447,
+          "line": 522,
           "sink": "QPushButton"
         },
         {
@@ -129161,7 +129171,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 515,
+          "line": 579,
           "sink": "tr"
         }
       ]
@@ -129216,7 +129226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 517,
+          "line": 581,
           "sink": "tr"
         },
         {
@@ -129761,7 +129771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 419,
+          "line": 483,
           "sink": "tr"
         }
       ]
@@ -129831,7 +129841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 978,
+          "line": 1005,
           "sink": "emit"
         },
         {
@@ -130546,7 +130556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1539,
+          "line": 1603,
           "sink": "tr"
         }
       ]
@@ -130556,7 +130566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1606,
+          "line": 1670,
           "sink": "tr"
         }
       ]
@@ -130711,7 +130721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1614,
+          "line": 1678,
           "sink": "tr"
         }
       ]
@@ -130721,7 +130731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 622,
+          "line": 697,
           "sink": "_show_dmm_status"
         }
       ]
@@ -130731,7 +130741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1547,
+          "line": 1611,
           "sink": "tr"
         }
       ]
@@ -132776,7 +132786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 428,
+          "line": 492,
           "sink": "tr"
         }
       ]
@@ -132786,7 +132796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 457,
+          "line": 521,
           "sink": "tr"
         }
       ]
@@ -133001,7 +133011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 998,
+          "line": 1062,
           "sink": "tr"
         }
       ]
@@ -133011,7 +133021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1106,
+          "line": 1170,
           "sink": "tr"
         }
       ]
@@ -133021,7 +133031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1254,
+          "line": 1318,
           "sink": "tr"
         }
       ]
@@ -133241,7 +133251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1112,
+          "line": 1176,
           "sink": "tr"
         }
       ]
@@ -133251,7 +133261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 996,
+          "line": 1060,
           "sink": "tr"
         }
       ]
@@ -133271,7 +133281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1113,
+          "line": 1177,
           "sink": "tr"
         }
       ]
@@ -138971,7 +138981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 905,
+          "line": 932,
           "sink": "emit"
         }
       ]
@@ -141796,7 +141806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 949,
+          "line": 976,
           "sink": "log"
         },
         {
@@ -142661,7 +142671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 997,
+          "line": 1024,
           "sink": "log"
         },
         {
@@ -143306,12 +143316,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 433,
+          "line": 508,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 485,
+          "line": 560,
           "sink": "_show_rows"
         }
       ]
@@ -149566,7 +149576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 697,
+          "line": 724,
           "sink": "emit"
         }
       ]
@@ -149641,7 +149651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 446,
+          "line": 521,
           "sink": "setToolTip"
         }
       ]
@@ -149661,7 +149671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 385,
+          "line": 449,
           "sink": "tr"
         }
       ]
@@ -151261,7 +151271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 581,
+          "line": 608,
           "sink": "progress"
         }
       ]
@@ -155046,7 +155056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 383,
+          "line": 447,
           "sink": "tr"
         }
       ]
@@ -158806,12 +158816,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 460,
+          "line": 524,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1117,
+          "line": 1181,
           "sink": "tr"
         }
       ]
@@ -164601,7 +164611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 684,
+          "line": 711,
           "sink": "emit"
         }
       ]
@@ -168981,7 +168991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 917,
+          "line": 981,
           "sink": "tr"
         }
       ]
@@ -172331,12 +172341,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 493,
+          "line": 557,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1234,
+          "line": 1298,
           "sink": "tr"
         }
       ]
@@ -180076,7 +180086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 449,
+          "line": 524,
           "sink": "QPushButton"
         }
       ]
@@ -180086,7 +180096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 371,
+          "line": 435,
           "sink": "tr"
         }
       ]
@@ -180361,7 +180371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 533,
+          "line": 597,
           "sink": "tr"
         }
       ]
@@ -180846,7 +180856,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 512,
+          "line": 576,
           "sink": "tr"
         }
       ]
@@ -181641,7 +181651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 511,
+          "line": 586,
           "sink": "_show_rows"
         }
       ]
@@ -183236,7 +183246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 621,
+          "line": 648,
           "sink": "emit"
         }
       ]
@@ -183246,7 +183256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 619,
+          "line": 646,
           "sink": "emit"
         }
       ]
@@ -183451,12 +183461,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 753,
+          "line": 780,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 754,
+          "line": 781,
           "sink": "emit"
         }
       ]
@@ -183531,7 +183541,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 221,
+          "line": 224,
           "sink": "ValueError"
         }
       ]
@@ -183631,7 +183641,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 38,
+          "line": 285,
           "sink": "ValueError"
         }
       ]
@@ -186416,17 +186426,17 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1260,
+          "line": 1324,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1264,
+          "line": 1328,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1270,
+          "line": 1334,
           "sink": "tr"
         }
       ]
@@ -188911,7 +188921,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 477,
+          "line": 541,
           "sink": "tr"
         },
         {
@@ -188961,7 +188971,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1130,
+          "line": 1194,
           "sink": "tr"
         }
       ]
@@ -191731,7 +191741,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 230,
+          "line": 233,
           "sink": "ValueError"
         }
       ]
@@ -192641,7 +192651,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 107,
+          "line": 354,
           "sink": "ValueError"
         }
       ]
@@ -194651,7 +194661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 459,
+          "line": 523,
           "sink": "tr"
         }
       ]
@@ -195481,12 +195491,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 601,
+          "line": 676,
           "sink": "_show_dmm_status"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1517,
+          "line": 1581,
           "sink": "tr"
         }
       ]
@@ -195506,22 +195516,22 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 989,
+          "line": 1016,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 991,
+          "line": 1018,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 996,
+          "line": 1023,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 1027,
+          "line": 1054,
           "sink": "RuntimeError"
         },
         {
@@ -195721,12 +195731,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1587,
+          "line": 1651,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1632,
+          "line": 1696,
           "sink": "tr"
         }
       ]
@@ -196626,7 +196636,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 265,
+          "line": 512,
           "sink": "ValueError"
         }
       ]
@@ -197676,7 +197686,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 299,
+          "line": 302,
           "sink": "ValueError"
         }
       ]
@@ -199051,7 +199061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 636,
+          "line": 663,
           "sink": "emit"
         }
       ]
@@ -199871,12 +199881,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 562,
+          "line": 589,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 563,
+          "line": 590,
           "sink": "emit"
         }
       ]
@@ -199916,7 +199926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 511,
+          "line": 538,
           "sink": "emit"
         }
       ]
@@ -199946,7 +199956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 853,
+          "line": 880,
           "sink": "emit"
         }
       ]
@@ -200536,17 +200546,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 909,
+          "line": 936,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 910,
+          "line": 937,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 911,
+          "line": 938,
           "sink": "emit"
         }
       ]
@@ -201581,7 +201591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 687,
+          "line": 714,
           "sink": "emit"
         }
       ]
@@ -201911,7 +201921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1493,
+          "line": 1557,
           "sink": "tr"
         }
       ]
@@ -202091,7 +202101,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 101,
+          "line": 348,
           "sink": "ValueError"
         }
       ]
@@ -202101,7 +202111,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 202,
+          "line": 449,
           "sink": "ValueError"
         }
       ]
@@ -202111,7 +202121,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 206,
+          "line": 453,
           "sink": "ValueError"
         }
       ]
@@ -202401,7 +202411,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 156,
+          "line": 403,
           "sink": "ValueError"
         }
       ]
@@ -202411,7 +202421,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 152,
+          "line": 399,
           "sink": "ValueError"
         }
       ]
@@ -203041,7 +203051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 593,
+          "line": 620,
           "sink": "emit"
         }
       ]
@@ -203281,7 +203291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 805,
+          "line": 832,
           "sink": "emit"
         }
       ]
@@ -203436,7 +203446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 926,
+          "line": 953,
           "sink": "emit"
         }
       ]
@@ -209751,12 +209761,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1507,
+          "line": 1571,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1578,
+          "line": 1642,
           "sink": "tr"
         }
       ]
@@ -210181,7 +210191,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 479,
+          "line": 543,
           "sink": "tr"
         }
       ]
@@ -221311,7 +221321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 374,
+          "line": 438,
           "sink": "tr"
         }
       ]
@@ -227546,7 +227556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1105,
+          "line": 1169,
           "sink": "tr"
         }
       ]
@@ -240311,7 +240321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1262,
+          "line": 1326,
           "sink": "tr"
         }
       ]
@@ -254031,7 +254041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 539,
+          "line": 614,
           "sink": "QListWidgetItem"
         },
         {
@@ -254196,7 +254206,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1191,
+          "line": 1255,
           "sink": "QTreeWidgetItem"
         }
       ]
@@ -254691,7 +254701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 926,
+          "line": 990,
           "sink": "setText"
         }
       ]
@@ -256736,7 +256746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 546,
+          "line": 621,
           "sink": "setText"
         }
       ]
@@ -256756,7 +256766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1240,
+          "line": 1304,
           "sink": "tr"
         }
       ]
@@ -256766,7 +256776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1246,
+          "line": 1310,
           "sink": "tr"
         }
       ]
@@ -256931,7 +256941,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 62,
+          "line": 309,
           "sink": "ValueError"
         }
       ]
@@ -256951,7 +256961,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 59,
+          "line": 306,
           "sink": "ValueError"
         }
       ]
@@ -257016,7 +257026,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 49,
+          "line": 296,
           "sink": "ValueError"
         }
       ]
@@ -257097,6 +257107,16 @@
       ]
     },
     {
+      "key": "{value_0} has skeletal weights, but the selected template has no matching game skeleton.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_skinning_preflight.py",
+          "line": 127,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "{value_0} has weights without their imported rig identity.",
       "origins": [
         {
@@ -257106,7 +257126,12 @@
         },
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 56,
+          "line": 263,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_skinning_preflight.py",
+          "line": 303,
           "sink": "ValueError"
         }
       ]
@@ -257601,12 +257626,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/dmm_added_files.py",
-          "line": 124,
+          "line": 177,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 292,
+          "line": 356,
           "sink": "ValueError"
         }
       ]
@@ -258701,7 +258726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 957,
+          "line": 1021,
           "sink": "tr"
         }
       ]
@@ -258711,7 +258736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 904,
+          "line": 968,
           "sink": "tr"
         }
       ]
@@ -258721,7 +258746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 974,
+          "line": 1038,
           "sink": "tr"
         }
       ]
@@ -258731,7 +258756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 976,
+          "line": 1040,
           "sink": "tr"
         }
       ]
@@ -259066,7 +259091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 910,
+          "line": 974,
           "sink": "tr"
         }
       ]
@@ -259976,7 +260001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_model_mixin.py",
-          "line": 532,
+          "line": 559,
           "sink": "emit"
         }
       ]
@@ -260086,7 +260111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 972,
+          "line": 1036,
           "sink": "tr"
         }
       ]
@@ -260206,7 +260231,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 286,
+          "line": 533,
           "sink": "ValueError"
         }
       ]
@@ -260216,7 +260241,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 289,
+          "line": 536,
           "sink": "ValueError"
         }
       ]
@@ -263566,7 +263591,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 97,
+          "line": 98,
           "sink": "python-return:_row_storage_key"
         }
       ]
@@ -263581,7 +263606,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 844,
+          "line": 908,
           "sink": "tr"
         }
       ]

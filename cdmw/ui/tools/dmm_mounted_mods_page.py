@@ -51,6 +51,7 @@ from cdmw.services.dmm_runtime_mount import (
 from cdmw.services.dmm_send import DMM_FOLDER_SETTING
 from cdmw.ui.archive_browser.dmm_added_files import (
     _Relay,
+    _dmm_served_pabs_for_entry,
     _expected_sidecar_path,
     _referenced_game_paths,
     resolve_missing_vanilla_and_launch_mesh_editor,
@@ -239,6 +240,69 @@ def _prepare_open_row(
             if any(normalized_game_path(getattr(item, "path", "")) == ref_path for item in seed_list):
                 continue
             append_overridden_companion(ref_path)
+
+    if normalized_game_path(entry.path).endswith(".pac"):
+        from cdmw.modding.skeleton_parser import iter_pab_lookup_basenames
+        from cdmw.services.local_mesh_source import _index_local_folder
+
+        seen_pab_names: set[str] = {
+            PurePosixPath(path).name
+            for item in seed_list
+            if (path := normalized_game_path(getattr(item, "path", ""))).endswith(".pab")
+        }
+        if row.is_overridden and effective_mod_root is not None:
+            pab_by_rel, pab_by_name = _index_local_folder(effective_mod_root, suffixes=(".pab",))
+            wanted_basenames = iter_pab_lookup_basenames(entry.path)
+            candidate_pabs: list[tuple[str, Path]] = []
+            for pab_name in wanted_basenames:
+                local_pab = pab_by_name.get(pab_name.casefold())
+                if local_pab is not None:
+                    pab_rel = next(
+                        (rel_key for rel_key, rel_path in pab_by_rel.items() if rel_path == local_pab),
+                        f"character/model/{local_pab.name}",
+                    )
+                    candidate_pabs.append((pab_rel, local_pab))
+            if not candidate_pabs:
+                candidate_pabs.extend(sorted(pab_by_rel.items())[:8])
+            for pab_rel, local_pab in candidate_pabs:
+                pab_base = PurePosixPath(normalized_game_path(pab_rel)).name
+                if not pab_base or pab_base in seen_pab_names:
+                    continue
+                if append_overridden_companion(pab_rel):
+                    seen_pab_names.add(pab_base)
+                    continue
+                dep_prepared = overlay.prepare_served(DmmServedFile(pab_rel, local_pab, row.mod))
+                if dep_prepared is None:
+                    continue
+                known_row = rows_by_path.get(normalized_game_path(pab_rel)) if rows_by_path else None
+                dep_row = DmmMountedFileRow(
+                    game_path=pab_rel,
+                    mod=row.mod,
+                    source=local_pab,
+                    extension=".pab",
+                    kept_vanilla=False,
+                    in_catalogue=known_row.in_catalogue if known_row else None,
+                    catalogue_dto=known_row.catalogue_dto if known_row else None,
+                    is_overridden=True,
+                    winning_mod=row.winning_mod,
+                )
+                seed_list.append(_resolve_entry_from_row(mount, dep_row, dep_prepared))
+                seen_pab_names.add(pab_base)
+
+        for pab_served in _dmm_served_pabs_for_entry(mount, entry, row.mod):
+            pab_key = normalized_game_path(pab_served.game_path)
+            pab_base = PurePosixPath(pab_key).name
+            if not pab_base or pab_base in seen_pab_names:
+                continue
+            pab_prepared = overlay.prepare(game_root, pab_served.game_path)
+            if pab_prepared is None:
+                continue
+            pab_row = rows_by_path.get(pab_key) if rows_by_path else None
+            if pab_row is not None:
+                seed_list.append(_resolve_entry_from_row(mount, pab_row, pab_prepared))
+            else:
+                seed_list.append(added_entry(mount, pab_served, pab_prepared))
+            seen_pab_names.add(pab_base)
 
     seed_entries = tuple(seed_list)
     seen_paths: set[str] = set()

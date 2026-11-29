@@ -244,7 +244,7 @@ def prepare_local_mesh_source(
     """Validate and prepare a loose ``.pac``/``.pam``/``.pamlod`` and its local companions."""
 
     from cdmw.core.appearance_composite import _extract_dds_reference_paths
-    from cdmw.modding.skeleton_parser import iter_pab_candidate_basenames
+    from cdmw.modding.skeleton_parser import iter_pab_lookup_basenames
 
     raw_path = Path(mesh_path).expanduser()
     if raw_path.is_symlink():
@@ -379,7 +379,7 @@ def prepare_local_mesh_source(
 
     missing_basenames: list[str] = []
     if suffix == ".pac":
-        candidate_pabs = iter_pab_candidate_basenames(virtual_path)
+        candidate_pabs = iter_pab_lookup_basenames(virtual_path)
         found_local_pab = False
         for pab_name in candidate_pabs:
             local_pab = pab_by_name.get(pab_name.casefold())
@@ -395,7 +395,7 @@ def prepare_local_mesh_source(
                 if _add_local_entry(pab_path, pab_rel) is not None:
                     found_local_pab = True
         if not found_local_pab:
-            missing_basenames.extend(candidate_pabs[:16])
+            missing_basenames.extend(candidate_pabs[:24])
 
     return LocalMeshPreparedSource(
         entry=entry,

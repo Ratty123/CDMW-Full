@@ -61,6 +61,8 @@ def _referenced_game_paths(
     """Return normalized archive paths named by ``entries`` that DMM did not already supply."""
 
     from cdmw.core.appearance_composite import _extract_dds_reference_paths
+    from cdmw.core.skeleton_resolver import _descriptor_reference_paths, _prefabdata_xml_refs
+    from cdmw.modding.skeleton_parser import iter_pab_descriptor_paths
 
     known = {normalized_game_path(getattr(item, "path", "")) for item in entries}
     missing: list[str] = []
@@ -73,12 +75,18 @@ def _referenced_game_paths(
         seen.add(key)
         missing.append(key)
 
-    sidecar = _expected_sidecar_path(str(getattr(entry, "path", "") or ""))
+    entry_path = str(getattr(entry, "path", "") or "")
+    sidecar = _expected_sidecar_path(entry_path)
     if sidecar:
         add_candidate(sidecar)
+    if normalized_game_path(entry_path).endswith(".pac"):
+        for descriptor_path in iter_pab_descriptor_paths(entry_path):
+            add_candidate(descriptor_path)
     for item in entries:
         item_path = normalized_game_path(getattr(item, "path", ""))
-        if not item_path.endswith((".pac_xml", ".pami")):
+        is_sidecar = item_path.endswith((".pac_xml", ".pami"))
+        is_descriptor = item_path.endswith((".prefabdata_xml", ".prefabdata.xml"))
+        if not is_sidecar and not is_descriptor:
             continue
         prepared = getattr(item, "prepared_path", None)
         if prepared is None:
@@ -87,11 +95,56 @@ def _referenced_game_paths(
             text = Path(prepared).read_text("utf-8", errors="ignore")
         except OSError:
             continue
-        for ref_path in _extract_dds_reference_paths(text):
-            add_candidate(ref_path)
-            if len(missing) >= limit:
-                return tuple(missing)
+        if is_sidecar:
+            for ref_path in _extract_dds_reference_paths(text):
+                add_candidate(ref_path)
+                if len(missing) >= limit:
+                    return tuple(missing)
+        if is_descriptor:
+            for attr_name, raw_value in _prefabdata_xml_refs(text):
+                for ref_path in _descriptor_reference_paths(attr_name, raw_value):
+                    if normalized_game_path(ref_path).endswith((".pab", ".pabc")):
+                        add_candidate(ref_path)
+                        if len(missing) >= limit:
+                            return tuple(missing)
     return tuple(missing)
+
+
+def _missing_skeleton_basenames(entry: object, entries: list[object] | tuple[object, ...]) -> tuple[str, ...]:
+    from cdmw.modding.skeleton_parser import iter_pab_lookup_basenames
+
+    entry_path = normalized_game_path(getattr(entry, "path", ""))
+    if not entry_path.endswith(".pac"):
+        return ()
+    existing_pab_basenames = {
+        PurePosixPath(path).name
+        for item in entries
+        if (path := normalized_game_path(getattr(item, "path", ""))).endswith(".pab")
+    }
+    return tuple(name for name in iter_pab_lookup_basenames(entry_path) if name not in existing_pab_basenames)
+
+
+def _dmm_served_pabs_for_entry(
+    mount: object,
+    entry: object,
+    mod_name: str,
+) -> tuple[DmmServedFile, ...]:
+    from cdmw.modding.skeleton_parser import iter_pab_lookup_basenames
+
+    entry_path = normalized_game_path(getattr(entry, "path", ""))
+    if not entry_path.endswith(".pac") or mount is None or not getattr(mount, "serving", False):
+        return ()
+    wanted_basenames = set(iter_pab_lookup_basenames(entry_path))
+    matched: list[DmmServedFile] = []
+    for served in getattr(mount, "files", {}).values():
+        served_key = normalized_game_path(getattr(served, "game_path", ""))
+        if not served_key.endswith(".pab"):
+            continue
+        if PurePosixPath(served_key).name in wanted_basenames or (
+            mod_name and getattr(served, "mod", "") == mod_name
+        ):
+            matched.append(served)
+    return tuple(matched)
 
 
 def _build_dependency_context(entry: object, entries: list[object] | tuple[object, ...]):
@@ -149,6 +202,11 @@ def _prepare_open(game_root: str, row: DmmAddedFile):
         sidecar_prepared = overlay.prepare(game_root, sidecar_path) if sidecar_served is not None else None
         if sidecar_served is not None and sidecar_prepared is not None:
             seed_list.append(added_entry(mount, sidecar_served, sidecar_prepared))
+    seed_entries = tuple(seed_list)
+    for pab_served in _dmm_served_pabs_for_entry(mount, entry, served.mod):
+        pab_prepared = overlay.prepare(game_root, pab_served.game_path)
+        if pab_prepared is not None:
+            seed_list.append(added_entry(mount, pab_served, pab_prepared))
     seed_entries = tuple(seed_list)
     seen_paths: set[str] = set()
     deduped_entries = []
@@ -209,17 +267,23 @@ def resolve_missing_vanilla_and_launch_mesh_editor(
     on_error: object,
     on_launched: object = None,
     allow_sidecar_followup: bool = True,
+    missing_basenames: tuple[str, ...] | None = None,
 ) -> None:
     """Resolve missing referenced vanilla files from the catalogue, then open Mesh Editor."""
 
     def launch(merged: tuple[object, ...]) -> None:
         launch_dmm_mesh_editor_session(archive, entry, merged, on_error, on_launched=on_launched)
 
+    effective_basenames = (
+        _missing_skeleton_basenames(entry, entries)
+        if (missing_basenames is None and allow_sidecar_followup)
+        else tuple(missing_basenames or ())
+    )
     bridge = getattr(archive, "archive_remote_bridge", None)
     session = getattr(bridge, "current_session", None)
     service = getattr(archive, "archive_catalogue_service", None)
     if (
-        not missing_game_paths
+        (not missing_game_paths and not effective_basenames)
         or session is None
         or service is None
         or not callable(getattr(service, "resolve_entries", None))
@@ -233,7 +297,10 @@ def resolve_missing_vanilla_and_launch_mesh_editor(
     from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
     from cdmw.ui.archive_browser.remote_entry_lookup import lookup_requests, start_live_catalogue_lookup
 
-    requests = lookup_requests(session.session_id, ArchiveLookupKind.EXACT_PATHS, missing_game_paths)
+    requests = [
+        *lookup_requests(session.session_id, ArchiveLookupKind.EXACT_PATHS, missing_game_paths),
+        *lookup_requests(session.session_id, ArchiveLookupKind.BASENAMES, effective_basenames),
+    ]
     if not requests:
         launch(entries)
         return
@@ -322,6 +389,11 @@ def resolve_missing_vanilla_and_launch_mesh_editor(
                 launch_fallback()
                 return
             seen_paths = {normalized_game_path(item.path) for item in entries}
+            existing_pab_basenames = {
+                PurePosixPath(path).name
+                for item in entries
+                if (path := normalized_game_path(getattr(item, "path", ""))).endswith(".pab")
+            }
             added_vanilla: list[object] = []
             for entry_id, item in collected.items():
                 dto = dtos_by_id.get(entry_id)
@@ -329,6 +401,8 @@ def resolve_missing_vanilla_and_launch_mesh_editor(
                     continue
                 key = normalized_game_path(dto.path)
                 if not key or key in seen_paths:
+                    continue
+                if key.endswith(".pab") and PurePosixPath(key).name in existing_pab_basenames:
                     continue
                 seen_paths.add(key)
                 prepared_entry = ArchiveCatalogueService.compatibility_entry(dto)
@@ -354,6 +428,7 @@ def resolve_missing_vanilla_and_launch_mesh_editor(
                         on_error=on_error,
                         on_launched=on_launched,
                         allow_sidecar_followup=False,
+                        missing_basenames=(),
                     )
                     return
             launch(merged)

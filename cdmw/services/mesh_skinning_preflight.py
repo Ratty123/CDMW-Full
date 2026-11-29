@@ -16,7 +16,250 @@ from cdmw.services.mesh_skin_import_policy import (
 
 
 def has_authored_skin(mesh):
-    return any(part.interchange_skin or part.bone_indices or part.bone_weights for part in mesh.submeshes)
+    return any(
+        part.interchange_skin or any(part.bone_indices) or any(part.bone_weights)
+        for part in mesh.submeshes
+    )
+
+
+def _submesh_has_weights(part) -> bool:
+    return bool(part.interchange_skin or any(part.bone_indices) or any(part.bone_weights))
+
+
+def _palette_covers_mesh(mesh, palette) -> bool:
+    if not palette:
+        return False
+    limit = len(palette)
+    for part in mesh.submeshes:
+        for row in part.bone_indices:
+            for slot in row:
+                if type(slot) is not int or not 0 <= slot < limit:
+                    return False
+    return True
+
+
+def _path_names_conflicting_player_rig(virtual_path: str, target_pab_path: str) -> bool:
+    from pathlib import PurePosixPath
+    from cdmw.modding.skeleton_parser import FALLBACK_PLAYER_PAB_BASENAMES, iter_pab_candidate_basenames
+
+    explicit = {
+        name
+        for name in iter_pab_candidate_basenames(virtual_path)
+        if name in FALLBACK_PLAYER_PAB_BASENAMES and name != "identityskeleton.pab"
+    }
+    return bool(explicit) and PurePosixPath(rig_path(target_pab_path)).name not in explicit
+
+
+def attach_pac_import_skin(
+    mesh,
+    pac_path,
+    snapshot,
+    target_path,
+    *,
+    skeleton_edits=(),
+    allow_unresolved_for_transfer: bool = False,
+    stop_event=None,
+):
+    """Resolve a direct ``.pac`` import's skeleton so authored weights keep rig identity."""
+    from pathlib import Path, PurePosixPath
+    from cdmw.domain.cancellation import raise_if_cancelled
+    from cdmw.models import ArchiveEntry
+    from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
+    from cdmw.modding.mesh_deformer import copy_extra_submesh_attrs
+    from cdmw.modding.mesh_glb_interchange import _source_slot_skins
+    from cdmw.modding.mesh_parser import (
+        decoded_pac_bone_palette,
+        pac_bone_palette_candidates,
+        resolve_pac_bone_palette,
+    )
+    from cdmw.modding.skeleton_parser import parse_pab
+    from cdmw.services.local_mesh_source import _index_local_folder, infer_local_mesh_virtual_path
+
+    if str(getattr(mesh, "format", "") or "").casefold() != "pac":
+        return mesh, ()
+
+    working = replace(mesh, submeshes=[])
+    for part in mesh.submeshes:
+        cloned = replace(
+            part,
+            bone_indices=list(part.bone_indices),
+            bone_weights=list(part.bone_weights),
+        )
+        copy_extra_submesh_attrs(part, cloned)
+        cloned.source_vertex_offsets = []
+        cloned.source_vertex_map = []
+        cloned.source_vertex_map_authority = ""
+        cloned.source_bone_palette = ()
+        cloned.source_skin_weight_layout = ""
+        if not any(cloned.bone_indices) and not any(cloned.bone_weights):
+            cloned.bone_indices = []
+            cloned.bone_weights = []
+        working.submeshes.append(cloned)
+
+    if not has_authored_skin(working):
+        working.has_bones = False
+        return working, ()
+
+    is_rigid_single_slot = all(
+        len(row) <= 1 and (not row or row[0] == 0)
+        for part in working.submeshes
+        for row in part.bone_indices
+    )
+    pac_file = Path(pac_path)
+    raise_if_cancelled(stop_event)
+    pac_data = pac_file.read_bytes()
+
+    try:
+        target_skel, _target_skel_data, target_pab_path, _applied_edit = template_skeleton(
+            snapshot, target_path, skeleton_edits=skeleton_edits
+        )
+    except ValueError:
+        if is_rigid_single_slot:
+            working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
+            working.has_bones = False
+            return working, ("Source PAC uses rigid single-slot binding; imported as static geometry for this template.",)
+        if allow_unresolved_for_transfer:
+            working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
+            working.has_bones = False
+            return working, ("Template has no skeleton; cleared source PAC weights for transfer.",)
+        raise ValueError(
+            f"{pac_file.name} has skeletal weights, but the selected template has no matching game skeleton."
+        )
+
+    virtual_path, inferred_root, inferred_game_path = infer_local_mesh_virtual_path(pac_file)
+    scan_root = inferred_root if (inferred_game_path and inferred_root is not None) else pac_file.parent
+    pab_by_rel, _pab_by_name = _index_local_folder(scan_root, suffixes=(".pab",), stop_event=stop_event)
+
+    snap_by_path, snap_by_basename = snapshot.archive_index_maps()
+    by_path = {key: list(value) for key, value in snap_by_path.items()}
+    by_basename = {key: list(value) for key, value in snap_by_basename.items()}
+    for rel_key, local_pab in pab_by_rel.items():
+        norm_key = rig_path(rel_key)
+        local_entry = ArchiveEntry(
+            path=norm_key,
+            pamt_path=local_pab.parent,
+            paz_file=local_pab,
+            offset=0,
+            comp_size=0,
+            orig_size=0,
+            flags=0,
+            paz_index=0,
+            prepared_path=local_pab,
+        )
+        by_path.setdefault(norm_key, []).insert(0, local_entry)
+        by_basename.setdefault(local_pab.name.casefold(), []).insert(0, local_entry)
+
+    edits_by_rig = {rig_path(edit.path): edit for edit in tuple(skeleton_edits or ()) if getattr(edit, "path", "")}
+
+    def read_candidate(candidate_entry):
+        raise_if_cancelled(stop_event)
+        prepared_local = getattr(candidate_entry, "prepared_path", None)
+        if prepared_local is not None and Path(prepared_local).is_file():
+            data = Path(prepared_local).read_bytes()
+        else:
+            data = snapshot.payload(candidate_entry.path)
+        edit = edits_by_rig.get(rig_path(candidate_entry.path))
+        if edit is not None:
+            try:
+                data = edit.apply(data).data
+            except Exception:  # noqa: BLE001 - invalid edit leaves the base candidate readable
+                pass
+        return data
+
+    source_entry = ArchiveEntry(
+        path=virtual_path,
+        pamt_path=pac_file.parent,
+        paz_file=pac_file,
+        offset=0,
+        comp_size=len(pac_data),
+        orig_size=len(pac_data),
+        flags=0,
+        paz_index=0,
+    )
+    skel_entry, report = resolve_skeleton_for_model(
+        source_entry,
+        archive_entries_by_normalized_path=by_path,
+        archive_entries_by_basename=by_basename,
+        pac_data=pac_data,
+        read_entry_data=read_candidate,
+    )
+
+    source_skel = None
+    source_palette = ()
+    notes: tuple[str, ...] = ()
+
+    if skel_entry is not None:
+        cand_skel = parse_pab(read_candidate(skel_entry), skel_entry.path)
+        cand_palette = resolve_pac_bone_palette(pac_data, cand_skel)
+        if _palette_covers_mesh(working, cand_palette):
+            source_skel = cand_skel
+            source_palette = tuple(cand_palette)
+            notes = (f"Source PAC skeleton resolved: {skel_entry.path}",)
+
+    if source_skel is None:
+        target_palette = resolve_pac_bone_palette(pac_data, target_skel)
+        target_rig = rig_path(target_pab_path)
+        tied_candidates = {
+            rig_path(item.path)
+            for item in getattr(report, "candidates", ())
+            if getattr(item, "palette_hits", 0) > 0
+        }
+        top_hits = max(
+            (getattr(item, "palette_hits", 0) for item in getattr(report, "candidates", ())),
+            default=0,
+        )
+        top_rigs = {
+            rig_path(item.path)
+            for item in getattr(report, "candidates", ())
+            if getattr(item, "palette_hits", 0) == top_hits and top_hits > 0
+        }
+        can_use_template_tiebreak = (
+            (getattr(report, "confidence", "") == "ambiguous_palette" and target_rig in top_rigs)
+            or (skel_entry is None and not tied_candidates)
+        )
+        if (
+            _palette_covers_mesh(working, target_palette)
+            and not _path_names_conflicting_player_rig(virtual_path, target_pab_path)
+            and can_use_template_tiebreak
+        ):
+            source_skel = target_skel
+            source_palette = tuple(target_palette)
+            notes = (
+                f"Source PAC bone palette resolved with template skeleton "
+                f"({PurePosixPath(target_pab_path).name}). Verify fit and deformation.",
+            )
+
+    if source_skel is None:
+        if (
+            is_rigid_single_slot
+            and not pac_bone_palette_candidates(pac_data)
+            and decoded_pac_bone_palette(pac_data) is None
+        ):
+            working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
+            working.has_bones = False
+            return working, (
+                "Source PAC has no embedded bone palette (rigid single-slot binding); imported for placement and transfer.",
+            )
+        if allow_unresolved_for_transfer:
+            working.submeshes = [clear_authored_skin(part) for part in working.submeshes]
+            working.has_bones = False
+            return working, (
+                f"Could not resolve a game skeleton for {pac_file.name}; cleared source weights for template transfer.",
+            )
+        reason = getattr(report, "reason", "") or "bone palette did not match any loaded .pab skeleton."
+        raise ValueError(
+            f"Could not resolve a matching game skeleton for {pac_file.name}: {reason} "
+            "Open the PAC in Mesh Editor to export a rigged GLB, or import again with Transfer from template."
+        )
+
+    skins = _source_slot_skins(working, source_skel, source_palette)
+    for part, skin in zip(working.submeshes, skins, strict=True):
+        if any(part.bone_indices):
+            if not skin:
+                raise ValueError(f"{part.name} has weights without their imported rig identity.")
+            part.interchange_skin = skin
+    working.has_bones = True
+    return working, notes
 
 
 def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices=(), stop_event=None,

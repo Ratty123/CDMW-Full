@@ -474,3 +474,270 @@ def test_newer_model_choices_win_over_pending_skin_or_hide(studio, editor, tmp_p
         assert controller.draft.model_source is (ModelSource.TEMPLATE if change in {"keep", "discard"} else ModelSource.IMPORTED)
         if change == "draft":
             assert controller.draft.keep_template_physics
+
+
+def _noncollinear_pab_bytes(bones) -> bytes:
+    import struct
+
+    data = bytearray(b"PAR " + bytes(18))
+    struct.pack_into("<H", data, 20, len(bones))
+    for index, (name, name_hash) in enumerate(bones):
+        x = float(index)
+        y = float((index % 3) * 0.5)
+        z = float((index // 3) * 0.5)
+        bind = (
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            x, y, z, 1.0,
+        )
+        inv_bind = (
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            -x, -y, -z, 1.0,
+        )
+        encoded_name = name.encode("ascii")
+        data.extend(struct.pack("<IB", name_hash, len(encoded_name)) + encoded_name)
+        data.extend(struct.pack("<i", -1))
+        data.extend(struct.pack("<16f", *bind))
+        data.extend(struct.pack("<16f", *inv_bind))
+        data.extend(struct.pack("<16f", *bind))
+        data.extend(struct.pack("<16f", *inv_bind))
+        data.extend(struct.pack("<3f4f3f", 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, x, y, z))
+    return bytes(data)
+
+
+def _pac_snapshot(entries_by_path: dict[str, bytes]):
+    from collections import defaultdict
+    from cdmw.models import ArchiveEntry
+
+    by_path = {}
+    by_basename = defaultdict(list)
+    for idx, path in enumerate(entries_by_path):
+        entry = ArchiveEntry(path=path, pamt_path="0.pamt", paz_file="0.paz", offset=idx * 100,
+                             comp_size=len(entries_by_path[path]), orig_size=len(entries_by_path[path]),
+                             flags=0, paz_index=0)
+        by_path[path.casefold()] = (entry,)
+        by_basename[path.rsplit("/", 1)[-1].casefold()].append(entry)
+
+    class _Snap:
+        def payload(self, path):
+            key = str(path or "").replace("\\", "/").strip("/").casefold()
+            for cand_path, data in entries_by_path.items():
+                if cand_path.casefold() == key:
+                    return data
+            raise KeyError(path)
+
+        def entry(self, path):
+            key = str(path or "").replace("\\", "/").strip("/").casefold()
+            return by_path[key][0]
+
+        def archive_index_maps(self):
+            return by_path, dict(by_basename)
+
+    return _Snap()
+
+
+def test_direct_pac_import_resolves_skeleton_preserves_weights_and_writes_pac(editor, tmp_path):
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_skinning_preflight import attach_pac_import_skin
+    from tests.test_mesh_rust_authoring import _pac_fixture, _with_resolvable_bone_palette
+
+    service, sid, order = editor
+    snapshot = service.capture_export_snapshot(sid)
+    bones = [(f"bone{i}", 0x12340000 + i) for i in range(8)]
+    pab_bytes = _noncollinear_pab_bytes(bones)
+    source_pac_bytes = _with_resolvable_bone_palette(_pac_fixture(skinned=True), tuple(bones[i][1] for i in order))
+    # Assign distinct non-zero weights on slots 1 and 2 in the source PAC.
+    source_raw = bytearray(source_pac_bytes)
+    parsed_src = parse_mesh(source_pac_bytes, "src.pac")
+    for offset in parsed_src.submeshes[0].source_vertex_offsets:
+        source_raw[offset + 20:offset + 28] = (1 | (2 << 10)).to_bytes(4, "little") + (0).to_bytes(4, "little")
+        source_raw[offset + 28] = 64
+        source_raw[offset + 29] = 191
+        source_raw[offset + 39] = 63
+    pac_path = tmp_path / "character" / "model" / "1_pc" / "1_phm" / "armor" / "custom_armor.pac"
+    pac_path.parent.mkdir(parents=True)
+    pac_path.write_bytes(bytes(source_raw))
+
+    # Align target snapshot's original PAC + PAB to the same non-collinear bones.
+    target_path = "character/model/1_pc/1_phm/armor/template_armor.pac"
+    pab_path = "character/model/1_pc/1_phm/phm_01.pab"
+    snap = _pac_snapshot({target_path: snapshot.original_data, pab_path: pab_bytes})
+
+    source = load_model_import_source(pac_path)
+    try:
+        attached, notes = attach_pac_import_skin(source.scene.mesh, pac_path, snap, target_path)
+        assert attached.has_bones
+        assert attached.submeshes[0].interchange_skin
+        assert attached.submeshes[0].source_vertex_offsets == []
+        assert attached.submeshes[0].source_skin_weight_layout == ""
+        assert any("resolved" in n.casefold() for n in notes)
+
+        mapped, reports = preflight_imported_skin(attached, snapshot.original_data, attached_skel := parse_pab_for_test(pab_bytes, pab_path), target_path)
+        assert reports[0].policy == "preserve"
+        # Export into target PAC format.
+        snapshot.mesh.interchange_skeleton = attached_skel
+        written = _write(snapshot, mapped).submeshes[0]
+        assert dict(zip(written.bone_indices[0], written.bone_weights[0])) == pytest.approx({1: 64 / 255, 2: 191 / 255}, abs=1 / 255)
+    finally:
+        source.cleanup()
+
+
+def parse_pab_for_test(data: bytes, path: str):
+    from cdmw.modding.skeleton_parser import parse_pab
+
+    return parse_pab(data, path)
+
+
+def test_direct_pac_import_tiebreaks_custom_path_to_template_and_refuses_conflicting_rig(editor, tmp_path):
+    from cdmw.services.mesh_skinning_preflight import attach_pac_import_skin, prepare_new_item_skin
+    from tests.test_mesh_rust_authoring import _pac_fixture, _with_resolvable_bone_palette
+
+    service, sid, order = editor
+    snapshot = service.capture_export_snapshot(sid)
+    bones = [(f"bone{i}", 0x12340000 + i) for i in range(8)]
+    pab_phm = _noncollinear_pab_bytes(bones)
+    pab_phw = _noncollinear_pab_bytes(bones)
+    # Give phw a distinct position on bone1 so rest-joint check detects rig mismatch.
+    bones_shifted = [(name, h) for name, h in bones]
+    import struct
+    pab_phw_ba = bytearray(pab_phw)
+    # Shift bone1 (second bone) translation in bind_matrix and position by +5.0 on X.
+    bone_stride = 4 + 1 + len(b"bone1") + 4 + 64 * 4 + 40
+    bone0_len = 4 + 1 + len(b"bone0") + 4 + 64 * 4 + 40
+    off1 = 22 + bone0_len
+    bind_off = off1 + 4 + 1 + len(b"bone1") + 4
+    struct.pack_into("<f", pab_phw_ba, bind_off + 12 * 4, 6.0)
+    struct.pack_into("<f", pab_phw_ba, bind_off + 64 + 12 * 4, -6.0)
+    pab_phw = bytes(pab_phw_ba)
+
+    pac_bytes = _with_resolvable_bone_palette(_pac_fixture(skinned=True), tuple(bones[i][1] for i in order))
+    phm_pab_path = "character/model/1_pc/1_phm/phm_01.pab"
+    phw_pab_path = "character/model/1_pc/2_phw/phw_01.pab"
+    phw_target = "character/model/1_pc/2_phw/armor/cd_phw_00_ub_0001.pac"
+    snap = _pac_snapshot({phw_target: snapshot.original_data, phm_pab_path: pab_phm, phw_pab_path: pab_phw})
+
+    # Bare/custom path that ties both phm_01 and phw_01 resolves to template's phw_01.
+    bare_pac = tmp_path / "custom_bare_armor.pac"
+    bare_pac.write_bytes(pac_bytes)
+    src_bare = load_model_import_source(bare_pac)
+    try:
+        attached_bare, _notes = attach_pac_import_skin(src_bare.scene.mesh, bare_pac, snap, phw_target)
+        mapped, _reports = prepare_new_item_skin(attached_bare, snap, phw_target)
+        assert mapped.has_bones
+    finally:
+        src_bare.cleanup()
+
+    # Path explicitly naming phm resolves phm_01 and is refused by phw template rest-joint comparison.
+    phm_named_pac = tmp_path / "cd_phm_00_ub_0001.pac"
+    phm_named_pac.write_bytes(pac_bytes)
+    src_phm = load_model_import_source(phm_named_pac)
+    try:
+        attached_phm, _notes = attach_pac_import_skin(src_phm.scene.mesh, phm_named_pac, snap, phw_target)
+        with pytest.raises(ValueError, match="Rest-joint positions|bind frames"):
+            prepare_new_item_skin(attached_phm, snap, phw_target)
+    finally:
+        src_phm.cleanup()
+
+
+def test_direct_pac_import_handles_rigid_weapon_and_unresolved_transfer_fallback(editor, tmp_path):
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_skinning_preflight import attach_pac_import_skin
+    from tests.test_mesh_rust_authoring import _pac_fixture, _with_resolvable_bone_palette
+
+    service, sid, _order = editor
+    snapshot = service.capture_export_snapshot(sid)
+    # Rigid single-slot weapon PAC (slot 0, weight 255, no bone palette) on template without .pab.
+    rigid_raw = bytearray(_pac_fixture(skinned=True))
+    parsed_rigid = parse_mesh(bytes(rigid_raw), "rigid.pac")
+    for offset in parsed_rigid.submeshes[0].source_vertex_offsets:
+        rigid_raw[offset + 20:offset + 28] = bytes(8)
+        rigid_raw[offset + 28:offset + 34] = bytes([255, 0, 0, 0, 0, 0])
+        rigid_raw[offset + 39] = 63
+    rigid_pac = tmp_path / "weapon_rigid.pac"
+    rigid_pac.write_bytes(bytes(rigid_raw))
+    weapon_target = "character/model/1_pc/1_phm/weapon/sword_01.pac"
+    weapon_snap = _pac_snapshot({weapon_target: snapshot.original_data})
+
+    src_rigid = load_model_import_source(rigid_pac)
+    try:
+        attached_rigid, notes = attach_pac_import_skin(src_rigid.scene.mesh, rigid_pac, weapon_snap, weapon_target)
+        assert not attached_rigid.has_bones
+        assert all(not p.bone_indices and not p.source_skin_weight_layout for p in attached_rigid.submeshes)
+        assert any("rigid single-slot" in n.casefold() for n in notes)
+    finally:
+        src_rigid.cleanup()
+
+    # Skinned PAC with non-matching palette refuses preserve and clears weights when transfer is requested.
+    foreign_hashes = tuple(0x99990000 + i for i in range(8))
+    skinned_pac = tmp_path / "foreign_armor.pac"
+    skinned_pac.write_bytes(_with_resolvable_bone_palette(_pac_fixture(skinned=True), foreign_hashes))
+    bones = [(f"bone{i}", 0x12340000 + i) for i in range(8)]
+    pab_bytes = _noncollinear_pab_bytes(bones)
+    armor_target = "character/model/1_pc/1_phm/armor/cd_phm_00_ub_0001.pac"
+    armor_snap = _pac_snapshot({armor_target: snapshot.original_data, "character/model/1_pc/1_phm/phm_01.pab": pab_bytes})
+
+    src_foreign = load_model_import_source(skinned_pac)
+    try:
+        with pytest.raises(ValueError, match="skeleton"):
+            attach_pac_import_skin(src_foreign.scene.mesh, skinned_pac, armor_snap, armor_target)
+        cleared, notes = attach_pac_import_skin(
+            src_foreign.scene.mesh, skinned_pac, armor_snap, armor_target, allow_unresolved_for_transfer=True
+        )
+        assert not cleared.has_bones
+        assert all(not p.bone_indices and not p.interchange_skin for p in cleared.submeshes)
+        assert any("transfer" in n.casefold() for n in notes)
+    finally:
+        src_foreign.cleanup()
+
+
+def test_new_item_controller_import_pac_retains_interchange_skin_for_skinning_dialog(studio, editor, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QTableWidget
+    from cdmw.services.mesh_skinning_preflight import attach_pac_import_skin, preflight_imported_skin
+    from tests.test_mesh_rust_authoring import _pac_fixture, _with_resolvable_bone_palette
+
+    app, tab = studio
+    service, sid, order = editor
+    captured = service.capture_export_snapshot(sid)
+    bones = [(f"bone{i}", 0x12340000 + i) for i in range(8)]
+    pab_bytes = _noncollinear_pab_bytes(bones)
+    pac_path = tmp_path / "imported_armor.pac"
+    pac_path.write_bytes(_with_resolvable_bone_palette(_pac_fixture(skinned=True), tuple(bones[i][1] for i in order)))
+
+    entry = tab.controller.template_primary_entry()
+    snap = _pac_snapshot({entry.path: captured.original_data, "character/model/1_pc/1_phm/phm_01.pab": pab_bytes})
+
+    monkeypatch.setattr(
+        "cdmw.services.mesh_skinning_preflight.attach_pac_import_skin",
+        lambda mesh, path, _s, _t, **kw: attach_pac_import_skin(mesh, path, snap, entry.path, **kw),
+    )
+    monkeypatch.setattr(
+        "cdmw.services.mesh_skinning_preflight.prepare_new_item_skin",
+        lambda mesh, _s, _t, **kw: preflight_imported_skin(
+            mesh, captured.original_data, parse_pab_for_test(pab_bytes, "character/model/1_pc/1_phm/phm_01.pab"),
+            entry.path, choices=kw.get("choices", ()), stop_event=kw.get("stop_event"),
+        ),
+    )
+
+    assert tab.controller.start_model_import(pac_path)
+    _finish(app, tab.controller)
+    source = tab.controller.model_import
+    assert source is not None
+    assert source.raw_import_mesh.submeshes[0].interchange_skin
+    assert source.skinning_reports and source.skinning_reports[0].policy == "preserve"
+    assert tab.model_panel.skinning_button.isEnabled()
+
+    tab.model_panel.skinning_button.click()
+    dialog = tab.model_panel._skinning_dialog
+    table = dialog.findChild(QTableWidget)
+    assert table.cellWidget(0, 1).currentData() == ("preserve", 6)
+    combo = table.cellWidget(0, 1)
+    transfer_idx = [combo.itemData(i) for i in range(combo.count())].index(("transfer", 6))
+    combo.setCurrentIndex(transfer_idx)
+    from PySide6.QtWidgets import QDialogButtonBox
+    dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Apply).click()
+    _finish(app, tab.controller)
+    assert tab.controller.model_import.skinning_reports[0].policy == "transfer"
+    assert tab.controller.model_import.raw_import_mesh.submeshes[0].interchange_skin

@@ -28,7 +28,7 @@ class SkinningDialog(QDialog):
             name.setFlags(name.flags() & ~Qt.ItemFlag.ItemIsEditable)
             table.setItem(index, 0, name)
             combo = QComboBox()
-            authored = bool(part.interchange_skin or part.bone_indices or part.bone_weights)
+            authored = bool(part.interchange_skin or any(part.bone_indices) or any(part.bone_weights))
             if authored:
                 combo.addItem("Keep imported weights", ("preserve", 6))
                 combo.addItem("Reduce to six influences", ("reduce", 6))

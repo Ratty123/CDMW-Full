@@ -446,14 +446,41 @@ class NewItemModelControllerMixin:
             report(f"Reading {chosen.name}...")
             result = load_model_import_source(chosen, stop_event=stop_event, blender_path=blender, on_log=report)
             try:
-                from cdmw.services.mesh_skinning_preflight import has_authored_skin, prepare_new_item_skin
+                from cdmw.services.mesh_skinning_preflight import (
+                    attach_pac_import_skin,
+                    has_authored_skin,
+                    prepare_new_item_skin,
+                )
+                pac_mesh, pac_notes = attach_pac_import_skin(
+                    result.scene.mesh,
+                    result.model_path,
+                    import_snapshot,
+                    import_entry.path,
+                    skeleton_edits=skeleton_edits,
+                    allow_unresolved_for_transfer=(skin_policy in {"transfer", "body_transfer"}),
+                    stop_event=stop_event,
+                )
+                if pac_mesh is not result.scene.mesh or pac_notes:
+                    if pac_mesh is not result.scene.mesh:
+                        import copy as _copy
+                        from dataclasses import is_dataclass
+                        result.scene = (
+                            replace(result.scene, mesh=pac_mesh)
+                            if is_dataclass(result.scene)
+                            else _copy.copy(result.scene)
+                        )
+                        if not is_dataclass(result.scene):
+                            setattr(result.scene, "mesh", pac_mesh)
+                        result.raw_import_mesh = pac_mesh
+                        result.preview_mesh = pac_mesh
+                    result.notes += tuple(pac_notes)
                 authored = has_authored_skin(result.scene.mesh)
                 if wearable:
                     result.skinning_target = import_entry.path
                 if authored:
                     from cdmw.domain.mesh.skin_policy import SkinningChoice
                     choices = tuple(SkinningChoice(i, skin_policy) for i, part in enumerate(result.scene.mesh.submeshes)
-                                    if part.interchange_skin or part.bone_indices or part.bone_weights)
+                                    if part.interchange_skin or any(part.bone_indices) or any(part.bone_weights))
                     from cdmw.ui.new_item.model_import import prepare_model_import_mesh_edit
                     mesh, reports = prepare_new_item_skin(
                         result.scene.mesh, import_snapshot, import_entry.path, choices=choices, stop_event=stop_event,
