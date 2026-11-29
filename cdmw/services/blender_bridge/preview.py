@@ -10,6 +10,7 @@ All work runs off the UI thread and stays strictly read-only on game archives.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -53,21 +54,22 @@ def _composite_fallback_background(image: Any, bmp_path: Path, target_hex: str) 
     target_rgb = _parse_hex_rgb(target_hex)
     if target_rgb is None:
         return image
-    rgba = image.convert("RGBA")
-    w, h = rgba.size
+    w, h = image.size
     if w <= 0 or h <= 0:
-        return rgba
-    corners = [rgba.getpixel(pt)[:3] for pt in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
+        return image
+    sample = image if image.mode in {"RGB", "RGBA"} else image.convert("RGBA")
+    corners = [sample.getpixel(pt)[:3] for pt in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
     if all(
         abs(c[0] - target_rgb[0]) <= 4 and abs(c[1] - target_rgb[1]) <= 4 and abs(c[2] - target_rgb[2]) <= 4
         for c in corners
     ):
-        return rgba
+        return image
     if not all(c[0] <= 16 and c[1] <= 18 and c[2] <= 22 for c in corners):
-        return rgba
+        return image
     part_id_path = bmp_path.with_name(f"{bmp_path.stem}-part-id.bmp")
     if not part_id_path.is_file():
-        return rgba
+        return image
+    rgba = sample if sample.mode == "RGBA" else sample.convert("RGBA")
     with Image.open(part_id_path) as pid_raw:
         pid_rgb = pid_raw.convert("RGB")
         if pid_rgb.size != rgba.size:
@@ -666,11 +668,13 @@ class BlenderBridgePreviewRenderer:
                     summary = ""
             if not summary:
                 summary = f"{len(entries)} part(s)"
-            png_tmp = tmp / "preview.png"
+            png_buf = io.BytesIO()
             with Image.open(bmp_path) as image:
                 composited = _composite_fallback_background(image, bmp_path, self.background_color)
-                composited.convert("RGBA").save(png_tmp, format="PNG")
-            png_bytes = png_tmp.read_bytes()
+                if composited.mode not in {"RGB", "RGBA"}:
+                    composited = composited.convert("RGBA")
+                composited.save(png_buf, format="PNG", compress_level=1)
+            png_bytes = png_buf.getvalue()
 
         cached_png = self._store_cache(
             key,

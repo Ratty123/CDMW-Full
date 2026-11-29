@@ -25,6 +25,8 @@ from .core import checks, features, mailbox, protocol, registry
 HEARTBEAT_SECONDS = 2.0
 STATUS_SECONDS = 1.0
 AUTO_CONNECT_SECONDS = 1.0
+ACTIVE_PUMP_INTERVAL = 0.05
+IDLE_PUMP_INTERVAL = 0.25
 DAEMON_RETRY_SECONDS = 15.0
 CDMW_CLOSE_COOLDOWN_SECONDS = 15.0
 CAPABILITIES = (
@@ -274,12 +276,30 @@ class BridgeSession:
             self.game_root = str(body.get("game_root", "") or self.game_root)
             self.dmm_mods_root = str(body.get("dmm_mods_root", "") or self.dmm_mods_root)
             self.live_link_available = bool(body.get("live_link_available", False))
-            if self.archives_loaded and (not was_loaded or (not self.search_results and not self.search_pending)):
-                self.request_search("mesh", self.search_query or "", ext="all", hide_lods=True)
+            if self.archives_loaded and (
+                not was_loaded
+                or (self.search_seq == 0 and not self.search_results and not self.search_pending)
+            ):
+                scene = getattr(getattr(bpy, "context", None), "scene", None)
+                state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
+                if state is not None and getattr(state, "browse_source", "ARCHIVE") != "ARCHIVE":
+                    return
+                category = str(getattr(state, "browse_category", "all") or "all") if state is not None else "all"
+                query = (
+                    str(getattr(state, "search_query", self.search_query or "") or "")
+                    if state is not None
+                    else (self.search_query or "")
+                )
+                hide_lods = bool(getattr(state, "hide_lods", True)) if state is not None else True
+                search_kind = "character" if category == "characters" else ("animation" if category == "animations" else "mesh")
+                self.request_search(search_kind, query, category=category, ext="all", hide_lods=hide_lods)
         elif kind == "export_result":
             self.export_pending = False
             self.last_export_result = dict(body)
         elif kind == "search_results":
+            req_id = int(body.get("request_id", 0) or 0)
+            if self.search_seq and req_id and req_id < self.search_seq:
+                return
             self.search_pending = False
             self.search_results = list(body.get("results") or ())
             self.search_total = int(body.get("total", 0) or 0)
@@ -382,6 +402,7 @@ class BridgeSession:
         )
         loaded = []
         all_imported = []
+        image_hashes: dict[int, str] = {}
         source_path = str(package.get("source_path", "") or "")
         asset_sources = dict(package.get("asset_sources") or {})
         char_stem = str(package.get("character_stem") or "")
@@ -406,7 +427,7 @@ class BridgeSession:
                     blender_io.wire_pbr_material(obj, rows)
                 from . import textures
 
-                textures.mark_sources(updated)
+                textures.mark_sources(updated, hash_cache=image_hashes)
                 loaded.extend(updated)
                 all_imported.extend(updated)
             else:
@@ -418,6 +439,7 @@ class BridgeSession:
                     generation=generation,
                     root_subcollection=char_stem,
                     rig_display=rig_display,
+                    image_hashes=image_hashes,
                 )
                 all_imported.extend(new_objs)
                 for obj in new_objs:
@@ -470,9 +492,16 @@ class BridgeSession:
         self.last_error = ""
         _start_mode(loaded, package.get("start"))
         self.synced_revision = int(package.get("mesh_revision", 0) or 0)
-        self.baseline = self._fingerprints()
-        self.touched = set()
-        self.sync = "in_sync"
+        is_append = bool(package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"))
+        loaded_pieces = {str(o.get("cdmw_piece") or o["cdmw_asset_id"]) for o in loaded}
+        if is_append and self.baseline and loaded_pieces:
+            self.baseline.update(self._fingerprints(image_hashes=image_hashes, pieces=loaded_pieces))
+            self.touched.difference_update(loaded_pieces)
+            self.sync = "edited_in_blender" if self.touched else "in_sync"
+        else:
+            self.baseline = self._fingerprints(image_hashes=image_hashes)
+            self.touched = set()
+            self.sync = "in_sync"
         self.state = "connected"
         self.mailbox.send("loaded", {
             "generation": generation, "assets": [a["asset_id"] for a in package["assets"]],
@@ -481,41 +510,109 @@ class BridgeSession:
         })
 
     # -- dirty tracking --------------------------------------------------------
-    def _fingerprints(self) -> dict[str, str]:
+    def _fingerprints(
+        self,
+        *,
+        image_hashes: dict[int, str] | None = None,
+        pieces: set[str] | None = None,
+    ) -> dict[str, str]:
         from . import textures
 
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
+
         rows: dict[str, hashlib._Hash] = {}
+        tex_hashes = image_hashes if image_hashes is not None else {}
         for obj in blender_io.tagged_parts(self.link_id):
             # Keyed by worn-set piece, so only the pieces the artist touched go back.
-            digest = rows.setdefault(str(obj.get("cdmw_piece") or obj["cdmw_asset_id"]), hashlib.sha256())
+            piece_key = str(obj.get("cdmw_piece") or obj["cdmw_asset_id"])
+            if pieces is not None and piece_key not in pieces:
+                continue
+            digest = rows.setdefault(piece_key, hashlib.sha256())
             mesh = obj.data
-            coords = [0.0] * (len(mesh.vertices) * 3)
-            mesh.vertices.foreach_get("co", coords)
-            digest.update(struct.pack(f"<{len(coords)}f", *coords))
-            poly_verts = [v for poly in mesh.polygons for v in poly.vertices]
-            digest.update(struct.pack(f"<{len(poly_verts)}I", *poly_verts))
+            n_verts = len(mesh.vertices)
+            n_polys = len(mesh.polygons)
+            n_loops = len(getattr(mesh, "loops", ()))
+
+            if np is not None:
+                coords = np.empty(n_verts * 3, dtype="<f4")
+                if n_verts:
+                    mesh.vertices.foreach_get("co", coords)
+                digest.update(memoryview(coords))
+            else:
+                coords_list = [0.0] * (n_verts * 3)
+                if n_verts:
+                    mesh.vertices.foreach_get("co", coords_list)
+                digest.update(struct.pack(f"<{len(coords_list)}f", *coords_list))
+
+            if np is not None and hasattr(mesh, "loops") and hasattr(mesh.loops, "foreach_get") and hasattr(mesh.polygons, "foreach_get"):
+                loop_verts = np.empty(n_loops, dtype="<u4")
+                if n_loops:
+                    mesh.loops.foreach_get("vertex_index", loop_verts)
+                loop_starts = np.empty(n_polys, dtype="<u4")
+                loop_totals = np.empty(n_polys, dtype="<u4")
+                if n_polys:
+                    mesh.polygons.foreach_get("loop_start", loop_starts)
+                    mesh.polygons.foreach_get("loop_total", loop_totals)
+                digest.update(memoryview(loop_verts))
+                digest.update(memoryview(loop_starts))
+                digest.update(memoryview(loop_totals))
+            else:
+                poly_verts = [v for poly in mesh.polygons for v in poly.vertices]
+                digest.update(struct.pack(f"<{len(poly_verts)}I", *poly_verts))
+
             for uv_layer in tuple(mesh.uv_layers)[:2]:
-                uv_data = [0.0] * (len(mesh.loops) * 2)
-                if len(uv_layer.data) == len(mesh.loops):
-                    uv_layer.data.foreach_get("uv", uv_data)
-                digest.update(struct.pack(f"<{len(uv_data)}f", *uv_data))
-            try:
-                normals = [c for n in mesh.corner_normals for c in n.vector]
-            except AttributeError:
-                normals = [c for loop in mesh.loops for c in loop.normal]
-            digest.update(struct.pack(f"<{len(normals)}f", *normals))
+                if np is not None:
+                    uv_arr = np.empty(n_loops * 2, dtype="<f4")
+                    if n_loops and len(uv_layer.data) == n_loops:
+                        uv_layer.data.foreach_get("uv", uv_arr)
+                    else:
+                        uv_arr.fill(0.0)
+                    digest.update(memoryview(uv_arr))
+                else:
+                    uv_data = [0.0] * (n_loops * 2)
+                    if len(uv_layer.data) == n_loops:
+                        uv_layer.data.foreach_get("uv", uv_data)
+                    digest.update(struct.pack(f"<{len(uv_data)}f", *uv_data))
+
+            corner_normals_prop = getattr(mesh, "corner_normals", None)
+            if np is not None and corner_normals_prop is not None and hasattr(corner_normals_prop, "foreach_get"):
+                norm_arr = np.empty(n_loops * 3, dtype="<f4")
+                if n_loops:
+                    corner_normals_prop.foreach_get("vector", norm_arr)
+                digest.update(memoryview(norm_arr))
+            elif np is not None and hasattr(mesh, "loops") and hasattr(mesh.loops, "foreach_get"):
+                norm_arr = np.empty(n_loops * 3, dtype="<f4")
+                if n_loops:
+                    mesh.loops.foreach_get("normal", norm_arr)
+                digest.update(memoryview(norm_arr))
+            else:
+                try:
+                    normals = [c for n in mesh.corner_normals for c in n.vector]
+                except AttributeError:
+                    normals = [c for loop in mesh.loops for c in loop.normal]
+                digest.update(struct.pack(f"<{len(normals)}f", *normals))
+
             matrix_vals = [float(v) for col in obj.matrix_world for v in col]
             digest.update(struct.pack(f"<{len(matrix_vals)}f", *matrix_vals))
             if getattr(mesh, "shape_keys", None):
                 sk = [(k.name, float(k.value)) for k in mesh.shape_keys.key_blocks]
                 digest.update(repr(sk).encode())
-            for vertex in mesh.vertices:
-                digest.update(b"".join(struct.pack("<If", g.group, g.weight) for g in vertex.groups))
+            if getattr(obj, "vertex_groups", None):
+                for vertex in mesh.vertices:
+                    if vertex.groups:
+                        digest.update(b"".join(struct.pack("<If", g.group, g.weight) for g in vertex.groups))
             digest.update(repr([tuple(m.type for m in obj.modifiers)]).encode())
-            tex_state = {
-                role: (textures._hash(img), bool(getattr(img, "is_dirty", False)))
-                for role, img in sorted(textures.role_images(obj).items())
-            }
+            tex_state = {}
+            for role, img in sorted(textures.role_images(obj).items()):
+                img_id = id(img)
+                h = tex_hashes.get(img_id)
+                if h is None:
+                    h = textures._hash(img)
+                    tex_hashes[img_id] = h
+                tex_state[role] = (h, bool(getattr(img, "is_dirty", False)))
             digest.update(repr(sorted(tex_state.items())).encode())
         return {asset: value.hexdigest() for asset, value in rows.items()}
 
@@ -1154,13 +1251,25 @@ def pump_all() -> float | None:
                 connected = False
             if not connected:
                 _maybe_start_daemon()
+    busy = False
     for session in list(_sessions.values()):
         try:
-            session.pump()
+            if session.pump():
+                busy = True
+            if session.search_pending or session.pull_pending or session.export_pending:
+                busy = True
         except Exception as exc:  # noqa: BLE001 - a broken link must not kill Blender's timers
             session.state = "faulted"
             session.last_error = f"{type(exc).__name__}: {exc}"
-    return 0.25
+    if not busy:
+        try:
+            from . import previews
+
+            if previews.state().get("status") == "loading":
+                busy = True
+        except Exception:  # noqa: BLE001
+            pass
+    return ACTIVE_PUMP_INTERVAL if busy else IDLE_PUMP_INTERVAL
 
 
 def _shutdown_on_exit() -> None:

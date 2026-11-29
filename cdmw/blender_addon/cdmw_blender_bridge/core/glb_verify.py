@@ -106,9 +106,15 @@ def _accessor_rows(document: Mapping[str, Any], binary: bytes, index: int) -> li
     needed = (count - 1) * stride + element if count else 0
     if view_length < 0 or view_start + view_length > declared or start + needed > view_start + view_length:
         raise GlbError("GLB_ACCESSOR", f"Accessor {index} reads past its buffer view.")
-    unpack = struct.Struct("<" + code * width).unpack_from
+    parser = struct.Struct("<" + code * width)
     normalized = bool(accessor.get("normalized")) and accessor.get("componentType") in _NORMALIZED_MAX
     scale = _NORMALIZED_MAX.get(accessor.get("componentType"), 1.0)
+    if stride == element:
+        slice_view = memoryview(binary)[start : start + count * element]
+        if not normalized:
+            return list(parser.iter_unpack(slice_view))
+        return [tuple(v / scale for v in values) for values in parser.iter_unpack(slice_view)]
+    unpack = parser.unpack_from
     rows = []
     for row in range(count):
         values = unpack(binary, start + row * stride)
@@ -197,16 +203,11 @@ def verify_glb_file(path: Path | str, **options: Any) -> dict[str, Any]:
     return verify_glb(path.read_bytes(), **options)
 
 
-def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
-    """Per glTF mesh: the CDMW vertex ids, source normals and topology signature.
-
-    CDMW writes these into `package.json` from its own GLB; the add-on
-    computes the same from what it sends, so both sides judge one baseline.
-    """
+def part_tables_from_parsed(document: Mapping[str, Any], binary: bytes) -> dict[str, dict[str, Any]]:
+    """Compute part tables from an already-parsed `(document, binary)` GLB pair."""
 
     from .checks import topology_signature
 
-    document, binary = parse_glb(data)
     tables: dict[str, dict[str, Any]] = {}
     for mesh_index, mesh in enumerate(document.get("meshes") or []):
         name = str(mesh.get("name") or f"mesh_{mesh_index}")
@@ -242,4 +243,23 @@ def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
     return tables
 
 
-__all__ = ["GlbError", "VERTEX_ID_ATTRIBUTE", "parse_glb", "part_tables", "verify_glb", "verify_glb_file"]
+def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
+    """Per glTF mesh: the CDMW vertex ids, source normals and topology signature.
+
+    CDMW writes these into `package.json` from its own GLB; the add-on
+    computes the same from what it sends, so both sides judge one baseline.
+    """
+
+    document, binary = parse_glb(data)
+    return part_tables_from_parsed(document, binary)
+
+
+__all__ = [
+    "GlbError",
+    "VERTEX_ID_ATTRIBUTE",
+    "parse_glb",
+    "part_tables",
+    "part_tables_from_parsed",
+    "verify_glb",
+    "verify_glb_file",
+]

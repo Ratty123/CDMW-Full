@@ -10,6 +10,7 @@ one interval and emits `finished`.
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -45,6 +46,7 @@ class BlenderBridgePollWorker(QObject):
     @Slot()
     def run(self) -> None:
         last_state = None
+        last_active_at = 0.0
         try:
             while not self._stop_event.is_set():
                 try:
@@ -55,6 +57,8 @@ class BlenderBridgePollWorker(QObject):
                     if not self._stop_event.is_set():
                         self.failed.emit(self._generation, f"{type(exc).__name__}: {exc}")
                     break
+                if events:
+                    last_active_at = time.monotonic()
                 if (events or state != last_state) and not self._stop_event.is_set():
                     self.changed.emit(self._generation, {"events": events, "state": state})
                     last_state = state
@@ -63,7 +67,8 @@ class BlenderBridgePollWorker(QObject):
                     if self._stop_event.wait(self._interval * 8):
                         break
                     continue
-                self._stop_event.wait(self._interval)
+                wait_for = min(self._interval, 0.05) if (time.monotonic() - last_active_at) < 2.0 else self._interval
+                self._stop_event.wait(wait_for)
         finally:
             self.finished.emit()
 

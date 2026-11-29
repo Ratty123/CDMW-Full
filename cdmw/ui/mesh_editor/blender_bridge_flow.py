@@ -395,7 +395,13 @@ def _display_names_from_window(window) -> Mapping[str, str]:
             pass
     names = getattr(archive, "archive_item_display_names", None)
     if isinstance(names, Mapping):
-        merged.update({str(k): str(v) for k, v in names.items() if v})
+        for _attempt in range(2):
+            try:
+                copied = dict(names)
+                merged.update({str(k): str(v) for k, v in copied.items() if v})
+                break
+            except RuntimeError:
+                continue
     return merged
 
 

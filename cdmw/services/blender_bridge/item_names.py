@@ -132,13 +132,17 @@ def _key_variants(path_or_stem: str) -> tuple[str, ...]:
     raw = str(path_or_stem or "").replace("\\", "/").strip("/").lower()
     if not raw:
         return ()
-    posix = PurePosixPath(raw)
-    candidates: list[str] = [raw]
-    if posix.name and posix.name != raw:
-        candidates.append(posix.name)
-    if posix.stem and posix.stem not in candidates:
-        candidates.append(posix.stem)
-    return tuple(candidates)
+    slash = raw.rfind("/")
+    name = raw[slash + 1:] if slash >= 0 else raw
+    dot = name.rfind(".")
+    stem = name[:dot] if dot > 0 else name
+    if not name or name == raw:
+        if stem and stem != raw:
+            return (raw, stem)
+        return (raw,)
+    if stem and stem != name and stem != raw:
+        return (raw, name, stem)
+    return (raw, name)
 
 
 def _join_aliases(parts: Sequence[str]) -> str:
@@ -309,6 +313,10 @@ class ItemDisplayNameResolver:
         self._last_miss_at: float = 0.0
         self._display_names: dict[str, str] = {}
         self._search_aliases: dict[str, str] = {}
+        self._cached_merged_sig: tuple[str, int, int, str, int, int] | None = None
+        self._cached_extra_raw: dict[str, str] | None = None
+        self._cached_merged_display: dict[str, str] = {}
+        self._cached_merged_aliases: dict[str, str] = {}
 
     def _resolved_workspace(self) -> Path:
         if self._workspace is not None:
@@ -321,6 +329,10 @@ class ItemDisplayNameResolver:
         with self._lock:
             self._cached_sig = None
             self._last_miss_at = 0.0
+            self._cached_merged_sig = None
+            self._cached_extra_raw = None
+            self._cached_merged_display = {}
+            self._cached_merged_aliases = {}
 
     def _ensure_loaded(self) -> tuple[dict[str, str], dict[str, str]]:
         ws = self._resolved_workspace()
@@ -427,22 +439,51 @@ class ItemDisplayNameResolver:
                     break
         return _join_aliases(parts)
 
-    def display_name_map(self) -> dict[str, str]:
-        names, _aliases = self._ensure_loaded()
+    def search_maps(self) -> tuple[Mapping[str, str], Mapping[str, str]]:
+        """Return ``(display_map, alias_map)`` merging catalog data and live extra names once."""
+
+        names, aliases = self._ensure_loaded()
         extra = self._extra_map()
         if not extra:
-            return dict(names)
-        merged = dict(names)
-        for k, v in extra.items():
-            concise = format_concise_item_name(v)
-            if concise:
-                for variant in _key_variants(str(k)):
-                    merged[variant] = concise
-        return merged
+            return names, aliases
+        extra_raw = extra if isinstance(extra, dict) else dict(extra)
+        with self._lock:
+            current_sig = self._cached_sig
+            if (
+                self._cached_extra_raw is not None
+                and self._cached_merged_sig == current_sig
+                and extra_raw == self._cached_extra_raw
+            ):
+                return self._cached_merged_display, self._cached_merged_aliases
+        merged_display = dict(names)
+        merged_aliases = dict(aliases)
+        for k, v in extra_raw.items():
+            raw_val = str(v or "").strip()
+            if not raw_val:
+                continue
+            concise = format_concise_item_name(raw_val)
+            for variant in _key_variants(str(k)):
+                if concise:
+                    merged_display[variant] = concise
+                existing_alias = merged_aliases.get(variant)
+                merged_aliases[variant] = (
+                    _join_aliases((existing_alias, raw_val)) if existing_alias else raw_val[:_MAX_ALIAS_CHARS]
+                )
+        with self._lock:
+            if self._cached_sig == current_sig:
+                self._cached_merged_sig = current_sig
+                self._cached_extra_raw = dict(extra_raw)
+                self._cached_merged_display = merged_display
+                self._cached_merged_aliases = merged_aliases
+        return merged_display, merged_aliases
+
+    def display_name_map(self) -> dict[str, str]:
+        display_map, _alias_map = self.search_maps()
+        return dict(display_map)
 
     def search_alias_map(self) -> dict[str, str]:
-        _names, aliases = self._ensure_loaded()
-        return dict(aliases)
+        _display_map, alias_map = self.search_maps()
+        return dict(alias_map)
 
 
 _RESOLVERS_LOCK = threading.Lock()

@@ -648,3 +648,31 @@ def test_a_game_material_map_still_exports_as_the_packed_map(tmp_path):
     textures = material["textures"]
     assert textures["metallicRoughnessTexture"]["path"].startswith("textures/cd_weapon_sp-")
     assert "roughnessTexture" in textures and textures["roughnessTexture"].get("derived")
+
+
+def test_glb_export_deduplicates_shared_images_and_reuses_converted_pngs(tmp_path):
+    mesh = authored_mesh(tmp_path / "source")
+    first = mesh.submeshes[0]
+    second = SubMesh(
+        name="Cloth",
+        material="BodyMat2",
+        vertices=list(first.vertices),
+        normals=list(first.normals),
+        uvs=list(first.uvs),
+        faces=list(first.faces),
+        vertex_count=3,
+        face_count=1,
+    )
+    second.uv_sets = {0: list(first.uvs)}
+    second.interchange_material = copy.deepcopy(first.interchange_material)
+    mesh.submeshes.append(second)
+
+    files = export_glb(mesh, tmp_path / "out", "shared")
+    doc = glb_document(files[0])
+    # 4 unique PNGs embedded once in images[], referenced by 8 texture entries across 2 submeshes.
+    assert len(doc["images"]) == 4
+    assert len(doc["textures"]) == 8
+
+    restored = import_glb_with_sidecar(files[0])
+    assert len(restored.submeshes) == 2
+    assert len(restored.submeshes[0].vertices) == 3 and len(restored.submeshes[1].vertices) == 3

@@ -913,3 +913,112 @@ def test_bridge_daemon_exits_promptly_when_blender_closes(tmp_path):
     )
     assert rc2 == 0
     assert 215.0 <= now2.now < 220.0
+
+
+def test_hub_coalesces_queued_searches_and_catalog_caches_dds_char_and_skeletons(tmp_path):
+    from types import SimpleNamespace
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from tests.test_blender_bridge_bodies import _archive
+
+    bodies, _index = _archive(tmp_path)
+    search_calls = []
+
+    class SpyCatalog(ArchiveMeshCatalog):
+        def search_assets(self, *args, **kwargs):
+            search_calls.append((args, kwargs))
+            return super().search_assets(*args, **kwargs)
+
+    catalog = SpyCatalog(bodies)
+    hub = BlenderBridgeHub(tmp_path / "ws", resolve_body=bodies.resolve, list_targets=bodies.targets, catalog=catalog, alive=lambda _p: True)
+    try:
+        peer = FakeBlender(hub.link.root, hub.link.link_id)
+        peer.hello()
+        hub.poll()
+        peer.receive()
+
+        for req_id, query in enumerate(("nude", "sword", "helmet", "boots", "gloves"), start=1):
+            peer.mailbox.send("search_request", {"request_id": req_id, "kind": "mesh", "category": "all", "query": query, "hide_lods": True})
+        hub.poll()
+        assert len(search_calls) == 1
+        assert search_calls[0][0][0] == "gloves"
+        replies = [m for m in peer.receive() if m["type"] == "search_results"]
+        assert len(replies) == 1 and replies[0]["body"]["request_id"] == 5
+    finally:
+        hub.close()
+
+    # _resolve_character_pac_entries must use by_basename directly without iterating by_path.
+    pac_entry = SimpleNamespace(path="character/model/1_pc/1_phm/hero_ub.pac", extension=".pac", size=16)
+
+    class TrapMapping(dict):
+        def items(self):
+            raise AssertionError("Must not scan all archive entries when by_basename is present")
+
+        def __iter__(self):
+            raise AssertionError("Must not iterate keys when by_basename is present")
+
+    class FastIndex:
+        by_path = TrapMapping({"character/model/1_pc/1_phm/hero_ub.pac": [pac_entry]})
+        by_basename = {"hero_ub.pac": [pac_entry]}
+
+        def active_entry(self, _p):
+            return None
+
+    fast_catalog = ArchiveMeshCatalog(ArchiveBodies(index=FastIndex(), read_entry=lambda _e: b""))
+    char_entry = SimpleNamespace(path="character/prefab/hero.app_xml", extension=".app_xml", size=32)
+    resolved_chars = fast_catalog._resolve_character_pac_entries(char_entry, FastIndex(), '<App><Armor path="hero_ub.pac"/></App>')
+    assert resolved_chars == [pac_entry]
+
+    # _attach_pac_xml_textures reuses cached DDS on disk when entry size > 0 matches.
+    read_counts = {"dds": 0}
+    dds_bytes = b"DDS TEST"
+    tex_entry = SimpleNamespace(path="character/texture/test_tex.dds", extension=".dds", size=len(dds_bytes), data_offset=100, pamt_path="a.pamt")
+    xml_entry = SimpleNamespace(path="character/modelproperty/test.pac_xml", extension=".pac_xml", size=64)
+    pac_tex_entry = SimpleNamespace(path="character/model/test.pac", extension=".pac", size=16)
+
+    class TexIndex:
+        by_path = {}
+
+        def active_entry(self, p):
+            low = str(p or "").replace("\\", "/").strip("/").lower()
+            if low == "character/modelproperty/test.pac_xml":
+                return xml_entry
+            if low == "character/texture/test_tex.dds":
+                return tex_entry
+            return None
+
+    def read_tex(entry):
+        if entry is xml_entry:
+            return b'<Root><MaterialWrapper _subMeshName="Mat0"><MaterialParameterTexture _name="_baseColorTexture" _path="character/texture/test_tex.dds"/></MaterialWrapper></Root>'
+        read_counts["dds"] += 1
+        return dds_bytes
+
+    tex_bodies = ArchiveBodies(index=TexIndex(), read_entry=read_tex)
+    tex_cat = ArchiveMeshCatalog(tex_bodies)
+    tex_dir = tmp_path / "tex_cache"
+    sub0 = SimpleNamespace(name="Mat0", material="Mat0", texture="", texture_slots=[])
+    tex_cat._attach_pac_xml_textures(pac_tex_entry, SimpleNamespace(submeshes=[sub0]), TexIndex(), tex_dir)
+    sub1 = SimpleNamespace(name="Mat0", material="Mat0", texture="", texture_slots=[])
+    tex_cat._attach_pac_xml_textures(pac_tex_entry, SimpleNamespace(submeshes=[sub1]), TexIndex(), tex_dir)
+    assert read_counts["dds"] == 1
+    assert sub1.texture_slots == sub0.texture_slots
+
+    # ArchiveBodies caches rig_skeleton and pose_source results per index until set_source().
+    rig_reads = {"n": 0}
+    orig_read_entry = bodies._read_entry
+
+    def counting_read(entry):
+        if str(getattr(entry, "path", "")).endswith(".pab"):
+            rig_reads["n"] += 1
+        return orig_read_entry(entry) if orig_read_entry is not None else b""
+
+    bodies._read_entry = counting_read
+    s1, err1 = bodies.rig_skeleton("1_phm")
+    s2, err2 = bodies.rig_skeleton("1_phm")
+    assert err1 == "" and err2 == "" and s1 is s2 and rig_reads["n"] == 1
+    p1 = bodies.pose_source()(s1)
+    p2 = bodies.pose_source()(s1)
+    assert p1 is p2
+    bodies.set_source(None)
+    assert bodies._skeleton_cache == {} and bodies._pose_cache == {}

@@ -24,11 +24,7 @@ from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_byt
 PACKAGE_SCHEMA = "cdmw_blender_bridge_package_v1"
 
 
-def rewrite_glb_json(data: bytes, edit) -> bytes:
-    """Return `data` with its JSON chunk replaced by `edit(document)`; BIN is untouched."""
-
-    document, binary = glb_verify.parse_glb(data)
-    edit(document)
+def _pack_glb_chunks(document: Mapping[str, Any], binary: bytes) -> bytes:
     raw = json.dumps(document, separators=(",", ":")).encode("utf-8")
     raw += b" " * (-len(raw) % 4)
     total = 12 + 8 + len(raw) + (8 + len(binary) if binary else 0)
@@ -37,6 +33,14 @@ def rewrite_glb_json(data: bytes, edit) -> bytes:
     if binary:
         out += struct.pack("<II", len(binary), glb_verify.CHUNK_BIN) + binary
     return bytes(out)
+
+
+def rewrite_glb_json(data: bytes, edit) -> bytes:
+    """Return `data` with its JSON chunk replaced by `edit(document)`; BIN is untouched."""
+
+    document, binary = glb_verify.parse_glb(data)
+    edit(document)
+    return _pack_glb_chunks(document, binary)
 
 
 def _part_nodes(document: Mapping[str, Any]) -> dict[int, int]:
@@ -87,38 +91,37 @@ def prepare_asset_glb(
     `max_influences` and `normal_space` for glTF mesh `i` (= submesh `i`).
     """
 
-    document, _binary = glb_verify.parse_glb(data)
+    document, binary = glb_verify.parse_glb(data)
     meshes = document.get("meshes") or []
     nodes_by_mesh = _part_nodes(document)
     original = [str(m.get("name") or f"submesh_{i}") for i, m in enumerate(meshes)]
     unique = unique_part_names(original)
     renamed = {new: old for new, old in zip(unique, original) if new != old}
 
-    def edit(doc):
-        for index, mesh in enumerate(doc.get("meshes") or []):
-            mesh["name"] = unique[index]
-            # Blender gives a skinned node's extras to an Empty it adds above the mesh object;
-            # mesh extras land on the mesh datablock, so the Part is tagged either way.
-            mesh_extras = dict(mesh.get("extras") or {})
-            mesh_extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
-            mesh["extras"] = mesh_extras
-            node_index = nodes_by_mesh.get(index)
-            if node_index is None:
-                continue
-            node = doc["nodes"][node_index]
-            if str(node.get("name") or "") in {original[index], ""}:
-                node["name"] = unique[index]
-            extras = dict(node.get("extras") or {})
-            extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
-            node["extras"] = extras
+    nodes = document.get("nodes") or []
+    for index, mesh in enumerate(meshes):
+        mesh["name"] = unique[index]
+        # Blender gives a skinned node's extras to an Empty it adds above the mesh object;
+        # mesh extras land on the mesh datablock, so the Part is tagged either way.
+        mesh_extras = dict(mesh.get("extras") or {})
+        mesh_extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
+        mesh["extras"] = mesh_extras
+        node_index = nodes_by_mesh.get(index)
+        if node_index is None:
+            continue
+        node = nodes[node_index]
+        if str(node.get("name") or "") in {original[index], ""}:
+            node["name"] = unique[index]
+        extras = dict(node.get("extras") or {})
+        extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
+        node["extras"] = extras
 
-    tagged = rewrite_glb_json(data, edit)
-    tables = glb_verify.part_tables(tagged)
-    tagged_document, _ = glb_verify.parse_glb(tagged)
+    tagged = _pack_glb_chunks(document, binary)
+    tables = glb_verify.part_tables_from_parsed(document, binary)
     parts = []
-    for index, mesh in enumerate(tagged_document.get("meshes") or []):
+    for index, mesh in enumerate(meshes):
         name = str(mesh["name"])
-        node = tagged_document["nodes"][nodes_by_mesh[index]] if index in nodes_by_mesh else {}
+        node = nodes[nodes_by_mesh[index]] if index in nodes_by_mesh else {}
         facts = dict(part_facts[index]) if index < len(part_facts) else {}
         weights_omitted = bool(facts.get("weights_omitted", False))
         is_skinned = False if weights_omitted else ("skin" in node or bool(facts.get("skinned")))
@@ -126,8 +129,8 @@ def prepare_asset_glb(
         if is_skinned and facts.get("palette"):
             palette = [str(n) for n in facts["palette"]]
         elif is_skinned and "skin" in node:
-            skin = tagged_document["skins"][int(node["skin"])]
-            palette = [str(tagged_document["nodes"][j].get("name") or "") for j in skin.get("joints", [])]
+            skin = document["skins"][int(node["skin"])]
+            palette = [str(nodes[j].get("name") or "") for j in skin.get("joints", [])]
         table = tables[name]
         row = {
             "asset_id": asset_id, "part_index": index,

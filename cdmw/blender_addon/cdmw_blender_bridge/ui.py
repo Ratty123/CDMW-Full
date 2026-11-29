@@ -22,6 +22,7 @@ from .i18n import tr
 _workspace: Path | None = None
 _last_checks: dict[str, dict] = {}
 _import_popup_width: int = 0
+_suppress_search_updates: bool = False
 _SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str]] = [
     ("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")
 ]
@@ -116,7 +117,7 @@ def _pid_alive(pid: int) -> bool:
 
 def ensure_timer() -> None:
     if not bpy.app.timers.is_registered(session.pump_all):
-        bpy.app.timers.register(session.pump_all, first_interval=0.25, persistent=True)
+        bpy.app.timers.register(session.pump_all, first_interval=0.1, persistent=True)
 
 
 def _current() -> session.BridgeSession | None:
@@ -273,10 +274,14 @@ def _request_current_search(state) -> None:
 
 
 def _on_search_filter_changed(self, _context) -> None:
+    if _suppress_search_updates:
+        return
     _request_current_search(self)
 
 
 def _on_browse_source_changed(self, _context) -> None:
+    if _suppress_search_updates:
+        return
     _request_current_search(self)
 
 
@@ -285,7 +290,7 @@ def _on_search_index_changed(self, _context) -> None:
 
 
 def _on_preview_angle_changed(self, _context) -> None:
-    _request_selected_preview(self, force=True)
+    _request_selected_preview(self, force=False)
 
 
 # -- preferences & scene state --------------------------------------------------
@@ -586,11 +591,17 @@ class CDMW_OT_set_category(bpy.types.Operator):
     category: StringProperty(default="all")
 
     def execute(self, context):
+        global _suppress_search_updates
         state = getattr(context.scene, "cdmw_bridge", None)
         if state is None:
             return {"CANCELLED"}
-        state.browse_source = "ARCHIVE"
-        state.browse_category = self.category
+        _suppress_search_updates = True
+        try:
+            state.browse_source = "ARCHIVE"
+            state.browse_category = self.category
+        finally:
+            _suppress_search_updates = False
+        _request_current_search(state)
         return {"FINISHED"}
 
 
@@ -756,14 +767,19 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         hub = _hub()
         state = getattr(context.scene, "cdmw_bridge", None)
         if hub is not None and hub.state == "connected" and hub.archives_loaded and state is not None:
-            if state.browse_source == "ARCHIVE" and not hub.search_results:
-                hub.request_search(
-                    _category_to_kind(state.browse_category),
-                    state.search_query,
-                    category=state.browse_category,
-                    ext="all",
-                    hide_lods=bool(state.hide_lods),
-                )
+            if state.browse_source == "ARCHIVE":
+                if hub.search_results and len(state.search_results) == 0:
+                    _sync_search_results(hub)
+                elif not hub.search_results and not hub.search_pending:
+                    hub.request_search(
+                        _category_to_kind(state.browse_category),
+                        state.search_query,
+                        category=state.browse_category,
+                        ext="all",
+                        hide_lods=bool(state.hide_lods),
+                    )
+                else:
+                    _request_selected_preview(state)
             elif state.browse_source in {"FAVORITES", "RECENTS"}:
                 _populate_list_from_bookmarks(state, state.browse_source)
             else:

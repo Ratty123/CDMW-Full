@@ -291,7 +291,8 @@ def _piece_collection_labels(rows: Iterable[Mapping[str, Any]], fallback_asset_i
 
 
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
-               generation: int, root_subcollection: str = "", rig_display: str = "stick") -> list:
+               generation: int, root_subcollection: str = "", rig_display: str = "stick",
+               image_hashes: dict[int, str] | None = None) -> list:
     """Import one package GLB; each piece gets its own collection under `CDMW/`."""
 
     created = import_glb(glb_path)
@@ -324,7 +325,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
             pass
     from . import textures
 
-    textures.mark_sources(tagged)
+    textures.mark_sources(tagged, hash_cache=image_hashes)
     return created
 
 

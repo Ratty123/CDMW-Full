@@ -873,3 +873,119 @@ def test_addon_import_popup_metrics_and_preview_size(monkeypatch) -> None:
     )
     assert w_mid == 1320 and split_mid == 1.0
     assert ui_mod._sidebar_preview_scale(ctx(1920, 1080, region_w=360)) >= 9.0
+
+
+def test_addon_search_coalescing_stale_drop_preview_cache_and_adaptive_timer(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    from types import SimpleNamespace
+    from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify, protocol
+    from tests.blender_bridge_helpers import FakeBlender
+    from tests.test_mesh_interchange_authoring import authored_mesh
+    from cdmw.modding.mesh_glb_interchange import export_glb
+
+    # 1. Verify glb_verify iter_unpack fast path matches part_tables_from_parsed.
+    mesh = authored_mesh(tmp_path / "src")
+    glb_path = Path(export_glb(mesh, tmp_path / "exp", "part")[0])
+    glb_bytes = glb_path.read_bytes()
+    doc, binary = glb_verify.parse_glb(glb_bytes)
+    assert glb_verify.part_tables(glb_bytes) == glb_verify.part_tables_from_parsed(doc, binary)
+
+    class _Operator:
+        pass
+
+    class _ExportHelper:
+        pass
+
+    class _ImportHelper:
+        pass
+
+    scene_state = SimpleNamespace(
+        browse_source="FAVORITES",
+        browse_category="all",
+        search_query="",
+        hide_lods=True,
+        show_preview=True,
+        preview_angle="front",
+        search_results=[],
+        search_index=0,
+    )
+    fake_bpy = SimpleNamespace(
+        context=SimpleNamespace(scene=SimpleNamespace(cdmw_bridge=scene_state)),
+        data=SimpleNamespace(objects=[]),
+        ops=SimpleNamespace(object=SimpleNamespace(mode_set=lambda **_kw: None)),
+        props=SimpleNamespace(
+            BoolProperty=lambda **_kw: None,
+            CollectionProperty=lambda **_kw: None,
+            EnumProperty=lambda **_kw: None,
+            IntProperty=lambda **_kw: None,
+            PointerProperty=lambda **_kw: None,
+            StringProperty=lambda **_kw: None,
+        ),
+        types=SimpleNamespace(Panel=_Operator, Operator=_Operator, PropertyGroup=_Operator, UIList=_Operator, AddonPreferences=_Operator),
+        utils=SimpleNamespace(previews=SimpleNamespace(new=lambda: {}, remove=lambda _c: None)),
+        app=SimpleNamespace(translations=SimpleNamespace(), background=True, timers=SimpleNamespace(is_registered=lambda _fn: True)),
+    )
+    fake_bpy_extras = SimpleNamespace(io_utils=SimpleNamespace(ExportHelper=_ExportHelper, ImportHelper=_ImportHelper))
+    fake_mathutils = SimpleNamespace(Matrix=lambda *a: a, Vector=lambda v: v, kdtree=SimpleNamespace(KDTree=object))
+    monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
+    monkeypatch.setitem(sys.modules, "bpy.props", fake_bpy.props)
+    monkeypatch.setitem(sys.modules, "bmesh", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "bpy_extras", fake_bpy_extras)
+    monkeypatch.setitem(sys.modules, "bpy_extras.io_utils", fake_bpy_extras.io_utils)
+    monkeypatch.setitem(sys.modules, "mathutils", fake_mathutils)
+
+    addon_session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    addon_previews = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.previews")
+    addon_ui = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.ui")
+    monkeypatch.setattr(addon_session, "bpy", fake_bpy)
+    monkeypatch.setattr(addon_ui, "bpy", fake_bpy)
+    addon_previews.clear()
+
+    link_root = tmp_path / "ws" / "CDMW-deadbeef"
+    link_root.mkdir(parents=True)
+    sess = addon_session.BridgeSession(link_root, "CDMW-deadbeef")
+    sess.state = "connected"
+    sess.archives_loaded = True
+    try:
+        # 2. Stale search_results (request_id < search_seq) are dropped cleanly.
+        sess.request_search("mesh", "first")
+        req2 = sess.request_search("mesh", "second")
+        assert req2["body"]["request_id"] == 2
+        assert addon_session.pump_all() == addon_session.ACTIVE_PUMP_INTERVAL
+        sess._handle({"type": "search_results", "body": {"request_id": 1, "query": "first", "results": [{"path": "stale.pac"}], "total": 1}})
+        assert sess.search_pending is True
+        assert sess.search_results == []
+        sess._handle({"type": "search_results", "body": {"request_id": 2, "query": "second", "results": [{"path": "fresh.pac"}], "total": 1}})
+        assert sess.search_pending is False
+        assert sess.search_results == [{"path": "fresh.pac"}]
+        assert addon_session.pump_all() == addon_session.IDLE_PUMP_INTERVAL
+
+        # 3. Preview local _meta_cache avoids redundant preview_request for cached angles/items.
+        sent_previews = []
+        fake_hub = SimpleNamespace(
+            request_preview=lambda kind, path, **kw: sent_previews.append((kind, path, kw.get("yaw_degrees"))) or len(sent_previews)
+        )
+        req_id = addon_previews.request_for(fake_hub, "mesh", "a.pac", angle="front")
+        assert req_id == 1 and len(sent_previews) == 1
+        assert addon_previews.on_preview_ready(sess, {"request_id": 1, "ok": True, "kind": "mesh", "path": "a.pac", "summary": "a", "files": []})
+        addon_previews.request_for(fake_hub, "mesh", "b.pac", angle="front")
+        assert len(sent_previews) == 2
+        assert addon_previews.on_preview_ready(sess, {"request_id": 2, "ok": True, "kind": "mesh", "path": "b.pac", "summary": "b", "files": []})
+        # Switching back to a.pac hits local _meta_cache without sending a new request_preview!
+        assert addon_previews.request_for(fake_hub, "mesh", "a.pac", angle="front") == 0
+        assert len(sent_previews) == 2
+        assert addon_previews.state()["summary"] == "a" and addon_previews.state()["cached"] is True
+        # force=True still re-requests.
+        assert addon_previews.request_for(fake_hub, "mesh", "a.pac", angle="front", force=True) == 3
+
+        # 4. CDMW_OT_set_category triggers one search request even when browse_source + browse_category both update.
+        search_reqs = []
+        monkeypatch.setattr(addon_ui, "_request_current_search", lambda s: search_reqs.append((s.browse_source, s.browse_category)))
+        op = SimpleNamespace(category="weapons")
+        res = addon_ui.CDMW_OT_set_category.execute(op, SimpleNamespace(scene=SimpleNamespace(cdmw_bridge=scene_state)))
+        assert res == {"FINISHED"}
+        assert search_reqs == [("ARCHIVE", "weapons")]
+    finally:
+        addon_previews.clear()
+        sess.goodbye("test")

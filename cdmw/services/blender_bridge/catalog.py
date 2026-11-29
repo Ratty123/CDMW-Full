@@ -10,6 +10,7 @@ import hashlib
 import re
 import threading
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Any, Callable, Mapping
 
 from .item_names import ItemDisplayNameResolver, format_concise_item_name
@@ -67,6 +68,60 @@ def _animation_category(path: str) -> str:
     return "Animation"
 
 
+class _AdaptedEntryMapping(Mapping[str, list[Any]]):
+    """Lazily adapt archive entry rows per lookup without scanning all entries."""
+
+    def __init__(self, source: Mapping[str, Any] | None) -> None:
+        self._source = source or {}
+        self._cache: dict[str, list[Any]] = {}
+
+    @staticmethod
+    def _adapt_rows(key: str, rows: Any) -> list[Any]:
+        adapted: list[Any] = []
+        for row in rows or ():
+            if hasattr(row, "extension"):
+                adapted.append(row)
+            else:
+                row_path = str(getattr(row, "path", key) or key)
+                dot = row_path.rfind(".")
+                slash = row_path.rfind("/")
+                ext = row_path[dot:].lower() if dot > slash else ""
+                adapted.append(
+                    SimpleNamespace(
+                        path=row_path,
+                        extension=ext,
+                        size=int(getattr(row, "size", 0) or 0),
+                    )
+                )
+        return adapted
+
+    def get(self, key: str, default: Any = None) -> Any:
+        if key in self._cache:
+            return self._cache[key]
+        raw_rows = self._source.get(key)
+        if raw_rows is None:
+            return default
+        adapted = self._adapt_rows(key, raw_rows)
+        self._cache[key] = adapted
+        return adapted
+
+    def __getitem__(self, key: str) -> list[Any]:
+        if key in self._cache:
+            return self._cache[key]
+        adapted = self._adapt_rows(key, self._source[key])
+        self._cache[key] = adapted
+        return adapted
+
+    def __contains__(self, key: object) -> bool:
+        return isinstance(key, str) and (key in self._cache or key in self._source)
+
+    def __iter__(self):
+        return iter(self._source)
+
+    def __len__(self) -> int:
+        return len(self._source)
+
+
 class ArchiveMeshCatalog:
     """Search archive meshes, complete characters, and animations for Blender."""
 
@@ -84,9 +139,9 @@ class ArchiveMeshCatalog:
         self._name_resolver = name_resolver
         self._lock = threading.Lock()
         self._cached_index_id: int | None = None
-        self._cached_rows: tuple[tuple[str, str, str, str, str, tuple[str, ...], int], ...] = ()
-        self._cached_character_rows: tuple[tuple[str, str, str, str, str, tuple[str, ...], int], ...] = ()
-        self._cached_animation_rows: tuple[tuple[str, str, str, str, str, tuple[str, ...], int], ...] = ()
+        self._cached_rows: tuple[tuple[str, str, str, str, str, str, int], ...] = ()
+        self._cached_character_rows: tuple[tuple[str, str, str, str, str, str, int], ...] = ()
+        self._cached_animation_rows: tuple[tuple[str, str, str, str, str, str, int], ...] = ()
 
     def set_display_names(
         self,
@@ -155,8 +210,8 @@ class ArchiveMeshCatalog:
         extensions: tuple[str, ...],
         cache_attr: str,
         category_fn: Callable[[str], str],
-        sort_key: Callable[[tuple[str, str, str, str, str, tuple[str, ...], int]], Any],
-    ) -> tuple[tuple[str, str, str, str, str, tuple[str, ...], int], ...] | None:
+        sort_key: Callable[[tuple[str, str, str, str, str, str, int]], Any],
+    ) -> tuple[tuple[str, str, str, str, str, str, int], ...] | None:
         index = self.bodies.index()
         if index is None:
             return None
@@ -172,7 +227,7 @@ class ArchiveMeshCatalog:
                 self._cached_character_rows = ()
                 self._cached_animation_rows = ()
         seen: set[str] = set()
-        rows: list[tuple[str, str, str, str, str, tuple[str, ...], int]] = []
+        rows: list[tuple[str, str, str, str, str, str, int]] = []
         matching = getattr(index, "matching", None)
         if callable(matching):
             candidates = matching(extensions)
@@ -188,14 +243,15 @@ class ArchiveMeshCatalog:
             if not norm or norm in seen:
                 continue
             seen.add(norm)
-            posix = PurePosixPath(norm)
-            name = posix.name
-            stem = posix.stem
-            ext = posix.suffix.lower()
+            slash = norm.rfind("/")
+            name = norm[slash + 1:] if slash >= 0 else norm
+            dot = name.rfind(".")
+            stem = name[:dot] if dot > 0 else name
+            ext = name[dot:] if dot > 0 else ""
             category = category_fn(norm)
-            tokens = tokenize(f"{norm} {category}")
+            hay_base = f"{norm} {category.casefold()}"
             size = int(getattr(entry, "size", 0) or 0)
-            rows.append((norm, name, stem, ext, category, tokens, size))
+            rows.append((norm, name, stem, ext, category, hay_base, size))
         rows.sort(key=sort_key)
         packed = tuple(rows)
         with self._lock:
@@ -255,40 +311,51 @@ class ArchiveMeshCatalog:
         wanted_ext = str(ext or "all").strip().lower()
         if wanted_ext not in {"", "all", "*"} and not wanted_ext.startswith("."):
             wanted_ext = f".{wanted_ext}"
+        has_ext = wanted_ext not in {"", "all", "*"}
         wanted_cat = str(category or "all").strip().lower()
+        has_cat = wanted_cat not in {"", "all", "*"}
+        wanted_cat_singular = wanted_cat.rstrip("s") if has_cat else ""
         skip_lods = bool(hide_lods) and wanted_ext != ".pamlod"
         tokens = tokenize(query)
-        display_map = self._display_name_map()
-        alias_map = self._search_alias_map()
+        explicit_display = self._display_name_map()
+        explicit_alias = self._search_alias_map()
         resolver = self._name_resolver
-        if resolver is not None and not display_map:
-            display_map = resolver.display_name_map()
-        if resolver is not None and not alias_map:
-            alias_map = resolver.search_alias_map()
+        if resolver is not None:
+            res_display, res_alias = resolver.search_maps()
+        else:
+            res_display, res_alias = {}, {}
         cap = max(1, min(int(limit or 80), 200))
 
         def display_for(norm_path: str, stem: str) -> str:
-            if display_map:
-                raw = str(display_map.get(norm_path) or display_map.get(stem) or "").strip()
+            if explicit_display:
+                raw = str(explicit_display.get(norm_path) or explicit_display.get(stem) or "").strip()
                 if raw:
                     return format_concise_item_name(raw)
-            return resolver.display_name_for(norm_path or stem) if resolver is not None else ""
-
-        def alias_for(norm_path: str, stem: str) -> str:
-            if alias_map:
-                raw = str(alias_map.get(norm_path) or alias_map.get(stem) or "").strip()
+            if res_display:
+                raw = res_display.get(norm_path) or res_display.get(stem)
                 if raw:
                     return raw
-            return resolver.search_alias_for(norm_path or stem) if resolver is not None else ""
+            return ""
 
-        def row_matches_filters(norm: str, stem: str, row_ext: str, row_cat: str) -> bool:
-            if wanted_ext not in {"", "all", "*"} and row_ext != wanted_ext:
+        def alias_for(norm_path: str, stem: str) -> str:
+            if explicit_alias:
+                raw = str(explicit_alias.get(norm_path) or explicit_alias.get(stem) or "").strip()
+                if raw:
+                    return raw
+            if res_alias:
+                raw = res_alias.get(norm_path) or res_alias.get(stem)
+                if raw:
+                    return raw
+            return ""
+
+        def row_matches_filters(stem: str, row_ext: str, row_cat: str) -> bool:
+            if has_ext and row_ext != wanted_ext:
                 return False
-            if skip_lods and (row_ext == ".pamlod" or "_lod_" in stem or "_lod" in stem and row_ext == ".pac"):
+            if skip_lods and (row_ext == ".pamlod" or "_lod_" in stem or ("_lod" in stem and row_ext == ".pac")):
                 return False
-            if wanted_cat not in {"", "all", "*"}:
+            if has_cat:
                 cat_low = row_cat.lower()
-                if cat_low != wanted_cat and cat_low.rstrip("s") != wanted_cat.rstrip("s"):
+                if cat_low != wanted_cat and cat_low.rstrip("s") != wanted_cat_singular:
                     return False
             return True
 
@@ -304,38 +371,56 @@ class ArchiveMeshCatalog:
             }
 
         if not tokens:
-            filtered = [r for r in rows if row_matches_filters(r[0], r[2], r[3], r[4])]
-            results = [
-                pack_row(r[0], r[1], r[2], r[3], r[4], display_for(r[0], r[2]), r[6])
-                for r in filtered[:cap]
-            ]
+            total = 0
+            results: list[dict[str, Any]] = []
+            for r in rows:
+                if not row_matches_filters(r[2], r[3], r[4]):
+                    continue
+                total += 1
+                if len(results) < cap:
+                    results.append(pack_row(r[0], r[1], r[2], r[3], r[4], display_for(r[0], r[2]), r[6]))
             return {
                 "kind": kind,
                 "category": str(category or "all"),
                 "query": str(query or ""),
                 "ext": str(ext or "all"),
-                "total": len(filtered),
+                "total": total,
                 "results": results,
                 "error": "",
             }
 
         scored: list[tuple[tuple[int, int, str], dict[str, Any]]] = []
-        for norm, name, stem, row_ext, row_cat, row_tokens, size in rows:
-            if not row_matches_filters(norm, stem, row_ext, row_cat):
+        for norm, name, stem, row_ext, row_cat, hay_base, size in rows:
+            if not row_matches_filters(stem, row_ext, row_cat):
                 continue
-            disp = display_for(norm, stem)
-            alias = alias_for(norm, stem)
+            disp: str | None = None
+            alias: str | None = None
+            disp_cf = ""
+            alias_cf = ""
+            matched = True
+            for qt in tokens:
+                if qt in hay_base:
+                    continue
+                if disp is None:
+                    disp = display_for(norm, stem)
+                    disp_cf = disp.casefold() if disp else ""
+                if disp_cf and qt in disp_cf:
+                    continue
+                if alias is None:
+                    alias = alias_for(norm, stem)
+                    alias_cf = alias.casefold() if alias else ""
+                if alias_cf and qt in alias_cf:
+                    continue
+                matched = False
+                break
+            if not matched:
+                continue
+            if disp is None:
+                disp = display_for(norm, stem)
+            if alias is None:
+                alias = alias_for(norm, stem)
             disp_tokens = tokenize(disp) if disp else ()
             alias_tokens = tokenize(alias) if alias else ()
-            hay_tokens = row_tokens + disp_tokens + alias_tokens
-            if not all(
-                any(ht.startswith(qt) or qt in ht for ht in hay_tokens)
-                or qt in norm
-                or (disp and qt in disp.casefold())
-                or (alias and qt in alias.casefold())
-                for qt in tokens
-            ):
-                continue
             exact_disp = (
                 0
                 if (
@@ -432,11 +517,18 @@ class ArchiveMeshCatalog:
         )
         if skel_entry is None:
             return None, ()
-        skel_bytes = self.bodies.read(skel_entry)
-        skeleton = parse_pab(skel_bytes, str(skel_entry.path or ""))
-        if not getattr(skeleton, "bones", ()):
+        parse_cached = getattr(self.bodies, "parse_cached_skeleton", None)
+        if callable(parse_cached):
+            skeleton = parse_cached(skel_entry)
+        else:
+            skel_bytes = self.bodies.read(skel_entry)
+            skeleton = parse_pab(skel_bytes, str(skel_entry.path or ""))
+            if not getattr(skeleton, "bones", ()):
+                skeleton = None
+            else:
+                skeleton.path = str(skel_entry.path or "")
+        if skeleton is None:
             return None, ()
-        skeleton.path = str(skel_entry.path or "")
         palette = tuple(resolve_pac_bone_palette(raw_bytes, skeleton))
         return skeleton, palette
 
@@ -493,12 +585,23 @@ class ArchiveMeshCatalog:
             tex_entry = _find_archive_texture_entry(tex_ref)
             if tex_entry is None:
                 return None
+            expected_size = int(getattr(tex_entry, "size", 0) or 0)
+            offset = int(getattr(tex_entry, "data_offset", 0) or 0)
+            pamt = str(getattr(tex_entry, "pamt_path", "") or "")
+            fp_src = f"{tex_ref}|{expected_size}|{offset}|{pamt}"
+            digest = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
+            local = tex_dir / f"{digest}_{PurePosixPath(tex_ref).name or 'tex.dds'}"
+            if expected_size > 0 and local.is_file():
+                try:
+                    if local.stat().st_size == expected_size:
+                        extracted[tex_ref] = local
+                        return local
+                except OSError:
+                    pass
             try:
                 data = self.bodies.read(tex_entry)
             except Exception:  # noqa: BLE001
                 return None
-            digest = hashlib.sha256(tex_ref.encode("utf-8")).hexdigest()[:12]
-            local = tex_dir / f"{digest}_{PurePosixPath(tex_ref).name or 'tex.dds'}"
             atomic_write_bytes(local, data)
             extracted[tex_ref] = local
             return local
@@ -859,30 +962,25 @@ class ArchiveMeshCatalog:
 
     def _resolve_character_pac_entries(self, entry, index, xml_text: str) -> list[Any]:
         import xml.etree.ElementTree as ET
-        from types import SimpleNamespace
         from cdmw.core.appearance_composite import _parse_appearance_prefabs, _resolve_component
 
         by_path = getattr(index, "by_path", None) or {}
-        adapted_by_path: dict[str, list[Any]] = {}
-        adapted_by_base: dict[str, list[Any]] = {}
-        for norm_path, rows in by_path.items():
-            adapted_rows = []
-            for row in rows or ():
-                if hasattr(row, "extension"):
-                    adapted_rows.append(row)
-                else:
-                    row_path = str(getattr(row, "path", norm_path) or norm_path)
-                    adapted_rows.append(
-                        SimpleNamespace(
-                            path=row_path,
-                            extension=PurePosixPath(row_path).suffix.lower(),
-                            size=int(getattr(row, "size", 0) or 0),
-                        )
-                    )
-            if adapted_rows:
-                key = str(norm_path).replace("\\", "/").strip("/").lower()
-                adapted_by_path[key] = adapted_rows
-                adapted_by_base.setdefault(PurePosixPath(key).name.lower(), []).extend(adapted_rows)
+        by_basename = getattr(index, "by_basename", None)
+        if by_basename is not None:
+            adapted_by_path: Mapping[str, list[Any]] = _AdaptedEntryMapping(by_path)
+            adapted_by_base: Mapping[str, list[Any]] = _AdaptedEntryMapping(by_basename)
+        else:
+            adapted_by_path_dict: dict[str, list[Any]] = {}
+            adapted_by_base_dict: dict[str, list[Any]] = {}
+            for norm_path, rows in by_path.items():
+                adapted_rows = _AdaptedEntryMapping._adapt_rows(str(norm_path), rows)
+                if adapted_rows:
+                    key = str(norm_path).replace("\\", "/").strip("/").lower()
+                    adapted_by_path_dict[key] = adapted_rows
+                    base = key.rsplit("/", 1)[-1]
+                    adapted_by_base_dict.setdefault(base, []).extend(adapted_rows)
+            adapted_by_path = adapted_by_path_dict
+            adapted_by_base = adapted_by_base_dict
 
         appearance_adapter = entry
         if not hasattr(appearance_adapter, "extension"):
@@ -1109,6 +1207,7 @@ class ArchiveMeshCatalog:
             if seg != "1_pc" and seg not in markers:
                 markers.append(seg)
 
+        parse_cached = getattr(self.bodies, "parse_cached_skeleton", None)
         for rig in markers:
             skel, _err = self.bodies.rig_skeleton(rig)
             if skel is not None:
@@ -1120,9 +1219,16 @@ class ArchiveMeshCatalog:
             for cand in pab_candidates:
                 entry = self.bodies.entry(cand)
                 if entry is not None:
-                    skel = parse_pab(self.bodies.read(entry), str(entry.path))
-                    if getattr(skel, "bones", ()):
-                        skel.path = str(entry.path)
+                    if callable(parse_cached):
+                        skel = parse_cached(entry)
+                    else:
+                        parsed = parse_pab(self.bodies.read(entry), str(entry.path))
+                        if getattr(parsed, "bones", ()):
+                            parsed.path = str(entry.path)
+                            skel = parsed
+                        else:
+                            skel = None
+                    if skel is not None:
                         return skel
 
         # Walk up folders near the animation for any `.pab`, then fall back to main character rig.
@@ -1132,9 +1238,16 @@ class ArchiveMeshCatalog:
             for cand in pabs:
                 entry = self.bodies.entry(cand)
                 if entry is not None:
-                    skel = parse_pab(self.bodies.read(entry), str(entry.path))
-                    if getattr(skel, "bones", ()):
-                        skel.path = str(entry.path)
+                    if callable(parse_cached):
+                        skel = parse_cached(entry)
+                    else:
+                        parsed = parse_pab(self.bodies.read(entry), str(entry.path))
+                        if getattr(parsed, "bones", ()):
+                            parsed.path = str(entry.path)
+                            skel = parsed
+                        else:
+                            skel = None
+                    if skel is not None:
                         return skel
             parent = parent.parent
         fallback_skel, _err = self.bodies.rig_skeleton("1_phm")

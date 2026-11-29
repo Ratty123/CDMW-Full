@@ -27,6 +27,7 @@ ANGLE_PRESETS: dict[str, tuple[float | None, float | None]] = {
 
 _collection = None
 _key_order: list[str] = []
+_meta_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
 _state: dict[str, Any] = {
     "path": "",
     "kind": "mesh",
@@ -55,6 +56,7 @@ def clear() -> None:
 
     global _collection
     _key_order.clear()
+    _meta_cache.clear()
     if _collection is not None:
         try:
             import bpy.utils.previews
@@ -136,6 +138,8 @@ def _load_icon(cache_key: str, png_path: Path) -> int:
         return int(col[cache_key].icon_id)
     while len(_key_order) >= MAX_BLENDER_PREVIEWS:
         oldest = _key_order.pop(0)
+        for meta_key in [k for k, v in _meta_cache.items() if v.get("cache_key") == oldest]:
+            _meta_cache.pop(meta_key, None)
         if oldest in col:
             try:
                 del col[oldest]
@@ -175,6 +179,41 @@ def request_for(hub_session: Any, kind: str, path: str, *, angle: str = "front",
         and _state["status"] in {"loading", "ready"}
     ):
         return int(_state["request_id"])
+
+    cached_meta = _meta_cache.get((norm_kind, norm_path, norm_angle)) if not force else None
+    if cached_meta is not None:
+        cache_key = str(cached_meta.get("cache_key") or "")
+        col = _collection
+        if not cache_key:
+            _state.update({
+                "path": norm_path,
+                "kind": norm_kind,
+                "angle": norm_angle,
+                "request_id": 0,
+                "status": "ready",
+                "icon_id": 0,
+                "summary": str(cached_meta.get("summary") or ""),
+                "error": "",
+                "cached": True,
+                "backend": str(cached_meta.get("backend") or ""),
+            })
+            return 0
+        if col is not None and cache_key in col:
+            _key_order[:] = [k for k in _key_order if k != cache_key] + [cache_key]
+            _state.update({
+                "path": norm_path,
+                "kind": norm_kind,
+                "angle": norm_angle,
+                "request_id": 0,
+                "status": "ready",
+                "icon_id": int(col[cache_key].icon_id),
+                "summary": str(cached_meta.get("summary") or ""),
+                "error": "",
+                "cached": True,
+                "backend": str(cached_meta.get("backend") or ""),
+            })
+            return 0
+        _meta_cache.pop((norm_kind, norm_path, norm_angle), None)
 
     yaw, pitch = ANGLE_PRESETS[norm_angle]
     req_id = int(
@@ -222,6 +261,7 @@ def on_preview_ready(session_obj: Any, body: Mapping[str, Any]) -> bool:
     files = list(body.get("files") or ())
     preview_ref = next((ref for ref in files if ref.get("role") == "preview"), None) or (files[0] if files else None)
     icon_id = 0
+    cache_key = ""
     if preview_ref is not None:
         try:
             png_path = protocol.resolve_payload(session_obj.root, preview_ref)
@@ -237,6 +277,14 @@ def on_preview_ready(session_obj: Any, body: Mapping[str, Any]) -> bool:
     _state["status"] = "ready"
     _state["icon_id"] = icon_id
     _state["error"] = ""
+    meta_key = (str(_state["kind"]), str(_state["path"]), str(_state["angle"] or "front"))
+    _meta_cache[meta_key] = {
+        "cache_key": cache_key,
+        "summary": str(_state["summary"]),
+        "backend": str(_state["backend"]),
+    }
+    while len(_meta_cache) > MAX_BLENDER_PREVIEWS * 4:
+        _meta_cache.pop(next(iter(_meta_cache)))
     return True
 
 

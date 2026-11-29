@@ -31,6 +31,8 @@ class ArchiveBodies:
         self._read_entry = read_entry
         self._dmm_library = dmm_library
         self._dmm = None
+        self._skeleton_cache: dict[tuple[int, str], Any] = {}
+        self._pose_cache: dict[tuple[int, str], Any] = {}
 
     # -- archive access ---------------------------------------------------------
     def set_source(self, source, *, read_entry: Callable[[Any], bytes] | None = None) -> None:
@@ -41,6 +43,8 @@ class ArchiveBodies:
             if read_entry is not None:
                 self._read_entry = read_entry
             self._index = None
+            self._skeleton_cache.clear()
+            self._pose_cache.clear()
 
     def index(self):
         with self._lock:
@@ -99,21 +103,63 @@ class ArchiveBodies:
         return sorted(p for p in index.by_path if p.startswith(prefix) and p.endswith(extension))
 
     # -- rigs and bodies ------------------------------------------------------------
+    def parse_cached_skeleton(self, entry):
+        """Parse and cache a `.pab` skeleton entry per active archive index."""
+
+        from cdmw.modding.skeleton_parser import parse_pab
+
+        if entry is None:
+            return None
+        raw_path = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/")
+        norm = raw_path.lower()
+        index = self.index()
+        cache_key = (id(index) if index is not None else 0, norm)
+        with self._lock:
+            cached = self._skeleton_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        skel_bytes = self.read(entry)
+        skeleton = parse_pab(skel_bytes, raw_path)
+        if not getattr(skeleton, "bones", ()):
+            return None
+        skeleton.path = raw_path
+        with self._lock:
+            if self._index is index or index is None:
+                self._skeleton_cache[cache_key] = skeleton
+        return skeleton
+
     def rig_skeleton(self, rig: str, *, override: bytes | None = None):
         from cdmw.modding.skeleton_parser import parse_pab
 
         if override is not None:
             data, path = override, f"character/model/1_pc/{rig}/override.pab"
-        else:
-            rigs = [p for p in self.paths_under(f"character/model/1_pc/{rig}/", ".pab") if p.count("/") == 4]
-            if not rigs:
-                return None, f"The game archive has no {rig} rig."
-            path = rigs[0]
-            data = self.read(self.entry(path))
+            skeleton = parse_pab(data, path)
+            if skeleton.parser_mode != "fixed" or skeleton.parse_warning or not skeleton.bones:
+                return None, f"The {rig} rig could not be read."
+            skeleton.path = path
+            return skeleton, ""
+
+        index = self.index()
+        cache_key = (id(index), f"rig:{rig}") if index is not None else None
+        if cache_key is not None:
+            with self._lock:
+                cached = self._skeleton_cache.get(cache_key)
+            if cached is not None:
+                return cached, ""
+
+        rigs = [p for p in self.paths_under(f"character/model/1_pc/{rig}/", ".pab") if p.count("/") == 4]
+        if not rigs:
+            return None, f"The game archive has no {rig} rig."
+        path = rigs[0]
+        data = self.read(self.entry(path))
         skeleton = parse_pab(data, path)
         if skeleton.parser_mode != "fixed" or skeleton.parse_warning or not skeleton.bones:
             return None, f"The {rig} rig could not be read."
         skeleton.path = path
+        if cache_key is not None:
+            with self._lock:
+                if self._index is index:
+                    self._skeleton_cache[cache_key] = skeleton
         return skeleton, ""
 
     def character_body(self, rig: str):
@@ -183,7 +229,14 @@ class ArchiveBodies:
 
         def source(skeleton):
             rig = _rig_of(skeleton)
-            if rig and self.index() is not None:
+            index = self.index() if rig else None
+            cache_key = (id(index), rig) if (rig and index is not None) else None
+            if cache_key is not None:
+                with self._lock:
+                    cached = self._pose_cache.get(cache_key)
+                if cached is not None:
+                    return cached
+            if rig and index is not None:
                 prefix = f"character/motion/1_pc/{rig}/"
                 sampled = poses_from_archive(skeleton, lambda: self.paths_under(prefix, ".paa"),
                                              lambda path: self.read(self.entry(path)), prefix=prefix)
@@ -191,7 +244,12 @@ class ArchiveBodies:
                 reason = "No game archives are loaded." if rig else "The rig's game folder is unknown."
                 sampled = sample_test_poses(skeleton, {}, missing_reasons={
                     name: reason for name in ("Idle", "Arms Raised", "Crouch", "Walk Stride", "Weapon Swing")})
-            return complete_with_procedural(skeleton, sampled)
+            completed = complete_with_procedural(skeleton, sampled)
+            if cache_key is not None:
+                with self._lock:
+                    if self._index is index:
+                        self._pose_cache[cache_key] = completed
+            return completed
 
         return source
 

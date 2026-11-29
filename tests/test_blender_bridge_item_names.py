@@ -577,3 +577,52 @@ def test_remote_finder_warmup_records_item_display_names_for_flow(tmp_path):
     assert names["cd_phm_01_sword_0001.pac"] == "Balton Longsword"
     ctrl.invalidate()
     assert ctrl.item_display_names_snapshot() == {}
+
+
+def test_large_catalog_search_with_live_extra_names_is_constant_callback_and_fast(tmp_path):
+    import time
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
+    from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
+
+    ws = tmp_path / "ws"
+    _write_item_catalog(
+        ws,
+        {"exact_names": {"cd_phm_00_ub_0001": "Catalog Armor"}, "related_names": {}, "items": []},
+    )
+    entries = {
+        f"character/model/1_pc/1_phm/armor/cd_phm_{i:05d}.pac": SimpleNamespace(
+            path=f"character/model/1_pc/1_phm/armor/cd_phm_{i:05d}.pac", size=64
+        )
+        for i in range(10000)
+    }
+
+    class FakeIndex:
+        by_path = {k: [v] for k, v in entries.items()}
+
+        def active_entry(self, p):
+            return entries.get(p)
+
+    calls = {"extra": 0}
+    live_override = {"cd_phm_09999": "Crimson Edge Blade"}
+
+    def extra_names():
+        calls["extra"] += 1
+        return live_override
+
+    resolver = ItemDisplayNameResolver(ws, extra_names=extra_names)
+    catalog = ArchiveMeshCatalog(ArchiveBodies(index=FakeIndex(), read_entry=lambda _e: b""), name_resolver=resolver)
+
+    start = time.monotonic()
+    res = catalog.search_meshes("Crimson Edge Blade", hide_lods=True, limit=20)
+    elapsed = time.monotonic() - start
+    assert elapsed < 1.0
+    assert calls["extra"] <= 2
+    assert [r["stem"] for r in res["results"]] == ["cd_phm_09999"]
+    assert res["results"][0]["display_name"] == "Crimson Edge Blade"
+
+    # Empty query over 10k rows also stays O(1) on extra_names and fast.
+    calls["extra"] = 0
+    res_all = catalog.search_meshes("", hide_lods=True, limit=40)
+    assert res_all["total"] == 10000 and len(res_all["results"]) == 40
+    assert calls["extra"] <= 2

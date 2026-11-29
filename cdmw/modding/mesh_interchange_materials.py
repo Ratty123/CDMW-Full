@@ -405,11 +405,93 @@ def interchange_material(submesh) -> dict:
     return result
 
 
-def prepare_interchange_material(submesh, output_dir: Path, source_dir: Path | None = None) -> tuple[dict, list[str], list[str]]:
+def predecode_interchange_dds_textures(
+    submeshes,
+    output_dir: Path,
+    source_dir: Path | None = None,
+) -> dict[tuple[str, bool], Path]:
+    """Decode all unique referenced `.dds` textures in one DirectXTex batch call."""
+
+    try:
+        from cdmw.core.texture_native import (
+            directxtex_preview_result_key,
+            ensure_directxtex_dds_preview_pngs,
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+
+    jobs: list[dict[str, object]] = []
+    requested: list[tuple[tuple[str, bool], str]] = []
+    seen_req: set[tuple[str, bool]] = set()
+
+    for submesh in tuple(submeshes or ()):
+        material = interchange_material(submesh)
+        for key, info in material.get("textures", {}).items():
+            reference = str(info.get("path", "") or "")
+            if not reference:
+                continue
+            path = Path(reference)
+            candidates = [path] if path.is_absolute() else [output_dir / path] + ([source_dir / path] if source_dir else [])
+            source = next((candidate for candidate in candidates if candidate.is_file()), None)
+            if source is None or source.suffix.lower() != ".dds":
+                continue
+            is_normal = key == "normalTexture"
+            resolved = source.expanduser().resolve()
+            req_key = (str(resolved), is_normal)
+            if req_key in seen_req:
+                continue
+            seen_req.add(req_key)
+            slot_kind = "normal" if is_normal else "base"
+            normal_space = "green_up" if is_normal else "directx"
+            job_key = directxtex_preview_result_key(
+                resolved,
+                max_dimension=0,
+                slot_kind=slot_kind,
+                srgb="auto",
+                normal_space=normal_space,
+                requested_mip=0,
+                output_pixel_type="rgba8",
+            )
+            requested.append((req_key, job_key))
+            jobs.append(
+                {
+                    "dds_path": str(resolved),
+                    "max_dimension": 0,
+                    "slot_kind": slot_kind,
+                    "srgb": "auto",
+                    "normal_space": normal_space,
+                    "requested_mip": 0,
+                    "output_pixel_type": "rgba8",
+                }
+            )
+
+    if not jobs:
+        return {}
+    try:
+        results = ensure_directxtex_dds_preview_pngs(jobs, include_job_keys=True)
+    except Exception:  # noqa: BLE001 - fall back to per-texture decoding on helper unavailability
+        return {}
+    decoded: dict[tuple[str, bool], Path] = {}
+    for req_key, job_key in requested:
+        out_path = results.get(job_key)
+        if out_path is not None and Path(out_path).is_file():
+            decoded[req_key] = Path(out_path)
+    return decoded
+
+
+def prepare_interchange_material(
+    submesh,
+    output_dir: Path,
+    source_dir: Path | None = None,
+    *,
+    predecoded_dds: Mapping[tuple[str, bool], Path] | None = None,
+    written_png_modes: dict[Path, bool] | None = None,
+) -> tuple[dict, list[str], list[str]]:
     """Copy complete inputs; DDS is retained and gets a PNG interchange copy."""
     material = interchange_material(submesh)
     material["_cdmw_texture_sources"] = {}
     companions, missing = [], []
+    tex_dir = output_dir / "textures"
     for key, info in material.get("textures", {}).items():
         reference = str(info.get("path", "") or "")
         if not reference:
@@ -424,38 +506,80 @@ def prepare_interchange_material(submesh, output_dir: Path, source_dir: Path | N
         raw = source.read_bytes()
         digest = hashlib.sha256(raw).hexdigest()[:12]
         safe_stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in source.stem)[:70] or "texture"
-        target = output_dir / "textures" / f"{safe_stem}-{digest}{source.suffix.lower()}"
+        target = tex_dir / f"{safe_stem}-{digest}{source.suffix.lower()}"
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.resolve() != source.resolve():
-            atomic_write_bytes(target, raw)
+            if not (target.is_file() and target.stat().st_size == len(raw)):
+                atomic_write_bytes(target, raw)
         companions.append(str(target))
         info["original_reference"] = reference
         info["original_path"] = target.relative_to(output_dir).as_posix()
         material["_cdmw_texture_sources"][reference] = info["original_path"]
-        if source.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
-            converted = io.BytesIO()
-            decoded = _decode_non_png_to_rgba(source, raw, is_normal=(key == "normalTexture"))
-            decoded.save(converted, format="PNG")
-            target = target.with_suffix(".png")
-            atomic_write_bytes(target, converted.getvalue())
+        suffix_low = source.suffix.lower()
+        if suffix_low not in {".png", ".jpg", ".jpeg"}:
+            is_normal = key == "normalTexture"
+            png_target = target.with_suffix(".png")
+            can_reuse = png_target.is_file() and (
+                written_png_modes is None or written_png_modes.get(png_target, is_normal) == is_normal
+            )
+            if not can_reuse:
+                batch_png = predecoded_dds.get((str(source.expanduser().resolve()), is_normal)) if predecoded_dds else None
+                if batch_png is not None and batch_png.is_file():
+                    if is_normal and _is_two_channel_dds(source):
+                        from PIL import Image
+
+                        with Image.open(batch_png) as img:
+                            decoded = _with_reconstructed_normal_z(img.convert("RGBA"))
+                        converted = io.BytesIO()
+                        decoded.save(converted, format="PNG", compress_level=1)
+                        atomic_write_bytes(png_target, converted.getvalue())
+                    else:
+                        atomic_write_bytes(png_target, batch_png.read_bytes())
+                else:
+                    converted = io.BytesIO()
+                    decoded = _decode_non_png_to_rgba(source, raw, is_normal=is_normal)
+                    decoded.save(converted, format="PNG", compress_level=1)
+                    atomic_write_bytes(png_target, converted.getvalue())
+            if written_png_modes is not None:
+                written_png_modes[png_target] = is_normal
+            target = png_target
             companions.append(str(target))
-            if key == "normalTexture" and source.suffix.lower() == ".dds":
+            if is_normal and suffix_low == ".dds":
                 info["normal_space"] = "opengl"
         info["path"] = target.relative_to(output_dir).as_posix()
     packed = material.get("textures", {}).get("metallicRoughnessTexture", {})
     if packed.get("path") and not packed.get("missing"):
-        from PIL import Image
-        with Image.open(output_dir / packed["path"]) as image:
-            rgb = image.convert("RGB")
-            for key, channel in (("roughnessTexture", "G"), ("metallicTexture", "B")):
-                if key in material["textures"]:
-                    continue
-                target = (output_dir / packed["path"]).with_name(Path(packed["path"]).stem + f"-{channel}.png")
-                encoded = io.BytesIO()
-                rgb.getchannel(channel).save(encoded, format="PNG")
-                atomic_write_bytes(target, encoded.getvalue())
+        needed_channels: list[tuple[str, str, Path]] = []
+        packed_file = output_dir / packed["path"]
+        packed_stem = Path(packed["path"]).stem
+        for key, channel in (("roughnessTexture", "G"), ("metallicTexture", "B")):
+            if key in material["textures"]:
+                continue
+            target = packed_file.with_name(f"{packed_stem}-{channel}.png")
+            if target.is_file():
                 companions.append(str(target))
-                material["textures"][key] = {"path": target.relative_to(output_dir).as_posix(), "texCoord": int(packed.get("texCoord", 0)), "derived": True}
+                material["textures"][key] = {
+                    "path": target.relative_to(output_dir).as_posix(),
+                    "texCoord": int(packed.get("texCoord", 0)),
+                    "derived": True,
+                }
+            else:
+                needed_channels.append((key, channel, target))
+        if needed_channels:
+            from PIL import Image
+
+            with Image.open(packed_file) as image:
+                rgb = image.convert("RGB")
+                for key, channel, target in needed_channels:
+                    encoded = io.BytesIO()
+                    rgb.getchannel(channel).save(encoded, format="PNG", compress_level=1)
+                    atomic_write_bytes(target, encoded.getvalue())
+                    companions.append(str(target))
+                    material["textures"][key] = {
+                        "path": target.relative_to(output_dir).as_posix(),
+                        "texCoord": int(packed.get("texCoord", 0)),
+                        "derived": True,
+                    }
     companions.extend(_pack_standard_textures(material, output_dir))
     return material, companions, missing
 
@@ -552,7 +676,7 @@ def _pack_standard_textures(material: dict, output_dir: Path) -> list[str]:
             return source.convert("RGBA")
     def publish(name, packed, infos):
         encoded = io.BytesIO()
-        packed.save(encoded, format="PNG")
+        packed.save(encoded, format="PNG", compress_level=1)
         raw = encoded.getvalue()
         path = output_dir / "textures" / f"{name}-{hashlib.sha256(raw).hexdigest()[:12]}.png"
         atomic_write_bytes(path, raw)

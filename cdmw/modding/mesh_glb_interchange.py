@@ -14,7 +14,13 @@ import numpy as np
 from cdmw.core.atomic_file import atomic_write_bytes
 
 from .mesh_exporter import write_roundtrip_manifest
-from .mesh_interchange_materials import interchange_report, prepare_interchange_material, portable_texture_sources, resolve_companion_material_paths
+from .mesh_interchange_materials import (
+    interchange_report,
+    portable_texture_sources,
+    predecode_interchange_dds_textures,
+    prepare_interchange_material,
+    resolve_companion_material_paths,
+)
 from .mesh_glb_assets import append_animations, append_material, append_skin, skeleton_skin, transpose
 from .mesh_obj_importer import (
     _OBJ_ROUNDTRIP_SIDECAR_FORMATS,
@@ -55,8 +61,17 @@ def export_glb(
     glb_path = root / f"{name or 'mesh'}.glb"
     companions, missing = [], []
     materials = []
+    source_dir = Path(mesh.path).parent if mesh.path else None
+    predecoded_dds = predecode_interchange_dds_textures(mesh.submeshes, root, source_dir)
+    written_png_modes: dict[Path, bool] = {}
     for submesh in mesh.submeshes:
-        material, files, absent = prepare_interchange_material(submesh, root, Path(mesh.path).parent if mesh.path else None)
+        material, files, absent = prepare_interchange_material(
+            submesh,
+            root,
+            source_dir,
+            predecoded_dds=predecoded_dds,
+            written_png_modes=written_png_modes,
+        )
         materials.append(material)
         companions.extend(files)
         missing.extend(absent)
@@ -390,6 +405,7 @@ def _build_glb(mesh: ParsedMesh, *, materials=None, output_dir=None, skeleton=No
     if bone_palette is None:
         bone_palette = getattr(mesh, "interchange_bone_palette", None)
     skins_by_identity, node_mapping = {}, {}
+    image_cache: dict[tuple[str, str], int] = {}
     source_nodes = getattr(mesh, "interchange_nodes", ())
     source_mapping = None
     occupied_nodes = set()
@@ -405,7 +421,8 @@ def _build_glb(mesh: ParsedMesh, *, materials=None, output_dir=None, skeleton=No
         vertices, attributes, index_accessor = _glb_geometry(submesh, floats, indices)
         material = materials[index] if materials is not None else {"pbrMetallicRoughness": {"metallicFactor": 0.0}}
         material = append_material(document, material, Path(output_dir or "."),
-                                   lambda raw: _append_buffer_view(buffer, buffer_views, raw, 0))
+                                   lambda raw: _append_buffer_view(buffer, buffer_views, raw, 0),
+                                   image_cache=image_cache)
         material["name"] = str(submesh.material or submesh.name or f"material_{index}")
         material_index = len(document["materials"])
         document["materials"].append(material)

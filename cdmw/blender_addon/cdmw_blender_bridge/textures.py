@@ -72,24 +72,39 @@ def role_images(obj) -> dict[str, Any]:
     return found
 
 
-def mark_sources(objects: Iterable) -> None:
+def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None) -> None:
     """Record initial pixel hashes and each Part's live normal space."""
 
     from . import blender_io
 
+    seen = hash_cache if hash_cache is not None else {}
     for obj in objects:
-        has_flip = blender_io.has_normal_flip(obj)
-        for role, image in role_images(obj).items():
+        roles = role_images(obj)
+        if not roles:
+            continue
+        has_flip = blender_io.has_normal_flip(obj) if "normal" in roles else False
+        for role, image in roles.items():
             image[SPACE_PROP] = (rules.DIRECTX if has_flip else rules.OPENGL) if role == "normal" else rules.DIRECTX
-            image["cdmw_pixels_hash"] = _hash(image)
+            img_id = id(image)
+            digest = seen.get(img_id)
+            if digest is None:
+                digest = _hash(image)
+                seen[img_id] = digest
+            image["cdmw_pixels_hash"] = digest
 
 
 def refresh_pixel_hashes(objects: Iterable) -> None:
     """Update stored pixel hashes after CDMW applies a texture return."""
 
+    seen: dict[int, str] = {}
     for obj in objects:
         for _role, image in role_images(obj).items():
-            image["cdmw_pixels_hash"] = _hash(image)
+            img_id = id(image)
+            digest = seen.get(img_id)
+            if digest is None:
+                digest = _hash(image)
+                seen[img_id] = digest
+            image["cdmw_pixels_hash"] = digest
 
 
 def has_changed_textures(objects: Iterable) -> bool:
@@ -113,7 +128,7 @@ def _hash(image) -> str:
         return ""
     pixels = np.empty(total, dtype=np.float32)
     image.pixels.foreach_get(pixels)
-    return hashlib.sha256(pixels.tobytes()).hexdigest()
+    return hashlib.sha256(memoryview(pixels)).hexdigest()
 
 
 def _linear_to_srgb_array(linear: np.ndarray) -> np.ndarray:

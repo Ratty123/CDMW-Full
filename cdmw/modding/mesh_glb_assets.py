@@ -97,7 +97,7 @@ def authored_fbx_skeleton(mesh):
     return Skeleton(path=skin.get("name", "Skeleton"), bones=bones, bone_count=len(bones)), [slots[index] for index in skin["joints"]]
 
 
-def append_material(document, material, output_dir, append_view):
+def append_material(document, material, output_dir, append_view, image_cache=None):
     material = copy.deepcopy(material)
     material.pop("_cdmw_texture_sources", None)
     textures = material.pop("textures", {})
@@ -110,14 +110,21 @@ def append_material(document, material, output_dir, append_view):
         path = path if path.is_absolute() else output_dir / path
         if not path.is_file():
             continue
-        raw = path.read_bytes()
-        mime = "image/jpeg" if path.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
-        if path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+        suffix = path.suffix.lower()
+        mime = "image/jpeg" if suffix in {".jpg", ".jpeg"} else "image/png"
+        if suffix not in {".png", ".jpg", ".jpeg"}:
             raise ValueError(f"GLB texture was not converted to PNG/JPEG: {path}.")
-        images = document.setdefault("images", [])
-        images.append({"name": path.stem, "mimeType": mime, "bufferView": append_view(raw)})
+        img_key = (str(path.resolve()), mime)
+        image_index = image_cache.get(img_key) if image_cache is not None else None
+        if image_index is None:
+            raw = path.read_bytes()
+            images = document.setdefault("images", [])
+            image_index = len(images)
+            images.append({"name": path.stem, "mimeType": mime, "bufferView": append_view(raw)})
+            if image_cache is not None:
+                image_cache[img_key] = image_index
         gltf_textures = document.setdefault("textures", [])
-        texture = {"source": len(images) - 1}
+        texture = {"source": image_index}
         if "sampler" in info:
             samplers = document.setdefault("samplers", [])
             if info["sampler"] not in samplers:
