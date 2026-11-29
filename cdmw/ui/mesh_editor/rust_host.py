@@ -529,8 +529,11 @@ class RustMeshEditorHostFrame(QFrame):
             QTimer.singleShot(0, self._return_requested)
 
     def eventFilter(self, watched: object, event: QEvent) -> bool:
-        if watched is self._surface and event.type() == QEvent.Type.WinIdChange and self._child_hwnd > 0:
-            self._reparent_child()
+        if watched is self._surface and self._child_hwnd > 0:
+            if event.type() == QEvent.Type.WinIdChange:
+                self._reparent_child()
+            elif event.type() == QEvent.Type.Resize and self._editor_visible:
+                self._sync_child_geometry()
         return super().eventFilter(watched, event)
 
     def event(self, event: QEvent) -> bool:

@@ -151,6 +151,59 @@ def test_visible_state_ack_timeout_still_stops_an_unresponsive_process(presentat
     assert "stopped acknowledging updates" in errors[0]
 
 
+def test_stalled_rendered_frame_stops_an_unresponsive_renderer_and_hiding_resets_deadline(presentation):
+    _app, tab, _process, errors = presentation
+    tab.show()
+    tab._ready = True
+    tab._first_frame_ready = True
+    tab._publish_state()
+    assert tab._sent_generation == 1
+    assert tab._frame_delivery.isValid()
+    _message(tab, "state_received", generation=1)
+    assert not errors
+
+    # Hiding invalidates the real frame timer and showing restarts it cleanly without failing.
+    tab.hide()
+    assert not tab._frame_delivery.isValid()
+    tab.show()
+    assert tab._frame_delivery.isValid() and not tab._stopping and errors == []
+
+    # Sending another state while still waiting for layout does not reset _frame_delivery.
+    tab._frame_delivery = Mock()
+    tab._frame_delivery.isValid.return_value = True
+    tab._frame_delivery.elapsed.return_value = 4000
+    tab.workflow.setProperty("tick", 2)
+    tab._state_fingerprint = b""
+    tab._publish_state()
+    assert tab._sent_generation == 2
+    tab._frame_delivery.start.assert_not_called()
+
+    # Exceeding 10s without a layout triggers Retry recovery.
+    tab._frame_delivery.elapsed.return_value = 10001
+    tab._publish_state()
+    assert tab._stopping and len(errors) == 1
+    assert "stopped acknowledging updates" in errors[0]
+
+
+def test_resize_schedules_layout_resync_and_layout_message_cancels_it(presentation):
+    _app, tab, process, errors = presentation
+    tab.show()
+    tab._ready = True
+    tab._first_frame_ready = True
+    tab._publish_state()
+    _message(tab, "state_received", generation=tab._sent_generation)
+    initial_writes = process.write.call_count
+
+    tab.resize(1200, 800)
+    assert tab._resize_sync_timer.isActive()
+    _message(tab, "layout", generation=tab._sent_generation, pixels_per_point=1, portals=[])
+    assert not tab._resize_sync_timer.isActive()
+
+    tab._sync_after_resize()
+    assert process.write.call_count == initial_writes + 1
+    assert errors == []
+
+
 def test_explicit_hidden_prewarm_still_sends_state_and_idles_after_acknowledgement(presentation):
     _app, tab, process, errors = presentation
     tab._prewarming = True

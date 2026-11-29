@@ -722,13 +722,16 @@ impl ApplicationHandler for Application {
             return;
         }
         let result = (|| -> Result<()> {
-            let attributes = cdmw_win32_embed::with_parent_window(
-                Window::default_attributes()
-                    .with_title("Create New Item")
-                    .with_decorations(false)
-                    .with_inner_size(winit::dpi::LogicalSize::new(1280, 900)),
-                self.parent,
-            )?;
+            let mut base = Window::default_attributes()
+                .with_title("Create New Item")
+                .with_decorations(false);
+            base = if let Some((width, height)) = cdmw_win32_embed::parent_client_size(self.parent)
+            {
+                base.with_inner_size(winit::dpi::PhysicalSize::new(width, height))
+            } else {
+                base.with_inner_size(winit::dpi::LogicalSize::new(1280, 900))
+            };
+            let attributes = cdmw_win32_embed::with_parent_window(base, self.parent)?;
             let window = Arc::new(event_loop.create_window(attributes)?);
             self.renderer = Some(self.make_renderer(window.clone())?);
             self.input = Some(egui_winit::State::new(
@@ -793,7 +796,7 @@ impl ApplicationHandler for Application {
             if let Some(state) = &self.state {
                 sync_host_scale(&self.context, &state.theme, window.scale_factor() as f32);
             }
-            repaint = input.on_window_event(window, &event).repaint;
+            repaint |= input.on_window_event(window, &event).repaint;
         }
         match event {
             WindowEvent::CloseRequested => self.exit(event_loop),
@@ -801,6 +804,12 @@ impl ApplicationHandler for Application {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size);
                 }
+                self.last_layout.clear();
+                repaint = true;
+            }
+            WindowEvent::ScaleFactorChanged { .. } | WindowEvent::Occluded(false) => {
+                self.last_layout.clear();
+                repaint = true;
             }
             WindowEvent::RedrawRequested => {
                 repaint = false;

@@ -102,9 +102,11 @@ class RustNewItemStudioTab(QWidget):
         self._stderr = ""
         self._sent_generation = 0
         self._received_generation = 0
+        self._rendered_generation = 0
         self._state_fingerprint = b""
         self._host_asset_ids: set[str] = set()
         self._state_delivery = QElapsedTimer()
+        self._frame_delivery = QElapsedTimer()
         _follow_keymap(self)
         self._bridge = None
 
@@ -146,6 +148,10 @@ class RustNewItemStudioTab(QWidget):
         self._stop_deadline = QTimer(self)
         self._stop_deadline.setSingleShot(True)
         self._stop_deadline.timeout.connect(self._kill_process)
+        self._resize_sync_timer = QTimer(self)
+        self._resize_sync_timer.setSingleShot(True)
+        self._resize_sync_timer.setInterval(250)
+        self._resize_sync_timer.timeout.connect(self._sync_after_resize)
         self._input_received.connect(self._dispatch_input, Qt.QueuedConnection)
 
     def prefill_template(self, key):
@@ -212,6 +218,8 @@ class RustNewItemStudioTab(QWidget):
             if self._ready:
                 if self._sent_generation > self._received_generation:
                     self._state_delivery.start()
+                if self._first_frame_ready and self._sent_generation > self._rendered_generation:
+                    self._frame_delivery.start()
                 self._timer.start()
                 self._state_fingerprint = b""
                 self._publish_state()
@@ -223,6 +231,8 @@ class RustNewItemStudioTab(QWidget):
             # A hidden child does not render its first frame. Resume its startup
             # and acknowledgement budgets when this workspace is shown again.
             self._startup_deadline.stop()
+            self._resize_sync_timer.stop()
+            self._frame_delivery.invalidate()
             self._timer.stop()
             self.workflow.hide()
 
@@ -287,7 +297,9 @@ class RustNewItemStudioTab(QWidget):
         self._stderr = ""
         self._state_fingerprint = b""
         self._host_asset_ids.clear()
-        self._sent_generation = self._received_generation = 0
+        self._sent_generation = self._received_generation = self._rendered_generation = 0
+        self._frame_delivery.invalidate()
+        self._resize_sync_timer.stop()
         # A page of Browse's helper process when it can open one (P4 V5).
         process = self._process_factory(self)
         self._process = process
@@ -369,7 +381,13 @@ class RustNewItemStudioTab(QWidget):
                     self._timer.stop()
                     self.workflow.hide()
         elif kind == "layout":
-            if message.get("generation") == self._sent_generation and self._rust_mode:
+            generation = message.get("generation")
+            if type(generation) is int and 0 <= generation <= self._sent_generation:
+                self._rendered_generation = max(self._rendered_generation, generation)
+                if self._rendered_generation >= self._sent_generation:
+                    self._frame_delivery.invalidate()
+            self._resize_sync_timer.stop()
+            if generation == self._sent_generation and self._rust_mode:
                 # The native window's ready message precedes its first frame.
                 # Layout is emitted only after rendering this state has completed.
                 if not self._first_frame_ready:
@@ -412,9 +430,17 @@ class RustNewItemStudioTab(QWidget):
 
     @Slot()
     def _publish_state(self):
-        if (self._sent_generation > self._received_generation and self._state_delivery.isValid()
-                and self._state_delivery.elapsed() > 10000 and self._ready and not self._stopping
-                and (self.isVisible() or self._prewarming)):
+        state_stalled = (
+            self._sent_generation > self._received_generation and self._state_delivery.isValid()
+            and self._state_delivery.elapsed() > 10000 and self._ready and not self._stopping
+            and (self.isVisible() or self._prewarming)
+        )
+        frame_stalled = (
+            self._first_frame_ready and self._sent_generation > self._rendered_generation
+            and self._frame_delivery.isValid() and self._frame_delivery.elapsed() > 10000
+            and self._ready and not self._stopping and self.isVisible()
+        )
+        if state_stalled or frame_stalled:
             self._fail("The Rust interface stopped acknowledging updates. Use Retry to reopen the same workspace.")
             return
         if (not self._ready or self._closed or not self._rust_mode or self._stopping
@@ -457,6 +483,8 @@ class RustNewItemStudioTab(QWidget):
             self._state_fingerprint = fingerprint
             self._sent_generation = state["generation"]
             self._state_delivery.start()
+            if self.isVisible() and self._first_frame_ready and not self._frame_delivery.isValid():
+                self._frame_delivery.start()
         except (PresentationProtocolError, RuntimeError, ValueError) as error:
             self._fail(f"The Rust interface could not prepare this page: {error}")
 
@@ -479,8 +507,11 @@ class RustNewItemStudioTab(QWidget):
         self._read_stderr()
         self._startup_deadline.stop()
         self._stop_deadline.stop()
+        self._resize_sync_timer.stop()
         self._timer.stop()
         self._ready = False
+        self._rendered_generation = 0
+        self._frame_delivery.invalidate()
         self._host_asset_ids.clear()
         self._portals.restore()
         self._host.detach_child_window()
@@ -554,8 +585,11 @@ class RustNewItemStudioTab(QWidget):
         self._prewarming = False
         self._timer.stop()
         self._startup_deadline.stop()
+        self._resize_sync_timer.stop()
         self._stopping = True
         self._ready = False
+        self._rendered_generation = 0
+        self._frame_delivery.invalidate()
         self._host_asset_ids.clear()
         if self._prepare_worker is not None and isValid(self._prepare_worker):
             self._prepare_worker.stop()
@@ -577,10 +611,19 @@ class RustNewItemStudioTab(QWidget):
             self.workflow.setFont(self.font())
             self._state_fingerprint = b""
 
+    @Slot()
+    def _sync_after_resize(self):
+        if (self._rust_mode and self._ready and self._first_frame_ready
+                and self.isVisible() and not self._stopping and not self._closed):
+            self._state_fingerprint = b""
+            self._publish_state()
+
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
         if self._rust_mode:
             self.workflow.resize(max(800, self.width()), max(600, self.height() - 40))
+            if self._ready and self._first_frame_ready and self.isVisible() and not self._stopping:
+                self._resize_sync_timer.start()
 
     def iter_shutdown_workers(self):
         workers = list(self.workflow.iter_shutdown_workers())

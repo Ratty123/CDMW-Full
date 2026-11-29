@@ -102,6 +102,30 @@ def test_restore_puts_the_viewport_back_in_its_splitter_slot(scene):
     assert not host.isHidden()
 
 
+def test_leaving_a_preview_step_restores_the_viewport_and_returning_reattaches_it(scene):
+    bridge, portals, host, row, page = scene
+    workflow = row.parentWidget()
+    slots = _slots(bridge)
+    assert len(slots) == 1
+    _layout(portals, bridge, page, slots)
+    assert host.parentWidget() is page
+
+    # Switching to a step without a preview (or opening a dialog) removes the slot.
+    row.hide()
+    assert _slots(bridge) == []
+    _layout(portals, bridge, page, [])
+    assert host.parentWidget() is row and row.indexOf(host) == 0 and row.count() == 2
+    assert not host.isHidden()
+    assert not portals._attached and not portals._placeholders
+
+    # Returning to a step with the preview finds the slot again and re-attaches it.
+    row.show()
+    returned_slots = _slots(bridge)
+    assert returned_slots == slots
+    _layout(portals, bridge, page, returned_slots)
+    assert host.parentWidget() is page and host.isVisible()
+
+
 def test_lazy_attach_scene_panel_under_visible_workflow_keeps_portal_slot():
     workflow = QWidget()
     workflow.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)

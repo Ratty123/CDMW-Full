@@ -59,6 +59,60 @@ pub fn window_hwnd(window: &Window) -> Result<u64, EmbeddedWindowError> {
     }
 }
 
+#[cfg(target_os = "windows")]
+mod client_rect {
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn IsWindow(window: isize) -> i32;
+        fn GetClientRect(window: isize, rect: *mut Rect) -> i32;
+    }
+
+    pub fn size(window: isize) -> Option<(u32, u32)> {
+        if window == 0 {
+            return None;
+        }
+        // SAFETY: `IsWindow` and `GetClientRect` only read the client rect of a live HWND.
+        unsafe {
+            if IsWindow(window) == 0 {
+                return None;
+            }
+            let mut rect = Rect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetClientRect(window, &mut rect) == 0 {
+                return None;
+            }
+            let width = rect.right - rect.left;
+            let height = rect.bottom - rect.top;
+            (width > 0 && height > 0).then_some((width as u32, height as u32))
+        }
+    }
+}
+
+pub fn parent_client_size(parent_hwnd: u64) -> Option<(u32, u32)> {
+    #[cfg(target_os = "windows")]
+    {
+        let parent = isize::try_from(parent_hwnd).ok()?;
+        client_rect::size(parent)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = parent_hwnd;
+        None
+    }
+}
+
 // Child HWNDs do not receive the top-level WM_NCACTIVATE sequence that winit
 // combines with WM_SETFOCUS. Query keyboard focus on the owning event thread.
 #[cfg(target_os = "windows")]
@@ -129,10 +183,16 @@ mod tests {
         );
     }
 
+    #[test]
+    fn zero_parent_client_size_is_none() {
+        assert_eq!(parent_client_size(0), None);
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn hidden_window_focus_request_keeps_keyboard_focus_unchanged() {
         use winit::application::ApplicationHandler;
+        use winit::dpi::PhysicalSize;
         use winit::event_loop::{ActiveEventLoop, EventLoop};
         use winit::platform::windows::EventLoopBuilderExtWindows;
 
@@ -145,6 +205,17 @@ mod tests {
                 let before = keyboard_focus::current();
                 assert!(!focus_child_window(&window).unwrap());
                 assert_eq!(keyboard_focus::current(), before);
+
+                let sized = event_loop
+                    .create_window(
+                        Window::default_attributes()
+                            .with_visible(false)
+                            .with_decorations(false)
+                            .with_inner_size(PhysicalSize::new(320, 200)),
+                    )
+                    .unwrap();
+                assert_eq!(parent_client_size(window_hwnd(&sized).unwrap()), Some((320, 200)));
+
                 self.0 = true;
                 event_loop.exit();
             }

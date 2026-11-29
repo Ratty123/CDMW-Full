@@ -100,15 +100,39 @@ class PreviewPortals:
         for identifier in list(self._attached.keys() - visible):
             viewport = self._attached[identifier][0]
             if not isValid(viewport) or identifier not in document.portals:
-                self._attached.pop(identifier, None)
-                placeholder = self._placeholders.pop(identifier, None)
-                if placeholder is not None and isValid(placeholder):
-                    placeholder.hide()
-                    placeholder.deleteLater()
-                if isValid(viewport):
-                    viewport.hide()
+                self._restore_one(identifier)
             else:
                 viewport.hide()
+
+    def _restore_one(self, identifier: str) -> None:
+        attached = self._attached.pop(identifier, None)
+        placeholder = self._placeholders.pop(identifier, None)
+        if attached is not None:
+            viewport, parent, layout, position = attached
+            if isValid(viewport):
+                viewport.clearMask()
+                if isinstance(parent, QSplitter) and isValid(parent):
+                    slot = parent.indexOf(placeholder) if placeholder is not None and isValid(placeholder) else -1
+                    if slot >= 0:
+                        parent.replaceWidget(slot, viewport)
+                    else:
+                        parent.insertWidget(max(0, position), viewport)
+                    viewport.show()
+                elif parent is not None and isValid(parent):
+                    viewport.setParent(parent)
+                    if layout is not None and isValid(layout):
+                        if placeholder is not None and isValid(placeholder):
+                            self._replace_widget(layout, placeholder, viewport)
+                        elif hasattr(layout, "insertWidget"):
+                            layout.insertWidget(max(0, position), viewport, 1)
+                        else:
+                            layout.addWidget(viewport)
+                    viewport.show()
+                else:
+                    viewport.hide()
+        if placeholder is not None and isValid(placeholder):
+            placeholder.hide()
+            placeholder.deleteLater()
 
     @staticmethod
     def _replace_widget(layout, before, after):
@@ -130,31 +154,8 @@ class PreviewPortals:
         return QRect(*(round(v * ratio) for v in value))
 
     def restore(self):
-        for identifier, (viewport, parent, layout, position) in self._attached.items():
-            if not isValid(viewport):
-                continue
-            viewport.clearMask()
-            placeholder = self._placeholders.get(identifier)
-            if isinstance(parent, QSplitter) and isValid(parent):
-                # Put the viewport back into its splitter slot (the splitter reparents it).
-                slot = parent.indexOf(placeholder) if placeholder is not None and isValid(placeholder) else -1
-                if slot >= 0:
-                    parent.replaceWidget(slot, viewport)
-                else:
-                    parent.insertWidget(max(0, position), viewport)
-                viewport.show()
-                continue
-            if parent is not None and isValid(parent):
-                viewport.setParent(parent)
-                if layout is not None and isValid(layout):
-                    placeholder = self._placeholders.get(identifier)
-                    if placeholder is not None and isValid(placeholder):
-                        self._replace_widget(layout, placeholder, viewport)
-                    elif hasattr(layout, "insertWidget"):
-                        layout.insertWidget(max(0, position), viewport, 1)
-                    else:
-                        layout.addWidget(viewport)
-                viewport.show()
+        for identifier in list(self._attached):
+            self._restore_one(identifier)
         for placeholder in self._placeholders.values():
             if isValid(placeholder):
                 placeholder.hide()
