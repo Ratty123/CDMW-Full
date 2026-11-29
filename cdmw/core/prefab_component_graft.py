@@ -55,7 +55,6 @@ from cdmw.core.prefab_binary import (
     PrefabDocument,
     PrefabType,
     decode_prefab_binary,
-    pointer_sites,
     walk_is_determined,
 )
 from cdmw.core.prefab_binary_edit import PrefabEditError
@@ -407,9 +406,27 @@ def graft_prefab_component(
     #    spans the string grows with it (the element's own name record spans everything;
     #    the member's pointee spans its path), later positions shift, nothing else changes
     local_sites = [site - d_start for site in donor_sites]
-    fields = [(_d_name_site + 4 - d_start, d_end - 4 - d_start)]
-    fields += [(site + 4 - d_start, field - d_start) for site, field in ddoc.pointee_length_fields if d_start <= site < d_end]
+    field_by_offset: dict[int, int] = {d_end - 4 - d_start: _d_name_site + 4 - d_start}
+    for site, field in ddoc.pointee_length_fields:
+        if d_start <= site < d_end:
+            local_field = field - d_start
+            local_start = site + 4 - d_start
+            existing_start = field_by_offset.get(local_field)
+            if existing_start is not None and existing_start != local_start:
+                raise PrefabEditError(f"conflicting donor pointee length field at 0x{field:x}")
+            field_by_offset[local_field] = local_start
+    fields = [(pointee_start, field_at) for field_at, pointee_start in field_by_offset.items()]
     wanted = {str(old): str(new) for old, new in dict(path_replacements or {}).items() if str(old) and str(new)}
+    replaced_by_offset = {
+        item.offset: wanted[item.text]
+        for item in donor_object.resources
+        if item.text in wanted
+    }
+    expected_grafted_strings = tuple(
+        replaced_by_offset.get(item.offset, item.text)
+        for item in ddoc.all_strings()
+        if d_start <= item.offset < d_end
+    )
     resources = []
     edits = []
     for item in donor_object.resources:
@@ -445,15 +462,32 @@ def graft_prefab_component(
     struct.pack_into("<I", out, header_at + 24, tdoc.blob_length + growth)
     count_at = t_coll.header_offset + t_coll.header_width - 4 + shift
     struct.pack_into("<I", out, count_at, t_coll.count + 1)
-    for site in pointer_sites(target_data, tdoc.blob_offset, tdoc.blob_length):
-        moved = site + shift + (growth if site >= insert_at else 0)
+    for pointer in tdoc.pointers:
+        moved = pointer.site + shift + (growth if pointer.site >= insert_at else 0)
         struct.pack_into("<I", out, moved, moved + 4)
     new_element_at = insert_at + shift
     for site in local_sites:
         moved = new_element_at + site
         struct.pack_into("<I", out, moved, moved + 4)
     result = bytes(out)
-    _verify_graft(result, tdoc, donor_object, tuple(resources), len(added), len(donor_sites), growth)
+    expected_donor_fields = (
+        len(fields)
+        if tdoc.reading == READING_GROUP_LISTS and ddoc.reading == READING_GROUP_LISTS
+        else None
+    )
+    _verify_graft(
+        result,
+        tdoc,
+        donor_object,
+        tuple(resources),
+        len(added),
+        len(donor_sites),
+        growth,
+        new_element_at=new_element_at,
+        target_collection_index=t_index,
+        expected_grafted_strings=expected_grafted_strings,
+        expected_donor_fields=expected_donor_fields,
+    )
     proof = [
         f"Appended {len(added)} type declaration(s): {', '.join(item.type_name for item in added) or 'none'}.",
         f"Grafted a {component_type} element of {growth} bytes with {len(donor_sites)} pointer(s) after element {len(t_coll.elements) - 1} of {collection_member}.",
@@ -465,29 +499,55 @@ def graft_prefab_component(
     )
 
 
-def _verify_graft(result: bytes, before: PrefabDocument, donor_object, resources: Tuple[str, ...], types_added: int, donor_pointers: int, growth: int) -> None:
+def _verify_graft(
+    result: bytes,
+    before: PrefabDocument,
+    donor_object,
+    resources: Tuple[str, ...],
+    types_added: int,
+    donor_pointers: int,
+    growth: int,
+    *,
+    new_element_at: int,
+    target_collection_index: int,
+    expected_grafted_strings: Tuple[str, ...],
+    expected_donor_fields: Optional[int],
+) -> None:
     try:
         after = decode_prefab_binary(result)
     except PrefabBinaryError as exc:
         raise PrefabEditError(f"the grafted prefab does not read back: {exc}") from exc
     if not after.walk_complete:
         raise PrefabEditError(f"the grafted prefab no longer reads all the way through: {after.walk_note}")
+    if before.reading == READING_GROUP_LISTS and after.reading != READING_GROUP_LISTS:
+        raise PrefabEditError("the grafted prefab dropped out of group-lists reading")
+    if expected_donor_fields is not None and len(after.pointee_length_fields) != len(before.pointee_length_fields) + expected_donor_fields:
+        raise PrefabEditError("the grafted prefab has the wrong number of pointee length fields")
+    if not walk_is_determined(result, document=after):
+        raise PrefabEditError("the grafted prefab's walk is no longer determined")
     if len(after.types) != len(before.types) + types_added:
         raise PrefabEditError("the grafted prefab declares the wrong number of types")
     if len(after.objects) != len(before.objects) + 1:
         raise PrefabEditError(f"the grafted prefab reads back {len(after.objects)} object(s), expected {len(before.objects) + 1}")
+    if target_collection_index >= len(after.collections):
+        raise PrefabEditError("the grafted prefab reads back with fewer collections")
+    before_coll = before.collections[target_collection_index]
+    after_coll = after.collections[target_collection_index]
+    if after_coll.member_name != before_coll.member_name or after_coll.count != before_coll.count + 1 or len(after_coll.elements) != after_coll.count:
+        raise PrefabEditError("the grafted prefab's target collection did not grow cleanly")
     grafted = [o for o in after.objects if o.component_type == donor_object.component_type and o.member_names == donor_object.member_names and tuple(r.text for r in o.resources) == tuple(resources)]
     if not grafted:
         raise PrefabEditError("the grafted object does not read back with the donor element's members and resources")
-    # the target's own strings survive in order; the donor element's join them once each
-    remaining = [item.text for item in after.all_strings()]
-    for text in list(resources) + [item.text for item in donor_object.texts]:
-        if text not in remaining:
-            raise PrefabEditError(f"the grafted element's string {text!r} did not read back")
-        remaining.remove(text)
-    if remaining != [item.text for item in before.all_strings()]:
+    # Check grafted strings inside the spliced span separately from the target's
+    # own strings so duplicate or repeated paths never misalign the order check.
+    graft_end = new_element_at + growth
+    grafted_after = tuple(item.text for item in after.all_strings() if new_element_at <= item.offset < graft_end)
+    if grafted_after != expected_grafted_strings:
+        raise PrefabEditError("the grafted element's strings did not read back in order")
+    target_after = [item.text for item in after.all_strings() if not (new_element_at <= item.offset < graft_end)]
+    if target_after != [item.text for item in before.all_strings()]:
         raise PrefabEditError("the target's own strings did not survive the graft in order")
-    if len(pointer_sites(result, after.blob_offset, after.blob_length)) != len(before.pointers) + donor_pointers:
+    if len(after.pointers) != len(before.pointers) + donor_pointers:
         raise PrefabEditError("the grafted prefab has the wrong number of pointers")
     if after.blob_length != before.blob_length + growth:
         raise PrefabEditError("the grafted prefab's blob is not the size the graft implies")

@@ -25,17 +25,22 @@ class EffectPlanningMixin:
             self.manifest["effect"] = None
             self.manifest["effects"] = []
             return None
-        records = []
-        for index, layer in enumerate(layers):
+        resolved_layers = []
+        for layer in layers:
             from cdmw.services.effect_reference import resolve_effect_reference
             reference = resolve_effect_reference(self.snapshot, layer.reference)
             if reference != layer.reference:
                 self.summary.append(f"effect reference: {layer.reference} resolved to shipped {reference}")
                 layer = replace(layer, kind=reference.rsplit(".", 2)[1])
-            spec = replace(self.spec, effect=layer.reference, effect_scale=layer.scale, effect_offset=layer.offset, effect_rotation_degrees=layer.rotation, effect_look=layer.look, effect_layers=None)
-            compatibility = inspect_effect_targets(self.snapshot, spec)
-            if not compatibility.supported:
-                raise NewItemPlanError("; ".join(compatibility.errors))
+            resolved_layers.append(layer)
+        compatibility = inspect_effect_targets(
+            self.snapshot,
+            replace(self.spec, effect_layers=tuple(resolved_layers)),
+        )
+        if not compatibility.supported:
+            raise NewItemPlanError("; ".join(compatibility.errors))
+        records = []
+        for index, layer in enumerate(resolved_layers):
             record = {"path": layer.reference, "name": layer.name, "donor": EFFECT_DONOR_PREFAB, "prefabs": []}
             reference = self._clone_effect_for_look(layer, index, record)
             self.effect_outputs.append((layer, reference, record))

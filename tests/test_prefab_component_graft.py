@@ -60,7 +60,7 @@ class _Blob:
         self.out += struct.pack("<I", self.here - pointee_start)
 
 
-def build_prefab(*, component: str, member_kind: str, value: str, with_transform: bool = False, owner: bytes = b"\x00" * 8, pointee_type: str = "Path", preamble: bytes = b"") -> bytes:
+def build_prefab(*, component: str, member_kind: str, value: str, with_transform: bool = False, owner: bytes = b"\x00" * 8, pointee_type: str = "Path", preamble: bytes = b"", terminator: bool = True) -> bytes:
     """A root SceneObject whose `_components` holds one element of `component`.
 
     `member_kind` is "string" (a `staticstringA` member, the `_shrinkTag` shape),
@@ -113,10 +113,11 @@ def build_prefab(*, component: str, member_kind: str, value: str, with_transform
         pointee = blob.pointer()
         blob.out += struct.pack("<I", 0) + _text(value)
         blob.length_field(pointee)
-        if member_kind == "object":
+        if member_kind == "object" and terminator:
             blob.out += b"\x01"
     blob.length_field(name_start)
-    blob.out += b"\x01"                                               # terminator
+    if terminator:
+        blob.out += b"\x01"                                               # terminator
     data_header = struct.pack("<III", 1, base + len(blob.out), 0) + struct.pack("<Q", 0xFFFFFFFFFFFFFFFF) + struct.pack("<II", base, len(blob.out))
     return bytes(header + pool + data_header + blob.out)
 
@@ -239,7 +240,12 @@ class VanillaGraftTests(unittest.TestCase):
             result = graft_prefab_component(data, spear, path_replacements={"pafx_kliff_titan_lightning_spear_loop_001a.level.effect": "fx_cc_firesweapon_a__fire1.level.effect"}, offset_transform=encode_transform())
             after = decode_prefab_binary(result.data)
             self.assertTrue(after.walk_complete, path)
+            self.assertEqual(after.reading, "group-lists", path)
             self.assertTrue(walk_is_determined(result.data), path)
+            second = graft_prefab_component(result.data, spear, path_replacements={"pafx_kliff_titan_lightning_spear_loop_001a.level.effect": "fx_gimmick_troll_cube_c__electric1.level.effect"}, offset_transform=encode_transform())
+            after_second = decode_prefab_binary(second.data)
+            self.assertTrue(after_second.walk_complete, path)
+            self.assertEqual(after_second.reading, "group-lists", path)
             effect = [o for o in after.objects if o.component_type == "EffectComponent"]
             self.assertEqual(len(effect), 1, path)
             self.assertEqual([r.text for r in effect[0].resources], ["fx_cc_firesweapon_a__fire1.level.effect"], path)
@@ -321,3 +327,91 @@ def test_a_graft_into_a_list_whose_preamble_lists_keys_is_refused() -> None:
         graft_prefab_component(keyed, donor, component_type="Glow")
     empty = build_prefab(component="Mesh", member_kind="string", value="a/mesh.pac", preamble=bytes(13))
     assert graft_prefab_component(empty, donor, component_type="Glow").data
+
+
+def test_group_lists_graft_keeps_exact_closing_length_and_supports_chained_and_repeated_layers() -> None:
+    """Group-lists donor elements already include their closing name-length field in
+    `pointee_length_fields`; a second length shift drops the result out of `group-lists`
+    and breaks the next graft (`no name-length field after 0x...`)."""
+
+    from cdmw.core.prefab_binary import READING_GROUP_LISTS
+
+    target = build_prefab(component="Mesh", member_kind="string", value="a/mesh.pac", preamble=bytes(13), terminator=False)
+    donor = build_prefab(component="EffectComponent", member_kind="object", value="fx_a_baseline_long_name.level.effect", preamble=bytes(13), terminator=False)
+    assert decode_prefab_binary(target).reading == READING_GROUP_LISTS
+    assert decode_prefab_binary(donor).reading == READING_GROUP_LISTS
+
+    first = graft_prefab_component(
+        target,
+        donor,
+        component_type="EffectComponent",
+        path_replacements={"fx_a_baseline_long_name.level.effect": "fx_short.level.effect"},
+    )
+    after_first = decode_prefab_binary(first.data)
+    assert after_first.walk_complete
+    assert after_first.reading == READING_GROUP_LISTS
+
+    # Verify the grafted element's closing name-length field equals its distance from the name pointee.
+    el_start = first.element_offset
+    el_end = el_start + first.element_length
+    name_site = next(p.site for p in after_first.pointers if el_start <= p.site < el_end)
+    assert struct.unpack_from("<I", first.data, el_end - 4)[0] == (el_end - 4) - (name_site + 4)
+
+    second = graft_prefab_component(
+        first.data,
+        donor,
+        component_type="EffectComponent",
+        path_replacements={"fx_a_baseline_long_name.level.effect": "fx_much_longer_second_effect_name.level.effect"},
+    )
+    third = graft_prefab_component(
+        second.data,
+        donor,
+        component_type="EffectComponent",
+        path_replacements={"fx_a_baseline_long_name.level.effect": "fx_short.level.effect"},
+    )
+    after_third = decode_prefab_binary(third.data)
+    assert after_third.walk_complete
+    assert after_third.reading == READING_GROUP_LISTS
+    assert [o.component_type for o in after_third.objects] == ["Mesh", "EffectComponent", "EffectComponent", "EffectComponent"]
+    assert [r.text for r in after_third.resource_strings()] == [
+        "fx_short.level.effect",
+        "fx_much_longer_second_effect_name.level.effect",
+        "fx_short.level.effect",
+    ]
+
+    # Grafting onto a target that already carries the exact same effect path also succeeds.
+    onto_donor = graft_prefab_component(
+        donor,
+        donor,
+        component_type="EffectComponent",
+        path_replacements={"fx_a_baseline_long_name.level.effect": "fx_a_baseline_long_name.level.effect"},
+    )
+    after_donor = decode_prefab_binary(onto_donor.data)
+    assert after_donor.walk_complete and after_donor.reading == READING_GROUP_LISTS
+
+
+def test_graft_ignores_coincidental_pointer_matches_in_name_and_value_bytes() -> None:
+    """When shifted object bytes happen to form `u32 == offset + 4` (such as `00 0d 00 00`
+    before a 13-byte name at 0xcfc), the graft must neither relocate those bytes nor fail
+    pointer-count verification."""
+
+    from cdmw.core.prefab_binary import READING_GROUP_LISTS, pointer_sites
+
+    donor = build_prefab(component="EffectComponent", member_kind="object", value="fx_a.level.effect", preamble=bytes(13), terminator=False)
+    # Verify with a target whose Transform member bytes equal `post_graft_offset + 4`.
+    placed = build_prefab(component="Mesh", member_kind="object", value="mesh.pac", with_transform=True, preamble=bytes(13), terminator=False)
+    tdoc = decode_prefab_binary(placed)
+    assert tdoc.reading == READING_GROUP_LISTS
+    shift = len(encode_prefab_type(next(t for t in decode_prefab_binary(donor).types if t.type_name == "EffectComponent")))
+    transform_offset = tdoc.objects[0].numbers[0].offset
+    mutated = bytearray(placed)
+    # Put a coincidental `offset + 4` in the *post-shift* coordinate at transform_offset!
+    struct.pack_into("<I", mutated, transform_offset, transform_offset + shift + 4)
+    target = bytes(mutated)
+    result = graft_prefab_component(target, donor, component_type="EffectComponent")
+    after = decode_prefab_binary(result.data)
+    assert after.walk_complete and after.reading == READING_GROUP_LISTS
+    # The raw byte scanner sees the coincidental u32 in the Transform, but walked pointers do not.
+    assert (transform_offset + shift) in pointer_sites(result.data, after.blob_offset, after.blob_length)
+    assert (transform_offset + shift) not in {p.site for p in after.pointers}
+    assert struct.unpack_from("<I", result.data, transform_offset + shift)[0] == transform_offset + shift + 4

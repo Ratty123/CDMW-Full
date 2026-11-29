@@ -67,7 +67,6 @@ from cdmw.core.prefab_binary import (
     PrefabCollection,
     PrefabDocument,
     decode_prefab_binary,
-    pointer_sites,
     walk_is_determined,
 )
 from cdmw.core.prefab_binary_edit import (
@@ -201,7 +200,7 @@ def _enclosing_fields(
     record. One that straddles either boundary would be cut in half, so it is
     refused rather than reasoned about.
     """
-    sites = pointer_sites(data, document.blob_offset, document.blob_length)
+    sites = tuple(p.site for p in document.pointers)
     touching = affected_length_fields(
         data,
         document,
@@ -285,7 +284,7 @@ def _resize(data: bytes, collection_index: int, element_index: int, *, insert: b
     # The header always precedes its elements, so the count never moves.
     struct.pack_into("<I", rebuilt, collection.count_offset, count_after)
 
-    sites = pointer_sites(payload, document.blob_offset, document.blob_length)
+    sites = tuple(p.site for p in document.pointers)
     relocated = _spliced_pointer_sites(sites, start, end, at, delta)
     for site in relocated:
         struct.pack_into("<I", rebuilt, site, site + 4)
@@ -403,7 +402,7 @@ def _verify_resize(
             f"The resized prefab reads back with {len(after.pointee_length_fields)} "
             f"pointee length field(s) intact, expected {expected_fields}"
         )
-    found = pointer_sites(rebuilt, after.blob_offset, after.blob_length)
+    found = tuple(p.site for p in after.pointers)
     if len(found) != expected_pointers:
         raise PrefabEditError(
             f"The resized prefab holds {len(found)} pointer(s), expected {expected_pointers}"

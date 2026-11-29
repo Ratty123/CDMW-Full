@@ -498,8 +498,17 @@ class PresentationDocument:
                 props['management_warning'] = bool(widget.property('modManagementWarning'))
         elif isinstance(widget, QProgressBar):
             node["kind"] = "progress"
-            props.update(value=widget.value(), minimum=widget.minimum(), maximum=widget.maximum(),
-                         text=widget.text(), indeterminate=widget.maximum() == widget.minimum())
+            text_visible = widget.isTextVisible()
+            props.update(
+                value=widget.value(),
+                minimum=widget.minimum(),
+                maximum=widget.maximum(),
+                text=widget.text() if text_visible else "",
+                text_visible=text_visible,
+                indeterminate=widget.maximum() == widget.minimum(),
+            )
+            if 0 < widget.maximumHeight() < 16777215:
+                props["height"] = widget.maximumHeight()
         elif isinstance(widget, QTabWidget):
             node["kind"] = "column" if widget.tabBar().isHidden() else "tabs"
             props.update(selected=widget.currentIndex(), tabs=[

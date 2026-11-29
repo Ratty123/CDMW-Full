@@ -3838,3 +3838,102 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
         }
     }
 }
+
+#[test]
+fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
+    let context = egui::Context::default();
+    let mut view = PresentationView::default();
+    let mut root = control("root", "column", "", json!({}));
+    root.children = vec![
+        control(
+            "thin-zero",
+            "progress",
+            "",
+            json!({"value": 0, "minimum": 0, "maximum": 4, "text": "", "text_visible": false, "height": 6, "indeterminate": false}),
+        ),
+        control(
+            "text-zero",
+            "progress",
+            "",
+            json!({"value": 0, "minimum": 0, "maximum": 100, "text": "0%", "text_visible": true, "indeterminate": false}),
+        ),
+        control(
+            "half",
+            "progress",
+            "",
+            json!({"value": 50, "minimum": 0, "maximum": 100, "text": "50%", "text_visible": true, "indeterminate": false}),
+        ),
+        control(
+            "busy",
+            "progress",
+            "",
+            json!({"text": "", "indeterminate": true}),
+        ),
+    ];
+    let mut state = state(root);
+    state.theme["accent"] = json!("#3daee9");
+    apply_theme(&context, &state.theme);
+    let accent = Color32::from_hex("#3daee9").unwrap();
+    let mut shapes = Vec::new();
+    for _ in 0..2 {
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 260.0),
+                )),
+                ..Default::default()
+            },
+            |ui| view.draw(ui, &state),
+        );
+        output.textures_delta.clear();
+        shapes = output.shapes;
+    }
+    assert!(view.errors.is_empty(), "{:?}", view.errors);
+
+    let thin = view.rects.iter().find(|r| r.id == "thin-zero").unwrap();
+    assert!((thin.rect[3] - 6.0).abs() <= 0.5, "expected ~6px height, got {:?}", thin.rect);
+    let thin_rect = egui::Rect::from_min_size(
+        egui::pos2(thin.rect[0], thin.rect[1]),
+        egui::vec2(thin.rect[2], thin.rect[3]),
+    );
+
+    let text_zero = view.rects.iter().find(|r| r.id == "text-zero").unwrap();
+    let text_zero_rect = egui::Rect::from_min_size(
+        egui::pos2(text_zero.rect[0], text_zero.rect[1]),
+        egui::vec2(text_zero.rect[2], text_zero.rect[3]),
+    );
+
+    let half = view.rects.iter().find(|r| r.id == "half").unwrap();
+    let half_rect = egui::Rect::from_min_size(
+        egui::pos2(half.rect[0], half.rect[1]),
+        egui::vec2(half.rect[2], half.rect[3]),
+    );
+
+    let has_accent_rect_in = |bounds: egui::Rect| {
+        shapes.iter().any(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Rect(rect) => {
+                rect.fill == accent && bounds.intersects(rect.rect)
+            }
+            _ => false,
+        })
+    };
+    assert!(!has_accent_rect_in(thin_rect), "0% thin bar must not paint an accent dot");
+    assert!(!has_accent_rect_in(text_zero_rect), "0% text bar must not paint an accent dot");
+    assert!(has_accent_rect_in(half_rect), "50% bar must paint accent fill");
+
+    let texts_in = |bounds: egui::Rect| -> Vec<String> {
+        shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Text(text) if bounds.contains(text.pos) => {
+                    Some(text.galley.job.text.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(texts_in(thin_rect).is_empty(), "hidden-text progress bar must not draw 0%");
+    assert!(texts_in(text_zero_rect).iter().any(|t| t == "0%"));
+    assert!(texts_in(half_rect).iter().any(|t| t == "50%"));
+}

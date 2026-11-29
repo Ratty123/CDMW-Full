@@ -59,7 +59,6 @@ from cdmw.core.prefab_binary import (
     PrefabDocument,
     PrefabPointeeLayout,
     decode_prefab_binary,
-    pointer_sites,
     walk_is_determined,
 )
 from cdmw.core.prefab_binary_edit import PrefabEditError, _patch_data_header, affected_length_fields
@@ -112,7 +111,7 @@ def _splice(data: bytes, document: PrefabDocument, at: int, removed: int, insert
 
     delta = len(inserted) - removed
     end = at + removed
-    sites = pointer_sites(data, document.blob_offset, document.blob_length)
+    sites = tuple(p.site for p in document.pointers)
     if any(at <= site < end for site in sites):
         raise PrefabPresenceError("A pointer lies inside the bytes being removed; refusing to splice.")
     if not mask_offset + len(mask) <= at:

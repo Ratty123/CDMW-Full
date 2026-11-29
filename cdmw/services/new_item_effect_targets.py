@@ -101,22 +101,23 @@ def inspect_effect_targets(snapshot: NewItemSnapshot, spec: NewItemSpec, *, stop
     except Exception as exc:  # noqa: BLE001 - preflight reports the archive read failure
         return EffectTargetCompatibility(False, targets, (f"The visual-effect donor prefab could not be read: {exc}",))
     errors: list[str] = []
-    for reference in resolved_references:
-        for path in targets:
-            raise_if_cancelled(stop_event)
-            try:
-                source = snapshot.payload(path)
-                graft_prefab_component(
-                    source,
+    for path in targets:
+        raise_if_cancelled(stop_event)
+        try:
+            current = snapshot.payload(path)
+            for reference in resolved_references:
+                raise_if_cancelled(stop_event)
+                current = graft_prefab_component(
+                    current,
                     donor,
                     component_type="EffectComponent",
                     path_replacements={EFFECT_DONOR_PATH: reference},
                     offset_transform=encode_transform(),
-                )
-            except (PrefabEditError, KeyError, OSError, RuntimeError, ValueError) as exc:
-                message = f"{path} cannot carry the visual effect: {exc}"
-                if message not in errors:
-                    errors.append(message)
+                ).data
+        except (PrefabEditError, KeyError, OSError, RuntimeError, ValueError) as exc:
+            message = f"{path} cannot carry the visual effect: {exc}"
+            if message not in errors:
+                errors.append(message)
     return EffectTargetCompatibility(not errors, targets, tuple(errors))
 
 

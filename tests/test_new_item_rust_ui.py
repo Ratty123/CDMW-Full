@@ -391,3 +391,50 @@ def test_output_loading_indicator_renders_beside_destination_actions_in_rust_ui(
 
     settled_dest = destination_group(bridge.snapshot())
     assert [n for n in walk(settled_dest) if n.get("kind") == "progress"] == []
+
+
+def test_progress_protocol_respects_text_visibility_and_compact_height(studio):
+    from PySide6.QtWidgets import QProgressBar
+
+    _fixture, tab, bridge = studio
+    panel = tab.output_panel
+    tab.show_step(6)
+    QApplication.processEvents()
+
+    def find_progress(doc):
+        def walk(node):
+            if isinstance(node, dict):
+                yield node
+                for child in node.get("children") or ():
+                    yield from walk(child)
+
+        return next(n for n in walk(doc["root"]) if n.get("kind") == "progress")
+
+    tab.controller._thread = object()
+    tab.controller._lane = "plan"
+    panel._busy_changed(True)
+    panel._operation_progress("plan", 1, 4, "Prepared materials: 1/4.")
+    QApplication.processEvents()
+    try:
+        node = find_progress(bridge.snapshot())
+        assert node["props"]["indeterminate"] is False
+        assert node["props"]["text_visible"] is False
+        assert node["props"]["text"] == ""
+        assert node["props"]["height"] == 6
+    finally:
+        tab.controller._thread = None
+        tab.controller._lane = ""
+        panel._busy_changed(False)
+        QApplication.processEvents()
+
+    visible_bar = QProgressBar()
+    visible_bar.setRange(0, 100)
+    visible_bar.setValue(50)
+    visible_bar.setTextVisible(True)
+    described = bridge.document._describe(visible_bar, "bar-1", {"id": "bar-1", "name": "", "props": {}, "children": []})
+    assert described is None
+    node = {"id": "bar-1", "name": "", "props": {}, "children": []}
+    bridge.document._describe(visible_bar, "bar-1", node)
+    assert node["props"]["text_visible"] is True
+    assert node["props"]["text"] == "50%"
+    assert "height" not in node["props"]

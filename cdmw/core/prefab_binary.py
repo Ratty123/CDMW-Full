@@ -668,6 +668,7 @@ class _BlobCursor:
         "departed",
         "pointee_layouts",
         "header_span",
+        "walked_pointers",
     )
 
     def __init__(
@@ -715,6 +716,7 @@ class _BlobCursor:
         # last one _pointee_header accepted: (absolute width offset, width).
         self.pointee_layouts: list[PrefabPointeeLayout] = []
         self.header_span: tuple[int, int] = (-1, 0)
+        self.walked_pointers: list[int] = []
         self.stopped_at = -1
         # Collections in the order they were read, with their element spans.
         self.collections: list[PrefabCollection] = []
@@ -916,6 +918,7 @@ def _read_pointer(
     target = cursor.u32()
     if target != cursor.base + cursor.pos:
         raise PrefabBinaryError(f"pointer at 0x{cursor.pos:x} is not self-relative")
+    cursor.walked_pointers.append(site)
     start = cursor.pos
     if cursor.u16() not in _RECORD_Z or cursor.u16() != 0:
         raise PrefabBinaryError(f"unexpected pointee header at 0x{start:x}")
@@ -1509,9 +1512,11 @@ def _read_name_record(cursor: _BlobCursor, *, indexed: bool = False) -> str:
         else:
             raise PrefabBinaryError(f"no name record near 0x{cursor.pos:x}")
         cursor.take(8)  # owner
+    site = cursor.base + cursor.pos
     target = cursor.u32()
     if target != cursor.base + cursor.pos:
         raise PrefabBinaryError("name pointer is not self-relative")
+    cursor.walked_pointers.append(site)
     cursor.name_start = cursor.pos
     if cursor.u16() not in _RECORD_Z:
         raise PrefabBinaryError("unexpected name record header")
@@ -1953,13 +1958,18 @@ def _read_prefab(
         stated_layouts or group_lists,
         group_lists,
     )
+    pointer_offsets = (
+        tuple(sorted(cursor.walked_pointers))
+        if complete
+        else pointer_sites(payload, header.blob_offset, header.blob_length)
+    )
     pointers = tuple(
         PrefabPointer(
             site=site,
             owner=int.from_bytes(payload[max(0, site - 8) : site], "little"),
             target=site + 4,
         )
-        for site in pointer_sites(payload, header.blob_offset, header.blob_length)
+        for site in pointer_offsets
     )
     return PrefabDocument(
         version=header.version,

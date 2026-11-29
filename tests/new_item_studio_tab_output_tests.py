@@ -1140,3 +1140,29 @@ class _TabOutputMixin:
             self.assertIs(controller.plan, ready_plan)
             self.assertTrue(controller.has_current_plan)
             self.assertIn("Ready", panel.plan_state.plain_text())
+
+    def test_output_progress_stays_indeterminate_until_multi_item_progress_advances(self) -> None:
+        tab = self._tab()
+        tab.prefill_template(TEMPLATE)
+        tab.show_step(6)
+        controller, panel = tab.controller, tab.output_panel
+        controller._thread = object()
+        controller._lane = "plan"
+        try:
+            panel._busy_changed(True)
+            self.assertEqual(panel.busy_bar.maximum(), 0)
+            # Single-material or 0/N initial updates must not render a stuck 0% determinate bar.
+            panel._operation_progress("plan", 0, 1, "Material 1/1: sword. Compressing colour texture...")
+            self.assertEqual(panel.busy_bar.maximum(), 0)
+            panel._operation_progress("plan", 0, 4, "Material 1/4: sword. Compressing colour texture...")
+            self.assertEqual(panel.busy_bar.maximum(), 0)
+            # Completing at least one material in a multi-material bake drives determinate progress.
+            panel._operation_progress("plan", 1, 4, "Prepared materials: 1/4.")
+            self.assertEqual(panel.busy_bar.maximum(), 4)
+            self.assertEqual(panel.busy_bar.value(), 1)
+            panel._operation_progress("plan", 0, 0, "Planning model files...")
+            self.assertEqual(panel.busy_bar.maximum(), 0)
+        finally:
+            controller._thread = None
+            controller._lane = ""
+            panel._busy_changed(False)

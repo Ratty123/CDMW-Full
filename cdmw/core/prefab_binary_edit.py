@@ -130,6 +130,8 @@ def _value_byte_mask(data: bytes, document: PrefabDocument) -> bytes:
 
 def _blob_pointer_sites(data: bytes, document: PrefabDocument) -> tuple[int, ...]:
     """Pointer sites in the blob, excluding coincidental matches inside decoded values."""
+    if document.walk_complete:
+        return tuple(pointer.site for pointer in document.pointers)
     in_value = _value_byte_mask(data, document)
     known = {site for site, _field in document.pointee_length_fields}
     return tuple(

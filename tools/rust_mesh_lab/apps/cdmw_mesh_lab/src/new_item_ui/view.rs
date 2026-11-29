@@ -486,25 +486,18 @@ impl PresentationView {
             "separator" => Some(ui.separator()),
             "progress" => {
                 if node.flag("indeterminate") {
+                    let text = node.text("text");
                     Some(
                         ui.horizontal(|ui| {
                             ui.spinner();
-                            ui.label(node.text("text"));
+                            if !text.is_empty() {
+                                ui.label(text);
+                            }
                         })
                         .response,
                     )
                 } else {
-                    let min = node.number("minimum", 0.0);
-                    let max = node.number("maximum", 100.0);
-                    Some(
-                        ui.add(
-                            egui::ProgressBar::new(
-                                ((node.number("value", min) - min) / (max - min).max(1.0)) as f32,
-                            )
-                            .text(node.text("text"))
-                            .desired_width(ui.available_width()),
-                        ),
-                    )
+                    Some(self.progress_bar(ui, node))
                 }
             }
             "viewport" => {
@@ -610,6 +603,64 @@ impl PresentationView {
             }
         }
         ui.advance_cursor_after_rect(rect);
+    }
+
+    fn progress_bar(&self, ui: &mut Ui, node: &Node) -> egui::Response {
+        let min = node.number("minimum", 0.0);
+        let max = node.number("maximum", 100.0);
+        let fraction = if max > min {
+            ((node.number("value", min) - min) / (max - min)).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
+        let text = node.text("text");
+        let show_text = progress_text_visible(node);
+        let height = progress_height(ui, node);
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width().max(48.0), height), egui::Sense::hover());
+        if ui.is_rect_visible(rect) {
+            let radius = (height * 0.5).min(4.0);
+            let painter = ui.painter();
+            painter.rect_filled(rect, radius, ui.visuals().widgets.inactive.bg_fill);
+            painter.rect_stroke(
+                rect,
+                radius,
+                ui.visuals().widgets.noninteractive.bg_stroke,
+                egui::StrokeKind::Inside,
+            );
+            let inner = rect.shrink(1.0);
+            let fill_rect = if fraction > 0.0 && inner.width() > 0.0 && inner.height() > 0.0 {
+                let fill_width = (inner.width() * fraction).clamp(2.0_f32.min(inner.width()), inner.width());
+                let fill_rect = egui::Rect::from_min_size(inner.min, Vec2::new(fill_width, inner.height()));
+                painter.with_clip_rect(inner).rect_filled(
+                    fill_rect,
+                    (radius - 1.0).max(0.0),
+                    ui.visuals().selection.bg_fill,
+                );
+                Some(fill_rect)
+            } else {
+                None
+            };
+            if show_text {
+                let galley = painter.layout_no_wrap(
+                    text.to_owned(),
+                    TextStyle::Button.resolve(ui.style()),
+                    ui.visuals().text_color(),
+                );
+                let text_pos = rect.center() - galley.size() * 0.5;
+                painter
+                    .with_clip_rect(rect)
+                    .galley(text_pos, galley.clone(), ui.visuals().text_color());
+                if let Some(fill_rect) = fill_rect {
+                    painter.with_clip_rect(fill_rect.intersect(rect)).galley(
+                        text_pos,
+                        galley,
+                        ui.visuals().selection.stroke.color,
+                    );
+                }
+            }
+        }
+        response
     }
 
     fn column(&mut self, ui: &mut Ui, children: &[Node]) {
@@ -2488,8 +2539,38 @@ fn minimum_width(ui: &Ui, node: &Node) -> f32 {
             .iter()
             .map(|child| minimum_width(ui, child))
             .fold(0.0, f32::max),
+        "progress" => {
+            if node.flag("indeterminate") && node.text("text").is_empty() {
+                control_height(ui)
+            } else {
+                96.0
+            }
+        }
         _ => 180.0,
     }
+}
+
+fn progress_text_visible(node: &Node) -> bool {
+    !node.text("text").is_empty()
+        && node
+            .props
+            .get("text_visible")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+}
+
+fn progress_height(ui: &Ui, node: &Node) -> f32 {
+    if progress_text_visible(node) {
+        return control_height(ui);
+    }
+    node.props
+        .get("height")
+        .and_then(Value::as_f64)
+        .filter(|value| *value > 0.0)
+        .map_or_else(
+            || control_height(ui),
+            |value| (value as f32).clamp(4.0, control_height(ui).max(4.0)),
+        )
 }
 
 /// A label's Qt contents margins (left, top, right, bottom), when it has any.
@@ -2679,6 +2760,13 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
                 } else {
                     0.0
                 }
+        }
+        "progress" => {
+            if node.flag("indeterminate") {
+                control_height(ui)
+            } else {
+                progress_height(ui, node)
+            }
         }
         _ => control_height(ui),
     }

@@ -11,7 +11,7 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 from cdmw.core.item_model_family import FamilyFile, FamilyPart, ItemModelFamily  # noqa: E402
 from cdmw.core.pappt_format import PartPrefabPart, PartPrefabRecord  # noqa: E402
-from cdmw.domain.new_item.spec import ModelSource, NewItemSpec, SheathedModel  # noqa: E402
+from cdmw.domain.new_item.spec import EffectLayer, ModelSource, NewItemSpec, SheathedModel  # noqa: E402
 from cdmw.services.new_item_effect_targets import effect_target_source_paths, inspect_effect_targets  # noqa: E402
 from cdmw.services.new_item_snapshot import EFFECT_DONOR_PATH, EFFECT_DONOR_PREFAB  # noqa: E402
 from test_prefab_component_graft import build_prefab  # noqa: E402
@@ -149,6 +149,50 @@ class EffectTargetTests(unittest.TestCase):
             sheathed_model=SheathedModel.OWN_MODEL,
         )
         self.assertEqual(targets, (base.files[0].path, sheath.prefab_path))
+
+    def test_multi_layer_preflight_chains_layers_across_group_list_prefabs(self) -> None:
+        from unittest.mock import patch
+        from cdmw.core.prefab_binary import READING_GROUP_LISTS, decode_prefab_binary
+
+        family = _family("Weapon")
+        prefab_path = family.files_for("prefab")[0].path
+        group_list_target = build_prefab(
+            component="SkinnedMeshComponent",
+            member_kind="pointer",
+            value=f"character/model/{Path(prefab_path).stem}.pac",
+            pointee_type="ResourceReferencePath_SkinnedMesh",
+            preamble=bytes(13),
+            terminator=False,
+        )
+        group_list_donor = build_prefab(
+            component="EffectComponent",
+            member_kind="object",
+            value=EFFECT_DONOR_PATH,
+            with_transform=True,
+            pointee_type="EffectDataReferencePath",
+            preamble=bytes(13),
+            terminator=False,
+        )
+        self.assertEqual(decode_prefab_binary(group_list_target).reading, READING_GROUP_LISTS)
+        self.assertEqual(decode_prefab_binary(group_list_donor).reading, READING_GROUP_LISTS)
+        snapshot = _Snapshot(
+            family,
+            {
+                EFFECT_DONOR_PREFAB: group_list_donor,
+                prefab_path: group_list_target,
+            },
+        )
+        spec = _spec(
+            effect=None,
+            effect_layers=(
+                EffectLayer(stem="fx_short", enabled=True),
+                EffectLayer(stem="fx_much_longer_second_effect_name", enabled=True),
+                EffectLayer(stem="fx_short", enabled=True),
+            ),
+        )
+        with patch("cdmw.services.effect_reference.resolve_effect_reference", side_effect=lambda _s, ref: ref):
+            result = inspect_effect_targets(snapshot, spec)
+        self.assertTrue(result.supported, result.errors)
 
 
 if __name__ == "__main__":

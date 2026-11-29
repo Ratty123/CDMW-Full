@@ -784,9 +784,12 @@ class OutputPanel(QGroupBox):
             return
         # Counts describe the current stage (for example, completed materials),
         # never an estimated percentage of the whole plan or a native encode.
-        self.busy_bar.setRange(0, max(0, total))
-        if total > 0:
-            self.busy_bar.setValue(max(0, min(current, total)))
+        # Keep single-item or 0/N stages indeterminate until at least one item finishes.
+        if total > 1 and current > 0:
+            self.busy_bar.setRange(0, total)
+            self.busy_bar.setValue(min(current, total))
+        else:
+            self.busy_bar.setRange(0, 0)
         self._busy_detail = str(detail)
         self._refresh_busy_detail()
 
