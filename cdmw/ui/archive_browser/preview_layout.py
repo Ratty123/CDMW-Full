@@ -99,6 +99,21 @@ class ArchivePreviewLayoutMixin:
         self.archive_preview_loose_toggle_button.setMinimumHeight(24)
         self.archive_preview_loose_toggle_button.setMaximumHeight(28)
         self.archive_preview_loose_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.archive_edit_game_table_button = QPushButton("Edit Table...")
+        self.archive_edit_game_table_button.setObjectName("ArchiveEditGameTableButton")
+        self.archive_edit_game_table_button.setProperty("primaryAction", True)
+        self.archive_edit_game_table_button.setToolTip(
+            "Edit values in this game data table and write a DMM mod or loose files."
+        )
+        self.archive_edit_game_table_button.setVisible(False)
+        self.archive_edit_game_table_button.setEnabled(False)
+        self.archive_edit_game_table_button.setMinimumWidth(96)
+        self.archive_edit_game_table_button.setMinimumHeight(24)
+        self.archive_edit_game_table_button.setMaximumHeight(28)
+        self.archive_edit_game_table_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.archive_edit_game_table_button.clicked.connect(
+            lambda _checked=False: self._open_current_archive_game_table_editor()
+        )
         self.archive_preview_zoom_out_button = QPushButton("-")
         self.archive_preview_zoom_out_button.setToolTip("Zoom out.")
         self.archive_preview_zoom_fit_button = QPushButton("Fit")
@@ -435,6 +450,7 @@ class ArchivePreviewLayoutMixin:
                     "data",
                     "Structured Data",
                     (
+                        ("Edit Game Table Values...", self.archive_edit_game_table_button),
                         ("Inspect Selected Sidecar", self.archive_sidecar_inspect_button),
                         ("Scan Sidecar Corpus", self.archive_sidecar_corpus_button),
                     ),
@@ -452,6 +468,7 @@ class ArchivePreviewLayoutMixin:
         archive_preview_title_row.addWidget(self.archive_preview_title_label, stretch=1)
         archive_preview_title_row.addWidget(self.archive_preview_role_badge)
         archive_preview_title_row.addWidget(self.archive_preview_warning_badge)
+        archive_preview_title_row.addWidget(self.archive_edit_game_table_button)
         archive_preview_title_row.addWidget(self.archive_preview_loose_toggle_button)
         archive_preview_title_row.addWidget(self.archive_asset_family_button)
         archive_preview_title_row.addWidget(self.archive_model_preview_settings_button)

@@ -120,15 +120,15 @@ def _audio_patch(browser, entry) -> str:
 
 
 def _game_table(browser, entry) -> str:
-    from cdmw.core.static_table_records import editable_kinds
+    from cdmw.core.static_table_records import DECODED_TABLES
     from cdmw.ui.archive_browser.game_table_actions import table_kind
 
     why = _only(".staticinfoheader", ".staticinfobody")(browser, entry)
     if why:
         return why
-    if table_kind(entry.path) in editable_kinds():
+    if table_kind(entry.path) in DECODED_TABLES:
         return ""
-    return f"CDMW has no proven values to edit in the {table_kind(entry.path) or 'this'} table."
+    return f"CDMW has no closed record schema to edit {table_kind(entry.path) or 'this'} safely yet."
 
 
 def _open_set(browser, entry) -> None:

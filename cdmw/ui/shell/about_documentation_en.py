@@ -558,12 +558,13 @@ class AboutDocumentationEnglishMixin:
                 <p>Edit Game Table Values also offers AI movement speeds and the pushed object speed rate (experimental, not tested in game).</p>
                 <h4>Edit game table values</h4>
                 <ol>
-                  <li>In Archive Browser, right-click a game data table (<code>.staticinfoheader</code> or <code>.staticinfobody</code>), such as inventory or dropsetinfo, and choose Edit Game Table Values....</li>
-                  <li>Pick a table and click Load table, then select a row. Type part of a name or a key to filter the rows.</li>
-                  <li>Select a value, type the new value and click Set value. The changes list collects every change for this mod, across tables.</li>
-                  <li>Name the mod and click Write DMM Mod…, then enable it in DMM and click Mount.</li>
+                  <li>In Archive Browser, select a decoded game data table (<code>.staticinfoheader</code> or <code>.staticinfobody</code>) and click Edit Table..., or right-click it and choose Edit Game Table Values....</li>
+                  <li>Pick any supported table and click Load table. Common gameplay tables open with curated labels; tick All safe values (Experimental) (enabled automatically on the other decoded tables) to edit every proven fixed-width number or switch while keys, counts and reference IDs stay read-only.</li>
+                  <li>Filter rows by localized name, internal name or key (use Show more if needed), filter fields, or tick Show read-only fields for context. For untyped raw fields, switch between Unsigned int, Signed int and Float to view or type readable numbers.</li>
+                  <li>Select a value, type the new value and click Set value, or use Bulk edit (Set, Multiply or Add with optional Min and Max) and click Add to mod to queue matching rows at once.</li>
+                  <li>Name the mod and click Write DMM Mod…, then enable it in DMM and click Mount. Use Open Existing Mod… to reload a table mod you wrote earlier, or Export Loose Files… to save the edited table files to a folder.</li>
                 </ol>
-                <p>Offered values are bag sizes, drop chances and quantities in drop sets, the chance an NPC drops its equipment, the experience for each level, skill levels and cooldowns, bounty increases, mercenary limits and gameplay switches. Drop chances are in millionths: 1,000,000 is every time. Rows the DLC changes keep the DLC's other values, and rows that exist only in the DLC cannot be changed, because DMM does not take a mod's copy of a DLC table. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step; item packages (.cdmw) do not carry them. None of these changes have been tested in game.</p>
+                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Conflict Inspector and Patch Health can merge and rebase compatible mods. Drop chances are in millionths: 1,000,000 is every time. Only fixed-width values can change (no text edits or added rows); rows that exist only in the DLC cannot change for DMM compatibility, and none of these changes have been tested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
                 <h4>Replace sounds and edit sound banks</h4>
                 <ol>
                   <li>To replace a sound, right-click a <code>.wem</code> and choose <b>Import WAV as Loose Mod</b>, or right-click a <code>.bnk</code> and choose <b>Replace Embedded Sound as Loose Mod</b> to pick one of the sounds it carries.</li>

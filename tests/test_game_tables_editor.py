@@ -260,3 +260,180 @@ def test_many_changes_merge_once_keep_their_labels_and_go_together(app):
     assert len(editor.edits()) == 6 and editor.message.text() == "12 values are back at the game's value."
     assert scale_speed_rows(index, choice="turn", factor=2.0).edits == editor.edits()
     panel.deleteLater()
+
+
+def test_dialog_opens_non_curated_tables_supports_raw_float_display_names_readonly_and_bulk(tmp_path, app, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog, QLineEdit, QMessageBox, QWidget
+
+    import cdmw.ui.archive_browser.game_table_actions as actions
+    from cdmw.domain.game_tables.value_codec import encode_raw
+    from cdmw.services.game_table_edits import TableLayer, load_table_index
+    from tests.compact_item_fixtures import table
+    from tests.test_static_table_records import minimal_record
+
+    raw_a, width = minimal_record("aidialogtypeinfo", 5, "AIDialog_Walk")
+    raw_b, _ = minimal_record("aidialogtypeinfo", 6, "AIDialog_Run")
+    ab, ah = table([(5, raw_a), (6, raw_b)], width=width)
+    ai_layers = [TableLayer("aidialogtypeinfo", ah, ab)]
+    inv_layers = layers()
+
+    monkeypatch.setattr(actions, "archive_table_layers", lambda root, tbl, **_kw: ai_layers if tbl == "aidialogtypeinfo" else inv_layers)
+    monkeypatch.setattr(actions, "load_table_display_names", lambda root, tbl, _layers, **_kw: {5: "Casual Walk"} if tbl == "aidialogtypeinfo" else {1: "Coin Purse"})
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+
+    class Browser(actions.ArchiveGameTableActionsMixin, QWidget):
+        def __init__(self):
+            super().__init__()
+            self.shell = _Shell()
+            self.archive_package_root_edit = QLineEdit(str(tmp_path))
+
+    browser = Browser()
+    try:
+        # 1. Opening a non-curated decoded table auto-enables and locks All safe values (Experimental)
+        browser._open_game_table_editor(SimpleEntry("gamedata/binarystaticinfo__/bin/aidialogtypeinfo.staticinfobody"))
+        dialog = browser._game_table_dialog
+        editor = dialog.editor
+        assert dialog.panel.scale_button is None
+        assert editor.loaded_table() == "aidialogtypeinfo"
+        assert editor.is_experimental() is True
+        assert editor.experimental_toggle is not None and not editor.experimental_toggle.isEnabled()
+
+        # Localized display name appears and filters via search
+        row_texts = [editor.rows.item(i, 1).text() for i in range(editor.rows.rowCount())]
+        assert any("Casual Walk (AIDialog_Walk)" == t for t in row_texts)
+        editor.search.setText("Casual")
+        assert editor.rows.rowCount() == 1
+        editor.rows.selectRow(0)
+
+        # Field filter & raw Float (32-bit) switcher
+        editor.field_search.setText("limitDistance")
+        assert editor.values.rowCount() == 1
+        editor.values.selectRow(0)
+        assert editor.raw_mode_combo.isVisible()
+        float_idx = editor.raw_mode_combo.findData("float32")
+        editor.raw_mode_combo.setCurrentIndex(float_idx)
+        editor.value.setText("1.5")
+        assert "Raw u32: 1069547520" in editor.raw_preview_label.text()
+        editor.set.click()
+        assert editor.edits() == (TableFieldEdit("aidialogtypeinfo", 5, "_limitDistance", encode_raw("1.5", 4, "float32")),)
+        assert editor.values.item(0, 2).text() == "1.5 (raw: 1069547520)"
+
+        # Unshown GameTablesEditor(full_editor=True) still supports raw mode switching & encoding
+        unshown = actions.GameTablesEditor(include_speed=True, side_by_side=True, full_editor=True)
+        try:
+            unshown.set_index(load_table_index("aidialogtypeinfo", ai_layers, experimental=True))
+            unshown.rows.selectRow(0)
+            unshown.field_search.setText("limitDistance")
+            unshown.values.selectRow(0)
+            assert not unshown.raw_mode_combo.isHidden()
+            unshown.raw_mode_combo.setCurrentIndex(unshown.raw_mode_combo.findData("float32"))
+            unshown.value.setText("1.5")
+            unshown.set.click()
+            # Row 0 sorts alphabetically: AIDialog_Run (key=6) before AIDialog_Walk (key=5)
+            assert unshown.edits() == (
+                TableFieldEdit("aidialogtypeinfo", 6, "_limitDistance", encode_raw("1.5", 4, "float32")),
+            )
+        finally:
+            unshown.deleteLater()
+
+        # Toggle Show read-only fields on inventory (where _name / _coolTime etc. are read-only)
+        editor.field_search.clear()
+        editor.search.clear()
+        browser._show_game_table(dialog, "inventory")
+        assert editor.experimental_toggle.isEnabled()
+        editor.rows.selectRow(0)
+        curated_count = editor.values.rowCount()
+        editor.show_readonly_toggle.setChecked(True)
+        assert editor.values.rowCount() > curated_count
+        # Selecting a read-only row keeps Set disabled
+        editor.values.selectRow(editor.values.rowCount() - 1)
+        assert not editor.set.isEnabled()
+
+        # Inline general bulk bar applies edits across matching rows
+        bulk_idx = next(
+            i for i in range(dialog.bulk_field.count())
+            if dialog.bulk_field.itemData(i).field_name == "_maxSlotCount"
+        )
+        dialog.bulk_field.setCurrentIndex(bulk_idx)
+        dialog.bulk_op.setCurrentIndex(dialog.bulk_op.findData("multiply"))
+        dialog.bulk_value.setText("2")
+        dialog.bulk_max.setText("500")
+        assert dialog.bulk_apply_button.isEnabled()
+        assert "Samples:" in dialog.bulk_preview_label.text()
+        dialog.bulk_apply_button.click()
+        assert any(e.table == "inventory" and e.target == "_maxSlotCount" and e.value == 480 for e in editor.edits())
+
+        # Export Loose Files writes game-relative paths
+        loose_dir = tmp_path / "loose_export"
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(loose_dir))
+        monkeypatch.setattr(actions, "composed_files", lambda layer: {f"gamedata/binarystaticinfo__/bin/{layer.stem}.staticinfobody": (None, layer.body)})
+        dialog.export_loose_button.click()
+        assert (loose_dir / "gamedata" / "binarystaticinfo__" / "bin" / "inventory.staticinfobody").is_file()
+        assert (loose_dir / "gamedata" / "binarystaticinfo__" / "bin" / "aidialogtypeinfo.staticinfobody").is_file()
+
+        # Write DMM Mod embeds cdpatch_recipes in manifest_extra
+        import cdmw.services.dmm_send as dmm_send
+        import cdmw.ui.new_item.dmm_send_ui as dmm_send_ui
+        from cdmw.services.game_table_edits import TableModResult
+
+        dmm_dir = tmp_path / "DMM"
+        (dmm_dir / "mods").mkdir(parents=True)
+        (dmm_dir / "DMM.exe").write_bytes(b"")
+        written = {}
+
+        def fake_write(files, **kwargs):
+            written.update(files=files, **kwargs)
+            return TableModResult(kwargs["parent"] / kwargs["title"], False, kwargs["title"], tuple(files))
+
+        monkeypatch.setattr(dmm_send_ui, "choose_dmm_mods_folder", lambda _p: dmm_dir / "mods")
+        monkeypatch.setattr(actions, "write_table_edit_mod", fake_write)
+        dialog.mod_name.setText("Mixed Table Mod")
+        dialog.write.click()
+        assert "manifest_extra" in written
+        assert "cdpatch_recipes" in written["manifest_extra"]
+        assert written["manifest_extra"]["cdpatch_recipes"][0]["experimental_scalars"] is True
+
+        # Open Existing Mod reloads saved edits, title, and experimental mode
+        mod_dir = tmp_path / "Saved Mod"
+        mod_dir.mkdir()
+        (mod_dir / "manifest.json").write_text(
+            '{"title": "Saved Mod", "table_edits": [{"table": "aidialogtypeinfo", "key": 5, "target": "_limitDistance", "value": 1069547520}]}',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(mod_dir))
+        dialog.open_mod_button.click()
+        assert dialog.mod_name.text() == "Saved Mod"
+        assert editor.edits() == (TableFieldEdit("aidialogtypeinfo", 5, "_limitDistance", 1069547520),)
+        assert editor.loaded_table() == "aidialogtypeinfo"
+
+        # Stale-generation & dialog-close safety: late worker completion must be dropped
+        stale_calls = []
+
+        class _DeferredShell(_Shell):
+            def _run_utility_task(self, *, status_message, task, on_complete=None, on_error=None, task_accepts_cancel=False):
+                stale_calls.append((task, on_complete, on_error))
+
+        browser.shell = _DeferredShell()
+        browser._load_game_table(dialog, "inventory", experimental=False)
+        browser._load_game_table(dialog, "inventory", experimental=True)
+        assert len(stale_calls) == 2
+        import threading
+
+        # Finishing the superseded load must leave inventory marked loading and not overwrite state
+        stale_task_fn, stale_complete, _stale_error = stale_calls[0]
+        stale_res = stale_task_fn(lambda _l: None, threading.Event())
+        stale_complete(stale_res)
+        assert "inventory" in dialog.loading
+        assert editor.loaded_table() == "aidialogtypeinfo"
+
+        dialog.reject()
+        task_fn, on_complete, _on_error = stale_calls[1]
+        res = task_fn(lambda _l: None, threading.Event())
+        on_complete(res)
+        # Closed dialog ignored the late inventory index and kept aidialogtypeinfo
+        assert editor.loaded_table() == "aidialogtypeinfo"
+    finally:
+        if getattr(browser, "_game_table_dialog", None) is not None:
+            browser._game_table_dialog.close()
+            browser._game_table_dialog.deleteLater()
+        browser.deleteLater()

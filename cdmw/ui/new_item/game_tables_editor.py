@@ -11,10 +11,20 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QProgressBar, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QBrush, QColor
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QProgressBar, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
-from cdmw.core.static_table_records import TableFieldEdit
+from cdmw.core.static_table_records import DECODED_TABLES, TableFieldEdit, editable_kinds
+from cdmw.domain.game_tables.value_codec import (
+    RAW_MODES_BY_WIDTH,
+    RAW_MODE_LABELS,
+    encode_raw,
+    format_number,
+    format_raw_value,
+    interpret_raw,
+)
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.ui.table_coherence import fit_resizable_columns
 
@@ -45,7 +55,7 @@ NEW_ITEM_TABLES = ("characterinfo", "dropsetinfo", "gameplayvariableinfo", "inve
                    "wantedinfo")
 
 
-def table_names(*, include_speed: bool = True) -> dict[str, str]:
+def table_names(*, include_speed: bool = True, include_all_decoded: bool = False) -> dict[str, str]:
     names = {
         "characterinfo": translate_active_ui_text("Characters and NPCs"),
         "dropsetinfo": translate_active_ui_text("Drop sets (loot)"),
@@ -68,6 +78,9 @@ def table_names(*, include_speed: bool = True) -> dict[str, str]:
     }
     if not include_speed:
         names = {kind: label for kind, label in names.items() if kind in NEW_ITEM_TABLES}
+    elif include_all_decoded:
+        for kind in sorted(DECODED_TABLES):
+            names.setdefault(kind, kind)
     return names
 
 
@@ -177,10 +190,13 @@ class GameTablesEditor(QWidget):
     #: (table, row key): a host offers "Open in Game Tables"; the editor adds no widget for it,
     #: so Create New Item's Rust interface projects this editor unchanged.
     open_in_game_tables = Signal(str, int)
+    experimental_changed = Signal(bool)
 
-    def __init__(self, parent=None, *, include_speed: bool = False, side_by_side: bool = False):
+    def __init__(self, parent=None, *, include_speed: bool = False, side_by_side: bool = False,
+                 full_editor: bool = False):
         super().__init__(parent)
         self._include_speed = include_speed
+        self._full_editor = full_editor
         self._index = None
         self._row_by_key: dict[int, object] = {}
         self._shown_key = None
@@ -188,12 +204,21 @@ class GameTablesEditor(QWidget):
         self._labels: dict[tuple, str] = {}
         #: The class that owns a nested value, kept so a change keeps its label after another table loads.
         self._owners: dict[tuple, str] = {}
+        self._row_names: dict[tuple[str, int], str] = {}
+        self._raw_modes: dict[tuple, str] = {}
+        self._row_display_limit = ROW_LIMIT
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(80)
         self._search_timer.timeout.connect(self._fill_rows)
         self.rows_layout = None
         self.pending_box = None
+        self.experimental_toggle = None
+        self.show_readonly_toggle = None
+        self.field_search = None
+        self.raw_mode_combo = None
+        self.raw_preview_label = None
+        self.show_more_rows = None
         layout = QVBoxLayout(self)
         if side_by_side:
             layout.setContentsMargins(0, 0, 0, 0)
@@ -217,13 +242,36 @@ class GameTablesEditor(QWidget):
         self.table_label = QLabel("Table:")
         choice_row.addWidget(self.table_label)
         self.table = QComboBox()
-        for kind, label in sorted(table_names(include_speed=include_speed).items(), key=lambda item: item[1].casefold()):
+        curated_names = table_names(include_speed=include_speed)
+        for kind, label in sorted(curated_names.items(), key=lambda item: item[1].casefold()):
             self.table.addItem(label, kind)
+        if full_editor:
+            extra_tables = sorted(set(DECODED_TABLES) - set(curated_names))
+            if extra_tables:
+                self.table.insertSeparator(self.table.count())
+                for kind in extra_tables:
+                    self.table.addItem(f"{kind} (experimental)", kind)
         choice_row.addWidget(self.table, 1)
         self.load = QPushButton("Load table")
         self.load.setToolTip("Read the selected table from the game's archives.")
         self.load.clicked.connect(self._request_load)
         choice_row.addWidget(self.load)
+        if full_editor:
+            self.experimental_toggle = QCheckBox("All safe values (Experimental)")
+            self.experimental_toggle.setObjectName("tableExperimentalToggle")
+            self.experimental_toggle.setToolTip(
+                "Show every proven fixed-width number and switch across all 140 decoded tables. "
+                "Keys, counts, and reference IDs stay read-only."
+            )
+            self.experimental_toggle.toggled.connect(self._on_experimental_toggled)
+            choice_row.addWidget(self.experimental_toggle)
+            self.show_readonly_toggle = QCheckBox("Show read-only fields")
+            self.show_readonly_toggle.setObjectName("tableShowReadOnlyToggle")
+            self.show_readonly_toggle.setToolTip(
+                "Also list non-editable fields (text, locked IDs, nested byte sizes) for context."
+            )
+            self.show_readonly_toggle.toggled.connect(lambda _checked: self._fill_values())
+            choice_row.addWidget(self.show_readonly_toggle)
         top.addWidget(self.table_choice_bar, 1)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Filter rows by name or key")
@@ -250,9 +298,18 @@ class GameTablesEditor(QWidget):
 
         edit = QHBoxLayout()
         edit.addWidget(QLabel("New value:"))
+        if full_editor:
+            self.raw_mode_combo = QComboBox()
+            self.raw_mode_combo.setObjectName("tableRawModeCombo")
+            self.raw_mode_combo.setToolTip("Choose how to view and enter an untyped 2-, 4-, or 8-byte raw value.")
+            self.raw_mode_combo.setVisible(False)
+            self.raw_mode_combo.currentIndexChanged.connect(self._on_raw_mode_changed)
+            edit.addWidget(self.raw_mode_combo)
         self.value = QLineEdit()
         self.value.setPlaceholderText("Select a value above")
         self.value.returnPressed.connect(self._set_value)
+        if full_editor:
+            self.value.textChanged.connect(self._update_raw_preview)
         edit.addWidget(self.value, 1)
         self.set = QPushButton("Set value")
         self.set.clicked.connect(self._set_value)
@@ -261,6 +318,11 @@ class GameTablesEditor(QWidget):
         self.restore.setToolTip("Remove this mod's change to the selected value.")
         self.restore.clicked.connect(self._restore_value)
         edit.addWidget(self.restore)
+        if full_editor:
+            self.raw_preview_label = QLabel("")
+            self.raw_preview_label.setObjectName("HintLabel")
+            self.raw_preview_label.setWordWrap(True)
+            self.raw_preview_label.setVisible(False)
 
         pending_title = QLabel("Changes in this mod:")
         self.pending = QTableWidget(0, 4)
@@ -292,6 +354,12 @@ class GameTablesEditor(QWidget):
             top.removeWidget(self.search)
             rows_layout.addWidget(self.search)
             rows_layout.addWidget(self.rows, 1)
+            if full_editor:
+                self.show_more_rows = QPushButton("Show more (+500)")
+                self.show_more_rows.setObjectName("tableShowMoreRowsButton")
+                self.show_more_rows.setVisible(False)
+                self.show_more_rows.clicked.connect(self._show_more_matching_rows)
+                rows_layout.addWidget(self.show_more_rows)
             self.message = QLabel()
             self.message.setObjectName("HintLabel")
             self.message.setWordWrap(True)
@@ -304,8 +372,17 @@ class GameTablesEditor(QWidget):
             values_layout = QVBoxLayout(values_box)
             values_layout.setContentsMargins(*box_margins)
             values_layout.setSpacing(6)
+            if full_editor:
+                self.field_search = QLineEdit()
+                self.field_search.setObjectName("tableFieldSearchEdit")
+                self.field_search.setPlaceholderText("Filter fields by name or group")
+                self.field_search.setClearButtonEnabled(True)
+                self.field_search.textChanged.connect(lambda _text: self._fill_values())
+                values_layout.addWidget(self.field_search)
             values_layout.addWidget(self.values, 1)
             values_layout.addLayout(edit)
+            if self.raw_preview_label is not None:
+                values_layout.addWidget(self.raw_preview_label)
             right_splitter.addWidget(values_box)
             pending_box = _CardFrame("Changes in this mod")
             self.pending_layout = QVBoxLayout(pending_box)
@@ -326,9 +403,21 @@ class GameTablesEditor(QWidget):
         else:
             # Stacked, each with its own stretch: Create New Item's Rust view gives a table room
             # only as a stretched child of a column; side by side in a row both collapse to a line.
-            layout.addWidget(self.rows, 3)
-            layout.addWidget(self.values, 2)
+            if full_editor:
+                self.field_search = QLineEdit()
+                self.field_search.setObjectName("tableFieldSearchEdit")
+                self.field_search.setPlaceholderText("Filter fields by name or group")
+                self.field_search.setClearButtonEnabled(True)
+                self.field_search.textChanged.connect(lambda _text: self._fill_values())
+                layout.addWidget(self.rows, 3)
+                layout.addWidget(self.field_search)
+                layout.addWidget(self.values, 2)
+            else:
+                layout.addWidget(self.rows, 3)
+                layout.addWidget(self.values, 2)
             layout.addLayout(edit)
+            if self.raw_preview_label is not None:
+                layout.addWidget(self.raw_preview_label)
             layout.addWidget(pending_title)
             layout.addWidget(self.pending, 2)
             layout.addLayout(buttons)
@@ -374,8 +463,29 @@ class GameTablesEditor(QWidget):
     def set_index(self, index) -> None:
         """Show a loaded `TableEditIndex`."""
 
+        previous_table = self._index.table if self._index is not None else ""
+        if index.table != previous_table:
+            self._row_display_limit = ROW_LIMIT
         self._index = index
         self._row_by_key = {row.key: row for row in index.rows}
+        changed_labels = False
+        for edit in self._edits.values():
+            if edit.table == index.table:
+                row = self._row_by_key.get(edit.key)
+                if row is not None:
+                    if row.name:
+                        self._row_names[(edit.table, edit.key)] = row.name
+                    label_key = (edit.table, edit.key, edit.target)
+                    if label_key not in self._labels:
+                        self._labels[label_key] = f"{row.name} ({row.key})"
+                        changed_labels = True
+                    if label_key not in self._owners and not isinstance(edit.target, str):
+                        val = next((v for v in row.values if v.target == edit.target), None)
+                        if val is not None and val.owner:
+                            self._owners[label_key] = val.owner
+                            changed_labels = True
+        if changed_labels:
+            self._fill_pending()
         position = self.table.findData(index.table)
         if position >= 0 and position != self.table.currentIndex():
             self.table.blockSignals(True)
@@ -387,6 +497,8 @@ class GameTablesEditor(QWidget):
             text += f" {locked:,} exist only in the DLC copy, which a DMM mod cannot change."
         if index.refused:
             text += f" {index.refused:,} rows use a layout this build cannot read and are not listed."
+        if self._full_editor and index.table not in editable_kinds():
+            text += " Showing all proven fixed-width scalars (Experimental)."
         self.message.setText(text)
         self.load.setEnabled(True)
         self.busy.setVisible(False)
@@ -403,11 +515,54 @@ class GameTablesEditor(QWidget):
         if self._index is not None:
             self.set_index(self._index)
 
+    def is_experimental(self) -> bool:
+        return bool(self.experimental_toggle is not None and self.experimental_toggle.isChecked())
+
+    def set_experimental(self, enabled: bool, *, locked: bool = False) -> None:
+        if self.experimental_toggle is None:
+            return
+        self.experimental_toggle.blockSignals(True)
+        self.experimental_toggle.setChecked(bool(enabled))
+        self.experimental_toggle.setEnabled(not locked)
+        self.experimental_toggle.setToolTip(
+            "Non-curated tables always use All safe values (Experimental)."
+            if locked
+            else "Show every proven fixed-width number and switch across all 140 decoded tables. "
+                 "Keys, counts, and reference IDs stay read-only."
+        )
+        self.experimental_toggle.blockSignals(False)
+
+    def row_names(self) -> dict[tuple[str, int], str]:
+        return dict(self._row_names)
+
+    def _on_experimental_toggled(self, checked: bool) -> None:
+        self.experimental_changed.emit(bool(checked))
+
+    def _show_more_matching_rows(self) -> None:
+        self._row_display_limit += ROW_LIMIT
+        self._fill_rows()
+
     def edits(self) -> tuple[TableFieldEdit, ...]:
         return tuple(self._edits[key] for key in sorted(self._edits, key=lambda k: (k[0], k[1], str(k[2]))))
 
     def set_edits(self, edits) -> None:
         self._edits = {(edit.table, edit.key, edit.target): edit for edit in edits or ()}
+        self._labels.clear()
+        self._owners.clear()
+        self._row_names.clear()
+        if self._index is not None:
+            for edit in self._edits.values():
+                if edit.table == self._index.table:
+                    row = self._row_by_key.get(edit.key)
+                    if row is not None:
+                        if row.name:
+                            self._row_names[(edit.table, edit.key)] = row.name
+                        label_key = (edit.table, edit.key, edit.target)
+                        self._labels[label_key] = f"{row.name} ({row.key})"
+                        if not isinstance(edit.target, str):
+                            val = next((v for v in row.values if v.target == edit.target), None)
+                            if val is not None and val.owner:
+                                self._owners[label_key] = val.owner
         self._fill_pending()
         self._fill_values()
 
@@ -422,6 +577,10 @@ class GameTablesEditor(QWidget):
             self._edits.pop(tuple(key), None)
         for edit in edits or ():
             self._edits[(edit.table, edit.key, edit.target)] = edit
+            if self._index is not None and self._index.table == edit.table:
+                row = self._row_by_key.get(edit.key)
+                if row is not None and row.name:
+                    self._row_names[(edit.table, edit.key)] = row.name
         self._labels.update(labels or {})
         self._owners.update(owners or {})
         self._changed()
@@ -437,21 +596,31 @@ class GameTablesEditor(QWidget):
         if self._index is None:
             return ()
         needle = self.search.text().strip().casefold()
-        return tuple(row for row in self._index.rows
-                     if not needle or needle in row.name.casefold() or needle == str(row.key))
+        if not needle:
+            return tuple(self._index.rows)
+        return tuple(
+            row for row in self._index.rows
+            if needle in row.name.casefold()
+            or needle in str(getattr(row, "display_name", "") or "").casefold()
+            or needle == str(row.key)
+        )
 
     def clear_index(self) -> None:
         self._search_timer.stop()
         self._index = None
         self._row_by_key = {}
+        self._row_display_limit = ROW_LIMIT
         self.rows.setRowCount(0)
         self.values.setRowCount(0)
+        if self.show_more_rows is not None:
+            self.show_more_rows.setVisible(False)
         self._update_controls()
         self.rows_changed.emit(0)
 
     # --- internals ------------------------------------------------------------------
 
     def _on_search_changed(self, _text: str) -> None:
+        self._row_display_limit = ROW_LIMIT
         if self._index is None or len(self._index.rows) <= 200:
             self._search_timer.stop()
             self._fill_rows()
@@ -467,9 +636,12 @@ class GameTablesEditor(QWidget):
         self._search_timer.stop()
         if self._index is None:
             self.rows.setRowCount(0)
+            if self.show_more_rows is not None:
+                self.show_more_rows.setVisible(False)
             return
         matches = self.matching_rows()
-        shown = matches[:ROW_LIMIT]
+        limit = self._row_display_limit if self._full_editor else ROW_LIMIT
+        shown = matches[:limit]
         self.rows.setUpdatesEnabled(False)
         self.rows.blockSignals(True)
         try:
@@ -478,8 +650,20 @@ class GameTablesEditor(QWidget):
                 key = QTableWidgetItem(str(row.key))
                 key.setData(_KEY_ROLE, row.key)
                 self.rows.setItem(position, 0, key)
-                self.rows.setItem(position, 1, QTableWidgetItem(row.name))
-                copy = QTableWidgetItem("DLC" if "." in row.layer else "Base")
+                display = str(getattr(row, "display_name", "") or "").strip()
+                if display and display != row.name:
+                    name_text = f"{display} ({row.name})" if row.name else display
+                else:
+                    name_text = row.name
+                name_item = QTableWidgetItem(name_text)
+                if display and row.name and display != row.name:
+                    name_item.setToolTip(f"{display}\nInternal: {row.name}\nKey: {row.key}")
+                self.rows.setItem(position, 1, name_item)
+                if self._full_editor:
+                    copy_label = "Base" if "." not in row.layer else ("DLC Override" if row.editable else "DLC Only")
+                else:
+                    copy_label = "DLC" if "." in row.layer else "Base"
+                copy = QTableWidgetItem(copy_label)
                 if not row.editable:
                     copy.setToolTip("This row exists only in the DLC copy; a DMM mod cannot change it.")
                 self.rows.setItem(position, 2, copy)
@@ -487,6 +671,12 @@ class GameTablesEditor(QWidget):
         finally:
             self.rows.blockSignals(False)
             self.rows.setUpdatesEnabled(True)
+        if self.show_more_rows is not None:
+            remaining = len(matches) - len(shown)
+            self.show_more_rows.setVisible(remaining > 0)
+            if remaining > 0:
+                step = min(ROW_LIMIT, remaining)
+                self.show_more_rows.setText(f"Show more (+{step:,}; {remaining:,} remaining)")
         if len(matches) > len(shown):
             self.message.setText(f"Showing the first {len(shown):,} of {len(matches):,} matching rows; "
                                  "type more of a name to narrow them.")
@@ -519,43 +709,175 @@ class GameTablesEditor(QWidget):
             items = self.values.selectedItems()
             kept = self.values.item(items[0].row(), 0).data(_KEY_ROLE) if items else None
         self._shown_key = None if row is None else row.key
+        field_needle = self.field_search.text().strip().casefold() if self.field_search is not None else ""
+        show_readonly = bool(self._full_editor and self.show_readonly_toggle is not None
+                             and self.show_readonly_toggle.isChecked())
         self.values.setUpdatesEnabled(False)
         self.values.blockSignals(True)
         try:
             self.values.setRowCount(0)
             if row is None:
                 return
-            self.values.setRowCount(len(row.values))
+            editable_rows: list[tuple[int, object, str]] = []
             for position, value in enumerate(row.values):
                 owner = getattr(value, "owner", "") or ""
                 label = value_label(value.target, owner) if owner or isinstance(value.target, str) else value.label
+                if field_needle:
+                    hay = f"{label} {value.target} {owner} {value.rule.note}".casefold()
+                    if field_needle not in hay:
+                        continue
+                editable_rows.append((position, value, label))
+
+            readonly_rows = []
+            if show_readonly:
+                for ro in getattr(row, "readonly_fields", ()) or ():
+                    if field_needle:
+                        hay = f"{ro.name} {ro.shape} {ro.display}".casefold()
+                        if field_needle not in hay:
+                            continue
+                    readonly_rows.append(ro)
+
+            self.values.setRowCount(len(editable_rows) + len(readonly_rows))
+            selected_line = None
+            for line, (position, value, label) in enumerate(editable_rows):
                 name = QTableWidgetItem(label)
                 name.setData(_KEY_ROLE, position)
-                self.values.setItem(position, 0, name)
-                self.values.setItem(position, 1, QTableWidgetItem(str(value.value)))
+                self.values.setItem(line, 0, name)
+                if self._full_editor and value.rule.kind == "raw":
+                    raw_mode = self._raw_modes.get(self._raw_mode_key(value), "uint")
+                    current_text = format_raw_value(int(value.value), value.rule.width, mode=raw_mode)
+                else:
+                    current_text = str(value.value)
+                self.values.setItem(line, 1, QTableWidgetItem(current_text))
                 pending = self._edits.get((self._index.table, row.key, value.target))
-                self.values.setItem(position, 2, QTableWidgetItem("" if pending is None else str(pending.value)))
-                self.values.setItem(position, 3, QTableWidgetItem(value.rule.note))
-            if kept is not None:
-                self.values.selectRow(kept)
+                if pending is None:
+                    pending_text = ""
+                elif self._full_editor and value.rule.kind == "raw":
+                    raw_mode = self._raw_modes.get(self._raw_mode_key(value), "uint")
+                    pending_text = format_raw_value(int(pending.value), value.rule.width, mode=raw_mode)
+                else:
+                    pending_text = str(pending.value)
+                self.values.setItem(line, 2, QTableWidgetItem(pending_text))
+                self.values.setItem(line, 3, QTableWidgetItem(value.rule.note))
+                if kept is not None and position == kept:
+                    selected_line = line
+
+            muted = QBrush(self.palette().color(self.palette().ColorRole.PlaceholderText))
+            base_line = len(editable_rows)
+            for offset, ro in enumerate(readonly_rows):
+                line = base_line + offset
+                ro_name = QTableWidgetItem(ro.name)
+                ro_name.setData(_KEY_ROLE, None)
+                ro_val = QTableWidgetItem(ro.display)
+                ro_mod = QTableWidgetItem("")
+                ro_note = QTableWidgetItem(ro.note or f"Read-only ({ro.shape})")
+                for cell_col, cell in enumerate((ro_name, ro_val, ro_mod, ro_note)):
+                    cell.setForeground(muted)
+                    self.values.setItem(line, cell_col, cell)
+
+            if selected_line is not None:
+                self.values.selectRow(selected_line)
             fit_resizable_columns(self.values)
         finally:
             self.values.blockSignals(False)
             self.values.setUpdatesEnabled(True)
-        self._update_controls()
+        self._value_selected()
 
     def _selected_value(self):
         row = self._selected_row()
         items = self.values.selectedItems()
         if row is None or not items:
             return row, None
-        return row, row.values[self.values.item(items[0].row(), 0).data(_KEY_ROLE)]
+        position = self.values.item(items[0].row(), 0).data(_KEY_ROLE)
+        if position is None:
+            return row, None
+        return row, row.values[position]
+
+    def _raw_mode_key(self, value) -> tuple:
+        target_key = value.target if isinstance(value.target, str) else (getattr(value, "owner", ""), value.target[-1])
+        return (self._index.table, target_key)
+
+    def _current_raw_mode(self, rule) -> str:
+        if self.raw_mode_combo is None or self.raw_mode_combo.isHidden():
+            return "uint"
+        mode = str(self.raw_mode_combo.currentData() or "uint")
+        modes = RAW_MODES_BY_WIDTH.get(rule.width, ("uint",))
+        return mode if mode in modes else "uint"
+
+    def _populate_raw_modes(self, row, value) -> None:
+        if self.raw_mode_combo is None or self.raw_preview_label is None:
+            return
+        if not (self._full_editor and value is not None and value.rule.kind == "raw"
+                and value.rule.width in RAW_MODES_BY_WIDTH and len(RAW_MODES_BY_WIDTH[value.rule.width]) > 1):
+            self.raw_mode_combo.setVisible(False)
+            self.raw_preview_label.setVisible(False)
+            self.raw_preview_label.setText("")
+            return
+        modes = RAW_MODES_BY_WIDTH[value.rule.width]
+        key = self._raw_mode_key(value)
+        preferred = self._raw_modes.get(key, "uint")
+        if preferred not in modes:
+            preferred = "uint"
+        self.raw_mode_combo.blockSignals(True)
+        self.raw_mode_combo.clear()
+        for mode in modes:
+            self.raw_mode_combo.addItem(RAW_MODE_LABELS[mode], mode)
+        idx = self.raw_mode_combo.findData(preferred)
+        if idx >= 0:
+            self.raw_mode_combo.setCurrentIndex(idx)
+        self.raw_mode_combo.blockSignals(False)
+        self.raw_mode_combo.setVisible(True)
+        self.raw_preview_label.setVisible(True)
+
+    def _on_raw_mode_changed(self, *_args) -> None:
+        row, value = self._selected_value()
+        if value is None or value.rule.kind != "raw" or self._index is None:
+            return
+        mode = self._current_raw_mode(value.rule)
+        self._raw_modes[self._raw_mode_key(value)] = mode
+        self._fill_values()
+
+    def _update_raw_preview(self, *_args) -> None:
+        if self.raw_preview_label is None or self.raw_mode_combo is None:
+            return
+        row, value = self._selected_value()
+        if not (self._full_editor and value is not None and value.rule.kind == "raw"
+                and not self.raw_mode_combo.isHidden()):
+            self.raw_preview_label.setVisible(False)
+            self.raw_preview_label.setText("")
+            return
+        mode = self._current_raw_mode(value.rule)
+        text = self.value.text().strip()
+        if not text:
+            self.raw_preview_label.setText("")
+            return
+        try:
+            packed = encode_raw(text, value.rule.width, mode)
+        except ValueError as exc:
+            self.raw_preview_label.setText(f"Enter a value from {exc}.")
+            return
+        parts = [f"Raw u{value.rule.width * 8}: {packed}"]
+        for alt in RAW_MODES_BY_WIDTH[value.rule.width]:
+            if alt == "uint":
+                continue
+            parts.append(f"{RAW_MODE_LABELS[alt]}: {format_number(interpret_raw(packed, value.rule.width, alt))}")
+        self.raw_preview_label.setText(" | ".join(parts))
 
     def _value_selected(self) -> None:
         row, value = self._selected_value()
+        self._populate_raw_modes(row, value)
         if value is not None:
             pending = self._edits.get((self._index.table, row.key, value.target))
-            self.value.setText(str(pending.value if pending is not None else value.value))
+            shown_val = pending.value if pending is not None else value.value
+            if (self._full_editor and value.rule.kind == "raw"
+                    and self.raw_mode_combo is not None and not self.raw_mode_combo.isHidden()):
+                mode = self._current_raw_mode(value.rule)
+                self.value.setText(format_number(interpret_raw(int(shown_val), value.rule.width, mode)))
+            else:
+                self.value.setText(str(shown_val))
+        else:
+            self.value.clear()
+        self._update_raw_preview()
         self._update_controls()
 
     def _set_value(self) -> None:
@@ -566,7 +888,11 @@ class GameTablesEditor(QWidget):
             self.message.setText("This row exists only in the DLC copy; a DMM mod cannot change it.")
             return
         try:
-            stored = parse_value(value.rule, self.value.text())
+            if (self._full_editor and value.rule.kind == "raw"
+                    and self.raw_mode_combo is not None and not self.raw_mode_combo.isHidden()):
+                stored = encode_raw(self.value.text(), value.rule.width, self._current_raw_mode(value.rule))
+            else:
+                stored = parse_value(value.rule, self.value.text())
         except ValueError as exc:
             self.message.setText(f"Enter a value from {exc}.")
             return
@@ -577,6 +903,8 @@ class GameTablesEditor(QWidget):
             self._edits[key] = TableFieldEdit(self._index.table, row.key, value.target, stored)
             self._labels[key] = f"{row.name} ({row.key})"
             self._owners[key] = getattr(value, "owner", "") or ""
+            if row.name:
+                self._row_names[(self._index.table, row.key)] = row.name
         self.message.setText("")
         self._changed()
 
@@ -584,7 +912,12 @@ class GameTablesEditor(QWidget):
         row, value = self._selected_value()
         if value is not None:
             self._edits.pop((self._index.table, row.key, value.target), None)
-            self.value.setText(str(value.value))
+            if (self._full_editor and value.rule.kind == "raw"
+                    and self.raw_mode_combo is not None and not self.raw_mode_combo.isHidden()):
+                mode = self._current_raw_mode(value.rule)
+                self.value.setText(format_number(interpret_raw(int(value.value), value.rule.width, mode)))
+            else:
+                self.value.setText(str(value.value))
             self._changed()
 
     def _remove_selected(self) -> None:

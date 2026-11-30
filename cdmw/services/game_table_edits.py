@@ -12,15 +12,18 @@ the DLC has is refused.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import re
 import struct
 import tempfile
 import threading
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from cdmw.core.static_table_records import (
+    DECODED_TABLES,
+    EDITABLE_FIELDS,
+    EDITABLE_MEMBERS,
     FieldRule,
     StaticTableError,
     TableFieldEdit,
@@ -145,6 +148,16 @@ class EditableValue:
 
 
 @dataclass(frozen=True, slots=True)
+class ReadOnlyField:
+    """A decoded non-editable top-level field shown for context in the inspector."""
+
+    name: str
+    shape: str
+    display: str
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class EditableRow:
     key: int
     name: str
@@ -152,6 +165,10 @@ class EditableRow:
     values: tuple[EditableValue, ...]
     #: The base copy also has this row, so an edit can reach DMM even when a DLC copy supplies it.
     in_base: bool = True
+    #: Localized display name from `.paloc`, when available and distinct from `name`.
+    display_name: str = ""
+    #: Non-editable top-level fields decoded for context when `include_readonly=True`.
+    readonly_fields: tuple[ReadOnlyField, ...] = ()
 
     @property
     def editable(self) -> bool:
@@ -185,9 +202,28 @@ def _value_of(rule: FieldRule, raw: int):
     return round(value, 6) if rule.kind == "float32" else int(value)
 
 
+def _format_readonly_field(field) -> ReadOnlyField:
+    if field.shape == "nested":
+        display = f"{int(field.value):,} bytes"
+    elif field.shape == "text":
+        display = str(field.value)
+    elif isinstance(field.value, tuple):
+        display = ", ".join(str(part) for part in field.value)
+    else:
+        display = str(field.value)
+    return ReadOnlyField(
+        name=field.name,
+        shape=field.shape,
+        display=display,
+        note="Read-only (locked identifier/reference or structure)",
+    )
+
+
 def load_table_index(table: str, layers: Sequence[TableLayer], *,
                      stop_event: Optional[threading.Event] = None,
-                     experimental: bool = False) -> TableEditIndex:
+                     experimental: bool = False,
+                     display_names: Optional[Mapping[int, str]] = None,
+                     include_readonly: bool = False) -> TableEditIndex:
     """Every row of `table` with its editable values, taken from the copy the game reads.
 
     With `experimental`, every proven fixed-width scalar is offered (`proven_scalar_rules`).
@@ -199,9 +235,11 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
     rows: dict[int, EditableRow] = {}
     refused = 0
     base_keys: set[int] = set()
+    skip_readonly = {"_key", "_stringKey", "_staticInfoIndex"}
     for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
         raise_if_cancelled(stop_event, "Table loading cancelled.")
-        decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules)
+        decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules,
+                                      stop_event=stop_event)
         refused += len(decoded.refused)
         for record in decoded.records:
             values = [EditableValue(field.name, target_label(field.name), _value_of(top[field.name], field.value),
@@ -212,8 +250,25 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
                           for member in record.members)
             if layer.is_base:
                 base_keys.add(record.key)
-            rows[record.key] = EditableRow(record.key, record.name, layer.stem, tuple(values), record.key in base_keys)
-    ordered = tuple(sorted(rows.values(), key=lambda row: (row.name.casefold(), row.key)))
+            localized = str(display_names.get(record.key) or "").strip() if display_names else ""
+            if localized == record.name:
+                localized = ""
+            readonly = (
+                tuple(_format_readonly_field(field) for field in record.fields
+                      if field.name not in top and field.name not in skip_readonly)
+                if include_readonly else ()
+            )
+            rows[record.key] = EditableRow(
+                record.key,
+                record.name,
+                layer.stem,
+                tuple(values),
+                record.key in base_keys,
+                localized,
+                readonly,
+            )
+    ordered = tuple(sorted(rows.values(), key=lambda row: ((row.display_name or row.name).casefold(),
+                                                           row.name.casefold(), row.key)))
     return TableEditIndex(table, ordered, refused)
 
 
@@ -475,11 +530,355 @@ def write_table_edit_mod(
     return TableModResult(folder, replaced, title, tuple(shared.paths))
 
 
+@dataclass(frozen=True, slots=True)
+class LoadedTableMod:
+    """Game table edits reloaded from a mod folder written by this editor."""
+
+    folder: Path
+    title: str
+    edits: tuple[TableFieldEdit, ...]
+    experimental: bool
+    tables: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class LooseTableExportResult:
+    """Result of writing edited static table pairs as loose files."""
+
+    output_dir: Path
+    paths: tuple[Path, ...]
+
+
+def edits_require_experimental(edits: Iterable[TableFieldEdit]) -> bool:
+    """True when any edit targets a non-curated table, field, or nested member."""
+
+    curated = editable_kinds()
+    for edit in edits:
+        if edit.table not in curated:
+            return True
+        if isinstance(edit.target, str):
+            if edit.target not in EDITABLE_FIELDS.get(edit.table, {}):
+                return True
+        else:
+            member_name = edit.target[-1] if edit.target else ""
+            if not any(name == member_name for (_owner, name) in EDITABLE_MEMBERS.get(edit.table, {})):
+                return True
+    return False
+
+
+def load_table_display_names(
+    game_root: Path | str,
+    table: str,
+    layers: Sequence[TableLayer],
+    *,
+    entries: Optional[Sequence[object]] = None,
+    read: Optional[Callable[[object], bytes]] = None,
+    language: str = "eng",
+    stop_event: Optional[threading.Event] = None,
+) -> dict[int, str]:
+    """Localized `.paloc` display names (`{row_key: display_name}`) for `table`, or `{}` when absent."""
+
+    from cdmw.core.paloc_format import PalocFormatError, parse_paloc
+    from cdmw.domain.archives.filters import archive_entry_load_priority
+    from cdmw.services.game_table_relation_service import STRING_ROOT, _name_fields, name_category
+
+    if table not in DECODED_TABLES or not layers:
+        return {}
+    name_fields = _name_fields(table)
+    if not name_fields:
+        return {}
+
+    text_root = str(game_root or "").strip()
+    if entries is None:
+        if not text_root or not Path(text_root).is_dir():
+            return {}
+        from cdmw.core.archive_scan_cache import scan_archive_entries
+
+        entries = scan_archive_entries(Path(text_root))
+
+    lang = str(language or "eng").strip().lower()
+    category = name_category(table).lower()
+    prefix = f"{STRING_ROOT}/"
+    candidates: dict[str, object] = {}
+    for entry in entries:
+        norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").lower()
+        if not norm.startswith(prefix) or not norm.endswith(".paloc"):
+            continue
+        prev = candidates.get(norm)
+        if prev is None or archive_entry_load_priority(entry) > archive_entry_load_priority(prev):
+            candidates[norm] = entry
+
+    def _paloc_layer_entries(base_stem: str) -> list[object]:
+        selected: list[object] = []
+        base_entry = candidates.get(f"{base_stem}.paloc")
+        if base_entry is not None:
+            selected.append(base_entry)
+        dlc_prefix = f"{base_stem}.dlc_"
+        for norm_path in sorted(candidates):
+            if norm_path.startswith(dlc_prefix):
+                selected.append(candidates[norm_path])
+        return selected
+
+    selected_entries = _paloc_layer_entries(f"{STRING_ROOT}/{lang}/{category}")
+    if not selected_entries:
+        selected_entries = _paloc_layer_entries(f"{STRING_ROOT}/localizationstring_{lang}")
+    if not selected_entries:
+        return {}
+
+    if read is None:
+        from cdmw.core.archive_extraction import read_archive_entry_data
+
+        read = lambda item: read_archive_entry_data(item, stop_event=stop_event)[0]  # noqa: E731
+
+    texts: dict[str, str] = {}
+    for entry in selected_entries:
+        raise_if_cancelled(stop_event, "Reading localized table names was cancelled.")
+        try:
+            parsed = parse_paloc(read(entry), name=str(getattr(entry, "path", "") or ""))
+        except (OSError, ValueError, PalocFormatError):
+            continue
+        for item in parsed.entries:
+            texts[item.key] = item.text
+    if not texts:
+        return {}
+
+    rank = {name: idx for idx, name in enumerate(name_fields)}
+    resolved: dict[int, str] = {}
+    for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
+        raise_if_cancelled(stop_event, "Reading localized table names was cancelled.")
+        decoded = decode_static_table(table, layer.header, layer.body, member_rules={}, stop_event=stop_event)
+        for record in decoded.records:
+            string_keys: list[tuple[int, int]] = []
+            for field in record.fields:
+                field_rank = rank.get(field.name)
+                if field_rank is not None and field.end - field.start >= 9:
+                    pos = field.start - record.start
+                    if 0 <= pos and pos + 9 <= len(layer.body) - record.start:
+                        str_key = struct.unpack_from("<Q", layer.body, field.start + 1)[0]
+                        string_keys.append((field_rank, str_key))
+            chosen = ""
+            for _field_rank, str_key in sorted(string_keys):
+                text = texts.get(str(str_key), "").strip()
+                if text:
+                    chosen = text
+                    break
+            if chosen:
+                resolved[record.key] = chosen
+            else:
+                resolved.pop(record.key, None)
+    return resolved
+
+
+def _recipe_id_for_title(title: str) -> str:
+    from cdmw.domain.packages.layout import sanitize_mod_package_folder_name
+
+    raw = sanitize_mod_package_folder_name(title).lower()
+    cleaned = re.sub(r"[^a-z0-9._-]+", "-", raw).strip("._-")
+    if not cleaned or not cleaned[0].isalnum():
+        cleaned = "m-" + cleaned if cleaned else "game-table-edits"
+    return cleaned[:64]
+
+
+def build_cdpatch_manifest_extra(
+    edits: Sequence[TableFieldEdit],
+    layers_by_table: Mapping[str, Sequence[TableLayer]],
+    *,
+    title: str,
+    game_root: Optional[Path] = None,
+    experimental: bool = False,
+    row_names: Optional[Mapping[tuple[str, int], str]] = None,
+    on_log: Optional[Callable[[str], None]] = None,
+    stop_event: Optional[threading.Event] = None,
+) -> dict:
+    """Build embedded `cdpatch_recipes` + `cdpatch_build` manifest entries for `edits`, or `{}`."""
+
+    from cdmw.domain.game_tables.cdpatch_schema import (
+        MAX_RULES,
+        MAX_TEXT,
+        CdpatchError,
+        Operation,
+        Recipe,
+        Rule,
+        Selector,
+    )
+    from cdmw.services.cdpatch_service import (
+        CdpatchServiceError,
+        build_cdpatch,
+        embedded_recipes,
+        game_build,
+        manifest_entries,
+        table_witness,
+    )
+
+    edit_list = list(edits)
+    if not edit_list:
+        return {}
+    if len(edit_list) > MAX_RULES:
+        if on_log is not None:
+            on_log(f"Skipping embedded .cdpatch recipe: {len(edit_list):,} changes exceed {MAX_RULES:,} rules.")
+        return {}
+    names = row_names or {}
+    rules: list[Rule] = []
+    for idx, edit in enumerate(edit_list, start=1):
+        skey = names.get((edit.table, int(edit.key)))
+        if skey is not None:
+            skey = str(skey)[:MAX_TEXT]
+            if not skey or any(ord(ch) < 32 and ch not in "\t\n" for ch in skey):
+                skey = None
+        target = edit.target if isinstance(edit.target, str) else tuple(edit.target)
+        rules.append(
+            Rule(
+                id=f"r{idx}",
+                table=edit.table,
+                selector=Selector("row", key=int(edit.key), string_key=skey),
+                target=target,
+                operation=Operation("set", value=edit.value),
+            )
+        )
+    try:
+        recipe = Recipe(
+            id=_recipe_id_for_title(title),
+            title=str(title or "")[:MAX_TEXT],
+            rules=tuple(rules),
+            experimental_scalars=bool(experimental),
+        )
+        build = build_cdpatch([recipe], layers_by_table, stop_event=stop_event)
+        if build.blocked or not build.edits:
+            if on_log is not None and build.problems():
+                on_log("Skipping embedded .cdpatch recipe: " + "; ".join(build.problems()[:3]))
+            return {}
+        built_for = game_build(game_root)
+        pinned = embedded_recipes(build, built_for=built_for, on_log=on_log)
+        witness = table_witness(layers_by_table, recipe.tables())
+        return manifest_entries(pinned, build, witness=witness, built_for=built_for)
+    except (CdpatchError, CdpatchServiceError, ValueError) as exc:
+        if on_log is not None:
+            on_log(f"Skipping embedded .cdpatch recipe: {exc}")
+        return {}
+
+
+def read_table_edit_mod(
+    folder: Path | str,
+    *,
+    layers_loader: Optional[Callable[[Sequence[str]], Mapping[str, Sequence[TableLayer]]]] = None,
+    game_root: Optional[Path | str] = None,
+    stop_event: Optional[threading.Event] = None,
+) -> LoadedTableMod:
+    """Reload pending table edits from a mod folder written by CDMW's table editor."""
+
+    from cdmw.services.cdpatch_service import CdpatchServiceError, build_cdpatch, manifest_recipes
+
+    root = Path(folder)
+    manifest_path = root / "manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise TableEditError(f"{root.name} does not contain a readable manifest.json.")
+    if manifest_path.stat().st_size > 16 * 1024 * 1024:
+        raise TableEditError(f"{manifest_path.name} is too large to read.")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise TableEditError(f"Could not read {manifest_path.name}: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise TableEditError("The mod manifest is not a JSON object.")
+
+    title = str(manifest.get("title") or manifest.get("name") or root.name).strip() or root.name
+    raw_edits = manifest.get("table_edits")
+    edits: list[TableFieldEdit] = []
+    if isinstance(raw_edits, list) and raw_edits:
+        for item in raw_edits:
+            if not isinstance(item, dict):
+                raise TableEditError("The mod manifest contains an invalid table_edits entry.")
+            table = str(item.get("table") or "")
+            if table not in DECODED_TABLES:
+                raise TableEditError(f"Table {table!r} in the mod is not supported by this build.")
+            key = item.get("key")
+            if isinstance(key, bool) or not isinstance(key, int):
+                raise TableEditError(f"Invalid row key {key!r} in table_edits.")
+            raw_target = item.get("target")
+            if isinstance(raw_target, str):
+                target: str | tuple = raw_target
+            elif isinstance(raw_target, list) and raw_target:
+                target = tuple(raw_target)
+            else:
+                raise TableEditError(f"Invalid field target {raw_target!r} in table_edits.")
+            value = item.get("value")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TableEditError(f"Invalid field value {value!r} in table_edits.")
+            edits.append(TableFieldEdit(table, key, target, value))
+        experimental = edits_require_experimental(edits)
+    else:
+        try:
+            recipes = manifest_recipes(manifest)
+        except CdpatchServiceError as exc:
+            raise TableEditError(str(exc)) from exc
+        if not recipes:
+            raise TableEditError("This folder does not contain game table edits CDMW can reopen.")
+        needed_tables = sorted(set().union(*(recipe.tables() for recipe in recipes)))
+        if layers_loader is not None:
+            layers_by_table = layers_loader(needed_tables)
+        elif game_root:
+            layers_by_table = {
+                table: archive_table_layers(game_root, table, stop_event=stop_event)
+                for table in needed_tables
+            }
+        else:
+            raise TableEditError("Set the game folder in Browse Archives before reopening .cdpatch mods.")
+        try:
+            build = build_cdpatch(recipes, layers_by_table, stop_event=stop_event)
+        except CdpatchServiceError as exc:
+            raise TableEditError(str(exc)) from exc
+        if build.blocked:
+            raise TableEditError("Could not compile the mod's recipes:\n" + "\n".join(build.problems()))
+        edits = list(build.edits)
+        experimental = any(recipe.experimental_scalars for recipe in recipes) or edits_require_experimental(edits)
+
+    if not edits:
+        raise TableEditError("This folder does not contain game table edits CDMW can reopen.")
+    tables = tuple(dict.fromkeys(edit.table for edit in edits))
+    return LoadedTableMod(root, title, tuple(edits), experimental, tables)
+
+
+def write_loose_table_edits(
+    composed: Mapping[str, tuple[object, bytes]],
+    *,
+    output_dir: Path,
+    stop_event: Optional[threading.Event] = None,
+) -> LooseTableExportResult:
+    """Write edited table pairs to `output_dir` keeping `gamedata/binarystaticinfo__/bin/` layout."""
+
+    from cdmw.core.atomic_file import atomic_write_bytes
+    from cdmw.core.protected_roots import check_writable
+
+    if not composed:
+        raise TableEditError("There are no table edits to write.")
+    root = Path(output_dir)
+    check_writable(root)
+    root.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for game_path, (_entry, payload) in sorted(composed.items()):
+        raise_if_cancelled(stop_event, "Loose table export cancelled.")
+        clean = str(game_path).replace("\\", "/").lstrip("/")
+        rel = PurePosixPath(clean)
+        if not rel.parts or any(part in ("", ".", "..") or ":" in part for part in rel.parts):
+            raise TableEditError(f"Refusing unsafe loose output path: {game_path!r}.")
+        target = root / Path(*rel.parts)
+        check_writable(target)
+        data = bytes(payload)
+        atomic_write_bytes(target, data)
+        if target.read_bytes() != data:
+            raise TableEditError(f"Written loose file {target.name} did not read back as expected.")
+        written.append(target)
+    return LooseTableExportResult(root, tuple(written))
+
+
 __all__ = [
     "DMM_ARCHIVE_GROUP",
     "EditableRow",
     "EditableValue",
     "GENERATOR",
+    "LoadedTableMod",
+    "LooseTableExportResult",
+    "ReadOnlyField",
     "STATIC_TABLE_ROOT",
     "TABLE_LABELS",
     "TableEditError",
@@ -487,13 +886,18 @@ __all__ = [
     "TableLayer",
     "TableModResult",
     "archive_table_layers",
+    "build_cdpatch_manifest_extra",
     "composed_files",
     "compose_table_edits",
     "describe_edit",
+    "edits_require_experimental",
     "group_edits",
+    "load_table_display_names",
     "load_table_index",
     "mod_destination",
+    "read_table_edit_mod",
     "table_label",
     "target_label",
+    "write_loose_table_edits",
     "write_table_edit_mod",
 ]

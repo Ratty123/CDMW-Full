@@ -228,7 +228,18 @@ def build_static_table_preview(
                 lines.append(f"  ... {len(spans) - len(shown):,} more")
             detail.append(f"Resolved {len(table.rows):,} rows from the header and body pair.")
             _append_decoded_fields(lines, detail, stem, body, table.key_width, shown, table.key_layout)
-    detail.append("This inspector is read-only.")
+    is_decoded = False
+    if header is not None and body is not None:
+        from cdmw.core.static_table_records import DECODED_TABLES, table_kind_for_stem
+
+        is_decoded = table_kind_for_stem(stem) in DECODED_TABLES
+    if is_decoded:
+        detail.append(
+            "This preview is read-only. Click Edit Table... or right-click and choose "
+            "Edit Game Table Values... to edit values into a mod."
+        )
+    else:
+        detail.append("This inspector is read-only.")
     return _StructuredBinaryPreviewBundle(
         preview_text="\n".join(lines),
         detail_lines=tuple(detail),

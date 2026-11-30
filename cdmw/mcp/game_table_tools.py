@@ -116,6 +116,8 @@ def _state(archive, arguments=None, *, tab=None) -> dict[str, object]:
                     for position, edit in enumerate(editor.edits()[:CHANGES])],
         "change_count": len(editor.edits()),
     }
+    if tab is None and hasattr(editor, "is_experimental"):
+        state["experimental"] = bool(editor.is_experimental())
     if getattr(dialog, "scale_button", None) is not None:
         state["scale"] = {"choices": [str(dialog.scale_field.itemData(position))
                                       for position in range(dialog.scale_field.count())],
@@ -125,12 +127,26 @@ def _state(archive, arguments=None, *, tab=None) -> dict[str, object]:
     if index is None:
         return state
     query = str(arguments.get("query") or "").strip().casefold()
-    rows = [row for row in index.rows if not query or query in row.name.casefold() or query == str(row.key)]
+    rows = [
+        row for row in index.rows
+        if not query
+        or query in row.name.casefold()
+        or query in str(getattr(row, "display_name", "") or "").casefold()
+        or query == str(row.key)
+    ]
     offset = int(arguments.get("offset") or 0)
     count = int(arguments.get("count") or PAGE)
-    state["rows"] = [{"row": row.key, "name": row.name, "copy": "DLC" if "." in row.layer else "Base",
-                      "can_change": bool(row.editable), "values": len(row.values)}
-                     for row in rows[offset:offset + count]]
+    state["rows"] = [
+        {
+            "row": row.key,
+            "name": row.name,
+            **({"display_name": row.display_name} if getattr(row, "display_name", "") else {}),
+            "copy": "DLC" if "." in row.layer else "Base",
+            "can_change": bool(row.editable),
+            "values": len(row.values),
+        }
+        for row in rows[offset:offset + count]
+    ]
     state["row_count"] = len(rows)
     state["more_rows"] = offset + count < len(rows)
     if arguments.get("row") is not None:
@@ -140,9 +156,9 @@ def _state(archive, arguments=None, *, tab=None) -> dict[str, object]:
 
 
 def _editable() -> frozenset[str]:
-    from cdmw.core.static_table_records import editable_kinds
+    from cdmw.core.static_table_records import DECODED_TABLES
 
-    return frozenset(editable_kinds())
+    return frozenset(DECODED_TABLES)
 
 
 def _row(index, key):

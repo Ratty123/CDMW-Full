@@ -244,6 +244,32 @@ class ArchiveBrowserActionControlsMixin:
             "Inspect structured metadata/animation binaries in-app. Editing stays disabled until the schema is proven safe.",
             sidecar_reason,
         )
+        edit_table_button = getattr(self, "archive_edit_game_table_button", None)
+        if edit_table_button is not None:
+            from cdmw.core.static_table_records import DECODED_TABLES
+            from cdmw.ui.archive_browser.game_table_actions import table_kind
+
+            is_static_table = (
+                isinstance(current_entry, ArchiveEntry)
+                and str(current_entry.extension or "").lower() in {".staticinfoheader", ".staticinfobody"}
+            )
+            can_edit_game_table = is_static_table and table_kind(current_entry.path) in DECODED_TABLES
+            edit_table_button.setVisible(is_static_table)
+            disabled_table_reason = (
+                busy_reason
+                if not controls_enabled
+                else (
+                    f"CDMW has no closed record schema to edit {current_entry.basename} safely yet."
+                    if is_static_table
+                    else "select a .staticinfobody or .staticinfoheader file first"
+                )
+            )
+            self._set_action_button_state(
+                edit_table_button,
+                controls_enabled and can_edit_game_table,
+                "Edit values in this game data table and write a DMM mod or loose files.",
+                disabled_table_reason,
+            )
         self._sync_archive_model_action_menu_buttons()
         self.archive_model_preview_settings_button.setEnabled(True)
         d3d11_backend_active = self._archive_model_renderer_backend() == ARCHIVE_MODEL_RENDERER_D3D11

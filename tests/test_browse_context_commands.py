@@ -165,3 +165,49 @@ def test_open_in_audio_studio_creates_the_tool_and_hands_it_the_path(browse, mon
     assert routed == ["sound/ambience.bnk"]
     assert isinstance(workspace, AudioStudioWorkspace) and workspace.objectName() == "audio_studio"
     assert workspace.host.write_bank_plan is not None
+
+
+def test_edit_table_button_and_context_menu_cover_all_decoded_tables(browse, monkeypatch):
+    from cdmw.mcp.ui_menus import clean_label
+    from cdmw.mcp.ui_tree import act
+    from cdmw.models import ArchiveEntry
+    from cdmw.ui.commands.registry import command_registry
+
+    archive = browse.archive
+    registry = command_registry()
+    package = archive.archive_entries[0].pamt_path.parent
+    extra_entries = list(archive.archive_entries) + [
+        ArchiveEntry("gamedata/binarystaticinfo__/bin/effectinfo.staticinfobody", package / "0.pamt", package / "0.paz", 0, 1, 1, 0, 0),
+        ArchiveEntry("gamedata/binarystaticinfo__/bin/stringinfo.staticinfobody", package / "0.pamt", package / "0.paz", 0, 1, 1, 0, 0),
+    ]
+    archive.archive_entries = archive.archive_filtered_entries = extra_entries
+    archive.archive_tree.set_archive_state(extra_entries, mode="flat")
+    QApplication.instance().processEvents()
+
+    # Non-curated decoded table (effectinfo): enabled in menu, command, and preview bar button
+    listed_ok = act(archive.archive_tree, "menu", row="effectinfo.staticinfobody", window=browse)
+    enabled_ok = {clean_label(row["text"]) for row in listed_ok["entries"] if row.get("enabled", True)}
+    assert "Edit Game Table Values" in enabled_ok
+    assert registry.reason("browse.edit_game_table") == ""
+    assert archive.archive_edit_game_table_button.isVisible()
+    assert archive.archive_edit_game_table_button.isEnabled()
+
+    # Non-decoded table (stringinfo): shown disabled in menu & preview bar with explanation
+    listed_no = act(archive.archive_tree, "menu", row="stringinfo.staticinfobody", window=browse)
+    enabled_no = {clean_label(row["text"]) for row in listed_no["entries"] if row.get("enabled", True)}
+    all_no = {clean_label(row["text"]) for row in listed_no["entries"]}
+    assert "Edit Game Table Values" in all_no and "Edit Game Table Values" not in enabled_no
+    assert "no closed record schema" in registry.reason("browse.edit_game_table")
+    assert archive.archive_edit_game_table_button.isVisible()
+    assert not archive.archive_edit_game_table_button.isEnabled()
+
+    # Non-table file hides the Edit Table button
+    act(archive.archive_tree, "select", row="readme.txt", window=browse)
+    assert not archive.archive_edit_game_table_button.isVisible()
+
+    # Clicking the Edit Table button delegates to _open_game_table_editor
+    opened = []
+    monkeypatch.setattr(archive, "_open_game_table_editor", lambda entry: opened.append(entry.path))
+    act(archive.archive_tree, "select", row="effectinfo.staticinfobody", window=browse)
+    archive.archive_edit_game_table_button.click()
+    assert opened == ["gamedata/binarystaticinfo__/bin/effectinfo.staticinfobody"]

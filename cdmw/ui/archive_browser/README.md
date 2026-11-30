@@ -888,25 +888,39 @@ guessed; on the installed game that is 13 rows whose readers sit in virtualized 
 Tables named `skillinfo` or `reserveslotinfo` in older archives use the `skill` and
 `reserveslot` readers. StringInfo keeps its own reader; BitmapPosition lists rows only.
 
-Right-click a table of an editable family and choose **Edit Game Table Values...**
-(`game_table_actions.py`). The dialog hosts Create New Item's `GameTablesEditor`: pick a
-table and row, select a value, type the new value and **Set value**, then **Write DMM
-Mod…**. Loading and writing run on the shell's utility worker. Only the values in
-`static_table_records.EDITABLE_FIELDS` (inventory slot counts, skill max level, cooldown
-and low-resource flag, bounty increase, mercenary hire and summon limits, character scale
-and companion call cooldown, gameplay variable defaults) and `EDITABLE_MEMBERS` (drop set
-chances and quantities, NPC equipment drop chances, level experience) are offered; each
-keeps every row length and the row directory unchanged and is decoded again after the
-write.
+Right-click any decoded `.staticinfoheader`/`.staticinfobody` table (or click **Edit Table...** in
+the preview header, or **Tools > Structured Data > Edit Game Table Values...**) to open
+`GameTableEditDialog` (`game_table_actions.py`). Non-decoded tables keep the entry visible
+and disabled with a tooltip explaining why. The dialog hosts `GameTablesEditor` with
+`full_editor=True` and `GameTableEditPanel` with `general_bulk=True`:
+
+- **Curated vs All safe values (Experimental):** The 18 curated tables (`editable_kinds()`)
+  open with friendly field labels and typed units; checking **All safe values (Experimental)**
+  unlocks every proven fixed-width scalar across all 140 `DECODED_TABLES` (`proven_scalar_rules`),
+  and opening any of the other 122 decoded tables enables that mode automatically. Primary
+  keys, string keys, array counts, variant discriminants, and reference/ID fields stay locked.
+- **Inspector & raw values:** Rows display localized `.paloc` display names (`load_table_display_names`)
+  beside internal names and keys, with **Show more (+500)** for large tables, a field filter,
+  **Show read-only fields** for decoded context, and an **Unsigned int / Signed int / Float**
+  switcher (`cdmw/domain/game_tables/value_codec.py`) for untyped 2-, 4-, and 8-byte `raw` fields.
+- **Inline bulk editing:** The inline **Bulk edit** bar applies **Set**, **Multiply**, or
+  **Add** (with optional **Min** / **Max** clamps and a live `Before -> After` sample preview)
+  across every matching editable row on the loaded table, preserving `FieldRule.sentinels` and
+  skipping `DLC Only` rows.
+- **Export & reopen:** **Write DMM Mod…** composes edits into the base copy (`0036/0.pamt` +
+  `0.paz`, verified by read-back) and embeds a pinned `cdmw_cdpatch_v1` recipe in root
+  `manifest.json` (`build_cdpatch_manifest_extra`) so Conflict Inspector and Patch Health can
+  merge or rebase it; **Open Existing Mod…** reloads a previously written mod folder
+  (`read_table_edit_mod`); and **Export Loose Files…** writes the composed pairs under
+  `gamedata/binarystaticinfo__/bin/` in a chosen folder (`write_loose_table_edits`).
 
 `services/game_table_edits.py` reads the base and DLC copies the item-data rules choose
 and composes the base copy DMM needs: rows the base supplies are edited in place, rows
 the DLC replaces carry their DLC version with the edit, and rows only the DLC has are
-listed but locked. The edited pairs go into a DMM mod folder (archive group `0036`, read
-back before it is published) in DMM's mods folder; a folder this editor did not write is
-never replaced. PAMT/PAZ in the game folder are never touched. Units and in-game effect
-of these values are unverified.
-`structured_sidecar_edit_service.write_static_table_edits` remains for loose-file output.
+listed as `DLC Only` and locked. A folder this editor did not write is never replaced,
+PAMT/PAZ in the game folder are never touched, and units and in-game effect of edited
+values remain unverified.
+`structured_sidecar_edit_service.write_static_table_edits` remains for direct loose-file callers.
 
 ## Read-only boundary and exports
 

@@ -382,3 +382,146 @@ def test_indexed_3840_compose_preserves_base_static_info_index_for_dlc_edited_ro
     }
     assert indices == {1: 0, 2: 5}
     assert (row(composed, 2).field("_defaultSlotCount").value, row(composed, 2).field("_maxSlotCount").value) == (60, 480)
+
+
+def test_load_table_index_supports_experimental_display_names_and_readonly():
+    from tests.test_static_table_records import minimal_record
+
+    raw, width = minimal_record("aidialogtypeinfo", 5, "AIDialog_Walk")
+    body, header = table([(5, raw)], width=width)
+    index = load_table_index(
+        "aidialogtypeinfo",
+        [TableLayer("aidialogtypeinfo", header, body)],
+        experimental=True,
+        display_names={5: "Walk Talk"},
+        include_readonly=True,
+    )
+    assert len(index.rows) == 1
+    entry = index.rows[0]
+    assert entry.display_name == "Walk Talk"
+    assert any(val.target == "_limitDistance" and val.rule.kind == "raw" for val in entry.values)
+    assert len(entry.readonly_fields) >= 0
+
+
+def test_load_table_display_names_reads_per_category_and_consolidated_paloc(tmp_path):
+    from cdmw.core.paloc_format import LocalizationEntry, LocalizationTable, encode_paloc
+    from cdmw.services.game_table_edits import load_table_display_names
+    from tests.game_tables_fixtures import named_inventory_layers
+
+    inv_layers = named_inventory_layers()
+    base_paloc = encode_paloc(LocalizationTable((LocalizationEntry(0, "7001", "Gold Pouch"),)))
+    dlc_paloc = encode_paloc(LocalizationTable((LocalizationEntry(0, "7001", "Royal Pouch"),)))
+    dlc2_paloc = encode_paloc(LocalizationTable((LocalizationEntry(0, "7001", "Imperial Pouch"),)))
+    cat_entries = [
+        SimpleNamespace(
+            path="gamedata/stringtable/binary__/eng/inventory.paloc",
+            pamt_path=tmp_path / "0001" / "0.pamt",
+            paz_index=0,
+        ),
+        SimpleNamespace(
+            path="gamedata/stringtable/binary__/eng/inventory.dlc_01.paloc",
+            pamt_path=tmp_path / "dlc" / "dlc_01" / "0001" / "0.pamt",
+            paz_index=0,
+        ),
+        SimpleNamespace(
+            path="gamedata/stringtable/binary__/eng/inventory.dlc_02.paloc",
+            pamt_path=tmp_path / "dlc" / "dlc_02" / "0001" / "0.pamt",
+            paz_index=0,
+        ),
+    ]
+    payloads = {
+        cat_entries[0].path: base_paloc,
+        cat_entries[1].path: dlc_paloc,
+        cat_entries[2].path: dlc2_paloc,
+    }
+    names = load_table_display_names(
+        tmp_path,
+        "inventory",
+        inv_layers,
+        entries=cat_entries,
+        read=lambda e: payloads[e.path],
+    )
+    assert names[1] == "Imperial Pouch"
+
+    # Consolidated fallback when per-category paloc is absent
+    cons_entry = SimpleNamespace(
+        path="gamedata/stringtable/binary__/localizationstring_eng.paloc",
+        pamt_path=tmp_path / "0001" / "0.pamt",
+        paz_index=0,
+    )
+    cons_names = load_table_display_names(
+        tmp_path,
+        "inventory",
+        inv_layers,
+        entries=[cons_entry],
+        read=lambda _e: base_paloc,
+    )
+    assert cons_names[1] == "Gold Pouch"
+
+
+def test_cdpatch_manifest_extra_reopen_and_loose_export(tmp_path):
+    from cdmw.services.cdpatch_integration import read_installed_mod
+    from cdmw.services.game_table_edits import (
+        build_cdpatch_manifest_extra,
+        edits_require_experimental,
+        read_table_edit_mod,
+        write_loose_table_edits,
+    )
+    from tests.test_static_table_records import minimal_record
+
+    assert not edits_require_experimental([TableFieldEdit("inventory", 1, "_maxSlotCount", 400)])
+    assert edits_require_experimental([TableFieldEdit("aidialogtypeinfo", 5, "_limitDistance", 123)])
+
+    src_layers = layers()
+    edits = [TableFieldEdit("inventory", 1, "_maxSlotCount", 400)]
+    extra = build_cdpatch_manifest_extra(
+        edits,
+        {"inventory": src_layers},
+        title="Bigger Bags",
+        row_names={("inventory", 1): "Money"},
+    )
+    assert "cdpatch_recipes" in extra and "cdpatch_build" in extra
+
+    mod_dir = tmp_path / "Bigger Bags"
+    mod_dir.mkdir()
+    (mod_dir / "manifest.json").write_text(
+        json.dumps({"title": "Bigger Bags", "table_edits": [{"table": "inventory", "key": 1, "target": "_maxSlotCount", "value": 400}], **extra}),
+        encoding="utf-8",
+    )
+    installed = read_installed_mod(mod_dir)
+    assert len(installed.recipes) == 1 and installed.error == ""
+
+    reopened = read_table_edit_mod(mod_dir)
+    assert reopened.title == "Bigger Bags"
+    assert reopened.edits == (TableFieldEdit("inventory", 1, "_maxSlotCount", 400),)
+    assert not reopened.experimental
+
+    # Reopen a mod that only carries cdpatch_recipes (no table_edits key)
+    recipe_only = tmp_path / "Recipe Only"
+    recipe_only.mkdir()
+    (recipe_only / "manifest.json").write_text(json.dumps({"title": "Recipe Only", **extra}), encoding="utf-8")
+    reopened_recipe = read_table_edit_mod(recipe_only, layers_loader=lambda _tables: {"inventory": src_layers})
+    assert reopened_recipe.edits == (TableFieldEdit("inventory", 1, "_maxSlotCount", 400),)
+
+    # Experimental non-curated table also embeds valid cdpatch_recipes
+    raw, width = minimal_record("aidialogtypeinfo", 5, "AIDialog_Walk")
+    ab, ah = table([(5, raw)], width=width)
+    exp_layers = [TableLayer("aidialogtypeinfo", ah, ab)]
+    exp_edits = [TableFieldEdit("aidialogtypeinfo", 5, "_limitDistance", 1069547520)]
+    exp_extra = build_cdpatch_manifest_extra(exp_edits, {"aidialogtypeinfo": exp_layers}, title="Dialog Dist", experimental=True)
+    assert exp_extra["cdpatch_recipes"][0]["experimental_scalars"] is True
+
+    # Loose export writes game-relative paths atomically
+    loose_out = tmp_path / "loose_mod"
+    composed = compose_table_edits("inventory", src_layers, edits)
+    res = write_loose_table_edits(
+        {
+            ROOT + "inventory.staticinfobody": (None, composed.body),
+            ROOT + "inventory.staticinfoheader": (None, composed.header),
+        },
+        output_dir=loose_out,
+    )
+    assert len(res.paths) == 2
+    assert (loose_out / "gamedata" / "binarystaticinfo__" / "bin" / "inventory.staticinfobody").read_bytes() == composed.body
+    with pytest.raises(TableEditError, match="unsafe loose output path"):
+        write_loose_table_edits({"../escape.staticinfobody": (None, b"x")}, output_dir=loose_out)
