@@ -85,6 +85,7 @@ def _same_font(left: QFont, right: QFont) -> bool:
 
 _UI_FONT_CLASS_NAMES = ("QWidget",)
 _DATA_FONT_CLASS_NAMES = (
+    "QAbstractItemView",
     "QListView",
     "QListWidget",
     "QTreeView",
@@ -277,7 +278,6 @@ def apply_app_theme(
         screen_width=screen_width,
         screen_height=screen_height,
     )
-    _install_app_fonts(app, app_font, data_font)
     app.setProperty("_cdmw_theme_key", resolved_theme)
     # Read by the surfaces drawn by the helper, so their spacing matches (P11 step 4).
     app.setProperty("_cdmw_ui_density", effective_density_key)
@@ -291,6 +291,8 @@ def apply_app_theme(
     )
     if app.styleSheet() != stylesheet:
         app.setStyleSheet(stylesheet)
+    # On Windows, setStyleSheet installs QStyleSheetStyle/QWindowsTheme and resets QAbstractItemView's class font.
+    _install_app_fonts(app, app_font, data_font)
     return resolved_theme
 
 def build_monospace_font(settings: QSettings) -> QFont:

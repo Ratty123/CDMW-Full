@@ -437,3 +437,67 @@ def test_dialog_opens_non_curated_tables_supports_raw_float_display_names_readon
             browser._game_table_dialog.close()
             browser._game_table_dialog.deleteLater()
         browser.deleteLater()
+
+
+def test_game_table_dialog_follows_configured_ui_and_data_font_sizes(tmp_path, app, monkeypatch, preserve_app_appearance):
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QLineEdit, QWidget
+
+    import cdmw.ui.archive_browser.game_table_actions as actions
+    from cdmw.ui.shell.theme_controller import (
+        _apply_data_fonts_to_widget_tree,
+        _apply_ui_fonts_to_widget_tree,
+        _install_app_fonts,
+    )
+    from cdmw.ui.themes import build_app_stylesheet
+
+    inv_layers = layers()
+    monkeypatch.setattr(actions, "archive_table_layers", lambda _root, _tbl, **_kw: inv_layers)
+    monkeypatch.setattr(actions, "load_table_display_names", lambda *_a, **_kw: {})
+
+    class Browser(actions.ArchiveGameTableActionsMixin, QWidget):
+        def __init__(self):
+            super().__init__()
+            self.shell = _Shell()
+            self.archive_package_root_edit = QLineEdit(str(tmp_path))
+
+    browser = Browser()
+    try:
+        ui_7 = QFont(app.font())
+        ui_7.setPointSize(7)
+        data_7 = QFont(ui_7)
+        data_7.setPointSize(7)
+        _install_app_fonts(app, ui_7, data_7)
+        app.setStyleSheet(build_app_stylesheet("graphite", base_font_size=7, density_key="compact"))
+
+        browser._open_game_table_editor(SimpleEntry("gamedata/binarystaticinfo__/bin/inventory.staticinfobody"))
+        dialog = browser._game_table_dialog
+        dialog.ensurePolished()
+        app.processEvents()
+        editor = dialog.editor
+
+        assert dialog.objectName() == "GameTableEditDialog"
+        assert dialog.font().pointSize() == 7
+        for view in (editor.rows, editor.values, editor.pending):
+            assert view.font().pointSize() == 7
+            assert view.viewport().font().pointSize() == 7
+            assert view.horizontalHeader().font().pointSize() == 7
+        assert editor.rows.verticalHeader().defaultSectionSize() <= 22
+
+        ui_14 = QFont(app.font())
+        ui_14.setPointSize(14)
+        data_14 = QFont(ui_14)
+        data_14.setPointSize(14)
+        _install_app_fonts(app, ui_14, data_14)
+        app.setStyleSheet(build_app_stylesheet("graphite", base_font_size=14, density_key="compact"))
+        _apply_ui_fonts_to_widget_tree(dialog, ui_14)
+        _apply_data_fonts_to_widget_tree(dialog, data_14)
+        dialog.sync_ui_font(ui_14, data_14)
+        app.processEvents()
+
+        assert editor.rows.verticalHeader().defaultSectionSize() > 24
+    finally:
+        if getattr(browser, "_game_table_dialog", None) is not None:
+            browser._game_table_dialog.close()
+            browser._game_table_dialog.deleteLater()
+        browser.deleteLater()

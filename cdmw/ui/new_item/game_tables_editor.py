@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QProgressBar, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
@@ -343,7 +343,7 @@ class GameTablesEditor(QWidget):
             # each in a clean flush surface card without redundant section banners.
             for table in (self.rows, self.values, self.pending):
                 table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-                table.verticalHeader().setDefaultSectionSize(28)
+            self._sync_table_row_heights()
             splitter = QSplitter(Qt.Orientation.Horizontal)
             splitter.setChildrenCollapsible(False)
             box_margins = (8, 8, 8, 8)
@@ -395,7 +395,9 @@ class GameTablesEditor(QWidget):
             self.pending_layout.addWidget(self.pending, 1)
             self.pending_layout.addLayout(buttons)
             right_splitter.addWidget(pending_box)
-            right_splitter.setSizes([200, 260])
+            right_splitter.setStretchFactor(0, 3)
+            right_splitter.setStretchFactor(1, 2)
+            right_splitter.setSizes([380, 200])
             splitter.addWidget(right_splitter)
             splitter.setStretchFactor(0, 2)
             splitter.setStretchFactor(1, 3)
@@ -437,6 +439,23 @@ class GameTablesEditor(QWidget):
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Interactive)
         header.setStretchLastSection(False)
+
+    def _sync_table_row_heights(self) -> None:
+        min_height = 19 if self._full_editor else 22
+        for table in (self.rows, self.values, self.pending):
+            row_height = max(min_height, table.fontMetrics().height() + 7)
+            table.verticalHeader().setDefaultSectionSize(row_height)
+
+    def sync_ui_font(self, _ui_font=None, _data_font=None) -> None:
+        self._sync_table_row_heights()
+        for table in (self.rows, self.values, self.pending):
+            if table.rowCount() > 0:
+                fit_resizable_columns(table)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event is not None and event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange):
+            self._sync_table_row_heights()
 
     # --- host interface -------------------------------------------------------------
 

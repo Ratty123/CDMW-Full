@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from cdmw.core.static_table_records import DECODED_TABLES, editable_kinds
@@ -445,20 +445,36 @@ class GameTableEditPanel(QWidget):
             self.editor.message.setText(f"{result.restored_values:,} value(s) are back at the game's value.")
         return True
 
+    def sync_ui_font(self, ui_font=None, data_font=None) -> None:
+        self.editor.sync_ui_font(ui_font, data_font)
+
 
 class GameTableEditDialog(QDialog):
     """A window around one `GameTableEditPanel`, for tables opened from Browse Archives."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("GameTableEditDialog")
         self.setWindowTitle("Edit Game Table Values")
-        self.resize(1240, 780)
+        self._fit_to_screen()
         layout = QVBoxLayout(self)
         self.panel = GameTableEditPanel(self, side_by_side=True, full_editor=True, general_bulk=True)
         layout.addWidget(self.panel, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _fit_to_screen(self) -> None:
+        screen = self.screen() if hasattr(self, "screen") else None
+        available = screen.availableGeometry() if screen is not None else None
+        width, height = 1240, 780
+        if available is not None:
+            width = max(720, min(width, int(available.width() * 0.94)))
+            height = max(520, min(height, int(available.height() * 0.90)))
+        self.resize(width, height)
+
+    def sync_ui_font(self, ui_font=None, data_font=None) -> None:
+        self.panel.sync_ui_font(ui_font, data_font)
 
     @property
     def editor(self) -> GameTablesEditor:
@@ -572,6 +588,19 @@ class ArchiveGameTableActionsMixin:
         if isinstance(entry, ArchiveEntry):
             self._open_game_table_editor(entry)
 
+    def _sync_game_table_dialog_fonts(self, dialog: GameTableEditDialog) -> None:
+        app = QApplication.instance()
+        if app is None:
+            dialog.sync_ui_font()
+            return
+        from cdmw.ui.shell.theme_controller import _apply_data_fonts_to_widget_tree, _apply_ui_fonts_to_widget_tree
+
+        ui_font = app.font()
+        data_font = QApplication.font("QAbstractItemView")
+        _apply_ui_fonts_to_widget_tree(dialog, ui_font)
+        _apply_data_fonts_to_widget_tree(dialog, data_font)
+        dialog.sync_ui_font(ui_font, data_font)
+
     def _open_game_table_editor(self, entry: ArchiveEntry) -> None:
         table = table_kind(entry.path)
         if table not in DECODED_TABLES:
@@ -583,6 +612,7 @@ class ArchiveGameTableActionsMixin:
             self._attach_game_table_panel(dialog)
             self._game_table_dialog = dialog
         dialog._closed = False
+        self._sync_game_table_dialog_fonts(dialog)
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()

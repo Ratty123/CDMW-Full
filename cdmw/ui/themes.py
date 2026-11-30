@@ -1450,6 +1450,41 @@ def _motion_combat_inspector_stylesheet(theme: Dict[str, str], _metrics: Dict[st
     """
 
 
+def _game_table_dialog_stylesheet(_theme: Dict[str, str], metrics: Dict[str, int]) -> str:
+    checkbox_side = max(12, min(16, metrics["button_min_h"] + 1))
+    btn_pad_y = max(2, metrics["button_pad_y"] - 1)
+    btn_min_h = max(16, metrics["button_min_h"] + 4)
+    field_pad_y = max(2, metrics["field_pad_y"] - 1)
+    return f"""
+    QDialog#GameTableEditDialog QTableView::item,
+    QDialog#GameTableEditDialog QTableWidget::item {{
+        padding: {metrics["list_pad_y"]}px {metrics["list_pad_x"]}px;
+    }}
+    QDialog#GameTableEditDialog QTableView QHeaderView::section {{
+        padding: {metrics["header_pad_y"]}px {metrics["header_pad_x"]}px;
+    }}
+    QDialog#GameTableEditDialog QPushButton,
+    QDialog#GameTableEditDialog QPushButton[primaryAction="true"] {{
+        padding: {btn_pad_y}px {metrics["button_pad_x"]}px;
+        min-height: {btn_min_h}px;
+    }}
+    QDialog#GameTableEditDialog QLineEdit,
+    QDialog#GameTableEditDialog QComboBox {{
+        padding: {field_pad_y}px {metrics["field_pad_x"]}px;
+    }}
+    QDialog#GameTableEditDialog QComboBox {{
+        padding-right: 22px;
+    }}
+    QDialog#GameTableEditDialog QCheckBox {{
+        spacing: 5px;
+    }}
+    QDialog#GameTableEditDialog QCheckBox::indicator {{
+        width: {checkbox_side}px;
+        height: {checkbox_side}px;
+    }}
+    """
+
+
 def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FONT_SIZE,
     data_font_size: int = DEFAULT_UI_DATA_FONT_SIZE,
     density_key: str = DEFAULT_UI_DENSITY,
@@ -1480,4 +1515,5 @@ def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FON
         _error_report_stylesheet(theme),
         native_tool_stylesheet(theme),
         _motion_combat_inspector_stylesheet(theme, metrics),
+        _game_table_dialog_stylesheet(theme, metrics),
     ))

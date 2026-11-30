@@ -9,6 +9,7 @@ Library).
 
 from __future__ import annotations
 
+import pytest
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QLabel, QTreeView, QWidget
@@ -29,6 +30,11 @@ class _FontEvents(QObject):
 
 def _app():
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def app():
+    return _app()
 
 
 def test_unchanged_fonts_are_not_installed_again():
@@ -69,3 +75,24 @@ def test_a_changed_font_is_still_installed():
     # A new application font clears the per-class fonts; they are set again.
     assert QApplication.font("QWidget").toString() == larger_ui.toString()
     assert QApplication.font("QTreeView").toString() == bigger.toString()
+
+
+def test_data_font_applies_to_abstract_item_view_after_stylesheet_polish(tmp_path, app, preserve_app_appearance):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QTableWidget
+
+    table = None
+    try:
+        settings = QSettings(str(tmp_path / "settings.cfg"), QSettings.Format.IniFormat)
+        settings.setValue("appearance/ui_font_size", 7)
+        settings.setValue("appearance/data_font_size", 7)
+        settings.setValue("appearance/ui_density", "compact")
+        theme_controller.apply_app_theme(app, settings, "graphite")
+        assert QApplication.font("QAbstractItemView").pointSize() == 7
+        table = QTableWidget(1, 2)
+        table.ensurePolished()
+        assert table.font().pointSize() == 7
+        assert table.horizontalHeader().font().pointSize() == 7
+    finally:
+        if table is not None:
+            table.deleteLater()
