@@ -348,3 +348,37 @@ def test_workspace_temp_prune_protects_qss_assets_mei_and_nested_links(tmp_path:
         assert (qss / "item.bin").is_file()
     finally:
         link.rmdir() if os.name == "nt" else link.unlink()
+
+
+def test_cleanup_owned_temp_directory_tolerates_changed_post_rename_inode(tmp_path: Path, monkeypatch) -> None:
+    root = owned_temp.create_owned_temp_directory(prefix="cdmw_effect_workspace_", parent=tmp_path)
+    (root / "derived.bin").write_bytes(b"temporary")
+    original_identity = owned_temp._identity
+
+    def changed_inode(path: Path) -> tuple[int, int]:
+        dev, ino = original_identity(path)
+        if path.name.startswith(owned_temp.RETIRED_PREFIX):
+            return dev, ino + 999999
+        return dev, ino
+
+    with monkeypatch.context() as patch_ctx:
+        patch_ctx.setattr(owned_temp, "_identity", changed_inode)
+        assert owned_temp.cleanup_owned_temp_directory(root)
+    assert not root.exists()
+
+    root2 = owned_temp.create_owned_temp_directory(prefix="cdmw_effect_workspace_", parent=tmp_path)
+    (root2 / "derived.bin").write_bytes(b"keep")
+
+    def changed_device(path: Path) -> tuple[int, int]:
+        dev, ino = original_identity(path)
+        if path.name.startswith(owned_temp.RETIRED_PREFIX):
+            return dev + 1, ino
+        return dev, ino
+
+    try:
+        with monkeypatch.context() as patch_ctx:
+            patch_ctx.setattr(owned_temp, "_identity", changed_device)
+            assert not owned_temp.cleanup_owned_temp_directory(root2)
+        assert (root2 / "derived.bin").read_bytes() == b"keep"
+    finally:
+        owned_temp.cleanup_owned_temp_directory(root2)

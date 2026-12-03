@@ -2245,3 +2245,119 @@ def test_dispose_worker_reports_identity_mismatch_and_finishes(
     assert finished == [True]
     assert (mismatched_root / "other.json").read_text(encoding="utf-8") == "other"
     assert not list(owned_root.glob(".rust-mesh-dispose-*"))
+
+
+def test_remove_owned_session_root_tolerates_changed_post_rename_inode(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    from cdmw.workers.mesh_rust_editor_workers import _remove_owned_session_root
+
+    owned_root = tmp_path / "rust-owned"
+    session_root = owned_root / "session-exfat"
+    session_root.mkdir(parents=True)
+    (session_root / "manifest.json").write_text("{}", encoding="utf-8")
+    expected_stat = session_root.stat()
+    expected_identity = (int(expected_stat.st_dev), int(expected_stat.st_ino))
+    original_stat = Path.stat
+
+    def fake_stat(self: Path, *, follow_symlinks: bool = True):
+        result = original_stat(self, follow_symlinks=follow_symlinks)
+        if self.name.startswith(".rust-mesh-dispose-"):
+            return SimpleNamespace(
+                st_dev=result.st_dev,
+                st_ino=int(result.st_ino) + 999999,
+                st_mode=result.st_mode,
+                st_file_attributes=getattr(result, "st_file_attributes", 0),
+            )
+        return result
+
+    monkeypatch.setattr(Path, "stat", fake_stat)
+    _remove_owned_session_root(
+        session_root,
+        owned_root,
+        expected_identity=expected_identity,
+    )
+
+    assert not session_root.exists()
+    assert not list(owned_root.glob(".rust-mesh-dispose-*"))
+
+
+def test_remove_owned_session_root_unlinks_junction_without_touching_target(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+    from cdmw.workers.mesh_rust_editor_workers import _remove_owned_session_root
+
+    owned_root = tmp_path / "rust-owned"
+    owned_root.mkdir()
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "keep.txt").write_text("user", encoding="utf-8")
+    session_junc = owned_root / "session-junc"
+    if os.name == "nt":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(session_junc), str(victim)],
+            capture_output=True,
+        )
+        assert result.returncode == 0, result.stderr
+    else:
+        session_junc.symlink_to(victim, target_is_directory=True)
+    junc_stat = session_junc.lstat()
+    expected_identity = (int(junc_stat.st_dev), int(junc_stat.st_ino))
+
+    _remove_owned_session_root(
+        session_junc,
+        owned_root,
+        expected_identity=expected_identity,
+    )
+
+    assert not os.path.lexists(session_junc)
+    assert not list(owned_root.glob(".rust-mesh-dispose-*"))
+    assert (victim / "keep.txt").read_text(encoding="utf-8") == "user"
+
+
+def test_cleanup_failed_session_root_tolerates_changed_post_rename_inode_and_refuses_mismatch(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import cdmw.services.mesh_rust_authoring as authoring_module
+    from cdmw.services.mesh_rust_authoring import (
+        RustMeshProtocolError,
+        _cleanup_failed_session_root,
+        _session_root_identity,
+    )
+
+    root = tmp_path / "session-create-ok"
+    root.mkdir()
+    (root / "manifest.json").write_text("{}", encoding="utf-8")
+    expected_identity = _session_root_identity(root)
+    original_stat = Path.stat
+
+    def fake_stat(self: Path, *, follow_symlinks: bool = True):
+        result = original_stat(self, follow_symlinks=follow_symlinks)
+        if ".create-failed-" in self.name:
+            return SimpleNamespace(
+                st_dev=result.st_dev,
+                st_ino=int(result.st_ino) + 999999,
+                st_mode=result.st_mode,
+                st_file_attributes=getattr(result, "st_file_attributes", 0),
+            )
+        return result
+
+    with monkeypatch.context() as patch_ctx:
+        patch_ctx.setattr(Path, "stat", fake_stat)
+        _cleanup_failed_session_root(root, expected_identity)
+    assert not root.exists()
+    assert not list(tmp_path.glob(".session-create-ok.create-failed-*"))
+
+    root2 = tmp_path / "session-create-mismatch"
+    root2.mkdir()
+    (root2 / "manifest.json").write_text("{}", encoding="utf-8")
+    real_identity = _session_root_identity(root2)
+    wrong_identity = (real_identity[0], real_identity[1] + 123456)
+    monkeypatch.setattr(authoring_module, "_session_root_identity", lambda *_args, **_kw: real_identity)
+
+    with pytest.raises(RustMeshProtocolError, match="Refusing to clean a replaced Mesh session directory"):
+        _cleanup_failed_session_root(root2, wrong_identity)
+    assert (root2 / "manifest.json").read_text(encoding="utf-8") == "{}"

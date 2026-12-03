@@ -284,3 +284,56 @@ def test_helper_exit_during_window_teardown_does_not_touch_destroyed_timers(tmp_
         assert tab.standalone_rust_ready is False
     finally:
         _dispose(tab)
+
+
+def test_dispose_cleanup_warning_does_not_overwrite_accepted_finish_result(tmp_path):
+    tab = _tab(tmp_path)
+    owned_root = tmp_path / "rust-owned"
+    expected_root = owned_root / "session-expected"
+    mismatched_root = owned_root / "session-mismatched"
+    expected_root.mkdir(parents=True)
+    mismatched_root.mkdir()
+    (mismatched_root / "manifest.json").write_text("{}", encoding="utf-8")
+    expected_stat = expected_root.stat()
+    session = SimpleNamespace(
+        closed=True,
+        root_identity=(int(expected_stat.st_dev), int(expected_stat.st_ino)),
+        close=lambda *, discard=False: None,
+    )
+    notices = []
+    tab.status_message_requested.connect(lambda message, error: notices.append((message, error)))
+    try:
+        tab.standalone_rust_owned_root = owned_root
+        tab.standalone_rust_authoring_session = session
+        tab.standalone_rust_session_root = mismatched_root
+        tab.standalone_rust_finish_accepted = True
+        tab.standalone_rust_ready = False
+        tab.standalone_native_host_frame.show_result(
+            "Your mesh changes passed validation. Choose how to keep editing, save the result or install it."
+        )
+        tab._start_rust_dispose_worker(session, mismatched_root)
+        deadline = time.monotonic() + 5.0
+        app = QApplication.instance()
+        while tab.standalone_rust_dispose_thread is not None and time.monotonic() < deadline:
+            if app is not None:
+                app.processEvents()
+            time.sleep(0.01)
+        assert tab.standalone_rust_dispose_thread is None
+        assert (
+            tab.standalone_native_host_frame._pages.currentWidget()
+            is tab.standalone_native_host_frame._result_page
+        )
+        assert tab.standalone_native_host_frame.failure_shown() == ""
+        expected_warning = (
+            "Mesh Editor cleanup warning: Refusing to clean a replaced Mesh session directory"
+        )
+        assert expected_warning in tab.standalone_status_label.text()
+        assert (expected_warning, True) in notices
+    finally:
+        thread = tab.standalone_rust_dispose_thread
+        if thread is not None:
+            if tab.standalone_rust_dispose_worker is not None:
+                tab.standalone_rust_dispose_worker.stop()
+            thread.quit()
+            thread.wait(2000)
+        _dispose(tab)

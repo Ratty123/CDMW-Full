@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from cdmw.core.filesystem import quarantine_verified_directory
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, _canonical_json_bytes
 
 
@@ -38,23 +39,27 @@ def _remove_owned_session_root(
     if expected_identity is None:
         raise RuntimeError("Refusing to clean a Mesh directory without its identity")
     quarantine = owned / f".rust-mesh-dispose-{uuid4().hex}"
-    os.replace(candidate, quarantine)
+    status = quarantine_verified_directory(
+        candidate,
+        quarantine,
+        expected_identity,
+        allow_reparse_point=True,
+    )
+    if status == "missing":
+        return
+    if status == "identity_mismatch":
+        raise RuntimeError("Refusing to clean a replaced Mesh session directory")
     try:
-        if quarantine.is_symlink() or _path_is_reparse_point(quarantine):
-            if quarantine.is_symlink():
+        if (
+            status == "reparse_point"
+            or quarantine.is_symlink()
+            or _path_is_reparse_point(quarantine)
+        ):
+            if quarantine.is_symlink() or not stat.S_ISDIR(os.lstat(quarantine).st_mode):
                 quarantine.unlink()
             else:
                 os.rmdir(quarantine)
             return
-        quarantined_stat = quarantine.stat()
-        quarantined_identity = (
-            int(quarantined_stat.st_dev),
-            int(quarantined_stat.st_ino),
-        )
-        if quarantined_identity != tuple(expected_identity):
-            if not os.path.lexists(candidate):
-                os.replace(quarantine, candidate)
-            raise RuntimeError("Refusing to clean a replaced Mesh session directory")
         shutil.rmtree(quarantine)
     except Exception:
         if os.path.lexists(quarantine) and not os.path.lexists(candidate):

@@ -488,11 +488,21 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         )
         return True
 
-    def _set_rust_status(self, message: str, *, error: bool = False) -> None:
+    def _set_rust_status(
+        self,
+        message: str,
+        *,
+        error: bool = False,
+        show_host_error: bool = True,
+    ) -> None:
         label = getattr(self, "standalone_status_label", None)
         if label is not None:
             label.setText(str(message or ""))
-        if error and not bool(getattr(self, "standalone_rust_ready", False)):
+        if (
+            error
+            and show_host_error
+            and not bool(getattr(self, "standalone_rust_ready", False))
+        ):
             host = getattr(self, "standalone_native_host_frame", None)
             show_error = getattr(host, "show_error", None)
             if callable(show_error):
@@ -1236,6 +1246,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
             lambda message: self._set_rust_status(
                 f"Mesh Editor cleanup warning: {message}",
                 error=True,
+                show_host_error=False,
             )
         )
         worker.finished.connect(thread.quit)

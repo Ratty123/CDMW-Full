@@ -43,6 +43,7 @@ from cdmw.core.archive import ensure_archive_preview_source
 from cdmw.core.common import (
     read_file_bytes_cancellable,
 )
+from cdmw.core.filesystem import quarantine_verified_directory
 from cdmw.domain.cancellation import RunCancelled
 from cdmw.domain.mesh import MeshEditCommand, MeshEditResult, MeshEditSelection
 from cdmw.domain.mesh.export_validation import MeshExportValidationReport, describe_mesh_export_issue
@@ -1920,23 +1921,26 @@ def _cleanup_failed_session_root(
 ) -> None:
     """Quarantine and remove exactly the directory allocated by create()."""
 
-    if not root.exists():
+    if not os.path.lexists(root):
         return
     _session_root_identity(root, expected_identity)
     quarantine = root.parent / f".{root.name}.create-failed-{uuid4().hex}"
-    os.replace(root, quarantine)
+    status = quarantine_verified_directory(
+        root,
+        quarantine,
+        expected_identity,
+        allow_reparse_point=False,
+    )
+    if status == "missing":
+        return
+    if status != "quarantined":
+        raise RustMeshProtocolError(
+            "Refusing to clean a replaced Mesh session directory"
+        )
     try:
-        quarantined = quarantine.stat()
-        identity = (int(quarantined.st_dev), int(quarantined.st_ino))
-        if identity != tuple(expected_identity):
-            if not root.exists():
-                os.replace(quarantine, root)
-            raise RustMeshProtocolError(
-                "Refusing to clean a replaced Mesh session directory"
-            )
         shutil.rmtree(quarantine)
     except Exception:
-        if quarantine.exists() and not root.exists():
+        if os.path.lexists(quarantine) and not os.path.lexists(root):
             os.replace(quarantine, root)
         raise
 

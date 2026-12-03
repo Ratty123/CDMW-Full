@@ -15,6 +15,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Create New Item: Effect Library elemental discovery**: Effect Library category filtering and search now recognize `elec`/`electro`/`electcast` names and include elemental tags from an effect's emitters and render presets when the filename only describes a generic role (such as `hit`, `shock`, or `trail`), without overriding explicit filename elements.
 - **Create New Item: Visual Effects flipbook beam preview**: Fixed Visual Effects preview rendering for flipbook lightning beam effects (such as `fx_cc_shock_a__shock1`) that could appear blank or invisible due to render-preset light overrides and double-mapped flipbook beam UVs. Preview fix only; rebuild the native helper binary for packaged/local release builds and verify exported effects in game.
+- **Mesh Editor: post-Finish session cleanup on external and synced drives**: Fixed a false "Refusing to clean a replaced Mesh session directory" warning after clicking **Finish Edit Mesh** when CDMW is stored on drives or synced folders whose directory IDs change on rename (such as exFAT/FAT32 external drives or cloud-synced folders), and prevented background cleanup warnings from replacing the accepted Finish result screen with an error prompt.
 
 ## [0.12.0-alpha.8] - 2026-11-30
 
