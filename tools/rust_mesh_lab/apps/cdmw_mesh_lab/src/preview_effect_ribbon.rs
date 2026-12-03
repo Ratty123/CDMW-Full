@@ -285,16 +285,26 @@ pub(crate) fn append_continuous_beam(
             }
             let (p0, r0, u0) = nodes_pos[s];
             let (p1, r1, u1) = nodes_pos[s + 1];
+            let (uv00, uv01, uv10, uv11) = if params.flipbook_vertical {
+                (
+                    [0.0, 1.0 - u0],
+                    [1.0, 1.0 - u0],
+                    [0.0, 1.0 - u1],
+                    [1.0, 1.0 - u1],
+                )
+            } else {
+                ([u0, 0.0], [u0, 1.0], [u1, 0.0], [u1, 1.0])
+            };
             push_quad_as_triangles(
                 out,
                 p0 - card * r0,
                 p0 + card * r0,
                 p1 - card * r1,
                 p1 + card * r1,
-                [u0, 0.0],
-                [u0, 1.0],
-                [u1, 0.0],
-                [u1, 1.0],
+                uv00,
+                uv01,
+                uv10,
+                uv11,
                 colour,
                 params,
                 material,
@@ -410,5 +420,38 @@ mod tests {
         );
         // 2 orthogonal cards * 6 segments * 2 triangles = 24 triangles.
         assert_eq!(out.len(), 24);
+    }
+
+    #[test]
+    fn continuous_beam_flipbook_preserves_unremapped_vertical_uvs() {
+        let mut out = Vec::new();
+        let mut params = test_params(0, 6);
+        params.uv_rect = [0.125, 0.0, 0.125, 1.0];
+        params.sequence_info = [8.0, 1.0, 1.0, 2.0];
+        params.triangle_flipbook = true;
+        params.flipbook_vertical = true;
+        append_continuous_beam(
+            &mut out,
+            Vec3::ZERO,
+            Vec3::Y * 2.0,
+            0.2,
+            0.0,
+            1.0,
+            [0.8, 0.9, 1.0, 1.0],
+            EffectParticleMaterial::default(),
+            params,
+        );
+        assert_eq!(out.len(), 24);
+        assert!(out.iter().all(|tri| tri.triangle_flipbook));
+        let first_uvs = out[0].triangle_uvs.expect("beam triangle UVs");
+        // Width spans U in [0, 1] without pre-dividing by uv_rect, while length runs V: 1 -> 0.
+        assert!((first_uvs[0][0] - 0.0).abs() < 1e-5);
+        assert!((first_uvs[2][0] - 1.0).abs() < 1e-5);
+        assert!((first_uvs[0][1] - 1.0).abs() < 1e-5);
+        assert!(first_uvs[1][1] < first_uvs[0][1]);
+        let last_uvs = out[out.len() / 2 - 1]
+            .triangle_uvs
+            .expect("end triangle UVs");
+        assert!((last_uvs[0][1] - 0.0).abs() < 1e-5 || (last_uvs[1][1] - 0.0).abs() < 1e-5);
     }
 }

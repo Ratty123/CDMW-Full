@@ -457,6 +457,98 @@ class EffectWorkspaceTests(unittest.TestCase):
         self.assertEqual(workspace.library_model.rowCount(), 5)
         self.assertEqual(workspace.library_view.currentIndex().data(EffectLibraryModel.StemRole), arrow)
 
+    def test_role_named_effects_augment_elements_from_emitters_and_presets_only(self) -> None:
+        from cdmw.ui.new_item.effect_library_model import effect_tags
+
+        def make_facts(stem: str, *, emitters=(), presets=(), textures=(), meshes=()) -> EffectFacts:
+            return EffectFacts(
+                stem=stem,
+                name="",
+                emitters=emitters,
+                textures=textures,
+                meshes=meshes,
+                presets=presets,
+                box_min=(0.0, 0.0, 0.0),
+                box_max=(1.0, 1.0, 1.0),
+                infinite_emitter=False,
+                infinite_particle=False,
+                has_lights=False,
+                max_spawnable_time=0.0,
+                life_cycle_time=0.0,
+                byte_length=1,
+            )
+
+        self.assertEqual(effect_category("fx_character_rotationbash_cast_a__elec1"), "Lightning")
+        self.assertEqual(effect_category("fx_character_rotationbash_cast_a__electcast1"), "Lightning")
+        self.assertEqual(effect_category("fx_decal_element_a__electro"), "Lightning")
+
+        hit3 = make_facts(
+            "fx_character_rotationbash_exp_a__hit3",
+            emitters=("emitter/cdem_last_lightning_strike_001a", "emitter/cdfx_last_beamextension"),
+            presets=("fx_lightning_beam_01",),
+        )
+        trail6 = make_facts(
+            "fx_character_rotationbash_trail_a__bashtrail6",
+            emitters=("emitter/cdem_last_body_lightning_001a",),
+        )
+        shock1 = make_facts(
+            "fx_cc_shock_a__shock1",
+            emitters=("emitter/cdfx_last_beamextension", "emitter/cdem_last_spark_once_001a"),
+            presets=("fx_lightning_beam_01",),
+        )
+        poison_hit = make_facts(
+            "fx_poison_breath_a__hit1",
+            emitters=("emitter/cdem_flame_01",),
+            presets=("fx_fire_1",),
+        )
+        shared_resource_hit = make_facts(
+            "fx_generic_exp_a__hit1",
+            emitters=("emitter/cdem_last_alpha_uberstandard",),
+            textures=("effect/texture/cdfx_test_water_001_kdk.dds",),
+            meshes=("/effect/dontuse/xml/mesh/ice_01.pam",),
+        )
+
+        self.assertEqual(effect_tags(hit3.stem, hit3.name, hit3), ("Impact", "Lightning"))
+        self.assertEqual(effect_tags(trail6.stem, trail6.name, trail6), ("Trail", "Lightning"))
+        self.assertEqual(effect_tags(shock1.stem, shock1.name, shock1), ("Impact", "Lightning"))
+        self.assertEqual(effect_tags(poison_hit.stem, poison_hit.name, poison_hit), ("Impact", "Poison"))
+        self.assertEqual(effect_tags(shared_resource_hit.stem, shared_resource_hit.name, shared_resource_hit), ("Impact",))
+
+        facts_map = {item.stem: item for item in (hit3, trail6, shock1, poison_hit, shared_resource_hit)}
+        controller = _Controller()
+        controller.stems = (
+            hit3.stem,
+            trail6.stem,
+            shock1.stem,
+            "fx_character_rotationbash_cast_a__elec1",
+            "fx_character_rotationbash_cast_a__electcast1",
+            poison_hit.stem,
+            shared_resource_hit.stem,
+        )
+        controller.effect_facts = facts_map.get
+        workspace, _controller, _confirmations = self._workspace(controller)
+        workspace.library_toggle.setChecked(True)
+        workspace.category_choice.setCurrentIndex(workspace.category_choice.findData("Lightning"))
+        self._settle(lambda: not workspace._library_timer.isActive())
+        self.assertEqual(
+            {row.stem for row in workspace.library_model._rows},
+            {
+                "",
+                hit3.stem,
+                trail6.stem,
+                shock1.stem,
+                "fx_character_rotationbash_cast_a__elec1",
+                "fx_character_rotationbash_cast_a__electcast1",
+            },
+        )
+        workspace.category_choice.setCurrentIndex(0)
+        workspace.search.setText("lightning")
+        self._settle(lambda: not workspace._library_timer.isActive())
+        self.assertIn(hit3.stem, {row.stem for row in workspace.library_model._rows})
+        self.assertIn(trail6.stem, {row.stem for row in workspace.library_model._rows})
+        self.assertIn(shock1.stem, {row.stem for row in workspace.library_model._rows})
+        self.assertNotIn(poison_hit.stem, {row.stem for row in workspace.library_model._rows})
+
     def test_no_effect_uses_the_pinned_row_without_repeating_empty_status(self) -> None:
         workspace, _controller, _confirmations = self._workspace()
         workspace.choose_effect("")
@@ -1535,6 +1627,84 @@ class EffectWorkspaceTests(unittest.TestCase):
 
         workspace.placement._sync_stage_to_host()
         self.assertEqual(host.control_calls[-1]["active_layer"], 0)
+
+    def test_recipe_panel_status_explains_surface_spawn_band_and_syncs_spawn_guides(self) -> None:
+        from cdmw.services.effect_preview_model import EffectPreview, EmitterPreview
+        from cdmw.ui.new_item.effect_placement_dialog import EffectPlacementWorkspace
+
+        controller = _Controller()
+        workspace = GuidedEffectsWorkspace(
+            controller,
+            placement_factory=EffectPlacementWorkspace,
+            host_factory=lambda _p: None,
+        )
+        workspace.show()
+        self.addCleanup(self._shutdown_workspace, workspace)
+        workspace._rebuild_preview()
+        self._settle(lambda: not workspace._library_timer.isActive())
+        recipe = workspace.recipe_panel
+        stage = workspace.stage_controls
+        self.assertIsNotNone(recipe)
+        self.assertIsNotNone(stage)
+
+        preview = EffectPreview(
+            stem="fx_cc_shock_a__shock1",
+            emitters=(
+                EmitterPreview(
+                    name="emitter/cdfx_last_beamextension",
+                    kind="beam",
+                    texture="effect/texture/cdfx_lightning_high_001b_smh.dds",
+                    blend="additive",
+                    burst=15,
+                    bursts_per_second=50.0,
+                    max_particles=40,
+                    life=(0.3, 0.5),
+                    loop=False,
+                    spawn="spread",
+                    spread=(0.0, 0.0, 0.0),
+                    points=(),
+                    force=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+                    damping=0.0,
+                    speed_limit=0.0,
+                    scale=((1.0, 1.0, 1.0), (1.0, 1.0, 1.0)),
+                    rotation=(0.0, 0.0),
+                    scale_over_life=(1.0,),
+                    alpha_over_life=(1.0,),
+                    color_over_life=((0.06, 0.27, 1.0),),
+                    emissive_color=(0.06, 0.27, 1.0),
+                    brightness=1.0,
+                    beam_width=0.1,
+                    beam_jitter=0.05,
+                    mesh="",
+                    spawn_volume_type=6,
+                    spawn_volume_data=(0.0, 1.0, 6.0, 3.0),
+                    source_index=0,
+                ),
+            ),
+            box_min=(-0.5, -0.5, -0.5),
+            box_max=(0.5, 0.5, 0.5),
+            notes=(),
+            editor_emitters=(
+                {
+                    "index": 0,
+                    "name": "emitter/cdfx_last_beamextension",
+                    "enabled": True,
+                    "fields": ["_spawnVolumeType", "_spawnVolumeData"],
+                    "values": {"_spawnVolumeType": (6,), "_spawnVolumeData": (0.0, 1.0, 6.0, 3.0)},
+                    "resolved": True,
+                },
+            ),
+        )
+        recipe.set_preview(preview)
+        self.assertIn("Surface spawn (type 6)", recipe.emitter_status.text())
+        self.assertIn("3.00–6.00 m", recipe.emitter_status.text())
+
+        workspace.placement.spawn_guides_toggled.emit(True)
+        self.assertTrue(stage.show_spawn_guides.isChecked())
+        self.assertTrue(stage.stage.spawn_guides)
+        self.assertTrue(workspace.placement.spawn_guides_button.isChecked())
+        stage.show_spawn_guides.setChecked(False)
+        self.assertFalse(workspace.placement.spawn_guides_button.isChecked())
 
 
 if __name__ == "__main__":

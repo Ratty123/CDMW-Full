@@ -1281,7 +1281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 561,
+          "line": 632,
           "sink": "setText"
         }
       ]
@@ -14036,7 +14036,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 271,
+          "line": 299,
           "sink": "QLabel"
         },
         {
@@ -14101,7 +14101,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 135,
+          "line": 163,
           "sink": "QPushButton"
         }
       ]
@@ -15546,7 +15546,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 719,
+          "line": 792,
           "sink": "setText"
         },
         {
@@ -16731,7 +16731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 240,
+          "line": 241,
           "sink": "setText"
         }
       ]
@@ -22356,7 +22356,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 316,
+          "line": 344,
           "sink": "QLabel"
         },
         {
@@ -24091,7 +24091,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 322,
+          "line": 350,
           "sink": "addItem"
         },
         {
@@ -26356,7 +26356,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 357,
+          "line": 385,
           "sink": "_add_guided_look_row"
         },
         {
@@ -32761,7 +32761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 327,
+          "line": 346,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -32951,7 +32951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 274,
+          "line": 302,
           "sink": "addItem"
         },
         {
@@ -33826,7 +33826,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 330,
+          "line": 358,
           "sink": "setText"
         },
         {
@@ -39036,7 +39036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 343,
+          "line": 371,
           "sink": "QPushButton"
         }
       ]
@@ -41566,7 +41566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 325,
+          "line": 344,
           "sink": "python-return:data"
         }
       ]
@@ -43836,7 +43836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 339,
+          "line": 367,
           "sink": "QCheckBox"
         }
       ]
@@ -52901,7 +52901,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 321,
+          "line": 349,
           "sink": "addItem"
         },
         {
@@ -56286,7 +56286,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 232,
+          "line": 260,
           "sink": "QPushButton"
         },
         {
@@ -58187,6 +58187,16 @@
       ]
     },
     {
+      "key": "Draw 3D guide rings for surface-spawning inner and outer radius shells. Viewport only.",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_stage.py",
+          "line": 114,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Draw analysis incomplete: {value_0} unreadable clips",
       "origins": [
         {
@@ -58286,7 +58296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_stage.py",
-          "line": 122,
+          "line": 128,
           "sink": "setToolTip"
         }
       ]
@@ -58966,7 +58976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 341,
+          "line": 360,
           "sink": "python-return:data"
         }
       ]
@@ -61741,7 +61751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 472,
+          "line": 492,
           "sink": "setText"
         }
       ]
@@ -61886,7 +61896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 458,
+          "line": 486,
           "sink": "getColor"
         },
         {
@@ -61901,12 +61911,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 547,
+          "line": 567,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 599,
+          "line": 619,
           "sink": "warning"
         }
       ]
@@ -61916,12 +61926,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 557,
+          "line": 577,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 591,
+          "line": 611,
           "sink": "warning"
         }
       ]
@@ -62036,7 +62046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 154,
+          "line": 156,
           "sink": "RunCancelled"
         }
       ]
@@ -62056,7 +62066,7 @@
       "origins": [
         {
           "path": "cdmw/services/effect_placement_preview.py",
-          "line": 572,
+          "line": 576,
           "sink": "ValueError"
         },
         {
@@ -62091,12 +62101,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 540,
+          "line": 560,
           "sink": "getOpenFileName:filter-label"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 550,
+          "line": 570,
           "sink": "getSaveFileName:filter-label"
         }
       ]
@@ -62106,12 +62116,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 540,
+          "line": 560,
           "sink": "getOpenFileName"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 550,
+          "line": 570,
           "sink": "getSaveFileName"
         }
       ]
@@ -62131,7 +62141,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 544,
+          "line": 564,
           "sink": "ValueError"
         }
       ]
@@ -62151,7 +62161,7 @@
       "origins": [
         {
           "path": "cdmw/services/effect_placement_preview.py",
-          "line": 772,
+          "line": 778,
           "sink": "RunCancelled"
         }
       ]
@@ -62611,7 +62621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 511,
+          "line": 531,
           "sink": "getColor"
         }
       ]
@@ -62621,7 +62631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 472,
+          "line": 492,
           "sink": "setText"
         }
       ]
@@ -62651,7 +62661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_stage.py",
-          "line": 112,
+          "line": 118,
           "sink": "QLabel"
         }
       ]
@@ -63196,7 +63206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 275,
+          "line": 303,
           "sink": "addItem"
         },
         {
@@ -67641,7 +67651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 550,
+          "line": 570,
           "sink": "getSaveFileName"
         }
       ]
@@ -73961,7 +73971,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 310,
+          "line": 338,
           "sink": "setText"
         },
         {
@@ -74291,7 +74301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 308,
+          "line": 336,
           "sink": "QLabel"
         }
       ]
@@ -77101,7 +77111,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 135,
+          "line": 163,
           "sink": "QPushButton"
         },
         {
@@ -87096,7 +87106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 540,
+          "line": 560,
           "sink": "getOpenFileName"
         }
       ]
@@ -98386,7 +98396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 357,
+          "line": 385,
           "sink": "_add_guided_look_row"
         }
       ]
@@ -101536,7 +101546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 278,
+          "line": 280,
           "sink": "setText"
         },
         {
@@ -102211,7 +102221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 223,
+          "line": 251,
           "sink": "tr"
         }
       ]
@@ -110866,7 +110876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 341,
+          "line": 360,
           "sink": "python-return:data"
         }
       ]
@@ -115256,7 +115266,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 582,
+          "line": 602,
           "sink": "getText"
         },
         {
@@ -116766,7 +116776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 320,
+          "line": 348,
           "sink": "addItem"
         }
       ]
@@ -122671,7 +122681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 228,
+          "line": 256,
           "sink": "QLabel"
         },
         {
@@ -130946,7 +130956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 273,
+          "line": 301,
           "sink": "addItem"
         }
       ]
@@ -135441,7 +135451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 357,
+          "line": 385,
           "sink": "_add_guided_look_row"
         }
       ]
@@ -136576,7 +136586,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 293,
+          "line": 364,
           "sink": "setText"
         },
         {
@@ -136636,7 +136646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 293,
+          "line": 364,
           "sink": "setText"
         }
       ]
@@ -138131,7 +138141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 709,
+          "line": 782,
           "sink": "setWindowTitle"
         }
       ]
@@ -138201,12 +138211,12 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 180,
+          "line": 208,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 184,
+          "line": 212,
           "sink": "setText"
         },
         {
@@ -139996,7 +140006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 267,
+          "line": 295,
           "sink": "_add_guided_axis_row"
         },
         {
@@ -142166,7 +142176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 122,
+          "line": 124,
           "sink": "python-return:_preparation_message"
         }
       ]
@@ -144821,7 +144831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 200,
+          "line": 228,
           "sink": "setText"
         }
       ]
@@ -145683,10 +145693,15 @@
     },
     {
       "key": "Preview surface for attached particles. A missing surface produces no particles. This selection does not change the exported game target binding.",
+      "origins": [],
+      "manual": true
+    },
+    {
+      "key": "Preview surface for attached particles. None suppresses surface emitters; Test Shell is a preview-only stand-in sized to each emitter’s inner/outer radius band. This selection does not change the exported game target binding.",
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_playback.py",
-          "line": 58,
+          "line": 63,
           "sink": "setToolTip"
         }
       ]
@@ -148026,7 +148041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 483,
+          "line": 554,
           "sink": "setToolTip"
         }
       ]
@@ -148926,7 +148941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 561,
+          "line": 632,
           "sink": "setText"
         }
       ]
@@ -158266,7 +158281,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_playback.py",
-          "line": 106,
+          "line": 115,
           "sink": "setToolTip"
         }
       ]
@@ -158286,7 +158301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_playback.py",
-          "line": 102,
+          "line": 111,
           "sink": "setToolTip"
         }
       ]
@@ -161456,7 +161471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 364,
+          "line": 392,
           "sink": "QPushButton"
         }
       ]
@@ -162906,7 +162921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 233,
+          "line": 261,
           "sink": "setToolTip"
         }
       ]
@@ -164801,7 +164816,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 268,
+          "line": 296,
           "sink": "_add_guided_axis_row"
         },
         {
@@ -166626,7 +166641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 582,
+          "line": 602,
           "sink": "getText"
         }
       ]
@@ -167741,7 +167756,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 260,
+          "line": 288,
           "sink": "QLabel"
         },
         {
@@ -177896,7 +177911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 280,
+          "line": 308,
           "sink": "setToolTip"
         }
       ]
@@ -179851,7 +179866,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_stage.py",
-          "line": 126,
+          "line": 132,
           "sink": "QPushButton"
         },
         {
@@ -179926,7 +179941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 305,
+          "line": 333,
           "sink": "setText"
         }
       ]
@@ -180021,7 +180036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 303,
+          "line": 331,
           "sink": "setText"
         }
       ]
@@ -180397,6 +180412,16 @@
       ]
     },
     {
+      "key": "Show or hide 3D inner/outer radius guide rings for surface-spawning emitters (preview only).",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_placement_guided.py",
+          "line": 139,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Show or hide Archive Browser filters only.",
       "origins": [
         {
@@ -180658,6 +180683,16 @@
           "path": "cdmw/ui/archive_browser/material_sidecar_editor_helpers.py",
           "line": 205,
           "sink": "python-return:material_sidecar_skeleton_overlay_label_text"
+        }
+      ]
+    },
+    {
+      "key": "Show spawn shells",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_stage.py",
+          "line": 111,
+          "sink": "QCheckBox"
         }
       ]
     },
@@ -181636,7 +181671,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 135,
+          "line": 163,
           "sink": "QPushButton"
         },
         {
@@ -184486,7 +184521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_stage.py",
-          "line": 119,
+          "line": 125,
           "sink": "QPushButton"
         },
         {
@@ -185906,7 +185941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 357,
+          "line": 385,
           "sink": "_add_guided_look_row"
         }
       ]
@@ -185918,6 +185953,16 @@
           "path": "cdmw/ui/new_item/item_behavior_editor.py",
           "line": 32,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "Spawn shells",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_placement_guided.py",
+          "line": 135,
+          "sink": "QPushButton"
         }
       ]
     },
@@ -190001,7 +190046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_playback.py",
-          "line": 57,
+          "line": 62,
           "sink": "addItem"
         }
       ]
@@ -190011,7 +190056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_playback.py",
-          "line": 57,
+          "line": 62,
           "sink": "addItem"
         }
       ]
@@ -190021,7 +190066,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_playback.py",
-          "line": 57,
+          "line": 62,
+          "sink": "addItem"
+        }
+      ]
+    },
+    {
+      "key": "Surface: Test Shell",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_playback.py",
+          "line": 62,
           "sink": "addItem"
         }
       ]
@@ -190273,6 +190328,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 5861,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Switch the preview Surface to synthetic Test Shells sized for each surface emitter (preview only).",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_placement_guided.py",
+          "line": 130,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -197296,7 +197361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog_support.py",
-          "line": 59,
+          "line": 70,
           "sink": "python-return:describe_effect_preview"
         }
       ]
@@ -197356,7 +197421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 564,
+          "line": 635,
           "sink": "setToolTip"
         }
       ]
@@ -197956,7 +198021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 502,
+          "line": 573,
           "sink": "setToolTip"
         },
         {
@@ -198466,7 +198531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 227,
+          "line": 229,
           "sink": "_show_preparation"
         }
       ]
@@ -199776,7 +199841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 320,
+          "line": 322,
           "sink": "_show_preparation"
         }
       ]
@@ -200526,7 +200591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 285,
+          "line": 287,
           "sink": "setText"
         }
       ]
@@ -205636,7 +205701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 377,
+          "line": 379,
           "sink": "setText"
         }
       ]
@@ -206251,7 +206316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 329,
+          "line": 348,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -207236,7 +207301,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 135,
+          "line": 163,
           "sink": "QPushButton"
         },
         {
@@ -207641,7 +207706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 479,
+          "line": 550,
           "sink": "addItem"
         }
       ]
@@ -212656,7 +212721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 123,
+          "line": 125,
           "sink": "python-return:_preparation_message"
         }
       ]
@@ -213767,6 +213832,16 @@
         {
           "path": "cdmw/ui/archive_browser/appearance_swap.py",
           "line": 227,
+          "sink": "QPushButton"
+        }
+      ]
+    },
+    {
+      "key": "Use Test Shell",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_placement_guided.py",
+          "line": 127,
           "sink": "QPushButton"
         }
       ]
@@ -225081,22 +225156,22 @@
       "origins": [
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 820,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
           "line": 821,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1039,
+          "line": 822,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
           "line": 1040,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1041,
           "sink": "_read"
         }
       ]
@@ -225156,17 +225231,12 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 832,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
           "line": 833,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 842,
+          "line": 834,
           "sink": "_read"
         },
         {
@@ -225181,7 +225251,7 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 846,
+          "line": 845,
           "sink": "_read"
         },
         {
@@ -225191,17 +225261,22 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 960,
+          "line": 848,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 964,
+          "line": 961,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
           "line": 965,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 966,
           "sink": "_read"
         }
       ]
@@ -225281,22 +225356,17 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 848,
+          "line": 849,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 865,
+          "line": 866,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 867,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 869,
+          "line": 868,
           "sink": "_read"
         },
         {
@@ -225326,7 +225396,7 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 883,
+          "line": 875,
           "sink": "_read"
         },
         {
@@ -225336,12 +225406,12 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1049,
+          "line": 885,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1082,
+          "line": 1050,
           "sink": "_read"
         },
         {
@@ -225351,7 +225421,12 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1085,
+          "line": 1084,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1086,
           "sink": "_read"
         }
       ]
@@ -225406,17 +225481,12 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 902,
+          "line": 903,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1036,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 1041,
+          "line": 1037,
           "sink": "_read"
         },
         {
@@ -225456,7 +225526,7 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1067,
+          "line": 1049,
           "sink": "_read"
         },
         {
@@ -225466,22 +225536,27 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1068,
+          "line": 1069,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1133,
+          "line": 1069,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1137,
+          "line": 1134,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1175,
+          "line": 1138,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1176,
           "sink": "_read"
         }
       ]
@@ -228976,7 +229051,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 274,
+          "line": 302,
           "sink": "addItem"
         },
         {
@@ -231981,7 +232056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 275,
+          "line": 303,
           "sink": "addItem"
         },
         {
@@ -241446,7 +241521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_guided.py",
-          "line": 273,
+          "line": 301,
           "sink": "addItem"
         }
       ]
@@ -249751,7 +249826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 479,
+          "line": 550,
           "sink": "addItem"
         }
       ]
@@ -258301,7 +258376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_package.py",
-          "line": 377,
+          "line": 379,
           "sink": "setText"
         }
       ]
@@ -258406,7 +258481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog.py",
-          "line": 507,
+          "line": 578,
           "sink": "setText"
         }
       ]
@@ -259546,7 +259621,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 167,
+          "line": 186,
           "sink": "python-return:effect_display_label"
         },
         {
@@ -259799,6 +259874,11 @@
     {
       "key": "{value_0} — {value_1}",
       "origins": [
+        {
+          "path": "cdmw/ui/new_item/effect_placement_dialog_support.py",
+          "line": 70,
+          "sink": "python-return:describe_effect_preview"
+        },
         {
           "path": "tools/placement_studio/clip_names.py",
           "line": 520,
@@ -262221,7 +262301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog_support.py",
-          "line": 59,
+          "line": 70,
           "sink": "python-return:describe_effect_preview"
         }
       ]
@@ -262401,7 +262481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_library_model.py",
-          "line": 343,
+          "line": 362,
           "sink": "python-return:data"
         }
       ]

@@ -7,6 +7,15 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **Create New Item: Visual Effects surface-spawning guides & Test Shell**: Added a preview-only **Surface: Test Shell** target sized to each surface-spawning emitter's inner/outer radius band (such as `fx_cc_shock_a__shock1`'s `3–6 m` shell), a Stage **Show spawn shells** / toolbar **Spawn shells** 3D radius guide toggle, and contextual surface-spawn diagnostics in the Visual Effects viewport and Emitter Details panel. Viewport-only inspection aids; exported `.pae` data and game target bindings are unchanged and must be verified in game.
+
+### Fixed
+
+- **Create New Item: Effect Library elemental discovery**: Effect Library category filtering and search now recognize `elec`/`electro`/`electcast` names and include elemental tags from an effect's emitters and render presets when the filename only describes a generic role (such as `hit`, `shock`, or `trail`), without overriding explicit filename elements.
+- **Create New Item: Visual Effects flipbook beam preview**: Fixed Visual Effects preview rendering for flipbook lightning beam effects (such as `fx_cc_shock_a__shock1`) that could appear blank or invisible due to render-preset light overrides and double-mapped flipbook beam UVs. Preview fix only; rebuild the native helper binary for packaged/local release builds and verify exported effects in game.
+
 ## [0.12.0-alpha.8] - 2026-11-30
 
 ### Highlights

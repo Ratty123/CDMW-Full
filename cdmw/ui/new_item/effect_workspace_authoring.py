@@ -254,6 +254,15 @@ class EffectWorkspaceAuthoringMixin:
         placement._add_inspector_tab(self.stage_controls, "Stage")
         placement.effect_preview_ready.connect(self.stage_controls.set_preview)
         self.stage_controls.solo_changed.connect(self.recipe_panel.set_external_solo)
+        toggled_signal = getattr(placement, 'spawn_guides_toggled', None)
+        if toggled_signal is not None:
+            toggled_signal.connect(self.stage_controls.set_spawn_guides)
+        set_checked = getattr(placement, 'set_spawn_guides_checked', None)
+        if callable(set_checked):
+            self.stage_controls.stage_changed.connect(
+                lambda stage: set_checked(stage.spawn_guides)
+            )
+            set_checked(self.stage_controls.stage.spawn_guides)
         placement._sync_stage_to_host = self._sync_stage_and_layer_controls
         self._syncing_backdrop = False
         backdrop_combo = getattr(placement, "backdrop_choice", None)

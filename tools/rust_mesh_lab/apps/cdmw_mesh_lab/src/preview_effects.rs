@@ -1994,6 +1994,10 @@ pub(crate) fn effect_emitter_particles_with_context(
                     .unwrap_or(0.0)
                     .abs();
                 let beam_delta = particle_model.transform_vector3(local_axis * length);
+                let is_flipbook = sequence_info[0] > 1.5
+                    || sequence_info[1] > 1.5
+                    || uv_rect[2] < 0.999
+                    || uv_rect[3] < 0.999;
                 let params = RibbonGeometryParams {
                     texture_index,
                     texture_channel,
@@ -2001,7 +2005,7 @@ pub(crate) fn effect_emitter_particles_with_context(
                     uv_rect,
                     sequence_info,
                     fourpack_quad,
-                    triangle_flipbook: false,
+                    triangle_flipbook: is_flipbook,
                     frame_blend,
                     gpu_rendering_flags,
                     segment_count,
@@ -2011,7 +2015,7 @@ pub(crate) fn effect_emitter_particles_with_context(
                     camera_up,
                     model_matrix: particle_model,
                     max_instances: max_instances_per_emitter,
-                    flipbook_vertical: false,
+                    flipbook_vertical: true,
                 };
                 append_continuous_beam(
                     &mut instances,
@@ -3359,5 +3363,108 @@ mod tests {
         assert_eq!(p.sequence_info[1], 8.0);
         assert!(p.sequence_info[2] > 0.0);
         assert_eq!((p.material_extra2[3] as u32) & 16u32, 16u32);
+
+        // 7. Shock-style flipbook beam sets triangle_flipbook, preserves 0..1 vertical UVs, and boosts 60k nit blue.
+        let mut shock_beam = emitter();
+        shock_beam["kind"] = json!("beam");
+        shock_beam["blend"] = json!("additive");
+        shock_beam["sequence"] = json!([8, 1]);
+        shock_beam["logical_sequence"] = json!([8, 1]);
+        shock_beam["sequence_play_speed"] = json!(4.0);
+        shock_beam["beam_length"] = json!(3.27);
+        shock_beam["beam_width"] = json!(0.05);
+        shock_beam["brightness"] = json!(0.5);
+        shock_beam["emissive_preset_nits"] = json!(60000.0);
+        shock_beam["color_over_life"] = json!([[0.0, 0.0, 0.00226], [0.0, 0.0, 0.00226]]);
+        let beam_res = effect_emitter_particles_with_context(
+            &shock_beam,
+            0,
+            0.25,
+            0.01,
+            1,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            256,
+            view,
+            None,
+            None,
+            &ctx,
+        );
+        assert!(!beam_res.billboards.is_empty());
+        let tri = &beam_res.billboards[0];
+        assert!(tri.triangle_flipbook);
+        assert_eq!(tri.sequence_info[0], 8.0);
+        assert!(
+            tri.colour[2] > 2.0,
+            "60k-nit beam blue should boost into HDR > 2.0: {:?}",
+            tri.colour
+        );
+        let tri_uvs = tri.triangle_uvs.expect("beam triangle UVs");
+        assert!((tri_uvs[0][0] - 0.0).abs() < 1e-5);
+        assert!((tri_uvs[2][0] - 1.0).abs() < 1e-5);
+        assert!((tri_uvs[0][1] - 1.0).abs() < 1e-5);
+
+        // 8. Shock-style beam with spawn_volume_type == 6 and 3..6m band emits 0 on a 1m item and >0 on Test Shell.
+        let mut shock_surface_beam = shock_beam.clone();
+        shock_surface_beam["spawn_volume_type"] = json!(6);
+        shock_surface_beam["spawn_volume_data"] = json!([0.0, 1.0, 6.0, 3.0]);
+        shock_surface_beam["burst"] = json!(15);
+        let item_scene = json!({
+            "effects_overlay": {
+                "spawn_surfaces": {
+                    "item": {
+                        "vertices": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.5, 0.0]],
+                        "normals": [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
+                        "faces": [[0, 1, 2]],
+                        "areas": [0.25],
+                    }
+                },
+                "emitters": [shock_surface_beam]
+            }
+        });
+        let surfaces =
+            crate::preview_effect_spawn::EffectSurfaces::read(&item_scene, &|| false).unwrap();
+        let on_item = effect_emitter_particles_with_context(
+            &item_scene["effects_overlay"]["emitters"][0],
+            0,
+            0.25,
+            0.01,
+            1,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            256,
+            view,
+            surfaces.select(0, 6, 0),
+            None,
+            &ctx,
+        );
+        assert!(
+            on_item.billboards.is_empty(),
+            "1m item cannot satisfy 3m inner radius"
+        );
+        let on_shell = effect_emitter_particles_with_context(
+            &item_scene["effects_overlay"]["emitters"][0],
+            0,
+            0.25,
+            0.01,
+            1,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            256,
+            view,
+            surfaces.select(0, 6, 3),
+            None,
+            &ctx,
+        );
+        assert!(
+            !on_shell.billboards.is_empty(),
+            "Test Shell should produce beam triangles for 3..6m band"
+        );
     }
 }

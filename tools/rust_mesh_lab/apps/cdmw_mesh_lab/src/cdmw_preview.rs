@@ -2844,7 +2844,7 @@ impl PreviewApplication {
             );
         }
 
-        let effect_lines = emphasis_lines;
+        let mut effect_lines = emphasis_lines;
         let mut effect_particles = Vec::new();
         let mut effect_mesh_particles = Vec::new();
         let mut effect_mesh_triangles = 0usize;
@@ -2899,6 +2899,11 @@ impl PreviewApplication {
                     .and_then(Value::as_i64)
                     .unwrap_or(0),
             );
+            let surface_target = control("effect_surface_target", 0);
+            let show_spawn_guides = display
+                .and_then(|v| v.get("effect_show_spawn_guides"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let base_matrix = matrix_from_protocol(overlay.and_then(|v| v.get("base_transform")));
             let muted = crate::preview_effects::muted_emitters(display, active_layer);
             let motion_at = |t: f32| {
@@ -2954,6 +2959,20 @@ impl PreviewApplication {
                 } else {
                     matrix_from_protocol(emitter.get("layer_transform")) * base_matrix
                 };
+                if show_spawn_guides {
+                    for (start, end, colour) in
+                        crate::preview_effect_spawn::spawn_shell_guide_segments(
+                            emitter,
+                            motion_now * effect_matrix,
+                            surface_target,
+                        )
+                    {
+                        if effect_lines.len() >= MAX_EFFECT_LINE_VERTICES {
+                            break;
+                        }
+                        push_effect_line(&mut effect_lines, start, end, colour);
+                    }
+                }
                 let seeded_index = emitter_index
                     + (control("effect_preview_seed", 0).clamp(0, 9999) as usize) * 131;
                 let kind = emitter
@@ -3090,7 +3109,7 @@ impl PreviewApplication {
                         self.effect_surfaces.select(
                             emitter_index,
                             emitter["spawn_volume_type"].as_u64().unwrap_or(0),
-                            control("effect_surface_target", 0),
+                            surface_target,
                         ),
                         self.effect_mesh_indices
                             .get(emitter_index)

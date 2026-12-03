@@ -103,6 +103,7 @@ class EffectPlacementWorkspace(
     item_mesh_ready = Signal(object, str)
     effect_preview_ready = Signal(object)
     preview_presented = Signal(int)
+    spawn_guides_toggled = Signal(bool)
     _standing_view_angles = STANDING_VIEW_ANGLES
 
     def __init__(
@@ -241,10 +242,80 @@ class EffectPlacementWorkspace(
         self.caveat.setToolTip("\n".join(notes))
         self.caveat.setVisible(True)
 
+    def set_spawn_guides_checked(self, checked: bool) -> None:
+        button = getattr(self, "spawn_guides_button", None)
+        if button is None:
+            return
+        button.blockSignals(True)
+        try:
+            button.setChecked(bool(checked))
+        finally:
+            button.blockSignals(False)
+
+    def _refresh_surface_spawn_banner(self) -> None:
+        banner = getattr(self, "surface_spawn_banner", None)
+        if banner is None:
+            return
+        preview = None if callable(self._effect_preview) else self._effect_preview
+        emitters = getattr(preview, "emitters", ()) or ()
+        if not emitters:
+            banner.setVisible(False)
+            return
+        from cdmw.domain.new_item.effect_stage import (
+            SURFACE_TARGET_CHARACTER,
+            SURFACE_TARGET_ITEM,
+            max_surface_distance_from_anchor,
+            surface_spawn_summary,
+        )
+
+        playback = getattr(self, "playback_controls", None)
+        raw_target = playback.surface.currentData() if playback is not None else SURFACE_TARGET_ITEM
+        target = int(raw_target if raw_target is not None else SURFACE_TARGET_ITEM)
+        pkg = self._preview
+        bounds_map = (
+            {name: (low, high) for name, low, high in getattr(pkg, "spawn_surface_bounds", ())}
+            if pkg is not None
+            else {}
+        )
+        if pkg is not None and getattr(pkg, "spawn_surface_names", ()):
+            has_item = "item" in pkg.spawn_surface_names
+            has_char = "character" in pkg.spawn_surface_names
+        elif bounds_map:
+            has_item = "item" in bounds_map
+            has_char = "character" in bounds_map
+        else:
+            has_item = self._item_mesh is not None
+            has_char = False
+        anchor_scene = self._frame.to_scene_point(self.offset)
+        active_key = "character" if target == SURFACE_TARGET_CHARACTER else "item"
+        bounds = bounds_map.get(active_key)
+        if bounds is None and pkg is None and active_key == "item" and self._item_mesh is not None:
+            bounds = self._item_bounds()
+        max_radius = (
+            max_surface_distance_from_anchor(bounds, anchor_scene=anchor_scene, scale=self.scale)
+            if target in (SURFACE_TARGET_ITEM, SURFACE_TARGET_CHARACTER)
+            else None
+        )
+        summary = surface_spawn_summary(
+            emitters,
+            surface_target=target,
+            surface_max_radius=max_radius,
+            has_item_surface=has_item,
+            has_character_surface=has_char,
+            show_character=self.show_character.isChecked(),
+        )
+        if summary.surface_emitter_count == 0:
+            banner.setVisible(False)
+            return
+        self.surface_spawn_label.setText(summary.message)
+        self.surface_test_shell_button.setVisible(summary.suggest_test_shell)
+        banner.setVisible(True)
+
     def _apply_scene_visibility(self) -> None:
         """Keep solid placement helpers hidden; retain the independent line gizmo."""
 
         self._refresh_legend()
+        self._refresh_surface_spawn_banner()
         if self.host is None or self._preview is None:
             return
         hidden = list(self._preview.solid_helper_submesh_indices)
@@ -587,6 +658,7 @@ class EffectPlacementWorkspace(
         self.scale_spin.setValue(self.scale)
         self.scale_spin.blockSignals(False)
         self._refresh_size_label()
+        self._refresh_surface_spawn_banner()
         self.transform_changed.emit()
 
     def _numbers_edited(self, *_args) -> None:
@@ -595,6 +667,7 @@ class EffectPlacementWorkspace(
         self.rotation = tuple(wrap_degrees(float(spin.value())) for spin in self.rotation_spins)  # type: ignore[assignment]
         self.scale = float(self.scale_spin.value())
         self._refresh_size_label()
+        self._refresh_surface_spawn_banner()
         self._sync_host()
         self.transform_changed.emit()
 

@@ -53,10 +53,19 @@ class EffectPlaybackControls(QWidget):
         self.quality.setToolTip('Preview particle limit per emitter; the whole scene remains limited to 32,768 drawing instances.')
         self.quality.currentIndexChanged.connect(lambda _: self.send(quality=self.quality.currentData()))
         self.surface = QComboBox()
-        for title, target in (('Surface: Item', 0), ('Surface: Character', 1), ('Surface: None', 2)):
+        for title, target in (
+            ('Surface: Item', 0),
+            ('Surface: Character', 1),
+            ('Surface: None', 2),
+            ('Surface: Test Shell', 3),
+        ):
             self.surface.addItem(title, target)
-        self.surface.setToolTip('Preview surface for attached particles. A missing surface produces no particles. This selection does not change the exported game target binding.')
-        self.surface.currentIndexChanged.connect(lambda _: self.send(surface_target=self.surface.currentData()))
+        self.surface.setToolTip(
+            'Preview surface for attached particles. None suppresses surface emitters; '
+            'Test Shell is a preview-only stand-in sized to each emitter’s inner/outer radius band. '
+            'This selection does not change the exported game target binding.'
+        )
+        self.surface.currentIndexChanged.connect(self._on_surface_changed)
         self._controls = (restart, self.loop, self.speed, seek, self.seed, self.quality, self.surface)
         self._columns = 0
         for control in self._controls:
@@ -110,6 +119,20 @@ class EffectPlaybackControls(QWidget):
 
     def _send_loop(self):
         self.send(loop_seconds=self._replay_seconds if self.loop.isChecked() else 0.0)
+
+    def _on_surface_changed(self, _index=0):
+        self.send(surface_target=self.surface.currentData())
+        refresh = getattr(self.placement, '_refresh_surface_spawn_banner', None)
+        if callable(refresh):
+            refresh()
+
+    def select_surface_target(self, target: int) -> bool:
+        index = self.surface.findData(int(target))
+        if index < 0:
+            return False
+        if self.surface.currentIndex() != index:
+            self.surface.setCurrentIndex(index)
+        return True
 
     def sync_to_host(self):
         self.send(

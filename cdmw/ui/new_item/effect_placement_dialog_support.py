@@ -43,6 +43,8 @@ def describe_effect_preview(preview: Optional[EffectPreview]) -> str:
 
     if preview is None:
         return ""
+    from cdmw.domain.new_item.effect_stage import describe_emitter_surface_spawn
+
     lines = []
     for emitter in preview.emitters:
         short = emitter.name.rsplit("/", 1)[-1]
@@ -52,7 +54,16 @@ def describe_effect_preview(preview: Optional[EffectPreview]) -> str:
         hex_colour = "#%02x%02x%02x" % tuple(int(round(255 * min(1.0, c / top))) for c in colour)
         texture = emitter.texture.rsplit("/", 1)[-1] if emitter.texture else "no texture"
         loop = "loops" if emitter.loop else "once"
-        lines.append(f"{short}: {emitter.kind}, {rate:.0f}/s, {emitter.life[0]:.2f}-{emitter.life[1]:.2f} s, {loop}, {emitter.blend}, {texture}, {hex_colour}")
+        line = f"{short}: {emitter.kind}, {rate:.0f}/s, {emitter.life[0]:.2f}-{emitter.life[1]:.2f} s, {loop}, {emitter.blend}, {texture}, {hex_colour}"
+        if getattr(emitter, "spawn_volume_type", 0) in (5, 6):
+            surface_note = describe_emitter_surface_spawn(
+                emitter.spawn_volume_type,
+                getattr(emitter, "spawn_volume_data", (0.0, 0.0, 0.0, 0.0)),
+                getattr(emitter, "spawn_mesh", ""),
+            )
+            if surface_note:
+                line = f"{line} — {surface_note}"
+        lines.append(line)
     if not lines:
         lines.append("The effect names no emitters the description could read.")
     lines.extend(preview.notes)

@@ -11,7 +11,7 @@ from cdmw.services.active_ui_translation import translate_active_ui_text
 CATEGORY_RULES = (
     ("Fire", ("fire", "flame", "flames", "ember", "embers", "burn", "burning", "fireball", "flamethrower", "lava")),
     ("Frost", ("ice", "frost", "frozen", "freeze", "icicle")),
-    ("Lightning", ("lightning", "electric", "electricity", "thunder")),
+    ("Lightning", ("lightning", "electric", "electricity", "elec", "electro", "thunder")),
     ("Poison", ("poison", "toxic", "venom")),
     ("Healing", ("heal", "healing")),
     ("Glow", ("glow", "emissive", "light", "flare")),
@@ -57,6 +57,8 @@ _COMPOUND_WORDS = {
     "eyelight": ("eye", "light"), "tornadocloud": ("tornado", "cloud"),
     "sandfall": ("sand", "fall"), "lavafall": ("lava", "fall"),
     "waterfallcol": ("waterfall", "col"), "waterplant": ("water", "plant"),
+    "electcast": ("electric", "cast"), "electriclamp": ("electric", "lamp"),
+    "electricdoor": ("electric", "door"),
 }
 _ACRONYMS = frozenset({"aoe", "att", "bg", "cc", "col", "dds", "exp", "gpu", "hp", "lod", "mp", "npc", "pc", "pvp", "rgb", "sp", "taa", "tpl", "uv", "vfx"})
 _PREFIXES = frozenset({"fx", "pafx", "vfx", "effect", "cdem", "cdfx"})
@@ -88,27 +90,44 @@ def _categories(values) -> tuple[str, ...]:
     return tuple(category for category, tokens in CATEGORY_RULES if words.intersection(tokens))
 
 
+_ELEMENT_CATEGORIES = frozenset({"Fire", "Frost", "Lightning", "Poison", "Water", "Blood", "Dark", "Healing"})
+_UTILITY_RESOURCE_WORDS = frozenset({"noise", "uvnoise", "mask", "normal", "distort", "vectorfield"})
+
+
+def _non_utility_resources(facts: EffectFacts) -> tuple[str, ...]:
+    """Return non-utility, non-deprecated textures and meshes for fallback classification."""
+
+    return tuple(
+        path
+        for path in (*facts.textures, *facts.meshes)
+        if "/dontuse/" not in str(path or "").casefold()
+        and not _semantic_words(path).intersection(_UTILITY_RESOURCE_WORDS)
+    )
+
+
 def _effect_classification(stem: str, name: str, facts: Optional[EffectFacts]) -> tuple[str, ...]:
     family, separator, variant = _effect_leaf(stem).partition("__")
     # Lead with the variant and retain other explicitly named family traits:
     # Ground Hit in an Ice family is both Impact and Frost. Reused emitter names
-    # must not override this identity (e.g. a poison breath using a flame emitter).
-    named = (*_categories((variant,) if separator else ()), *_categories((family,)))
+    # must not override an explicit element in the name (e.g. a poison breath using a flame emitter).
+    named = tuple(dict.fromkeys((*_categories((variant,) if separator else ()), *_categories((family,)))))
+    if not named:
+        named = _categories((name,))
     if named:
-        return tuple(dict.fromkeys(named))
-    categories = _categories((name,))
-    if categories:
-        return categories
+        if facts is None or any(category in _ELEMENT_CATEGORIES for category in named):
+            return named
+        # Role-only filenames (e.g. hit3, shock1, bashtrail6) inherit elemental traits
+        # from their emitters or render presets without displacing their primary role tag.
+        for source in (facts.emitters, getattr(facts, "presets", ())):
+            elements = tuple(category for category in _categories(source) if category in _ELEMENT_CATEGORIES)
+            if elements:
+                return tuple(dict.fromkeys((*named, *elements)))
+        return named
     if facts is not None:
-        categories = _categories(facts.emitters)
-        if categories:
-            return categories
-        # Utility masks, normals and UV distortion do not describe appearance.
-        resources = (path for path in (*facts.textures, *facts.meshes)
-                     if not _semantic_words(path).intersection({"noise", "uvnoise", "mask", "normal", "distort", "vectorfield"}))
-        categories = _categories(resources)
-        if categories:
-            return categories
+        for source in (facts.emitters, getattr(facts, "presets", ()), _non_utility_resources(facts)):
+            categories = _categories(source)
+            if categories:
+                return categories
     return ("Other",)
 
 CATEGORY_GLYPHS = {

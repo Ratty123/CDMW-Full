@@ -59,7 +59,7 @@ class EffectStageRulesTest(unittest.TestCase):
     def test_display_patch_is_bounded_and_viewport_only(self):
         stage = EffectStage(backdrop="Dark Arena", emitter_light=True, light_intensity=99.0,
                             muted=((0, 2), (0, 2), (1, 300), ("x", 1), (3, 4)),
-                            motion="weapon_swing", ground=False)
+                            motion="weapon_swing", ground=False, spawn_guides=True)
         patch = stage_display_patch(stage)
         self.assertEqual(patch["effect_backdrop"], "dark_arena")
         self.assertEqual(patch["effect_emitter_light"], {"enabled": True, "intensity": 16.0})
@@ -67,6 +67,8 @@ class EffectStageRulesTest(unittest.TestCase):
         self.assertEqual(patch["effect_bloom_strength"], 0.75)
         self.assertEqual(patch["effect_motion"], "weapon_swing")
         self.assertIs(patch["effect_ground_visible"], False)
+        self.assertIs(patch["effect_show_spawn_guides"], True)
+        self.assertIs(stage_display_patch(EffectStage())["effect_show_spawn_guides"], False)
         self.assertEqual(stage_display_patch(EffectStage(backdrop="Night Torch"))["effect_backdrop"], "night_torch")
         self.assertEqual(stage_display_patch(EffectStage(bloom_strength=4.5))["effect_bloom_strength"], 2.0)
         self.assertEqual(normalize_backdrop("moon"), "studio")
@@ -142,15 +144,86 @@ class EffectStageRulesTest(unittest.TestCase):
         self.assertGreater(baked.samples[64][1], 0.5, "Bezier tangents arc upward at midpoint")
 
     def test_mute_toggles_and_notice_names_the_approximations(self):
-        stage = toggle_muted(EffectStage(), 0, 5, True)
+        stage = toggle_muted(EffectStage(spawn_guides=True), 0, 5, True)
         stage = toggle_muted(stage, 1, 2, True)
         self.assertEqual(stage.muted, ((0, 5), (1, 2)))
+        self.assertTrue(stage.spawn_guides)
         stage = toggle_muted(stage, 0, 5, False)
         self.assertEqual(normalize_muted(stage.muted), ((1, 2),))
-        notice = stage_notice(EffectStage(emitter_light=True, muted=((0, 1),)), approximated=2)
+        notice = stage_notice(EffectStage(emitter_light=True, muted=((0, 1),), spawn_guides=True), approximated=2)
         self.assertIn("never exported", notice)
         self.assertIn("approximate point light", notice)
+        self.assertIn("spawn shell guides are viewport-only", notice)
         self.assertIn("2 emitter(s) use an approximated secondary layer", notice)
+
+    def test_surface_spawn_rules_and_stage_spawn_guides_control(self):
+        from types import SimpleNamespace
+        from cdmw.domain.new_item.effect_stage import (
+            SURFACE_TARGET_CHARACTER,
+            SURFACE_TARGET_ITEM,
+            SURFACE_TARGET_NONE,
+            SURFACE_TARGET_TEST_SHELL,
+            describe_emitter_surface_spawn,
+            max_surface_distance_from_anchor,
+            surface_spawn_summary,
+            test_shell_radius_for,
+        )
+        from cdmw.ui.new_item.effect_stage import EffectStageControls
+
+        self.assertEqual(test_shell_radius_for(6, (0.0, 1.0, 6.0, 3.0)), 4.5)
+        self.assertEqual(test_shell_radius_for(6, (0.0, 1.0, 3.0, 0.0)), 1.5)
+        self.assertIsNone(test_shell_radius_for(6, (0.0, 1.0, 2.0, 4.0)))
+        self.assertEqual(test_shell_radius_for(5, (0.0, 0.0, 0.0, 0.0)), 0.5)
+        self.assertIn("3.00–6.00 m", describe_emitter_surface_spawn(6, (0.0, 1.0, 6.0, 3.0)))
+        self.assertIn("within 3.00 m", describe_emitter_surface_spawn(6, (0.0, 1.0, 3.0, 0.0)))
+        self.assertEqual(describe_emitter_surface_spawn(2, (0.0, 0.0, 1.0, 1.0)), "")
+
+        max_d = max_surface_distance_from_anchor(((-0.5, 0.0, -0.5), (0.5, 1.0, 0.5)), (0.0, 0.0, 0.0), 1.0)
+        self.assertIsNotNone(max_d)
+        self.assertLess(max_d, 2.0)
+
+        shock_emitters = (
+            SimpleNamespace(spawn_volume_type=6, spawn_volume_data=(0.0, 1.0, 6.0, 3.0), spawn_mesh=""),
+            SimpleNamespace(spawn_volume_type=2, spawn_volume_data=(0.0, 0.0, 1.0, 1.0), spawn_mesh=""),
+            SimpleNamespace(spawn_volume_type=6, spawn_volume_data=(0.0, 1.0, 3.0, 0.0), spawn_mesh=""),
+        )
+        none_summary = surface_spawn_summary(shock_emitters, surface_target=SURFACE_TARGET_NONE)
+        self.assertTrue(none_summary.suggest_test_shell)
+        self.assertIn("Surface: None", none_summary.message)
+
+        item_summary = surface_spawn_summary(
+            shock_emitters,
+            surface_target=SURFACE_TARGET_ITEM,
+            surface_max_radius=max_d,
+            has_item_surface=True,
+        )
+        self.assertEqual(item_summary.out_of_reach_count, 1)
+        self.assertTrue(item_summary.suggest_test_shell)
+        self.assertIn("1 of 2", item_summary.message)
+
+        char_missing = surface_spawn_summary(
+            shock_emitters,
+            surface_target=SURFACE_TARGET_CHARACTER,
+            has_character_surface=False,
+        )
+        self.assertTrue(char_missing.suggest_test_shell)
+        self.assertIn("no game character surface", char_missing.message)
+
+        shell_summary = surface_spawn_summary(
+            shock_emitters,
+            surface_target=SURFACE_TARGET_TEST_SHELL,
+        )
+        self.assertFalse(shell_summary.suggest_test_shell)
+        self.assertEqual(shell_summary.shell_radii, (4.5, 1.5))
+        self.assertIn("4.50 m, 1.50 m", shell_summary.message)
+        self.assertIn("does not verify game target binding", shell_summary.message)
+
+        host = _Host()
+        controls = EffectStageControls(lambda: host)
+        self.assertFalse(controls.show_spawn_guides.isChecked())
+        controls.set_spawn_guides(True)
+        self.assertTrue(controls.show_spawn_guides.isChecked())
+        self.assertTrue(host.stages[-1].spawn_guides)
 
 
 class SecondaryLayerTest(unittest.TestCase):

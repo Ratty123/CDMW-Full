@@ -108,6 +108,12 @@ class EffectStageControls(QWidget):
         self.show_ground.setToolTip("Show the lit studio floor beneath the stage to judge caster light and silhouettes. Viewport only.")
         self.show_ground.toggled.connect(self._ground_changed)
         form.addRow("", self.show_ground)
+        self.show_spawn_guides = QCheckBox("Show spawn shells")
+        self.show_spawn_guides.setObjectName("effect_stage_spawn_guides")
+        self.show_spawn_guides.setChecked(False)
+        self.show_spawn_guides.setToolTip("Draw 3D guide rings for surface-spawning inner and outer radius shells. Viewport only.")
+        self.show_spawn_guides.toggled.connect(self._spawn_guides_changed)
+        form.addRow("", self.show_spawn_guides)
         layout.addLayout(form)
         layout.addWidget(QLabel("Emitters (untick to mute in the preview):"))
         self.emitters = QListWidget()
@@ -182,6 +188,7 @@ class EffectStageControls(QWidget):
                 bloom_strength=self._stage.bloom_strength,
                 motion=self._stage.motion,
                 ground=self._stage.ground,
+                spawn_guides=self._stage.spawn_guides,
             )
             cleared_muted = True
         if signature is not None:
@@ -258,10 +265,18 @@ class EffectStageControls(QWidget):
         values = dict(backdrop=self._stage.backdrop, emitter_light=self._stage.emitter_light,
                       light_intensity=self._stage.light_intensity, muted=self._stage.muted,
                       bloom_strength=self._stage.bloom_strength, motion=self._stage.motion,
-                      ground=self._stage.ground)
+                      ground=self._stage.ground, spawn_guides=self._stage.spawn_guides)
         values.update(changes)
         self._stage = EffectStage(**values)
         self._publish()
+
+    def set_spawn_guides(self, checked: bool) -> None:
+        enabled = bool(checked)
+        if enabled == self._stage.spawn_guides:
+            return
+        with QSignalBlocker(self.show_spawn_guides):
+            self.show_spawn_guides.setChecked(enabled)
+        self._replace(spawn_guides=enabled)
 
     def reset_backdrop_to_studio(self) -> None:
         studio_idx = self.backdrop.findData("studio")
@@ -276,6 +291,9 @@ class EffectStageControls(QWidget):
 
     def _ground_changed(self, checked: bool) -> None:
         self._replace(ground=bool(checked))
+
+    def _spawn_guides_changed(self, checked: bool) -> None:
+        self._replace(spawn_guides=bool(checked))
 
     def _light_changed(self, *_args) -> None:
         self.light_intensity.setEnabled(self.emitter_light.isChecked())

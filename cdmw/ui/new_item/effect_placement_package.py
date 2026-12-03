@@ -70,6 +70,8 @@ class EffectPlacementPackageMixin:
         self._model_source_usage = model_source_usage
         self.effect_name_label.setText(str(effect_label or "-"))
         self._refresh_size_label()
+        if presented_preview is None or self.host is None:
+            self._refresh_surface_spawn_banner()
         if self.host is not None:
             self._start_package(reset_view=reset_view)
 

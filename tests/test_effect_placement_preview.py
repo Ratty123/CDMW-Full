@@ -495,6 +495,22 @@ class ReplayTests(unittest.TestCase):
         controls.loop.setChecked(True)
         controls.set_replay_seconds(0)
         self.assertEqual(placement.host.sent[-1], {"loop_seconds": 0.0}, "a continuous effect is not restarted")
+        self.assertEqual(controls.surface.count(), 4)
+        self.assertEqual(controls.surface.itemData(3), 3)
+        self.assertTrue(controls.select_surface_target(3))
+        self.assertEqual(placement.host.sent[-1], {"surface_target": 3})
+
+    def test_dotnet_host_accepts_surface_target_3_and_rejects_out_of_range(self) -> None:
+        from cdmw.ui.preview.dotnet_host import RustPreviewHostFrame
+
+        dummy = RustPreviewHostFrame.__new__(RustPreviewHostFrame)
+        dummy._presentation_state = {}
+        remembered = []
+        dummy._remember_presentation_state = lambda patch: remembered.append(patch) or True
+        self.assertTrue(dummy.set_effect_preview_controls(surface_target=3))
+        self.assertEqual(remembered[-1]["display"]["effect_surface_target"], 3)
+        with self.assertRaises(ValueError):
+            dummy.set_effect_preview_controls(surface_target=4)
 
 
 class Phase5PreviewMaterialAndSecondaryTests(unittest.TestCase):
@@ -616,6 +632,53 @@ class Phase5PreviewMaterialAndSecondaryTests(unittest.TestCase):
         built = build_effect_preview("null_emb", null_doc, emitter_documents={"custom/cdem_last_fire_circle_trail_001a.paem": trail})
         self.assertEqual(len(built.emitters), 1)
         self.assertEqual(built.emitters[0].name, "emitter/cdem_last_fire_circle_trail_001a")
+
+        # 6) Emitter `_emissiveLightPreset` wins over render preset even without `_overridePresetColor`.
+        def make_variation_doc(emitter_preset: str | None) -> object:
+            rd_values = [
+                val("_overridePresetColor", "bool", b"\x00"),
+                val("_renderGroupPreset", "String", b"fx_lightning_beam_01", 1),
+            ]
+            if emitter_preset is not None:
+                rd_values.append(val("_emissiveLightPreset", "String", emitter_preset.encode("utf-8"), 1))
+            emb = ReflectNode(
+                "EmitterData",
+                0,
+                values=[val("_renderGroupPreset", "String", b"fx_lightning_beam_01", 1)],
+                children=[("_renderData", ReflectNode("EmitterRenderData", 0, values=rd_values))],
+            )
+            variation = ReflectNode(
+                "EmitterVariationData",
+                0,
+                values=[val("_emitterDataName", "String", b"emitter/cdfx_last_beamextension", 1)],
+                children=[("_internalEmitterData", emb)],
+            )
+            doc_root = ReflectNode("EffectData", 0, children=[("_emitterVariationDataArray", (variation,))])
+            return replace(doc, root=doc_root)
+
+        preset_doc = replace(
+            doc,
+            root=ReflectNode(
+                "EmitterRenderGroupData",
+                0,
+                values=[val("_emissiveLightPreset", "String", b"Lightning", 1)],
+            ),
+        )
+        spark_built = build_effect_preview(
+            "shock_light_override",
+            make_variation_doc("Spark"),
+            preset_documents={"fx_lightning_beam_01": preset_doc},
+        )
+        self.assertEqual(spark_built.emitters[0].emissive_light_preset, "Spark")
+        self.assertEqual(spark_built.emitters[0].emissive_preset_nits, 60000.0)
+
+        inherited_built = build_effect_preview(
+            "shock_light_inherit",
+            make_variation_doc(None),
+            preset_documents={"fx_lightning_beam_01": preset_doc},
+        )
+        self.assertEqual(inherited_built.emitters[0].emissive_light_preset, "Lightning")
+        self.assertEqual(inherited_built.emitters[0].emissive_preset_nits, 1000.0)
 
 
 class TextureNamingTests(unittest.TestCase):

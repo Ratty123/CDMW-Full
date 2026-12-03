@@ -805,7 +805,8 @@ def _emitter_preview(
     emissive = _read(emissive_sources, "_renderData", "_emissiveColor", (1.0, 1.0, 1.0), _vec3)
     brightness = float(_read(sources, "_renderData", "_emissiveBrightness", 1.0, _brightness))
     emissive_light_preset = ""
-    for src in emissive_sources:
+    # `_emissiveLightPreset` follows the emitter's own `_renderData` priority (like `_emissiveBrightness`), falling back to presets when unset.
+    for src in sources:
         rd_node = _group_node(src, "_renderData")
         val = rd_node.value("_emissiveLightPreset") if rd_node is not None else None
         if val is not None and str(val.value or "").strip():

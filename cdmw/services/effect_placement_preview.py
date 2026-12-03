@@ -506,6 +506,10 @@ class EffectPlacementPreview:
     item_rotation: Optional[Tuple[float, ...]] = None
     #: Suggested first placement in item coordinates, beside the complete subject.
     default_offset: Optional[Vec3] = None
+    #: Names of surface-spawning target meshes carried in the package (e.g. ``item``, ``character``).
+    spawn_surface_names: Tuple[str, ...] = ()
+    #: Scene-space ``(target_name, min_xyz, max_xyz)`` bounds for each prepared spawn surface.
+    spawn_surface_bounds: Tuple[Tuple[str, Vec3, Vec3], ...] = ()
 
     @property
     def solid_helper_submesh_indices(self) -> Tuple[int, ...]:
@@ -757,6 +761,8 @@ def build_effect_placement_package(
     effect_payload = None
     effect_resources: dict[str, bytes] = {}
     missing: Tuple[str, ...] = ()
+    spawn_surface_names: Tuple[str, ...] = ()
+    spawn_surface_bounds: list[Tuple[str, Vec3, Vec3]] = []
     if effect_preview is not None:
         effect_payload = json.loads(effect_preview_json(effect_preview))
         has_surface_spawn = any(
@@ -777,10 +783,26 @@ def build_effect_placement_package(
             for key, mesh in (("item", item_mesh), ("character", character_mesh)):
                 if mesh is not None and getattr(mesh, "format", "") != "body":
                     try:
-                        surfaces[key] = spawn_surface_geometry(mesh, check_surface_cancelled)
+                        surface = spawn_surface_geometry(mesh, check_surface_cancelled)
                     except ValueError as exc:
                         effect_payload["notes"].append(f"{key}: spawn surface unavailable ({exc})")
+                    else:
+                        surfaces[key] = surface
+                        verts = surface.get("vertices") or ()
+                        if verts:
+                            low = (
+                                min(float(v[0]) for v in verts),
+                                min(float(v[1]) for v in verts),
+                                min(float(v[2]) for v in verts),
+                            )
+                            high = (
+                                max(float(v[0]) for v in verts),
+                                max(float(v[1]) for v in verts),
+                                max(float(v[2]) for v in verts),
+                            )
+                            spawn_surface_bounds.append((key, low, high))
             effect_payload["spawn_surfaces"] = surfaces
+            spawn_surface_names = tuple(surfaces.keys())
         if rotation is not None:
             r = rotation
             effect_payload["base_transform"] = [r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1]
@@ -854,4 +876,6 @@ def build_effect_placement_package(
         box_max=tuple(float(v) for v in box_max),  # type: ignore[arg-type]
         preview_file=preview_file,
         missing_textures=missing,
+        spawn_surface_names=spawn_surface_names,
+        spawn_surface_bounds=tuple(spawn_surface_bounds),
     )

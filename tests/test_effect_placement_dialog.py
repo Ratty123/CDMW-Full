@@ -1406,6 +1406,114 @@ class DialogTests(_DialogPresentationMixin, _DialogTestCase):
                 workspace.request_shutdown()
                 self._settle(lambda: workspace._thread is None)
 
+    def test_surface_spawn_banner_guides_user_on_radius_mismatch_and_test_shell(self) -> None:
+        from dataclasses import replace
+
+        from cdmw.services.effect_preview_model import EffectPreview, EmitterPreview
+
+        shock_like = EffectPreview(
+            stem="fx_cc_shock_a__shock1",
+            emitters=(
+                EmitterPreview(
+                    name="emitter/cdfx_last_beamextension",
+                    kind="beam",
+                    texture="effect/texture/cdfx_lightning_high_001b_smh.dds",
+                    blend="additive",
+                    burst=15,
+                    bursts_per_second=50.0,
+                    max_particles=40,
+                    life=(0.3, 0.5),
+                    loop=False,
+                    spawn="spread",
+                    spread=(0.0, 0.0, 0.0),
+                    points=(),
+                    force=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+                    damping=0.0,
+                    speed_limit=0.0,
+                    scale=((1.0, 1.0, 1.0), (1.0, 1.0, 1.0)),
+                    rotation=(0.0, 0.0),
+                    scale_over_life=(1.0,),
+                    alpha_over_life=(1.0,),
+                    color_over_life=((0.06, 0.27, 1.0),),
+                    emissive_color=(0.06, 0.27, 1.0),
+                    brightness=1.0,
+                    beam_width=0.1,
+                    beam_jitter=0.05,
+                    mesh="",
+                    spawn_volume_type=6,
+                    spawn_volume_data=(0.0, 1.0, 6.0, 3.0),
+                ),
+                EmitterPreview(
+                    name="emitter/cdfx_last_beamextension",
+                    kind="beam",
+                    texture="effect/texture/cdfx_lightning_high_001b_smh.dds",
+                    blend="additive",
+                    burst=15,
+                    bursts_per_second=50.0,
+                    max_particles=40,
+                    life=(0.3, 0.5),
+                    loop=False,
+                    spawn="spread",
+                    spread=(0.0, 0.0, 0.0),
+                    points=(),
+                    force=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+                    damping=0.0,
+                    speed_limit=0.0,
+                    scale=((1.0, 1.0, 1.0), (1.0, 1.0, 1.0)),
+                    rotation=(0.0, 0.0),
+                    scale_over_life=(1.0,),
+                    alpha_over_life=(1.0,),
+                    color_over_life=((0.06, 0.27, 1.0),),
+                    emissive_color=(0.06, 0.27, 1.0),
+                    brightness=1.0,
+                    beam_width=0.1,
+                    beam_jitter=0.05,
+                    mesh="",
+                    spawn_volume_type=6,
+                    spawn_volume_data=(0.0, 1.0, 3.0, 0.0),
+                ),
+            ),
+            box_min=(-0.5, -0.5, -0.5),
+            box_max=(0.5, 0.5, 0.5),
+            notes=(),
+        )
+        workspace = EffectPlacementWorkspace(
+            item_mesh=_blade(),
+            box_min=(-0.5, -0.5, -0.5),
+            box_max=(0.5, 0.5, 0.5),
+            effect_preview=shock_like,
+            host_factory=lambda _parent: None,
+        )
+        self.addCleanup(workspace.deleteLater)
+        workspace._refresh_surface_spawn_banner()
+        self.assertFalse(workspace.surface_spawn_banner.isHidden())
+        self.assertFalse(workspace.surface_test_shell_button.isHidden())
+        self.assertIn("1 of 2", workspace.surface_spawn_label.text())
+
+        toggled = []
+        workspace.spawn_guides_toggled.connect(toggled.append)
+        workspace.spawn_guides_button.click()
+        self.assertEqual(toggled, [True])
+
+        workspace.surface_test_shell_button.click()
+        self.assertEqual(workspace.playback_controls.surface.currentData(), 3)
+        self.assertTrue(workspace.surface_test_shell_button.isHidden())
+        self.assertIn("4.50 m, 1.50 m", workspace.surface_spawn_label.text())
+
+        non_surface = replace(
+            shock_like,
+            emitters=(replace(shock_like.emitters[1], spawn_volume_type=2),),
+        )
+        workspace.set_content(
+            item_mesh=_blade(),
+            box_min=(-0.5, -0.5, -0.5),
+            box_max=(0.5, 0.5, 0.5),
+            effect_label="fx_plain",
+            effect_preview=non_surface,
+            texture_reader=None,
+        )
+        workspace._refresh_surface_spawn_banner()
+        self.assertTrue(workspace.surface_spawn_banner.isHidden())
 
 
 if __name__ == "__main__":

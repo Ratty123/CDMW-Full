@@ -1,5 +1,7 @@
 //! Static surface spawning decoded from GPUParticleUpdateCS (types 5 and 6).
 //! Target selection is a preview input, not proof of an EffectComponent binding.
+use std::collections::HashMap;
+
 use glam::{EulerRot, Mat4, Quat, Vec3, Vec4};
 use serde_json::Value;
 
@@ -8,6 +10,7 @@ pub(crate) struct EffectSurfaces {
     item: Option<Surface>,
     character: Option<Surface>,
     authored: Vec<Option<Surface>>,
+    test_shells: Vec<Option<Surface>>,
 }
 
 impl EffectSurfaces {
@@ -17,12 +20,17 @@ impl EffectSurfaces {
             item: Surface::read(&overlay["spawn_surfaces"]["item"], cancelled)?,
             character: Surface::read(&overlay["spawn_surfaces"]["character"], cancelled)?,
             authored: Vec::new(),
+            test_shells: Vec::new(),
         };
         if let Some(emitters) = overlay["emitters"].as_array() {
             for emitter in emitters.iter().take(2048) {
                 result
                     .authored
                     .push(Surface::read(&emitter["spawn_surface"], cancelled)?);
+                let kind = emitter["spawn_volume_type"].as_u64().unwrap_or(0);
+                result
+                    .test_shells
+                    .push(test_shell_for_emitter(emitter, kind));
             }
         }
         Ok(result)
@@ -39,13 +47,121 @@ impl EffectSurfaces {
         {
             return Some((surface, false));
         }
-        let surface = match target {
-            0 => self.item.as_ref(),
-            1 => self.character.as_ref(),
+        match target {
+            0 => self.item.as_ref().map(|surface| (surface, true)),
+            1 => self.character.as_ref().map(|surface| (surface, true)),
+            3 => self
+                .test_shells
+                .get(emitter)
+                .and_then(Option::as_ref)
+                .map(|surface| (surface, false)),
             _ => None,
-        }?;
-        Some((surface, true))
+        }
     }
+}
+
+fn spawn_volume_radii(emitter: &Value) -> (f32, f32) {
+    let Some(values) = emitter["spawn_volume_data"].as_array() else {
+        return (0.0, 0.0);
+    };
+    let outer = values
+        .get(2)
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+        .max(0.0);
+    let inner = values
+        .get(3)
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+        .max(0.0);
+    (outer, inner)
+}
+
+pub(crate) fn test_shell_radius(emitter: &Value) -> Option<f32> {
+    let kind = emitter["spawn_volume_type"].as_u64()?;
+    if kind == 5 {
+        return Some(0.5);
+    }
+    if kind != 6 {
+        return None;
+    }
+    let (outer, inner) = spawn_volume_radii(emitter);
+    if outer > 0.0 && outer + 1e-5 < inner {
+        return None;
+    }
+    if outer > 0.0 {
+        let bary_floor = if inner > 0.0 {
+            (inner / 0.96).min(outer)
+        } else {
+            0.0
+        };
+        Some((0.5 * (inner + outer)).max(bary_floor).max(outer.min(0.05)))
+    } else {
+        Some((inner / 0.96 + 0.5).max(0.5))
+    }
+}
+
+fn test_shell_for_emitter(emitter: &Value, kind: u64) -> Option<Surface> {
+    if !matches!(kind, 5 | 6) {
+        return None;
+    }
+    let radius = test_shell_radius(emitter)?;
+    let volume = matrix(&emitter["spawn_volume_transform"]).unwrap_or(Mat4::IDENTITY);
+    Some(Surface::test_shell(radius, volume, kind == 6))
+}
+
+pub(crate) fn spawn_shell_guide_segments(
+    emitter: &Value,
+    transform: Mat4,
+    surface_target: i64,
+) -> Vec<(Vec3, Vec3, [f32; 4])> {
+    let Some(kind) = emitter["spawn_volume_type"].as_u64() else {
+        return Vec::new();
+    };
+    if !matches!(kind, 5 | 6) || !transform.is_finite() {
+        return Vec::new();
+    }
+    let volume = matrix(&emitter["spawn_volume_transform"]).unwrap_or(Mat4::IDENTITY);
+    let frame = transform * volume;
+    let mut segments = Vec::new();
+    let mut push_sphere_rings = |radius: f32, colour: [f32; 4]| {
+        if !radius.is_finite() || radius <= 1e-4 {
+            return;
+        }
+        const STEPS: usize = 48;
+        let axes = [(Vec3::X, Vec3::Y), (Vec3::X, Vec3::Z), (Vec3::Y, Vec3::Z)];
+        for (u_axis, v_axis) in axes {
+            for step in 0..STEPS {
+                let a0 = (step as f32 / STEPS as f32) * std::f32::consts::TAU;
+                let a1 = ((step + 1) as f32 / STEPS as f32) * std::f32::consts::TAU;
+                let p0 = frame.transform_point3((u_axis * a0.cos() + v_axis * a0.sin()) * radius);
+                let p1 = frame.transform_point3((u_axis * a1.cos() + v_axis * a1.sin()) * radius);
+                segments.push((p0, p1, colour));
+            }
+        }
+    };
+    if kind == 6 {
+        let (outer, inner) = spawn_volume_radii(emitter);
+        if outer > 0.0 {
+            push_sphere_rings(outer, [0.22, 0.78, 0.95, 0.75]);
+        }
+        if inner > 0.0 {
+            push_sphere_rings(inner, [0.98, 0.62, 0.18, 0.85]);
+        }
+        if outer <= 0.0 && inner <= 0.0 {
+            push_sphere_rings(0.5, [0.22, 0.78, 0.95, 0.55]);
+        }
+    }
+    if surface_target == 3
+        && let Some(radius) = test_shell_radius(emitter)
+    {
+        push_sphere_rings(radius, [0.75, 0.82, 1.0, 0.45]);
+    }
+    segments
 }
 
 fn vector(value: &Value) -> Option<Vec3> {
@@ -394,6 +510,99 @@ impl Surface {
             normal: normal.normalize_or(Vec3::Y),
             scale,
         })
+    }
+
+    fn test_shell(radius: f32, volume: Mat4, apply_volume: bool) -> Self {
+        let t = (1.0 + 5.0_f32.sqrt()) * 0.5;
+        let mut unit_vertices = vec![
+            Vec3::new(-1.0, t, 0.0).normalize(),
+            Vec3::new(1.0, t, 0.0).normalize(),
+            Vec3::new(-1.0, -t, 0.0).normalize(),
+            Vec3::new(1.0, -t, 0.0).normalize(),
+            Vec3::new(0.0, -1.0, t).normalize(),
+            Vec3::new(0.0, 1.0, t).normalize(),
+            Vec3::new(0.0, -1.0, -t).normalize(),
+            Vec3::new(0.0, 1.0, -t).normalize(),
+            Vec3::new(t, 0.0, -1.0).normalize(),
+            Vec3::new(t, 0.0, 1.0).normalize(),
+            Vec3::new(-t, 0.0, -1.0).normalize(),
+            Vec3::new(-t, 0.0, 1.0).normalize(),
+        ];
+        let mut faces: Vec<[usize; 3]> = vec![
+            [0, 11, 5],
+            [0, 5, 1],
+            [0, 1, 7],
+            [0, 7, 10],
+            [0, 10, 11],
+            [1, 5, 9],
+            [5, 11, 4],
+            [11, 10, 2],
+            [10, 7, 6],
+            [7, 1, 8],
+            [3, 9, 4],
+            [3, 4, 2],
+            [3, 2, 6],
+            [3, 6, 8],
+            [3, 8, 9],
+            [4, 9, 5],
+            [2, 4, 11],
+            [6, 2, 10],
+            [8, 6, 7],
+            [9, 8, 1],
+        ];
+        for _ in 0..2 {
+            let mut midpoints: HashMap<(usize, usize), usize> = HashMap::new();
+            let mut next_faces = Vec::with_capacity(faces.len() * 4);
+            let mut midpoint = |a: usize, b: usize, verts: &mut Vec<Vec3>| -> usize {
+                let key = if a < b { (a, b) } else { (b, a) };
+                if let Some(&idx) = midpoints.get(&key) {
+                    return idx;
+                }
+                let p = (verts[a] + verts[b]).normalize();
+                let idx = verts.len();
+                verts.push(p);
+                midpoints.insert(key, idx);
+                idx
+            };
+            for [a, b, c] in faces {
+                let ab = midpoint(a, b, &mut unit_vertices);
+                let bc = midpoint(b, c, &mut unit_vertices);
+                let ca = midpoint(c, a, &mut unit_vertices);
+                next_faces.push([a, ab, ca]);
+                next_faces.push([b, bc, ab]);
+                next_faces.push([c, ca, bc]);
+                next_faces.push([ab, bc, ca]);
+            }
+            faces = next_faces;
+        }
+        let mut vertices = Vec::with_capacity(unit_vertices.len());
+        let mut normals = Vec::with_capacity(unit_vertices.len());
+        for dir in unit_vertices {
+            let local_pos = dir * radius;
+            if apply_volume {
+                vertices.push(volume.transform_point3(local_pos));
+                normals.push(volume.transform_vector3(dir).normalize_or(dir));
+            } else {
+                vertices.push(local_pos);
+                normals.push(dir);
+            }
+        }
+        let areas = faces
+            .iter()
+            .map(|&[a, b, c]| {
+                let area = (vertices[b] - vertices[a])
+                    .cross(vertices[c] - vertices[a])
+                    .length()
+                    * 0.5;
+                half_precision(area.min(65_504.0))
+            })
+            .collect();
+        Self {
+            vertices,
+            normals,
+            faces,
+            areas,
+        }
     }
 }
 
@@ -777,5 +986,93 @@ mod tests {
         assert!(drawn.iter().all(|p| (p.center[2] - 0.02).abs() < 1e-5));
         assert!(draw(Mat4::IDENTITY, 2).is_empty());
         assert!(draw(Mat4::from_translation(Vec3::X * 10.), 0).is_empty());
+    }
+
+    #[test]
+    fn test_shell_target_accepts_shock1_outer_and_inner_shells_when_item_rejects() {
+        let mut outer_only = emitter();
+        outer_only["spawn_volume_type"] = json!(6);
+        outer_only["spawn_volume_data"] = json!([0.0, 1.0, 6.0, 3.0]);
+        let mut inner_band = emitter();
+        inner_band["spawn_volume_type"] = json!(6);
+        inner_band["spawn_volume_data"] = json!([0.0, 1.0, 3.0, 0.0]);
+        let mut empty_band = emitter();
+        empty_band["spawn_volume_type"] = json!(6);
+        empty_band["spawn_volume_data"] = json!([0.0, 1.0, 2.0, 4.0]);
+
+        assert_eq!(test_shell_radius(&outer_only), Some(4.5));
+        assert_eq!(test_shell_radius(&inner_band), Some(1.5));
+        assert_eq!(test_shell_radius(&empty_band), None);
+
+        let scene = json!({
+            "effects_overlay": {
+                "spawn_surfaces": { "item": surface() },
+                "emitters": [outer_only, inner_band, empty_band]
+            }
+        });
+        let surfaces = EffectSurfaces::read(&scene, &|| false).unwrap();
+
+        // Surface: None still suppresses all surface emitters.
+        assert!(surfaces.select(0, 6, 2).is_none());
+
+        // On a 1 m item surface, inner radius 3.0 m rejects all samples.
+        let (item_surf, item_world) = surfaces.select(0, 6, 0).unwrap();
+        assert!(item_world);
+        assert!(
+            item_surf
+                .sample(
+                    &scene["effects_overlay"]["emitters"][0],
+                    Mat4::IDENTITY,
+                    item_world,
+                    0,
+                    1,
+                    None
+                )
+                .is_none()
+        );
+
+        // On Surface: Test Shell (target 3), both Emitter 0 (3-6m) and Emitter 2 (0-3m) accept!
+        let (shell0, shell0_world) = surfaces.select(0, 6, 3).expect("test shell 0");
+        assert!(!shell0_world);
+        let s0 = shell0
+            .sample(
+                &scene["effects_overlay"]["emitters"][0],
+                Mat4::IDENTITY,
+                shell0_world,
+                0,
+                1,
+                None,
+            )
+            .expect("shock1 3-6m shell sample");
+        assert!(
+            (3.0..=6.0).contains(&s0.position.length()),
+            "got {:?}",
+            s0.position
+        );
+
+        let (shell1, shell1_world) = surfaces.select(1, 6, 3).expect("test shell 1");
+        assert!(!shell1_world);
+        let s1 = shell1
+            .sample(
+                &scene["effects_overlay"]["emitters"][1],
+                Mat4::IDENTITY,
+                shell1_world,
+                0,
+                1,
+                None,
+            )
+            .expect("shock1 0-3m shell sample");
+        assert!(s1.position.length() <= 3.0 + 1e-4, "got {:?}", s1.position);
+
+        // Inverted bounds produce no test shell.
+        assert!(surfaces.select(2, 6, 3).is_none());
+
+        // Guide segments emit outer + inner + test shell rings when enabled for target 3.
+        let segs_item =
+            spawn_shell_guide_segments(&scene["effects_overlay"]["emitters"][0], Mat4::IDENTITY, 0);
+        let segs_shell =
+            spawn_shell_guide_segments(&scene["effects_overlay"]["emitters"][0], Mat4::IDENTITY, 3);
+        assert_eq!(segs_item.len(), 48 * 3 * 2);
+        assert_eq!(segs_shell.len(), 48 * 3 * 3);
     }
 }

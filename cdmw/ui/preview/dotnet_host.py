@@ -860,7 +860,7 @@ class RustPreviewHostFrame(DotNetPreviewHostLifecycleMixin, DotNetPreviewHostPro
             ("effect_solo_layer", solo_layer, -1, 15),
             ("effect_solo_emitter", solo_emitter, -1, 127),
             ("effect_active_layer", active_layer, 0, 15),
-            ("effect_surface_target", surface_target, 0, 2),
+            ("effect_surface_target", surface_target, 0, 3),
         ):
             if value is not None:
                 number = float(value)

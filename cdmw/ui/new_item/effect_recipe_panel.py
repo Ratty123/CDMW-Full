@@ -469,7 +469,27 @@ class EffectRecipePanel(QWidget):
         for _check, spins in self.curves.values():
             for spin in spins:
                 spin.setEnabled(resolved)
-        self.emitter_status.setText('Editing this emitter’s exported data.' if resolved else 'Emitter dependencies are unresolved; this emitter cannot be edited.')
+        status_text = 'Editing this emitter’s exported data.' if resolved else 'Emitter dependencies are unresolved; this emitter cannot be edited.'
+        slot_values = slot.get('values', {}) if isinstance(slot, dict) else {}
+        eff_type_vals = values.get('_spawnVolumeType') or slot_values.get('_spawnVolumeType') or ()
+        eff_data_vals = values.get('_spawnVolumeData') or slot_values.get('_spawnVolumeData') or ()
+        eff_type = int(eff_type_vals[0]) if eff_type_vals else 0
+        matched_emitter = next(
+            (e for e in getattr(self.preview, 'emitters', ()) if e.source_index == source_index),
+            None,
+        )
+        if not eff_type_vals and matched_emitter is not None:
+            eff_type = int(getattr(matched_emitter, 'spawn_volume_type', 0) or 0)
+        if not eff_data_vals and matched_emitter is not None:
+            eff_data_vals = getattr(matched_emitter, 'spawn_volume_data', ())
+        spawn_mesh = getattr(matched_emitter, 'spawn_mesh', '') if matched_emitter is not None else ''
+        if eff_type in (5, 6):
+            from cdmw.domain.new_item.effect_stage import describe_emitter_surface_spawn
+
+            surface_detail = describe_emitter_surface_spawn(eff_type, eff_data_vals, spawn_mesh)
+            if surface_detail:
+                status_text = f"{status_text} {surface_detail}"
+        self.emitter_status.setText(status_text)
         self.syncing=False
         self._update_colour_buttons()
         self._refresh_action_states()

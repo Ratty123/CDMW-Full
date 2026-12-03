@@ -154,6 +154,7 @@ fn vs_effect_particle(
     out.colour = colour;
     out.uv_rect = uv_rect;
     out.sprite_options = sprite_options.xyw;
+    out.sequence_info = sequence_info;
     let extra2_flags = u32(round(max(material_extra2.w, 0.0)));
     if sprite_options.z > 0.5 {
         // Quad vertices 0,1,2 become triangle vertices 0,1,2. The fourth
@@ -165,6 +166,7 @@ fn vs_effect_particle(
         if (extra2_flags & 32u) == 0u {
             out.uv_rect = vec4<f32>(0.0, 0.0, 1.0, 1.0);
             out.sprite_options.y = 0.0;
+            out.sequence_info = vec4<f32>(0.0);
         }
     }
     out.world = world;
@@ -174,7 +176,6 @@ fn vs_effect_particle(
     out.material_mask = material_mask;
     out.material_shading = material_shading;
     out.material_uv = material_uv;
-    out.sequence_info = sequence_info;
     out.material_extra2 = material_extra2;
     out.facing = -1.0;
     out.world_normal = -normalize(camera.view_direction.xyz);
