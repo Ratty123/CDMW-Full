@@ -13,7 +13,8 @@ from PySide6.QtWidgets import QApplication
 
 from cdmw.ui.archive_browser.context_commands import CONTEXT_COMMANDS, command_reason
 
-SAMPLES = ("object/castle_gate.prefab", "character/cd_phm_00_body.pac", "character/phm_basic.pab",
+SAMPLES = ("object/castle_gate.prefab", "character/cd_phm_00_body.pac", "character/modelproperty/cd_phm_00_body.pac_xml",
+           "character/phm_basic.pab",
            "sound/voice_01.wem", "sound/ambience.bnk", "sound/bin__/windows/soundbanksinfo_english(us).pasound",
            "sequence/cutscene_01.paseq",
            "gamedata/inventory.staticinfobody", "action/player.paac", "ui/readme.txt")
@@ -211,3 +212,23 @@ def test_edit_table_button_and_context_menu_cover_all_decoded_tables(browse, mon
     act(archive.archive_tree, "select", row="effectinfo.staticinfobody", window=browse)
     archive.archive_edit_game_table_button.click()
     assert opened == ["gamedata/binarystaticinfo__/bin/effectinfo.staticinfobody"]
+
+
+def test_edit_material_values_is_offered_for_sidecars_and_runs_editor(browse, monkeypatch):
+    from cdmw.mcp.ui_tree import act
+    from cdmw.ui.commands.registry import CommandRefused, command_registry
+
+    archive = browse.archive
+    registry = command_registry()
+    opened = []
+    monkeypatch.setattr(archive, "_open_material_sidecar_editor", lambda entry: opened.append(entry.path))
+
+    act(archive.archive_tree, "select", row="readme.txt", window=browse)
+    assert "material sidecar" in registry.reason("browse.edit_material_values").lower()
+    with pytest.raises(CommandRefused):
+        registry.run("browse.edit_material_values")
+
+    act(archive.archive_tree, "select", row="cd_phm_00_body.pac_xml", window=browse)
+    assert registry.reason("browse.edit_material_values") == ""
+    registry.run("browse.edit_material_values")
+    assert opened == ["character/modelproperty/cd_phm_00_body.pac_xml"]

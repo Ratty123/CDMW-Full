@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import threading
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
@@ -17,6 +18,7 @@ from cdmw.models import ArchiveEntry
 from cdmw.services.archive_mutation_service import ArchivePatchRequest
 from cdmw.services.archive_read_service import read_archive_entry_data
 from cdmw.services.archive_workflow_service import export_archive_payloads_to_mod_ready_loose
+from cdmw.services.dmm_runtime_mount import DMM_NOTE_PREFIX, current_overlay
 from cdmw.services.independent_prefab_authoring import prepare_prefab_package, write_prefab_package
 from cdmw.services.prefab_structure_service import (
     asset_extension_for,
@@ -26,6 +28,38 @@ from cdmw.services.prefab_structure_service import (
     walk_is_determined,
 )
 from cdmw.ui.archive_browser.prefab_inspector_dialog import PrefabInspectorDialog
+
+
+def resolve_dmm_prefab_entry(entry: ArchiveEntry, package_root: str) -> ArchiveEntry:
+    """Attach DMM's mounted prefab bytes when the overlay is enabled and ``entry`` is unprepared."""
+
+    if getattr(entry, "prepared_path", None) is not None or not str(package_root or "").strip():
+        return entry
+    overlay = current_overlay()
+    if not overlay.enabled:
+        return entry
+    try:
+        prepared = overlay.prepare(package_root, entry.path)
+    except OSError:
+        return entry
+    if prepared is None:
+        return entry
+    note_part = f"{DMM_NOTE_PREFIX} {prepared.mod}"
+    existing_note = str(getattr(entry, "prepared_note", "") or "").strip()
+    existing_parts = [part.strip() for part in existing_note.split(",") if part.strip()]
+    if any(part.startswith(DMM_NOTE_PREFIX) for part in existing_parts):
+        note = existing_note
+    elif existing_note:
+        note = f"{existing_note},{note_part}"
+    else:
+        note = note_part
+    return replace(
+        entry,
+        prepared_path=prepared.path,
+        prepared_size=prepared.size,
+        prepared_sha256=prepared.sha256,
+        prepared_note=note,
+    )
 
 
 class ArchivePrefabInspectorActionsMixin:
@@ -41,45 +75,49 @@ class ArchivePrefabInspectorActionsMixin:
         # below takes seconds. A click that changes nothing reads as broken.
         self.shell.set_status_message(status_message)
         # Read on the UI thread; the worker must not touch widgets.
-        package_root = str(self.archive_package_root_edit.text() or "").strip()
+        package_root_edit = getattr(self, "archive_package_root_edit", None)
+        package_root = str((package_root_edit.text() if package_root_edit is not None else "") or "").strip()
 
-        def _prepare(log: Callable[[str], None]) -> tuple[bytes, dict[str, tuple[str, ...]], object | None, bool]:
+        def _prepare(
+            log: Callable[[str], None],
+        ) -> tuple[ArchiveEntry, bytes, dict[str, tuple[str, ...]], object | None, bool]:
             """Read and decode the prefab and index the archives for the asset kinds it references.
 
             Built here rather than inside the dialog because decoding large prefabs
             and scanning the catalogue take seconds, and the UI thread must stay
             responsive.
             """
-            log(f"Reading prefab payload: {entry.path}")
+            resolved_entry = resolve_dmm_prefab_entry(entry, package_root)
+            log(f"Reading prefab payload: {resolved_entry.path}")
             try:
-                data, _decompressed, _note = read_archive_entry_data(entry)
+                data, _decompressed, _note = read_archive_entry_data(resolved_entry)
             except Exception as exc:  # noqa: BLE001 - surfaced through the worker error path
-                raise RuntimeError(f"Could not read {entry.path}: {exc}") from exc
+                raise RuntimeError(f"Could not read {resolved_entry.path}: {exc}") from exc
             try:
                 document = decode_prefab_binary(data)
                 determined = walk_is_determined(data, document=document)
             except Exception:  # noqa: BLE001 - inspector still opens and shows the decode banner
-                return data, {}, None, True
+                return resolved_entry, data, {}, None, True
             if not package_root:
-                return data, {}, document, determined
+                return resolved_entry, data, {}, document, determined
             wanted = {
                 asset_extension_for(item.text)
                 for item in document.all_strings()
                 if asset_extension_for(item.text)
             }
             if not wanted:
-                return data, {}, document, determined
+                return resolved_entry, data, {}, document, determined
             # Companion kinds are never referenced by the prefab, so they have
             # to be added explicitly or their existence can never be checked.
             wanted |= companion_extensions()
             log(f"Indexing archive paths for: {', '.join(sorted(wanted))}")
-            return data, collect_asset_paths(package_root, wanted), document, determined
+            return resolved_entry, data, collect_asset_paths(package_root, wanted), document, determined
 
         def _open(result: object) -> None:
-            if not isinstance(result, tuple) or len(result) != 4:
+            if not isinstance(result, tuple) or len(result) != 5:
                 self.shell.set_status_message(f"Could not read {entry.path}: {result!r}", error=True)
                 return
-            data, known, document, determined = result
+            resolved_entry, data, known, document, determined = result
             known_dict = known if isinstance(known, dict) else {}
             try:
                 params = inspect.signature(self._show_prefab_inspector).parameters
@@ -90,14 +128,14 @@ class ArchivePrefabInspectorActionsMixin:
                 accepts_predecoded = False
             if accepts_predecoded:
                 self._show_prefab_inspector(
-                    entry,
+                    resolved_entry,
                     data,
                     known_dict,
                     document=document,
                     determined=bool(determined),
                 )
             else:
-                self._show_prefab_inspector(entry, data, known_dict)
+                self._show_prefab_inspector(resolved_entry, data, known_dict)
 
         self.shell._run_utility_task_when_idle(
             status_message=status_message,
@@ -322,4 +360,4 @@ class ArchivePrefabInspectorActionsMixin:
         )
 
 
-__all__ = ["ArchivePrefabInspectorActionsMixin"]
+__all__ = ["ArchivePrefabInspectorActionsMixin", "resolve_dmm_prefab_entry"]

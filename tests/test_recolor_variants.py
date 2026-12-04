@@ -552,6 +552,86 @@ class RecolorVariantTests(unittest.TestCase):
                 tab.deleteLater()
                 app.processEvents()
 
+    def test_analysis_and_build_work_on_loose_dds_only_mod_folder_and_zip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            mod_root = root / "LooseDdsMod"
+            tex_dir = mod_root / "0009" / "character" / "texture"
+            tex_dir.mkdir(parents=True)
+            (mod_root / "manifest.json").write_text(
+                json.dumps({"title": "Loose DDS Mod", "version": "1.0", "author": "Tester"}),
+                encoding="utf-8",
+            )
+            base_bytes = _dds(fourcc=b"DXT1")
+            normal_bytes = _dds(fourcc=b"BC5U")
+            mask_bytes = _dds(fourcc=b"DXT1")
+            (tex_dir / "blade_basecolor.dds").write_bytes(base_bytes)
+            (tex_dir / "blade_n.dds").write_bytes(normal_bytes)
+            (tex_dir / "blade_ma.dds").write_bytes(mask_bytes)
+
+            zip_path = root / "LooseDdsMod.zip"
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                for file in mod_root.rglob("*"):
+                    if file.is_file():
+                        archive.write(file, file.relative_to(mod_root).as_posix())
+
+            for source in (mod_root, zip_path):
+                analysis = analyze_recolor_variant_package(source)
+                by_path = {target.game_path: target for target in analysis.targets}
+                self.assertIn("character/texture/blade_basecolor.dds", by_path)
+                self.assertTrue(by_path["character/texture/blade_basecolor.dds"].editable)
+                self.assertEqual("base", by_path["character/texture/blade_basecolor.dds"].slot_kind)
+                self.assertFalse(by_path["character/texture/blade_n.dds"].editable)
+                self.assertFalse(by_path["character/texture/blade_ma.dds"].editable)
+
+            folder_analysis = analyze_recolor_variant_package(mod_root)
+            profiles = (
+                RecolorVariantOutputProfile(
+                    profile_id="dmm",
+                    label="Definitive Mod Manager",
+                    enabled=True,
+                    export_options=recolor_export_options_for_manager("dmm"),
+                ),
+            )
+
+            def _fake_recolor(dds_path: Path, *_args: object, **_kwargs: object) -> None:
+                dds_path.write_bytes(b"RECOLORED_LOOSE")
+
+            with mock.patch("cdmw.core.recolor_variants._apply_texture_rule_to_dds", side_effect=_fake_recolor):
+                result = build_recolor_variant_outputs(
+                    folder_analysis,
+                    default_recolor_variant_templates()[0],
+                    root / "out",
+                    profiles,
+                    overwrite_existing=True,
+                )
+
+            self.assertTrue(result.succeeded)
+            self.assertEqual(base_bytes, (tex_dir / "blade_basecolor.dds").read_bytes())
+            out_root = result.output_roots[0]
+            self.assertEqual(b"RECOLORED_LOOSE", (out_root / "character" / "texture" / "blade_basecolor.dds").read_bytes())
+            self.assertEqual(normal_bytes, (out_root / "character" / "texture" / "blade_n.dds").read_bytes())
+            self.assertEqual(mask_bytes, (out_root / "character" / "texture" / "blade_ma.dds").read_bytes())
+            self.assertTrue((out_root / "modinfo.json").is_file())
+            self.assertTrue((out_root / "README.txt").is_file())
+            self.assertFalse((out_root / "manifest.json").exists())
+
+            zip_analysis = analyze_recolor_variant_package(zip_path)
+            with mock.patch("cdmw.core.recolor_variants._apply_texture_rule_to_dds", side_effect=_fake_recolor):
+                zip_result = build_recolor_variant_outputs(
+                    zip_analysis,
+                    default_recolor_variant_templates()[0],
+                    root / "out_zip",
+                    profiles,
+                    overwrite_existing=True,
+                )
+            self.assertTrue(zip_result.succeeded)
+            self.assertEqual(
+                b"RECOLORED_LOOSE",
+                (zip_result.output_roots[0] / "character" / "texture" / "blade_basecolor.dds").read_bytes(),
+            )
+            self.assertTrue((zip_result.output_roots[0] / "modinfo.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

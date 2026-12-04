@@ -617,6 +617,16 @@ class ArchiveBrowserActionMixin:
                 lambda _checked=False, current_entry=entry: self._edit_archive_structured_binary_sidecar(current_entry)
             )
 
+        if is_material_sidecar_entry(entry):
+            _add_menu_section("texture", "Material")
+            edit_material_action = menu.addAction(menu_icons["texture"], "Edit Material Values...")
+            edit_material_action.setToolTip(
+                "Inspect and edit values in this material sidecar and export a DMM loose mod."
+            )
+            edit_material_action.triggered.connect(
+                lambda _checked=False, current_entry=entry: self._open_material_sidecar_editor(current_entry)
+            )
+
         if entry.extension in {".staticinfoheader", ".staticinfobody"}:
             from cdmw.core.static_table_records import DECODED_TABLES
             from cdmw.ui.archive_browser.game_table_actions import table_kind

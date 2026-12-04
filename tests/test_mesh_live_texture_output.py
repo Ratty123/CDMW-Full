@@ -404,3 +404,96 @@ def test_a_part_the_panel_could_not_name_never_leaves_its_texture_out(tmp_path: 
     plan = plan_live_texture_outputs([_edit(tmp_path, users=("Part 1 (coat.pac)",))], {GAME_PATH: (_entry(),)},
                                      parts_in_build=("Coat (coat.pac)",))
     assert len(plan.outputs) == 1 and plan.left_out == ()
+
+
+def test_build_mod_after_finish_uses_textures_only_when_mesh_is_unchanged(tmp_path: Path, monkeypatch) -> None:
+    """Finish Edit Mesh validates even an untouched mesh; Build Mod should still emit textures_only."""
+    from types import SimpleNamespace
+
+    from cdmw.models import ModPackageInfo
+    import cdmw.ui.mesh_editor.tab_direct_output as direct_output
+
+    plan = plan_live_texture_outputs([_edit(tmp_path)], {GAME_PATH: (_entry(),)})
+    target = _entry("character/model/coat.pac")
+    session = SimpleNamespace(
+        revision=0,
+        material_generation=0,
+        geometry_layer_revision=0,
+        morph_session_revision=0,
+        topology_operation_revision=0,
+        replacement_state=None,
+        hair_state=None,
+        archive_refit_context=None,
+        edit_operations=(),
+        native_editor_mesh_dirty=False,
+        object_transform=SimpleNamespace(is_identity=True),
+    )
+
+    class _FakeDialog:
+        class DialogCode:
+            Accepted = 1
+
+        def __init__(self, *_args, **_kwargs) -> None:
+            self.manager = SimpleNamespace(currentData=lambda: ("dmm_loose", "loose_mod", "dmm", "dmm"))
+            self.create_zip = SimpleNamespace(isChecked=lambda: False)
+            self.open_folder = SimpleNamespace(isChecked=lambda: False)
+            self.include_body = SimpleNamespace(isChecked=lambda: False, setChecked=lambda _v: None, setEnabled=lambda _v: None)
+            self.include_body_hint = SimpleNamespace(setText=lambda _t: None)
+
+        def exec(self) -> int:
+            return self.DialogCode.Accepted
+
+        def package_info(self) -> ModPackageInfo:
+            return ModPackageInfo(title="Recolored", version="1.0", author="Tester")
+
+        def output_path(self) -> Path:
+            return tmp_path / "out" / "Recolored"
+
+        def kept_layers(self) -> tuple[str, ...]:
+            return ()
+
+        def deleteLater(self) -> None:
+            pass
+
+    monkeypatch.setattr(direct_output, "_mod_export_dialog_class", lambda: _FakeDialog)
+    calls = []
+    settings_store = {}
+    mesh_service = SimpleNamespace(_session=lambda _sid: session, _morph_sessions={})
+    host = SimpleNamespace(
+        standalone_controller=SimpleNamespace(mesh_service=mesh_service, active_session_id="s1"),
+        standalone_export_validation_revision=0,
+        archive_session_dependencies=SimpleNamespace(entries=()),
+        mesh_editor_draft_root=None,
+        settings=SimpleNamespace(
+            value=lambda key, default="": settings_store.get(key, default),
+            setValue=lambda key, val: settings_store.__setitem__(key, val),
+        ),
+        status_message_requested=SimpleNamespace(emit=lambda *_a: None),
+        _mesh_output_target=lambda: target,
+        _current_target_entry=lambda: target,
+        _standalone_export_validation_ok=lambda: True,
+        _mesh_direct_output_busy=lambda: False,
+        _standalone_action_worker_active=lambda: False,
+        _live_texture_plan=lambda **_kw: plan,
+        _baked_pbr_plan=lambda *_a, **_kw: None,
+        _edited_textures_blocked=lambda _p: False,
+        _baked_pbr_blocked=lambda _p: False,
+        _mesh_mod_body_entries=lambda _c, _e: ((), target),
+        _refit_output_panels=lambda *_a: None,
+        _start_mesh_direct_output_worker=lambda *args, **kwargs: calls.append((args, kwargs)),
+    )
+    host._session_has_no_mesh_changes = lambda *a, **kw: direct_output.MeshEditorDirectOutputMixin._session_has_no_mesh_changes(host, *a, **kw)
+
+    direct_output.MeshEditorDirectOutputMixin._start_mesh_mod_build_requested(host)
+    assert len(calls) == 1 and calls[0][1]["textures_only"] is True
+
+    # Geometry edit -> full mesh + texture build.
+    session.revision = 1
+    direct_output.MeshEditorDirectOutputMixin._start_mesh_mod_build_requested(host)
+    assert len(calls) == 2 and calls[1][1]["textures_only"] is False
+
+    # Material colours / shader experiments (replacement_state) -> full build so sidecar rewrites run.
+    session.revision = 0
+    session.replacement_state = object()
+    direct_output.MeshEditorDirectOutputMixin._start_mesh_mod_build_requested(host)
+    assert len(calls) == 3 and calls[2][1]["textures_only"] is False

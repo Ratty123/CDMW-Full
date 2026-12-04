@@ -11,6 +11,7 @@ from cdmw.domain.archives.prefab import PrefabEditJsonError
 from cdmw.services.archive_workflow_service import apply_prefab_edit_json, dumps_prefab_edit_json
 from cdmw.models import ArchiveEntry
 from cdmw.services.archive_read_service import read_archive_entry_data
+from cdmw.ui.archive_browser.prefab_inspector_actions import resolve_dmm_prefab_entry
 
 
 class ArchivePrefabJsonActionsMixin:
@@ -43,12 +44,15 @@ class ArchivePrefabJsonActionsMixin:
         output_path = Path(selected)
         if not output_path.suffix:
             output_path = output_path.with_name(f"{output_path.name}.prefab-edit.json")
+        package_root_edit = getattr(self, "archive_package_root_edit", None)
+        package_root = str((package_root_edit.text() if package_root_edit is not None else "") or "").strip()
 
         def _task(log: Callable[[str], None]) -> Path:
-            log(f"Reading prefab payload: {entry.path}")
-            data, _decompressed, _note = read_archive_entry_data(entry)
+            resolved_entry = resolve_dmm_prefab_entry(entry, package_root)
+            log(f"Reading prefab payload: {resolved_entry.path}")
+            data, _decompressed, _note = read_archive_entry_data(resolved_entry)
             output_path.parent.mkdir(parents=True, exist_ok=True)
-            output_path.write_text(dumps_prefab_edit_json(data, entry.path), encoding="utf-8")
+            output_path.write_text(dumps_prefab_edit_json(data, resolved_entry.path), encoding="utf-8")
             return output_path
 
         def _handle_complete(result: object) -> None:
@@ -81,30 +85,37 @@ class ArchivePrefabJsonActionsMixin:
         if not selected:
             return
         document_path = Path(selected)
+        package_root_edit = getattr(self, "archive_package_root_edit", None)
+        package_root = str((package_root_edit.text() if package_root_edit is not None else "") or "").strip()
 
-        def _task(log: Callable[[str], None]) -> tuple[bytes, bytes]:
-            log(f"Reading source prefab: {entry.path}")
-            data, _decompressed, _note = read_archive_entry_data(entry)
+        def _task(log: Callable[[str], None]) -> tuple[ArchiveEntry, bytes, bytes]:
+            resolved_entry = resolve_dmm_prefab_entry(entry, package_root)
+            log(f"Reading source prefab: {resolved_entry.path}")
+            data, _decompressed, _note = read_archive_entry_data(resolved_entry)
             log(f"Applying Prefab Edit JSON: {document_path}")
             try:
-                patched = apply_prefab_edit_json(data, document_path.read_text(encoding="utf-8-sig"), virtual_path=entry.path)
+                patched = apply_prefab_edit_json(
+                    data, document_path.read_text(encoding="utf-8-sig"), virtual_path=resolved_entry.path
+                )
             except PrefabEditJsonError as exc:
                 raise ValueError(str(exc)) from exc
-            return data, patched
+            return resolved_entry, data, patched
 
         def _handle_complete(result: object) -> None:
-            if not isinstance(result, tuple) or len(result) != 2:
+            if not isinstance(result, tuple) or len(result) != 3:
                 self.shell.set_status_message("Prefab Edit JSON import finished with an unexpected result payload.", error=True)
                 return
-            data, patched = result
+            resolved_entry, data, patched = result
             if patched == data:
                 # An item package refuses a prefab identical to the game's, so
                 # the unchanged payload can only go out as a loose folder.
                 self.shell.set_status_message("Prefab Edit JSON made no byte changes; writing unchanged payload for review.")
-                self._export_inspected_prefab(entry, patched, f"Prefab Edit JSON: {document_path.name}")
+                self._export_inspected_prefab(resolved_entry, patched, f"Prefab Edit JSON: {document_path.name}")
                 return
             # Choose the output only now that the edit is known to apply.
-            self._offer_prefab_export(entry, data, patched, f"Applied Prefab Edit JSON {document_path.name} to {entry.path}.")
+            self._offer_prefab_export(
+                resolved_entry, data, patched, f"Applied Prefab Edit JSON {document_path.name} to {resolved_entry.path}."
+            )
 
         self.shell._run_utility_task_when_idle(
             status_message=f"Building Prefab Edit package for {entry.basename}...",

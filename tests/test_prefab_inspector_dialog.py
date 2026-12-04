@@ -1102,3 +1102,137 @@ def test_the_page_can_ask_whether_changes_are_unsaved(qt_app: QApplication) -> N
     inspector._apply_changes()
     assert inspector.has_unsaved_changes()
     host.close()
+
+
+def test_resolve_dmm_prefab_entry_uses_mounted_file_and_respects_toggle(tmp_path: Path, monkeypatch) -> None:
+    from cdmw.models import ArchiveEntry
+    from cdmw.services import dmm_runtime_mount as dmm
+    from cdmw.ui.archive_browser.prefab_inspector_actions import resolve_dmm_prefab_entry
+
+    game = tmp_path / "Crimson Desert"
+    (game / "meta").mkdir(parents=True)
+    (game / "meta" / "0.paver").write_bytes(bytes.fromhex("0200050001000100000006000000646c635f30310900000086bef44e"))
+    (game / "bin64" / "dmm").mkdir(parents=True)
+    (game / "bin64" / "CrimsonDesert.exe").write_bytes(b"MZ" + bytes(98))
+    prefab_rel = "character/prefab/sleeveless_outfit.prefab"
+    dmm_prefab = tmp_path / "DMM" / "mods" / "Sleeveless" / prefab_rel
+    dmm_prefab.parent.mkdir(parents=True)
+    dmm_bytes = _build()
+    dmm_prefab.write_bytes(dmm_bytes)
+    (game / "bin64" / "dmm" / "manifest.tsv").write_text(
+        "\n".join([
+            "dmm-runtime\t1",
+            f"build\t{(game / 'meta' / '0.paver').read_bytes().hex()}\t100",
+            f"file\t{prefab_rel}\t{dmm_prefab}",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+
+    overlay = dmm.DmmMountOverlay(tmp_path / "copies")
+    monkeypatch.setattr(dmm, "_overlay", overlay)
+
+    vanilla_entry = ArchiveEntry(prefab_rel, game / "0012" / "0.pamt", game / "0012" / "0.paz", 0, 1, 1, 0, 0)
+    resolved = resolve_dmm_prefab_entry(vanilla_entry, str(game))
+    assert resolved.prepared_path is not None
+    assert Path(resolved.prepared_path).read_bytes() == dmm_bytes
+    assert "DMM mod:" in resolved.prepared_note
+
+    # Already-prepared entries are kept intact.
+    assert resolve_dmm_prefab_entry(resolved, str(game)) is resolved
+
+    # Disabled overlay leaves the vanilla entry untouched.
+    overlay.set_enabled(False)
+    assert resolve_dmm_prefab_entry(vanilla_entry, str(game)) is vanilla_entry
+
+
+def test_prefab_inspector_and_json_actions_resolve_dmm_overlay_when_unprepared(
+    qt_app: QApplication, tmp_path: Path, monkeypatch
+) -> None:
+    import hashlib
+    import json
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
+
+    from cdmw.models import ArchiveEntry
+    from cdmw.services import dmm_runtime_mount as dmm
+    from cdmw.ui.archive_browser.prefab_inspector_actions import ArchivePrefabInspectorActionsMixin
+    from cdmw.ui.archive_browser.prefab_json_actions import ArchivePrefabJsonActionsMixin
+
+    game = tmp_path / "Crimson Desert"
+    (game / "meta").mkdir(parents=True)
+    (game / "meta" / "0.paver").write_bytes(bytes.fromhex("0200050001000100000006000000646c635f30310900000086bef44e"))
+    (game / "bin64" / "dmm").mkdir(parents=True)
+    (game / "bin64" / "CrimsonDesert.exe").write_bytes(b"MZ" + bytes(98))
+    prefab_rel = "character/prefab/sleeveless_outfit.prefab"
+    dmm_prefab = tmp_path / "DMM" / "mods" / "Sleeveless" / prefab_rel
+    dmm_prefab.parent.mkdir(parents=True)
+    dmm_bytes = _build(tint=True)
+    dmm_prefab.write_bytes(dmm_bytes)
+    (game / "bin64" / "dmm" / "manifest.tsv").write_text(
+        "\n".join([
+            "dmm-runtime\t1",
+            f"build\t{(game / 'meta' / '0.paver').read_bytes().hex()}\t100",
+            f"file\t{prefab_rel}\t{dmm_prefab}",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+
+    overlay = dmm.DmmMountOverlay(tmp_path / "copies")
+    monkeypatch.setattr(dmm, "_overlay", overlay)
+
+    unprepared = ArchiveEntry(prefab_rel, game / "0012" / "0.pamt", game / "0012" / "0.paz", 0, 1, 1, 0, 0)
+    shown: list[tuple[ArchiveEntry, bytes]] = []
+    exported_loose: list[tuple[ArchiveEntry, bytes]] = []
+
+    class _FakeOwner(QWidget, ArchivePrefabInspectorActionsMixin, ArchivePrefabJsonActionsMixin):
+        archive_preview_showing_loose = False
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.archive_package_root_edit = SimpleNamespace(text=lambda: str(game))
+            self.shell = SimpleNamespace(
+                settings_file_path=tmp_path / "cfg" / "settings.ini",
+                set_status_message=lambda *_a, **_kw: None,
+                _run_utility_task=lambda *, status_message="", task, on_complete, show_archive_progress=True, **_kw: on_complete(
+                    task(lambda _msg: None)
+                ),
+                _run_utility_task_when_idle=lambda *, status_message="", task, on_complete, show_archive_progress=True, **_kw: on_complete(
+                    task(lambda _msg: None)
+                ),
+            )
+
+        def _current_archive_entry(self):
+            return unprepared
+
+        def _show_prefab_inspector(self, entry, data, _known, *, document=None, determined=None):
+            shown.append((entry, data))
+
+        def _export_inspected_prefab(self, entry, patched, _summary):
+            exported_loose.append((entry, patched))
+
+    monkeypatch.setattr(
+        "cdmw.ui.archive_browser.prefab_inspector_actions.collect_asset_paths",
+        lambda _root, _wanted: {},
+    )
+    owner = _FakeOwner()
+    try:
+        owner._open_current_archive_prefab_inspector()
+        assert len(shown) == 1
+        assert shown[0][0].prepared_path is not None
+        assert shown[0][1] == dmm_bytes
+
+        json_out = tmp_path / "exported.prefab-edit.json"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(json_out), ""))
+        monkeypatch.setattr(QMessageBox, "information", lambda *_a, **_kw: QMessageBox.StandardButton.Ok)
+        owner._export_current_archive_prefab_edit_json()
+        parsed = json.loads(json_out.read_text(encoding="utf-8"))
+        assert parsed["source"]["path"] == prefab_rel
+        assert parsed["source"]["sha256"] == hashlib.sha256(dmm_bytes).hexdigest()
+
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_kw: (str(json_out), ""))
+        owner._import_current_archive_prefab_edit_json()
+        assert len(exported_loose) == 1
+        assert exported_loose[0][0].prepared_path is not None
+        assert exported_loose[0][1] == dmm_bytes
+    finally:
+        owner.deleteLater()

@@ -128,6 +128,52 @@ class MeshEditorDirectOutputMixin:
     def _mesh_direct_output_busy(self) -> bool:
         return self.standalone_output_thread is not None or self.standalone_output_worker is not None
 
+    def _session_has_no_mesh_changes(
+        self,
+        controller,
+        session_id: str,
+        *,
+        keep_layers: tuple[str, ...] = (),
+        jiggle_transfer: object | None = None,
+        body_hiding: object | None = None,
+    ) -> bool:
+        """True when only live textures or baked PBR materials changed in this session."""
+        if keep_layers or jiggle_transfer is not None or body_hiding is not None:
+            return False
+        from cdmw.services.mesh_archive_results import RESULT_NOTES
+
+        dependencies = getattr(self, "archive_session_dependencies", None)
+        if any(
+            getattr(candidate, "prepared_note", "") in RESULT_NOTES
+            for candidate in getattr(dependencies, "entries", ())
+        ):
+            return False
+        try:
+            mesh_service = getattr(controller, "mesh_service", None)
+            session = mesh_service._session(session_id)
+        except (AttributeError, KeyError, RuntimeError, TypeError):
+            return False
+        if (
+            int(getattr(session, "revision", 0) or 0) != 0
+            or int(getattr(session, "material_generation", 0) or 0) != 0
+            or int(getattr(session, "geometry_layer_revision", 0) or 0) != 0
+            or int(getattr(session, "morph_session_revision", 0) or 0) != 0
+            or int(getattr(session, "topology_operation_revision", 0) or 0) != 0
+            or getattr(session, "replacement_state", None) is not None
+            or getattr(session, "hair_state", None) is not None
+            or getattr(session, "archive_refit_context", None) is not None
+            or bool(getattr(session, "edit_operations", ()) or ())
+            or bool(getattr(session, "native_editor_mesh_dirty", False))
+        ):
+            return False
+        morph_cache = (getattr(mesh_service, "_morph_sessions", None) or {}).get(session_id)
+        if morph_cache is not None and getattr(morph_cache, "profile", None) is not None:
+            return False
+        transform = getattr(session, "object_transform", None)
+        if transform is not None and not bool(getattr(transform, "is_identity", True)):
+            return False
+        return True
+
     def _start_mesh_mod_build_requested(self) -> None:
         entry = self._mesh_output_target()
         if entry is None:
@@ -368,10 +414,19 @@ class MeshEditorDirectOutputMixin:
             baked_plan = baked_plan_with_body
             if self._baked_pbr_blocked(baked_plan):
                 return
-        if textures_only and not (
+        has_texture_or_baked_outputs = bool(
             (texture_plan is not None and texture_plan.outputs)
             or (baked_plan is not None and baked_plan.outputs)
+        )
+        if not textures_only and has_texture_or_baked_outputs and self._session_has_no_mesh_changes(
+            controller,
+            session_id,
+            keep_layers=keep_layers,
+            jiggle_transfer=jiggle_transfer,
+            body_hiding=body_hiding,
         ):
+            textures_only = True
+        if textures_only and not has_texture_or_baked_outputs:
             message = "No part in this mod uses the edited textures, so there is nothing to build."
             self.status_message_requested.emit(message, True)
             _tab.QMessageBox.warning(self, "Build Mod", message)

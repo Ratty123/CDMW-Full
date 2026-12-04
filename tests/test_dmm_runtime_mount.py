@@ -1536,3 +1536,87 @@ def test_dmm_mounted_page_open_resolves_vanilla_pab_and_keeps_mod_pab_without_du
     assert pab_entries[0].path.casefold() == mod_custom_pab
     assert Path(pab_entries[0].prepared_path).read_bytes() == b"mod-pab-bytes"
     page2.deleteLater()
+
+
+def test_dmm_mounted_page_filters_and_opens_added_and_overridden_prefabs(tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from cdmw.ui.tools.dmm_mounted_mods_page import DmmMountedModsPage
+    from tests.test_prefab_inspector_dialog import _build as _build_prefab_bytes
+
+    _qt()
+    game = _game(tmp_path)
+    mods = tmp_path / "DMM" / "mods"
+    added_prefab = "character/prefab/sleeveless_armor.prefab"
+    overridden_prefab = "character/prefab/shared_cloak.prefab"
+    added_bytes = _build_prefab_bytes()
+    winning_bytes = _build_prefab_bytes(tint=True)
+    losing_bytes = _build_prefab_bytes()
+
+    _write(mods / "SleevelessMod" / added_prefab, added_bytes)
+    _write(mods / "WinningMod" / overridden_prefab, winning_bytes)
+    _write(mods / "LosingMod" / overridden_prefab, losing_bytes)
+    _manifest(game, [
+        f"file\t{added_prefab}\t{mods / 'SleevelessMod' / added_prefab}",
+        f"file\t{overridden_prefab}\t{mods / 'WinningMod' / overridden_prefab}",
+        f"file\t{overridden_prefab}\t{mods / 'LosingMod' / overridden_prefab}",
+    ])
+
+    overlay = dmm.DmmMountOverlay(tmp_path / "copies")
+    monkeypatch.setattr(dmm, "_overlay", overlay)
+
+    shown = []
+    settings = QSettings(str(tmp_path / "ui.ini"), QSettings.Format.IniFormat)
+    shell = SimpleNamespace(
+        settings=settings,
+        set_status_message=lambda *_a, **_kw: None,
+    )
+    archive = SimpleNamespace(
+        settings=settings,
+        shell=shell,
+        archive_remote_bridge=SimpleNamespace(current_session=None),
+        _show_prefab_inspector=lambda entry, data, known, *, document=None, determined=None: shown.append(
+            (entry, data, known, document, determined)
+        ),
+    )
+
+    page = DmmMountedModsPage(archive, get_game_root=lambda: str(game), settings=settings)
+    try:
+        # Prefabs filter isolates .prefab rows.
+        page.kind_combo.setCurrentIndex(page.kind_combo.findData("prefabs"))
+        assert {row.game_path for row in page.visible_rows()} == {added_prefab, overridden_prefab}
+
+        # Added .prefab cannot be shown in Browse Archives, but can open directly in Prefab Inspector.
+        page.select_paths([added_prefab])
+        assert not page.show_in_browse_button.isEnabled()
+        assert page.open_prefab_button.isEnabled()
+
+        assert page.open_selected_in_prefab_inspector() == added_prefab
+        assert _until(lambda: len(shown) == 1)
+        entry1, data1, _known1, doc1, det1 = shown[0]
+        assert entry1.path == added_prefab
+        assert data1 == added_bytes
+        assert doc1 is not None and det1 is True
+
+        # Selecting the overridden copy under LosingMod opens its overridden bytes on double-click.
+        assert page.select_mod("LosingMod")
+        page.select_paths([overridden_prefab])
+        assert page.open_prefab_button.isEnabled()
+        item = page.file_tree.selectedItems()[0]
+        page._handle_double_click(item, 0)
+        assert _until(lambda: len(shown) == 2)
+        entry2, data2, _known2, doc2, _det2 = shown[1]
+        assert entry2.path == overridden_prefab
+        assert data2 == losing_bytes
+        assert doc2 is not None
+
+        # Overlay off disables Open Prefab Inspector.
+        page.enabled_checkbox.setChecked(False)
+        assert not page.open_prefab_button.isEnabled()
+
+        # Stale generation / shutdown drops pending result.
+        page.enabled_checkbox.setChecked(True)
+        page.request_shutdown()
+        page._prefab_prepared(page._prefab_generation, None, (entry1, added_bytes, {}, doc1, True))
+        assert len(shown) == 2
+    finally:
+        page.deleteLater()

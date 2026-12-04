@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import threading
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -59,12 +60,14 @@ from cdmw.ui.archive_browser.dmm_added_files import (
 from cdmw.ui.widgets import EmptyStateTreeWidget, request_settings_sync
 
 _TEXTURE_EXTENSIONS = frozenset({".dds"})
+_PREFAB_EXTENSIONS = frozenset({".prefab"})
 _GROUP_FOLDER = re.compile(r"\d{4}")
 _KIND_KEYS = (
     "all",
     "overlaps",
     "meshes",
     "textures",
+    "prefabs",
     "replaces",
     "added",
     "merged",
@@ -318,8 +321,8 @@ def _prepare_open_row(
     return entry, entries, missing_game_paths
 
 
-def _prepare_texture_row(game_root: str, row: DmmMountedFileRow):
-    """Copy DMM's served texture (active or overridden) off the UI thread before Texture Editor."""
+def _prepare_mounted_file(game_root: str, row: DmmMountedFileRow):
+    """Resolve and copy DMM's served file (active or overridden) off the UI thread."""
 
     overlay = current_overlay()
     mount, error = overlay.mount(game_root)
@@ -329,12 +332,54 @@ def _prepare_texture_row(game_root: str, row: DmmMountedFileRow):
         prepared = overlay.prepare_served(DmmServedFile(row.game_path, row.source, row.mod))
         if prepared is None:
             raise ValueError(f"Could not read overridden file {row.source} for {row.game_path}.")
-        return _resolve_entry_from_row(mount, row, prepared), prepared.path
-    served = overlay.served_file(game_root, row.game_path)
-    prepared = overlay.prepare(game_root, row.game_path) if served is not None else None
-    if mount is None or served is None or prepared is None:
-        raise ValueError(error or f"DMM no longer serves {row.game_path}. Refresh from DMM first.")
-    return _resolve_entry_from_row(mount, row, prepared), prepared.path
+    else:
+        served = overlay.served_file(game_root, row.game_path)
+        prepared = overlay.prepare(game_root, row.game_path) if served is not None else None
+        if mount is None or served is None or prepared is None:
+            raise ValueError(error or f"DMM no longer serves {row.game_path}. Refresh from DMM first.")
+    return _resolve_entry_from_row(mount, row, prepared), prepared
+
+
+def _prepare_texture_row(game_root: str, row: DmmMountedFileRow):
+    """Copy DMM's served texture (active or overridden) off the UI thread before Texture Editor."""
+
+    entry, prepared = _prepare_mounted_file(game_root, row)
+    return entry, prepared.path
+
+
+def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
+    """Read and decode DMM's served prefab (active or overridden) off the UI thread before Prefab Inspector."""
+
+    from cdmw.domain.archives.prefab_companions import companion_extensions
+    from cdmw.services.prefab_structure_service import (
+        asset_extension_for,
+        collect_asset_paths,
+        decode_prefab_binary,
+        walk_is_determined,
+    )
+
+    entry, prepared = _prepare_mounted_file(game_root, row)
+    data = prepared.path.read_bytes()
+    try:
+        document = decode_prefab_binary(data)
+        determined = walk_is_determined(data, document=document)
+    except Exception:  # noqa: BLE001 - inspector still opens and shows the decode banner
+        return entry, data, {}, None, True
+    if not game_root:
+        return entry, data, {}, document, determined
+    wanted = {
+        ext
+        for item in document.all_strings()
+        if (ext := asset_extension_for(item.text))
+    }
+    if wanted:
+        try:
+            known_paths = collect_asset_paths(game_root, wanted | companion_extensions())
+        except (OSError, ValueError):
+            known_paths = {}
+    else:
+        known_paths = {}
+    return entry, data, known_paths, document, determined
 
 
 def _copy_mounted_rows(game_root: str, rows: Iterable[DmmMountedFileRow], target_root: Path) -> list[str]:
@@ -413,6 +458,7 @@ class DmmMountedModsPage(QWidget):
         self._overlap_generation = 0
         self._open_generation = 0
         self._texture_generation = 0
+        self._prefab_generation = 0
         self._copy_generation = 0
         self._overlap_scanning = False
         self._copy_in_progress = False
@@ -423,6 +469,8 @@ class DmmMountedModsPage(QWidget):
         self._open_relay.done.connect(self._open_prepared)
         self._texture_relay = _Relay(self)
         self._texture_relay.done.connect(self._texture_prepared)
+        self._prefab_relay = _Relay(self)
+        self._prefab_relay.done.connect(self._prefab_prepared)
         self._copy_relay = _Relay(self)
         self._copy_relay.done.connect(self._copy_finished)
 
@@ -528,6 +576,7 @@ class DmmMountedModsPage(QWidget):
             self.tr("Overlaps / conflicts only"),
             self.tr("Meshes (.pac, .pam, .pamlod)"),
             self.tr("Textures (.dds)"),
+            self.tr("Prefabs (.prefab)"),
             self.tr("Replaces game file"),
             self.tr("Added by mod only"),
             self.tr("Merged by DMM"),
@@ -587,11 +636,14 @@ class DmmMountedModsPage(QWidget):
         self.open_mesh_button.setObjectName("mod_management_dmm_open_mesh")
         self.open_texture_button = QPushButton(self.tr("Open in Texture Editor"))
         self.open_texture_button.setObjectName("mod_management_dmm_open_texture")
+        self.open_prefab_button = QPushButton(self.tr("Open Prefab Inspector..."))
+        self.open_prefab_button.setObjectName("mod_management_dmm_open_prefab")
         for button in (
             self.filter_browse_button,
             self.show_in_browse_button,
             self.open_mesh_button,
             self.open_texture_button,
+            self.open_prefab_button,
         ):
             primary_buttons.addWidget(button)
         primary_buttons.addStretch(1)
@@ -632,6 +684,7 @@ class DmmMountedModsPage(QWidget):
         self.show_in_browse_button.clicked.connect(self.show_selected_in_browse)
         self.open_mesh_button.clicked.connect(self.open_selected_in_mesh_editor)
         self.open_texture_button.clicked.connect(self.open_selected_in_texture_editor)
+        self.open_prefab_button.clicked.connect(self.open_selected_in_prefab_inspector)
         self.copy_button.clicked.connect(self.copy_selected_dialog)
         self.show_source_button.clicked.connect(self.show_selected_source)
 
@@ -1152,6 +1205,8 @@ class DmmMountedModsPage(QWidget):
             return False
         if kind == "textures" and row.extension not in _TEXTURE_EXTENSIONS:
             return False
+        if kind == "prefabs" and row.extension not in _PREFAB_EXTENSIONS:
+            return False
         if kind == "replaces" and (row.kept_vanilla or row.in_catalogue is not True):
             return False
         if kind == "added" and (row.kept_vanilla or row.in_catalogue is not False):
@@ -1418,6 +1473,7 @@ class DmmMountedModsPage(QWidget):
     def _cancel_pending_open(self) -> None:
         self._open_generation += 1
         self._texture_generation += 1
+        self._prefab_generation += 1
         for attr in ("_open_lookup",):
             lookup = getattr(self, attr, None)
             if lookup is not None:
@@ -1482,6 +1538,12 @@ class DmmMountedModsPage(QWidget):
             and not single.kept_vanilla
             and single.extension in _TEXTURE_EXTENSIONS
         )
+        self.open_prefab_button.setEnabled(
+            overlay_on
+            and single is not None
+            and not single.kept_vanilla
+            and single.extension in _PREFAB_EXTENSIONS
+        )
         self.copy_button.setEnabled(
             overlay_on and not self._copy_in_progress and any(not row.kept_vanilla for row in rows)
         )
@@ -1497,6 +1559,8 @@ class DmmMountedModsPage(QWidget):
             self.open_selected_in_mesh_editor()
         elif row.extension in _TEXTURE_EXTENSIONS and current_overlay().enabled:
             self.open_selected_in_texture_editor()
+        elif row.extension in _PREFAB_EXTENSIONS and current_overlay().enabled:
+            self.open_selected_in_prefab_inspector()
         elif row.catalogue_dto is not None and self._session_loaded():
             self.show_selected_in_browse()
 
@@ -1706,6 +1770,81 @@ class DmmMountedModsPage(QWidget):
         if callable(self._on_navigated):
             self._on_navigated()
 
+    def open_selected_in_prefab_inspector(self) -> str:
+        if not current_overlay().enabled:
+            self._report_status(self.tr("Turn on 'Show DMM's mounted files in CDMW' first."), error=True)
+            return ""
+        rows = self.selected_rows()
+        if len(rows) != 1 or rows[0].kept_vanilla or rows[0].extension not in _PREFAB_EXTENSIONS:
+            return ""
+        row = rows[0]
+        if not callable(getattr(self._archive, "_show_prefab_inspector", None)):
+            self._report_status(self.tr("Prefab Inspector is unavailable."), error=True)
+            return ""
+        game_root = self._game_root()
+        self._prefab_generation += 1
+        generation, relay = self._prefab_generation, self._prefab_relay
+
+        def run() -> None:
+            try:
+                outcome: object = _prepare_prefab_row(game_root, row)
+            except (OSError, ValueError, RuntimeError) as exc:
+                outcome = exc
+            try:
+                relay.done.emit(generation, row, outcome)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=run, name="dmm-mounted-open-prefab", daemon=True).start()
+        if row.is_overridden:
+            self._report_status(
+                self.tr("Opening overridden {value_0} from {value_1} in Prefab Inspector (overridden by {value_2})...").format(
+                    value_0=row.game_path,
+                    value_1=row.mod,
+                    value_2=row.winning_mod,
+                )
+            )
+        else:
+            self._report_status(
+                self.tr("Opening {value_0} from DMM's {value_1} in Prefab Inspector...").format(
+                    value_0=row.game_path,
+                    value_1=row.mod,
+                )
+            )
+        return row.game_path
+
+    def _prefab_prepared(self, generation: int, _row: object, outcome: object) -> None:
+        if self._closed or generation != self._prefab_generation:
+            return
+        if isinstance(outcome, BaseException):
+            self._report_status(str(outcome), error=True)
+            return
+        opener = getattr(self._archive, "_show_prefab_inspector", None)
+        if not callable(opener):
+            self._report_status(self.tr("Prefab Inspector is unavailable."), error=True)
+            return
+        entry, data, known_paths, document, determined = outcome
+        known_dict = known_paths if isinstance(known_paths, dict) else {}
+        try:
+            params = inspect.signature(opener).parameters
+            accepts_predecoded = "document" in params or any(
+                p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+            )
+        except (TypeError, ValueError):
+            accepts_predecoded = False
+        if accepts_predecoded:
+            opener(
+                entry,
+                data,
+                known_dict,
+                document=document,
+                determined=bool(determined),
+            )
+        else:
+            opener(entry, data, known_dict)
+        if callable(self._on_navigated):
+            self._on_navigated()
+
     def copy_selected(self, folder: Path | str) -> list[str]:
         """Copy selected non-kept-vanilla mounted files to ``folder`` under game paths."""
 
@@ -1789,5 +1928,6 @@ __all__ = [
     "DmmMountedFileRow",
     "DmmMountedModsPage",
     "_prepare_open_row",
+    "_prepare_prefab_row",
     "_prepare_texture_row",
 ]

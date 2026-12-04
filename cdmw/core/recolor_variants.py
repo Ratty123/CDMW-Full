@@ -351,6 +351,60 @@ def analyze_recolor_variant_package(
             )
             texture_state[state_key] = target
 
+    for member in sorted(package_members.values(), key=lambda item: item.payload_path.casefold()):
+        raise_if_cancelled(stop_event, "Recolor analysis cancelled.")
+        if PurePosixPath(member.payload_path).suffix.lower() != ".dds":
+            continue
+        state_key = member.payload_path.casefold()
+        if state_key in texture_state:
+            continue
+        semantic = infer_texture_semantics(member.payload_path)
+        if semantic.texture_type == "emissive":
+            slot_kind = "emissive"
+        elif (
+            not member.payload_path.lower().endswith(_TECHNICAL_TEXTURE_SUFFIXES)
+            and not is_technical_texture_type(semantic.texture_type)
+            and semantic.texture_type in _VISIBLE_TEXTURE_TYPES
+        ):
+            slot_kind = "base"
+        else:
+            slot_kind = semantic.texture_type or "unknown"
+        texture_type, semantic_subtype, editable, locked_reason = _classify_texture_target(
+            member.payload_path,
+            slot_kind,
+            sidecar_text="",
+            included=True,
+        )
+        width = height = mip_count = 0
+        dds_format = ""
+        try:
+            dds_info = _parse_member_dds_info(resolved, member)
+            width = int(dds_info.width)
+            height = int(dds_info.height)
+            mip_count = int(dds_info.mip_count)
+            dds_format = dds_info.dds_format
+        except Exception as exc:
+            editable = False
+            locked_reason = f"DDS metadata could not be read: {exc}"
+        texture_state[state_key] = RecolorVariantTarget(
+            target_id=_target_id("texture_slot", member.payload_path, slot_kind),
+            target_kind="texture_slot",
+            game_path=member.payload_path,
+            member_path=member.member_path,
+            label=PurePosixPath(member.payload_path).name,
+            slot_kind=slot_kind,
+            parameter_name="",
+            texture_type=texture_type,
+            semantic_subtype=semantic_subtype,
+            editable=editable,
+            locked_reason=locked_reason,
+            width=width,
+            height=height,
+            mip_count=mip_count,
+            dds_format=dds_format,
+            consumers=(),
+        )
+
     targets.extend(sorted(texture_state.values(), key=lambda target: (not target.editable, target.game_path.lower())))
     targets.extend(_material_color_targets(resolved, recipe_analysis.sidecar_paths, stop_event=stop_event))
 
@@ -972,9 +1026,17 @@ def _copy_source_payloads_to_stage(
 ) -> None:
     stage_root.mkdir(parents=True, exist_ok=True)
     if source_package.is_dir():
+        member_by_payload: Optional[dict[str, _PackageMember]] = None
         for payload_path in payload_paths:
             raise_if_cancelled(stop_event, "Recolor variant build cancelled.")
             source = _source_path_for_payload(source_package, payload_path, payload_path)
+            if source is None:
+                if member_by_payload is None:
+                    raw_members = _list_package_members(source_package, [], stop_event=stop_event)
+                    member_by_payload = _payload_members(source_package, raw_members, stop_event=stop_event)
+                normalized_key = normalize_mod_package_payload_path(payload_path).as_posix().strip("/").casefold()
+                matched_member = member_by_payload.get(normalized_key)
+                source = matched_member.source_path if matched_member is not None else None
             if source is None:
                 continue
             target = stage_root / Path(PurePosixPath(payload_path).as_posix())

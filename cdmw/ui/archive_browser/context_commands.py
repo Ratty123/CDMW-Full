@@ -131,6 +131,14 @@ def _game_table(browser, entry) -> str:
     return f"CDMW has no closed record schema to edit {table_kind(entry.path) or 'this'} safely yet."
 
 
+def _material_sidecar(_browser, entry) -> str:
+    from cdmw.services.material_sidecar_service import is_material_sidecar_entry
+
+    if is_material_sidecar_entry(entry):
+        return ""
+    return "Offered for material sidecar files (.pac_xml, .pam_xml, .pamlod_xml, .pami)."
+
+
 def _open_set(browser, entry) -> None:
     from PySide6.QtCore import QTimer
 
@@ -198,6 +206,8 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._edit_archive_structured_binary_sidecar(e)),
     ContextCommand("edit_game_table", "Edit Game Table Values...", "edit", _game_table,
                    lambda b, e: b._open_game_table_editor(e)),
+    ContextCommand("edit_material_values", "Edit Material Values...", "edit", _material_sidecar,
+                   lambda b, e: b._open_material_sidecar_editor(e)),
     ContextCommand("export_wav", "Export WAV...", "output", _audio_export,
                    lambda b, e: b._start_archive_audio_export(e)),
     ContextCommand("import_wav_loose_mod", "Import WAV as Loose Mod...", "output", _audio_patch,
