@@ -1301,7 +1301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 500,
+          "line": 501,
           "sink": "python-return:_rust_process_diagnostic_suffix"
         }
       ]
@@ -4691,7 +4691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1045,
+          "line": 1046,
           "sink": "emit"
         }
       ]
@@ -4701,7 +4701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1003,
+          "line": 1004,
           "sink": "emit"
         }
       ]
@@ -5971,7 +5971,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 392,
+          "line": 395,
           "sink": "RuntimeError"
         }
       ]
@@ -6961,7 +6961,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 418,
+          "line": 428,
           "sink": "ValueError"
         }
       ]
@@ -7331,7 +7331,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 525,
+          "line": 528,
           "sink": "ValueError"
         }
       ]
@@ -8381,7 +8381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1205,
+          "line": 1260,
           "sink": "tr"
         }
       ]
@@ -8391,7 +8391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1337,
+          "line": 1392,
           "sink": "tr"
         }
       ]
@@ -8401,7 +8401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1327,
+          "line": 1382,
           "sink": "tr"
         }
       ]
@@ -8411,7 +8411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1321,
+          "line": 1376,
           "sink": "tr"
         }
       ]
@@ -8766,7 +8766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1065,
+          "line": 1118,
           "sink": "tr"
         }
       ]
@@ -10221,7 +10221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 225,
+          "line": 263,
           "sink": "getOpenFileName"
         }
       ]
@@ -10231,7 +10231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 198,
+          "line": 236,
           "sink": "addButton"
         }
       ]
@@ -10471,7 +10471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1190,
+          "line": 1245,
           "sink": "tr"
         }
       ]
@@ -10481,7 +10481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 532,
+          "line": 581,
           "sink": "tr"
         }
       ]
@@ -12551,7 +12551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 527,
+          "line": 575,
           "sink": "tr"
         }
       ]
@@ -12561,7 +12561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1026,
+          "line": 1079,
           "sink": "tr"
         }
       ]
@@ -13136,7 +13136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1207,
+          "line": 1262,
           "sink": "tr"
         }
       ]
@@ -13646,7 +13646,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 561,
+          "line": 564,
           "sink": "ValueError"
         }
       ]
@@ -13791,7 +13791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 188,
+          "line": 226,
           "sink": "setInformativeText"
         }
       ]
@@ -15341,7 +15341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 107,
+          "line": 116,
           "sink": "_offer_prefab_export"
         }
       ]
@@ -15351,7 +15351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1396,
+          "line": 1397,
           "sink": "emit"
         }
       ]
@@ -15361,7 +15361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1342,
+          "line": 1343,
           "sink": "emit"
         }
       ]
@@ -15391,7 +15391,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 277,
+          "line": 280,
           "sink": "emit"
         }
       ]
@@ -16526,7 +16526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1904,
+          "line": 1919,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -16536,7 +16536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 88,
+          "line": 95,
           "sink": "log"
         }
       ]
@@ -16691,7 +16691,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 248,
+          "line": 251,
           "sink": "emit"
         }
       ]
@@ -17541,7 +17541,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1296,
+          "line": 1330,
           "sink": "ValueError"
         }
       ]
@@ -17551,7 +17551,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 777,
+          "line": 780,
           "sink": "RuntimeError"
         }
       ]
@@ -18136,7 +18136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 674,
+          "line": 684,
           "sink": "append_archive_log"
         }
       ]
@@ -18501,7 +18501,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1294,
+          "line": 1328,
           "sink": "ValueError"
         }
       ]
@@ -20716,12 +20716,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 640,
+          "line": 650,
           "sink": "_add_menu_section"
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 648,
+          "line": 658,
           "sink": "_add_menu_section"
         },
         {
@@ -22806,12 +22806,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 533,
+          "line": 588,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 534,
+          "line": 589,
           "sink": "warning"
         }
       ]
@@ -24416,7 +24416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 763,
+          "line": 764,
           "sink": "emit"
         }
       ]
@@ -25281,7 +25281,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1153,
+          "line": 1187,
           "sink": "ValueError"
         }
       ]
@@ -26901,7 +26901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 215,
+          "line": 216,
           "sink": "_leave_bound_viewport"
         }
       ]
@@ -27336,7 +27336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 747,
+          "line": 757,
           "sink": "_current_archive_action_entry"
         },
         {
@@ -27376,32 +27376,32 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 157,
+          "line": 203,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 172,
+          "line": 218,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 377,
+          "line": 432,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 534,
+          "line": 589,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 545,
+          "line": 600,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 808,
+          "line": 863,
           "sink": "warning"
         },
         {
@@ -27566,7 +27566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 276,
+          "line": 314,
           "sink": "_collect_archive_mod_ready_export_target"
         }
       ]
@@ -28151,7 +28151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 109,
+          "line": 120,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -28446,7 +28446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 267,
+          "line": 305,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -28456,7 +28456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 317,
+          "line": 355,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -29736,7 +29736,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 635,
+          "line": 645,
           "sink": "setToolTip"
         }
       ]
@@ -29746,7 +29746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 788,
+          "line": 789,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -29756,7 +29756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 505,
+          "line": 506,
           "sink": "ValueError"
         }
       ]
@@ -31366,7 +31366,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 659,
+          "line": 714,
           "sink": "QProgressDialog"
         },
         {
@@ -31711,42 +31711,42 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 246,
+          "line": 249,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 275,
+          "line": 278,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 280,
+          "line": 283,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 285,
+          "line": 288,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 331,
+          "line": 334,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 346,
+          "line": 349,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 351,
+          "line": 354,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 356,
+          "line": 359,
           "sink": "emit"
         }
       ]
@@ -31796,12 +31796,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2837,
+          "line": 2857,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2857,
+          "line": 2877,
           "sink": "_set_rust_status"
         }
       ]
@@ -31811,7 +31811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1898,
+          "line": 1913,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -32441,7 +32441,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 551,
+          "line": 554,
           "sink": "emit"
         }
       ]
@@ -33516,7 +33516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 627,
+          "line": 637,
           "sink": "setToolTip"
         }
       ]
@@ -35411,7 +35411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 992,
+          "line": 1045,
           "sink": "tr"
         }
       ]
@@ -35656,7 +35656,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 915,
+          "line": 918,
           "sink": "emit"
         }
       ]
@@ -35746,7 +35746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 241,
+          "line": 279,
           "sink": "log"
         }
       ]
@@ -36841,7 +36841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 276,
+          "line": 314,
           "sink": "_collect_archive_mod_ready_export_target"
         }
       ]
@@ -38536,7 +38536,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 200,
+          "line": 203,
           "sink": "ValueError"
         }
       ]
@@ -39146,7 +39146,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 531,
+          "line": 534,
           "sink": "ValueError"
         }
       ]
@@ -41961,7 +41961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 960,
+          "line": 1013,
           "sink": "tr"
         }
       ]
@@ -42711,7 +42711,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 609,
+          "line": 661,
           "sink": "tr"
         },
         {
@@ -43011,7 +43011,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 452,
+          "line": 462,
           "sink": "ValueError"
         }
       ]
@@ -43296,7 +43296,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 454,
+          "line": 464,
           "sink": "ValueError"
         }
       ]
@@ -47051,7 +47051,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 702,
+          "line": 712,
           "sink": "set_status_message"
         }
       ]
@@ -47066,7 +47066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1530,
+          "line": 1594,
           "sink": "tr"
         }
       ]
@@ -47166,12 +47166,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1718,
+          "line": 1857,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1769,
+          "line": 1908,
           "sink": "tr"
         }
       ]
@@ -47306,7 +47306,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1733,
+          "line": 1872,
           "sink": "tr"
         }
       ]
@@ -47336,7 +47336,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 698,
+          "line": 708,
           "sink": "_current_archive_action_entry"
         },
         {
@@ -47401,7 +47401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 443,
+          "line": 491,
           "sink": "tr"
         }
       ]
@@ -47501,7 +47501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 445,
+          "line": 493,
           "sink": "tr"
         }
       ]
@@ -47911,7 +47911,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 602,
+          "line": 654,
           "sink": "tr"
         }
       ]
@@ -47996,7 +47996,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1746,
+          "line": 1885,
           "sink": "tr"
         }
       ]
@@ -48126,7 +48126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1548,
+          "line": 1612,
           "sink": "tr"
         }
       ]
@@ -48311,7 +48311,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 418,
+          "line": 424,
           "sink": "ValueError"
         }
       ]
@@ -48866,12 +48866,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 190,
+          "line": 193,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 331,
+          "line": 334,
           "sink": "ValueError"
         }
       ]
@@ -49031,12 +49031,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 57,
+          "line": 95,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 80,
+          "line": 118,
           "sink": "set_status_message"
         },
         {
@@ -50626,7 +50626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 464,
+          "line": 519,
           "sink": "tr"
         }
       ]
@@ -51316,12 +51316,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 950,
+          "line": 1003,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 955,
+          "line": 1008,
           "sink": "tr"
         }
       ]
@@ -52456,7 +52456,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1367,
+          "line": 1401,
           "sink": "ValueError"
         }
       ]
@@ -52616,7 +52616,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1393,
+          "line": 1427,
           "sink": "RuntimeError"
         }
       ]
@@ -52661,7 +52661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1210,
+          "line": 1265,
           "sink": "tr"
         }
       ]
@@ -52711,7 +52711,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1547,
+          "line": 1611,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -52736,27 +52736,27 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 187,
+          "line": 190,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 195,
+          "line": 198,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 328,
+          "line": 331,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 336,
+          "line": 339,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 352,
+          "line": 397,
           "sink": "ValueError"
         }
       ]
@@ -52776,7 +52776,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1420,
+          "line": 1454,
           "sink": "RuntimeError"
         }
       ]
@@ -52931,12 +52931,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1547,
+          "line": 1611,
           "sink": "apply_entry_id_scope"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1569,
+          "line": 1633,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -56426,7 +56426,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2675,
+          "line": 2695,
           "sink": "addButton"
         },
         {
@@ -60126,7 +60126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 625,
+          "line": 635,
           "sink": "addAction"
         },
         {
@@ -60248,6 +60248,16 @@
           "path": "cdmw/ui/archive_browser/material_sidecar_editor_helpers.py",
           "line": 128,
           "sink": "python-return:material_sidecar_editor_window_title"
+        }
+      ]
+    },
+    {
+      "key": "Edit Material Values...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/actions.py",
+          "line": 622,
+          "sink": "addAction"
         }
       ]
     },
@@ -60471,7 +60481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 668,
+          "line": 678,
           "sink": "addAction"
         }
       ]
@@ -61591,7 +61601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 734,
+          "line": 789,
           "sink": "emit"
         }
       ]
@@ -61691,7 +61701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 740,
+          "line": 795,
           "sink": "emit"
         }
       ]
@@ -61811,7 +61821,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 520,
+          "line": 523,
           "sink": "ValueError"
         }
       ]
@@ -63161,12 +63171,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 939,
+          "line": 992,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 944,
+          "line": 997,
           "sink": "tr"
         }
       ]
@@ -65861,7 +65871,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 450,
+          "line": 460,
           "sink": "ValueError"
         }
       ]
@@ -66031,7 +66041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 453,
+          "line": 501,
           "sink": "tr"
         }
       ]
@@ -66426,7 +66436,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 708,
+          "line": 718,
           "sink": "_export_archive_reference_entry"
         }
       ]
@@ -66511,7 +66521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 753,
+          "line": 763,
           "sink": "_current_archive_action_entry"
         },
         {
@@ -66771,7 +66781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 186,
+          "line": 224,
           "sink": "setWindowTitle"
         }
       ]
@@ -66821,7 +66831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 741,
+          "line": 751,
           "sink": "_current_archive_action_entry"
         }
       ]
@@ -66856,7 +66866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 705,
+          "line": 715,
           "sink": "_current_archive_action_entry"
         }
       ]
@@ -67126,7 +67136,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 392,
+          "line": 395,
           "sink": "RuntimeError"
         }
       ]
@@ -67186,7 +67196,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 374,
+          "line": 377,
           "sink": "RuntimeError"
         }
       ]
@@ -67316,7 +67326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 35,
+          "line": 36,
           "sink": "getSaveFileName"
         }
       ]
@@ -67661,7 +67671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 649,
+          "line": 659,
           "sink": "addAction"
         }
       ]
@@ -68631,7 +68641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 61,
+          "line": 65,
           "sink": "set_status_message"
         }
       ]
@@ -69141,7 +69151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 63,
+          "line": 67,
           "sink": "_run_utility_task"
         }
       ]
@@ -69786,7 +69796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 711,
+          "line": 721,
           "sink": "_current_archive_action_entry"
         }
       ]
@@ -70136,12 +70146,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 720,
+          "line": 730,
           "sink": "_run_remote_archive_export"
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 727,
+          "line": 737,
           "sink": "_run_archive_extract"
         }
       ]
@@ -70441,7 +70451,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 195,
+          "line": 198,
           "sink": "ValueError"
         }
       ]
@@ -71261,7 +71271,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1281,
+          "line": 1315,
           "sink": "ValueError"
         }
       ]
@@ -71371,7 +71381,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 547,
+          "line": 596,
           "sink": "tr"
         }
       ]
@@ -71641,7 +71651,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 499,
+          "line": 547,
           "sink": "tr"
         },
         {
@@ -72021,7 +72031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 578,
+          "line": 627,
           "sink": "tr"
         }
       ]
@@ -72116,7 +72126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 521,
+          "line": 569,
           "sink": "tr"
         }
       ]
@@ -72571,7 +72581,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 735,
+          "line": 745,
           "sink": "_current_archive_action_entry"
         },
         {
@@ -73496,7 +73506,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1161,
+          "line": 1195,
           "sink": "emit"
         }
       ]
@@ -73621,7 +73631,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2674,
+          "line": 2694,
           "sink": "addButton"
         },
         {
@@ -74076,7 +74086,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 348,
+          "line": 351,
           "sink": "emit"
         }
       ]
@@ -75566,12 +75576,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1071,
+          "line": 1124,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1301,
+          "line": 1356,
           "sink": "tr"
         }
       ]
@@ -77991,7 +78001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 624,
+          "line": 634,
           "sink": "_add_menu_section"
         }
       ]
@@ -78031,7 +78041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 551,
+          "line": 600,
           "sink": "tr"
         }
       ]
@@ -78366,7 +78376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1200,
+          "line": 1255,
           "sink": "tr"
         }
       ]
@@ -81716,7 +81726,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 609,
+          "line": 612,
           "sink": "ValueError"
         }
       ]
@@ -81746,7 +81756,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 445,
+          "line": 455,
           "sink": "ValueError"
         }
       ]
@@ -82396,7 +82406,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 570,
+          "line": 573,
           "sink": "ValueError"
         }
       ]
@@ -82406,7 +82416,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 666,
+          "line": 669,
           "sink": "ValueError"
         }
       ]
@@ -82416,7 +82426,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 736,
+          "line": 739,
           "sink": "ValueError"
         }
       ]
@@ -87036,7 +87046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 75,
+          "line": 79,
           "sink": "getOpenFileName"
         }
       ]
@@ -87191,7 +87201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 654,
+          "line": 664,
           "sink": "addAction"
         },
         {
@@ -90036,12 +90046,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 225,
+          "line": 263,
           "sink": "getOpenFileName:filter-label"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 229,
+          "line": 267,
           "sink": "getSaveFileName:filter-label"
         },
         {
@@ -90056,7 +90066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 225,
+          "line": 263,
           "sink": "getOpenFileName"
         }
       ]
@@ -90066,7 +90076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 229,
+          "line": 267,
           "sink": "getSaveFileName"
         },
         {
@@ -90301,7 +90311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 75,
+          "line": 113,
           "sink": "log"
         }
       ]
@@ -91115,6 +91125,16 @@
       "key": "Inspect a local session receipt without granting producer or save-admission authority.",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Inspect and edit values in this material sidecar and export a DMM loose mod.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/actions.py",
+          "line": 623,
+          "sink": "setToolTip"
+        }
+      ]
     },
     {
       "key": "Inspect and extract DDS entries without editing them here.",
@@ -92031,7 +92051,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 423,
+          "line": 433,
           "sink": "ValueError"
         }
       ]
@@ -93931,7 +93951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 197,
+          "line": 235,
           "sink": "addButton"
         }
       ]
@@ -94576,12 +94596,12 @@
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 715,
+          "line": 721,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 731,
+          "line": 737,
           "sink": "ValueError"
         },
         {
@@ -94646,7 +94666,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 439,
+          "line": 449,
           "sink": "ValueError"
         }
       ]
@@ -94716,7 +94736,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 214,
+          "line": 224,
           "sink": "RuntimeError"
         }
       ]
@@ -94796,22 +94816,22 @@
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 708,
+          "line": 714,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 717,
+          "line": 723,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 752,
+          "line": 758,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 764,
+          "line": 770,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -95216,12 +95236,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 35,
+          "line": 36,
           "sink": "getSaveFileName:filter-label"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 75,
+          "line": 79,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -95331,7 +95351,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 456,
+          "line": 466,
           "sink": "ValueError"
         }
       ]
@@ -95376,7 +95396,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 458,
+          "line": 468,
           "sink": "ValueError"
         }
       ]
@@ -95396,7 +95416,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 529,
+          "line": 532,
           "sink": "ValueError"
         }
       ]
@@ -95571,7 +95591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 585,
+          "line": 634,
           "sink": "tr"
         }
       ]
@@ -96466,7 +96486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1179,
+          "line": 1234,
           "sink": "tr"
         }
       ]
@@ -96476,7 +96496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 534,
+          "line": 583,
           "sink": "tr"
         }
       ]
@@ -97616,7 +97636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 299,
+          "line": 300,
           "sink": "_set_rust_status"
         }
       ]
@@ -97716,12 +97736,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 372,
+          "line": 382,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 506,
+          "line": 516,
           "sink": "ValueError"
         }
       ]
@@ -97931,7 +97951,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 527,
+          "line": 530,
           "sink": "ValueError"
         }
       ]
@@ -97941,7 +97961,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1117,
+          "line": 1151,
           "sink": "ValueError"
         }
       ]
@@ -99036,7 +99056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 581,
+          "line": 630,
           "sink": "tr"
         }
       ]
@@ -100956,7 +100976,7 @@
         },
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 583,
+          "line": 589,
           "sink": "ValueError"
         },
         {
@@ -102851,7 +102871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 199,
+          "line": 237,
           "sink": "addButton"
         }
       ]
@@ -102861,7 +102881,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1279,
+          "line": 1313,
           "sink": "ValueError"
         }
       ]
@@ -104601,7 +104621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 990,
+          "line": 1043,
           "sink": "tr"
         }
       ]
@@ -104639,6 +104659,11 @@
     {
       "key": "Material",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/actions.py",
+          "line": 621,
+          "sink": "_add_menu_section"
+        },
         {
           "path": "cdmw/ui/archive_browser/asset_family_panel.py",
           "line": 222,
@@ -106326,7 +106351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1041,
+          "line": 1094,
           "sink": "tr"
         }
       ]
@@ -106341,12 +106366,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 533,
+          "line": 582,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1186,
+          "line": 1241,
           "sink": "tr"
         }
       ]
@@ -106356,7 +106381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1334,
+          "line": 1389,
           "sink": "tr"
         }
       ]
@@ -106366,7 +106391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1209,
+          "line": 1264,
           "sink": "tr"
         }
       ]
@@ -106801,7 +106826,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 660,
+          "line": 715,
           "sink": "setWindowTitle"
         },
         {
@@ -106921,12 +106946,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2837,
+          "line": 2857,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2857,
+          "line": 2877,
           "sink": "_set_rust_status"
         }
       ]
@@ -106936,7 +106961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2025,
+          "line": 2051,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -106996,7 +107021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2669,
+          "line": 2689,
           "sink": "setWindowTitle"
         }
       ]
@@ -107326,7 +107351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1535,
+          "line": 1536,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107336,7 +107361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1950,
+          "line": 1965,
           "sink": "_publish_rust_protocol_status"
         },
         {
@@ -107451,7 +107476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2496,
+          "line": 2516,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -107461,7 +107486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2502,
+          "line": 2522,
           "sink": "show_error"
         }
       ]
@@ -107471,7 +107496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2476,
+          "line": 2496,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -107481,7 +107506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1997,
+          "line": 2012,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -107516,7 +107541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 194,
+          "line": 195,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107551,7 +107576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2611,
+          "line": 2631,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107571,12 +107596,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2376,
+          "line": 2396,
           "sink": "_leave_bound_viewport"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2379,
+          "line": 2399,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107586,7 +107611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2353,
+          "line": 2373,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107596,7 +107621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 729,
+          "line": 730,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107626,7 +107651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 792,
+          "line": 793,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107656,17 +107681,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2256,
+          "line": 2276,
           "sink": "_publish_rust_protocol_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2388,
+          "line": 2408,
           "sink": "_stop_rust_editor_process"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2470,
+          "line": 2490,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -107686,7 +107711,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 522,
+          "line": 523,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -107851,7 +107876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 803,
+          "line": 804,
           "sink": "_set_rust_status"
         }
       ]
@@ -107881,7 +107906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1598,
+          "line": 1599,
           "sink": "_set_rust_status"
         }
       ]
@@ -107891,7 +107916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1586,
+          "line": 1587,
           "sink": "_set_rust_status"
         }
       ]
@@ -107901,7 +107926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1592,
+          "line": 1593,
           "sink": "_set_rust_status"
         }
       ]
@@ -107941,7 +107966,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 485,
+          "line": 495,
           "sink": "ValueError"
         }
       ]
@@ -107951,7 +107976,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 389,
+          "line": 399,
           "sink": "ValueError"
         }
       ]
@@ -108141,7 +108166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2407,
+          "line": 2427,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108151,7 +108176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 411,
+          "line": 412,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108161,7 +108186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 404,
+          "line": 405,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108171,7 +108196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 717,
+          "line": 718,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108191,7 +108216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2041,
+          "line": 2061,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -108261,7 +108286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 712,
+          "line": 713,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108311,7 +108336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 393,
+          "line": 394,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108321,7 +108346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 645,
+          "line": 646,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108361,7 +108386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 373,
+          "line": 374,
           "sink": "show_loading"
         }
       ]
@@ -108371,7 +108396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 374,
+          "line": 375,
           "sink": "_set_rust_status"
         }
       ]
@@ -108381,12 +108406,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 695,
+          "line": 696,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 696,
+          "line": 697,
           "sink": "_set_rust_status"
         }
       ]
@@ -108471,7 +108496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 166,
+          "line": 167,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108566,7 +108591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1577,
+          "line": 1578,
           "sink": "_set_rust_status"
         }
       ]
@@ -108586,7 +108611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 401,
+          "line": 402,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -108596,7 +108621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 743,
+          "line": 798,
           "sink": "emit"
         }
       ]
@@ -108741,7 +108766,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 496,
+          "line": 499,
           "sink": "ValueError"
         }
       ]
@@ -108871,7 +108896,7 @@
         },
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 39,
+          "line": 43,
           "sink": "RunCancelled"
         }
       ]
@@ -109081,22 +109106,22 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 157,
+          "line": 161,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 179,
+          "line": 186,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 335,
+          "line": 345,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 534,
+          "line": 544,
           "sink": "raise_if_cancelled"
         },
         {
@@ -109191,7 +109216,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 406,
+          "line": 416,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -109221,7 +109246,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 149,
+          "line": 153,
           "sink": "ValueError"
         }
       ]
@@ -109231,7 +109256,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 554,
+          "line": 564,
           "sink": "RuntimeError"
         }
       ]
@@ -109241,7 +109266,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 537,
+          "line": 547,
           "sink": "RuntimeError"
         }
       ]
@@ -109251,7 +109276,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 550,
+          "line": 560,
           "sink": "RuntimeError"
         }
       ]
@@ -109666,12 +109691,12 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 547,
+          "line": 550,
           "sink": "RunCancelled"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 922,
+          "line": 925,
           "sink": "RunCancelled"
         }
       ]
@@ -109681,12 +109706,12 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 974,
+          "line": 977,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 977,
+          "line": 980,
           "sink": "emit"
         }
       ]
@@ -109696,7 +109721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 804,
+          "line": 859,
           "sink": "emit"
         }
       ]
@@ -109706,7 +109731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 720,
+          "line": 775,
           "sink": "_handle_mesh_direct_output_error"
         }
       ]
@@ -109956,12 +109981,12 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 971,
+          "line": 974,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1107,
+          "line": 1141,
           "sink": "emit"
         }
       ]
@@ -109971,7 +109996,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 767,
+          "line": 770,
           "sink": "RuntimeError"
         }
       ]
@@ -110016,7 +110041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 529,
+          "line": 577,
           "sink": "tr"
         }
       ]
@@ -110921,7 +110946,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 577,
+          "line": 583,
           "sink": "ValueError"
         }
       ]
@@ -111341,12 +111366,12 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 499,
+          "line": 547,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 549,
+          "line": 598,
           "sink": "tr"
         }
       ]
@@ -111866,7 +111891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1202,
+          "line": 1257,
           "sink": "tr"
         }
       ]
@@ -111876,7 +111901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1294,
+          "line": 1349,
           "sink": "tr"
         }
       ]
@@ -113536,7 +113561,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 514,
+          "line": 524,
           "sink": "ValueError"
         }
       ]
@@ -113566,7 +113591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 527,
+          "line": 582,
           "sink": "emit"
         }
       ]
@@ -114036,7 +114061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 496,
+          "line": 544,
           "sink": "tr"
         }
       ]
@@ -114046,7 +114071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1192,
+          "line": 1247,
           "sink": "tr"
         }
       ]
@@ -114056,7 +114081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1193,
+          "line": 1248,
           "sink": "tr"
         }
       ]
@@ -114121,7 +114146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 485,
+          "line": 533,
           "sink": "tr"
         }
       ]
@@ -116446,7 +116471,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 165,
+          "line": 172,
           "sink": "RuntimeError"
         }
       ]
@@ -116476,7 +116501,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 188,
+          "line": 198,
           "sink": "RuntimeError"
         }
       ]
@@ -116486,7 +116511,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 170,
+          "line": 177,
           "sink": "RuntimeError"
         }
       ]
@@ -116496,7 +116521,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 197,
+          "line": 207,
           "sink": "RuntimeError"
         }
       ]
@@ -116506,7 +116531,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 205,
+          "line": 215,
           "sink": "RuntimeError"
         }
       ]
@@ -116516,7 +116541,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 173,
+          "line": 180,
           "sink": "RuntimeError"
         }
       ]
@@ -116526,7 +116551,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 201,
+          "line": 211,
           "sink": "RuntimeError"
         }
       ]
@@ -116536,7 +116561,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 246,
+          "line": 256,
           "sink": "RuntimeError"
         }
       ]
@@ -118251,7 +118276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 543,
+          "line": 592,
           "sink": "tr"
         }
       ]
@@ -119116,7 +119141,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 606,
+          "line": 612,
           "sink": "ValueError"
         }
       ]
@@ -121121,7 +121146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 542,
+          "line": 591,
           "sink": "tr"
         }
       ]
@@ -121131,7 +121156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 495,
+          "line": 543,
           "sink": "tr"
         }
       ]
@@ -121446,22 +121471,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 156,
+          "line": 202,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 157,
+          "line": 203,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 376,
+          "line": 431,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 377,
+          "line": 432,
           "sink": "warning"
         }
       ]
@@ -123241,7 +123266,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 472,
+          "line": 482,
           "sink": "RuntimeError"
         }
       ]
@@ -123356,7 +123381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1543,
+          "line": 1607,
           "sink": "tr"
         }
       ]
@@ -124266,7 +124291,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/context_commands.py",
-          "line": 236,
+          "line": 246,
           "sink": "python-return:command_reason"
         }
       ]
@@ -125976,7 +126001,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 536,
+          "line": 542,
           "sink": "RuntimeError"
         }
       ]
@@ -126631,7 +126656,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 891,
+          "line": 894,
           "sink": "ValueError"
         }
       ]
@@ -127566,12 +127591,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 488,
+          "line": 536,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1132,
+          "line": 1185,
           "sink": "tr"
         }
       ]
@@ -127845,6 +127870,11 @@
       "key": "Open Prefab Inspector...",
       "origins": [
         {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 639,
+          "sink": "tr"
+        },
+        {
           "path": "tools/format_explorer/catalogue.py",
           "line": 52,
           "sink": "python-data:TOOLS"
@@ -127876,7 +127906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 692,
+          "line": 702,
           "sink": "_current_archive_action_entry"
         }
       ]
@@ -128976,12 +129006,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 641,
+          "line": 651,
           "sink": "addAction"
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 659,
+          "line": 669,
           "sink": "addAction"
         }
       ]
@@ -129046,7 +129076,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 586,
+          "line": 635,
           "sink": "tr"
         }
       ]
@@ -129101,7 +129131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 588,
+          "line": 637,
           "sink": "tr"
         },
         {
@@ -129626,7 +129656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 490,
+          "line": 538,
           "sink": "tr"
         }
       ]
@@ -130426,7 +130456,17 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1610,
+          "line": 1674,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "Opening overridden {value_0} from {value_1} in Prefab Inspector (overridden by {value_2})...",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 1801,
           "sink": "tr"
         }
       ]
@@ -130436,7 +130476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1677,
+          "line": 1741,
           "sink": "tr"
         }
       ]
@@ -130506,7 +130546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 218,
+          "line": 219,
           "sink": "_set_rust_status"
         }
       ]
@@ -130516,7 +130556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 267,
+          "line": 268,
           "sink": "_set_rust_status"
         }
       ]
@@ -130536,12 +130576,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2772,
+          "line": 2792,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2776,
+          "line": 2796,
           "sink": "_set_rust_status"
         }
       ]
@@ -130597,11 +130637,21 @@
       ]
     },
     {
+      "key": "Opening {value_0} from DMM's {value_1} in Prefab Inspector...",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 1809,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Opening {value_0} from DMM's {value_1} in Texture Editor...",
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1685,
+          "line": 1749,
           "sink": "tr"
         }
       ]
@@ -130621,7 +130671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1618,
+          "line": 1682,
           "sink": "tr"
         }
       ]
@@ -130731,7 +130781,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1864,
+          "line": 1879,
           "sink": "_set_rust_status"
         },
         {
@@ -132691,7 +132741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 499,
+          "line": 547,
           "sink": "tr"
         }
       ]
@@ -132701,7 +132751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 528,
+          "line": 576,
           "sink": "tr"
         }
       ]
@@ -132916,7 +132966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1069,
+          "line": 1122,
           "sink": "tr"
         }
       ]
@@ -132926,7 +132976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1177,
+          "line": 1232,
           "sink": "tr"
         }
       ]
@@ -132936,7 +132986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1325,
+          "line": 1380,
           "sink": "tr"
         }
       ]
@@ -133156,7 +133206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1183,
+          "line": 1238,
           "sink": "tr"
         }
       ]
@@ -133166,7 +133216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1067,
+          "line": 1120,
           "sink": "tr"
         }
       ]
@@ -133186,7 +133236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1184,
+          "line": 1239,
           "sink": "tr"
         }
       ]
@@ -133406,7 +133456,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 362,
+          "line": 365,
           "sink": "RuntimeError"
         }
       ]
@@ -140756,12 +140806,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 35,
+          "line": 36,
           "sink": "getSaveFileName:filter-label"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 75,
+          "line": 79,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -140771,7 +140821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 56,
+          "line": 60,
           "sink": "information"
         }
       ]
@@ -140781,7 +140831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 97,
+          "line": 106,
           "sink": "set_status_message"
         }
       ]
@@ -140791,7 +140841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 103,
+          "line": 112,
           "sink": "set_status_message"
         }
       ]
@@ -140816,7 +140866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 158,
+          "line": 196,
           "sink": "PrefabInspectorDialog"
         },
         {
@@ -140827,16 +140877,31 @@
       ]
     },
     {
+      "key": "Prefab Inspector is unavailable.",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 1782,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 1824,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Prefab Package Complete",
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 260,
+          "line": 298,
           "sink": "information"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 310,
+          "line": 348,
           "sink": "information"
         }
       ]
@@ -140901,12 +140966,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 257,
+          "line": 295,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 308,
+          "line": 346,
           "sink": "set_status_message"
         }
       ]
@@ -141093,6 +141158,16 @@
           "path": "cdmw/ui/speed_prefabs/workspace.py",
           "line": 315,
           "sink": "addTab"
+        }
+      ]
+    },
+    {
+      "key": "Prefabs (.prefab)",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 579,
+          "sink": "tr"
         }
       ]
     },
@@ -141721,12 +141796,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 42,
+          "line": 76,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 102,
+          "line": 140,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -142151,7 +142226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 659,
+          "line": 714,
           "sink": "QProgressDialog"
         }
       ]
@@ -143251,7 +143326,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 686,
+          "line": 696,
           "sink": "_current_archive_action_entry"
         },
         {
@@ -143601,7 +143676,7 @@
         },
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 728,
+          "line": 734,
           "sink": "ValueError"
         }
       ]
@@ -149491,7 +149566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 449,
+          "line": 497,
           "sink": "tr"
         }
       ]
@@ -150451,12 +150526,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 53,
+          "line": 91,
           "sink": "log"
         },
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 48,
+          "line": 52,
           "sink": "log"
         }
       ]
@@ -150571,7 +150646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 86,
+          "line": 93,
           "sink": "log"
         }
       ]
@@ -150811,12 +150886,12 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1118,
+          "line": 1152,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1156,
+          "line": 1190,
           "sink": "emit"
         }
       ]
@@ -151606,7 +151681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1969,
+          "line": 1984,
           "sink": "setText"
         }
       ]
@@ -153171,7 +153246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1896,
+          "line": 1911,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -154891,7 +154966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 447,
+          "line": 495,
           "sink": "tr"
         }
       ]
@@ -157266,7 +157341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 664,
+          "line": 674,
           "sink": "addAction"
         },
         {
@@ -158046,7 +158121,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1315,
+          "line": 1349,
           "sink": "ValueError"
         }
       ]
@@ -158056,7 +158131,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 825,
+          "line": 828,
           "sink": "ValueError"
         }
       ]
@@ -158131,7 +158206,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 448,
+          "line": 458,
           "sink": "ValueError"
         }
       ]
@@ -158191,7 +158266,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 222,
+          "line": 232,
           "sink": "RuntimeError"
         }
       ]
@@ -158221,7 +158296,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 461,
+          "line": 471,
           "sink": "ValueError"
         }
       ]
@@ -158396,7 +158471,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 809,
+          "line": 812,
           "sink": "RuntimeError"
         }
       ]
@@ -158671,12 +158746,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 531,
+          "line": 580,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1188,
+          "line": 1243,
           "sink": "tr"
         }
       ]
@@ -166101,12 +166176,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 171,
+          "line": 217,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 172,
+          "line": 218,
           "sink": "warning"
         }
       ]
@@ -166201,7 +166276,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 333,
+          "line": 336,
           "sink": "emit"
         }
       ]
@@ -166321,7 +166396,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 511,
+          "line": 517,
           "sink": "RuntimeError"
         }
       ]
@@ -166916,7 +166991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 229,
+          "line": 267,
           "sink": "getSaveFileName"
         },
         {
@@ -168941,7 +169016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 988,
+          "line": 1041,
           "sink": "tr"
         }
       ]
@@ -171801,7 +171876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 33,
+          "line": 34,
           "sink": "set_status_message"
         }
       ]
@@ -171811,7 +171886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 73,
+          "line": 77,
           "sink": "set_status_message"
         }
       ]
@@ -171821,7 +171896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 37,
+          "line": 71,
           "sink": "set_status_message"
         }
       ]
@@ -172331,12 +172406,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 564,
+          "line": 613,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1305,
+          "line": 1360,
           "sink": "tr"
         }
       ]
@@ -173556,7 +173631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 718,
+          "line": 728,
           "sink": "set_status_message"
         }
       ]
@@ -173591,17 +173666,17 @@
         },
         {
           "path": "cdmw/ui/archive_browser/context_commands.py",
-          "line": 240,
+          "line": 250,
           "sink": "python-return:command_reason"
         },
         {
           "path": "cdmw/ui/archive_browser/context_commands.py",
-          "line": 243,
+          "line": 253,
           "sink": "python-return:command_reason"
         },
         {
           "path": "cdmw/ui/archive_browser/context_commands.py",
-          "line": 254,
+          "line": 264,
           "sink": "python-return:reason"
         },
         {
@@ -174056,7 +174131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/context_commands.py",
-          "line": 238,
+          "line": 248,
           "sink": "python-return:command_reason"
         },
         {
@@ -178326,7 +178401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 218,
+          "line": 256,
           "sink": "set_status_message"
         },
         {
@@ -180061,7 +180136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 435,
+          "line": 483,
           "sink": "tr"
         }
       ]
@@ -180336,7 +180411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 604,
+          "line": 656,
           "sink": "tr"
         }
       ]
@@ -180836,7 +180911,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 583,
+          "line": 632,
           "sink": "tr"
         }
       ]
@@ -181371,7 +181446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 642,
+          "line": 652,
           "sink": "setToolTip"
         }
       ]
@@ -185196,12 +185271,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 544,
+          "line": 599,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 545,
+          "line": 600,
           "sink": "warning"
         }
       ]
@@ -186141,7 +186216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 295,
+          "line": 333,
           "sink": "log"
         }
       ]
@@ -186416,17 +186491,17 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1331,
+          "line": 1386,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1335,
+          "line": 1390,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1341,
+          "line": 1396,
           "sink": "tr"
         }
       ]
@@ -187456,7 +187531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 444,
+          "line": 499,
           "sink": "ValueError"
         }
       ]
@@ -188906,7 +188981,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 548,
+          "line": 597,
           "sink": "tr"
         },
         {
@@ -188956,7 +189031,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1201,
+          "line": 1256,
           "sink": "tr"
         }
       ]
@@ -194626,7 +194701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 530,
+          "line": 578,
           "sink": "tr"
         }
       ]
@@ -195001,7 +195076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2670,
+          "line": 2690,
           "sink": "setText"
         }
       ]
@@ -195011,22 +195086,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2564,
+          "line": 2584,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2565,
+          "line": 2585,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2572,
+          "line": 2592,
           "sink": "show_loading"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2573,
+          "line": 2593,
           "sink": "_set_rust_status"
         }
       ]
@@ -195036,22 +195111,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2564,
+          "line": 2584,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2565,
+          "line": 2585,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2572,
+          "line": 2592,
           "sink": "show_loading"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2573,
+          "line": 2593,
           "sink": "_set_rust_status"
         }
       ]
@@ -195061,7 +195136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2670,
+          "line": 2690,
           "sink": "setText"
         }
       ]
@@ -195381,7 +195456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 177,
+          "line": 178,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -195421,7 +195496,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1588,
+          "line": 1652,
           "sink": "tr"
         }
       ]
@@ -195646,12 +195721,12 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1658,
+          "line": 1722,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1703,
+          "line": 1767,
           "sink": "tr"
         }
       ]
@@ -196806,7 +196881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 323,
+          "line": 369,
           "sink": "tr"
         }
       ]
@@ -198756,7 +198831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 239,
+          "line": 285,
           "sink": "emit"
         }
       ]
@@ -199041,7 +199116,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 890,
+          "line": 893,
           "sink": "ValueError"
         }
       ]
@@ -199536,7 +199611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 775,
+          "line": 830,
           "sink": "emit"
         }
       ]
@@ -199641,7 +199716,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 749,
+          "line": 804,
           "sink": "emit"
         }
       ]
@@ -199716,7 +199791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 753,
+          "line": 808,
           "sink": "emit"
         }
       ]
@@ -199736,7 +199811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 808,
+          "line": 863,
           "sink": "warning"
         }
       ]
@@ -199996,7 +200071,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 449,
+          "line": 504,
           "sink": "ValueError"
         }
       ]
@@ -200536,7 +200611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 510,
+          "line": 565,
           "sink": "emit"
         }
       ]
@@ -200546,7 +200621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 488,
+          "line": 543,
           "sink": "emit"
         }
       ]
@@ -200556,7 +200631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 483,
+          "line": 538,
           "sink": "emit"
         }
       ]
@@ -200581,7 +200656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 359,
+          "line": 360,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -201266,7 +201341,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_preview_material_source.py",
-          "line": 724,
+          "line": 730,
           "sink": "ValueError"
         },
         {
@@ -201756,7 +201831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1564,
+          "line": 1628,
           "sink": "tr"
         }
       ]
@@ -204591,7 +204666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2462,
+          "line": 2482,
           "sink": "_set_rust_status"
         }
       ]
@@ -204716,7 +204791,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 376,
+          "line": 379,
           "sink": "RuntimeError"
         }
       ]
@@ -204731,7 +204806,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 386,
+          "line": 389,
           "sink": "RuntimeError"
         }
       ]
@@ -204941,7 +205016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 772,
+          "line": 773,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -205241,22 +205316,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 156,
+          "line": 202,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 157,
+          "line": 203,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 376,
+          "line": 431,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 377,
+          "line": 432,
           "sink": "warning"
         }
       ]
@@ -205806,7 +205881,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 745,
+          "line": 755,
           "sink": "RuntimeError"
         }
       ]
@@ -208611,7 +208686,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 898,
+          "line": 901,
           "sink": "emit"
         }
       ]
@@ -209511,12 +209586,17 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1578,
+          "line": 1642,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1649,
+          "line": 1713,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
+          "line": 1775,
           "sink": "tr"
         }
       ]
@@ -209556,7 +209636,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 359,
+          "line": 363,
           "sink": "RuntimeError"
         }
       ]
@@ -209941,7 +210021,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 550,
+          "line": 599,
           "sink": "tr"
         }
       ]
@@ -212211,7 +212291,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 385,
+          "line": 395,
           "sink": "ValueError"
         }
       ]
@@ -212221,12 +212301,12 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 964,
+          "line": 967,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1106,
+          "line": 1140,
           "sink": "ValueError"
         }
       ]
@@ -212551,7 +212631,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 494,
+          "line": 497,
           "sink": "ValueError"
         }
       ]
@@ -214136,7 +214216,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 780,
+          "line": 790,
           "sink": "RuntimeError"
         }
       ]
@@ -216386,7 +216466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1894,
+          "line": 1909,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -216521,7 +216601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 361,
+          "line": 407,
           "sink": "emit"
         },
         {
@@ -218506,12 +218586,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 176,
+          "line": 222,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 606,
+          "line": 661,
           "sink": "emit"
         },
         {
@@ -218856,7 +218936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 238,
+          "line": 239,
           "sink": "_set_rust_status"
         }
       ]
@@ -221041,7 +221121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 438,
+          "line": 486,
           "sink": "tr"
         }
       ]
@@ -223951,12 +224031,12 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 878,
+          "line": 881,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1047,
+          "line": 1081,
           "sink": "emit"
         }
       ]
@@ -223986,17 +224066,17 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1065,
+          "line": 1099,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1135,
+          "line": 1169,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1170,
+          "line": 1204,
           "sink": "emit"
         }
       ]
@@ -224251,7 +224331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
-          "line": 56,
+          "line": 60,
           "sink": "information"
         }
       ]
@@ -224386,7 +224466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 260,
+          "line": 298,
           "sink": "information"
         },
         {
@@ -224401,7 +224481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 265,
+          "line": 303,
           "sink": "set_status_message"
         },
         {
@@ -224416,7 +224496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 310,
+          "line": 348,
           "sink": "information"
         }
       ]
@@ -224426,7 +224506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 315,
+          "line": 353,
           "sink": "set_status_message"
         }
       ]
@@ -225221,7 +225301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2672,
+          "line": 2692,
           "sink": "setInformativeText"
         }
       ]
@@ -225251,12 +225331,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2253,
+          "line": 2273,
           "sink": "show_result"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2467,
+          "line": 2487,
           "sink": "show_result"
         }
       ]
@@ -225511,7 +225591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 759,
+          "line": 814,
           "sink": "emit"
         },
         {
@@ -227306,7 +227386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1176,
+          "line": 1231,
           "sink": "tr"
         }
       ]
@@ -227661,12 +227741,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 640,
+          "line": 650,
           "sink": "_add_menu_section"
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 648,
+          "line": 658,
           "sink": "_add_menu_section"
         },
         {
@@ -228106,12 +228186,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_export_materials.py",
-          "line": 499,
+          "line": 505,
           "sink": "add"
         },
         {
           "path": "cdmw/services/mesh_export_materials.py",
-          "line": 515,
+          "line": 521,
           "sink": "add"
         },
         {
@@ -230581,12 +230661,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 299,
+          "line": 303,
           "sink": "FileNotFoundError"
         },
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 525,
+          "line": 535,
           "sink": "FileNotFoundError"
         }
       ]
@@ -231381,7 +231461,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 624,
+          "line": 634,
           "sink": "_add_menu_section"
         }
       ]
@@ -237051,7 +237131,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 518,
+          "line": 528,
           "sink": "ValueError"
         }
       ]
@@ -237061,7 +237141,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 509,
+          "line": 519,
           "sink": "ValueError"
         }
       ]
@@ -237071,7 +237151,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 522,
+          "line": 532,
           "sink": "ValueError"
         }
       ]
@@ -237846,7 +237926,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_export_materials.py",
-          "line": 509,
+          "line": 515,
           "sink": "add"
         },
         {
@@ -238726,7 +238806,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 353,
+          "line": 357,
           "sink": "RuntimeError"
         }
       ]
@@ -238736,7 +238816,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 398,
+          "line": 408,
           "sink": "RuntimeError"
         }
       ]
@@ -238746,7 +238826,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 407,
+          "line": 417,
           "sink": "RuntimeError"
         }
       ]
@@ -238801,7 +238881,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 802,
+          "line": 812,
           "sink": "RuntimeError"
         }
       ]
@@ -238811,12 +238891,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 734,
+          "line": 744,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 390,
+          "line": 393,
           "sink": "RuntimeError"
         }
       ]
@@ -238826,7 +238906,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 730,
+          "line": 740,
           "sink": "RuntimeError"
         }
       ]
@@ -238836,7 +238916,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 782,
+          "line": 792,
           "sink": "RuntimeError"
         }
       ]
@@ -239961,7 +240041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1333,
+          "line": 1388,
           "sink": "tr"
         }
       ]
@@ -240266,7 +240346,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 370,
+          "line": 377,
           "sink": "RuntimeError"
         }
       ]
@@ -240341,7 +240421,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 389,
+          "line": 396,
           "sink": "RuntimeError"
         }
       ]
@@ -240361,7 +240441,7 @@
         },
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 580,
+          "line": 590,
           "sink": "RuntimeError"
         }
       ]
@@ -240531,7 +240611,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 373,
+          "line": 380,
           "sink": "RuntimeError"
         }
       ]
@@ -240581,7 +240661,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 433,
+          "line": 443,
           "sink": "RuntimeError"
         }
       ]
@@ -241126,7 +241206,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_export_materials.py",
-          "line": 504,
+          "line": 510,
           "sink": "add"
         },
         {
@@ -241511,7 +241591,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/context_commands.py",
-          "line": 175,
+          "line": 183,
           "sink": "_start_archive_mesh_export"
         },
         {
@@ -244011,7 +244091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 513,
+          "line": 514,
           "sink": "ValueError"
         }
       ]
@@ -244021,7 +244101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 515,
+          "line": 516,
           "sink": "ValueError"
         }
       ]
@@ -244161,7 +244241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 507,
+          "line": 508,
           "sink": "ValueError"
         }
       ]
@@ -245601,7 +245681,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 71,
+          "line": 75,
           "sink": "ValueError"
         }
       ]
@@ -245631,7 +245711,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 75,
+          "line": 79,
           "sink": "ValueError"
         }
       ]
@@ -245641,7 +245721,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 247,
+          "line": 251,
           "sink": "ValueError"
         }
       ]
@@ -245651,7 +245731,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 81,
+          "line": 85,
           "sink": "ValueError"
         }
       ]
@@ -245661,7 +245741,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 93,
+          "line": 97,
           "sink": "ValueError"
         }
       ]
@@ -245671,7 +245751,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 91,
+          "line": 95,
           "sink": "TypeError"
         }
       ]
@@ -245681,7 +245761,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 244,
+          "line": 248,
           "sink": "ValueError"
         }
       ]
@@ -245691,7 +245771,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 242,
+          "line": 246,
           "sink": "ValueError"
         }
       ]
@@ -245701,7 +245781,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 240,
+          "line": 244,
           "sink": "ValueError"
         }
       ]
@@ -245716,7 +245796,7 @@
         },
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 51,
+          "line": 55,
           "sink": "ValueError"
         }
       ]
@@ -245726,7 +245806,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 78,
+          "line": 82,
           "sink": "ValueError"
         }
       ]
@@ -245841,7 +245921,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 73,
+          "line": 77,
           "sink": "ValueError"
         }
       ]
@@ -245851,7 +245931,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 251,
+          "line": 255,
           "sink": "FileNotFoundError"
         }
       ]
@@ -245861,7 +245941,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 258,
+          "line": 262,
           "sink": "ValueError"
         }
       ]
@@ -245871,7 +245951,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 507,
+          "line": 517,
           "sink": "ValueError"
         }
       ]
@@ -247216,7 +247296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 509,
+          "line": 510,
           "sink": "ValueError"
         }
       ]
@@ -248561,12 +248641,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 193,
+          "line": 197,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/services/mesh_service_rebuild.py",
-          "line": 233,
+          "line": 237,
           "sink": "RuntimeError"
         }
       ]
@@ -249389,6 +249469,11 @@
     {
       "key": "texture",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/actions.py",
+          "line": 621,
+          "sink": "_add_menu_section"
+        },
         {
           "path": "cdmw/ui/archive_browser/controls_panel.py",
           "line": 224,
@@ -251126,12 +251211,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 375,
+          "line": 385,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_layer_project_service.py",
-          "line": 516,
+          "line": 526,
           "sink": "ValueError"
         }
       ]
@@ -253071,7 +253156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/prefab_inspector_actions.py",
-          "line": 187,
+          "line": 225,
           "sink": "setText"
         }
       ]
@@ -253846,7 +253931,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1262,
+          "line": 1317,
           "sink": "QTreeWidgetItem"
         }
       ]
@@ -254361,7 +254446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 997,
+          "line": 1050,
           "sink": "setText"
         }
       ]
@@ -256401,7 +256486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1311,
+          "line": 1366,
           "sink": "tr"
         }
       ]
@@ -256411,7 +256496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1317,
+          "line": 1372,
           "sink": "tr"
         }
       ]
@@ -257006,7 +257091,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1168,
+          "line": 1202,
           "sink": "ValueError"
         }
       ]
@@ -257016,7 +257101,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1140,
+          "line": 1174,
           "sink": "ValueError"
         }
       ]
@@ -257026,7 +257111,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 841,
+          "line": 844,
           "sink": "ValueError"
         }
       ]
@@ -257036,12 +257121,12 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 623,
+          "line": 626,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 884,
+          "line": 887,
           "sink": "ValueError"
         }
       ]
@@ -257106,12 +257191,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 547,
+          "line": 553,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 602,
+          "line": 608,
           "sink": "ValueError"
         }
       ]
@@ -257166,7 +257251,7 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 253,
+          "line": 256,
           "sink": "RuntimeError"
         }
       ]
@@ -257261,7 +257346,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 356,
+          "line": 401,
           "sink": "ValueError"
         }
       ]
@@ -258291,7 +258376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1028,
+          "line": 1081,
           "sink": "tr"
         }
       ]
@@ -258301,7 +258386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 975,
+          "line": 1028,
           "sink": "tr"
         }
       ]
@@ -258311,7 +258396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1045,
+          "line": 1098,
           "sink": "tr"
         }
       ]
@@ -258321,7 +258406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1047,
+          "line": 1100,
           "sink": "tr"
         }
       ]
@@ -258656,7 +258741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 981,
+          "line": 1034,
           "sink": "tr"
         }
       ]
@@ -259626,12 +259711,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 544,
+          "line": 550,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/preview.py",
-          "line": 586,
+          "line": 592,
           "sink": "ValueError"
         }
       ]
@@ -259696,7 +259781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 1043,
+          "line": 1096,
           "sink": "tr"
         }
       ]
@@ -262426,7 +262511,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2594,
+          "line": 2614,
           "sink": "emit"
         },
         {
@@ -262596,32 +262681,32 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 152,
+          "line": 155,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 210,
+          "line": 213,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 283,
+          "line": 286,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 354,
+          "line": 357,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 979,
+          "line": 1013,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1488,
+          "line": 1522,
           "sink": "emit"
         },
         {
@@ -263231,7 +263316,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 98,
+          "line": 101,
           "sink": "python-return:_row_storage_key"
         }
       ]
@@ -263246,7 +263331,7 @@
         },
         {
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
-          "line": 915,
+          "line": 968,
           "sink": "tr"
         }
       ]

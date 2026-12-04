@@ -370,6 +370,10 @@
       "tool": "app.run_command",
       "class": "edit"
     },
+    "browse.edit_material_values": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
     "browse.edit_skinned_decal": {
       "tool": "app.run_command",
       "class": "edit"
@@ -4240,6 +4244,10 @@
     {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Edit HKX Physics...",
       "command": "browse.hkx_physics_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Material Values...",
+      "command": "browse.edit_material_values"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Skinned Decal...",

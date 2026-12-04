@@ -198,7 +198,7 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._export_current_archive_pab_edit_json()),
     ContextCommand("skeleton_edit_import_json", "Import Skeleton Edit JSON...", "edit", _only(".pab"),
                    lambda b, e: b._import_current_archive_pab_edit_json()),
-    ContextCommand("edit_action_chart", "Edit Action Chart...", "edit", _editable_chart,
+    ContextCommand("edit_action_chart", "Edit Action Chart (Experimental)...", "edit", _editable_chart,
                    lambda b, e: b._open_current_archive_action_chart_editor()),
     ContextCommand("edit_skinned_decal", "Edit Skinned Decal...", "edit", _only(".paseq"),
                    lambda b, e: b._edit_archive_skinned_decal(e)),
