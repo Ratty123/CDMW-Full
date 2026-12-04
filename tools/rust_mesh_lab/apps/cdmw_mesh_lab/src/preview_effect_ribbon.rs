@@ -259,6 +259,36 @@ pub(crate) fn append_continuous_beam(
     material: EffectParticleMaterial,
     params: RibbonGeometryParams,
 ) {
+    append_arched_beam(
+        out,
+        origin,
+        beam_delta,
+        Vec3::ZERO,
+        1.0,
+        width,
+        jitter,
+        seed,
+        colour,
+        material,
+        params,
+    );
+}
+
+/// Emit continuous crossed-card geometry with an optional `ParticleSimulationBeamExtension` curve arch.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn append_arched_beam(
+    out: &mut Vec<EffectBillboardInstance>,
+    origin: Vec3,
+    beam_delta: Vec3,
+    arch: Vec3,
+    curve_power: f32,
+    width: f32,
+    jitter: f32,
+    seed: f32,
+    colour: [f32; 4],
+    material: EffectParticleMaterial,
+    params: RibbonGeometryParams,
+) {
     let segments = params.segment_count.clamp(6, 24);
     let world_len = beam_delta.length().max(0.05);
     let forward_dir = beam_delta.normalize_or(Vec3::Y);
@@ -266,25 +296,42 @@ pub(crate) fn append_continuous_beam(
         .cross(params.camera_forward)
         .normalize_or(params.camera_right);
     let side_b = forward_dir.cross(side_a).normalize_or(params.camera_up);
+    let has_arch = arch.length_squared() > 1.0e-8;
+    let power = curve_power.clamp(0.1, 4.0);
 
     let mut nodes_pos = Vec::with_capacity(segments + 1);
     for s in 0..=segments {
         let frac = s as f32 / segments as f32;
         let hash = ((seed + s as f32 * 5.19).sin() * 43_758.547).fract() * 2.0 - 1.0;
+        let sin_arc = (std::f32::consts::PI * frac).sin().max(0.0);
+        let arch_weight = if has_arch { sin_arc.powf(power) } else { 0.0 };
         let p = origin
             + beam_delta * frac
-            + side_a * hash * world_len * jitter * (std::f32::consts::PI * frac).sin();
-        let taper = 0.25 + 0.85 * (std::f32::consts::PI * frac).sin().max(0.0).powf(0.5);
+            + arch * arch_weight
+            + side_a * hash * world_len * jitter * sin_arc;
+        let taper = 0.25 + 0.85 * sin_arc.powf(0.5);
         nodes_pos.push((p, width * taper * 0.5, frac));
     }
 
-    for card in [side_a, side_b] {
+    let mut node_axes = Vec::with_capacity(segments + 1);
+    for s in 0..=segments {
+        let prev = nodes_pos[s.saturating_sub(1)].0;
+        let next = nodes_pos[(s + 1).min(segments)].0;
+        let seg_dir = (next - prev).normalize_or(forward_dir);
+        let seg_side_a = seg_dir.cross(params.camera_forward).normalize_or(side_a);
+        let seg_side_b = seg_dir.cross(seg_side_a).normalize_or(side_b);
+        node_axes.push([seg_side_a, seg_side_b]);
+    }
+
+    for card_idx in 0..2 {
         for s in 0..segments {
             if out.len() >= params.max_instances {
                 break;
             }
             let (p0, r0, u0) = nodes_pos[s];
             let (p1, r1, u1) = nodes_pos[s + 1];
+            let card0 = node_axes[s][card_idx];
+            let card1 = node_axes[s + 1][card_idx];
             let (uv00, uv01, uv10, uv11) = if params.flipbook_vertical {
                 (
                     [0.0, 1.0 - u0],
@@ -297,10 +344,10 @@ pub(crate) fn append_continuous_beam(
             };
             push_quad_as_triangles(
                 out,
-                p0 - card * r0,
-                p0 + card * r0,
-                p1 - card * r1,
-                p1 + card * r1,
+                p0 - card0 * r0,
+                p0 + card0 * r0,
+                p1 - card1 * r1,
+                p1 + card1 * r1,
                 uv00,
                 uv01,
                 uv10,
@@ -453,5 +500,37 @@ mod tests {
             .triangle_uvs
             .expect("end triangle UVs");
         assert!((last_uvs[0][1] - 0.0).abs() < 1e-5 || (last_uvs[1][1] - 0.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn arched_beam_bows_midpoint_along_arch_and_anchors_endpoints() {
+        let mut out = Vec::new();
+        let mut params = test_params(1, 6);
+        params.uv_rect = [0.125, 0.0, 0.125, 1.0];
+        params.sequence_info = [8.0, 1.0, 1.0, 2.0];
+        params.triangle_flipbook = true;
+        params.flipbook_vertical = true;
+        append_arched_beam(
+            &mut out,
+            Vec3::new(-1.0, 0.0, 0.0),
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.8, 0.0),
+            0.5,
+            0.4,
+            0.0,
+            1.0,
+            [0.8, 0.9, 1.0, 1.0],
+            EffectParticleMaterial::default(),
+            params,
+        );
+        assert_eq!(out.len(), 24);
+        assert!(out.iter().all(|tri| tri.triangle_flipbook));
+        // Mid-segment triangles bow upward along +Y toward the arch height (0.8 m).
+        let mid_tri = &out[6];
+        assert!(mid_tri.center[1] > 0.5, "mid-segment should bow upward: {:?}", mid_tri.center);
+        // Start vertex stays anchored near y = 0.0.
+        let start_center = Vec3::from_array(out[0].center);
+        assert!(start_center.x < -0.5);
+        assert!(start_center.y.abs() < 0.25, "start endpoint stays near y=0: {start_center:?}");
     }
 }

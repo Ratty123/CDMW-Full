@@ -798,18 +798,12 @@ impl PresentationView {
             return;
         }
         let extra = (ui.available_width() - minimum).max(0.0);
-        let grows = |child: &Node| {
-            !matches!(
-                child.kind.as_str(),
-                "button" | "action" | "check" | "radio" | "label"
-            ) && (child.stretch > 0 || child.flag("grow_x"))
-        };
-        let grow = children.iter().filter(|child| grows(child)).count().max(1) as f32;
+        let grow = children.iter().filter(|child| row_child_grows(child)).count().max(1) as f32;
         let height = control_height(ui);
         ui.horizontal_top(|ui| {
             for (index, child) in children.iter().enumerate() {
                 let width =
-                    minimum_width(ui, child) + if grows(child) { extra / grow } else { 0.0 };
+                    minimum_width(ui, child) + if row_child_grows(child) { extra / grow } else { 0.0 };
                 ui.push_id(index, |ui| {
                     ui.allocate_ui_with_layout(
                         Vec2::new(
@@ -2455,6 +2449,14 @@ fn dialog_body(node: &Node, actions: &mut Vec<Node>) -> Option<Node> {
     }
 }
 
+fn row_child_grows(child: &Node) -> bool {
+    (!matches!(
+        child.kind.as_str(),
+        "button" | "action" | "check" | "radio" | "label"
+    ) || (child.kind == "label" && child.flag("wrap")))
+        && (child.stretch > 0 || child.flag("grow_x"))
+}
+
 fn minimum_width(ui: &Ui, node: &Node) -> f32 {
     match node.kind.as_str() {
         "label" => (ui
@@ -2466,6 +2468,7 @@ fn minimum_width(ui: &Ui, node: &Node) -> f32 {
             )
             .size()
             .x
+            + label_margins(node).sum().x
             + 4.0)
             .clamp(12.0, 200.0),
         "number" => {
@@ -2664,23 +2667,51 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
         "viewport" => 260.0,
         "picture" => picture_height(node),
         "row" => {
-            let mut used = 0.0;
-            let mut height = 0.0;
-            let mut line_height: f32 = 0.0;
+            let spacing_x = ui.spacing().item_spacing.x;
+            let mut lines: Vec<Vec<(&Node, f32)>> = Vec::new();
+            let mut current: Vec<(&Node, f32)> = Vec::new();
+            let mut used = 0.0f32;
             for child in &node.children {
-                let child_width = minimum_width(ui, child).min(width);
-                if used > 0.0 && used + ui.spacing().item_spacing.x + child_width > width {
-                    height += line_height + ui.spacing().item_spacing.y;
+                let child_min = minimum_width(ui, child);
+                if !current.is_empty() && used + spacing_x + child_min > width {
+                    lines.push(current);
+                    current = Vec::new();
                     used = 0.0;
-                    line_height = 0.0;
                 }
-                if used > 0.0 {
-                    used += ui.spacing().item_spacing.x;
+                if !current.is_empty() {
+                    used += spacing_x;
                 }
-                used += child_width;
-                line_height = line_height.max(estimate_height(ui, child, child_width));
+                used += child_min;
+                current.push((child, child_min));
             }
-            height + line_height
+            if !current.is_empty() {
+                lines.push(current);
+            }
+            let mut height = 0.0f32;
+            for (line_idx, line) in lines.iter().enumerate() {
+                if line_idx > 0 {
+                    height += ui.spacing().item_spacing.y;
+                }
+                let line_min: f32 = line.iter().map(|(_, min_w)| *min_w).sum::<f32>()
+                    + spacing_x * line.len().saturating_sub(1) as f32;
+                let line_extra = (width - line_min).max(0.0);
+                let grow_count = line
+                    .iter()
+                    .filter(|(child, _)| row_child_grows(child))
+                    .count()
+                    .max(1) as f32;
+                let mut line_height = 0.0f32;
+                for (child, child_min) in line {
+                    let child_width = if row_child_grows(child) {
+                        (*child_min + line_extra / grow_count).min(width)
+                    } else {
+                        (*child_min).min(width)
+                    };
+                    line_height = line_height.max(estimate_height(ui, child, child_width));
+                }
+                height += line_height;
+            }
+            height
         }
         "split" => node
             .children

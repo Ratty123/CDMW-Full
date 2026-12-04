@@ -3366,6 +3366,90 @@ fn label_contents_margins_inset_the_text_from_its_pane_edge() {
 }
 
 #[test]
+fn wrapping_banner_label_in_row_grows_and_keeps_left_margin_inside_split_pane() {
+    let mut split = control(
+        "split",
+        "split",
+        "",
+        json!({"horizontal":true,"sizes":[650,380]}),
+    );
+    let mut banner_label = control(
+        "banner_label",
+        "label",
+        "",
+        json!({
+            "text": "Surface: Test Shell active (4.50 m, 1.50 m) for 2 surface emitter(s). Synthetic preview stand-in only; never exported and does not verify game target binding.",
+            "wrap": true,
+            "grow_x": true,
+            "margins": [6, 2, 6, 2]
+        }),
+    );
+    banner_label.stretch = 1;
+    let mut banner_row = control("banner_row", "row", "", json!({"spacing": 6}));
+    banner_row.children = vec![
+        banner_label,
+        control("use_shell", "button", "Use Test Shell", json!({})),
+        control("spawn_shells", "button", "Spawn shells", json!({})),
+    ];
+    let mut viewport = control("view", "viewport", "", json!({}));
+    viewport.stretch = 1;
+    let mut panel = control("panel", "column", "", json!({}));
+    panel.children = vec![banner_row, viewport];
+    split.children = vec![
+        panel,
+        control("inspector", "label", "", json!({"text":"Inspector"})),
+    ];
+    let state = state(split);
+    let context = egui::Context::default();
+    context.set_pixels_per_point(1.5);
+    let mut view = PresentationView::default();
+    apply_theme(&context, &state.theme);
+    let mut shapes = Vec::new();
+    for _ in 0..3 {
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| view.draw(ui, &state),
+        );
+        output.textures_delta.clear();
+        shapes = output.shapes;
+    }
+    let portal = view.portals[0].rect;
+    let (clip, text) = shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::epaint::Shape::Text(text)
+                if text.galley.job.text.starts_with("Surface: Test Shell") =>
+            {
+                Some((shape.clip_rect, text))
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        text.pos.x - clip.min.x >= 5.5,
+        "banner label should stay inset from clip edge: pos={:?}, clip={clip:?}",
+        text.pos
+    );
+    assert!(
+        text.galley.rect.width() > 300.0,
+        "wrapping grow_x label should use available width beside buttons instead of 200px clamp: width={}",
+        text.galley.rect.width()
+    );
+    assert!(
+        text.pos.y + text.galley.rect.height() <= portal[1] + 1.0,
+        "banner label should stay above the viewport: text_bottom={}, portal_top={}",
+        text.pos.y + text.galley.rect.height(),
+        portal[1]
+    );
+}
+
+#[test]
 fn custom_painted_pictures_fill_their_slot_and_keep_their_hint_over_them() {
     // New painting's Front view (2026-11-17): Qt draws the frame in paintEvent, so the
     // page gets that drawing as a picture with the view's hint label laid over it.

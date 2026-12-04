@@ -1,7 +1,7 @@
 //! Deterministic, bounded simulation of decoded preview effects.
 use crate::preview_effect_lightning::{LightningMaterial, LightningParticle, LightningView};
 use crate::preview_effect_ribbon::{
-    RibbonGeometryParams, RibbonNode, append_continuous_beam, append_ribbons,
+    RibbonGeometryParams, RibbonNode, append_arched_beam, append_ribbons,
 };
 use crate::preview_effect_spawn::{
     BirthSamples, Surface, half_precision, mesh_birth_rotation, preview_random_seed,
@@ -549,10 +549,12 @@ fn effect_billboard_colour(
         let pre_min = pre.min_element();
         let life_max = life_colour.max_element().max(1.0e-5);
         let life_min = life_colour.min_element();
+        let achromatic_curve = life_min / life_max > 0.92 && pre_min / pre_max < 0.75;
+        let quantized_tiny_curve =
+            life_max < 0.02 && life_min <= 1.0e-5 && pre_min / pre_max > 0.01;
         let base_colour = if is_additive
             && pre_max > 1.0e-3
-            && life_min / life_max > 0.92
-            && pre_min / pre_max < 0.75
+            && (achromatic_curve || quantized_tiny_curve)
         {
             (pre / pre_max) * life_max
         } else {
@@ -1993,7 +1995,43 @@ pub(crate) fn effect_emitter_particles_with_context(
                     .filter(|value| value.is_finite())
                     .unwrap_or(0.0)
                     .abs();
-                let beam_delta = particle_model.transform_vector3(local_axis * length);
+                let beam_curve_height = emitter
+                    .get("beam_curve_height")
+                    .and_then(Value::as_f64)
+                    .map(|value| value as f32)
+                    .filter(|value| value.is_finite())
+                    .unwrap_or(0.0)
+                    .max(0.0);
+                let beam_curve_power = emitter
+                    .get("beam_curve_power")
+                    .and_then(Value::as_f64)
+                    .map(|value| value as f32)
+                    .filter(|value| value.is_finite())
+                    .unwrap_or(1.0)
+                    .clamp(0.1, 4.0);
+                let scale_ref = scale_high.x.max(scale_high.y).max(1.0e-4);
+                let width_scale = (size.x.max(size.y) / scale_ref).clamp(0.05, 1.5);
+                let effective_width = (width * width_scale * scene_scale).max(minimum_radius * 0.5);
+                let (beam_origin, beam_delta, beam_arch) = if surface_spawn
+                    && beam_curve_height > 1.0e-4
+                    && let Some(normal) = spawn_normal
+                {
+                    let ref_v = if normal.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
+                    let t0 = normal.cross(ref_v).normalize_or(Vec3::X);
+                    let t1 = normal.cross(t0).normalize_or(Vec3::Z);
+                    let angle = seed_unit(seed + 41.3) * std::f32::consts::TAU;
+                    let tangent = (t0 * angle.cos() + t1 * angle.sin()).normalize_or(t0);
+                    let span = length * (0.75 + 0.5 * seed_unit(seed + 53.7)) * scene_scale;
+                    let arch = normal
+                        * (beam_curve_height * (0.75 + 0.5 * seed_unit(seed + 67.1)) * scene_scale);
+                    (center - tangent * (span * 0.5), tangent * span, arch)
+                } else {
+                    (
+                        center,
+                        particle_model.transform_vector3(local_axis * length),
+                        Vec3::ZERO,
+                    )
+                };
                 let is_flipbook = sequence_info[0] > 1.5
                     || sequence_info[1] > 1.5
                     || uv_rect[2] < 0.999
@@ -2017,11 +2055,13 @@ pub(crate) fn effect_emitter_particles_with_context(
                     max_instances: max_instances_per_emitter,
                     flipbook_vertical: true,
                 };
-                append_continuous_beam(
+                append_arched_beam(
                     &mut instances,
-                    center,
+                    beam_origin,
                     beam_delta,
-                    width * scene_scale,
+                    beam_arch,
+                    beam_curve_power,
+                    effective_width,
                     jitter,
                     seed,
                     colour,
@@ -2029,6 +2069,7 @@ pub(crate) fn effect_emitter_particles_with_context(
                     params,
                 );
                 if blend == EffectBlendMode::Additive
+                    && !(is_flipbook && texture_index != 0)
                     && instances.len() < max_instances_per_emitter
                 {
                     let hot_colour = [
@@ -2037,11 +2078,13 @@ pub(crate) fn effect_emitter_particles_with_context(
                         (colour[2] * 1.65).min(64.0),
                         colour[3],
                     ];
-                    append_continuous_beam(
+                    append_arched_beam(
                         &mut instances,
-                        center,
+                        beam_origin,
                         beam_delta,
-                        width * 0.42 * scene_scale,
+                        beam_arch,
+                        beam_curve_power,
+                        effective_width * 0.42,
                         jitter,
                         seed,
                         hot_colour,
@@ -3465,6 +3508,60 @@ mod tests {
         assert!(
             !on_shell.billboards.is_empty(),
             "Test Shell should produce beam triangles for 3..6m band"
+        );
+
+        // 9. Quantized float16-underflowed beam colour recovers cyan-blue chromaticity and
+        // surface BeamExtension emits tangent-distributed curved arcs without a ghost pass.
+        let mut shock_arc = shock_surface_beam.clone();
+        shock_arc["burst"] = json!(8);
+        shock_arc["burst_min"] = json!(8);
+        shock_arc["segment_count"] = json!(2);
+        shock_arc["beam_length"] = json!(1.5);
+        shock_arc["beam_width"] = json!(0.6);
+        shock_arc["beam_curve_height"] = json!(0.75);
+        shock_arc["beam_curve_power"] = json!(0.5);
+        shock_arc["precomputed_emissive"] = json!([1.61, 6.97, 25.65]);
+        let arc_scene = json!({
+            "effects_overlay": {
+                "emitters": [shock_arc]
+            }
+        });
+        let arc_surfaces =
+            crate::preview_effect_spawn::EffectSurfaces::read(&arc_scene, &|| false).unwrap();
+        let arc_res = effect_emitter_particles_with_context(
+            &arc_scene["effects_overlay"]["emitters"][0],
+            0,
+            0.25,
+            0.01,
+            1,
+            Mat4::IDENTITY,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            256,
+            view,
+            arc_surfaces.select(0, 6, 3),
+            None,
+            &ctx,
+        );
+        assert!(
+            !arc_res.billboards.is_empty(),
+            "curved BeamExtension arcs should emit on Test Shell"
+        );
+        // segment_count 2 clamps to 6 segments * 2 crossed cards * 2 triangles = 24 triangles per beam (no 2nd ghost pass).
+        assert_eq!(arc_res.billboards.len() % 24, 0);
+        let first_col = arc_res.billboards[0].colour;
+        assert!(
+            first_col[0] > 0.05 && first_col[1] > 0.5 && first_col[2] > 2.0,
+            "tiny underflowed blue curve should recover cyan-blue chromaticity from precomputed_emissive: {first_col:?}"
+        );
+        let has_horizontal_spread = arc_res
+            .billboards
+            .iter()
+            .any(|tri| tri.axis_right[0].abs() > 0.05 || tri.axis_right[2].abs() > 0.05);
+        assert!(
+            has_horizontal_spread,
+            "surface BeamExtension arcs should orient along surface tangents rather than a single +Y stick"
         );
     }
 }

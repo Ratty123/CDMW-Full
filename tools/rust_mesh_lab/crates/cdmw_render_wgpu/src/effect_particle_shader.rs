@@ -248,6 +248,49 @@ fn cell_uv_full(local_uv: vec2<f32>, frame_idx: f32, cols: f32, rows: f32, dims:
     return vec2<f32>(col, row) * cell + inner;
 }
 
+fn sample_sprite_cell_grad(
+    local_uv: vec2<f32>,
+    origin: vec2<f32>,
+    cell: vec2<f32>,
+    uv_dx: vec2<f32>,
+    uv_dy: vec2<f32>,
+) -> vec4<f32> {
+    let dims = max(vec2<f32>(textureDimensions(effect_sprite)), vec2<f32>(1.0));
+    let cell_dx = uv_dx * cell;
+    let cell_dy = uv_dy * cell;
+    let cell_texels = dims * cell;
+    let num_mips = max(f32(textureNumLevels(effect_sprite)) - 1.0, 0.0);
+    let cell_max_lod = max(0.0, floor(log2(max(min(cell_texels.x, cell_texels.y), 1.0))) - 2.0);
+    let max_lod = min(num_mips, cell_max_lod);
+    let max_scale = exp2(max_lod);
+    let rho = max(length(cell_dx * dims), length(cell_dy * dims));
+    let grad_scale = select(1.0, max_scale / rho, rho > max_scale);
+    let clamped_dx = cell_dx * grad_scale;
+    let clamped_dy = cell_dy * grad_scale;
+    let lod_texel = clamp(rho, 1.0, max_scale);
+    let inset = min(0.5 * lod_texel / dims, cell * 0.49);
+    let inner = clamp(local_uv * cell, inset, cell - inset);
+    return textureSampleGrad(effect_sprite, effect_sampler, origin + inner, clamped_dx, clamped_dy);
+}
+
+fn sample_atlas_cell_grad(
+    local_uv: vec2<f32>,
+    frame_idx: f32,
+    cols: f32,
+    rows: f32,
+    uv_dx: vec2<f32>,
+    uv_dy: vec2<f32>,
+) -> vec4<f32> {
+    let safe_cols = max(cols, 1.0);
+    let safe_rows = max(rows, 1.0);
+    let cell = 1.0 / vec2<f32>(safe_cols, safe_rows);
+    let idx = floor(max(frame_idx, 0.0));
+    let col = idx % safe_cols;
+    let row = floor(idx / safe_cols);
+    let origin = vec2<f32>(col, row) * cell;
+    return sample_sprite_cell_grad(local_uv, origin, cell, uv_dx, uv_dy);
+}
+
 fn sample_4pack_frame(local_uv: vec2<f32>, frame_idx: f32, cols: f32, rows: f32, is_srgb: bool) -> f32 {
     let safe_cols = max(cols, 1.0);
     let safe_rows = max(rows, 1.0);
@@ -416,6 +459,8 @@ fn scene_depth_fade(input: EffectParticleOut, sample_index: u32) -> f32 {
 }
 
 fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f32> {
+    let sprite_uv_dx = dpdx(input.uv) * input.material_uv.xy;
+    let sprite_uv_dy = dpdy(input.uv) * input.material_uv.xy;
     let flags = u32(round(max(input.material_extra.w, 0.0)));
     let has_secondary = (flags & 1u) != 0u;
     let has_mask = (flags & 2u) != 0u;
@@ -478,24 +523,23 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
             let mb = sample_4pack_frame(uv_b, fb, lcols, lrows, is_srgb);
             sprite = vec4<f32>(1.0, 1.0, 1.0, mix(ma, mb, fblend));
         } else {
-            let sdims = vec2<f32>(textureDimensions(effect_sprite));
-            let sa = textureSampleLevel(effect_sprite, effect_sampler, cell_uv_full(uv_a, fa, lcols, lrows, sdims), 0.0);
-            let sb = textureSampleLevel(effect_sprite, effect_sampler, cell_uv_full(uv_b, fb, lcols, lrows, sdims), 0.0);
+            let sa = sample_atlas_cell_grad(uv_a, fa, lcols, lrows, sprite_uv_dx, sprite_uv_dy);
+            let sb = sample_atlas_cell_grad(uv_b, fb, lcols, lrows, sprite_uv_dx, sprite_uv_dy);
             sprite = mix(sa, sb, fblend);
         }
     } else {
         let cell = input.uv_rect.zw;
         let origin = input.uv_rect.xy;
-        // Stay inside a flipbook cell: filtering must not pull in adjacent frames.
-        let inset = min(0.5 / vec2<f32>(textureDimensions(effect_sprite)), cell * 0.49);
-        let local_uv = clamp(tiled_uv * cell, inset, cell - inset);
         let columns = max(1.0, round(1.0 / cell.x));
         let rows = max(1.0, round(1.0 / cell.y));
         let frame = round(origin.y / cell.y) * columns + round(origin.x / cell.x);
         let next_frame = min(frame + 1.0, columns * rows - 1.0);
         let next_origin = vec2<f32>(next_frame % columns, floor(next_frame / columns)) * cell;
-        sprite = mix(textureSampleLevel(effect_sprite, effect_sampler, origin + local_uv, 0.0),
-            textureSampleLevel(effect_sprite, effect_sampler, next_origin + local_uv, 0.0), input.sprite_options.y);
+        sprite = mix(
+            sample_sprite_cell_grad(tiled_uv, origin, cell, sprite_uv_dx, sprite_uv_dy),
+            sample_sprite_cell_grad(tiled_uv, next_origin, cell, sprite_uv_dx, sprite_uv_dy),
+            input.sprite_options.y,
+        );
     }
     if input.sprite_options.x >= -1.5 && !(lcols > 0.5 && is_fourpack_quad) {
         if input.sprite_options.x >= 0.0 {

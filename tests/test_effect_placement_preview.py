@@ -554,6 +554,7 @@ class Phase5PreviewMaterialAndSecondaryTests(unittest.TestCase):
             _Source,
             _emitter_preview,
             build_effect_preview,
+            effect_preview_json,
             emitter_paths_of,
         )
         from cdmw.core.effect_edit import EmitterLayout
@@ -679,6 +680,127 @@ class Phase5PreviewMaterialAndSecondaryTests(unittest.TestCase):
         )
         self.assertEqual(inherited_built.emitters[0].emissive_light_preset, "Lightning")
         self.assertEqual(inherited_built.emitters[0].emissive_preset_nits, 1000.0)
+
+        # 7) ParticleSimulationBeamExtension parameters & full scale width for textured beams.
+        def mat_float(param_name: str, value: float) -> ReflectNode:
+            return ReflectNode(
+                "MaterialParameterFloat",
+                0,
+                values=[
+                    val("_name", "String", param_name.encode("utf-8"), 1),
+                    val("_value", "float", struct.pack("<f", value)),
+                ],
+            )
+
+        def mat_tex(param_name: str, path_text: str) -> ReflectNode:
+            return ReflectNode(
+                "MaterialParameterTexture",
+                0,
+                values=[val("_name", "String", param_name.encode("utf-8"), 1)],
+                children=[
+                    (
+                        "_value",
+                        ReflectNode(
+                            "ResourceReferencePath_ITexture",
+                            0,
+                            values=[val("_path", "String", path_text.encode("utf-8"), 1)],
+                        ),
+                    )
+                ],
+            )
+
+        sim_mat = ReflectNode(
+            "Material",
+            0,
+            values=[val("_materialName", "String", b"ParticleSimulationBeamExtension", 1)],
+            children=[
+                (
+                    "_parameters",
+                    (
+                        mat_float("_limitedCurveLengthMin", 0.5),
+                        mat_float("_limitedCurveLengthMax", 1.0),
+                        mat_float("_curveHeightMin", 0.4),
+                        mat_float("_curveHeightMax", 0.6),
+                        mat_float("_curvePower", 0.5),
+                        mat_float("_noiseIntensity", 0.4),
+                    ),
+                )
+            ],
+        )
+        beam_scale_min = struct.pack("<3f", 0.1, 0.1, 0.1)
+        beam_scale_max = struct.pack("<3f", 0.2, 0.2, 0.2)
+        textured_beam_emb = ReflectNode(
+            "EmitterData",
+            0,
+            children=[
+                ("_renderData", ReflectNode("EmitterRenderData", 0, values=[val("_geometryType", "uint", b"\x06\x00\x00\x00")])),
+                (
+                    "_simulationData",
+                    ReflectNode(
+                        "EmitterSimulationData",
+                        0,
+                        values=[
+                            val("_scaleMin", "float3", beam_scale_min),
+                            val("_scaleMax", "float3", beam_scale_max),
+                        ],
+                    ),
+                ),
+                (
+                    "_effectMaterialData2",
+                    ReflectNode(
+                        "Material",
+                        0,
+                        values=[val("_materialName", "String", b"EffectUberStandard", 1)],
+                        children=[("_parameters", (mat_tex("_textureEmissive", "effect/texture/cdfx_lightning_high_001b_smh.dds"),))],
+                    ),
+                ),
+                ("_simulationMaterial", sim_mat),
+            ],
+        )
+        untextured_beam_emb = ReflectNode(
+            "EmitterData",
+            0,
+            children=[
+                ("_renderData", ReflectNode("EmitterRenderData", 0, values=[val("_geometryType", "uint", b"\x06\x00\x00\x00")])),
+                (
+                    "_simulationData",
+                    ReflectNode(
+                        "EmitterSimulationData",
+                        0,
+                        values=[
+                            val("_scaleMin", "float3", beam_scale_min),
+                            val("_scaleMax", "float3", beam_scale_max),
+                        ],
+                    ),
+                ),
+            ],
+        )
+        tex_var = ReflectNode(
+            "EmitterVariationData",
+            0,
+            values=[val("_emitterDataName", "String", b"emitter/cdfx_last_beamextension", 1)],
+            children=[("_internalEmitterData", textured_beam_emb)],
+        )
+        untex_var = ReflectNode(
+            "EmitterVariationData",
+            0,
+            values=[val("_emitterDataName", "String", b"emitter/beam_fallback", 1)],
+            children=[("_internalEmitterData", untextured_beam_emb)],
+        )
+        beam_built = build_effect_preview(
+            "shock_beam_extension",
+            replace(doc, root=ReflectNode("EffectData", 0, children=[("_emitterVariationDataArray", (tex_var, untex_var))])),
+        )
+        tex_em, untex_em = beam_built.emitters
+        self.assertAlmostEqual(tex_em.beam_width, 0.2, places=4)
+        self.assertAlmostEqual(tex_em.beam_length, 0.75, places=4)
+        self.assertAlmostEqual(tex_em.beam_curve_height, 0.5, places=4)
+        self.assertAlmostEqual(tex_em.beam_curve_power, 0.5, places=4)
+        self.assertAlmostEqual(tex_em.beam_jitter, 0.4, places=4)
+        self.assertAlmostEqual(untex_em.beam_width, 0.05, places=4)
+        payload_data = json.loads(effect_preview_json(beam_built))
+        self.assertAlmostEqual(payload_data["emitters"][0]["beam_curve_height"], 0.5, places=4)
+        self.assertAlmostEqual(payload_data["emitters"][0]["beam_curve_power"], 0.5, places=4)
 
 
 class TextureNamingTests(unittest.TestCase):

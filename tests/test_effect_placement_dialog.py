@@ -1486,6 +1486,7 @@ class DialogTests(_DialogPresentationMixin, _DialogTestCase):
         )
         self.addCleanup(workspace.deleteLater)
         workspace._refresh_surface_spawn_banner()
+        self.assertGreaterEqual(workspace.surface_spawn_label.contentsMargins().left(), 6)
         self.assertFalse(workspace.surface_spawn_banner.isHidden())
         self.assertFalse(workspace.surface_test_shell_button.isHidden())
         self.assertIn("1 of 2", workspace.surface_spawn_label.text())

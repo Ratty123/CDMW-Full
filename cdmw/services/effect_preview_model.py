@@ -249,6 +249,9 @@ class EmitterPreview:
     temperature_lut: Tuple[Tuple[float, float, float, float], ...] = ()
     temperature_brightness: float = 1.0
     distortion_only: bool = False
+    #: ParticleSimulationBeamExtension arc height (metres) and curve exponent
+    beam_curve_height: float = 0.0
+    beam_curve_power: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -518,6 +521,29 @@ def _shader_material(sources: Sequence[_Source]) -> dict:
         # Only when present, so materials without texture parameters keep their shape.
         result["textures"] = textures
     return result
+
+
+def _simulation_material_values(sources: Sequence[_Source]) -> Tuple[str, dict]:
+    """Resolve merged numeric parameters from `_simulationMaterial` (for example `ParticleSimulationBeamExtension`)."""
+
+    from cdmw.services.effect_recipe import _merge
+
+    resolved = None
+    for source in reversed(sources):
+        material = _first_child(source.node, "_simulationMaterial")
+        if material is not None:
+            resolved = _merge(resolved, material) if resolved is not None else material
+    if resolved is None:
+        return "", {}
+    name = resolved.value("_materialName")
+    mat_name = str(name.value or "") if name is not None else ""
+    numeric: dict[str, float] = {}
+    for label, parameter in _named_parameters(resolved, EmitterLayout()):
+        value = parameter.value("_value")
+        raw = value.value if value is not None else None
+        if isinstance(raw, (int, float)) and math.isfinite(raw):
+            numeric[label] = float(raw)
+    return mat_name, numeric
 
 
 def _evaluate_points(points: Sequence[Tuple[float, float]], x: float) -> float:
@@ -995,11 +1021,15 @@ def _emitter_preview(
     if not uses_base_colour and _is_non_trivial_ramp(ramp, temp_spline_samples):
         temperature_lut = _build_temperature_lut(ramp, temp_spline_samples, count=CURVE_SAMPLES)
 
+    sim_mat_name, sim_mat_values = _simulation_material_values(sources)
+
     kind = "billboard"
     beam_width = 0.0
     beam_jitter = 0.0
     beam_length = 0.0
     beam_axis: Vec3 = (0.0, 0.0, 0.0)
+    beam_curve_height = 0.0
+    beam_curve_power = 1.0
     # A textured lightning or spark sprite already contains its authored shape.
     # The line fallback is only for an untextured beam whose geometry is unavailable.
     lowered = name.lower()
@@ -1007,9 +1037,9 @@ def _emitter_preview(
         kind = "ribbon"
     elif geometry_type == 6 or (not texture and not particle_mesh and ("beam" in lowered or "lightning" in lowered)):
         kind = "beam"
-        # a reading: a bolt as wide as a quarter of the particle scale, as long as the
-        # emitter's own box (what the game reserves for it), jittered a sixth of that
-        beam_width = float(max(0.01, min(scale[1]) * 0.25))
+        # Textured flipbook bolts occupy only a fraction of each cell width, so keep the
+        # full particle scale as card width; untextured procedural lines stay narrower.
+        beam_width = float(max(0.02, max(scale[1]))) if texture else float(max(0.01, min(scale[1]) * 0.25))
         beam_jitter = 0.15
         box_low = _read(sources, "", "_emitterBoundBoxMin", (0.0, 0.0, 0.0), _vec3)
         box_high = _read(sources, "", "_emitterBoundBoxMax", (0.0, 0.0, 0.0), _vec3)
@@ -1019,6 +1049,29 @@ def _emitter_preview(
         axis = max(range(3), key=lambda i: extents[i]) if max(extents) > 1e-6 else 1
         sign = -1.0 if abs(box_low[axis]) > abs(box_high[axis]) else 1.0
         beam_axis = tuple(sign if i == axis else 0.0 for i in range(3))
+        if "beamextension" in sim_mat_name.lower() or any(
+            k in sim_mat_values
+            for k in (
+                "_limitedCurveLengthMin",
+                "_limitedCurveLengthMax",
+                "_curveHeightMin",
+                "_curveHeightMax",
+            )
+        ):
+            len_min = max(0.0, float(sim_mat_values.get("_limitedCurveLengthMin", 0.0)))
+            len_max = max(len_min, float(sim_mat_values.get("_limitedCurveLengthMax", 0.0)))
+            if len_max > 1e-4:
+                beam_length = float(max(0.1, (len_min + len_max) * 0.5))
+            h_min = max(0.0, float(sim_mat_values.get("_curveHeightMin", 0.0)))
+            h_max = max(h_min, float(sim_mat_values.get("_curveHeightMax", 0.0)))
+            if h_max > 1e-4:
+                beam_curve_height = float((h_min + h_max) * 0.5)
+            raw_power = float(sim_mat_values.get("_curvePower", 1.0))
+            if raw_power > 1e-4:
+                beam_curve_power = float(max(0.1, min(4.0, raw_power)))
+            noise = float(sim_mat_values.get("_noiseIntensity", 0.0))
+            if noise > 1e-4:
+                beam_jitter = float(max(0.05, min(0.5, noise)))
     elif geometry_type in (3, 5):
         kind = "decal"
     elif particle_mesh:
@@ -1095,6 +1148,8 @@ def _emitter_preview(
         temperature_lut=temperature_lut,
         temperature_brightness=effective_temp_bright,
         distortion_only=distortion_only,
+        beam_curve_height=beam_curve_height,
+        beam_curve_power=beam_curve_power,
     )
 
 
